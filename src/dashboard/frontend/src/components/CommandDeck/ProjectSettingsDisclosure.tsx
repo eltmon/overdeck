@@ -6,6 +6,7 @@ import { shortName } from '../merge-train/mergeTrainCopy';
 import type { BoardProject, UatGenerationPayload } from '../merge-train/train/boardTypes';
 import { projectTrainQueryKey, useApplyProjectTrainWrite, useMergeTrainBoard, type ProjectTrainWrite } from '../merge-train/train/useMergeTrainBoard';
 import { ProjectSkillsSection } from '../skills/SkillOverridesSections';
+import { TicketStatusOwnerSetting } from './TicketStatusOwnerSetting';
 import { useOptimisticProjectSetting } from './useOptimisticProjectSetting';
 import { ProjectTeamSection } from '../project/team/ProjectTeamSection';
 
@@ -616,6 +617,7 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
         </span>
       )}
       </div>
+      <TicketStatusOwnerSetting projectKey={projectKey} />
       <SastGateSetting projectKey={projectKey} />
       <VersionShipSettings projectKey={projectKey} />
       <MergeTrainSummary projectKey={projectKey} />

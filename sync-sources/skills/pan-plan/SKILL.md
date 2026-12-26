@@ -26,7 +26,7 @@ Use `--auto` when the user wants the planning agent to run non-interactively and
 
 ```bash
 pan plan <id> [--auto] [--auto-start] [--probe] [--model <model>] [--harness claude-code|pi|codex] [--effort low|medium|high|xhigh|max] [--local|--remote]
-pan plan finalize [-w <path>] [--json] [--no-promote] [--no-quality-lint] [--no-prd]
+pan plan finalize [-w <path>] [--issue <id>] [--json] [--no-promote] [--no-quality-lint] [--no-prd]
 pan plan done <id> [--no-prd]
 ```
 
@@ -87,7 +87,7 @@ What it does:
 4. Calls the dashboard's complete-planning endpoint to promote the canonical spec into `.pan/specs/` in the project repo (or the configured plan-home repo for polyrepo projects), commit and push the feature branch, transition the tracker state to Planned, and terminate the planning session — same flow as `pan plan done` and the dashboard Done button.
 5. Returns a summary of finalized xBRIEF tasks and promotion status, or JSON with `--json`.
 
-Use `-w <path>` to point at another workspace. Use `--no-promote` to leave the spec at `status=proposed` without promoting (rare; for humans who want to review the plan in the dashboard before clicking Done). Finalize runs xBRIEF quality lint by default; use `--no-quality-lint` only as a loud one-run emergency bypass when the plan must be promoted despite known quality issues. Use `--critic` to require a plan critique (see "Plan critic" below) on an issue that has no critic label.
+Use `-w <path>` to point at another workspace. When that workspace folder is not named `feature-<issue>`, pass `--issue <id>` (or finalize falls back to the plan's `plan.id`), and note that promotion still reads only the issue-named folder, so finalize such a workspace with `--no-promote`. Use `--no-promote` to leave the spec at `status=proposed` without promoting (rare; for humans who want to review the plan in the dashboard before clicking Done). Finalize runs xBRIEF quality lint by default; use `--no-quality-lint` only as a loud one-run emergency bypass when the plan must be promoted despite known quality issues. Use `--critic` to require a plan critique (see "Plan critic" below) on an issue that has no critic label.
 
 ### PRD-first gate
 
@@ -98,7 +98,7 @@ Finalize and complete-planning refuse to promote a plan unless a **PRD draft** o
 A flagged plan gets one independent critique before finalize promotes it (PAN-4341). A plan is flagged when its issue carries the label `architecture`, `substrate-improvement` or `security`, or when finalize runs with `--critic`. There is no bypass flag; the operator's bypass is removing the label. If the labels cannot be read, finalize warns and treats the plan as not flagged.
 
 - **Config.** Set `roles.plan.sub.critic.model` in `~/.overdeck/config.yaml` to a model from a different family than the planner (for example a GPT model under a Claude planner). There is no default. When it is unset or in the planner's family, finalize refuses.
-- **Dispatch.** On a missing or stale critique, finalize starts one read-only worker named `plan-critic-r<N>` on that model, waits up to 540 s for its report, and writes `.pan/drafts/<ISSUE>-critique.md` (round 2: `<ISSUE>-critique-2.md`) next to the PRD. Line 1 is `plan-digest: <sha256>` of the draft without lifecycle and finalize-stamp fields.
+- **Dispatch.** On a missing or stale critique, finalize starts one read-only worker named `plan-critic-r<N>` on that model, waits up to 540 s for its report, and writes `.pan/drafts/<ISSUE>-critique.md` (round 2: `<ISSUE>-critique-2.md`) next to the PRD. Line 1 is `plan-digest: <sha256>` of the draft without lifecycle and finalize-stamp fields. If the critic fails to start, or is still `starting` after 540 s, finalize stops it and refuses; re-run finalize to start a new one.
 - **Findings.** Each finding is a heading `## blocks-the-design: <title>`, `## sharpens-framing: <title>` or `## footnote: <title>`. Only `blocks-the-design` findings block.
 - **Answering.** Answer each `blocks-the-design` finding with a `### <title>` heading under `## Critique response` in the PRD, then re-run finalize. Change the draft only when the finding requires it; a changed draft makes the critique stale and starts the next round. Never edit the critique file.
 - **Cap.** After two rounds finalize proceeds, and complete-planning lists unanswered titles under `### Unresolved after two critic rounds` in the PRD.

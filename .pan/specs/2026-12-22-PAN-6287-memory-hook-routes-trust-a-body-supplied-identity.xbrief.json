@@ -1,0 +1,593 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T02:22:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6287: Memory hook routes trust a body-supplied identity",
+    "updated": "2026-12-22T02:57:58.548Z"
+  },
+  "plan": {
+    "id": "pan-6287",
+    "title": "Memory hook routes trust a body-supplied identity",
+    "status": "running",
+    "uid": "55d4bace-b651-468d-83af-dae8402cf93d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-22T02:22:46Z",
+    "updated": "2026-12-22T02:57:58.548Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6287",
+        "label": "PAN-6287",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6287.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "security",
+      "agent-isolation",
+      "memory",
+      "dashboard-auth"
+    ],
+    "narratives": {
+      "Problem": "The memory hook routes check that an agent token owns one body-named session, then choose the memory identity and transcript from other body fields. An isolated agent can read another workspace's memory briefing, queue observations under it, or pull another project's transcript into its own memory.",
+      "Proposal": "For an agent token, derive the memory identity and trusted transcript path from the token's own agent or conversation (new routes/memory-hook-subject.ts) and ignore the body. At the authorization step refuse unsafe session ids, disagreeing session keys and sessions that either owner index records for someone else. Internal-token requests keep their behaviour.",
+      "NonGoals": "- Do not change what an internal-token request may do, and do not remove the body identity field\n- Do not change cross-workspace memory search inside one project (sibling hints)\n- Do not change the hook scripts, src/lib/codex/prompt-memory.ts or the caveman hook script\n- Do not add a route, scope, configuration key or feature flag\n- Do not clean up observations already written under a foreign scope\n- Do not edit docs/SECURITY-AUDIT-2026-11-29.md"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix every body field that can choose the memory identity, not only `identity`.",
+        "rationale": "agent_id on inject, two disagreeing session keys and session id traversal were reproduced on the same routes; ignoring only `identity` would leave the reported leak open."
+      },
+      {
+        "summary": "Apply the rule to every agent token, not only isolated roles.",
+        "rationale": "The issue says 'for an agent token', and a non-isolated conversation token has no reason to name another workspace."
+      },
+      {
+        "summary": "Ignore a body identity, agent_id or conversation; keep refusing an agentId that names another agent.",
+        "rationale": "The issue says to ignore the body identity. agentId is already the caller's claim, and the fresh-session rule needs it."
+      },
+      {
+        "summary": "Read both owner indexes and refuse a session with any foreign owner.",
+        "rationale": "Reproduced for a session owned only by the other kind; the plan critique added the case where both indexes have an owner. In 600 recent agent directories every session with a conversation row belongs to a conversation named as the agent, so no legitimate request is refused."
+      },
+      {
+        "summary": "Keep the body `identity` for internal-token requests.",
+        "rationale": "The issue limits the change to agent tokens, the internal token already has full rights, and existing tests use the field."
+      }
+    ],
+    "items": [
+      {
+        "id": "session-owner-check",
+        "title": "Refuse unsafe session ids and sessions with any foreign owner",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T02:22:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6287",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/self-or-internal.ts",
+            "src/dashboard/server/routes/__tests__/self-or-internal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/self-or-internal.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "self-or-internal.test.ts passes with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6287.md WI-1. In authorizeInternalOrSessionOwner (self-or-internal.ts) refuse a session id that fails assertMemorySafeSegment, and read both owner indexes before accepting either: refuse when any recorded owner is not the token's own agent or conversation. Copy the after-snippet; keep the internal-token return first. Extend the session-keyed block of self-or-internal.test.ts."
+        },
+        "items": [
+          {
+            "id": "session-owner-check.ac1",
+            "title": "Given an agent token claiming its own agent, when the session id is '../x/victim', then the check returns 403 not-self",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-owner-check.ac2",
+            "title": "Given an agent token or a conversation token claiming itself, when the session is recorded only for an owner of the other kind, then the check returns 403 not-self",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-owner-check.ac3",
+            "title": "Given agent-pan-1's token, when the session is recorded for agent-pan-1 and also for conversation lane-c1, then the check returns 403 not-self",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-owner-check.ac4",
+            "title": "The check accepts a fresh session with the own claim, and a session recorded only for a conversation named as the token's agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-owner-check.ac5",
+            "title": "The check accepts any session id, including an unsafe one, when the request carries the internal token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-session-key",
+        "title": "Make auth and the memory handlers read the same session id",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T02:22:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6287",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/self-or-internal.ts",
+            "src/dashboard/server/routes/hooks.ts",
+            "src/dashboard/server/routes/__tests__/hooks-memory-token-identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/hooks-memory-token-identity.test.ts src/dashboard/server/routes/__tests__/self-or-internal.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "hooks-memory-token-identity.test.ts passes through the real route layer",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Export bodySessionId from self-or-internal.ts (null when session_id and sessionId disagree) and use it in authorizeHookSession in hooks.ts instead of bodyString(body, 'session_id', 'sessionId'). Create hooks-memory-token-identity.test.ts with the harness from the PRD section 'Route test harness'; later items add cases to the same file."
+        },
+        "items": [
+          {
+            "id": "one-session-key.ac1",
+            "title": "Given agent-pan-1's token, when inject carries session_id s1 and sessionId s2, then the route returns 403 not-self and the memory injector is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-session-key.ac2",
+            "title": "Given agent-pan-1's token, when inject carries s1 under both keys, then the route returns 202",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-session-key.ac3",
+            "title": "Given the internal token, when inject carries two different session keys, then the route returns 202",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "memory-hook-subject",
+        "title": "Add the module that derives a memory hook's subject from the agent token",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T02:22:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6287",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/memory-hook-subject.ts",
+            "src/dashboard/server/routes/hooks.ts",
+            "src/dashboard/server/routes/__tests__/memory-hook-subject.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/memory-hook-subject.test.ts src/dashboard/server/routes/__tests__/hooks-memory-identity.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "memory-hook-subject.test.ts and hooks-memory-identity.test.ts pass",
+            "typecheck completes with no errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "inject-uses-subject",
+            "session-start-uses-subject",
+            "turn-uses-subject"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Create routes/memory-hook-subject.ts exactly as the PRD shows (memoryHookSubjectForToken, memoryHookSubject). Move resolveMemoryIdentityFromState and inferProjectId out of hooks.ts into it, exporting the first as memoryIdentityFromAgentState with a non-null state, and update the two callers in hooks.ts. Import getAgentState from agents/agent-state-read.js and never import hooks.ts. Add memory-hook-subject.test.ts."
+        },
+        "items": [
+          {
+            "id": "memory-hook-subject.ac1",
+            "title": "Given an agent token, the subject resolves its identity and transcript path from that agent's own state, whatever the body names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-hook-subject.ac2",
+            "title": "Given a conversation token and a body naming another conversation, the subject resolves from the token's own conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-hook-subject.ac3",
+            "title": "When the token's agent state or conversation row does not exist, the subject contains a null identity and a null transcript path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-hook-subject.ac4",
+            "title": "When the request carries the internal token, memoryHookSubject returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inject-uses-subject",
+        "title": "Take the inject route's identity from the token's subject",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T02:22:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6287",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/hooks.ts",
+            "src/dashboard/server/routes/__tests__/hooks-memory-token-identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/hooks-memory-token-identity.test.ts src/dashboard/server/routes/__tests__/hooks-memory-identity.test.ts",
+            "npx vitest run src/dashboard/server/routes/__tests__/hooks-docs-inject.test.ts tests/lib/memory/injection.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named inject test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Add the subject option to HandleMemoryInjectBodyOptions, use it for the identity in handleMemoryInjectBody, forward it in the hand-written option list of handleMemoryInjectFastPathBody, and pass memoryHookSubject(request, body) from the /api/memory/inject route. Add the inject cases to hooks-memory-token-identity.test.ts."
+        },
+        "items": [
+          {
+            "id": "inject-uses-subject.ac1",
+            "title": "Given agent-pan-1's token, when inject carries feature-pan-2's identity object, then the injector receives workspaceId feature-pan-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inject-uses-subject.ac2",
+            "title": "Given agent-pan-1's token, when inject carries agent_id agent-pan-2 and no agentId, then the injector receives workspaceId feature-pan-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inject-uses-subject.ac3",
+            "title": "When the token's agent has no state, inject returns 202 with an empty context and the injector is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inject-uses-subject.ac4",
+            "title": "Given the internal token, when inject carries feature-pan-2's identity object, then the injector receives workspaceId feature-pan-2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-start-uses-subject",
+        "title": "Take the session/start route's identity and transcript path from the token's subject",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T02:22:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6287",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/hooks.ts",
+            "src/dashboard/server/routes/__tests__/hooks-memory-token-identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/hooks-memory-token-identity.test.ts tests/unit/dashboard/session-briefing.test.ts src/lib/memory/__tests__/workspace-capture.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named session-start test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Add the subject option to HandleMemorySessionStartBodyOptions; when it is set, use its transcriptPath and identity and register the transcript under identity.runId instead of a body agent id. Pass memoryHookSubject(request, body) from the /api/memory/session/start route. Add the session/start cases to hooks-memory-token-identity.test.ts."
+        },
+        "items": [
+          {
+            "id": "session-start-uses-subject.ac1",
+            "title": "Given agent-pan-1's token, when session/start carries feature-pan-2's identity object, then the briefing composer receives workspaceId feature-pan-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-start-uses-subject.ac2",
+            "title": "Given agent-pan-1's token, when session/start names a transcript path under feature-pan-2, then the route returns 422 and no briefing is composed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-start-uses-subject.ac3",
+            "title": "Given the internal token, when session/start carries feature-pan-2's identity object, then the briefing composer receives workspaceId feature-pan-2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-uses-subject",
+        "title": "Take the turn route's identity and transcript path from the token's subject",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T02:22:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6287",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/hooks.ts",
+            "src/dashboard/server/routes/__tests__/hooks-memory-token-identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/hooks-memory-token-identity.test.ts tests/lib/memory/subagent-filter.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named turn test files pass",
+            "typecheck completes with no errors",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Add the subject option to HandleMemoryTurnBodyOptions; when it is set, ignore the payload identity, use the subject's transcriptPath and identity, and skip the late resolveAgentState call. Pass memoryHookSubject(request, body) from the /api/memory/turn route. Add the turn cases, traversal included, to hooks-memory-token-identity.test.ts."
+        },
+        "items": [
+          {
+            "id": "turn-uses-subject.ac1",
+            "title": "Given agent-pan-1's token, when turn carries feature-pan-2's identity object, then the queued job contains workspaceId feature-pan-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-uses-subject.ac2",
+            "title": "Given agent-pan-1's token, when turn names a transcript path under feature-pan-2, then the route returns 422 and no job is queued",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-uses-subject.ac3",
+            "title": "Given agent-pan-1's token, when session_id is '../-w-proj2-workspaces-feature-pan-2/victim' with the matching transcript path, then the route returns 403 and no job is queued",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-uses-subject.ac4",
+            "title": "Given the internal token, when turn carries feature-pan-2's identity object, then the queued job contains workspaceId feature-pan-2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document that memory hook routes act on the token's own workspace",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T02:22:46Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6287",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-AUTH.md",
+            "docs/AGENT-ISOLATION.md",
+            "configuration/agent-isolation.mdx",
+            "changelog.d/pan-6287.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. Correct the fresh-session sentence and add the memory rule in docs/DASHBOARD-AUTH.md, add one sentence to the 'Self routes for hooks' bullet of docs/AGENT-ISOLATION.md, add the fixed row to the limitations table of configuration/agent-isolation.mdx, and create changelog.d/pan-6287.md. Leave docs/SECURITY-AUDIT-2026-11-29.md unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/DASHBOARD-AUTH.md contains the rule that an agent token's memory identity and transcript path come from the token, and shows when a fresh session is accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The limitations table in configuration/agent-isolation.mdx contains a row that links #6287 and shows it as fixed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6287.md contains one bullet under '#### Fixed', and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "session-owner-check",
+        "to": "one-session-key",
+        "type": "blocks"
+      },
+      {
+        "from": "one-session-key",
+        "to": "memory-hook-subject",
+        "type": "blocks"
+      },
+      {
+        "from": "memory-hook-subject",
+        "to": "inject-uses-subject",
+        "type": "blocks"
+      },
+      {
+        "from": "inject-uses-subject",
+        "to": "session-start-uses-subject",
+        "type": "blocks"
+      },
+      {
+        "from": "session-start-uses-subject",
+        "to": "turn-uses-subject",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-22-PAN-6287-memory-hook-routes-trust-a-body-supplied-identity.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

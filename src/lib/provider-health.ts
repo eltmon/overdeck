@@ -10,6 +10,7 @@ import { getProviderEnv, getProviderForModel, type ProviderConfig } from './prov
 import { loadConfigSync as loadYamlConfig } from './config-yaml.js';
 import { ensureOpenAICompatibleProxyRunning } from './openai-compatible-proxy.js';
 import type { ModelId } from './settings.js';
+import { networkFetch } from './network/outbound.js';
 
 export type ProbeResultKind = 'quota' | 'auth' | 'timeout' | 'network' | 'server' | 'unknown';
 
@@ -147,7 +148,7 @@ async function doProbe(
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
 
   try {
-    const response = await fetch(url, {
+    const response = await networkFetch(url, {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -191,14 +192,14 @@ async function probeModelsEndpoint(
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
 
   try {
-    const response = await fetch(url, {
+    const response = await networkFetch(url, {
       method: 'GET',
       signal: controller.signal,
       headers: {
         'Authorization': `Bearer ${apiKey}`,
         accept: 'application/json',
       },
-    });
+    }, { lane: 'foreground' });
 
     clearTimeout(timer);
     if (response.ok) return { ok: true };

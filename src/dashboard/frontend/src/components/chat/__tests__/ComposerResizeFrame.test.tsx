@@ -3,7 +3,7 @@
  * limits, drag, keyboard steps, and reset. The test-setup ResizeObserver is
  * a no-op, so the measured max is Infinity in these tests.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComposerResizeFrame } from '../ComposerResizeFrame';
 import { COMPOSER_HEIGHT_KEY } from '../composerHeight';
@@ -15,6 +15,18 @@ function stubEditorRect(height: number) {
   });
 }
 
+/** Replaces ResizeObserver with a stub whose callbacks the test fires by hand. */
+function captureResizeObserver(): { fire: () => void } {
+  const callbacks: ResizeObserverCallback[] = [];
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(cb: ResizeObserverCallback) { callbacks.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  return { fire: () => act(() => { for (const cb of callbacks) cb([], {} as ResizeObserver); }) };
+}
+
 beforeEach(() => {
   localStorage.clear();
   stubEditorRect(100);
@@ -22,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('ComposerResizeFrame', () => {
@@ -120,5 +133,50 @@ describe('ComposerResizeFrame', () => {
     fireEvent.doubleClick(screen.getByTestId('composer-resize-divider'));
     expect(localStorage.getItem(COMPOSER_HEIGHT_KEY)).toBeNull();
     expect(screen.getByTestId('composer-resize-frame')).not.toHaveAttribute('data-composer-height');
+  });
+
+  it('sets the restored marker only after the first measurement', () => {
+    localStorage.setItem(COMPOSER_HEIGHT_KEY, '300');
+    const { fire } = captureResizeObserver();
+    render(
+      <ComposerResizeFrame resizable>
+        <div data-composer-editor="" />
+      </ComposerResizeFrame>,
+    );
+    expect(screen.getByTestId('composer-resize-frame')).not.toHaveAttribute('data-composer-height-restored');
+    expect(screen.getByTestId('composer-resize-divider')).not.toHaveAttribute('aria-valuemax');
+
+    fire();
+
+    expect(screen.getByTestId('composer-resize-frame')).toHaveAttribute('data-composer-height-restored', '');
+  });
+
+  it('sets the restored marker after measurement with nothing stored', () => {
+    const { fire } = captureResizeObserver();
+    render(
+      <ComposerResizeFrame resizable>
+        <div data-composer-editor="" />
+      </ComposerResizeFrame>,
+    );
+
+    fire();
+
+    const frame = screen.getByTestId('composer-resize-frame');
+    expect(frame).toHaveAttribute('data-composer-height-restored', '');
+    expect(frame).not.toHaveAttribute('data-composer-height');
+  });
+
+  it('never sets the restored marker when not resizable', () => {
+    localStorage.setItem(COMPOSER_HEIGHT_KEY, '300');
+    const { fire } = captureResizeObserver();
+    render(
+      <ComposerResizeFrame resizable={false}>
+        <div data-composer-editor="" />
+      </ComposerResizeFrame>,
+    );
+
+    fire();
+
+    expect(screen.getByTestId('composer-resize-frame')).not.toHaveAttribute('data-composer-height-restored');
   });
 });

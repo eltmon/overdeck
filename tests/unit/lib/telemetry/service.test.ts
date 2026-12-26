@@ -98,17 +98,18 @@ describe('AnalyticsService', () => {
       }));
     });
 
-    it('keeps the default fetch for a cli service in the default mode and a server service in detached mode', async () => {
+    it('keeps the default fetch for a cli service in the default mode, and never detaches a server service', async () => {
       const processMode = await import('../../../../src/lib/telemetry/process-mode.js');
       new AnalyticsService('cli').capture('project_created', { mode: 'new' });
       processMode.setCliTelemetryFlushForProcess('detached');
       new AnalyticsService('server').capture('server_boot', { project_count: '0', active_agent_count: '0' });
 
       expect(postHogConstructorMock).toHaveBeenCalledTimes(2);
-      for (const [, options] of postHogConstructorMock.mock.calls as unknown as Array<[string, Record<string, unknown>]>) {
-        expect(options).not.toHaveProperty('fetch');
-        expect(options).not.toHaveProperty('disableCompression');
-      }
+      const [cli, server] = (postHogConstructorMock.mock.calls as unknown as Array<[string, Record<string, unknown>]>).map(([, options]) => options);
+      expect(cli).not.toHaveProperty('fetch');
+      // The server's goes through the network door (PAN-7396).
+      expect(server).toHaveProperty('fetch', expect.any(Function));
+      for (const options of [cli, server]) expect(options).not.toHaveProperty('disableCompression');
     });
   });
 

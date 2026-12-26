@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   extractMarkdownSection,
   findBlockingFindings,
-  countSynthesisBlockingFindings,
+  isSameBlocker,
+  parseBlockingFinding,
+  synthesisBlockingHeadings,
 } from '../../../src/lib/review-findings.js';
 
 describe('review-findings', () => {
@@ -80,7 +82,7 @@ Content
     });
   });
 
-  describe('countSynthesisBlockingFindings', () => {
+  describe('synthesisBlockingHeadings', () => {
     it('counts blocking findings from synthesis format', () => {
       const synthesis = `
 # Synthesis
@@ -90,8 +92,8 @@ Content
 ### [performance] Issue 3
 ### [requirements] Issue 4
 `;
-      const result = countSynthesisBlockingFindings(synthesis);
-      expect(result).toBe(4);
+      const result = synthesisBlockingHeadings(synthesis);
+      expect(result).toHaveLength(4);
     });
 
     it('returns 12 for fixture with 12 headings', () => {
@@ -101,8 +103,8 @@ Content
 ## Blocking Findings
 ${headings}
 `;
-      const result = countSynthesisBlockingFindings(synthesis);
-      expect(result).toBe(12);
+      const result = synthesisBlockingHeadings(synthesis);
+      expect(result).toHaveLength(12);
     });
 
     it('returns 0 when Blocking Findings section says None', () => {
@@ -111,8 +113,8 @@ ${headings}
 ## Blocking Findings
 None
 `;
-      const result = countSynthesisBlockingFindings(synthesis);
-      expect(result).toBe(0);
+      const result = synthesisBlockingHeadings(synthesis);
+      expect(result).toHaveLength(0);
     });
 
     it('returns 0 when Blocking Findings section is missing', () => {
@@ -121,8 +123,8 @@ None
 ## Other Section
 Content
 `;
-      const result = countSynthesisBlockingFindings(synthesis);
-      expect(result).toBe(0);
+      const result = synthesisBlockingHeadings(synthesis);
+      expect(result).toHaveLength(0);
     });
 
     it('returns 0 when Blocking Findings section is empty', () => {
@@ -132,8 +134,8 @@ Content
 
 ## Other Section
 `;
-      const result = countSynthesisBlockingFindings(synthesis);
-      expect(result).toBe(0);
+      const result = synthesisBlockingHeadings(synthesis);
+      expect(result).toHaveLength(0);
     });
 
     it('handles case-insensitive None matching', () => {
@@ -141,8 +143,38 @@ Content
 ## Blocking Findings
 none.
 `;
-      const result = countSynthesisBlockingFindings(synthesis);
-      expect(result).toBe(0);
+      const result = synthesisBlockingHeadings(synthesis);
+      expect(result).toHaveLength(0);
+    });
+
+    it('leaves out notes about prior blockers, and everything in an approved report (PAN-7298)', () => {
+      const section = '## Blocking Findings\n### [correctness] New one\n### Prior blocker: fixed\n';
+      expect(synthesisBlockingHeadings(section)).toEqual(['[correctness] New one']);
+      expect(synthesisBlockingHeadings(`## Verdict: APPROVED\n\n${section}`)).toEqual([]);
+      expect(synthesisBlockingHeadings(`## Verdict: CHANGES REQUESTED — not APPROVED yet\n\n${section}`)).toHaveLength(1);
+    });
+  });
+
+  describe('parseBlockingFinding and isSameBlocker (PAN-7298)', () => {
+    const same = (a: string, b: string) => isSameBlocker(parseBlockingFinding(a), parseBlockingFinding(b));
+
+    it('reads category, files and title of a real heading', () => {
+      expect(parseBlockingFinding('[correctness] The last net loops — `src/lib/telemetry/service.ts:201` (`survives`), `src/lib/net.ts`')).toMatchObject({
+        categories: ['correctness'], files: ['src/lib/telemetry/service.ts', 'src/lib/net.ts'], title: 'the last net loops',
+      });
+      expect(parseBlockingFinding('[correctness / requirements] A pinned scope disappears — CommandPalette.tsx:846').categories).toEqual(['correctness', 'requirements']);
+      // A file named in the sentence is not the place of the finding.
+      expect(parseBlockingFinding('[correctness] The import breaks `done.test.ts` — `src/cli/done.ts:40`').files).toEqual(['src/cli/done.ts']);
+    });
+
+    it('compares category and file, and titles only when a file is missing', () => {
+      expect(same('[correctness] One — `src/a.ts:1`', '[correctness] Two — `src/a.ts:99`')).toBe(true);
+      expect(same('[correctness] One — `src/lib/a.ts:1`', '[correctness] One — a.ts:4')).toBe(true);
+      expect(same('[correctness] One — `src/a.ts:1`', '[correctness] One — `src/ba.ts:1`')).toBe(false);
+      expect(same('[correctness] One — `src/a.ts:1`', '[security] One — `src/a.ts:1`')).toBe(false);
+      expect(same('[correctness] It is slow!', '[correctness] It is slow — PR description')).toBe(true);
+      expect(same('[correctness]', '[correctness]')).toBe(false);
+      expect(same('[security] Runs as root — `docker/Dockerfile:12`', '[security] Still root — `docker/Dockerfile:20`')).toBe(true);
     });
   });
 });

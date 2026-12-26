@@ -4,6 +4,7 @@ import {
 } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Effect, Schema } from 'effect';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 
 async function fetchDeployStaleness(): Promise<DeployStalenessSnapshot | null> {
   const response = await fetch('/api/deploy/staleness');
@@ -20,6 +21,6 @@ export function useDeployStaleness() {
   return useQuery<DeployStalenessSnapshot | null>({
     queryKey: ['deploy-staleness'],
     queryFn: fetchDeployStaleness,
-    refetchInterval: 60_000,
+    ...usePageStatusPolling('deployStaleness', 60_000),
   });
 }

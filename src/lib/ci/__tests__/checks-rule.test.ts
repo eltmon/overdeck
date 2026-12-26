@@ -38,6 +38,16 @@ describe('toChecksState by the shared rule (PAN-6339)', () => {
     expect(toChecksState(rows, head([ciRun('completed', 'cancelled')]))).toBe('red');
   });
 
+  it('reads an aggregate of an aggregate by the jobs at the bottom (PAN-7199)', () => {
+    const rows = (shard: string): CheckRow[] => [
+      { name: 'test-e2e-shard (1/4)', status: 'COMPLETED', conclusion: shard },
+      { name: 'test-e2e', status: 'COMPLETED', conclusion: 'FAILURE' },
+      { name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' },
+    ];
+    expect(toChecksState(rows('CANCELLED'))).toBe('pending');
+    expect(toChecksState(rows('FAILURE'))).toBe('red');
+  });
+
   it('a later run of the same commit replaces the cancelled one', () => {
     const rows = [...CANCELLED_CI, ...FINISHED_CI, { name: 'bare-host-linux-spawner-canary', startedAt: '2026-12-19T21:53:32Z', status: 'COMPLETED', conclusion: 'SKIPPED' }];
     expect(toChecksState(rows, head([ciRun('completed', 'cancelled', 1), ciRun('completed', 'success', 2)]))).toBe('green');

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { GatewayDeps, GatewayHandler } from '../../../../../services/mcp-relay/src/gateway/context.ts';
+import { FLOW_TTL_MS, SWEEP_INTERVAL_MS } from '../../../../../services/mcp-relay/src/gateway/flows.ts';
 import { sealClient } from '../../../../../services/mcp-relay/src/gateway/seal.ts';
 import { accountCallback, authorize, pick, reviewLogin } from '../../../../../services/mcp-relay/src/gateway/sign-in.ts';
 import {
@@ -15,6 +16,7 @@ import {
   fakeMachine,
   makeDeps,
   serveHandler,
+  timedScheduler,
 } from './harness.ts';
 
 const REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
@@ -291,5 +293,17 @@ describe('gateway sign-in routes (PAN-6243 WI-13)', () => {
     const flow = await startFlow(s, deps);
     expect((await s.request('GET', `/oauth/review-login?flow=${flow.flowId}`, { headers: { cookie: flow.cookie } })).status).toBe(404);
     expect(IDENTITY.userId).toBe('user-1');
+  });
+
+  it('forgets a signed-in flow abandoned at the machine picker without another request (PAN-7122)', async () => {
+    const scheduler = timedScheduler();
+    const deps = makeDeps({ scheduler });
+    const s = await start(deps);
+    const flow = await signedIn(s, deps);
+    expect(deps.flows.size()).toEqual({ flows: 1, codes: 0 });
+    scheduler.advance(FLOW_TTL_MS + SWEEP_INTERVAL_MS);
+    expect(deps.flows.size()).toEqual({ flows: 0, codes: 0 });
+    const late = await s.request('GET', `/oauth/pick?flow=${flow.flowId}`, { headers: { cookie: flow.cookie } });
+    expect(late.status).toBe(400);
   });
 });

@@ -27,6 +27,7 @@ import { runQueuedUpdateCommand, type UpdateCommandResult } from '../../../lib/f
 import { detectHarnessClis, type InstalledHarnessCli, parseCliVersion, readCliVersion } from '../../../lib/fleet/harness-versions.js';
 import { compareSemver } from '../../../lib/herdr-setup/binary.js';
 import { UPDATE_TIMEOUT_MS } from './fleet-update-service.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -217,6 +218,12 @@ function schedule(s: ServiceState, kind: PassKind, delayMs: number): void {
  */
 async function runPass(s: ServiceState, kind: PassKind): Promise<void> {
   if (s.running) return;
+  if (isLowData()) {
+    // PAN-7396: a check and its download wait for a normal link. Nothing was tried, so nothing failed.
+    s.deps.log(`${LOG_PREFIX} postponed: low-data mode is on`);
+    if (state === s) schedule(s, kind, HARNESS_AUTO_UPDATE_RETRY_MS);
+    return;
+  }
   s.running = true;
   try {
     const enabled = await s.deps.isEnabled();

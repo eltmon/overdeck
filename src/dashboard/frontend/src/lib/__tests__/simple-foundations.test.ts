@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { PHASES, phaseLabel, phaseRailState, currentPhase, simpleStepIndex, type PhaseRailState } from '../simple/phases';
+import { PHASES, phaseLabel, phaseRailState, planSkippedReason, currentPhase, simpleStepIndex, type PhaseRailState } from '../simple/phases';
 import { USER_FACING_STATES, userFacingState, userFacingDisplay } from '../simple/userFacingState';
 import type { PipelineState } from '../issuePipelineState';
 import { BANNED_WORDS, findBannedWords, SIMPLE_STRINGS } from '../simple/strings';
@@ -78,6 +78,47 @@ describe('PHASES vocabulary (C-VOCAB)', () => {
         if (seenPending) expect(rail[phase]).toBe('pending');
       }
     }
+  });
+
+  // PAN-7198: Plan reads done only when a plan exists.
+  describe('a missing plan', () => {
+    /** Plan, Work, Review, Test, Ship, Done by initial; `-` is pending. */
+    const letters = (rail: PhaseRailState) => PHASES.map((phase) => (rail[phase] === 'pending' ? '-' : rail[phase][0])).join('');
+
+    it('changes no rail when there is no plan fact', () => {
+      expect(Object.fromEntries(ALL_PIPELINE_STATES.map((ps) => [ps, letters(phaseRailState(ps))]))).toEqual({
+        planning_active: 'c-----',
+        planning_done_awaiting_work: 'dc----',
+        in_progress_work_running: 'dc----',
+        in_progress_work_idle: 'dc----',
+        in_review_reviewers_running: 'ddc---',
+        in_review_changes_requested: 'dda---',
+        in_review_approved: 'dddc--',
+        ready_to_merge: 'ddddc-',
+        merged: 'dddddc',
+        done: 'dddddd',
+        canceled: '------',
+        generic: '------',
+      });
+    });
+
+    it.each(['missing', 'unrecorded'] as const)('%s: Plan is skipped and the other phases stay as they were', (plan) => {
+      expect(phaseRailState('in_progress_work_running', plan)).toMatchObject({ plan: 'skipped', work: 'current' });
+      expect(phaseRailState('merged', plan)).toEqual({ ...phaseRailState('merged'), plan: 'skipped' });
+      for (const ps of ['planning_active', 'canceled', 'generic'] as const) {
+        expect(phaseRailState(ps, plan)).toEqual(phaseRailState(ps));
+      }
+    });
+
+    it('planning: Plan is current, and Work waits unless a work agent runs', () => {
+      expect(phaseRailState('in_progress_work_idle', 'planning')).toMatchObject({ plan: 'current', work: 'pending' });
+      expect(phaseRailState('in_progress_work_running', 'planning')).toMatchObject({ plan: 'current', work: 'current' });
+    });
+
+    it('the reason claims no more than Overdeck knows', () => {
+      expect(planSkippedReason('missing')).toBe('Started without a plan');
+      expect(planSkippedReason('unrecorded')).toBe('No plan is on record for this issue');
+    });
   });
 
   it('currentPhase finds the live step for active states', () => {

@@ -60,7 +60,7 @@ describe('hygiene finding logic', () => {
     const workspace = join(root, 'workspaces', 'feature-pan-1504');
     mkdirSync(workspace, { recursive: true });
     utimesSync(workspace, new Date('2025-01-01'), new Date('2025-01-01'));
-    const merged = JSON.stringify([{ number: 10, headRefName: 'feature/pan-1504', state: 'MERGED', mergedAt: '2026-01-01', url: 'https://example/10' }]);
+    const merged = JSON.stringify([{ number: 10, headRefName: 'feature/pan-1504', state: 'MERGED', mergedAt: '2026-01-01', url: 'https://example/10', isCrossRepository: false }]);
     const runner: HygieneRunner = {
       async run(command, args) {
         const key = `${command} ${args.slice(0, 3).join(' ')}`;
@@ -101,7 +101,7 @@ describe('hygiene finding logic', () => {
     const runner: HygieneRunner = {
       ...defaultHygieneRunner,
       async run(command, args, cwd) {
-        if (command === 'gh' && args[0] === 'pr') return JSON.stringify([{ number: 10, headRefName: 'feature/pan-1504', state: 'MERGED', mergedAt: '2026-01-01', url: 'https://example/10' }]);
+        if (command === 'gh' && args[0] === 'pr') return JSON.stringify([{ number: 10, headRefName: 'feature/pan-1504', state: 'MERGED', mergedAt: '2026-01-01', url: 'https://example/10', isCrossRepository: false }]);
         if (command === 'gh') return '[]';
         return defaultHygieneRunner.run(command, args, cwd);
       },

@@ -287,7 +287,7 @@ describe('teammate read routes (PAN-630)', () => {
     const sent = await sendPost('/api/team/projects/alpha/agents/agent-alp-1/message', editor, { message: 'please rebase' });
     expect(sent.status).toBe(200);
     expect(doors.message).toHaveBeenCalledTimes(1);
-    expect(doors.message).toHaveBeenCalledWith('agent-alp-1', 'please rebase');
+    expect(doors.message).toHaveBeenCalledWith('agent-alp-1', 'please rebase', { sender: { id: 'member:mate' }, closesDecision: false });
     const slash = await sendPost('/api/team/projects/alpha/agents/agent-alp-1/message', editor, { message: '  /reload' });
     expect(slash.status).toBe(403);
     expect(slash.json).toEqual({ error: 'team-forbidden', reason: 'composer-command' });

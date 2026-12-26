@@ -35,6 +35,7 @@ vi.mock('../project-resource-refresh-queue.js', () => ({
   enqueueProjectResourceRefresh: mocks.enqueueProjectResourceRefresh,
 }));
 
+import { _resetDeliveryTimelineRecorderForTests, startDeliveryTimelineRecorder } from '../delivery-timeline-recorder.js';
 import { invalidatePullRequestListingOnApproval, refreshDerivedStateOnJournalEntry, refreshIssuePullRequestStateNow, refreshOnPipelineJournalEntry } from '../issue-pr-refresh.js';
 
 const PROJECT_CONFIG = { name: 'overdeck', path: '/repos/overdeck', github_repo: 'o/r' };
@@ -217,6 +218,20 @@ describe('refreshDerivedStateOnJournalEntry (PAN-5762)', () => {
 });
 
 describe('refreshOnPipelineJournalEntry: the dashboard pipeline.entry handler (PAN-5766)', () => {
+  it('queues the timeline of a completed merge and does not wait for it (PAN-7338)', () => {
+    const build = vi.fn(() => new Promise<never>(() => {}));
+    startDeliveryTimelineRecorder({ build, pastMerges: () => [] });
+    try {
+      const at = '2026-12-20T10:00:00.000Z';
+      refreshOnPipelineJournalEntry({ type: 'review.verdict', issueId: 'PAN-7', at });
+      expect(build).not.toHaveBeenCalled();
+      refreshOnPipelineJournalEntry({ type: 'merge.completed', issueId: 'PAN-7', at, data: { sourceBranch: 'feature/pan-7' } });
+      expect(build).toHaveBeenCalledExactlyOnceWith({ issueId: 'PAN-7', at: Date.parse(at), branch: 'feature/pan-7' });
+    } finally {
+      _resetDeliveryTimelineRecorderForTests();
+    }
+  });
+
   it('refreshes derived state for a verification entry, so deferral attention opens at once', () => {
     refreshOnPipelineJournalEntry({ type: 'verification.deferral-escalated', issueId: 'min-1163' });
 

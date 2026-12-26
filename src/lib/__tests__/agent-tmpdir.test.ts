@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { agentTmpdirLauncherLine, getAgentTmpDir } from '../agent-tmpdir.js';
+import { agentTmpdirLauncherLine, getAgentTmpDir, shortScratchName } from '../agent-tmpdir.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -49,5 +49,16 @@ describe('agentTmpdirLauncherLine', () => {
     expect(stdout).toBe(dir);
     const { mode } = await stat(dir);
     expect(mode & 0o777).toBe(0o700);
+  });
+});
+
+describe('shortScratchName (PAN-7190)', () => {
+  it.each([
+    // Folder names that Claude Code made for these sessions.
+    ['3d22ce3a-e4c7-432d-978a-4668aab03123', '945151981527'],
+    ['00372013-1f87-4155-bc92-62ad95ecbcc3', '785123464305'],
+    ['0218ef0c-669c-4b65-98f8-8462cebc1e42', '071115386091'],
+  ])('gives session %s the folder name of Claude Code', (sessionId, name) => {
+    expect(shortScratchName(sessionId)).toBe(name);
   });
 });

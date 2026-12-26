@@ -96,6 +96,42 @@ describe('ChatMarkdown file links', () => {
     expect(link).toHaveAttribute('href', '/home/eltmon/project/package.json:1');
   });
 
+  describe('a picture path in code formatting (PAN-7375)', () => {
+    it.each([['ReactMarkdown', false], ['Streamdown', true]])('is a chip when the file exists (%s)', async (_renderer, streamdown) => {
+      mockExists(true, 'file');
+      renderMarkdown(<ChatMarkdown text={'I saved `/home/eltmon/project/shots/50% done #2.png`.'} cwd="/home/eltmon/project" />, streamdown);
+
+      const link = await screen.findByRole('link', { name: /50% done #2\.png/ });
+      expect(link).toHaveClass('chat-markdown-file-link');
+      expect(link).toHaveAttribute('href', '/home/eltmon/project/shots/50% done #2.png');
+    });
+
+    it('stays code when the file does not exist', async () => {
+      mockExists(false, null);
+      renderMarkdown(<ChatMarkdown text={'I saved `/home/eltmon/project/gone.png`.'} cwd="/home/eltmon/project" />);
+
+      await waitFor(() => expect(wsTransportMock.resolveFilePathExists).toHaveBeenCalled());
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(screen.getByText('/home/eltmon/project/gone.png').tagName).toBe('CODE');
+    });
+
+    it.each([
+      '/home/eltmon/project/src/App.tsx',
+      '/home/eltmon/project/logo.svg',
+      '/usr/bin/convert /tmp/a.png',
+      '/tmp/a.png is ready',
+      'open /tmp/a.png',
+      'shots/a.png',
+    ])('leaves `%s` as code', (code) => {
+      mockExists(true, 'file');
+      renderMarkdown(<ChatMarkdown text={`See \`${code}\`.`} cwd="/home/eltmon/project" />);
+
+      expect(screen.getByText(code).tagName).toBe('CODE');
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(wsTransportMock.resolveFilePathExists).not.toHaveBeenCalled();
+    });
+  });
+
   it('preserves file-link chips through the Streamdown renderer path', async () => {
     mockExists(true, 'file');
     renderMarkdown(<ChatMarkdown text="Open [package.json:1](package.json:1)." cwd="/home/eltmon/project" />, true);

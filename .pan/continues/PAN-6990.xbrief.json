@@ -1,0 +1,177 @@
+{
+  "version": "1",
+  "issueId": "PAN-6990",
+  "created": "2026-12-21T15:19:50.814Z",
+  "updated": "2026-12-21T16:00:24.474Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "project-ref": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:19:50.814Z",
+      "doneAt": "2026-12-21T15:25:47.331Z"
+    },
+    "project-ref.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:25:47.331Z"
+    },
+    "project-ref.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:25:47.331Z"
+    },
+    "project-ref.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:25:47.331Z"
+    },
+    "project-ref.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:25:47.331Z"
+    },
+    "project-ref.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:25:47.331Z"
+    },
+    "tree-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:25:51.268Z",
+      "doneAt": "2026-12-21T15:33:06.446Z"
+    },
+    "origin-keep": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:29:51.137Z",
+      "doneAt": "2026-12-21T15:33:31.353Z"
+    },
+    "tree-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:33:06.446Z"
+    },
+    "tree-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:33:06.446Z"
+    },
+    "tree-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:33:06.446Z"
+    },
+    "origin-keep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:33:31.353Z"
+    },
+    "origin-keep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:33:31.353Z"
+    },
+    "origin-keep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:33:31.353Z"
+    },
+    "mark-variant": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:33:36.351Z",
+      "doneAt": "2026-12-21T15:36:01.167Z"
+    },
+    "mark-variant.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:36:01.167Z"
+    },
+    "mark-variant.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:36:01.167Z"
+    },
+    "group-header": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:36:05.129Z",
+      "doneAt": "2026-12-21T15:39:52.428Z"
+    },
+    "group-header.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:39:52.428Z"
+    },
+    "group-header.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:39:52.428Z"
+    },
+    "group-header.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:39:52.428Z"
+    },
+    "group-header.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:39:52.428Z"
+    },
+    "list-cut": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:39:55.444Z",
+      "doneAt": "2026-12-21T15:46:33.663Z"
+    },
+    "list-cut.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:46:33.663Z"
+    },
+    "list-cut.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:46:33.663Z"
+    },
+    "list-cut.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:46:33.663Z"
+    },
+    "list-cut.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:46:33.663Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:46:37.675Z",
+      "doneAt": "2026-12-21T15:49:58.124Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:49:58.124Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:49:58.124Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:49:58.124Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:49:58.124Z"
+    },
+    "playwright": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:50:01.704Z",
+      "doneAt": "2026-12-21T16:00:24.473Z"
+    },
+    "playwright.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:00:24.473Z"
+    },
+    "playwright.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:00:24.473Z"
+    },
+    "playwright.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:00:24.473Z"
+    },
+    "playwright.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:00:24.473Z"
+    }
+  }
+}

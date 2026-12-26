@@ -243,7 +243,7 @@ describe('codex case 4b: user-input request mid-turn', () => {
     const awaitingAnswer = replay.awaitingClient({ dir: 'out', where: frame => frameKind(frame) === 'response' && frame.message?.id === request.id });
     expect(await host.handleOp({ op: 'message', content: prompt(replay) })).toMatchObject({ status: 200 });
     await awaitingAnswer;
-    expect(host.status().pendingRequests).toEqual([{ id: request.id, method: request.method, params: request.params }]);
+    expect(host.status().pendingRequests).toEqual([{ id: request.id, method: request.method, params: request.params, receivedAt: expect.any(String) }]);
 
     // The replay matches the client response by deep-equal result, so this also proves the wire shape.
     expect(await host.handleOp({ op: 'user-input', requestId: request.id, answers })).toEqual({ status: 200, body: { ok: true } });

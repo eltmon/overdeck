@@ -34,7 +34,9 @@
 import type { IssueState } from '@overdeck/contracts';
 
 import { runGh } from '../github-quota/run-gh.js';
+import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { pipelineBranchFor } from '../overdeck/pr-outside-pipeline.js';
+import { ownRepositoryRows } from '../pr-head-repository.js';
 import { inferProjectForge } from '../project-repos.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { surfaceIssueFeedbackNeedsYou } from './feedback-target.js';
@@ -242,6 +244,7 @@ interface GhPrRow {
   headRefName?: unknown;
   headRefOid?: unknown;
   isDraft?: unknown;
+  isCrossRepository?: boolean;
 }
 
 async function defaultGh(args: string[], cwd: string): Promise<string> {
@@ -249,10 +252,15 @@ async function defaultGh(args: string[], cwd: string): Promise<string> {
   return stdout;
 }
 
-/** A fresh, branch-targeted read of the open PR on the pipeline branch. Never cached. */
+/** A fresh, branch-targeted read of the project's own open PR on the pipeline branch. Never cached. */
 export async function findOpenPipelinePr(
   issueId: string,
-  deps: { projectPath?: string; gh?: (args: string[], cwd: string) => Promise<string> } = {},
+  deps: {
+    projectPath?: string;
+    gh?: (args: string[], cwd: string) => Promise<string>;
+    /** Default `gitHubRepoForListing`. */
+    repositoryOf?: (projectPath: string) => Promise<string | null>;
+  } = {},
 ): Promise<OpenPipelinePrLookup> {
   const upper = issueId.toUpperCase();
   const branch = pipelineBranchFor(upper);
@@ -263,12 +271,13 @@ export async function findOpenPipelinePr(
 
   let rows: GhPrRow[];
   try {
+    const listed = await (deps.repositoryOf ?? gitHubRepoForListing)(projectPath);
     const stdout = await (deps.gh ?? defaultGh)(
-      ['pr', 'list', '--head', branch, '--state', 'open', '--limit', '10', '--json', 'number,url,headRefName,headRefOid,isDraft'],
+      ['pr', 'list', ...(listed ? ['--repo', listed] : []), '--head', branch, '--state', 'open', '--limit', '100', '--json', 'number,url,headRefName,headRefOid,isDraft,isCrossRepository'],
       projectPath,
     );
     const parsed: unknown = JSON.parse(stdout || '[]');
-    rows = Array.isArray(parsed) ? (parsed as GhPrRow[]) : [];
+    rows = Array.isArray(parsed) ? ownRepositoryRows(parsed as GhPrRow[]) : [];
   } catch (err) {
     return { kind: 'error', message: errorMessage(err) };
   }

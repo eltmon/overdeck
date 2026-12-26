@@ -24,8 +24,13 @@ import { getRestartGate } from './restart-gate.js';
 // PAN-5007: while the operator restart hold is active this refuses before (1),
 // because folding the waiting requests into an epoch would approve them past
 // the hold. The spawned CLI would refuse too, but only after that approval.
+//
+// PAN-7119 D-12: `root` is the package root to restart from, when an update
+// installed a new version somewhere other than this process's own root (a
+// dashboard copy). The started CLI then makes its own copy.
 export async function restartDashboardDetached(
   requester: string,
+  root?: string,
 ): Promise<{ ok: true; pid: number | null } | { ok: false; error: string; held?: true }> {
   let hold;
   try {
@@ -48,7 +53,7 @@ export async function restartDashboardDetached(
     console.error('[restart-dashboard] restart-gate implicit approval failed:', error);
   }
   try {
-    const invocation = panCliInvocation(['restart', '--dashboard']);
+    const invocation = panCliInvocation(['restart', '--dashboard'], { root });
     const child = spawn(invocation.command, invocation.args, {
       detached: true,
       stdio: 'ignore',

@@ -53,7 +53,7 @@ pan start <id>                  # plan if unplanned, then launch work
 pan status                      # live sessions
 pan show <id>                   # agent state, pipeline journal, health
 pan review restart <id>         # re-dispatch reviewers missing a report
-pan reload                      # after an Overdeck merge lands with green CI
+pan reload --green               # deploy the newest commit on main whose CI passed
 pan pr wait <pr> --until <c>    # block on checks, review, mergeable or merged
 pan ci wait main --commit <sha> # block on CI of one commit
 ```
@@ -111,7 +111,9 @@ the tracker, the PR and the terminal backend.
   `ready && planned && (released || auto_pickup_backlog || activeBookMember) && !parked && !vetoed && !objection && !inPipeline && !epic`
   (`isAutoPickable()` in `src/lib/backlog/pickup.ts`). `auto_pickup_backlog`
   defaults OFF: the operator releases each item. `released` and `vetoed` are
-  operator-only labels; never add or remove them.
+  operator-only labels; never add or remove them. `pan backlog next` applies
+  this gate plus hard dependencies, conflict zones and the agent cap; start
+  only the issues it lists in `start`.
 - **`vetoed` is absolute.** Never pick up, plan, or strike a `vetoed` issue,
   even to unblock the pipeline.
 - **Saturation cap.** Never spawn past `maxAgents` (`roles.flywheel.maxAgents`).
@@ -120,12 +122,18 @@ the tracker, the PR and the terminal backend.
 - **Merges stay explicit.** Do not auto-merge or deep-wipe from the loop. With
   `require_uat_before_merge` on (the default) a PR may not merge until UAT
   passes. Never admin-merge while `main` is red.
-- **Deploys.** Only after an Overdeck merge lands with green CI, and only
-  through `pan reload`.
-  > Deploy with `pan reload` only when CI passed on the merge commit: run
+- **Deploys.** Only after an Overdeck merge, and only through `pan reload --green`.
+  > Deploy with `pan reload --green`. It builds the newest commit on `main` whose
+  > CI passed, so never wait for the tip: a red, running or cancelled tip does not
+  > hold back an older green commit. When no green commit is newer than the running
+  > build, it changes nothing, says so and exits 0: run it again on a later tick.
+  > Exit 1 means nothing was deployed, and the message says why: run it again on a
+  > later tick, and list it in `needs-you` if the same message comes back. Never use
+  > plain `pan reload` instead: it builds the tip whatever its CI state.
+  > To wait until one merge can be deployed, run
   > `pan ci wait main --commit <merge sha> --timeout 30m` (or call `wait_ci`). Exit 0
-  > means CI passed on that commit. Exit 1 means it failed: do not deploy. Exit 5
-  > means a newer commit superseded it: wait on the newer head the command prints.
-  > Exit 2 means CI is still running: wait again on a later tick. Exit 3 means the
-  > dashboard could not be asked, so the result is unknown: do not deploy on it.
-  > A bookkeeping commit runs no CI (PAN-4618), so pass the merge commit, not HEAD.
+  > means CI passed on that commit. Exit 1 means it failed. Exit 5 means a newer
+  > commit superseded it: wait on the newer head the command prints. Exit 2 means CI
+  > is still running: wait again on a later tick. Exit 3 means the dashboard could
+  > not be asked, so the result is unknown. A bookkeeping commit runs no CI
+  > (PAN-4618), so pass the merge commit, not HEAD.

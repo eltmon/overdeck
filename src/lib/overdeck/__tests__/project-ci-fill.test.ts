@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setGitHubLocalState, type GitHubLocalState } from '../../github-state/local-state.js';
 import type { ProjectConfig } from '../../projects.js';
 import {
   createProjectCiFillState,
@@ -266,5 +267,86 @@ describe('startProjectCiRefill', () => {
     });
 
     expect(unref).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the refill over the local GitHub state (PAN-7396)', () => {
+  const branch = { sha: 'sha-current', checks: 'success' };
+  const refresh = vi.fn(async () => undefined);
+  let known = true;
+  let unregister: () => void;
+  beforeEach(() => {
+    known = true;
+    Object.assign(branch, { sha: 'sha-current', checks: 'success' });
+    unregister = setGitHubLocalState({
+      defaultBranch: () => (known ? { value: { ...branch }, confirmedAt: 1, restored: false } : null), refresh,
+    } as unknown as GitHubLocalState);
+  });
+  afterEach(() => unregister());
+
+  it('fills once, then only after the branch, its checks or its record moved', async () => {
+    const ghApi = ghApiWithRuns([[run(101)]]);
+    const append = vi.fn(async () => true);
+    const state = createProjectCiFillState();
+    let record: { repo: string; branch: string; headSha: string; suites: Record<string, { status: string; conclusion: string | null }> } | null = null;
+    const look = () => fillAllProjectCi({ ghApi, append, projects: [project], state, knownCi: () => record });
+    await look();
+    const once = ghApi.mock.calls.length;
+    for (let quarter = 0; quarter < 4; quarter += 1) await look();
+    expect(ghApi.mock.calls.length).toBe(once);
+
+    branch.checks = 'failure';
+    await look();
+    expect(ghApi.mock.calls.length).toBe(2 * once);
+    record = { repo: 'eltmon/overdeck', branch: 'main', headSha: 'sha-next', suites: { 5: { status: 'queued', conclusion: null } } };
+    await look();
+    await look();
+    expect(ghApi.mock.calls.length).toBe(3 * once);
+  });
+
+  describe('after a restart (PAN-7419)', () => {
+    const entries = new Map<string, { mark: string; value: unknown; at: number }>();
+    const kept = {
+      get: (key: string, mark: string) => (entries.get(key)?.mark === mark ? entries.get(key)! : null),
+      set: (key: string, mark: string, value: unknown) => void entries.set(key, { mark, value: JSON.parse(JSON.stringify(value)), at: 0 }),
+      delete: (key: string) => void entries.delete(key),
+    };
+    beforeEach(() => entries.clear());
+    async function callsAfterRestart(runs: Parameters<typeof run>[1], options: { stored?: boolean; meanwhile?: () => void } = {}): Promise<number> {
+      const fill = (ghApi: ReturnType<typeof ghApiWithRuns>, stored: boolean) =>
+        fillAllProjectCi({ ghApi, append: async () => stored, projects: [project], state: createProjectCiFillState(kept) });
+      await fill(ghApiWithRuns([[run(101, runs)]]), options.stored ?? true);
+      options.meanwhile?.();
+      const ghApi = ghApiWithRuns([[run(101, runs)]]);
+      await fill(ghApi, true);
+      return ghApi.mock.calls.length;
+    }
+
+    it('fills nothing whose branch did not move', async () => {
+      expect(await callsAfterRestart({})).toBe(0);
+      entries.clear();
+      expect(await callsAfterRestart({}, { meanwhile: () => { branch.sha = 'sha-new'; } })).toBeGreaterThan(0);
+    });
+
+    it('fills again what was red or unfinished, and what the dashboard could not store', async () => {
+      expect(await callsAfterRestart({ conclusion: 'failure' })).toBeGreaterThan(0);
+      expect(await callsAfterRestart({ status: 'in_progress', conclusion: null })).toBeGreaterThan(0);
+      expect(await callsAfterRestart({}, { stored: false })).toBeGreaterThan(0);
+    });
+  });
+
+  it('fills again while a suite is unfinished', async () => {
+    const ghApi = ghApiWithRuns([[run(101, { status: 'in_progress', conclusion: null })]]);
+    const state = createProjectCiFillState();
+    for (let quarter = 0; quarter < 3; quarter += 1) await fillAllProjectCi({ ghApi, append: async () => true, projects: [project], state });
+    expect(ghApi.mock.calls.length).toBe(9);
+  });
+
+  it('asks for a pulse and reads nothing while the branch is not known', async () => {
+    known = false;
+    const ghApi = ghApiWithRuns([[run(101)]]);
+    expect(await fillAllProjectCi({ ghApi, append: async () => true, projects: [project] })).toBe(0);
+    expect(ghApi).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledWith({ repository: 'eltmon/overdeck' });
   });
 });

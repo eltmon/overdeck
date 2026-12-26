@@ -10,6 +10,7 @@
  * device, before the loopback mint is ever considered: a member reaching the
  * mint from a loopback peer (a local reverse proxy) never gets the root cookie.
  */
+import { RECEIPTS_BOOT_ID } from '../services/conversation-message-receipts.js';
 import { Effect, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
@@ -126,7 +127,11 @@ export const dashboardSessionRouteLayer = HttpRouter.add(
     const sessionAuthError = rejectUnauthorizedDashboardRequest(request);
     if (mintAuthError && sessionAuthError) return mintAuthError;
 
-    let response = jsonResponse({ ok: true, csrfToken: dashboardCsrfToken() });
+    // PAN-7164: only this session may send messages over /ws/rpc. Another page must not try: calling a
+    // method that its socket lacks ends every stream on it. PAN-7275: the key says which method: a
+    // page from before `pan.deliverConversationMessage` that signs in now does not find its own key and uses
+    // the route. One that was already signed in still calls its old method, so that method stays.
+    let response = jsonResponse({ ok: true, csrfToken: dashboardCsrfToken(), messageDelivery: RECEIPTS_BOOT_ID });
     // Re-issue the durable session cookie on every successful mint — not only when
     // the one-time internal token is present. We only reach here if at least one of
     // mint/session auth passed, so the caller is already trusted; refreshing the

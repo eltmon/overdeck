@@ -3,9 +3,9 @@
  * a drop starts on the stream: the controller sends `dropStart{x, y, count}` and gets
  * `dropTicket{id, expiresAt}`, valid 60 s for that viewer while the tab's control generation is
  * unchanged. The client then posts the files to `/api/browser/tabs/:tabId/drop/:dropId`
- * (routes/browser-drop.ts), which saves them under Overdeck's tmp and calls `dropFiles`: CDP
- * `Input.dispatchDragEvent` `dragEnter`, `dragOver` and `drop` at the ticket's point with the
- * saved paths, on the controller's lane. The saved files are removed 60 s later.
+ * (routes/browser-drop.ts), which saves them under `~/.overdeck/browser/staging/` and calls
+ * `dropFiles`: CDP `Input.dispatchDragEvent` `dragEnter`, `dragOver` and `drop` at the ticket's
+ * point with the saved paths, on the controller's lane. The saved files are removed 60 s later.
  *
  * Checkpoint CP-D: dispatchDragEvent with `data.files` delivers `File`s to the page's drop
  * listener (tab-drop.slow.test.ts).

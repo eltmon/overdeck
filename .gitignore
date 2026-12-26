@@ -261,6 +261,7 @@ __pycache__/
 # PAN-3944 follow-up: per-issue pipeline journal + verification run artifacts + feedback
 # files are workspace runtime, never tracked (the dirty-tree gate refuses review otherwise).
 .overdeck/pipeline.jsonl
+.overdeck/passed-checks.json*
 .overdeck/verification/
 .overdeck/test-removal-waiver.json*
 .overdeck/feedback/

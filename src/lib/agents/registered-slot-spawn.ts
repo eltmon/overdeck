@@ -10,6 +10,7 @@ import { createActiveSlice } from '../xbrief/dag.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import type { RegisteredSlotSpawn } from './spawn-prep.js';
+import { spanningExclusion } from '../workspace-manager/spanning-exclusion.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile); // PAN-5702 (F-15): branches and paths as argv, never through a shell
@@ -51,6 +52,8 @@ export function buildRegisteredSlotPrompt(
 }
 
 export async function ensureRegisteredSlotWorktree(issueId: string, baseWorkspace: string, slot: RegisteredSlotSpawn): Promise<void> {
+  const spanning = spanningExclusion(issueId, 'swarm slots'); // PAN-6944: before any worktree or branch is created
+  if (spanning) throw new Error(`${spanning}; ${issueId} cannot get registered slot ${slot.slotIndex}.`);
   const repoRoots = resolveWorkspaceRepoRoots(issueId, baseWorkspace);
   const polyrepoRoots = repoRoots.filter(root => root.isPolyrepo);
   if (polyrepoRoots.length > 0) {

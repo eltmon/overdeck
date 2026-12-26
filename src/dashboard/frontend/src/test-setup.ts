@@ -1,6 +1,11 @@
 import '@testing-library/jest-dom';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { Terminal } from '@xterm/xterm';
+import { FetchBackedXhr } from './test-utils/fetchBackedXhr';
+
+// PAN-7160: uploads use XMLHttpRequest. Send them through fetch, so fetch stubs
+// and the unexpected-request guard below cover them.
+globalThis.XMLHttpRequest = FetchBackedXhr as unknown as typeof XMLHttpRequest;
 
 // PAN-2908: tests default to Advanced UI mode (pre-existing behavior). Simple-mode
 // tests opt in explicitly via useUiMode.setState({ mode: 'simple' }).

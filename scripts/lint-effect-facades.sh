@@ -22,7 +22,7 @@
 #
 set -euo pipefail
 export LC_ALL=C
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 MODE=check
 if [[ "${1:-}" == "--update" && $# -eq 1 ]]; then

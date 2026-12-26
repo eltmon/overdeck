@@ -594,6 +594,40 @@ describe('retargetSupervisorUnit and restartSupervisorUnit (PAN-5729)', () => {
     }
   });
 
+  it('moves the working directory with the bundle when one is given (PAN-7119)', async () => {
+    const unitDir = mkdtempSync(join(tmpdir(), 'pan-7119-unit-'));
+    try {
+      const before = await installedUnit(unitDir);
+      const { retargetSupervisorUnit, supervisorUnitPath } = await import('../systemd.js');
+
+      await expect(retargetSupervisorUnit(STABLE_BUNDLE, unitDir, '/home/op/.overdeck')).resolves.toBe('retargeted');
+
+      const after = readFileSync(supervisorUnitPath(unitDir), 'utf-8');
+      expect(after).toContain('WorkingDirectory=/home/op/.overdeck\n');
+      expect(after).toContain(`ExecStart="/opt/node-22/bin/node" "${STABLE_BUNDLE}"`);
+      expect(after).toContain('OVERDECK_TRUSTED_ORIGINS=https://deck.example.com');
+      expect(after
+        .replace(STABLE_BUNDLE, GENERATION_BUNDLE)
+        .replace('WorkingDirectory=/home/op/.overdeck\n', 'WorkingDirectory=/home/op/Projects/overdeck\n')).toBe(before);
+    } finally {
+      rmSync(unitDir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the working directory when none is given (PAN-7119)', async () => {
+    const unitDir = mkdtempSync(join(tmpdir(), 'pan-7119-unit-'));
+    try {
+      const before = await installedUnit(unitDir);
+      const { retargetSupervisorUnit, supervisorUnitPath } = await import('../systemd.js');
+
+      await retargetSupervisorUnit(STABLE_BUNDLE, unitDir);
+
+      expect(readFileSync(supervisorUnitPath(unitDir), 'utf-8')).toBe(before.replace(GENERATION_BUNDLE, STABLE_BUNDLE));
+    } finally {
+      rmSync(unitDir, { recursive: true, force: true });
+    }
+  });
+
   it('writes nothing when the unit already names the stable bundle', async () => {
     const unitDir = mkdtempSync(join(tmpdir(), 'pan-5729-unit-'));
     try {

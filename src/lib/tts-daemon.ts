@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { LOGS_DIR, OVERDECK_HOME, SYNC_SOURCES, activeDeploymentRepoRoot, isDeploymentGenerationRoot, packageRoot } from './paths.js';
 import { loadConfigSync, type NormalizedTtsDaemonConfig } from './config-yaml.js';
+import { execFileRead } from './spawn-helper/client.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -414,7 +415,7 @@ async function terminateManagedProcess(state: TtsDaemonState, timeoutMs: number)
 
 async function sampleGpuMemoryUsedMb(pid: number): Promise<number | undefined> {
   try {
-    const { stdout } = await execFileAsync('nvidia-smi', [
+    const { stdout } = await execFileRead('nvidia-smi', [
       '--query-compute-apps=pid,used_memory',
       '--format=csv,noheader,nounits',
     ], { timeout: 2_000 });

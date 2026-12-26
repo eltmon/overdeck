@@ -9,8 +9,18 @@ import {
 } from '../../lib/cloister/deacon-lite.js';
 import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '../../lib/cloister/agent-status-events.js';
 import { createDeaconEventClient } from '../../lib/cloister/deacon-event-client.js';
+import { startRemoteGitHubLocalState } from '../../lib/github-state/remote-local-state.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
+import { startDataModeWatch } from '../../lib/network/data-mode.js';
+import { readDataModeSetting } from '../../lib/network/data-mode-setting.js';
+import { adoptStartHoldFromParent, heldStart, releaseStartHold } from '../../lib/network/start-hold.js';
+import { flushKeptAnswers } from '../../lib/kept-answers.js';
 import type { DomainEvent } from '@overdeck/contracts';
+import { startAgentStateFullLook } from './services/agent-state-full-look.js';
+
+// PAN-7396: before anything reads the environment to start a process.
+adoptStartHoldFromParent();
+const dataMode = startDataModeWatch(readDataModeSetting);
 
 function internalDashboardUrl(): string {
   const port = Number.parseInt(process.env.API_PORT ?? process.env.PORT ?? '3011', 10);
@@ -34,6 +44,9 @@ function domainEvent(type: string, payload: unknown): Omit<DomainEvent, 'sequenc
   } as Omit<DomainEvent, 'sequence'>;
 }
 
+// PAN-7396: patrols read GitHub state from the dashboard, never from GitHub.
+const stopGitHubLocalState = startRemoteGitHubLocalState({ dashboardUrl: internalDashboardUrl(), token: ensureInternalToken() });
+startAgentStateFullLook({ ownsNotes: false }); // PAN-7379: this process keeps its own lists of agents
 setActivityEventStoreProvider(() => eventClient);
 setCloisterEventStoreProvider(() => eventClient);
 
@@ -54,7 +67,7 @@ setAgentStatusChangedNotifier((state, previousStatus, hasLiveTmuxSession) => {
 // PAN-3922: relay every completed tick to the supervisor over IPC so the
 // dashboard process (which never runs deacon-lite itself) can report status.
 setPatrolRunObserver((report) => {
-  process.send?.({ type: 'patrol-done', at: report.at, error: report.error });
+  process.send?.({ type: 'patrol-done', at: report.at, error: report.error, held: heldStart()?.items ?? [] });
 });
 
 process.on('message', (message) => {
@@ -62,6 +75,13 @@ process.on('message', (message) => {
   if ((message as { type?: unknown }).type === 'patrol') {
     void runDeaconLitePatrol().catch((err) => {
       console.error('[deacon-child] patrol request failed:', err);
+    });
+    return;
+  }
+  if ((message as { type?: unknown }).type === 'release-start-hold') {
+    if (releaseStartHold() === null) return;
+    void runDeaconLitePatrol().catch((err) => {
+      console.error('[deacon-child] patrol after the start hold failed:', err);
     });
     return;
   }
@@ -79,6 +99,8 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[deacon-child] received ${signal}; stopping Cloister`);
+  stopGitHubLocalState();
+  dataMode.stop();
   try {
     getCloisterService().stop();
   } catch (err) {
@@ -93,6 +115,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   } catch (err) {
     console.error('[deacon-child] gate process reap failed:', err);
   }
+  await flushKeptAnswers(); // PAN-7419
   await eventClient.flushNow().catch(() => undefined);
   process.exit(0);
 }
@@ -101,7 +124,8 @@ process.once('SIGTERM', () => void shutdown('SIGTERM'));
 process.once('SIGINT', () => void shutdown('SIGINT'));
 process.once('disconnect', () => void shutdown('SIGTERM'));
 
-getCloisterService().start().catch((err) => {
+// PAN-7396: the first patrol already knows whether to spare the network.
+void dataMode.ready.then(() => getCloisterService().start()).catch((err) => {
   console.error('[deacon-child] Cloister start failed:', err);
   emitActivityEntry({
     source: 'supervisor',

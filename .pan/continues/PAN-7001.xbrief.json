@@ -1,0 +1,75 @@
+{
+  "version": "1",
+  "issueId": "PAN-7001",
+  "created": "2026-12-23T08:20:36.795Z",
+  "updated": "2026-12-23T08:37:41.236Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "skip-retired-traces": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7001",
+      "claimedAt": "2026-12-23T08:20:36.794Z",
+      "doneAt": "2026-12-23T08:30:10.667Z"
+    },
+    "skip-retired-traces.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:30:10.667Z"
+    },
+    "skip-retired-traces.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:30:10.667Z"
+    },
+    "skip-retired-traces.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:30:10.667Z"
+    },
+    "skip-retired-traces.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:30:10.667Z"
+    },
+    "skip-retired-traces.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:30:10.667Z"
+    },
+    "name-marker-in-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7001",
+      "claimedAt": "2026-12-23T08:30:18.127Z",
+      "doneAt": "2026-12-23T08:35:16.444Z"
+    },
+    "name-marker-in-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:35:16.444Z"
+    },
+    "name-marker-in-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:35:16.444Z"
+    },
+    "name-marker-in-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:35:16.444Z"
+    },
+    "document-trace-coverage": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7001",
+      "claimedAt": "2026-12-23T08:35:20.838Z",
+      "doneAt": "2026-12-23T08:37:41.236Z"
+    },
+    "document-trace-coverage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:37:41.236Z"
+    },
+    "document-trace-coverage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:37:41.236Z"
+    },
+    "document-trace-coverage.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:37:41.236Z"
+    }
+  }
+}

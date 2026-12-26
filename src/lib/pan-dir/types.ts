@@ -20,6 +20,14 @@ export const PAN_CONTINUE_FILENAME = 'continue.json'
 export const PAN_SESSIONS_FILENAME = 'sessions.jsonl'
 export const PAN_CONTEXT_FILENAME = 'context.md'
 
+/**
+ * Project-level planning paths: committed on the plan home's own branch, never
+ * on a feature branch (docs/XBRIEF.md, "Canonical plan state"). The rebase
+ * rule keeps the target's copy of these (PAN-6007), and the commit decision
+ * reads them as evidence that a repo accepts such commits (PAN-6945).
+ */
+export const PROJECT_LEVEL_PAN_PATHS = ['.pan/orders/', '.pan/notes/', '.pan/backlog/', '.pan/flywheel/', '.pan/skill-overrides/', '.pan/parked.md'] as const
+
 export type PanSpecStatus = 'proposed' | 'active' | 'completed' | 'cancelled'
 
 export const PAN_SPEC_STATUSES = [

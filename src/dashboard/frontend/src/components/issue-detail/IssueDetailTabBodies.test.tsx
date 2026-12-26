@@ -31,6 +31,7 @@ vi.mock('../CommandDeck/ZoneCOverviewTabs/DiscussionsTab', () => ({ DiscussionsT
 vi.mock('../TasksPanel', () => ({ TasksPanel: () => <div data-testid="mock-tasks-panel" /> }));
 vi.mock('../deft/DeftScopeView', () => ({ DeftScopeView: () => null }));
 vi.mock('../deft/DeftScopeDag', () => ({ DeftScopeDag: () => null }));
+vi.mock('./MemberChanges', () => ({ MemberChanges: () => null, useIsSpanningIssue: () => false }));
 
 describe('IssueDetailTabBodies', () => {
   it('Plan shows the map by default and the PRD on prd', () => {

@@ -41,6 +41,7 @@ import type { RecordLocation } from './conversation/types.js';
 import { createCodexSessionParser } from '../../../lib/cost-parsers/codex-parser.js';
 import { readCodexRolloutMessage } from '../../../lib/codex-rollout-message.js';
 import { createIncrementalTranscriptReader } from './incremental-transcript-reader.js';
+import { toolPictures } from './conversation/tool-pictures.js';
 import {
   boundToolResultText,
   estimateMessageChars,
@@ -319,13 +320,14 @@ export function createCodexConversationAccumulator(sessionFile: string, options:
         const callId = typeof payload.call_id === 'string' ? payload.call_id : '';
         // PAN-5211: images become placeholders and long text keeps its head and tail.
         const output = boundToolResultText(extractCodexToolOutput(payload.output)).text;
+        const pictures = toolPictures(payload.output);
         const absolute = callId ? toolCallsByCallId.get(callId) : undefined;
         const position = absolute === undefined ? -1 : absolute - droppedWorkLogRows;
         const wl = position >= 0 ? workLog[position] : undefined;
         if (wl) {
           // A replaced entry is a new object, so earlier result() snapshots keep their own entry.
           if (output) {
-            replaceWork(position, { ...wl, result: output });
+            replaceWork(position, { ...wl, result: output, ...(pictures ? { pictures } : {}) });
             if (location) resultLocations.set(callId, location);
           }
           toolCallsByCallId.delete(callId);
@@ -342,6 +344,7 @@ export function createCodexConversationAccumulator(sessionFile: string, options:
             result: output,
             tone: 'tool',
             sequence: nextRowSequence(location),
+            ...(pictures ? { pictures } : {}),
           });
           if (callId && location) resultLocations.set(id, location);
         }

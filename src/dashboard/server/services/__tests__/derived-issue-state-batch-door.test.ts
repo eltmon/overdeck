@@ -26,7 +26,7 @@ vi.mock('../backend-inventory.js', () => ({
 vi.mock('../../../../lib/overdeck/derived-issue-state.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/overdeck/derived-issue-state.js')>()),
   loadIssueStatesForProject: mocks.libLoad,
-  listRepoPullRequestsStaleOk: mocks.staleOk,
+  readRepoPullRequestsStaleOk: mocks.staleOk,
   readRepoMergeRequestsStaleOk: mocks.mrStaleOk,
 }));
 

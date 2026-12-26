@@ -556,7 +556,7 @@ function prBadges(pr: DerivedIssueState['pr']) {
     {
       key: 'mergeable',
       label: 'mergeable',
-      tone: pr.mergeable ? 'good' : 'bad',
+      tone: pr.mergeable === null ? 'neutral' : pr.mergeable ? 'good' : 'bad',
     },
   ] as const;
 }

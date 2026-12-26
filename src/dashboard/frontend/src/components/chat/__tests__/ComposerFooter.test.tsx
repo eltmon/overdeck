@@ -1087,18 +1087,14 @@ describe('ComposerFooter attachments', () => {
     });
   });
 
-  it('blocks send while image uploads are still in progress', async () => {
+  it('waits with the send while image uploads are still in progress', async () => {
     const fetchMock = vi.mocked(fetch);
-    let resolveUpload: ((response: Response) => void) | null = null;
-    fetchMock.mockImplementation((input) => {
+    let uploadSignal: AbortSignal | null | undefined;
+    fetchMock.mockImplementation((input, init) => {
       const url = String(input);
       if (url.includes('/upload-image')) {
-        return new Promise<Response>((resolve) => {
-          resolveUpload = resolve;
-        });
-      }
-      if (url.includes('/delete-image')) {
-        return Promise.resolve(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        uploadSignal = init?.signal;
+        return new Promise<Response>(() => {});
       }
       if (url.includes('/message')) {
         return Promise.resolve(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
@@ -1132,28 +1128,19 @@ describe('ComposerFooter attachments', () => {
 
     fireEvent.click(screen.getByTitle('Send message (Enter)'));
 
-    expect(mockToastError).toHaveBeenCalledWith('Please wait for uploads to finish');
+    expect(screen.getByText('Waiting for 1 upload, then sending')).toBeInTheDocument();
+    expect(mockToastError).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalledWith(
       '/api/conversations/test-conv/message',
       expect.anything(),
     );
     expect(onSend).not.toHaveBeenCalled();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel sending' }));
+    expect(uploadSignal?.aborted).toBe(false);
     fireEvent.click(screen.getByTitle('Remove slow.png'));
-    resolveUpload?.(new Response(JSON.stringify({ path: '/tmp/overdeck-paste-uploaded.png' }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/conversations/test-conv/delete-image',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ path: '/tmp/overdeck-paste-uploaded.png' }),
-        }),
-      );
-    });
+    expect(uploadSignal?.aborted).toBe(true);
+    expect(screen.queryByText('slow.png')).not.toBeInTheDocument();
   });
 
   it('only enqueues one image when Chromium surfaces it in both .files and .items', async () => {
@@ -1269,17 +1256,35 @@ describe('ComposerFooter attachments', () => {
 
     expect(await screen.findByText('broken.png')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText(/Failed to upload attachment/i)).toBeInTheDocument();
+      expect(screen.getByText('Upload failed')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTitle('Send message (Enter)'));
 
-    expect(mockToastError).toHaveBeenCalledWith('Remove failed uploads before sending');
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Not sent: an attachment didn't upload. Retry it, or choose Send without it."));
+    expect(screen.getByRole('button', { name: 'Send without it' })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith(
       '/api/conversations/test-conv/message',
       expect.anything(),
     );
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('sends a failed upload again when Retry is pressed (PAN-7160)', async () => {
+    let uploads = 0;
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/upload-image')) {
+        uploads += 1;
+        return uploads === 1 ? new Response('', { status: 500 }) : Response.json({ path: '/tmp/again.md' });
+      }
+      return Response.json({});
+    });
+    render(<ComposerFooter conversation={conversation} />);
+    fireEvent.change(screen.getByTestId('composer-attach-input'), { target: { files: [new File(['# x'], 'notes.md', { type: 'text/markdown' })] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry upload of notes.md' }));
+    expect(await screen.findByText('Uploaded')).toBeInTheDocument();
+    expect(uploads).toBe(2);
   });
 
   it('uploads files selected through the paperclip attach button', async () => {

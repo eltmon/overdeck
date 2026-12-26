@@ -9,6 +9,7 @@ import { getOverdeckHome } from '../../lib/paths.js';
 import { getAgentState } from '../../lib/agents.js';
 import { inferIssueIdFromStackContainerName } from '../../lib/workspace/stack-health.js';
 import { removeComposeProjectNetworks, workspaceComposeArgs } from '../../lib/workspace-manager/docker.js';
+import { readVolumeUse, settleStackVolumes } from '../../lib/workspace-manager/kept-volumes.js';
 import {
   findOrphanedWorkspaceNetworks,
   removeOrphanedWorkspaceNetwork,
@@ -248,8 +249,9 @@ async function composeDown(candidate: ReapCandidate): Promise<void> {
   // unchanged — a -p-only down already removes a project's containers by
   // label, profiled or not.
   const args = candidate.composeFiles.length > 0
-    ? [...workspaceComposeArgs(candidate.composeFiles, candidate.project, { ui: true }), 'down', '-v', '--remove-orphans']
-    : ['compose', '-p', candidate.project, 'down', '-v', '--remove-orphans'];
+    ? [...workspaceComposeArgs(candidate.composeFiles, candidate.project, { ui: true }), 'down', '--remove-orphans']
+    : ['compose', '-p', candidate.project, 'down', '--remove-orphans'];
+  const before = await readVolumeUse().catch(() => null);
   await execFileAsync('docker', args, {
     cwd: candidate.workingDir && existsSync(candidate.workingDir) ? candidate.workingDir : process.cwd(),
     encoding: 'utf-8',
@@ -259,6 +261,8 @@ async function composeDown(candidate: ReapCandidate): Promise<void> {
   // PAN-3900: compose down leaves the project's networks behind when a
   // foreign container (traefik) is attached; remove them explicitly.
   await removeComposeProjectNetworks(candidate.project);
+  // PAN-7308: caches go; a database gets its date.
+  for (const step of (await settleStackVolumes(candidate.project, before)).steps) console.log(chalk.dim(`  ${step}`));
 }
 
 function printCandidates(candidates: ReapCandidate[], apply: boolean | undefined): void {
@@ -280,7 +284,7 @@ function printCandidates(candidates: ReapCandidate[], apply: boolean | undefined
   }
   console.log('');
   if (!apply) {
-    console.log(chalk.dim('Dry run only. Re-run with --apply to run docker compose down -v --remove-orphans.'));
+    console.log(chalk.dim('Dry run only. Re-run with --apply to remove the containers, networks and caches; a database stays for 7 days.'));
   }
 }
 

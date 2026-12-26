@@ -95,14 +95,18 @@ export async function routedModels(
   return [...flywheel, ...attempt(() => resolveModel('work', undefined, cfg))];
 }
 
-/** The dashboard's plan-usage snapshot for a CLI verb; null on any error (unreachable, timeout, bad body). */
-export async function fetchSnapshotForCli(): Promise<PlanUsageSnapshot | null> {
+/**
+ * The dashboard's plan-usage snapshot for a CLI verb; null on any error (unreachable, timeout, bad body).
+ * Under Vitest it is null unless the test passes `fetchImpl`, so no test reads the machine's real usage (PAN-7099).
+ */
+export async function fetchSnapshotForCli(fetchImpl?: typeof fetch): Promise<PlanUsageSnapshot | null> {
+  if (!fetchImpl && process.env.VITEST) return null;
   try {
     const [{ getDashboardApiUrl }, { ensureInternalToken, INTERNAL_TOKEN_HEADER }] = await Promise.all([
       import('../config.js'),
       import('../internal-token.js'),
     ]);
-    const response = await fetch(`${getDashboardApiUrl()}/api/plan-usage`, {
+    const response = await (fetchImpl ?? fetch)(`${getDashboardApiUrl()}/api/plan-usage`, {
       headers: { [INTERNAL_TOKEN_HEADER]: ensureInternalToken() },
       signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS),
     });
@@ -117,8 +121,9 @@ export async function fetchSnapshotForCli(): Promise<PlanUsageSnapshot | null> {
 /** The CLI's whole pre-flight: snapshot, routed models, warn threshold. Never throws. */
 export async function cliHeadroomWarnings(kind: 'swarm' | 'flywheel', input: { issueId?: string; workspace?: string } = {}): Promise<string[]> {
   try {
-    const [snapshot, models, { readPlanUsageConfig }] = await Promise.all([
-      fetchSnapshotForCli(),
+    const snapshot = await fetchSnapshotForCli();
+    if (!snapshot) return [];
+    const [models, { readPlanUsageConfig }] = await Promise.all([
       routedModels(kind, input),
       import('./config.js'),
     ]);

@@ -22,8 +22,6 @@
  *   POST /api/update/check
  *   POST /api/update/install
  *   GET  /api/registered-projects
- *   GET  /api/confirmations
- *   POST /api/confirmations/:id/respond
  *   GET  /api/skills
  *   GET  /api/skills/overrides
  *   PUT  /api/skills/overrides

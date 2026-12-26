@@ -85,7 +85,7 @@ describe('handleConversationMessage: PAN-6360 trigger 1 (composer send)', () => 
     const { response, ensure, deliver, order } = await send({ outcome: 'moved' });
 
     expect(ensure).toHaveBeenCalledWith('conv-moving', 'composer');
-    expect(deliver).toHaveBeenCalledWith('conv-moving', 'hello again', 'conversation-message', expect.anything());
+    expect(deliver).toHaveBeenCalledWith('conv-moving', 'hello again', 'conversation-message', expect.anything(), { origin: 'system' });
     expect(order).toEqual(['move', 'ensure-main', 'deliver']);
     expect(response.status).toBeLessThan(300);
   });

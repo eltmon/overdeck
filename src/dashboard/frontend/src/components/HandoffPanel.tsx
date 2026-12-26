@@ -97,7 +97,7 @@ export function HandoffPanel({ agentId }: HandoffPanelProps) {
             <button
               onClick={handleAutoHandoff}
               disabled={handoffMutation.isPending}
-              className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-foreground bg-warning hover:bg-warning/90 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-[color:var(--warning-ink,var(--foreground))] bg-warning hover:bg-warning/90 rounded disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ArrowRight className="w-3 h-3" />
               Hand off to {suggestion.suggestedModel}

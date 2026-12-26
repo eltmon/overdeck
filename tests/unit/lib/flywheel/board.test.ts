@@ -61,6 +61,7 @@ describe('activity labels (FR-5)', () => {
     const types: PipelineJournalEntryType[] = [
       'verification.started', 'verification.passed', 'verification.failed', 'verification.deferred', 'verification.deferral-escalated', 'verification.retry-refused', 'verification.refused',
       'review.requested', 'review.dispatched', 'review.redispatched', 'review.halted', 'review.verdict',
+      'review.started', 'review.verdict-held', 'review.reminded',
       'review.verdict-refused', 'review.aborted', 'review.synthesis-gave-up',
       'review.verdict-deferred', 'review.verdict-replay-gave-up',
       'review.stalled', 'review.stall-escalated', 'review.dispatch-failed', 'review.resume-declined',
@@ -73,9 +74,13 @@ describe('activity labels (FR-5)', () => {
       'blocked.declared', 'blocked.woken',
       'handoff.requested', 'handoff.deferred', 'handoff.retried', 'handoff.started', 'handoff.abandoned', 'planning.finalized',
       'workspace.adopted', 'workspace.adoption-failed', 'workspace.synced-to-pr-head',
+      'members.adopted',
       'operator.decision-requested', 'operator.decision-answered', 'operator.decision-withdrawn',
+      'operator.push-requested', 'operator.push-observed',
       'stack.reclaimed', 'stack.restored', 'stack.evicted',
-      'close-out.deploy-observed',
+      'close-out.completed', 'close-out.deploy-observed',
+      'reopen.reset',
+      'release.accepted',
     ];
     expect(Object.keys(JOURNAL_ACTIVITY_LABELS).sort()).toEqual([...types].sort());
     for (const label of Object.values(JOURNAL_ACTIVITY_LABELS)) {

@@ -131,6 +131,11 @@ List sign-ins waiting for your approval. Each line shows the sign-in's id, the c
 the host it redirects to, where it came from, the level it asked for and when it expires. The
 list never shows the code: you read that off the client's own sign-in page (PAN-6231).
 
+The origin is one of `this machine`, `another device`, `Tailscale Funnel`, `overdeck.ai relay`
+or `shared address`, followed by the caller's IP address in parentheses when it is known.
+`this machine` appears only when the dashboard confirmed the request came from a browser or
+process on this machine; a sign-in from the LAN or the tailnet says `another device` (PAN-6283).
+
 ```
 <id>  <client name>  → <redirect host>  from <origin>  wants <level>  expires <time>
 ```

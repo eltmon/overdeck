@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 
+import { setLatePermissionConfirm } from '../lib/latePermission';
 import { Modal } from './shared/Modal';
 import formStyles from './shared/ModalForm.module.css';
 
@@ -172,6 +173,9 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
       setDialog(state);
     });
   }, [dismissPending]);
+
+  // PAN-7057: the permission-answer helpers ask through this dialog.
+  useEffect(() => setLatePermissionConfirm(confirm), [confirm]);
 
   const alert = useCallback((options: AlertOptions): Promise<void> => {
     dismissPending();

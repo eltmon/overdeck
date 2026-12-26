@@ -24,6 +24,7 @@ describe('merge CLI', () => {
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.ensureInternalToken.mockReturnValue('secret-token');
     vi.stubEnv('OVERDECK_DASHBOARD_URL', 'http://dashboard.test/');
+    vi.stubEnv('OVERDECK_AGENT_ID', 'conv-flywheel');
     process.exitCode = undefined;
   });
 
@@ -41,7 +42,7 @@ describe('merge CLI', () => {
 
     expect(fetchImpl).toHaveBeenCalledWith('http://dashboard.test/api/merge-train/auto-merge/PAN-123', {
       method: 'DELETE',
-      headers: { 'x-pan-test-token': 'secret-token' },
+      headers: { 'x-pan-test-token': 'secret-token', 'x-overdeck-sender': 'conv-flywheel' },
     });
     expect(logSpy).toHaveBeenCalledWith('Cancelled auto-merge for PAN-123');
     expect(errorSpy).not.toHaveBeenCalled();
@@ -90,6 +91,12 @@ describe('merge CLI', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('says that a merge waiting in the queue was cancelled (PAN-7238)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await mergeCancelCommand('pan-7176', vi.fn(async () => new Response(JSON.stringify({ queued: true, remainingActionable: 0 }))) as never);
+    expect(log).toHaveBeenCalledWith('Cancelled the waiting merge of PAN-7176');
+  });
+
   it('registers pan merge cancel <id>', () => {
     const program = new Command();
     registerMergeCommands(program);
@@ -115,7 +122,7 @@ describe('merge CLI', () => {
 
     expect(fetchSpy).toHaveBeenCalledWith('http://dashboard.test/api/merge-train/auto-merge/PAN-123', {
       method: 'DELETE',
-      headers: { 'x-pan-test-token': 'secret-token' },
+      headers: { 'x-pan-test-token': 'secret-token', 'x-overdeck-sender': 'conv-flywheel' },
     });
     expect(logSpy).toHaveBeenCalledWith('Cancelled auto-merge for PAN-123');
     expect(process.exitCode).toBeUndefined();

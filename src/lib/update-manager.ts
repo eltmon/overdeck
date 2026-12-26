@@ -12,7 +12,10 @@ import {
 } from '@overdeck/contracts';
 
 import { ensureDurableRuntime } from './anywhere/connect-runtime.js';
+import { gitHubNetworkCall } from './github-quota/github-door.js';
 import { panCliInvocation } from './pan-cli-invocation.js';
+import { isNoAnswer } from './github-quota/no-answer.js';
+import { networkFetch } from './network/outbound.js';
 
 const execFileAsync = promisify(execFile);
 const NPM_DIST_TAGS_URL = 'https://registry.npmjs.org/-/package/%40overdeck%2Fcore/dist-tags';
@@ -95,6 +98,7 @@ export class UpdateManager {
   private readonly fetchImpl: typeof fetch;
   private readonly runtimeHome: string | null;
   private readonly installDeps: UpdateInstallDeps;
+  private readonly updatedRoot: string | undefined;
   private installPromise: Promise<void> | null = null;
 
   constructor(options: {
@@ -103,10 +107,17 @@ export class UpdateManager {
     fetchImpl?: typeof fetch;
     /** OVERDECK_HOME whose `pan connect` runtime this process runs from; install() updates that runtime (PAN-4722). */
     runtimeHome?: string | null;
+    /**
+     * The package root that holds the new version after install(), when it is
+     * not this process's own: a dashboard copy updates the install it came
+     * from (PAN-7119 D-12). The sync and the restart then run that CLI.
+     */
+    updatedRoot?: string;
     installDeps?: Partial<UpdateInstallDeps>;
   }) {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.runtimeHome = options.runtimeHome ?? null;
+    this.updatedRoot = options.updatedRoot;
     this.installDeps = { ...defaultInstallDeps, ...options.installDeps };
     this.snapshot = {
       phase: 'idle',
@@ -129,17 +140,23 @@ export class UpdateManager {
     };
   }
 
+  /** The package root the restart after an update must run: `updatedRoot` once the update is ready, else null. */
+  installedRoot(): string | null {
+    return this.snapshot.phase === 'ready' ? this.updatedRoot ?? null : null;
+  }
+
   getSnapshot(): UpdateSnapshot {
     return { ...this.snapshot };
   }
 
   async check(): Promise<UpdateSnapshot> {
     if (this.snapshot.phase === 'checking') return this.getSnapshot();
+    const last = this.snapshot;
     this.snapshot = { ...this.snapshot, phase: 'checking', error: null };
     try {
       const [tagsResponse, releasesResponse] = await Promise.all([
-        this.fetchImpl(NPM_DIST_TAGS_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) }),
-        this.fetchImpl(GITHUB_RELEASES_URL, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000) }),
+        networkFetch(NPM_DIST_TAGS_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) }, { fetchImpl: this.fetchImpl }),
+        gitHubNetworkCall({ caller: 'ui', write: false, waitLimitMs: 10_000 }, () => this.fetchImpl(GITHUB_RELEASES_URL, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000) })),
       ]);
       if (!tagsResponse.ok) throw new Error(`npm registry returned ${tagsResponse.status}`);
       if (!releasesResponse.ok) throw new Error(`GitHub Releases returned ${releasesResponse.status}`);
@@ -161,6 +178,11 @@ export class UpdateManager {
         lastCheckedAt: new Date().toISOString(),
       };
     } catch (error) {
+      // PAN-7396: no answer says nothing about the releases, so what the last check found stands.
+      if (isNoAnswer(error) && (last.phase === 'available' || last.phase === 'current')) {
+        this.snapshot = { ...last, error: error instanceof Error ? error.message : String(error) };
+        return this.getSnapshot();
+      }
       this.snapshot = {
         ...this.snapshot,
         phase: 'error',
@@ -199,7 +221,7 @@ export class UpdateManager {
 
   /** D-5: the files are already replaced, so a sync failure is reported, never fatal. Null on success. */
   private async syncAfterInstall(version: string): Promise<string | null> {
-    const sync = panCliInvocation(['sync']);
+    const sync = panCliInvocation(['sync'], { root: this.updatedRoot });
     try {
       await this.installDeps.execFile(sync.command, sync.args);
       return null;

@@ -7,6 +7,7 @@
  * Every fetcher returns `{ status, body }` so a caller can branch on 403 (a
  * paired device's session cannot create pairing links or add addresses).
  */
+import type { McpSignInApproval } from '@overdeck/contracts';
 import type { EnvironmentDescriptor } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
@@ -106,20 +107,7 @@ export function isMcpOAuthLevel(value: unknown): value is McpOAuthLevel {
 }
 
 /** Mirrors `PendingApprovalView` in src/lib/mcp/oauth-service.ts. */
-export interface McpSignInApproval {
-  id: string;
-  clientId: string;
-  clientName: string;
-  redirectHost: string;
-  requestedLevel: string;
-  createdAt: string;
-  expiresAt: string;
-  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
-  sharedAddress: boolean;
-  /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
-  ingress: 'funnel' | 'relay' | 'gateway' | null;
-  clientIp: string;
-}
+export type { McpSignInApproval };
 
 /** Mirrors `SignInView` in src/lib/mcp/oauth-service.ts. */
 export interface McpSignIn {

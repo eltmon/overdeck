@@ -1,0 +1,166 @@
+{
+  "version": "1",
+  "issueId": "PAN-7089",
+  "created": "2026-12-23T07:58:32.732Z",
+  "updated": "2026-12-23T08:56:32.525Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T08:56Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-23T08:56:32.525Z"
+    }
+  ],
+  "items": {
+    "install-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T07:58:32.732Z",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "ci-workflow": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T08:05:03.636Z",
+      "doneAt": "2026-12-23T08:08:21.320Z"
+    },
+    "ci-workflow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:08:21.320Z"
+    },
+    "ci-workflow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:08:21.320Z"
+    },
+    "ci-workflow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:08:21.320Z"
+    },
+    "desktop-workflow": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T08:08:31.348Z",
+      "doneAt": "2026-12-23T08:42:22.273Z"
+    },
+    "native-workflows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T08:15:02.906Z",
+      "doneAt": "2026-12-23T08:20:51.808Z"
+    },
+    "release-workflow": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T08:17:43.522Z",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "native-workflows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:20:51.808Z"
+    },
+    "native-workflows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:20:51.808Z"
+    },
+    "ci-install-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T08:20:58.096Z",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "release-workflow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "release-workflow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "ci-install-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "ci-install-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "install-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T08:24:02.008Z",
+      "doneAt": "2026-12-23T08:34:48.501Z"
+    },
+    "contract-gate-row": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:35.315Z"
+    },
+    "contract-gate-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:35.315Z"
+    },
+    "contract-gate-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:35.315Z"
+    },
+    "contract-gate-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:35.315Z"
+    },
+    "install-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:48.501Z"
+    },
+    "install-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:48.501Z"
+    },
+    "install-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:48.501Z"
+    },
+    "desktop-workflow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:42:22.273Z"
+    },
+    "desktop-workflow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:42:22.273Z"
+    },
+    "desktop-workflow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:42:22.273Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T08:56:32Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7089\n\nPull request: https://github.com/eltmon/overdeck/pull/7095 (head `08f8ec74`)\n\nSource: check_run:test-browser\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-browser\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158440577969/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51290606348/job/158440577969  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

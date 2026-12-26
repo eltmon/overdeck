@@ -1,0 +1,389 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T05:54:03Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6952: Browser: clicking a page in Watching mode gives no feedback that input is paused",
+    "updated": "2026-12-23T05:54:46.542Z"
+  },
+  "plan": {
+    "id": "pan-6952",
+    "title": "Browser: clicking a page in Watching mode gives no feedback that input is paused",
+    "status": "running",
+    "uid": "6d35f6f4-2612-41b0-a18b-6ba78f59deec",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T05:54:03Z",
+    "updated": "2026-12-23T05:54:46.542Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6952",
+        "label": "PAN-6952",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "browser",
+      "control",
+      "accessibility",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "A browser page that this viewer does not control looks interactive, but the stream view drops every click, tap and key without saying so. Only a small footer label hints at it.",
+      "Proposal": "BrowserStreamView shows a small card beside an ignored click or tap, or at the bottom for a key or paste. The card gives one of five reasons and offers Take control when the viewer may use it. The ignored input is never sent. The card closes when the server confirms control, and the next click acts once.",
+      "NonGoals": "- No taking control by clicking the page, and no replay of the ignored click\n- No change to /ws/browser, to server control rules or to the PAN-6951 restore\n- No change to the footer labels, the agent strip or the phone's top strip\n- No prompt for hover, wheel, swipe, right click, long press or file drop\n- No prompt on native desktop tabs or on the phone's mini player\n- No new text for a page dialog that waits while nobody has control\n- No automatic timeout for the prompt\n- No setting, flag or environment variable"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Show the prompt on the canvas click event, not on pointerdown",
+        "rationale": "A Chromium probe showed exactly one click for a mouse press and for a tap. A card that opens on pointerdown could sit under the finger when it lifts."
+      },
+      {
+        "summary": "Put the prompt inside BrowserStreamView",
+        "rationale": "That component owns the pointer handlers, control state and key field, so the pane, the phone viewer and the floating player all get the prompt."
+      },
+      {
+        "summary": "Place the card beside the click, and pin it to an edge in stages under 280 px high",
+        "rationale": "The issue asks for help where the person clicks, and the action must stay visible in a narrow pane."
+      },
+      {
+        "summary": "Add Dismiss and Escape, with no timer",
+        "rationale": "People who only want to watch need a way to clear the page, and a timer could remove the text before it is read."
+      },
+      {
+        "summary": "Make the key field readOnly instead of disabled for a watcher",
+        "rationale": "A disabled field cannot take focus, so keyboard users could not reach the page or learn why it ignores them."
+      },
+      {
+        "summary": "Never focus the prompt when it opens",
+        "rationale": "Someone who is typing when an agent takes the tab would press Take control with their next Space or Enter."
+      },
+      {
+        "summary": "Read-only wins over who controls the tab",
+        "rationale": "A viewer that can never take control needs that reason first."
+      },
+      {
+        "summary": "Keep the footer label Watching and the agent strip unchanged",
+        "rationale": "The prompt answers the issue, and other tests and docs depend on both."
+      }
+    ],
+    "items": [
+      {
+        "id": "paused-prompt-click",
+        "title": "Show why input is paused, with Take control, when a watcher clicks or taps the page",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T05:54:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6952",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserPausedInput.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserPausedInput.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPausedPrompt.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPausedPrompt.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/browserPausedInput.test.ts src/components/Stage/panes/browser/BrowserStreamView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "browserPausedInput.test.ts and BrowserStreamView.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-10",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1: create browserPausedInput.ts, BrowserPausedPrompt.tsx and its CSS module with the PRD's code, then make the eight BrowserStreamView.tsx edits of step 4. Trigger the prompt as PRD D-1 describes, fallback included, and keep every input guard. Add the named tests and the CI subset line."
+        },
+        "items": [
+          {
+            "id": "paused-prompt-click.ac1",
+            "title": "Given an unclaimed tab, another viewer, an agent, a read-only session or no control message yet, when the person clicks the page, then the prompt shows that state's message from the PRD reason table, and only the first three offer Take control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-click.ac2",
+            "title": "Given a mouse click or a touch tap on a page this viewer does not control, then the prompt opens and the view sends no input at all",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-click.ac3",
+            "title": "Given the prompt is open, when Take control is pressed, then the view sends one takeControl and the prompt stays until a control message says 'you', then closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-click.ac4",
+            "title": "Given control became 'you', when the person clicks once, then the view sends exactly one 'down' and one 'up' and never sends the ignored click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-click.ac5",
+            "title": "Given the prompt is open, when Dismiss is pressed, then the prompt closes and the view sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "paused-prompt-keyboard",
+        "title": "Let a keyboard user reach the watched page, open the prompt and take control",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T05:54:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6952",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPane.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/BrowserStreamView.test.tsx src/components/Stage/panes/BrowserPane.test.tsx src/components/Stage/BrowserFloatingPlayer.test.tsx src/components/mobile/__tests__/MobileBrowserTab.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BrowserStreamView, BrowserPane, BrowserFloatingPlayer and MobileBrowserTab tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2: make the sentinel textarea readOnly instead of disabled for a watcher, show the prompt on Enter, a printable key or a paste, close it on Escape, and return focus to the sentinel after a keyboard Take control while swallowing the held Enter. Use the PRD's code for each step and add the named tests."
+        },
+        "items": [
+          {
+            "id": "paused-prompt-keyboard.ac1",
+            "title": "Given a viewer that does not control the tab, then the Browser page field accepts focus, is read-only, and still sends no key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-keyboard.ac2",
+            "title": "Given that field has focus, when Enter, a printable character or a paste arrives, then the prompt opens and nothing is sent; Tab and Ctrl, Meta or Alt shortcuts leave it closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-keyboard.ac3",
+            "title": "Given the prompt is open, when Escape is pressed in the field or in the prompt, then the prompt closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-keyboard.ac4",
+            "title": "Given Take control was pressed with the keyboard, when control becomes 'you', then the field receives focus, the held Enter's repeat and keyup send no key input, and a new Enter press sends one 'down' and one 'up'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-keyboard.ac5",
+            "title": "Given Take control was pressed with a pointer, when control becomes 'you', then the field does not receive focus, so a phone keyboard never opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "paused-prompt-chromium",
+        "title": "Prove the prompt's layout and mouse, touch and keyboard paths in real Chromium",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T05:54:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6952",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/e2e/fixtures/browser-paused-prompt.ts",
+            "tests/e2e/browser/browser-paused-prompt.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/browser-paused-prompt.slow.test.ts --maxWorkers=1",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "browser-paused-prompt.slow.test.ts passes, or the PR body states why Chromium could not start",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3: add the fixture that renders BrowserStreamView in a sized box and the slow spec with a fake /ws/browser server, as WI-3 describes. Copy the Vite setup of participant-roster.slow.test.ts. Use one isolated browser context per case, and wait on locators or messages, never on fixed delays."
+        },
+        "items": [
+          {
+            "id": "paused-prompt-chromium.ac1",
+            "title": "Given stages of 240x600, 526x755 and 240x128 px, when the page is clicked 8 px from each corner, then the card and its Take control button stay inside the stage and the card does not cover the clicked point",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-chromium.ac2",
+            "title": "Given a mouse click and, in a second case, a touch tap on an unclaimed page, then the test server receives no press before takeControl and exactly one 'down' and one 'up' for the next click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paused-prompt-chromium.ac3",
+            "title": "Given only the keyboard, when the person presses Tab, Enter, Tab and a held Enter, then the server receives one takeControl, and the only key inputs it receives are those of the letter typed afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-paused-prompt",
+        "title": "Document the paused-input prompt for users and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T05:54:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6952",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "changelog.d/pan-6952.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4: extend the Control and The tab viewer sections of features/browser.mdx, add the Paused input bullet to Control and lanes in docs/BROWSER-ARCHITECTURE.md, and create changelog.d/pan-6952.md with the PRD's text."
+        },
+        "items": [
+          {
+            "id": "document-paused-prompt.ac1",
+            "title": "The Control section of features/browser.mdx shows a reader that a click, tap or key on a watched page says why it did nothing, that the ignored input is not sent later, and how to dismiss the prompt or reach it with the keyboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-paused-prompt.ac2",
+            "title": "The Control and lanes section of docs/BROWSER-ARCHITECTURE.md contains the triggers, the five reasons and their order, when the prompt closes, the readOnly sentinel, and the two views that never show the prompt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-paused-prompt.ac3",
+            "title": "changelog.d/pan-6952.md contains one Fixed bullet that links issue 6952, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "paused-prompt-click",
+        "to": "paused-prompt-keyboard",
+        "type": "blocks"
+      },
+      {
+        "from": "paused-prompt-keyboard",
+        "to": "paused-prompt-chromium",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-6952-browser-clicking-a-page-in-watching-mode-gives-no-feedback-that-input-is-paused.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

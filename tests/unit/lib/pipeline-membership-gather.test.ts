@@ -9,10 +9,26 @@ import {
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runGh: vi.fn(),
+  trackerOwnsStatus: vi.fn(() => false),
+  overdeckClosedOut: vi.fn(() => false),
+}));
 
 vi.mock('../../../src/lib/github-quota/run-gh.js', () => ({
   runGh: mocks.runGh,
+}));
+
+// PAN-7108 (WI-12): ticketClosedOut comes from the one status-owner policy, never
+// this file's own trackerType resolution (D-3).
+vi.mock('../../../src/lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: mocks.trackerOwnsStatus,
+}));
+
+vi.mock('../../../src/lib/lifecycle/ticket-close-out.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/lifecycle/ticket-close-out.js')>()),
+  overdeckClosedOut: mocks.overdeckClosedOut,
 }));
 
 import {
@@ -70,7 +86,7 @@ function deps(): PipelineMembershipGatherDeps {
     ]),
     listPhaseLabeledIssues: vi.fn().mockResolvedValue([]),
     listOpenPullRequests: vi.fn().mockResolvedValue([{
-      headRefName: 'feature/pan-2', headRepoFullName: 'eltmon/overdeck',
+      headRefName: 'feature/pan-2',
     }]),
     listOpenMergeRequests: vi.fn().mockResolvedValue([]),
     listMergedPullRequestHeads: vi.fn().mockResolvedValue(['feature/pan-1']),
@@ -88,7 +104,11 @@ function deps(): PipelineMembershipGatherDeps {
   };
 }
 
-beforeEach(() => resetMergedHeadsSeenForTests());
+beforeEach(() => {
+  resetMergedHeadsSeenForTests();
+  mocks.trackerOwnsStatus.mockReturnValue(false);
+  mocks.overdeckClosedOut.mockReturnValue(false);
+});
 
 describe('pipeline membership unavailability contract', () => {
   it('exports the ordered reason set used by the typed gather error', () => {
@@ -130,6 +150,16 @@ describe('listOpenPullRequestsSnapshot (PAN-5224)', () => {
   afterEach(() => {
     vi.useRealTimers();
     setWebhookHealthProvider(() => false);
+  });
+
+  it('leaves out a PR whose head is in a fork or a deleted fork (PAN-6285)', async () => {
+    const row = (number: number, head: object | null) => ({
+      number, title: 't', html_url: 'u', state: 'open',
+      head: { ref: 'feature/pan-2', repo: head }, base: { ref: 'main', repo: { id: 1, full_name: `${owner}/${repo}` } },
+    });
+    mocks.runGh.mockResolvedValue({ stdout: JSON.stringify([[row(1, { id: 2, full_name: `someone/${repo}` }), row(2, null)], [row(3, { id: 1 })]]) });
+
+    expect((await listOpenPullRequestsSnapshot(owner, repo)).map((pr) => pr.number)).toEqual([3]);
   });
 
   it('healthy webhooks: two reads 4 minutes apart hit runGh once (ac1)', async () => {
@@ -261,6 +291,7 @@ describe('snapshotBranchRefs', () => {
     });
 
     await expect(snapshotBranchRefs('/expected/repo', 'main', refPatterns, run)).resolves.toEqual({
+      defaultBranch: 'main',
       refs: 'bbb feature/pan-1\n',
       unmergedRefs: 'feature/pan-2\n',
       firstParentShas: 'aaa\n',
@@ -449,6 +480,61 @@ describe('gatherProjectLensSignals', () => {
     ]);
   });
 
+  // PAN-7108 (WI-12, membership-closed-out): ticketClosedOut is set only when all
+  // three hold — the policy says kept, work landed, and Overdeck's own cleanup ran.
+  // In the shared fixture, PAN-1 has both a merged PR on record and a currently
+  // unmerged branch ref — the ordinary squash-merge-with-kept-branch case
+  // (Overdeck's merges are squash by default, and close_out.delete_feature_branch
+  // defaults to false), proven explicitly below.
+  it('sets ticketClosedOut when the ticket is kept, its PR merged, and Overdeck closed it out', async () => {
+    mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
+    mocks.overdeckClosedOut.mockReturnValue(true);
+
+    const result = await gatherProjectLensSignals(project, deps());
+
+    const byId = new Map(result.map((signal) => [signal.issueId, signal]));
+    expect(byId.get('PAN-1')).toMatchObject({ hasMergedPr: true, ticketClosedOut: true });
+    expect(mocks.overdeckClosedOut).toHaveBeenCalledWith(project.path, 'PAN-1');
+    // PAN-4 is open with no merged PR and no landed branch work — kept or not, nothing to close out.
+    expect(byId.get('PAN-4')).not.toHaveProperty('ticketClosedOut');
+  });
+
+  // Review (run 397a12da): a reverted fix had guarded mergedPrIssues with
+  // !unmergedBranchIssues too, which reads every ordinary squash-merged ticket
+  // whose feature branch is still on disk as still open — squash leaves the
+  // branch's own commits forever unreachable from the target, so the ref never
+  // leaves --no-merged's output. This is the exact default-settings scenario
+  // (squash merge, close_out.delete_feature_branch: false) the review's probe
+  // named; it must resolve ticketClosedOut: true, not stay open indefinitely.
+  it('sets ticketClosedOut for a squash-merged PR whose branch is kept on disk (default settings)', async () => {
+    mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
+    mocks.overdeckClosedOut.mockReturnValue(true);
+    const squashDeps = deps();
+    squashDeps.run = vi.fn().mockImplementation(async (command: string, args: string[], cwd?: string) => {
+      if (command === 'git' && args[0] === 'rev-parse') return cwd;
+      // Squash merge: feature/pan-1's commits are never reachable from main,
+      // so the ref stays listed by --no-merged for as long as it exists.
+      if (command === 'git' && args.includes('--no-merged=main')) return 'feature/pan-1\n';
+      if (command === 'git') return 'feature/pan-1\n';
+      throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+    });
+
+    const result = await gatherProjectLensSignals(project, squashDeps);
+
+    const byId = new Map(result.map((signal) => [signal.issueId, signal]));
+    expect(byId.get('PAN-1')).toMatchObject({ hasMergedPr: true, branchUnmerged: true, ticketClosedOut: true });
+  });
+
+  it('leaves ticketClosedOut unset when the policy says kept but Overdeck has not cleaned up yet', async () => {
+    mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
+    mocks.overdeckClosedOut.mockReturnValue(false);
+
+    const result = await gatherProjectLensSignals(project, deps());
+
+    const byId = new Map(result.map((signal) => [signal.issueId, signal]));
+    expect(byId.get('PAN-1')).not.toHaveProperty('ticketClosedOut');
+  });
+
   it('PAN-2887: contained branch off main first-parent line yields hasMergedBranchWork; fresh zero-ahead branch does not', async () => {
     const mocked = deps();
     mocked.listOpenIssues = vi.fn().mockResolvedValue([{ number: 7, labels: [] }, { number: 8, labels: [] }]);
@@ -551,7 +637,7 @@ describe('gatherProjectLensSignals', () => {
     mocked.listOpenIssues = vi.fn().mockResolvedValue([{ number: 22, labels: [] }]);
     mocked.listPhaseLabeledIssues = vi.fn().mockResolvedValue([]);
     mocked.listOpenPullRequests = vi.fn().mockResolvedValue([{
-      headRefName: 'strike/pan-22', headRepoFullName: 'eltmon/overdeck',
+      headRefName: 'strike/pan-22',
     }]);
     mocked.listMergedPullRequestHeads = vi.fn().mockResolvedValue([]);
     mocked.listSpecIssueIds = vi.fn().mockResolvedValue([]);
@@ -793,7 +879,7 @@ describe('gatherProjectLensSignals', () => {
     mocked.listOpenIssues = vi.fn().mockRejectedValue(new Error('GitHub issues must not be queried'));
     mocked.listPhaseLabeledIssues = vi.fn().mockRejectedValue(new Error('GitHub issue labels must not be queried'));
     mocked.listOpenPullRequests = vi.fn().mockResolvedValue([{
-      headRefName: 'feature/lex-1', headRepoFullName: 'eltmon/lexerra',
+      headRefName: 'feature/lex-1',
     }]);
     mocked.listMergedPullRequestHeads = vi.fn().mockResolvedValue([]);
     mocked.listSpecIssueIds = vi.fn().mockResolvedValue([]);
@@ -1029,13 +1115,12 @@ describe('gatherProjectLensSignals', () => {
     });
   });
 
-  it('ignores foreign refs, specs, and fork pull requests', async () => {
+  it('ignores foreign refs, specs, and pull requests of other prefixes', async () => {
     const mocked = deps();
     mocked.listOpenIssues = vi.fn().mockResolvedValue([]);
     mocked.listPhaseLabeledIssues = vi.fn().mockResolvedValue([]);
     mocked.listOpenPullRequests = vi.fn().mockResolvedValue([
-      { headRefName: 'feature/pan-2', headRepoFullName: 'someone/overdeck' },
-      { headRefName: 'feature/krux-3', headRepoFullName: 'eltmon/overdeck' },
+      { headRefName: 'feature/krux-3' },
     ]);
     mocked.listSpecIssueIds = vi.fn().mockResolvedValue(['KRUX-4']);
     mocked.run = vi.fn().mockImplementation(async (_command, args, cwd) =>
@@ -1481,7 +1566,7 @@ describe('gatherProjectLensSignals', () => {
       { number: 34, state: 'closed', labels: [] },
     ]);
     mocked.listOpenPullRequests = vi.fn().mockResolvedValue([
-      { headRefName: 'feature/pan-34', headRepoFullName: 'eltmon/overdeck' },
+      { headRefName: 'feature/pan-34' },
     ]);
     mocked.listIssueStates = vi.fn().mockResolvedValue([
       { number: 34, state: 'closed' },

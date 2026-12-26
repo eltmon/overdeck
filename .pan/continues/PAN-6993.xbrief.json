@@ -1,0 +1,115 @@
+{
+  "version": "1",
+  "issueId": "PAN-6993",
+  "created": "2026-12-23T04:52:03.190Z",
+  "updated": "2026-12-23T05:54:06.074Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "file-versions-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6993",
+      "claimedAt": "2026-12-23T04:52:03.189Z",
+      "doneAt": "2026-12-23T05:12:36.581Z"
+    },
+    "file-versions-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:12:36.581Z"
+    },
+    "file-versions-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:12:36.581Z"
+    },
+    "file-versions-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:12:36.581Z"
+    },
+    "file-versions-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:12:36.581Z"
+    },
+    "file-versions-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:12:36.581Z"
+    },
+    "dock-uncommitted-diff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6993",
+      "claimedAt": "2026-12-23T05:12:49.024Z",
+      "doneAt": "2026-12-23T05:32:00.256Z"
+    },
+    "dock-uncommitted-diff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:32:00.256Z"
+    },
+    "dock-uncommitted-diff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:32:00.256Z"
+    },
+    "dock-uncommitted-diff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:32:00.256Z"
+    },
+    "dock-uncommitted-diff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:32:00.256Z"
+    },
+    "dock-markdown-preview": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6993",
+      "claimedAt": "2026-12-23T05:32:06.993Z",
+      "doneAt": "2026-12-23T05:40:55.937Z"
+    },
+    "dock-markdown-preview.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:40:55.937Z"
+    },
+    "dock-markdown-preview.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:40:55.937Z"
+    },
+    "dock-markdown-preview.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:40:55.937Z"
+    },
+    "browser-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6993",
+      "claimedAt": "2026-12-23T05:41:06.231Z",
+      "doneAt": "2026-12-23T05:50:27.097Z"
+    },
+    "browser-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:50:27.097Z"
+    },
+    "browser-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:50:27.097Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6993",
+      "claimedAt": "2026-12-23T05:50:31.917Z",
+      "doneAt": "2026-12-23T05:54:06.073Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:54:06.073Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:54:06.073Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:54:06.073Z"
+    },
+    "docs-and-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:54:06.073Z"
+    }
+  }
+}

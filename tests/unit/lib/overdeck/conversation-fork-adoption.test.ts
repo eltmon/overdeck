@@ -1,5 +1,5 @@
 /** PAN-2652 W7/W8: the lifecycle poll adopts lineage-verified Claude Code forks. */
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -108,6 +108,21 @@ describe('adoptForkedClaudeSessions — session index (PAN-2652 W7)', () => {
 
     expect(adopted).toEqual([['conv-a', B]]);
     expect(logs).toEqual([`[conversation-lifecycle] adopted forked Claude session ${B} for conv-a (was ${A})`]);
+  });
+
+  it('sees a fork that was appended to the index after an earlier poll read it (PAN-7176)', async () => {
+    await writeJsonl(projectDir, A, currentLines);
+    await writeJsonl(projectDir, B, [...forkHead(), entry('u1'), entry('u2'), entry('u3'), entry('u9', 'after fork')]);
+    await writeIndex('conv-a', [A]);
+    await adoptForkedClaudeSessions([conv()], deps());
+    expect(adopted).toEqual([]);
+
+    await appendFile(
+      join(overdeckHome, 'agents', 'conv-a', 'sessions.json'),
+      `${JSON.stringify({ sessionId: B, at: '2026-11-05T01:00:00.000Z', source: 'heartbeat-hook' })}\n`,
+    );
+    await adoptForkedClaudeSessions([conv()], deps());
+    expect(adopted).toEqual([['conv-a', B]]);
   });
 
   it('ac2: never adopts a post-/clear session recorded in the same index', async () => {

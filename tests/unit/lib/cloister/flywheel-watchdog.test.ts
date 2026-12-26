@@ -25,6 +25,7 @@ import {
   type FlywheelTranscriptRead,
   type FlywheelWatchdogDeps,
 } from '../../../../src/lib/cloister/flywheel-watchdog.js';
+import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } from '../../../../src/lib/network/start-hold.js';
 import type { TickMarkerMessage } from '../../../../src/lib/flywheel/tick-marker.js';
 import type { LegacyConversation } from '../../../../src/lib/overdeck/conversations.js';
 
@@ -234,6 +235,21 @@ describe('watchFlywheelLoop (PAN-5667)', () => {
       vi.advanceTimersByTime(10 * MIN);
       expect(await patrol()).toEqual([]);
       expect(h.resume).toHaveBeenCalledTimes(1);
+    });
+
+    it('a start in low-data mode holds it, without spending an attempt, until the release (PAN-7396)', async () => {
+      h.set({ run: 'paused', conv: conv({ status: 'active' }), transcript: beforeBoot });
+      beginStartHold('iPhone hotspot');
+      try {
+        expect(await patrol()).toEqual([]);
+        expect(await patrol()).toEqual([]);
+        expect(heldStart()?.items).toMatchObject([{ kind: 'flywheel' }]);
+        releaseStartHold();
+        expect(await patrol()).toEqual(['watchFlywheelLoop: resumed conv-flywheel after the host reboot']);
+        expect(await patrol()).toEqual([]);
+      } finally {
+        resetStartHoldForTests();
+      }
     });
 
     it('a row ended by the post-boot sweep is resumed', async () => {
@@ -492,6 +508,15 @@ describe('readWatchdogTranscriptFile against real Claude JSONL (PAN-5667)', () =
       ], 'tool_use'),
     ]);
     expect(result?.atTurnBoundary).toBe(false);
+  });
+
+  it('a tool call an earlier session never finished does not hide a later turn boundary (PAN-7155)', async () => {
+    const result = await read('orphaned-tool', [
+      assistant('a1', '2026-11-25T12:01:00.000Z', [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: {} }], 'tool_use'),
+      user('u1', '2026-11-25T12:10:00.000Z', 'resumed after a crash'),
+      assistant('a2', '2026-11-25T12:11:00.000Z', [{ type: 'text', text: `Done.\n${tick}` }], 'end_turn'),
+    ]);
+    expect(result?.atTurnBoundary).toBe(true);
   });
 
   it('a user message after an ended turn is not a turn boundary', async () => {

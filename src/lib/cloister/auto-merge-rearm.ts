@@ -28,9 +28,10 @@ function sameCommit(a: string, b: string): boolean {
  *
  *   - none, or `merged`: yes;
  *   - `pending` / `merging`: no, it is already scheduled;
- *   - `cancelled`: no, for the whole issue, whatever PR or head it now has. An
- *     operator's cancel means stop; only the operator re-schedules it (the
- *     schedule endpoint), which writes a newer row;
+ *   - `cancelled`: no for the PR it was given for, whatever head that PR now
+ *     has, until someone schedules it again (the schedule endpoint), which
+ *     writes a newer row. Yes for any other PR of the issue (PAN-7352). A PR
+ *     without a known URL may be the cancelled one, so the cancel holds;
  *   - `blocked` / `failed` for another PR, or for this PR at another head: yes,
  *     the new push re-arms it;
  *   - `blocked` / `failed` without a recorded head (written before heads were
@@ -44,10 +45,17 @@ export function latestAutoMergeAllowsSchedule(
   pr: Pick<PrFacts, 'url' | 'headSha'>,
 ): boolean {
   if (!latest || latest.status === 'merged') return true;
-  if (latest.status === 'pending' || latest.status === 'merging' || latest.status === 'cancelled') return false;
+  if (latest.status === 'pending' || latest.status === 'merging') return false;
   const samePr = !pr.url || latest.prUrl.replace(/\/+$/, '').toLowerCase() === pr.url.replace(/\/+$/, '').toLowerCase();
   if (!samePr) return true;
+  if (latest.status === 'cancelled') return false;
   if (!latest.headSha) return false;
   if (pr.headSha && !sameCommit(latest.headSha, pr.headSha)) return true;
   return latest.status === 'blocked';
+}
+
+/** PAN-7352: why a cancelled row holds its PR, naming who cancelled it (`cancelled_by`). */
+export function autoMergeCancelledReason(row: Pick<PendingAutoMerge, 'cancelledBy'>): string {
+  const by = row.cancelledBy;
+  return `auto-merge cancelled by ${!by || by === 'operator' ? 'the operator' : by}`;
 }

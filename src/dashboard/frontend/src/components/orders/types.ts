@@ -3,11 +3,15 @@
  */
 import type { OrderBook } from '@overdeck/contracts';
 
+import type { OrderReleaseState } from '../../../../../lib/orders/eligibility.js';
+
 export interface OrderBookProgressItemView {
   issue: string;
   closed: boolean;
   parked: boolean;
   terminal: boolean;
+  /** PAN-7353: merged but still open in the tracker; it releases its dependents. */
+  merged?: boolean;
 }
 
 export interface OrderBookProgressView {
@@ -41,4 +45,9 @@ export interface OrderBookView extends OrderBook {
   validation?: { blocks: OrderBookFindingView[]; warns: OrderBookFindingView[] };
   itemReadiness?: Record<string, { hasPrd: boolean }>;
   prerequisiteTerminal?: Record<string, boolean>;
+  /**
+   * PAN-6944: the server's cached release-evidence read by `releasePrereqKey`. A triple with no
+   * entry has not been read yet and shows as waiting.
+   */
+  releaseStates?: Record<string, OrderReleaseState>;
 }

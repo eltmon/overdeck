@@ -40,6 +40,7 @@ import type { VaultStore } from '../../../lib/vault/store/types.js';
 import type { WipMode } from '../../../lib/vault/wip-capture.js';
 import { createVaultIsLive } from './vault-liveness.js';
 import { createVaultSettlePoller as createVaultSettlePollerDefault, type VaultSettlePoller } from './vault-settle-poller.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
 
 /** First cycle this long after `startVaultService()`; subsequent cycles at `syncIntervalSec`. */
 export const VAULT_BOOT_DELAY_MS = 5_000;
@@ -203,6 +204,8 @@ async function cycle(): Promise<{ offline: boolean }> {
   if (!started) return { offline: false };
   const config = await deps.readVaultConfig();
   maybeRecreateLoop(config.syncIntervalSec);
+  // PAN-7396: only the operator's "Sync now" sends in low-data mode.
+  if (isLowData()) return { offline: true };
   return runSync(config);
 }
 

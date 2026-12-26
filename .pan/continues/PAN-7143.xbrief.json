@@ -1,0 +1,210 @@
+{
+  "version": "1",
+  "issueId": "PAN-7143",
+  "created": "2026-12-23T21:10:07.965Z",
+  "updated": "2026-12-23T23:12:15.113Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-23T22:37:42.704Z"
+    }
+  ],
+  "items": {
+    "first-message-record": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T21:10:07.965Z",
+      "doneAt": "2026-12-23T21:17:47.782Z"
+    },
+    "first-message-record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:17:47.782Z"
+    },
+    "first-message-record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:17:47.782Z"
+    },
+    "first-message-record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:17:47.782Z"
+    },
+    "first-message-record.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:17:47.782Z"
+    },
+    "first-message-record.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:17:47.782Z"
+    },
+    "extract-placeholders": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T21:17:55.691Z",
+      "doneAt": "2026-12-23T21:25:35.784Z"
+    },
+    "extract-placeholders.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:25:35.784Z"
+    },
+    "extract-placeholders.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:25:35.784Z"
+    },
+    "extract-placeholders.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:25:35.784Z"
+    },
+    "first-message-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T21:25:45.727Z",
+      "doneAt": "2026-12-23T21:28:12.655Z"
+    },
+    "first-message-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:28:12.655Z"
+    },
+    "first-message-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:28:12.655Z"
+    },
+    "first-message-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:28:12.655Z"
+    },
+    "first-message-row.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:28:12.655Z"
+    },
+    "panel-first-message": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T21:28:20.442Z",
+      "doneAt": "2026-12-23T22:39:57.779Z"
+    },
+    "panel-first-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:39:57.779Z"
+    },
+    "panel-first-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:39:57.779Z"
+    },
+    "panel-first-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:39:57.779Z"
+    },
+    "panel-first-message.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:39:57.779Z"
+    },
+    "panel-first-message.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:39:57.779Z"
+    },
+    "panel-first-message.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:39:57.779Z"
+    },
+    "project-home-create": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T22:40:03.579Z",
+      "doneAt": "2026-12-23T22:43:37.077Z"
+    },
+    "project-home-create.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:43:37.077Z"
+    },
+    "project-home-create.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:43:37.077Z"
+    },
+    "project-home-create.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:43:37.077Z"
+    },
+    "home-composer-create": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T22:43:38.358Z",
+      "doneAt": "2026-12-23T22:45:29.241Z"
+    },
+    "home-composer-create.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:45:29.241Z"
+    },
+    "home-composer-create.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:45:29.241Z"
+    },
+    "agent-pane-placeholder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T22:45:30.300Z",
+      "doneAt": "2026-12-23T22:46:06.137Z"
+    },
+    "agent-pane-placeholder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:46:06.137Z"
+    },
+    "agent-pane-placeholder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:46:06.137Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T22:46:06.984Z",
+      "doneAt": "2026-12-23T22:46:11.543Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:46:11.543Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:46:11.543Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:46:11.543Z"
+    },
+    "browser-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T22:46:18.571Z",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5"
+}

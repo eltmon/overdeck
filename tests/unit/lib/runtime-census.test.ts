@@ -24,7 +24,7 @@ vi.mock('child_process', async (importOriginal) => {
         cb(psFailure.error, undefined);
         return;
       }
-      stdout = ' 565 91 0.0 4096 bash bash\n 599 565 1.0 8192 node node\n 629 599 2.0 9000 claude claude\n';
+      stdout = ' 565 91 565 0.0 4096 bash bash\n 599 565 565 1.0 8192 node node\n 629 599 565 2.0 9000 claude claude\n';
     }
     cb(null, { stdout, stderr: '' });
   });
@@ -59,6 +59,7 @@ const pane = (sessionName: string, panePid: number) => ({
 const process = (pid: number, ppid: number, comm: string) => ({
   pid,
   ppid,
+  pgid: pid,
   cpuPercent: 1,
   rssBytes: 1024,
   comm,
@@ -78,11 +79,11 @@ afterEach(() => {
 describe('runtime census', () => {
   it('parses one ps table into process records', () => {
     expect(parseRuntimeProcessTable([
-      ' 100 1 2.5 1024 bash bash launcher.sh',
-      ' 101 100 7.0 2048 node node pty-supervisor.js',
+      ' 100 1 100 2.5 1024 bash bash launcher.sh',
+      ' 101 100 100 7.0 2048 node node pty-supervisor.js',
     ].join('\n'))).toEqual([
-      { pid: 100, ppid: 1, cpuPercent: 2.5, rssBytes: 1024 * 1024, comm: 'bash', command: 'bash launcher.sh' },
-      { pid: 101, ppid: 100, cpuPercent: 7, rssBytes: 2048 * 1024, comm: 'node', command: 'node pty-supervisor.js' },
+      { pid: 100, ppid: 1, pgid: 100, cpuPercent: 2.5, rssBytes: 1024 * 1024, comm: 'bash', command: 'bash launcher.sh' },
+      { pid: 101, ppid: 100, pgid: 100, cpuPercent: 7, rssBytes: 2048 * 1024, comm: 'node', command: 'node pty-supervisor.js' },
     ]);
   });
 

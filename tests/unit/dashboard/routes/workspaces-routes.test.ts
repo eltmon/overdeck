@@ -139,7 +139,8 @@ describe('GET /api/workspace-registry (ac1)', () => {
         projectName: 'overdeck',
       }],
     });
-    expect(routeMocks.loadIssueStatesForProject).toHaveBeenCalledWith('/repo', ['PAN-9001']);
+    // PAN-7130: pipelineBadges passes the stored-merged-PR fallback reader through.
+    expect(routeMocks.loadIssueStatesForProject).toHaveBeenCalledWith('/repo', ['PAN-9001'], { readStoredMergedPrs: expect.any(Function) });
   });
 
   it('omits the pipeline badge for a workspace with no issueId', async () => {

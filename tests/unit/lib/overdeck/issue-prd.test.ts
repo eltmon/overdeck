@@ -50,6 +50,7 @@ describe('getIssuePrd', () => {
       path: draftPath,
       status: 'draft',
       format: 'pan-draft',
+      readFrom: 'local',
     });
   });
 
@@ -73,6 +74,7 @@ describe('getIssuePrd', () => {
       path: draftPath,
       status: 'draft',
       format: 'pan-draft',
+      readFrom: 'workspace',
     });
   });
 

@@ -83,6 +83,42 @@ describe('buildPlanningPrompt', () => {
     expect(prompt).toContain('the DAG controls when it dispatches');
   });
 
+  // PAN-7333: the plan is sized by the change, and no effort level asks for more items.
+  it('sizes the plan by the expected changed lines and asks for no lint in verify_commands', async () => {
+    const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model');
+
+    expect(prompt).toContain('Size the Plan by the Change');
+    expect(prompt).toContain('| under 300 | 1 to 3 | 80 |');
+    expect(prompt).toContain('| 300 to 899 | 3 to 5 | 140 |');
+    expect(prompt).toContain('| 900 and more | 5 to 8; above 8, split into sibling issues or give the reason in the PRD | 200 |');
+    expect(prompt).not.toContain('Decompose Aggressively');
+    expect(prompt).not.toContain('When in doubt, split');
+    expect(prompt).not.toContain('npm run lint:changed');
+  });
+
+  // PAN-7334: each fact has one home, and the xBRIEF points to the PRD.
+  it('points the Action at the PRD work item and keeps criteria and NonGoals in the xBRIEF', async () => {
+    const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model');
+
+    expect(prompt).toContain('Follow WI-2 of .pan/drafts/');
+    expect(prompt).toContain('Acceptance criteria and NonGoals go only in the xBRIEF');
+    expect(prompt).toContain('Never shorten acceptance criteria or NonGoals');
+  });
+
+  it('asks for a better plan, not more items, at high effort', async () => {
+    const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model', 'high');
+
+    expect(prompt).toContain('not more items and not a longer PRD');
+    expect(prompt).not.toContain('finer-grained');
+  });
+
+  it('keeps a low-effort plan at the low end of the table', async () => {
+    const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model', 'low');
+
+    expect(prompt).toContain('the low end of the table');
+    expect(prompt).not.toContain('3–5 items max');
+  });
+
   it('renders child stories section for Rally Features', async () => {
     const featureIssue: PlanningIssue = {
       ...baseIssue,
@@ -209,6 +245,15 @@ describe('buildPlanningPrompt', () => {
 
     expect(prompt).toContain('Role instructions (inlined');
     expect(prompt).toContain('## Boundaries');
+  });
+
+  // PAN-7334: the inlined role must not ask for a fuller PRD than the length table allows.
+  it('asks a codex planner for no glossary-first or before/after list', async () => {
+    const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model', undefined, false, false, '', 'codex');
+
+    expect(prompt).toContain('Role instructions (inlined');
+    expect(prompt).not.toMatch(/glossary first/i);
+    expect(prompt).not.toMatch(/before\/after snippets/i);
   });
 });
 

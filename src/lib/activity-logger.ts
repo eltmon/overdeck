@@ -228,6 +228,8 @@ export type ActivityEmitOutcome = 'appended' | 'duplicate' | 'unconfirmed' | 'fa
  */
 export async function emitActivityEntryOnce(
   options: EmitActivityOptions & { id: string },
+  /** PAN-7274: the key to append once under, when a row that clears `id` must not count as a repeat of it. */
+  onceKey: string = options.id,
 ): Promise<ActivityEmitOutcome> {
   const store = getActivityEventStore();
   if (!store) return 'failed';
@@ -243,7 +245,7 @@ export async function emitActivityEntryOnce(
     }
   }
   try {
-    const result = await store.appendOnce(event, options.id);
+    const result = await store.appendOnce(event, onceKey);
     return typeof result === 'string' ? result : result.outcome;
   } catch {
     return 'failed';

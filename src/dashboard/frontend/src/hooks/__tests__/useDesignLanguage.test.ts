@@ -53,6 +53,17 @@ describe('useDesignLanguage', () => {
     });
   });
 
+  describe('module load (PAN-7134)', () => {
+    it.each([['blueprint', 'blueprint'], ['ledger', 'ledger'], ['xbrief', 'broadsheet'], ['toString', 'broadsheet']])('stored %s applies %s', async (stored, applied) => {
+      fetchControl = installStrictFetchMock(() => undefined);
+      mockLocalStorage['overdeck.ui.designLanguage'] = stored;
+      vi.resetModules();
+      const fresh = await import('../useDesignLanguage');
+      expect(document.documentElement.dataset.theme).toBe(applied);
+      expect(fresh.useDesignLanguage.getState().designLanguage).toBe(applied);
+    });
+  });
+
   describe('setDesignLanguage', () => {
     it('flips document.documentElement.dataset.theme immediately on success and persists the mirror', async () => {
       fetchControl = installStrictFetchMock(({ method, url }) => {
@@ -99,7 +110,7 @@ describe('useDesignLanguage', () => {
     it('throws and leaves state unchanged when the PUT fails', async () => {
       fetchControl = installStrictFetchMock(({ method, url }) => {
         if (method === 'PUT' && url === '/api/settings/design-language') {
-          return new Response(JSON.stringify({ error: 'ui.theme must be ledger or broadsheet' }), { status: 400 });
+          return new Response(JSON.stringify({ error: 'theme must be one of broadsheet, ledger, blueprint' }), { status: 400 });
         }
         return undefined;
       });
@@ -116,11 +127,11 @@ describe('useDesignLanguage', () => {
   });
 
   describe('reconcileFromServer', () => {
-    it('reconciles to the server value and re-stamps the mirror when it differs from the local mirror', async () => {
+    it.each(['ledger', 'blueprint'])('reconciles to the server value %s and re-stamps the mirror when it differs from the local mirror', async (theme) => {
       mockLocalStorage['overdeck.ui.designLanguage'] = 'broadsheet';
       fetchControl = installStrictFetchMock(({ method, url }) => {
         if (method === 'GET' && url === '/api/settings') {
-          return Response.json({ ui: { theme: 'ledger' } });
+          return Response.json({ ui: { theme } });
         }
         return undefined;
       });
@@ -130,9 +141,9 @@ describe('useDesignLanguage', () => {
         await result.current.reconcileFromServer();
       });
 
-      expect(result.current.designLanguage).toBe('ledger');
-      expect(document.documentElement.dataset.theme).toBe('ledger');
-      expect(localStorage.setItem).toHaveBeenCalledWith('overdeck.ui.designLanguage', 'ledger');
+      expect(result.current.designLanguage).toBe(theme);
+      expect(document.documentElement.dataset.theme).toBe(theme);
+      expect(localStorage.setItem).toHaveBeenCalledWith('overdeck.ui.designLanguage', theme);
     });
 
     it('defaults to broadsheet when the server omits ui.theme', async () => {

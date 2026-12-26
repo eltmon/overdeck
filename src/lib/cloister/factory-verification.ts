@@ -31,6 +31,7 @@ import { Effect } from 'effect';
 import { hostGitEnv } from '../git/folder-git.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { defaultBranchForRepo, resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import { layoutOfRoot } from '../workspace-root-layout.js';
 import { findProjectByPath, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { collectScenarioRefs, resolveScenario, type TrustedManifestResult } from '../xbrief/factory-cases.js';
 import { loadTrustedScenarioManifest } from '../xbrief/factory-cases-load.js';
@@ -154,7 +155,8 @@ export async function runAcceptanceEvaluations(
     const planHome = d.planHome(args.workspacePath);
     if (
       !primary ||
-      roots.some((root) => root.isPolyrepo || root.degradedPolyrepo) ||
+      // PAN-6944: a members workspace, like a wrapper, has no single repo to hold a receipt.
+      roots.some((root) => layoutOfRoot(root) !== 'single' || root.degradedPolyrepo) ||
       (await canonicalPath(planHome)) !== (await canonicalPath(primary.dir))
     ) {
       d.log(

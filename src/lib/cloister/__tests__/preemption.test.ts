@@ -129,6 +129,16 @@ describe('resumeYieldedAgents', () => {
     expect(mocks.resumeAgent).not.toHaveBeenCalled();
   });
 
+  it('waits while available memory is unknown (PAN-7076)', async () => {
+    mocks.listAgentStates.mockReturnValue([
+      { id: 'agent-older', issueId: 'PAN-1', role: 'work', status: 'stopped', yieldedByScheduler: true, yieldedAt: '2026-07-08T01:00:00.000Z' },
+    ]);
+    mocks.assessMemoryPressure.mockResolvedValue({ band: 'ok', availableBytes: null });
+
+    expect(await resumeYieldedAgents(5)).toEqual([]);
+    expect(mocks.resumeAgent).not.toHaveBeenCalled();
+  });
+
   it('respects the resume budget', async () => {
     mocks.listAgentStates.mockReturnValue([
       { id: 'agent-a', issueId: 'PAN-1', role: 'work', status: 'stopped', yieldedByScheduler: true, yieldedAt: '2026-07-08T01:00:00.000Z' },

@@ -24,6 +24,7 @@ import {
   ensureDurableRuntime,
   isNpxCacheRoot,
   readRuntimeVersion,
+  runtimePackageRoot,
 } from '../../lib/anywhere/connect-runtime.js';
 import { getOverdeckHome, packageRoot } from '../../lib/paths.js';
 import type { PlatformConfig } from '../../lib/platform-lifecycle.js';
@@ -62,6 +63,12 @@ export interface ConnectDeps {
   primaryIdentity: () => DashboardIdentity;
   /** Rejects when no dashboard with that identity answers within the timeout. */
   waitForDashboardHealth: (port: number, opts: { timeoutMs: number; expectedIdentity: DashboardIdentity }) => Promise<void>;
+  /**
+   * Whether the dashboard on the port runs this CLI's build. Always true when
+   * this CLI does not run from a dashboard copy: every copy has one identity
+   * (PAN-7119 D-5), so only the build tells an older copy from this one.
+   */
+  runningBuildMatches: (port: number) => Promise<boolean>;
   /** The `repoRoot` a dashboard on the port reports, or null when none answers. */
   probeDashboardRepoRoot: (port: number) => Promise<string | null>;
   acquireRestartLock: (caller: string) => Promise<RestartLockHandle | null>;
@@ -155,7 +162,8 @@ async function ensurePrimaryDashboard(
   const identity = deps.primaryIdentity();
   try {
     await deps.waitForDashboardHealth(port, { timeoutMs: DASHBOARD_PROBE_TIMEOUT_MS, expectedIdentity: identity });
-    return { ok: true, replaced: null };
+    if (await deps.runningBuildMatches(port)) return { ok: true, replaced: null };
+    // Same identity, another build: an older dashboard copy. Replace it below.
   } catch {
     // Not running, or running from another checkout: start ours below.
   }
@@ -235,7 +243,9 @@ export async function runConnect(options: ConnectOptions, deps: ConnectDeps): Pr
   const link = await deps.requestPairingLink({ label: options.label, base: base.base });
   if (!link.ok) return fail(link.message);
 
-  const runtime = reexecuted ? deps.packageRoot : null;
+  // After the re-run from the runtime this CLI may itself run from a dashboard
+  // copy of it (PAN-7119), so name the runtime, not deps.packageRoot.
+  const runtime = reexecuted ? runtimePackageRoot(deps.overdeckHome) : null;
   if (json) {
     deps.stdout(JSON.stringify({
       url: link.url,
@@ -323,9 +333,21 @@ async function defaultDeps(): Promise<ConnectDeps> {
     platformConfig: lifecycle.readPlatformConfig,
     primaryIdentity: restart.resolvePrimaryDashboardIdentity,
     waitForDashboardHealth: (port, opts) => lifecycle.waitForDashboardHealth(port, opts),
+    runningBuildMatches: async (port) => {
+      const [{ readDashboardCopy }, { readRunningBuildCommit }, { getBuildInfo }] = await Promise.all([
+        import('../../lib/deploy/dashboard-copy.js'),
+        import('../../lib/deploy/running-boot-gates.js'),
+        import('../../lib/deploy/build-info.js'),
+      ]);
+      return readDashboardCopy() === null || (await readRunningBuildCommit(port)) === getBuildInfo().buildCommit;
+    },
     probeDashboardRepoRoot,
     acquireRestartLock: restartLock.acquireRestartLock,
     restartDashboard: async (config, identity) => {
+      // PAN-7119 D-6: an old supervisor would treat the new dashboard as foreign.
+      const { moveSupervisorToCopy, supervisorMoveFailedMessage } = await import('../../lib/deploy/copy-supervisor.js');
+      const moved = await moveSupervisorToCopy();
+      if (moved.kind === 'failed') console.warn(chalk.yellow(supervisorMoveFailedMessage(moved.error)));
       await lifecycle.restartDashboard(config, () => restart.spawnDashboardDetached(config, { resume: true }), {
         healthTimeoutMs: 120_000,
         expectedIdentity: identity,

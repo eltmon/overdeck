@@ -7,6 +7,11 @@
  * `pane.send_keys` on a Herdr host, tmux otherwise (PAN-5681). The answer
  * always re-reads the screen and refuses on any signature drift before it
  * sends a key.
+ *
+ * A two-option permission prompt ("1. Yes / 2. No") also reads as a menu. It is
+ * answered only when the caller passes `permissionGuard`, which checks the
+ * prompt's age and records the answer (PAN-7057); without one it is refused, so
+ * no menu path can approve a tool call unchecked.
  */
 import {
   buildChoiceKeystrokes,
@@ -18,10 +23,13 @@ import {
 } from './pane-choice-menu.js'
 import { Effect } from 'effect'
 
+import { parsePermissionPrompt, type PermissionChoice, type PermissionPrompt } from './agents/permission-prompt.js'
 import { resolveAgentPaneIo, type SelectorKey } from './terminal-backends/agent-pane-io.js'
 import { sessionExists } from './tmux.js'
 
 export const PANE_CAPTURE_LINES = 90
+/** The refusal code for a permission prompt answered as a menu by a caller with no permission guard. */
+export const PERMISSION_PROMPT_CODE = 'permission-prompt'
 const KEYSTROKE_GAP_MS = 60
 const DELIVERY_CONFIRM_WAIT_MS = 700
 
@@ -49,6 +57,16 @@ export interface SessionPaneChoiceDeps {
   sendKey?: (sessionName: string, key: string) => Promise<void>
   sleep?: (ms: number) => Promise<void>
   sessionExists?: (sessionName: string) => Promise<boolean>
+  permissionGuard?: (
+    sessionName: string,
+    prompt: PermissionPrompt,
+    choice: PermissionChoice,
+    confirmedSince: unknown,
+  ) => Promise<{
+    refusal: { body: Record<string, unknown>; status: number } | null
+    answered: () => void
+    failed: () => void
+  }>
 }
 
 export interface SessionPaneChoiceAnswer {
@@ -141,6 +159,16 @@ export async function answerSessionPaneChoice(
       return { body: { error: `selectedIndex out of range (0-${menu.options.length - 1})` }, status: 400 }
     }
 
+    const prompt = parsePermissionPrompt(pane)
+    const choice = prompt?.options[selectedIndex]?.choice
+    if (prompt && !(deps.permissionGuard && choice)) {
+      return { body: { error: 'This is a permission prompt, not a menu', code: PERMISSION_PROMPT_CODE }, status: 409 }
+    }
+    const guard = prompt && choice
+      ? await deps.permissionGuard!(sessionName, prompt, choice, 'confirmedSince' in body ? body.confirmedSince : undefined)
+      : null
+    if (guard?.refusal) return guard.refusal
+
     const keys = buildChoiceKeystrokes(menu, selectedIndex)
     for (const key of keys) {
       await sendKey(sessionName, key)
@@ -150,8 +178,10 @@ export async function answerSessionPaneChoice(
     await sleep(DELIVERY_CONFIRM_WAIT_MS)
     const after = parsePaneChoiceMenu(await capture(sessionName, PANE_CAPTURE_LINES))
     if (after && paneChoiceMenuSignature(after) === signature) {
+      guard?.failed()
       return { body: { error: 'Keystrokes were sent but the menu is still on screen — answer it from the terminal', code: 'delivery-unconfirmed' }, status: 409 }
     }
+    guard?.answered()
     return { body: { ok: true, answeredLabel: menu.options[selectedIndex]!.label } }
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)

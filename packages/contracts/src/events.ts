@@ -153,6 +153,19 @@ export const GitHubQuotaChangedEvent = Schema.Struct({
 export type GitHubQuotaChangedEvent = typeof GitHubQuotaChangedEvent.Type
 
 /**
+ * One of the feeds behind "Needs you" changed (PAN-7177). The page reads
+ * `GET /api/needs-you/feeds?revision=N` for the answers. Emitted in memory only.
+ * The server's internal event feed carries it too; nothing there uses it.
+ */
+export const NeedsYouChangedEvent = Schema.Struct({
+  type: Schema.Literal("needs_you.changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({ revision: Schema.Number }),
+})
+export type NeedsYouChangedEvent = typeof NeedsYouChangedEvent.Type
+
+/**
  * One pull request or one branch's CI changed in the GitHub state store
  * (PAN-6698). The payload is the complete view of that key. Emitted in memory
  * only: the store is rebuilt from GitHub after a restart, so the events are
@@ -379,6 +392,7 @@ export const AgentEnrichmentChangedEvent = Schema.Struct({
     pendingQuestionCount: Schema.optional(Schema.Number),
     pendingQuestionPrompt: Schema.optional(Schema.String),
     pendingQuestionReason: Schema.optional(Schema.String),
+    approvalWaitingSince: Schema.optional(Schema.String), // PAN-7057
     // PAN-1520 — unified pending-input surfaces
     pendingInputCount: Schema.optional(Schema.Number),
     pendingInputKinds: Schema.optional(Schema.Array(Schema.String)),
@@ -1178,7 +1192,7 @@ export const IssueStatusChangedEvent = Schema.Struct({
     issueId: IssueId, workspaceId: Schema.optional(Schema.String),
     status: Schema.String,
     canonicalStatus: Schema.String,
-    labels: Schema.optional(Schema.Array(Schema.String)),
+    labels: Schema.optional(Schema.Array(Schema.String)), ticketStatusKept: Schema.optional(Schema.Literal(true)),
   }),
 })
 export type IssueStatusChangedEvent = typeof IssueStatusChangedEvent.Type
@@ -1491,6 +1505,19 @@ export const ConversationMovedEvent = Schema.Struct({
 })
 export type ConversationMovedEvent = typeof ConversationMovedEvent.Type
 
+/** Emitted (in-memory only, not persisted) when a conversation's issue link is set or cleared
+ * (PAN-6985), so lists and the issue page refetch at once. */
+export const ConversationIssueLinkedEvent = Schema.Struct({
+  type: Schema.Literal("conversation.issue-linked"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    conversationName: Schema.String,
+    issueId: Schema.NullOr(Schema.String),
+  }),
+})
+export type ConversationIssueLinkedEvent = typeof ConversationIssueLinkedEvent.Type
+
 /** Emitted (in-memory only) when a conversation title changes, so the sidebar
  * list can refresh immediately instead of waiting for its poll tick. */
 export const ConversationTitleChangedEvent = Schema.Struct({
@@ -1687,6 +1714,7 @@ export const DomainEvent = Schema.Union([
   ProjectCiHeadObservedEvent,
   RestartGateChangedEvent,
   GitHubQuotaChangedEvent,
+  NeedsYouChangedEvent,
   GitHubPrStateChangedEvent,
   GitHubCiStateChangedEvent,
   PlanUsageChangedEvent,
@@ -1786,6 +1814,7 @@ export const DomainEvent = Schema.Union([
   ConversationCompactingChangedEvent,
   ConversationCreatedEvent,
   ConversationMovedEvent,
+  ConversationIssueLinkedEvent,
   ConversationTitleChangedEvent,
   ConversationPullRequestsChangedEvent,
   ConversationSchedulesChangedEvent,

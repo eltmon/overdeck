@@ -1,22 +1,26 @@
 /**
- * WorkspacesSection — the selected project's workspaces in the left column
- * (PAN-5293 F-D9, moved from Sidebar.tsx's Workspaces rail). Rail rows of
- * this project only (favorites first, then most recent), an Archived (N)
- * expander, and `+` for a new workspace. Rows keep the Sidebar's kind icon,
- * label rule, pipeline-phase badge, memory phase and PR badge. The section
- * renders nothing when the project has no workspace rows.
+ * WorkspacesSection — the left column's Workspaces section (PAN-5293 F-D9,
+ * moved from Sidebar.tsx's Workspaces rail; PAN-6979 navigation option A).
+ *
+ * It lists work the operator set up on purpose (PAN-7144): tickets that span
+ * projects or whose PRs were gathered, as `TicketWorkspacesList` rows, in
+ * every mode, under the epics the operator keeps (PAN-7139); and with a project selected, the project's other rail rows
+ * (operator scratch rows, favorited rows) in their kind-icon style with their
+ * memory phase, then the Archived (N) expander. An ordinary issue is in
+ * Issues, never here. With nothing to list it renders nothing. `+` opens a
+ * new workspace. `useWorkspacesSectionRows` holds the rules.
  */
 
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { ChevronDown, ChevronRight, FileText, GitBranch, Home, Plus, type LucideIcon } from 'lucide-react';
+import { TicketWorkspacesList } from './TicketWorkspacesList';
+import { useWorkspacesSectionRows } from './useWorkspacesSectionRows';
 import { useDashboardStore } from '../../lib/store';
 import { getPipelineIssuePhase, type PipelineIssuePhase } from '../../lib/pipeline-state';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
 import { PullRequestBadge } from '../primitives/PullRequestBadge';
 import { issuePullRequestBadgeLink } from '../primitives/issuePullRequest';
-import { fetchRegisteredProjects, findRegisteredProject } from '../CommandDeck/UnknownProjectState';
-import { isRailWorkspace, sortWorkspaces, type WorkspaceRegistryRow } from './workspaceRows';
+import type { WorkspaceRegistryRow } from './workspaceRows';
 
 const WORKSPACE_KIND_ICONS: Record<WorkspaceRegistryRow['kind'], LucideIcon> = {
   main: Home,
@@ -34,13 +38,6 @@ const PHASE_DOT_CLASSES: Record<RowPhase, string> = {
   ship: 'bg-success', review: 'bg-warning', work: 'bg-info',
   plan: 'bg-signal-review', todo: 'bg-muted-foreground/30',
 };
-
-async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
-  const res = await fetch('/api/workspace-registry');
-  if (!res.ok) return [];
-  const data = await res.json();
-  return Array.isArray(data?.workspaces) ? data.workspaces : [];
-}
 
 function WorkspaceRow({ ws, projectName, onSelect }: { ws: WorkspaceRegistryRow; projectName: string; onSelect: (id: string) => void }) {
   const Icon = WORKSPACE_KIND_ICONS[ws.kind];
@@ -91,34 +88,19 @@ export interface WorkspacesSectionProps {
   selectedProject: string | null;
   onSelectWorkspace: (workspaceId: string) => void;
   onNewWorkspace: (projectKey?: string) => void;
+  /** PAN-6979: opens the All workspaces page. */
+  onOpenAllWorkspaces?: () => void;
+  /** PAN-6979: the workspace page on screen; its ticket row reads as current. */
+  selectedWorkspaceId?: string | null;
+  /** PAN-7139: the epic whose page is on screen. */
+  selectedEpicKey?: string | null;
 }
 
-export function WorkspacesSection({ selectedProject, onSelectWorkspace, onNewWorkspace }: WorkspacesSectionProps) {
+export function WorkspacesSection({ selectedProject, selectedWorkspaceId = null, selectedEpicKey = null, onSelectWorkspace, onNewWorkspace, onOpenAllWorkspaces = () => {} }: WorkspacesSectionProps) {
   const [archivedExpanded, setArchivedExpanded] = useState(false);
-  const { data: registeredProjects = [] } = useQuery({
-    queryKey: ['registered-projects'],
-    queryFn: fetchRegisteredProjects,
-    staleTime: 60000,
-  });
-  const { data: workspacesRaw } = useQuery({
-    queryKey: ['workspace-registry'],
-    queryFn: fetchWorkspaceRegistry,
-    refetchInterval: 10000,
-  });
-  const project = findRegisteredProject(registeredProjects, selectedProject);
-  const projectKey = project?.key;
-
-  const { active, archived } = useMemo(() => {
-    const rows = (Array.isArray(workspacesRaw) ? workspacesRaw : []).filter((w) => projectKey !== undefined && w.projectId === projectKey);
-    return {
-      // The rail lists rows the operator created or favorited (PAN-5233); main checkouts only when favorited.
-      active: sortWorkspaces(rows.filter((w) => !w.isArchived)).filter(isRailWorkspace),
-      archived: sortWorkspaces(rows.filter((w) => w.isArchived)),
-    };
-  }, [workspacesRaw, projectKey]);
-
-  if (!projectKey || (active.length === 0 && archived.length === 0)) return null;
-  const projectName = project?.name ?? projectKey;
+  const { projectKey, projectName, sections, active, archived, empty } = useWorkspacesSectionRows(selectedProject);
+  if (empty) return null;
+  const hasTickets = sections.active.length + sections.finished.length > 0;
 
   return (
     <section aria-label="Workspaces" data-testid="sidebar-workspaces">
@@ -135,6 +117,18 @@ export function WorkspacesSection({ selectedProject, onSelectWorkspace, onNewWor
           <Plus aria-hidden className="h-3.5 w-3.5" />
         </button>
       </div>
+      {hasTickets && projectKey ? (
+        <p data-testid="sidebar-workspaces-caption" className="px-2 pb-1 text-[11px] text-muted-foreground">Workspaces that include {projectName}</p>
+      ) : null}
+      {hasTickets ? (
+        <TicketWorkspacesList
+          sections={sections}
+          selectedWorkspaceId={selectedWorkspaceId}
+          selectedEpicKey={selectedEpicKey}
+          onSelectWorkspace={onSelectWorkspace}
+          onOpenAllWorkspaces={onOpenAllWorkspaces}
+        />
+      ) : null}
       {active.map((ws) => <WorkspaceRow key={ws.id} ws={ws} projectName={projectName} onSelect={onSelectWorkspace} />)}
       {archived.length > 0 && (
         <div>

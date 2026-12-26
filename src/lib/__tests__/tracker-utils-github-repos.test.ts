@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // invisible and its issue resolved against the wrong tracker.
 const mocks = vi.hoisted(() => ({
   envContent: '' as string,
+  unreadable: false,
   projects: {} as Record<string, { github_repo?: string; issue_prefix?: string; linear_team?: string }>,
 }));
 
@@ -13,8 +14,11 @@ vi.mock('fs', async (importOriginal) => {
   return {
     ...actual,
     existsSync: vi.fn((p: unknown) => String(p).endsWith('.overdeck.env') ? true : actual.existsSync(p as never)),
-    readFileSync: vi.fn((p: unknown, ...rest: never[]) =>
-      String(p).endsWith('.overdeck.env') ? mocks.envContent : actual.readFileSync(p as never, ...rest)),
+    readFileSync: vi.fn((p: unknown, ...rest: never[]) => {
+      if (!String(p).endsWith('.overdeck.env')) return actual.readFileSync(p as never, ...rest);
+      if (mocks.unreadable) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      return mocks.envContent;
+    }),
   };
 });
 
@@ -50,6 +54,22 @@ describe('parseGitHubRepos (PAN-2449)', () => {
     const repos = parseGitHubRepos().filter(r => r.prefix === 'LEX');
     expect(repos).toHaveLength(1);
     expect(repos[0]!.owner).toBe('someone');
+  });
+
+  it('takes GITHUB_REPOS from the environment when the file exists but cannot be read (PAN-7023)', () => {
+    const before = process.env.GITHUB_REPOS;
+    mocks.projects = { krux: { github_repo: 'eltmon/krux' } };
+    mocks.unreadable = true;
+    try {
+      process.env.GITHUB_REPOS = 'someone/fork:LEX';
+      expect(parseGitHubRepos().map((r) => r.prefix)).toEqual(['LEX', 'KRUX']);
+      delete process.env.GITHUB_REPOS;
+      expect(parseGitHubRepos().map((r) => r.prefix)).toEqual(['KRUX']);
+    } finally {
+      mocks.unreadable = false;
+      if (before === undefined) delete process.env.GITHUB_REPOS;
+      else process.env.GITHUB_REPOS = before;
+    }
   });
 
   it('still derives solely from projects.yaml when no env var', () => {

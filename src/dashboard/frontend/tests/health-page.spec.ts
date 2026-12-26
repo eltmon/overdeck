@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 
 import { expect, test, type Page } from '@playwright/test';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const GIB = 1024 ** 3;
 
@@ -176,6 +177,7 @@ async function mockHealthPage(page: Page, agents: unknown[] = []): Promise<void>
   await page.route('**/api/**', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
+  await pollStatusRoutes(page);
   await page.route('**/api/deploy/staleness', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: 'null' });
   });
@@ -211,7 +213,6 @@ async function mockHealthPage(page: Page, agents: unknown[] = []): Promise<void>
   for (const path of [
     'conversations',
     'registered-projects',
-    'confirmations',
     'conversations/pending-input',
     'git-activity',
   ]) {

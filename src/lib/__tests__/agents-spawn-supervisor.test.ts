@@ -215,7 +215,7 @@ function mockSpawnDependencies(): void {
   }));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules();
   tmpHome = mkdtempSync(join(tmpdir(), 'pan-spawn-supervisor-home-'));
   workspace = mkdtempSync(join(tmpdir(), 'pan-spawn-supervisor-workspace-'));
@@ -234,6 +234,9 @@ beforeEach(() => {
   delete process.env.PAN_DOCKER;
   delete process.env.OVERDECK_DOCKER_WORKSPACE;
   mockSpawnDependencies();
+  // PAN-7229: agents.js is large. Load it on the hook's time, not on the 5 s of each test.
+  // A test that adds or removes a mock calls vi.resetModules() after it.
+  await import('../agents.js');
 }, HEAVY_HOOK_TIMEOUT_MS);
 
 afterEach(() => {
@@ -815,6 +818,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
       // Work activity long stale: only the role allowlist keeps them.
       idleAgeMs: vi.fn(() => 60 * 60_000),
     }));
+    vi.resetModules();
     const { spawnRun, saveAgentStateSync } = await import('../agents.js');
     saveAgentStateSync(baseState({ id: 'agent-pan-1405-review', role: 'review', status: 'running', reviewRunId: 'run-1' }));
     saveAgentStateSync(baseState({
@@ -853,6 +857,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
       isAlive: isAliveMock,
       idleAgeMs: vi.fn(() => 60 * 60_000),
     }));
+    vi.resetModules();
     // Skip only the 5 s wait before the second probe; every other timer is real.
     const realSetTimeout = globalThis.setTimeout;
     const reprobeWaits: number[] = [];
@@ -944,6 +949,27 @@ describe('spawnAgent PTY supervisor wiring', () => {
     expect(createSessionMock).toHaveBeenCalledWith(agentId, workspace, expect.any(String), expect.anything());
   });
 
+  it('PAN-7018: stops a codex worker whose host never became ready, so no unbriefed agent stays up', async () => {
+    waitForPromptReadyMock.mockRejectedValueOnce(new Error('Timed out waiting for Codex app-server readiness'));
+    const { spawnRun } = await import('../agents.js');
+    const agentId = 'agent-pan-1405-worker-3';
+    mkdirSync(join(tmpHome, 'agents', agentId), { recursive: true });
+
+    await expect(spawnRun('PAN-1405', 'worker', {
+      workspace,
+      agentId,
+      model: 'gpt-5.5',
+      harness: 'codex',
+      prompt: 'Review the diff and report.',
+      gitGuardMode: 'read-only',
+      registerConversation: false,
+      startedBy: 'pan-worker',
+    })).rejects.toThrow('Timed out waiting for Codex app-server readiness');
+
+    expect(stopAgentMock).toHaveBeenCalledWith(agentId);
+    expect(deliverAgentMessageMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     { stated: 'default' as const, readOnly: false },
     { stated: undefined, readOnly: true },
@@ -994,6 +1020,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
   // re-dispatches the same doomed text forever.
   it('fails the kickoff for claude-code when the backend rejects it as invalid_request, and stops the agent (PAN-4506)', async () => {
     vi.doUnmock('../agents/termination.js');
+    vi.resetModules();
     deliverAgentMessageMock.mockResolvedValueOnce({
       ok: false,
       path: 'tmux',
@@ -1202,6 +1229,7 @@ describe('Prime Agent work launch (PAN-3668 WI-12)', () => {
       ...((await importOriginal()) as typeof import('../prime-agent/provider-map.js')),
       resolvePrimeAgentCredential: resolvePrimeAgentCredentialMock,
     }));
+    vi.resetModules();
   });
 
   afterEach(() => {
@@ -1318,6 +1346,7 @@ describe('spawnAgent duplicate start (PAN-5243)', () => {
         }),
       };
     });
+    vi.resetModules();
   }
 
   const startOptions = () => ({ issueId: 'PAN-1405', workspace, role: 'work' as const, model: 'claude-sonnet-4-6' });

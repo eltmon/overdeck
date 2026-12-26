@@ -69,13 +69,29 @@ export async function injectMemoryHookSettings(workspacePath: string): Promise<v
     return;
   }
 
-  const scriptPath = await installTrustedMemoryHookScript();
+  await addMemoryHooks(hooks);
 
+  await writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf-8');
+}
+
+async function addMemoryHooks(hooks: Record<string, HookEntry[]>): Promise<void> {
+  const scriptPath = await installTrustedMemoryHookScript();
   upsertHook(hooks, 'Stop', `node "${scriptPath}" turn`, 1);
   upsertHook(hooks, 'SessionStart', `node "${scriptPath}" session-start`, 1);
   upsertHook(hooks, 'UserPromptSubmit', `node "${scriptPath}" prompt-inject`, 2);
+}
 
-  await writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf-8');
+/**
+ * PAN-6284: the hooks Overdeck gives this workspace's settings.json, built from Overdeck's own scripts
+ * and config, for a launch that does not load that file. Only the variant is read from the workspace,
+ * and it is one of three words. `{}` for a directory `createWorkspace` did not set up (no variant file).
+ */
+export async function overdeckWorkspaceHooks(workspacePath: string): Promise<Record<string, HookEntry[]>> {
+  const hooks: Record<string, HookEntry[]> = {};
+  if (!existsSync(join(workspacePath, '.claude', CAVEMAN_VARIANT_FILE))) return hooks;
+  if (await readCavemanVariant(workspacePath) === 'enabled' && existsSync(join(getCavemanHooksDir(), 'overdeck-caveman-activate.js'))) addCavemanHooks(hooks);
+  if (await areMemoryObservationsEnabled()) await addMemoryHooks(hooks);
+  return hooks;
 }
 
 /** Install the caveman hooks and variant into a workspace's Claude settings. */
@@ -91,7 +107,6 @@ export async function injectCavemanSettings(workspacePath: string, variant: Cave
 
   const hooksDir = getCavemanHooksDir();
   const activateScript = join(hooksDir, 'overdeck-caveman-activate.js');
-  const modeTrackerScript = join(hooksDir, 'caveman-mode-tracker.js');
 
   // If hooks aren't installed yet (pan admin hooks install not run), skip injection
   // and warn — workspace will work without caveman compression
@@ -107,6 +122,14 @@ export async function injectCavemanSettings(workspacePath: string, variant: Cave
   const settings = await readWorkspaceSettings(settingsPath);
   const hooks = (settings.hooks ?? {}) as Record<string, HookEntry[]>;
   settings.hooks = hooks;
+  addCavemanHooks(hooks);
+
+  await writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf-8');
+}
+
+function addCavemanHooks(hooks: Record<string, HookEntry[]>): void {
+  const activateScript = join(getCavemanHooksDir(), 'overdeck-caveman-activate.js');
+  const modeTrackerScript = join(getCavemanHooksDir(), 'caveman-mode-tracker.js');
 
   // Inject SessionStart hook (caveman activation)
   if (!hooks.SessionStart) hooks.SessionStart = [];
@@ -127,8 +150,6 @@ export async function injectCavemanSettings(workspacePath: string, variant: Cave
   if (!hooks.UserPromptSubmit.some(h => h.hooks?.[0]?.command === `node "${modeTrackerScript}"`)) {
     hooks.UserPromptSubmit.push(userPromptHook);
   }
-
-  await writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf-8');
 }
 
 async function readWorkspaceSettings(settingsPath: string): Promise<Record<string, unknown>> {

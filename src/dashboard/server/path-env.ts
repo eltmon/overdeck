@@ -17,13 +17,17 @@
  *
  * PAN-6557: on macOS it appends Homebrew's bin directories, so a tool Homebrew installs is usable
  * by name however the server was started.
+ *
+ * PAN-7253: it drops the server's own malloc setting, which the C library has read by now.
  */
 import { dirname, delimiter } from 'node:path';
 
 import { applyGitRepoExecGuard } from '../../lib/git-repo-exec-guard.js';
 import { withHomebrewDirs } from '../../lib/homebrew-path.js';
+import { dropServerMallocEnv } from '../../lib/server-malloc-env.js';
 
 applyGitRepoExecGuard(process.env);
+dropServerMallocEnv(process.env);
 
 const execDir = dirname(process.execPath);
 const parts = (process.env.PATH ?? '').split(delimiter);

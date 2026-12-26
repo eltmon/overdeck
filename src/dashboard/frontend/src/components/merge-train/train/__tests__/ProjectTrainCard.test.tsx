@@ -169,7 +169,7 @@ describe('ProjectTrainCard', () => {
     renderCard(project({ cars: [car(), car({ issueId: 'PAN-2', state: 'cooldown', mergeAt: new Date(Date.now() + 60_000).toISOString() })] }));
     expect(screen.queryByTestId('hero-batch-overdeck')).toBeNull();
     expect(screen.getByTestId('train-queue-overdeck').textContent).toContain('Waiting to merge (2)');
-    expect(screen.getByTestId('merge-train-project-overdeck').textContent).toContain('Each ready feature merges on its own 5 minutes after it is ready.');
+    expect(screen.getByTestId('merge-train-project-overdeck').textContent).toContain('Each approved feature merges on its own once its checks are green, at the earliest 5 minutes after the approval.');
   });
 
   it('D4: an auto project with a window batch renders it, with the window intro', () => {

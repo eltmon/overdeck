@@ -2,7 +2,7 @@
  * Read-only discovery and streaming support for Claude Code conversation subagents.
  * See docs/CONVERSATION-SUBAGENTS.md for the file layout and transport contract.
  */
-import { open, readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat, type FileHandle } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type { ConversationEvent, SubagentHumanInput, SubagentSummary } from '@overdeck/contracts';
@@ -26,6 +26,12 @@ const TASK_NOTIFICATION_OPEN = '<task-notification>';
 /** A resumed agent's later notifications carry only `<task-id>` (its agentId). */
 const TASK_NOTIFICATION_IDS = /<(?:tool-use-id|task-id)>([^<]*)<\/(?:tool-use-id|task-id)>/g;
 const SCAN_CHUNK_BYTES = 1024 * 1024;
+/** PAN-7155: a first notification scan starts this far before the end, or further back when that is too recent. */
+const NOTIFICATION_SCAN_BYTES = 8 * 1024 * 1024;
+/** How much of the transcript is read at a candidate start to find a record's time. */
+const NOTIFICATION_PROBE_BYTES = 256 * 1024;
+/** Transcripts whose notification scan position is kept after their last viewer leaves. */
+const NOTIFICATION_SCANNERS_MAX = 64;
 
 /** Latest notification time (ms) per tool-use id and per task id (agentId). */
 export type TaskNotifications = ReadonlyMap<string, number>;
@@ -152,20 +158,58 @@ function parseTaskNotification(line: string): { ids: string[]; at: number } | nu
   return ids.length > 0 ? { ids, at } : null;
 }
 
+/** Start and time of the first complete record with a timestamp in the probe at `from`, or null. */
+async function firstTimedRecord(handle: FileHandle, from: number): Promise<{ start: number; at: number } | null> {
+  const probe = Buffer.alloc(NOTIFICATION_PROBE_BYTES);
+  const { bytesRead } = await handle.read(probe, 0, probe.length, from);
+  const bytes = probe.subarray(0, bytesRead);
+  let lineStart = bytes.indexOf(0x0a) + 1;
+  if (lineStart === 0) return null;
+  for (let end = bytes.indexOf(0x0a, lineStart); end !== -1; end = bytes.indexOf(0x0a, lineStart)) {
+    try {
+      const record = JSON.parse(bytes.toString('utf8', lineStart, end)) as { timestamp?: unknown } | null;
+      const at = typeof record?.timestamp === 'string' ? Date.parse(record.timestamp) : Number.NaN;
+      if (!Number.isNaN(at)) return { start: from + lineStart, at };
+    } catch {
+      // Not a record; try the next line.
+    }
+    lineStart = end + 1;
+  }
+  return null;
+}
+
 /**
- * Collects when background subagents last stopped, reading only the parent
- * transcript bytes appended since the previous call.
+ * PAN-7155: where a first notification scan starts. `listSubagentSummaries` reads a background subagent
+ * as running only while its last write is newer than `BACKGROUND_SUBAGENT_IDLE_MS`, and a notification
+ * more than `RESUME_WRITE_SLACK_MS` older than that write changes nothing. So records from before
+ * `oldestNeededMs` never matter, and the scan steps back only until it reaches one.
+ */
+async function notificationScanStart(handle: FileHandle, size: number, scanBytes: number, oldestNeededMs: number): Promise<number> {
+  for (let span = scanBytes; span < size; span *= 2) {
+    const record = await firstTimedRecord(handle, size - span);
+    if (record && record.at < oldestNeededMs) return record.start;
+  }
+  return 0;
+}
+
+/**
+ * Collects when background subagents last stopped. The first call reads the end of the parent
+ * transcript that can still matter (PAN-7155); later calls read only the bytes appended since.
+ * Overlapping calls share one scan.
  */
 export function createTaskNotificationScanner(
   sessionFile: string,
   chunkBytes: number = SCAN_CHUNK_BYTES,
+  scanBytes: number = NOTIFICATION_SCAN_BYTES,
 ): () => Promise<TaskNotifications> {
   const notified = new Map<string, number>();
+  let inode: string | null = null;
   let offset = 0;
   let remainder = '';
   let decoder = new StringDecoder('utf8');
+  let active: Promise<TaskNotifications> | null = null;
 
-  return async () => {
+  const scan = async (): Promise<TaskNotifications> => {
     let handle;
     try {
       handle = await open(sessionFile, 'r');
@@ -174,10 +218,12 @@ export function createTaskNotificationScanner(
       throw error;
     }
     try {
-      const { size } = await handle.stat();
-      if (size < offset) {
-        // Rewritten transcript: rescan it from the start.
-        offset = 0;
+      const { size, dev, ino } = await handle.stat();
+      if (inode !== `${dev}:${ino}` || size < offset) {
+        // First scan, or a replaced or rewritten transcript.
+        const oldestNeededMs = Date.now() - BACKGROUND_SUBAGENT_IDLE_MS - RESUME_WRITE_SLACK_MS;
+        offset = await notificationScanStart(handle, size, scanBytes, oldestNeededMs);
+        inode = `${dev}:${ino}`;
         remainder = '';
         decoder = new StringDecoder('utf8');
         notified.clear();
@@ -201,6 +247,25 @@ export function createTaskNotificationScanner(
     }
     return notified;
   };
+
+  return () => {
+    active ??= scan().finally(() => { active = null; });
+    return active;
+  };
+}
+
+/** PAN-7155: scanners outlive their poller, so a viewer who reconnects reads only the appended bytes. */
+const taskNotificationScanners = new Map<string, () => Promise<TaskNotifications>>();
+
+function sharedTaskNotificationScanner(sessionFile: string): () => Promise<TaskNotifications> {
+  const scanner = taskNotificationScanners.get(sessionFile) ?? createTaskNotificationScanner(sessionFile);
+  taskNotificationScanners.delete(sessionFile);
+  taskNotificationScanners.set(sessionFile, scanner);
+  if (taskNotificationScanners.size > NOTIFICATION_SCANNERS_MAX) {
+    const oldest = taskNotificationScanners.keys().next().value;
+    if (oldest !== undefined) taskNotificationScanners.delete(oldest);
+  }
+  return scanner;
 }
 
 /** Sidechain text is truncated to bound payload size (autoDecision, PAN-4247). */
@@ -319,10 +384,11 @@ interface SharedSubagentPoller {
 /** PAN-6440: one poller per transcript, shared by every open view of it. */
 const sharedSubagentPollers = new Map<string, SharedSubagentPoller>();
 
-/** Test seam: stop every shared poller and forget them. */
+/** Test seam: stop every shared poller and forget them and their scan positions. */
 export function _resetSharedSubagentPollersForTests(): void {
   for (const poller of sharedSubagentPollers.values()) clearInterval(poller.interval);
   sharedSubagentPollers.clear();
+  taskNotificationScanners.clear();
 }
 
 /**
@@ -332,7 +398,7 @@ export function _resetSharedSubagentPollersForTests(): void {
  * N tabs reacting to one transcript change cause at most one extra scan.
  */
 function createSharedSubagentPoller(sessionFile: string): SharedSubagentPoller {
-  const scanTaskNotifications = createTaskNotificationScanner(sessionFile);
+  const scanTaskNotifications = sharedTaskNotificationScanner(sessionFile);
   let chain = Promise.resolve();
   let queued: Promise<void> | null = null;
   const run = async (poller: SharedSubagentPoller): Promise<void> => {

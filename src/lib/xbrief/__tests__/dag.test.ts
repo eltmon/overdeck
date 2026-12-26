@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { criticalPath } from '../dag.js';
+import { criticalPath, scopesOverlap } from '../dag.js';
 import type { XBriefDocument } from '../types.js';
 
 function makeDoc(items: Array<{ id: string }>, edges: Array<{ from: string; to: string; type?: string }>): XBriefDocument {
@@ -110,3 +110,18 @@ describe('criticalPath', () => {
   });
 });
 
+
+describe('scopesOverlap', () => {
+  it('matches a glob against a path inside it', () => {
+    expect(scopesOverlap(['src/lib/backlog/**'], ['src/lib/backlog/pickup.ts'])).toBe(true);
+  });
+
+  it('returns false for disjoint scopes', () => {
+    expect(scopesOverlap(['docs/**'], ['src/a.ts'])).toBe(false);
+  });
+
+  it('returns false when either list is empty', () => {
+    expect(scopesOverlap([], ['src/a.ts'])).toBe(false);
+    expect(scopesOverlap(['src/a.ts'], [])).toBe(false);
+  });
+});

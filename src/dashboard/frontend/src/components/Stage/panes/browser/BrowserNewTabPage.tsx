@@ -19,7 +19,7 @@ import { Cookie, Globe, Server } from 'lucide-react'
 import { useState } from 'react'
 
 import {
-  browserDevServersQueryKey,
+  BROWSER_DEV_SERVERS_KEY,
   openDevServer,
   stopBrowserDevServer,
   useBrowserDevServers,
@@ -63,7 +63,6 @@ const serverKey = (server: BrowserDevServer) => `${server.machine?.environmentId
 function StopButton({ server, onRefused }: { readonly server: BrowserDevServer; readonly onRefused: (message: string | null) => void }) {
   const confirm = useConfirm()
   const queryClient = useQueryClient()
-  const { owner } = useBrowserChromeContext()
   const stop = async () => {
     const confirmed = await confirm({
       title: 'Stop dev server',
@@ -78,7 +77,7 @@ function StopButton({ server, onRefused }: { readonly server: BrowserDevServer; 
       message: error instanceof Error ? error.message : String(error),
     }))
     if (!result.ok) onRefused(result.message)
-    void queryClient.invalidateQueries({ queryKey: browserDevServersQueryKey(owner) })
+    void queryClient.invalidateQueries({ queryKey: BROWSER_DEV_SERVERS_KEY }) // this owner's list and Home's card
   }
   return (
     <button type="button" className={styles.stop} onClick={() => void stop()}>

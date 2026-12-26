@@ -100,7 +100,7 @@ afterEach(async () => {
 describe('fork successors carry the parent link (PAN-4223 WI-14)', () => {
   it.each(['handoff', 'plain', 'summary'] as const)('forkMode %s stamps the source as parent and no lane facts', async (forkMode) => {
     const source = getConversationByName('parent-conv');
-    const { status, body } = await fork('parent-conv', { forkMode, handoffAuthor: 'external', focus: 'carry on' });
+    const { status, body } = await fork('parent-conv', { forkMode, handoffAuthor: 'external', handoffAuthorModel: 'claude-sonnet-5-5', focus: 'carry on' });
     expect(status).toBe(200);
     expect(body['success']).toBe(true);
     const conversation = body['conversation'] as ForkedConversation;
@@ -129,7 +129,7 @@ describe('fork successors carry the parent link (PAN-4223 WI-14)', () => {
     seed('orch-root');
     const lane = seed('builder-lane', { parentName: 'orch-root', lane: { run: 'hotel', key: '663', role: 'builder' } });
 
-    const { body } = await fork('builder-lane', { forkMode: 'handoff', handoffAuthor: 'external', focus: 'finish 663' });
+    const { body } = await fork('builder-lane', { forkMode: 'handoff', handoffAuthor: 'external', handoffAuthorModel: 'claude-sonnet-5-5', focus: 'finish 663' });
     const successor = body['conversation'] as ForkedConversation;
     expect(successor).toMatchObject({ parentConversationId: lane.id, parentConversationName: 'builder-lane', gauntletRun: null, laneKey: null, laneRole: null });
     expect(listLaneConversations({ run: 'hotel' }).map((row) => row.name)).toEqual(['builder-lane']);

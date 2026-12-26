@@ -13,6 +13,7 @@ import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
+import { getIssueStateForDecision } from '../../services/issue-state-for-decision.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { validateAgentRuntimeEventAuth } from '../agents.js';
 import { refuseAgentAutoComplete } from '../self-or-internal.js';
@@ -29,6 +30,7 @@ import {
   type SpecialistAutoCompleteBody,
 } from './shared.js';
 import { parseIssueId } from '../../../../lib/issue-id.js';
+import { getReviewWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 
 /**
  * Append a specialist verdict to the issue's pipeline journal, where the
@@ -39,10 +41,8 @@ function journalVerdict(
   issueId: string,
   entry: { type: 'review.verdict' | 'uat.verdict'; data: Record<string, unknown> },
 ): void {
-  const project = resolveProjectFromIssueSync(issueId);
-  if (!project) return;
-  const workspacePath = join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
-  if (!existsSync(workspacePath)) return;
+  const workspacePath = getReviewWorkspacePath(issueId);
+  if (!workspacePath || !existsSync(workspacePath)) return;
   appendPipelineEntry(workspacePath, { ...entry, issueId, source: 'dashboard-specialists-done' });
 }
 
@@ -192,10 +192,13 @@ const postSpecialistsDoneRoute = HttpRouter.add(
     // PAN-3917 FR-7: a review verdict is a PR review, not a status row. The
     // work agent and the dashboard both read the PR, so posting the verdict
     // there is the whole write. Nothing else is recorded.
-    const derived = yield* Effect.promise(() => getDerivedIssueState(normalizedIssueId));
+    const derived = yield* Effect.promise(() => getIssueStateForDecision(normalizedIssueId));
     const prUrl = derived.pr?.url;
 
     if (specialist === 'review') {
+      if (derived.prUnknown) {
+        return jsonResponse({ error: `GitHub did not say whether ${normalizedIssueId} has a pull request, so the verdict was not posted` }, { status: 503 });
+      }
       if (!prUrl) {
         return jsonResponse(
           { error: `No pull request for ${normalizedIssueId} — a review verdict needs one` },
@@ -285,23 +288,16 @@ const postSpecialistsDoneRoute = HttpRouter.add(
     if (specialist === 'test' && status === 'passed') {
       yield* Effect.promise(async () => {
         try {
-          const project = resolveProjectFromIssueSync(normalizedIssueId);
-          if (project) {
-            const workspacePath = join(
-              project.projectPath,
-              'workspaces',
-              `feature-${normalizedIssueId.toLowerCase()}`,
-            );
-            if (existsSync(workspacePath)) {
-              const { initEventStore } = await import('../../event-store.js');
-              const store = await initEventStore();
-              await store.appendAsync({
-                type: 'test.passed',
-                timestamp: new Date().toISOString(),
-                payload: { issueId: normalizedIssueId },
-              } as any);
-              console.log(`[specialists/done] ${normalizedIssueId} emitted test.passed; shipping lifecycle recorded`);
-            }
+          const workspacePath = getReviewWorkspacePath(normalizedIssueId);
+          if (workspacePath && existsSync(workspacePath)) {
+            const { initEventStore } = await import('../../event-store.js');
+            const store = await initEventStore();
+            await store.appendAsync({
+              type: 'test.passed',
+              timestamp: new Date().toISOString(),
+              payload: { issueId: normalizedIssueId },
+            } as any);
+            console.log(`[specialists/done] ${normalizedIssueId} emitted test.passed; shipping lifecycle recorded`);
           }
         } catch (err) {
           console.error(`[specialists/done] Error emitting test.passed for ${normalizedIssueId}:`, err);
@@ -399,10 +395,7 @@ const postSpecialistsDoneRoute = HttpRouter.add(
       // The verdict write door has already validated the evidence head
       yield* Effect.promise(async () => {
         try {
-          const project = resolveProjectFromIssueSync(normalizedIssueId);
-          const workspacePath = project
-            ? join(project.projectPath, 'workspaces', `feature-${normalizedIssueId.toLowerCase()}`)
-            : undefined;
+          const workspacePath = getReviewWorkspacePath(normalizedIssueId) ?? undefined;
           const { deliverReviewVerdictFeedback } = await import(
             '../../../../lib/cloister/review-verdict-feedback.js'
           );

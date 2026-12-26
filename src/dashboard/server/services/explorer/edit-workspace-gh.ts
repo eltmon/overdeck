@@ -15,6 +15,7 @@
 import type { EditWorkspacePr } from '@overdeck/contracts';
 import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
+import { ownRepositoryRows } from '../../../../lib/pr-head-repository.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
 
 export type GhRunner = (args: string[], opts: { cwd?: string; timeout?: number }) => Promise<{ stdout: string }>;
@@ -63,14 +64,13 @@ function lastLine(stdout: string): string {
   return lines[lines.length - 1] ?? '';
 }
 
-/** The PR (any state) whose head is `branch`, or null when there is none. */
+/** The newest PR (any state) whose head is `branch` in `repo` itself, or null when there is none. */
 export async function findBranchPr(gh: GhRunner, repo: string, branch: string, cwd: string): Promise<BranchPr | null> {
   const { stdout } = await gh(
-    ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'number,url,state', '--limit', '1'],
+    ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'number,url,state,isCrossRepository', '--limit', '100'],
     { cwd },
   );
-  const rows = JSON.parse(stdout) as Array<{ number: number; url: string; state: string }>;
-  const row = rows[0];
+  const [row] = ownRepositoryRows(JSON.parse(stdout) as Array<{ number: number; url: string; state: string; isCrossRepository?: boolean }>);
   if (!row) return null;
   return { number: Number(row.number), url: String(row.url), state: parsePrState(row.state) };
 }

@@ -123,8 +123,9 @@ command to run for a project fact. Overdeck never commits a project fact for you
 synced operator store runs one sync and prints its outcome; the fact is written even when that sync is
 offline. `add --type user` without `--user` or `--machine` is refused: user facts belong in the
 operator store. A fact whose text trips the secret scanner (an API key, a `token: value` pair) is
-refused with no file written; rephrase it. If `.overdeck/` is gitignored in your project, `add`
-refuses with the exact line to add to `.gitignore`.
+refused with no file written; rephrase it. If your project git-ignores `.overdeck/memory/`, `add`
+writes nothing, prints `Not saved:` and exits 1. If you own the repo, append the lines it prints to
+the end of `.gitignore`. If you don't, save the fact with `--user` or `--machine` instead.
 
 `add --always` and `edit <id> --always`/`--no-always` set or clear the `always` flag described in
 **Prompt-time retrieval** above:

@@ -4,7 +4,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { BrowserCallerCredential } from '../../../../lib/browser/agent-caller.js';
-import { DevServers, PORT_DISCOVERY_OFF_MESSAGE } from '../../../../lib/browser/dev-servers/dev-servers.js';
+import { DevServers, PORT_DISCOVERY_OFF_MESSAGE, type DevServersDeps } from '../../../../lib/browser/dev-servers/dev-servers.js';
 import { DevServerStopError } from '../../../../lib/browser/dev-servers/stop-server.js';
 import type { ListeningSocket } from '../../../../lib/browser/dev-servers/listeners.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
@@ -27,6 +27,7 @@ let sockets: ListeningSocket[] = [];
 let owners: Record<number, ReadonlyArray<BrowserTabOwner>> = {};
 let stopCalls: Array<{ pid: number; port: number }> = [];
 let stopFailure: BrowserStopDevServerError | null = null;
+let linked: DevServersDeps['linked'];
 let linkedStops: Array<{ environmentId: string; pid: number; port: number }> = [];
 
 function deps(): BrowserDevServersRouteDeps {
@@ -38,6 +39,7 @@ function deps(): BrowserDevServersRouteDeps {
     configuredPorts: async (owner) => (owner.kind === 'issue' && owner.issueId === 'PAN-1' ? [{ port: 8090, label: 'api' }] : []),
     refusedPorts: devServerRefusedPorts,
     portDiscovery: () => discovery,
+    ...(linked ? { linked } : {}),
   });
   return {
     credential: (request) => {
@@ -95,6 +97,7 @@ beforeEach(() => {
   stopCalls = [];
   stopFailure = null;
   linkedStops = [];
+  linked = undefined;
 });
 
 describe('GET /api/browser/dev-servers', () => {
@@ -142,6 +145,52 @@ describe('GET /api/browser/dev-servers', () => {
     expect(decodeList((await callRoute('/api/browser/dev-servers?all=1', phone)).body).servers.map((server) => server.port)).toEqual([
       5173, 5174,
     ]);
+  });
+
+  describe('?issues= (PAN-7369)', () => {
+    const LAPTOP = { environmentId: 'env-lap', label: 'laptop' };
+
+    it('lists for the operator the rows of one request per issue, and each unreachable machine once', async () => {
+      const single = [];
+      for (const issue of ['PAN-1', 'PAN-2']) single.push(...decodeList((await callRoute(`/api/browser/dev-servers?issue=${issue}`, ROOT)).body).servers);
+      const list = decodeList((await callRoute('/api/browser/dev-servers?issues=pan-1,PAN-2,PAN-1', ROOT)).body);
+      expect(list.servers).toEqual(single);
+      expect(list.servers.map(({ port, status, source, owner }) => [port, status, source, owner])).toEqual([
+        [5173, 'running', 'discovered', PAN_1],
+        [8090, 'stopped', 'configured', PAN_1],
+        [5174, 'running', 'discovered', PAN_2],
+      ]);
+      expect(list.unreachable).toEqual([]);
+
+      linked = {
+        machinesFor: (owner) => [
+          { ...LAPTOP, query: 'x' },
+          ...(owner.kind === 'issue' && owner.issueId === 'PAN-2' ? [{ environmentId: 'env-desk', label: 'desk', query: 'y' }] : []),
+        ],
+        fetch: async (environmentId) => {
+          if (environmentId === 'env-lap') throw new Error('offline');
+          return { servers: [{ label: 'docs', url: 'http://localhost:3000/', port: 3000, status: 'running', source: 'discovered', owner: PAN_2, machine: null, pid: 9, processName: 'node', stoppable: true }], discovery: 'on', unreachable: [] };
+        },
+      };
+      const withMachines = decodeList((await callRoute('/api/browser/dev-servers?issues=PAN-1,PAN-2', ROOT)).body);
+      expect(withMachines.servers.map(({ port, machine }) => [port, machine?.label ?? null])).toEqual([[5173, null], [8090, null], [5174, null], [3000, 'desk']]);
+      expect(withMachines.unreachable).toEqual([LAPTOP]);
+    });
+
+    it('is for the operator only', async () => {
+      expect(await callRoute('/api/browser/dev-servers?issues=PAN-1', AGENT_1)).toMatchObject({ status: 403, body: { error: 'browser_no_scope' } });
+    });
+
+    it.each([
+      ['an empty list', 'issues='],
+      ['over 10 issues', `issues=${Array.from({ length: 11 }, (_, i) => `PAN-${i + 1}`).join(',')}`],
+      ['a bad id', 'issues=PAN-1,../etc'],
+      ['a missing id', 'issues=PAN-1,,PAN-2'],
+      ['another filter beside it', 'issues=PAN-1&issue=PAN-2'],
+      ['all beside it', 'issues=PAN-1&all=1'],
+    ])('answers 400 for %s', async (_label, query) => {
+      expect(await callRoute(`/api/browser/dev-servers?${query}`, ROOT)).toMatchObject({ status: 400, body: { error: 'bad_request' } });
+    });
   });
 
   it('refuses other credentials with browser_agent_only and two filters with 400', async () => {

@@ -6,6 +6,7 @@ import type {
   OrderBookLane,
   OrderBookSettings,
   OrderBookStatus,
+  ReleasePrereq,
 } from '@overdeck/contracts';
 import { hasLimits, parseBookBudget } from '../cloister/factory-limits.js';
 import { firstReadyBookInQueue, getBookAsync, listBooks, membership, normalizeOrderIssueId } from './resolver.js';
@@ -55,6 +56,33 @@ function normalizeLaneOrder(items: readonly OrderBookItem[]): OrderBookItem[] {
   const laneA = items.filter((item) => item.lane === 'A').sort((a, b) => a.order - b.order);
   const laneB = items.filter((item) => item.lane === 'B').sort((a, b) => a.order - b.order);
   return [...laneA.map((item, index) => ({ ...item, order: index + 1 })), ...laneB.map((item, index) => ({ ...item, order: index + 1 }))];
+}
+
+type ItemLists = Pick<OrderBookItem, 'memberProjects' | 'releasePrereqs'>;
+
+/**
+ * PAN-6944: set the member and release lists on an item. Each list keeps its first-seen order
+ * without exact duplicates; an empty list removes the key, so an item that never had one keeps
+ * its stored bytes. Release triples are stored as given: validation is `orders/validate.ts`'s job.
+ */
+function withItemLists(item: OrderBookItem, lists: ItemLists): OrderBookItem {
+  const rest: OrderBookItem = { ...item };
+  delete rest.memberProjects;
+  delete rest.releasePrereqs;
+  const members = [...new Set(lists.memberProjects ?? [])];
+  const seen = new Set<string>();
+  const releases: ReleasePrereq[] = [];
+  for (const { project, issue, tag } of lists.releasePrereqs ?? []) {
+    const key = JSON.stringify([project, issue, tag]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    releases.push({ project, issue, tag });
+  }
+  return {
+    ...rest,
+    ...(members.length > 0 ? { memberProjects: members } : {}),
+    ...(releases.length > 0 ? { releasePrereqs: releases } : {}),
+  };
 }
 
 function updated(book: OrderBook, changes: Partial<OrderBook>, at?: string): OrderBook {
@@ -127,13 +155,13 @@ export async function addItems(
       if (otherBook && otherBook !== bookId) {
         throw new Error(`Issue ${issue} already belongs to non-complete order book ${otherBook}`);
       }
-      additions.push({
+      additions.push(withItemLists({
         ...item,
         issue,
         prereqs: item.prereqs.map((prereq) => normalizeOrderIssueId(panDir, prereq).toUpperCase()),
         addedAt: item.addedAt ?? addedAt,
         addedBy: item.addedBy ?? actor,
-      });
+      }, item));
     }
     const nextItems = normalizeLaneOrder([...book.items, ...additions]);
     return writeOrderBookState(panDir, updated(book, { items: nextItems }, at));
@@ -185,7 +213,14 @@ export async function setItemRequirements(
   panDir: string,
   bookId: string,
   issueId: string,
-  requirements: { prereqs?: readonly string[]; reVerify?: boolean; planAtPickup?: boolean },
+  requirements: {
+    prereqs?: readonly string[];
+    reVerify?: boolean;
+    planAtPickup?: boolean;
+    /** PAN-6944: a supplied list replaces the stored one, `[]` clears it, omitted keeps it. */
+    memberProjects?: readonly string[];
+    releasePrereqs?: readonly ReleasePrereq[];
+  },
   at?: string,
 ): Promise<OrderBook> {
   return serializeByPanDir(panDir, async () => {
@@ -195,14 +230,18 @@ export async function setItemRequirements(
     const items = book.items.map((item) => {
       if (item.issue.toUpperCase() !== issue) return item;
       found = true;
-      return {
+      const lists: ItemLists = {
+        memberProjects: requirements.memberProjects ?? item.memberProjects,
+        releasePrereqs: requirements.releasePrereqs ?? item.releasePrereqs,
+      };
+      return withItemLists({
         ...item,
         prereqs: requirements.prereqs === undefined
           ? item.prereqs
           : [...new Set(requirements.prereqs.map((prereq) => normalizeOrderIssueId(panDir, prereq).toUpperCase()))],
         reVerify: requirements.reVerify ?? item.reVerify,
         planAtPickup: requirements.planAtPickup ?? item.planAtPickup,
-      };
+      }, lists);
     });
     if (!found) throw new Error(`Issue ${issue} is not in order book ${bookId}`);
     return writeOrderBookState(panDir, updated(book, { items }, at));

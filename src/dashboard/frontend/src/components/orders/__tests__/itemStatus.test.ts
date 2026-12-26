@@ -83,6 +83,29 @@ describe('itemStatus', () => {
     expect(statusOf(value, 'PAN-1')).toEqual({ kind: 'waiting', label: 'Waiting for PAN-9', tone: 'neutral' });
   });
 
+  describe('release prerequisites (PAN-6944)', () => {
+    const release = { project: 'library', issue: 'LIB-7', tag: 'v2.4.0' };
+    const waitsOnRelease = (overrides: Partial<OrderBookView> = {}) => book([item('PAN-1', { releasePrereqs: [release] })], overrides);
+
+    it('an unmet triple renders "Waiting for library tag v2.4.0"', () => {
+      expect(statusOf(waitsOnRelease(), 'PAN-1')).toEqual({ kind: 'waiting', label: 'Waiting for library tag v2.4.0', tone: 'neutral' });
+      const waiting = waitsOnRelease({ releaseStates: { 'library:LIB-7:v2.4.0': { state: 'waiting', reason: 'tag absent' } } });
+      expect(statusOf(waiting, 'PAN-1').label).toBe('Waiting for library tag v2.4.0');
+    });
+
+    it('a remote read error renders "Cannot read library tags" instead of the waiting text', () => {
+      const value = waitsOnRelease({ releaseStates: { 'library:LIB-7:v2.4.0': { state: 'error', reason: 'cannot reach origin' } } });
+      const status = statusOf(value, 'PAN-1');
+      expect(status).toEqual({ kind: 'waiting', label: 'Cannot read library tags: cannot reach origin', tone: 'neutral' });
+      expect(status.label).not.toContain('Waiting for');
+    });
+
+    it('a satisfied triple lets the item start', () => {
+      const value = waitsOnRelease({ releaseStates: { 'library:LIB-7:v2.4.0': { state: 'satisfied' } } });
+      expect(statusOf(value, 'PAN-1').label).toBe('Starts next');
+    });
+  });
+
   it('PRD needs a re-check first', () => {
     expect(statusOf(book([item('PAN-1', { reVerify: true })]), 'PAN-1').label).toBe('PRD needs a re-check first');
   });
@@ -96,6 +119,13 @@ describe('itemStatus', () => {
     const value = book([item('PAN-1'), item('PAN-2', { order: 2 }), item('PAN-3', { order: 3 })], {}, [open('PAN-1'), open('PAN-2'), open('PAN-3')]);
     expect(statusOf(value, 'PAN-3', [['PAN-1', 'working'], ['PAN-2', 'in-review']]).label)
       .toBe('Waiting for a free slot (2 of 2 running)');
+  });
+
+  it('Starts next for the dependent of a merged prerequisite row (PAN-7353)', () => {
+    const items = [item('PAN-1', { order: 1 }), item('PAN-2', { order: 2, prereqs: ['PAN-1'] })];
+    expect(statusOf(book(items, {}, [open('PAN-1'), open('PAN-2')]), 'PAN-2').label).toBe('Waiting for PAN-1');
+    const value = book(items, {}, [{ ...open('PAN-1'), merged: true }, open('PAN-2')]);
+    expect(statusOf(value, 'PAN-2').label).toBe('Starts next');
   });
 
   it('Starts next', () => {

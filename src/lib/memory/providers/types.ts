@@ -3,6 +3,9 @@ import type { MemoryIdentity } from '@overdeck/contracts';
 import { getPricing, type AIProvider } from '../../cost.js';
 import { insertCostEvent } from '../../overdeck/cost-sync.js';
 import type { CostEvent } from '../../costs/events.js';
+import type { ExtractionProviderTarget, MemoryProviderSettings } from './settings-types.js';
+
+export type { ExtractionProviderTarget, MemoryProviderSettings } from './settings-types.js';
 
 export interface ExtractionUsage {
   input: number;
@@ -56,23 +59,11 @@ export function isExtractionProviderAuthError(error: unknown): error is Extracti
   return error instanceof ExtractionProviderAuthError;
 }
 
-export interface ExtractionProviderTarget {
-  provider: string;
-  model: string;
-}
-
 export interface ExtractionProviderSelection {
   provider: string;
   model: string;
   fallbackChain: ExtractionProviderTarget[];
   source: 'env' | 'settings' | 'default';
-}
-
-export interface MemoryProviderSettings {
-  provider?: string;
-  model?: string;
-  perDayCostCapUsd?: number;
-  fallbackChain?: ExtractionProviderTarget[];
 }
 
 export interface MemorySettingsFile {

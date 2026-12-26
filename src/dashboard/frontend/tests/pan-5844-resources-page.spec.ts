@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import type { ResourcesSnapshot } from '../src/types';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
@@ -201,6 +202,7 @@ async function installFixtures(page: Page, theme: 'broadsheet' | 'ledger' = 'bro
   await page.route(/\/api\/resources\/history\/24h$/, (route) => route.fulfill({
     json: { startedAt: new Date().toISOString(), cpu: [], mem: [], annotations: [] },
   }));
+  await seedEmptySnapshot(page);
   // No live snapshot update should replace the fixed fixture mid-test.
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }

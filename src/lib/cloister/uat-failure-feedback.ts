@@ -38,6 +38,7 @@ import {
   recordFeedbackSkipped,
   verdictEpisodeIdentity,
 } from './feedback-delivery-record.js';
+import { reportUndeliveredFeedback } from './undelivered-feedback.js';
 
 export interface UatFailureFeedbackOptions {
   issueId: string;
@@ -216,6 +217,10 @@ export async function relayUatFailureFeedback(
   }
 
   result.feedbackPath = fileResult.filePath;
+  const feedbackPath = fileResult.filePath;
+  const reportUndelivered = (reason: string): Promise<void> => reportUndeliveredFeedback(workspacePath, {
+    issueId, kind: 'uat', ...(dedupKey ? { dedupKey } : {}), reason, source: 'uat-failure-feedback', details: { feedbackPath },
+  }, { specialist: 'uat-agent' });
 
   const message = `SPECIALIST FEEDBACK: uat-agent reported UAT FAILED for ${issueId}.
 
@@ -229,19 +234,13 @@ Use your Read tool to open this file, read every line, then fix every failed UAT
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     console.warn(`[uat-failure-feedback] Could not resolve a feedback target for ${issueId}: ${reason}`);
-    await surfaceIssueFeedbackNeedsYou(issueId, `Could not resolve UAT feedback target: ${reason}`, {
-      specialist: 'uat-agent',
-      feedbackPath: fileResult.filePath,
-    });
+    await reportUndelivered(`Could not resolve UAT feedback target: ${reason}`);
     result.needsYouSurfaced = true;
     return result;
   }
 
   if (!('agentId' in target)) {
-    await surfaceIssueFeedbackNeedsYou(issueId, target.reason, {
-      specialist: 'uat-agent',
-      feedbackPath: fileResult.filePath,
-    });
+    await reportUndelivered(target.reason);
     result.needsYouSurfaced = true;
     return result;
   }
@@ -266,18 +265,12 @@ Use your Read tool to open this file, read every line, then fix every failed UAT
 
     const reason = outcome.reason ?? 'delivery was not accepted';
     console.warn(`[uat-failure-feedback] Could not message ${target.agentId}; feedback file remains available: ${reason}`);
-    await surfaceIssueFeedbackNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
-      specialist: 'uat-agent',
-      feedbackPath: fileResult.filePath,
-    });
+    await reportUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
     result.needsYouSurfaced = true;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     console.warn(`[uat-failure-feedback] Could not message ${target.agentId}; feedback file remains available: ${reason}`);
-    await surfaceIssueFeedbackNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
-      specialist: 'uat-agent',
-      feedbackPath: fileResult.filePath,
-    });
+    await reportUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
     result.needsYouSurfaced = true;
   }
 

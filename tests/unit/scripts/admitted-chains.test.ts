@@ -49,6 +49,12 @@ describe('admitted chains (PAN-5617)', () => {
     );
   });
 
+  it('routes npm run test:related through the chain wrapper (PAN-7337)', () => {
+    expect(packageJson.scripts['test:related']).toBe(
+      'node scripts/gate-admitted.mjs chain:test:related -- node scripts/test-related.mjs',
+    );
+  });
+
   it('keeps npm run lint:effect-diagnostics as a step of npm run lint', () => {
     const steps = packageJson.scripts.lint!.split('&&').map((step) => step.trim());
     expect(steps).toContain('npm run lint:effect-diagnostics');

@@ -1,4 +1,5 @@
 import {
+  COMMITLESS_ITEM_KINDS,
   subItemsOf,
   type FilesScopeConfidence,
   type ItemReadiness,
@@ -24,9 +25,34 @@ export class PlanQualityLintError extends Error {
   }
 }
 
+/**
+ * PAN-6944: what the host record says about the issue's member projects, built by
+ * `resolvePlanMembershipContext` (plan-membership.ts). The lint never reads the host itself.
+ */
+export interface PlanMembershipContext {
+  /** Ready member keys, home first in record order; null when the issue does not span projects. */
+  readyKeys: string[] | null;
+  /** The home project key, when known. */
+  home: string | null;
+  /** How many members the host record lists; null when there is no record. */
+  recordedMembers: number | null;
+}
+
+/** PAN-6955: what an extensionless files_scope entry is on disk. */
+export type ScopePathKind = 'file' | 'directory';
+
+/** Looks up an entry in the item's repo (`item.repo`, absent = home); undefined when missing or unchecked. */
+export type ScopeKindLookup = (scope: string, repo?: string) => ScopePathKind | undefined;
+
 export interface QualityLintOptions {
   prdText?: string;
   hotspots?: string[];
+  /** The plan's own issue id; defaults to `plan.id`. */
+  issueId?: string;
+  /** PAN-6944: host membership. Without it a plan naming members, repos or release waits fails. */
+  members?: PlanMembershipContext;
+  /** PAN-6955: built by `resolveScopeKinds` (files-scope-kinds.ts). Without it only known names pass. */
+  scopeKind?: ScopeKindLookup;
 }
 
 // These lists are summarized in src/lib/cloister/prompts/planning.md (WI-14) — update both together.
@@ -37,6 +63,14 @@ export const OBSERVABLE_TERMS = ['blocks', 'creates', 'deletes', 'displays', 'em
 
 export const PROJECTED_SURFACE_MAX_FILES = 25;
 export const PROJECTED_SURFACE_MAX_SUBSYSTEMS = 6;
+
+/** PAN-6955: basenames that are files by convention although they have no extension. */
+export const KNOWN_EXTENSIONLESS_FILES: ReadonlySet<string> = new Set([
+  'AUTHORS', 'BUILD', 'Brewfile', 'CHANGELOG', 'CODEOWNERS', 'CONTRIBUTORS', 'COPYING', 'Caddyfile',
+  'Containerfile', 'Dockerfile', 'Fastfile', 'GNUmakefile', 'Gemfile', 'Jenkinsfile', 'Justfile',
+  'LICENCE', 'LICENSE', 'MAINTAINERS', 'Makefile', 'NOTICE', 'Pipfile', 'Podfile', 'Procfile',
+  'README', 'Rakefile', 'VERSION', 'Vagrantfile', 'WORKSPACE', 'gradlew', 'justfile', 'makefile', 'mvnw',
+]);
 
 const BANNED_AC_PATTERNS = [
   ...PLACEHOLDER_AC_PATTERNS,
@@ -97,28 +131,39 @@ function documentsSomething(item: XBriefItem): boolean {
   return filesScope.some(scope => typeof scope === 'string' && isDocumentationPath(scope));
 }
 
-function isBroadFilesScope(value: string): boolean {
+const BROAD_SCOPE = 'is too broad; use concrete files or narrow globs';
+
+/** Why a files_scope entry is too broad, or null when it is acceptable (precedence: PAN-6955 D1). */
+function broadFilesScopeReason(value: string, kind: ScopePathKind | undefined): string | null {
   const scope = value.trim();
-  if (!scope) return true;
-  if (scope.includes('**')) return true;
-  if (scope.endsWith('/')) return true;
-  if (scope.includes('*') && !scope.includes('/')) return true;
-  return !scope.includes('*') && !hasFilenameLikeSegment(scope);
+  if (!scope || scope.includes('**') || scope.endsWith('/')) return BROAD_SCOPE;
+  if (scope.includes('*')) return scope.includes('/') ? null : BROAD_SCOPE;
+  if (hasFilenameLikeSegment(scope)) return null;
+  if (kind === 'directory') return BROAD_SCOPE;
+  if (kind === 'file' || KNOWN_EXTENSIONLESS_FILES.has(scope.split('/').at(-1)!)) return null;
+  const glob = scope.includes('/') ? `${scope}*` : `./${scope}*`;
+  return `is too broad: it has no extension and could not be confirmed as a file. Name an existing file, or write "${glob}" if this item creates the file`;
 }
 
-function lintRequiredDispatchMetadata(item: XBriefItem): QualityIssue[] {
+function lintRequiredDispatchMetadata(item: XBriefItem, scopeKind?: ScopeKindLookup): QualityIssue[] {
   const issues: QualityIssue[] = [];
   const metadata = item.metadata ?? {};
   const filesScope = metadata.files_scope;
 
-  if (!Array.isArray(filesScope) || filesScope.length === 0) {
+  // PAN-7128: a commitless item (research, decision) may touch no file, so `[]` is allowed for it.
+  const emptyAllowed = Array.isArray(filesScope) && filesScope.length === 0
+    && (COMMITLESS_ITEM_KINDS as readonly string[]).includes(metadata.kind ?? '');
+  if (!emptyAllowed && (!Array.isArray(filesScope) || filesScope.length === 0)) {
     issues.push(issue(item.id, 'files-scope-missing', `Item ${item.id} metadata.files_scope is required and must name at least one concrete file or narrow glob`));
   } else {
     for (const scope of filesScope) {
       if (typeof scope !== 'string' || scope.trim().length === 0) {
         issues.push(issue(item.id, 'files-scope-invalid', `Item ${item.id} metadata.files_scope contains an empty or non-string entry`));
-      } else if (isBroadFilesScope(scope)) {
-        issues.push(issue(item.id, 'files-scope-broad', `Item ${item.id} metadata.files_scope entry "${scope}" is too broad; use concrete files or narrow globs`));
+      } else {
+        const reason = broadFilesScopeReason(scope, scopeKind?.(scope, item.repo));
+        if (reason) {
+          issues.push(issue(item.id, 'files-scope-broad', `Item ${item.id} metadata.files_scope entry "${scope}" ${reason}`));
+        }
       }
     }
   }
@@ -153,7 +198,7 @@ function lintRequiredDispatchMetadata(item: XBriefItem): QualityIssue[] {
   return issues;
 }
 
-function lintItem(item: XBriefItem): QualityIssue[] {
+function lintItem(item: XBriefItem, scopeKind?: ScopeKindLookup): QualityIssue[] {
   const issues: QualityIssue[] = [];
   const acs = acceptanceCriteria(item);
 
@@ -188,7 +233,7 @@ function lintItem(item: XBriefItem): QualityIssue[] {
     issues.push(issue(item.id, 'inspection-without-foundation', `Item ${item.id} requires inspection but has no metadata.foundationFor entries`));
   }
 
-  issues.push(...lintRequiredDispatchMetadata(item));
+  issues.push(...lintRequiredDispatchMetadata(item, scopeKind));
 
   return issues;
 }
@@ -223,15 +268,22 @@ function lintDocumentReferences(doc: XBriefDocument): QualityIssue[] {
   return issues;
 }
 
-function collectDeclaredTraceIds(prdText: string): Set<string> {
-  const ids = new Set<string>();
-  const pattern = /^[-*\s]*\b(FR|NFR)-\d+\b/gm;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(prdText)) !== null) {
-    const id = match[0].match(/\b(?:FR|NFR)-\d+\b/)?.[0];
-    if (id) ids.add(id);
+/**
+ * PAN-7001: the retirement marker named in sync-sources/rules/prd-authoring.md.
+ * "Retired" must be the first word after the requirement ID, whatever the markup.
+ */
+const RETIRED_MARKER = /^[^\p{L}\p{N}]*retired(?![\p{L}\p{N}-])/iu;
+
+/** Requirement IDs the PRD declares and has not retired. One marked line retires the ID. */
+function collectLiveTraceIds(prdText: string): Set<string> {
+  const live = new Set<string>();
+  const retired = new Set<string>();
+  for (const [, id, text] of prdText.matchAll(/^[-*\s]*\b((?:FR|NFR)-\d+)\b(.*)$/gm)) {
+    live.add(id);
+    if (RETIRED_MARKER.test(text)) retired.add(id);
   }
-  return ids;
+  for (const id of retired) live.delete(id);
+  return live;
 }
 
 function collectCoveredTraceIds(doc: XBriefDocument): Set<string> {
@@ -249,7 +301,7 @@ function collectCoveredTraceIds(doc: XBriefDocument): Set<string> {
 
 function lintTraceCoverage(doc: XBriefDocument, prdText?: string): QualityIssue[] {
   if (!prdText) return [];
-  const declared = collectDeclaredTraceIds(prdText);
+  const declared = collectLiveTraceIds(prdText);
   if (declared.size === 0) return [];
   const covered = collectCoveredTraceIds(doc);
   return Array.from(declared)
@@ -354,9 +406,16 @@ function lintProjectedSurface(doc: XBriefDocument): QualityIssue[] {
     const filesScope = item.metadata?.files_scope;
     if (Array.isArray(filesScope)) {
       for (const scope of filesScope) {
+        const path = scope.replace(/^(?:\.\/)+/, '');
         // Strip wildcard tails from globs (e.g., 'src/**/*' → 'src')
-        const normalized = scope.replace(/\/\*+$/, '');
+        const normalized = path.replace(/\/\*+$/, '');
         files.add(normalized);
+
+        // PAN-6955: all root-level files together are one subsystem
+        if (!path.includes('/')) {
+          subsystems.add('(root)');
+          continue;
+        }
 
         // Extract subsystem (first two path segments)
         const parts = normalized.split('/');
@@ -386,14 +445,77 @@ function lintProjectedSurface(doc: XBriefDocument): QualityIssue[] {
   return issues;
 }
 
+function keyList(keys: readonly string[]): string {
+  return keys.length > 0 ? keys.join(', ') : '(none)';
+}
+
+/**
+ * PAN-6944: member keys and release placement. Plan text never attaches a
+ * project: every key must already be a ready member in the host record.
+ */
+export function lintPlanMembers(doc: XBriefDocument, options: QualityLintOptions = {}): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const issueId = (options.issueId ?? doc.plan.id ?? '').toUpperCase();
+  const active = doc.plan.items.filter(item => item.status !== 'cancelled');
+  for (const item of active) {
+    for (const prereq of item.releasePrereqs ?? []) {
+      if (issueId && prereq.issue.toUpperCase() === issueId) {
+        issues.push(issue(item.id, 'release-same-issue', `Item ${item.id} waits for release ${prereq.project}:${prereq.issue}:${prereq.tag} of its own issue ${issueId}. A same-issue release cannot exist until every task of the issue finishes; use a blocks edge instead.`));
+      }
+    }
+  }
+  const declared = doc.plan.memberProjects ?? [];
+  const hasReleases = active.some(item => (item.releasePrereqs?.length ?? 0) > 0);
+  const ctx = options.members;
+  if (!ctx) {
+    if (declared.length > 1 || hasReleases || active.some(item => item.repo !== undefined)) {
+      issues.push(issue(null, 'members-unchecked', `The plan names member projects, item repos or release waits, but no host membership record was checked for ${issueId || 'this issue'}.`));
+    }
+    return issues;
+  }
+
+  if (ctx.readyKeys) {
+    const ready = ctx.readyKeys;
+    if (declared.length !== ready.length || declared.some((key, index) => key !== ready[index])) {
+      issues.push(issue(null, 'member-projects-mismatch', `plan.memberProjects must be exactly the ready member projects of ${issueId} in host-record order: ${keyList(ready)}. Got: ${keyList(declared)}.`));
+    }
+    for (const item of active) {
+      if (item.repo === undefined) {
+        issues.push(issue(item.id, 'item-repo-missing', `Item ${item.id} names no repo. Every task of a spanning issue names one ready member project: ${keyList(ready)}.`));
+      } else if (!ready.includes(item.repo)) {
+        issues.push(issue(item.id, 'item-repo-foreign', `Item ${item.id} repo ${item.repo} is not a ready member project of ${issueId} (ready: ${keyList(ready)}).`));
+      }
+    }
+    for (const key of ready) {
+      if (!active.some(item => item.repo === key)) {
+        issues.push(issue(null, 'member-without-items', `Member project ${key} has no actionable item. Add a task for ${key} or detach it.`));
+      }
+    }
+    return issues;
+  }
+
+  if (declared.length > 1) {
+    issues.push(issue(null, 'member-projects-unbacked', `plan.memberProjects lists ${keyList(declared)}, but ${issueId} has no host record with those members. Attach them to the issue first; plan text never attaches a project.`));
+  } else if (declared.length === 1 && declared[0] !== ctx.home) {
+    issues.push(issue(null, 'member-projects-mismatch', `plan.memberProjects for a single-project issue may list only its home ${ctx.home ?? '(unresolved)'}. Got: ${keyList(declared)}.`));
+  }
+  for (const item of active) {
+    if (item.repo !== undefined && item.repo !== ctx.home) {
+      issues.push(issue(item.id, 'item-repo-foreign', `Item ${item.id} repo ${item.repo} is not the home project ${ctx.home ?? '(unresolved)'} of ${issueId}, which spans no other project.`));
+    }
+  }
+  return issues;
+}
+
 export function lintPlanQuality(doc: XBriefDocument, options: QualityLintOptions = {}): QualityIssue[] {
   return [
     ...lintProjectedSurface(doc),
-    ...doc.plan.items.flatMap(item => item.status === 'cancelled' ? [] : lintItem(item)),
+    ...doc.plan.items.flatMap(item => item.status === 'cancelled' ? [] : lintItem(item, options.scopeKind)),
     ...lintDocumentReferences(doc),
     ...lintDocsCoverage(doc),
     ...lintTraceCoverage(doc, options.prdText),
     ...lintOverlapAudit(doc, options),
+    ...lintPlanMembers(doc, options),
   ];
 }
 

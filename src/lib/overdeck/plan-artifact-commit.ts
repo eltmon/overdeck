@@ -6,7 +6,9 @@
  * artifact commits it, on the branch it belongs to: per-issue artifacts (spec
  * promotion, drafts, continue files) on the issue's feature branch inside the
  * issue workspace; project-level artifacts (order books, notes, the parked
- * list, the backlog sequence) on `main` in the project's plan home. The backlog
+ * list, the backlog sequence) on `main` in the project's plan home — when
+ * `decideProjectArtifactCommit` (`project-artifact-policy.ts`, PAN-6945)
+ * allows it; the callers ask, this module does not. The backlog
  * sequence and order-book verbs push that commit too (`pushPlanArtifacts`,
  * PAN-3923, #4108), so the plan home does not drift ahead of origin. Moving
  * the branch onto a pushed or already-landed tip can collide with an
@@ -92,16 +94,16 @@ export async function commitPlanArtifacts(
 
 /**
  * Commit any pending `.pan/continues/` or `.pan/specs/` changes a server
- * writer dirtied inside `workspacePath`, before a caller runs `git rebase`
- * there — a dirty tracked file makes rebase refuse, and server writers
+ * writer dirtied inside `workspacePath`, before a caller moves the
+ * branch there — a dirty tracked file makes a rebase or merge refuse, and server writers
  * (feedback, session history, spec transitions) never commit their own
- * writes (PAN-4225). `pan done`'s rebase-and-push step and the approve
+ * writes (PAN-4225). `pan done`'s update from the target branch and the approve
  * route's in-place pre-review rebase call this first. A merge's rebase does
  * not: it rebases the reviewed PR head in its own worktree (PAN-5776).
  * `gitRoots` (PAN-6702): the workspace's repository roots with their trusted git
  * environments. Given them, git runs with the plan home's environment
  * (`gitEnvForWorkspaceDir`): a polyrepo wrapper plan home is left uncommitted
- * (no git runs there, and no rebase or push touches it), and any other plan home
+ * (no git runs there, and no update or push touches it), and any other plan home
  * inside the workspace that is no root is refused. The approve route's rebase
  * passes its workspace root (PAN-6735).
  */

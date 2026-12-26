@@ -38,7 +38,7 @@ LIFECYCLE VERBS (top-level)
   pan wipe <id>            Destructive reset-to-Todo for an issue
   pan close <id>           Close-out ceremony for completed issues
   pan plan <id>            Create execution plan
-  pan plan finalize <id>   Finalize the xBRIEF plan
+  pan plan finalize        Finalize the xBRIEF plan
   pan task <subcommand>    Read and update xBRIEF item state
   pan issues               List and triage work across trackers
 
@@ -51,7 +51,7 @@ OBSERVATION
   pan review-branch <repo> <head>  Review a local branch as a pull request would show it
 
 REVIEW
-  pan review request <id>   Request re-review after fixing feedback
+  pan review request <id>   Request review, or re-review after fixing feedback
   pan review abort <id>     Abort the current review run
   pan review restart <id>   Re-dispatch reviewers missing a report
   gh pr list                Work awaiting review (open PRs)

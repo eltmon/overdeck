@@ -1,6 +1,8 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePanesStore, type PaneSpec } from '../../../lib/panesStore'
+import { draftKey } from '../../explorer/code/code-drafts'
+import { usePlanDrafts } from '../../xbrief/planDrafts'
 import { DetachedPanePlaceholder } from '../DetachedPanePlaceholder'
 import { setPaneWindowLinkForTests } from '../paneWindows/link'
 import { paneWindowLock } from '../paneWindows/messages'
@@ -44,6 +46,7 @@ beforeEach(() => {
   localStorage.clear()
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
   install()
+  usePlanDrafts.setState({ drafts: {} })
   usePanesStore.getState().ensureHome('proj')
   codeId = usePanesStore.getState().addPane('proj', {
     paneType: 'code',
@@ -84,6 +87,19 @@ describe('usePaneWindowHost (PAN-6387)', () => {
     expect(link.posted).toEqual([{ kind: 'dock', deckKey: 'proj', paneId: editorId }])
     expect(toastMock.error).toHaveBeenCalledWith('Save brief.md before opening it in a new window.')
     setPaneDirty(editorId, false)
+  })
+
+  it('a hello for a pane with an edited copy sends the window back with the copy message', async () => {
+    const key = draftKey('project:proj', 'wiki/overview.md')
+    usePlanDrafts.setState({ drafts: { [key]: { doc: {}, base: {}, text: '', signature: '', copy: { name: 'other.xbrief.json', base: {} } } } })
+    const { result } = renderHook(() => usePaneWindowHost('proj', handlers()))
+    await settle()
+    act(() => link.deliver({ kind: 'hello', deckKey: 'proj', paneId: codeId }))
+    expect(result.current.detachedIds.has(codeId)).toBe(false)
+    expect(link.posted).toEqual([{ kind: 'dock', deckKey: 'proj', paneId: codeId }])
+    expect(toastMock.error).toHaveBeenCalledWith(
+      'overview.md holds edits to the copy other.xbrief.json. Export the copy to keep them, then choose Review edits and Reset draft before opening it in a new window.',
+    )
   })
 
   it('a detached tab cannot be opened again', async () => {

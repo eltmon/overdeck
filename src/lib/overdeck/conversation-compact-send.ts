@@ -25,7 +25,7 @@ export const COMPACT_COMMAND = '/compact';
 /** Type `text` into a conversation through the conversation message door. */
 export async function sendConversationText(name: string, text: string): Promise<{ ok: boolean; error?: string }> {
   const { status, body } = decodeDoorResponse(
-    await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),
+    await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {}, origin: 'typed' }),
   );
   if (status >= 200 && status < 300) return { ok: true };
   const error = (body as { error?: unknown } | null)?.error;

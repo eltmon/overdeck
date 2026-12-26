@@ -17,7 +17,7 @@ import {
 } from '../pipeline-state';
 import type { NeedsYouItem } from '../selectors/needsYou';
 import type { SimpleIssueDerivation } from '../simple/derive';
-import { coveredIssueIds, issueIdOfItem } from '../simple/needsYouCards';
+import { coveredIssueIds, issueIdOfItem, standsForIssue } from '../simple/needsYouCards';
 
 export type LoopIssueGroup = 'needs' | 'progress' | 'todo' | 'backlog';
 
@@ -70,7 +70,7 @@ export function groupLoopIssues(input: {
   const covered = coveredIssueIds(input.needsItems);
   const itemByIssueId = new Map<string, NeedsYouItem>();
   for (const item of input.needsItems) {
-    if (item.kind === 'flywheel') continue;
+    if (!standsForIssue(item)) continue;
     const id = issueIdOfItem(item);
     if (id && !itemByIssueId.has(id)) itemByIssueId.set(id, item);
   }
@@ -116,14 +116,14 @@ export interface LoopPrRow {
   number: number;
   /** The URL is a GitLab merge request (`/merge_requests/`): render `!<n>`, not `#<n>`. */
   isMergeRequest: boolean;
-  checks: 'passed' | 'failed' | 'running' | null;
+  checks: 'passed' | 'failed' | 'running' | 'unknown' | null;
   review: string;
   projectKey?: string;
 }
 
 export const MERGED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
-const CHECKS_WORD = { green: 'passed', red: 'failed', pending: 'running' } as const;
+const CHECKS_WORD = { green: 'passed', red: 'failed', pending: 'running', unknown: 'unknown' } as const;
 
 /** D-7 review word. A row with no `pr` (a merged epic slice) has none. */
 function reviewWord(derived: DerivedIssueState): string {

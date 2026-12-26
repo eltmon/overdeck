@@ -43,7 +43,6 @@ const PLAN = { toolUseId: 'plan-1', askedAt: '2026-12-04T09:00:00.000Z', plan: '
 function renderDialogs(rows: unknown[]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(['conv-ask-user-question'], rows);
-  queryClient.setQueryData(['confirmations'], []);
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   return renderHook(() => usePendingInputDialogs(), { wrapper });
 }

@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type WebSocket from 'ws';
@@ -12,7 +13,13 @@ import type { BridgeRequest } from '../../../../lib/browser/bridge/bridge-protoc
 import { DEFAULT_NORMALIZED_BROWSER } from '../../../../lib/config-yaml/browser.js';
 import { TunnelOpenError } from '../../../../lib/browser/network/linked-socks.js';
 import type { AgentRuntime } from '../../routes/browser-agent.js';
-import { BRIDGE_OPEN_TIMEOUT_MS, BrowserBridgeClient, runBridgedRequest, type BridgedRunDeps, type BridgeLink } from '../browser-bridge-client.js';
+import { BRIDGE_OPEN_TIMEOUT_MS, BrowserBridgeClient, defaultBridgedRunDeps, runBridgedRequest, type BridgedRunDeps, type BridgeLink } from '../browser-bridge-client.js';
+
+let fixedDir: string | null = null;
+vi.mock('../../../../lib/browser/upload-staging.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../lib/browser/upload-staging.js')>();
+  return { ...real, newStagingDirPath: (prefix: string, root?: string) => fixedDir ?? real.newStagingDirPath(prefix, root) };
+});
 
 // PAN-6047 WI-20 (§5.9 "On home", D-20, D-25): home opens bridges and runs bridged calls.
 
@@ -59,7 +66,10 @@ beforeEach(() => {
   stagingRoot = mkdtempSync(join(tmpdir(), 'pan-6047-bridge-home-'));
   seen = [];
 });
-afterEach(() => rmSync(stagingRoot, { recursive: true, force: true }));
+afterEach(() => {
+  fixedDir = null;
+  rmSync(stagingRoot, { recursive: true, force: true });
+});
 
 describe('runBridgedRequest', () => {
   it('stages upload bytes in a 0600 file under the staging root and deletes the directory after the call', async () => {
@@ -75,6 +85,7 @@ describe('runBridgedRequest', () => {
     expect(seen[0]!.path.endsWith('/0-shot.png')).toBe(true);
     expect(seen[0]!.mode).toBe(0o600);
     expect(seen[0]!.bytes).toBe('PNGDATA');
+    expect(basename(dirname(seen[0]!.path))).toMatch(/^bridge-/);
     expect(existsSync(join(seen[0]!.path, '..'))).toBe(false);
   });
 
@@ -123,6 +134,53 @@ describe('runBridgedRequest', () => {
     expect(entry).toMatchObject({ source: 'dashboard', level: 'info', issueId: 'PAN-1' });
     expect(entry.message).toBe('Browser: agent on fly-abc /api/browser/agent/navigate → 200');
     expect(JSON.stringify(entry)).not.toContain('secret.example');
+  });
+
+  it('answers 500 for duplicate index+name uploads and leaves the staging root empty', async () => {
+    const { deps, act, activity } = runDeps();
+    const answer = await runBridgedRequest(ENV, 'fly-abc', request('/api/browser/agent/act', { action: 'upload', paths: [] }, {
+      uploads: [
+        { index: 0, name: 'shot.png', base64: Buffer.from('A').toString('base64') },
+        { index: 0, name: 'shot.png', base64: Buffer.from('B').toString('base64') },
+      ],
+    }), deps);
+    expect(answer).toMatchObject({ status: 500, body: { error: 'browser_operation_failed' } });
+    expect(act).not.toHaveBeenCalled();
+    expect(activity).toHaveBeenCalledTimes(1);
+    expect(readdirSync(stagingRoot)).toEqual([]);
+  });
+
+  it('answers 500 and keeps an existing staging folder when the chosen path is already taken', async () => {
+    fixedDir = join(stagingRoot, 'bridge-taken');
+    mkdirSync(fixedDir);
+    writeFileSync(join(fixedDir, 'keep.txt'), 'do not touch');
+    const { deps, act } = runDeps();
+    const answer = await runBridgedRequest(ENV, 'fly-abc', request('/api/browser/agent/act', { action: 'upload', paths: [] }, {
+      uploads: [{ index: 0, name: 'shot.png', base64: Buffer.from('PNGDATA').toString('base64') }],
+    }), deps);
+    expect(answer).toMatchObject({ status: 500, body: { error: 'browser_operation_failed' } });
+    expect(act).not.toHaveBeenCalled();
+    expect(readFileSync(join(fixedDir, 'keep.txt'), 'utf8')).toBe('do not touch');
+  });
+});
+
+describe('defaultBridgedRunDeps.stagingRoot', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  let home: string;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'pan-6257-bridge-default-'));
+    process.env.OVERDECK_HOME = home;
+  });
+
+  afterEach(() => {
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('defaults to <home>/browser/staging', () => {
+    expect(defaultBridgedRunDeps.stagingRoot()).toBe(join(home, 'browser', 'staging'));
   });
 });
 

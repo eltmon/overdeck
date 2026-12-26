@@ -24,11 +24,12 @@ import {
   emitActivityEntry,
   type EmitActivityOptions,
 } from '../../../lib/activity-logger.js';
-import { readRestartStatus, writeRestartStatus, type RestartStatus } from '../../../lib/restart-status.js';
+import { GREEN_TARGET_UNKNOWN_REASON, readRestartEvents, readRestartStatus, writeRestartStatus, type RestartStatus } from '../../../lib/restart-status.js';
 import { getSetting, setSetting } from '../../../lib/overdeck/control-settings.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { isSupervisorUnitFailed, SUPERVISOR_UNIT_NAME } from '../../../lib/systemd.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import {
   createSupervisorReachabilityTracker,
   type SupervisorReachabilityTracker,
@@ -37,6 +38,8 @@ import { getSupervisorUrl } from '../../../lib/supervisor.js';
 
 export const RESTART_ANNOUNCER_LAST_TS_KEY = 'restart_announcer.last_announced_ts';
 const POLL_MS = 15_000;
+/** PAN-5972: asking systemd starts a process, so not every pass asks. */
+const supervisorUnitFailed = createSettledTtlPromiseCache<'unit', boolean>(60_000);
 const BOOTSTRAP_POLL_MS = 1_000;
 const BOOTSTRAP_FAST_POLL_COUNT = 30;
 const ANNOUNCE_MAX_AGE_MS = 60 * 60_000;
@@ -141,6 +144,8 @@ export function describeRestart(
     };
   }
   const actor = describeInitiator(status.initiator, resolveConversation);
+  // PAN-7173: nothing was restarted, so "restart failed" would hide that a deploy is missing.
+  const greenTargetUnknown = !status.success && status.reason === GREEN_TARGET_UNKNOWN_REASON;
   return {
     ...(status.success ? { id: restartActivityId(status) } : {}),
     source: 'dashboard',
@@ -148,7 +153,9 @@ export function describeRestart(
     audience: 'feed',
     message: status.success
       ? `Dashboard restarted via ${status.trigger}${actor} (${seconds}s)`
-      : `Dashboard restart via ${status.trigger}${actor} failed`,
+      : greenTargetUnknown
+        ? `No green build was deployed: pan reload --green${actor} could not tell what to build`
+        : `Dashboard restart via ${status.trigger}${actor} failed`,
     details: status.error,
     issueId: status.issueId,
     link: initiatorLink(status.initiator, resolveConversation),
@@ -157,6 +164,8 @@ export function describeRestart(
 
 export interface RestartAnnouncerDeps {
   readStatus?: () => Promise<RestartStatus | null>;
+  /** The restart event log, oldest first; it keeps the entries a later status replaced (PAN-7173). */
+  readEvents?: () => Promise<RestartStatus[]>;
   writeStatus?: (status: RestartStatus) => Promise<void>;
   readSupervisorUnitFailed?: () => Promise<boolean>;
   emit?: (options: EmitActivityOptions) => void;
@@ -281,10 +290,12 @@ async function syncSupervisorUnitFailureStatus(
 export async function announceNewRestart(deps: RestartAnnouncerDeps = {}): Promise<boolean> {
   const readStatus = deps.readStatus
     ?? (() => readRestartStatus().catch(() => null));
+  const readEvents = deps.readEvents
+    ?? (() => readRestartEvents().catch(() => []));
   const writeStatus = deps.writeStatus
     ?? ((status: RestartStatus) => writeRestartStatus(status));
   const readSupervisorUnitFailed = deps.readSupervisorUnitFailed
-    ?? (() => isSupervisorUnitFailed());
+    ?? (() => supervisorUnitFailed('unit', isSupervisorUnitFailed));
   const emit = deps.emit ?? emitActivityEntry;
   const getLastAnnounced = deps.getLastAnnounced
     ?? (() => getSetting(RESTART_ANNOUNCER_LAST_TS_KEY));
@@ -314,6 +325,13 @@ export async function announceNewRestart(deps: RestartAnnouncerDeps = {}): Promi
 
   // Emit first — only mark as announced if the emit wasn't silently dropped
   // (e.g. event store not ready yet on boot). Next bootstrap poll will retry.
+  // PAN-7173: a restart that followed at once replaced the status of a --green
+  // that deployed nothing. Other replaced entries stay unannounced, as before.
+  const lastAnnounced = getLastAnnounced() ?? '';
+  for (const event of await readEvents()) {
+    if (event.reason === GREEN_TARGET_UNKNOWN_REASON && event.ts > lastAnnounced && event.ts < status.ts
+      && now() - Date.parse(event.ts) <= ANNOUNCE_MAX_AGE_MS) emit(describeRestart(event));
+  }
   emit(describeRestart(status));
   setLastAnnounced(status.ts);
   return true;

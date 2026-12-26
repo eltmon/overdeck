@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { resetBreakersForTests } from '../../network/breaker.js';
+import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
+import { NetworkPausedError } from '../../network/network-call.js';
+import { withGitHubCaller } from '../caller-context.js';
 import { flushLedgerWrites, readLedgerWindow } from '../ledger.js';
+import { isNoAnswer } from '../no-answer.js';
 import { createMeteredOctokit } from '../octokit-meter.js';
 import { GitHubQuotaPausedError, readActivePause, recordGitHubRefusal } from '../pause-gate.js';
 
@@ -22,6 +27,8 @@ describe('createMeteredOctokit (PAN-6698)', () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'pan-octokit-meter-'));
     process.env.OVERDECK_HOME = home;
+    resetBreakersForTests();
+    resetDataModeForTests();
   });
 
   afterEach(async () => {
@@ -80,13 +87,13 @@ describe('createMeteredOctokit (PAN-6698)', () => {
     expect(await ledger()).toEqual([expect.objectContaining({ caller: 'cli', outcome: 'error', status: 404, family: 'core' })]);
   });
 
-  it('writes no line when GitHub never answered', async () => {
+  it('records a request GitHub never answered as unreachable', async () => {
     const fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
     const octokit = createMeteredOctokit({ auth: 'ghp_test', request: { fetch } }, 'cli');
 
-    await expect(octokit.issues.get({ owner: 'o', repo: 'r', issue_number: 5 })).rejects.toThrow();
+    await expect(octokit.issues.get({ owner: 'o', repo: 'r', issue_number: 5 })).rejects.toSatisfy(isNoAnswer);
 
-    expect(await ledger()).toEqual([]);
+    expect(await ledger()).toEqual([expect.objectContaining({ caller: 'cli', pool: 'pat', outcome: 'unreachable', cost: 0, op: 'GET repos/:o/:r/issues/:n' })]);
   });
 
   it('skips the request for a non-essential caller while its family is paused', async () => {
@@ -98,7 +105,40 @@ describe('createMeteredOctokit (PAN-6698)', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('registers no hooks for a null caller, so a self-metering poller is not counted twice', async () => {
+  it('takes the lane of the enclosing caller for a null caller, and hands NetworkPausedError on unchanged', async () => {
+    setDataModeState({ setting: 'low', low: true, reason: 'test' });
+    const fetch = vi.fn(async () => jsonResponse([], 200));
+    const octokit = createMeteredOctokit({ auth: 'ghp_test', request: { fetch } }, null);
+    const list = () => octokit.issues.listForRepo({ owner: 'o', repo: 'r' });
+
+    await expect(withGitHubCaller('issue-poller', list)).rejects.toBeInstanceOf(NetworkPausedError);
+    expect(fetch).not.toHaveBeenCalled();
+    await withGitHubCaller('lifecycle', list);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await ledger()).toEqual([]);
+  });
+
+  it('never drops a write in low-data mode', async () => {
+    setDataModeState({ setting: 'low', low: true, reason: 'test' });
+    const fetch = vi.fn(async () => jsonResponse({ id: 1 }, 201));
+    const octokit = createMeteredOctokit({ auth: 'ghp_test', request: { fetch } }, 'tracker-client');
+    await expect(octokit.issues.get({ owner: 'o', repo: 'r', issue_number: 5 })).rejects.toBeInstanceOf(NetworkPausedError);
+    await octokit.issues.createComment({ owner: 'o', repo: 'r', issue_number: 5, body: 'hi' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends each page of a null caller through the door, and records only the one without an answer', async () => {
+    const next = { link: '<https://api.github.com/repositories/1/issues?page=2>; rel="next"' };
+    const fetch = vi.fn().mockResolvedValueOnce(jsonResponse([{ number: 1 }], 200, next)).mockRejectedValue(new TypeError('fetch failed'));
+    const octokit = createMeteredOctokit({ auth: 'ghp_test', request: { fetch } }, null);
+
+    await expect(withGitHubCaller('issue-poller', () => octokit.paginate(octokit.issues.listForRepo, { owner: 'o', repo: 'r' }))).rejects.toSatisfy(isNoAnswer);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await ledger()).toEqual([expect.objectContaining({ caller: 'issue-poller', pool: 'pat', outcome: 'unreachable', cost: 0 })]);
+  });
+
+  it('registers no metering hooks for a null caller, so a self-metering poller is not counted twice', async () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse([], 200));
     const octokit = createMeteredOctokit({ auth: 'ghp_test', request: { fetch } }, null);
 

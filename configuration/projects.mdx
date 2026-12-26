@@ -231,6 +231,11 @@ pan project rename myn "Mind Your Now"
 # Rename a project's registration key (stop the dashboard first)
 pan project rename-key <oldKey> <newKey> --dry-run
 pan project rename-key <oldKey> <newKey>
+
+# Print, or change, who owns this project's ticket status
+pan project status-owner <key>
+pan project status-owner <key> tracker
+pan project status-owner <key> overdeck
 ```
 
 `pan project list` lists each project's targets and marks a target whose directory no longer exists with ✗ and the command that drops it; `pan doctor` reports the same under **Project Targets**. Neither removes anything automatically — a stale row stays until you run `pan project remove-target`.
@@ -290,6 +295,7 @@ projects:
 | `auto_merge_default` | No | `auto` or `hold`: the auto-merge default for this project's issues that have no per-issue setting. Unset uses the global setting. See [Auto-Merge](/configuration/auto-merge#per-project-default). |
 | `auto_merge_polyrepo` | No | `true` lets a polyrepo project's changes merge on their own after the cooldown, once every repo's PR or MR is approved at the commit the review read, green and mergeable. Unset or `false`: nothing in a polyrepo project merges on its own, whatever `auto_merge_default` says. See [Polyrepo](/configuration/polyrepo#polyrepo-merge-considerations). |
 | `merge_train` | No | `disabled` turns the merge train off for this project only; `enabled` or unset follows the global `merge_train.enabled` switch. |
+| `status_owner` | No | `tracker` stops Overdeck from writing this project's ticket status at any lifecycle step; unset (`overdeck`, the default) writes it as before. Supported only for `tracker: jira`, `linear` or `rally`, also when the code is on GitHub (`github_repo`). Set with `pan project status-owner <key> <tracker\|overdeck>`. See [Who owns the ticket's status](/configuration/issue-trackers#who-owns-the-tickets-status). |
 | `pan_records` | No | Where per-issue `.pan/` records live: `repo` (a `workspace.repos` name, or `.` for the project repo) and `path` (default `.pan`). |
 | `package_manager` | No | `bun`, `npm` or `pnpm`: the package manager for dependency installs in workspaces. |
 | `verification.tests` | No | `ci` or `local`: where the verification gate's `test` gate runs. `ci` skips the local `quality_gates.test` run and treats the CI test job on the PR head as the test gate; `local` runs it on the host. Default: `ci` when the project has `github_repo` and a GitHub Actions workflow that runs a job named `test`/`tests`/`test-*`/`test (…)` on pull requests, else `local`. |
@@ -325,6 +331,8 @@ projects:
 | `mcp_servers` | No | MCP servers for this project's agents, in the role `mcpServers:` shape (a list of single-key maps); see [Project MCP servers](/configuration/mcp#project-mcp-servers). |
 | `mcp_strict` | No | `true` adds `--strict-mcp-config` to the project's Claude Code launches, so only Overdeck's, the project's and the role's MCP servers load. Default: `false`. |
 | `commit_trailers` | No | `false` stops Overdeck adding its `Overdeck-Conversation` and `Overdeck-Agent` commit trailers in this project's repositories: the primary checkout, every worktree and every polyrepo repo. Must be the unquoted YAML boolean. Applies to sessions started or resumed after the change. Default: `true`. |
+| `commit_project_artifacts` | No | `true` makes `pan` commit project-level planning files (order books, the backlog sequence, issue skill overrides, and a `pan scope` change made on the primary checkout) on the plan home's current branch, and push them when that branch has an upstream; without one the commit stays local. `false` writes them and leaves them uncommitted. Unset: Overdeck commits only when the branch's upstream already holds one of `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`, `.pan/skill-overrides/` or `.pan/parked.md`; any other repo keeps them uncommitted. An upstream that received these files by mistake counts too, so set `false` for such a repo. A repo with no upstream yet (for example one `pan project new` just created) keeps them uncommitted until you set `true`, and pushes them only once the branch also has an upstream (`git push -u origin <branch>`). When the plan home is a sub-repo that is also registered as its own project, the setting of the project the command runs for applies. The Flywheel's own commits of `.pan/flywheel/` do not read this key. Must be the unquoted YAML boolean. Per-issue files on feature branches are not affected. Default: unset. |
+| `push_policy` | No | Who pushes an issue's branch and opens its pull request. `agent` (the default) is the normal pipeline: the work agent pushes each item and `pan done` opens the pull request. `operator` means only you do: nothing Overdeck or its agents run pushes the branch, opens its pull request, rebases it or deletes it on origin. Work agents commit locally, `pan task done` closes items on the local commit, and `pan done` stops at "ready, waiting for your push". Any value other than `agent` or `operator`, and a `projects.yaml` that cannot be read, counts as `operator`. One member project with `operator` makes a spanning issue operator-push. Agents pick it up at their next start or resume; the server reads it on every action. See [When you do the pushing](#when-you-do-the-pushing). Default: `agent`. |
 | `workspace.env.secrets_file` | No | Absolute or `~/` path to a dotenv file whose values reach this project's agents and host-run gates; see [Project credentials](#project-credentials). |
 
 *Not required if `issue_prefixes` is specified.
@@ -550,7 +558,7 @@ kills it.
 
 The `tracker` field selects where issues and workflow states live. Code-host fields such as `github_repo` and `gitlab_repo` independently select where Overdeck reads pull requests or merge requests.
 
-Set `tracker` explicitly whenever those systems differ. For example, this project tracks `LEX-*` issues in Linear while hosting its source code and pull requests on GitHub:
+Set `tracker` explicitly whenever those systems differ, and for Linear or Rally also `status_owner: tracker`, which says that the tickets are there. Without it Overdeck reads `LEX-12` as GitHub issue 12 of `github_repo` ([why](/configuration/issue-trackers#tracker-and-code-host-can-differ)). For example, this project tracks `LEX-*` issues in Linear while hosting its source code and pull requests on GitHub:
 
 ```yaml
 projects:
@@ -560,6 +568,7 @@ projects:
     issue_prefix: LEX
     tracker: linear
     linear_project: Lexerra
+    status_owner: tracker
     github_repo: eltmon/lexerra
 ```
 
@@ -585,6 +594,55 @@ These repositories count as configured:
 `#42` refers to PR 42 in the first of these: `github_repo`, then `gitlab_repo`,
 then the `origin` remotes. A link to any other repository is refused, and
 nothing is stored.
+
+## When you do the pushing
+
+Set `push_policy: operator` on a project when you push its branches yourself, for example as one squashed commit after review:
+
+```yaml
+projects:
+  myapp:
+    path: ~/Projects/myapp
+    push_policy: operator
+```
+
+The work agent commits each item locally with its `Item: <id>` trailer and closes it with `pan task done`, which prints `done, not pushed`. Item status and the approved plan live in `~/.overdeck/local-plans/<ISSUE>/`, outside the repository, and `.pan/` and `.overdeck/` are hidden from git in the issue's worktrees, so your squash never carries Overdeck's files and cannot reopen an item. `pan done` runs its usual checks and then shows the issue in Needs you as **Waiting for your push**, with each repository's branch and commits.
+
+Squash and push from the workspace, or from any clone, to the issue's own branch:
+
+```bash
+# Squash onto the commit the branch started from, never onto a newer main:
+# a soft reset to origin/main would also undo everything merged since.
+git -C <workspace> reset --soft "$(git -C <workspace> merge-base HEAD origin/main)"
+git -C <workspace> commit -m "feat: <the change>"
+# Copy this line from pan done or the Needs you card: it carries the branch tip pan done saw.
+git -C <workspace> push --force-with-lease=feature/<issue>:<tip> origin HEAD:feature/<issue>
+```
+
+The `--force-with-lease` lets your squash replace the per-item commits, but refuses the push when someone has pushed to the branch since `pan done` ran, so their commits are never overwritten. `<tip>` is empty when origin has no branch yet. If origin already has commits the workspace lacks when the agent runs `pan done`, it refuses and asks the agent to merge them first.
+
+To squash in another checkout, fetch the agent's local commits from the workspace first, since they are not on origin yet:
+
+```bash
+git fetch <workspace> feature/<issue>
+git switch -C feature/<issue> FETCH_HEAD
+# then the same reset, commit and push as above, without -C <workspace>
+```
+
+Then open the pull request. Overdeck notices the push within a few minutes, keeps the per-item commits under `refs/overdeck/local/<issue>/`, resets the workspace to your commit, links the pull request and starts verification and review. After review feedback the agent commits locally and runs `pan done` again, and you push again.
+
+While the setting is on, Overdeck refuses `pan task push`, the agent's `git push` and `gh pr create`, `pan start --remote`, `pan swarm` and `pan strike` for the project. A merge you press still works, but Overdeck never rebases or force-pushes the branch: a branch behind its target is refused with the rebase-and-push instruction.
+
+**An issue that is already planned.** Turn the setting on at any time. At the issue's next `pan task` or `pan done`, Overdeck copies its approved plan and item status into the local plan store. Its `.pan/` commits stay on the branch until your squash; `pan done` lists those files so you can leave them out. After the soft reset they are staged, so unstage them before you commit:
+
+```bash
+git -C <workspace> reset --soft "$(git -C <workspace> merge-base HEAD origin/main)"
+git -C <workspace> restore --staged -- .pan
+git -C <workspace> commit -m "feat: <the change>"
+git -C <workspace> push --force-with-lease=feature/<issue>:<tip> origin HEAD:feature/<issue>
+```
+
+Curated project memory under `.overdeck/memory/` is the issue's work, not an Overdeck file: commit it with the change.
 
 ## Customer feedback
 

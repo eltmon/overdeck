@@ -16,11 +16,12 @@ import { homedir } from 'node:os';
 import { PanRpcError, TerminalOutput } from '@overdeck/contracts';
 import { buildTmuxArgs, resizeWindow, sessionExists } from '../../../lib/tmux.js';
 import { buildChildEnvWithoutTmux } from '../../../lib/child-env.js';
-import { findHerdrAgent } from '../../../lib/terminal-backends/herdr.js';
+import { findHerdrAgent, probeHerdrAgentLiveness, type HerdrLivenessProbe } from '../../../lib/terminal-backends/herdr.js';
 import { controlTerminal, observeTerminal } from '../../../lib/terminal-backends/herdr-stream.js';
 import { resolveLaunchBackend } from '../../../lib/terminal-backends/launch.js';
 import { findHerdrCompanionTerminalId } from '../../../lib/overdeck/companion-terminal/herdr-host.js';
-import type { TerminalControl, TerminalObservation } from '../../../lib/terminal-backends/types.js';
+import { hostTerminalBackendName } from '../../../lib/terminal-backends/select.js';
+import type { TerminalBackendName, TerminalControl, TerminalObservation } from '../../../lib/terminal-backends/types.js';
 
 // ─── Runtime detection ────────────────────────────────────────────────────────
 
@@ -223,7 +224,9 @@ export async function resolveHerdrTerminalId(
 export type TerminalAttachTarget =
   | { readonly kind: 'herdr'; readonly terminalId: string }
   | { readonly kind: 'tmux' }
-  | { readonly kind: 'missing' };
+  | { readonly kind: 'missing' }
+  /** Herdr did not answer, so whether the session exists is unknown (PAN-7053). */
+  | { readonly kind: 'backend-down' };
 
 export interface TerminalAttachTargetDeps {
   readonly resolveHerdr: (sessionName: string) => Promise<string | null>;
@@ -231,7 +234,20 @@ export interface TerminalAttachTargetDeps {
   readonly tmuxSessionExists: (sessionName: string) => Promise<boolean>;
   readonly isRespawnPending: (sessionName: string) => boolean;
   readonly waitForRespawn: (sessionName: string, timeoutMs: number) => Promise<boolean>;
+  /** True when the configured backend cannot say whether the session exists. */
+  readonly backendDown: (sessionName: string) => Promise<boolean>;
   readonly sleep?: (ms: number) => Promise<void>;
+}
+
+/** Herdr is the backend and gave no answer about this session; "no such agent" is an answer. */
+export async function herdrGaveNoAnswer(
+  sessionName: string,
+  deps: {
+    readonly backendName: () => Promise<TerminalBackendName>;
+    readonly probe: (sessionName: string) => Promise<HerdrLivenessProbe>;
+  } = { backendName: hostTerminalBackendName, probe: (name) => probeHerdrAgentLiveness(name) },
+): Promise<boolean> {
+  return (await deps.backendName()) === 'herdr' && (await deps.probe(sessionName)).kind === 'indeterminate';
 }
 
 /**
@@ -241,7 +257,9 @@ export interface TerminalAttachTargetDeps {
  * conversation comes back on a new terminal — and tmux is chosen only when
  * Herdr truly holds nothing and the tmux session exists. A Herdr pane can
  * take a moment to become resolvable after its launch, so the post-respawn
- * lookup is retried briefly. Throws when tmux cannot be listed.
+ * lookup is retried briefly. Throws when tmux cannot be listed. A session that
+ * is nowhere while Herdr does not answer is `backend-down`, not `missing`: the
+ * client must not report a live conversation as ended (PAN-7053).
  */
 export async function resolveTerminalAttachTarget(
   sessionName: string,
@@ -251,7 +269,7 @@ export async function resolveTerminalAttachTarget(
   const initial = await deps.resolveHerdr(sessionName);
   if (initial) return { kind: 'herdr', terminalId: initial };
   if ((await deps.listTmuxSessions()).includes(sessionName)) return { kind: 'tmux' };
-  if (!deps.isRespawnPending(sessionName)) return { kind: 'missing' };
+  if (!deps.isRespawnPending(sessionName)) return { kind: (await deps.backendDown(sessionName)) ? 'backend-down' : 'missing' };
   if (!(await deps.waitForRespawn(sessionName, respawnWaitMs))) return { kind: 'missing' };
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   for (let attempt = 0; attempt < 3; attempt++) {

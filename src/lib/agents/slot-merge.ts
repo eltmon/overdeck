@@ -5,6 +5,7 @@ import { mergeBranchIntoWorkspace, type WorkspaceRepository } from '../git/priva
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import type { XBriefItem } from '../xbrief/types.js';
+import { spanningExclusion } from '../workspace-manager/spanning-exclusion.js';
 
 const execAsync = promisify(exec);
 
@@ -81,6 +82,8 @@ export async function verifyAndMergeSlot(
   if (!Number.isInteger(slotIndex) || slotIndex < 1) {
     return { verified: false, merged: false, conflicts: false, evidence, failure: `Invalid slot index: ${slotIndex}` };
   }
+  const spanning = spanningExclusion(issueId, 'swarm slots'); // PAN-6944: before any verify command or merge
+  if (spanning) return { verified: false, merged: false, conflicts: false, evidence, failure: spanning };
   if (verifyCommands.length === 0) {
     return { verified: false, merged: false, conflicts: false, evidence, failure: `Item ${item.id} has no verify_commands` };
   }

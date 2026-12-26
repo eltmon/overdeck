@@ -13,9 +13,9 @@
 # get union: it would interleave paragraphs.
 .overdeck/context/codebase/concerns.md merge=union
 
-# scripts/frontend-test-subset.txt lists the frontend tests CI runs, one path per line.
-# Concurrent PRs each add a line; union keeps both. A union merge can leave the list
-# unsorted or with a duplicate line; scripts/run-frontend-test-subset.mjs dedupes (PAN-4697).
+# scripts/frontend-test-subset.txt is retired (PAN-7175): nothing reads it, and PAN-3532
+# deletes it. Until then this rule stays, so that open pull requests that still add a line
+# merge without a conflict (PAN-4697).
 scripts/frontend-test-subset.txt merge=union
 
 # apps/mobile/ACCEPTANCE.md is deliberately NOT merge=union (PAN-5054). Its sections share

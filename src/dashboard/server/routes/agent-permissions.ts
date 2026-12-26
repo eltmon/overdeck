@@ -1,4 +1,5 @@
 import type { ChannelPermissionRequestSnapshot, ResolvedChannelPermissionDecision as ContractsResolvedChannelPermissionDecision } from '@overdeck/contracts';
+import { latePermissionAnswerRefusal } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import * as Result from 'effect/Result';
 
@@ -96,7 +97,7 @@ export interface ProcessPermissionResponseDeps {
 
 export interface ProcessPermissionResponseResult {
   status: number;
-  body: { ok: boolean; error?: string; duplicate?: boolean };
+  body: { ok: boolean; error?: string; duplicate?: boolean; code?: string; since?: string; ageMs?: number };
 }
 
 export async function processPermissionResponse(
@@ -105,7 +106,10 @@ export async function processPermissionResponse(
     agentId: string;
     requestId: string;
     behavior: 'allow' | 'deny';
+    /** PAN-7057: the refusal's `since`, when the caller confirmed a late approval. */
+    confirmedSince?: unknown;
   },
+  now: () => number = Date.now,
 ): Promise<ProcessPermissionResponseResult> {
   const pendingRequest = await deps.getPendingRequest(args.requestId);
   if (pendingRequest) {
@@ -117,6 +121,11 @@ export async function processPermissionResponse(
           error: `permission request ${args.requestId} belongs to ${pendingRequest.agentId}`,
         },
       };
+    }
+
+    if (args.behavior === 'allow') {
+      const refusal = latePermissionAnswerRefusal({ since: pendingRequest.createdAt, nowMs: now(), confirmedSince: args.confirmedSince });
+      if (refusal) return { status: 409, body: { ok: false, ...refusal } };
     }
 
     try {

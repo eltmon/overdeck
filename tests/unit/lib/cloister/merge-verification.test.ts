@@ -205,7 +205,7 @@ describe('verifyMergedBeforeLifecycle', () => {
     isGitHubAppConfiguredMock.mockReturnValue(false);
     getMergeSetMock.mockReturnValue(mergeSet(2));
     runGhMock.mockResolvedValue({
-      stdout: '[{"number":2467,"state":"MERGED","mergedAt":"2026-07-25T12:00:00Z"}]',
+      stdout: '[{"number":2467,"state":"MERGED","mergedAt":"2026-07-25T12:00:00Z","isCrossRepository":false}]',
     });
 
     const result = await verifyMergedBeforeLifecycle('PAN-2467', '/projects/overdeck');
@@ -218,7 +218,7 @@ describe('verifyMergedBeforeLifecycle', () => {
     appCoversRepoMock.mockResolvedValue(false);
     getMergeSetMock.mockReturnValue(mergeSet(1));
     runGhMock.mockResolvedValue({
-      stdout: '[{"number":2467,"state":"MERGED","mergedAt":"2026-07-25T12:00:00Z"}]',
+      stdout: '[{"number":2467,"state":"MERGED","mergedAt":"2026-07-25T12:00:00Z","isCrossRepository":false}]',
     });
 
     const result = await verifyMergedBeforeLifecycle('PAN-2467', '/projects/overdeck');
@@ -228,7 +228,7 @@ describe('verifyMergedBeforeLifecycle', () => {
     expect(listPullRequestsForHeadMock).not.toHaveBeenCalled();
     // The repo and branch arrive as single argv elements; no timeout, as before.
     expect(runGhMock).toHaveBeenCalledWith(
-      ['pr', 'list', '--repo', 'eltmon/overdeck', '--state', 'all', '--head', 'feature/pan-2467', '--json', 'number,state,mergedAt,headRefOid', '--limit', '5'],
+      ['pr', 'list', '--repo', 'eltmon/overdeck', '--state', 'all', '--head', 'feature/pan-2467', '--json', 'number,state,mergedAt,headRefOid,isCrossRepository', '--limit', '100'],
       { caller: 'merge', cwd: '/projects/overdeck', timeout: 0 },
     );
   });
@@ -384,8 +384,8 @@ describe('a follow-up PR on a branch whose first PR merged (PAN-5851)', () => {
     appCoversRepoMock.mockResolvedValue(false);
     runGhMock.mockResolvedValue({
       stdout: JSON.stringify([
-        { number: 5827, state: 'OPEN', mergedAt: null, headRefOid: '6b9ffa97c' },
-        { number: 5817, state: 'MERGED', mergedAt: '2026-12-02T03:09:52Z', headRefOid: 'b1a171e52' },
+        { number: 5827, state: 'OPEN', mergedAt: null, headRefOid: '6b9ffa97c', isCrossRepository: false },
+        { number: 5817, state: 'MERGED', mergedAt: '2026-12-02T03:09:52Z', headRefOid: 'b1a171e52', isCrossRepository: false },
       ]),
     });
 
@@ -393,6 +393,6 @@ describe('a follow-up PR on a branch whose first PR merged (PAN-5851)', () => {
 
     expect(dispatch.skip).toBe(false);
     expect(dispatch.reason).toContain('follow-up PR #5827');
-    expect(runGhMock).toHaveBeenCalledWith(expect.arrayContaining(['--json', 'number,state,mergedAt,headRefOid']), expect.anything());
+    expect(runGhMock).toHaveBeenCalledWith(expect.arrayContaining(['--json', 'number,state,mergedAt,headRefOid,isCrossRepository']), expect.anything());
   });
 });

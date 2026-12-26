@@ -1807,7 +1807,7 @@ describe('dispatch failure reviewStatus regression', () => {
       'utf-8',
     );
     const requestReviewMatch = routeSrc.match(
-      /export async function startRequestReviewPipeline[\s\S]*?registerRequestReviewStarter\(startRequestReviewPipeline\)/,
+      /export async function startRequestReviewPipeline[\s\S]*?registerRequestReviewStarter\(withWebhookBreaker\(startRequestReviewPipeline\)\)/,
     );
     expect(requestReviewMatch).not.toBeNull();
     const requestReviewBlock = requestReviewMatch![0];
@@ -1830,14 +1830,14 @@ describe('dispatch failure reviewStatus regression', () => {
       'utf-8',
     );
     const requestReviewMatch = routeSrc.match(
-      /export async function startRequestReviewPipeline[\s\S]*?registerRequestReviewStarter\(startRequestReviewPipeline\)/,
+      /export async function startRequestReviewPipeline[\s\S]*?registerRequestReviewStarter\(withWebhookBreaker\(startRequestReviewPipeline\)\)/,
     );
     expect(requestReviewMatch).not.toBeNull();
     const requestReviewBlock = requestReviewMatch![0];
 
     expect(requestReviewBlock).toContain('requestReviewPipeline.isInFlight(canonicalIssueId)');
     expect(requestReviewBlock).toContain('requestReviewPipeline.start(canonicalIssueId');
-    expect(requestReviewBlock).toContain('verify: () => Effect.runPromise(runVerificationForIssue(');
+    expect(requestReviewBlock).toContain('verify: (onQuickChecksPassed) => Effect.runPromise(runVerificationForIssue(');
     expect(requestReviewBlock).not.toContain('yield* runVerificationForIssue(');
   });
 

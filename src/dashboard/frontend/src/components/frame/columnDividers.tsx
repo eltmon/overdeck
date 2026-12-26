@@ -1,8 +1,9 @@
 /**
  * columnDividers — the left column's resizable boundaries (PAN-6600): the top
  * divider between the nav block and the lists area (WI-1), and the split
- * divider between the Conversations pane and the lower pane (Issues,
- * Workspaces; WI-2). `ColumnDivider` is the shared drag/keyboard primitive;
+ * divider between the Conversations pane and the lower pane (Issues; WI-2).
+ * `ColumnDivider` is the shared drag/keyboard primitive, which the Workspaces
+ * block uses too (WorkspacesBlock.tsx, PAN-7144);
  * `useColumnDividers` owns both dividers' state, refs and storage.
  */
 
@@ -14,7 +15,8 @@ import {
 } from 'react';
 
 export const LEFT_COLUMN_TOP_HEIGHT_KEY = 'overdeck.ui.leftColumnTopHeight';
-export const TOP_MIN_HEIGHT = 40;
+/** PAN-7144: the New conversation button and its gap, so it is never covered. */
+export const TOP_MIN_HEIGHT = 64;
 const TOP_STEP = 16;
 
 /** null means natural height: no key is stored. */

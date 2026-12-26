@@ -20,14 +20,20 @@ const parseConversationMessagesMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
+vi.mock('../../../dashboard/server/services/conversation/claude-transcript-reader.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../dashboard/server/services/conversation/claude-transcript-reader.js')>()),
+  readClaudeTranscript: async (file: string) => ({ result: await parseConversationMessagesMock(file) }),
+  withOpenToolCalls: (result: unknown) => result,
+}));
 vi.mock('../../../dashboard/server/services/conversation-service.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../dashboard/server/services/conversation-service.js')>();
-  return { ...actual, parseConversationMessages: parseConversationMessagesMock };
+  return { ...actual };
 });
 
-const { createConversation } = await import('../conversations.js');
+const { createConversation, getConversationByName } = await import('../conversations.js');
 const { closeOverdeckDatabase } = await import('../infra.js');
-const { getConversationMessagesRead } = await import('../conversation-reads.js');
+const { recordMessageOrigin } = await import('../message-origins.js');
+const { getCachedMessages, getConversationMessagesRead } = await import('../conversation-reads.js');
 const { subagentTranscriptPath } = await import('../../../dashboard/server/services/conversation/subagents.js');
 
 function at(i: number): string {
@@ -91,6 +97,35 @@ afterAll(() => {
   rmSync(TEST_HOME, { recursive: true, force: true });
 });
 
+describe('a Claude conversation read from the end of its file (PAN-7155)', () => {
+  it('shares one read between requests that arrive together', async () => {
+    const { sessionFile } = fixture(4);
+    parseConversationMessagesMock.mockClear();
+    const [first, second] = await Promise.all([getCachedMessages(sessionFile, false), getCachedMessages(sessionFile, false)]);
+    expect(parseConversationMessagesMock).toHaveBeenCalledTimes(1);
+    expect(second).toBe(first);
+  });
+
+  it('never replaces stored totals with totals of the part it read, and exports every row on request', async () => {
+    const { name, sessionFile } = fixture(10);
+    const deps = depsFor(sessionFile);
+    await getConversationMessagesRead(name, deps);
+    expect(getConversationByName(name)?.totalCost).toBe(1.5);
+
+    writeFileSync(sessionFile, `${JSON.stringify({ type: 'user', uuid: 'on-disk', timestamp: at(0), message: { content: 'only on disk' } })}\n`);
+    parseConversationMessagesMock.mockImplementation(async () => ({
+      ...parseResult(10), totalCost: 0.2, totalTokens: 7, historyStartOffset: 500, historyFormat: 'claude', parsedFromOffset: 500,
+    }));
+    const body = (await getConversationMessagesRead(name, deps)).body as WindowBody;
+    expect(body.totalCost).toBe(1.5);
+    expect(body.window).toMatchObject({ hasOlder: true, bounded: true });
+    expect(getConversationByName(name)).toMatchObject({ totalCost: 1.5, totalTokens: 1000 });
+
+    const all = (await getConversationMessagesRead(name, deps, undefined, { mode: 'all' })).body as WindowBody;
+    expect(all.messages.map((m) => m.id)).toEqual(['on-disk']);
+  });
+});
+
 describe('getConversationMessagesRead windowing (PAN-4558)', () => {
   it('returns a bounded window with metadata by default', async () => {
     const { name, sessionFile } = fixture(400);
@@ -134,6 +169,23 @@ describe('getConversationMessagesRead windowing (PAN-4558)', () => {
     expect(all).toHaveLength(400);
     expect(new Set(all).size).toBe(400);
     expect(all).toContain('m0');
+  });
+
+  it('names the sender on the window and on an older page, but not on a subagent (PAN-7204)', async () => {
+    const { name, sessionFile } = fixture(400);
+    const deps = depsFor(sessionFile);
+    for (const i of [398, 200]) {
+      recordMessageOrigin({ session: `conv-${name}`, text: `message ${i}`, origin: 'agent', sender: 'agent-pan-9', now: Date.parse(at(i)) });
+    }
+    const body = (await getConversationMessagesRead(name, deps)).body as WindowBody;
+    expect(body.messages.find((m) => m.id === 'm398')).toMatchObject({ kind: 'agent', senderName: 'agent-pan-9' });
+    expect(body.messages.find((m) => m.id === 'm396')).toMatchObject({ kind: 'typed' });
+
+    const before = decodeTimelineCursor(JSON.stringify([at(201), 201, 1, 't201']))!;
+    const page = (await getConversationMessagesRead(name, deps, undefined, { mode: 'page', before, limit: 10 })).body as WindowBody;
+    expect(page.messages.find((m) => m.id === 'm200')).toMatchObject({ kind: 'agent', senderName: 'agent-pan-9' });
+    // The shared parse keeps its rows as they were.
+    expect((await getCachedMessages(sessionFile, false)).messages.some((m) => m.kind !== undefined)).toBe(false);
   });
 
   it('pages a subagent transcript when agentId is given', async () => {

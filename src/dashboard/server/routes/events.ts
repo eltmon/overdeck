@@ -30,7 +30,8 @@ import { retainAllAgentOutputInterest } from '../services/agent-output-service.j
 import { jsonResponse } from '../http-helpers.js';
 import { endStreamOnDeviceRevocation } from '../device-connections.js';
 import { scopeSatisfies } from '../../../lib/access-tokens.js';
-import { credentialScopes, type DashboardCredential, resolveRequestCredential } from './dashboard-auth.js';
+import { isolatedCallerOf } from '../isolated-agent-fence.js';
+import { credentialScopes, type DashboardCredential, isFromIsolatedPeer, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
 const PUBLIC_CATALOG = [
@@ -114,10 +115,12 @@ function getHeader(
 }
 
 function authorized(request: HttpServerRequest.HttpServerRequest): boolean {
+  const credential = resolveRequestCredential(request);
+  // PAN-7023: who the caller is comes before the shared token; the stream is fenced for an isolated agent.
+  if (isolatedCallerOf(credential) !== null || isFromIsolatedPeer(request)) return false;
   const expected = process.env['OVERDECK_EVENTS_TOKEN'];
   if (!expected) return true;
   // PAN-2351: a dashboard credential with read:events works alongside the env token.
-  const credential = resolveRequestCredential(request);
   if (credential && scopeSatisfies(credentialScopes(credential), 'read:events')) return true;
   const header = getHeader(request, 'authorization');
   if (!header) return false;

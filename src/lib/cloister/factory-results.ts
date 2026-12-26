@@ -21,8 +21,8 @@
  *
  * Permitted receipts (D-4): same project key, same upper-cased issue ID, and a
  * criterion among the plan's scenario references. The plan (D-5) is read with
- * `readWorkspacePlan`, which finds the canonical spec in the project checkout
- * even when the workspace directory is gone.
+ * `readIssuePlan`, which also finds the plan of a finished issue, whose
+ * workspace directory is gone.
  *
  * A disabled project is answered without reading the plan, git or the receipt
  * store. This module does not import PAN-6514's `factory-proof.ts` (D-15).
@@ -32,12 +32,11 @@ import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { Effect } from 'effect';
 import { hostGitEnv } from '../git/folder-git.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { extractACFromDocument } from '../xbrief/acceptance-criteria.js';
 import { collectScenarioRefs } from '../xbrief/factory-cases.js';
-import { readWorkspacePlan } from '../xbrief/io.js';
+import { readIssuePlan } from '../overdeck/issue-documents.js';
 import type { XBriefDocument } from '../xbrief/types.js';
 import {
   criterionKey,
@@ -116,7 +115,7 @@ export interface AcceptanceViewDeps {
   project(projectKey: string): { path: string; config: ProjectConfig } | null;
   /** `resolveProjectFromIssueSync(id)?.projectKey ?? null`. */
   projectOfIssue(issueId: string): string | null;
-  readPlan(workspacePath: string): Promise<XBriefDocument | null>;
+  readPlan(projectPath: string, issueId: string): Promise<XBriefDocument | null>;
   /** `git -C <cwd> <args>`; stdout, or null on a non-zero exit. */
   git(cwd: string, args: string[]): Promise<string | null>;
   exists(path: string): Promise<boolean>;
@@ -129,7 +128,7 @@ const defaultDeps: AcceptanceViewDeps = {
     return config ? { path: config.path, config } : null;
   },
   projectOfIssue: (issueId) => resolveProjectFromIssueSync(issueId)?.projectKey ?? null,
-  readPlan: (workspacePath) => Effect.runPromise(readWorkspacePlan(workspacePath)),
+  readPlan: async (projectPath, issueId) => (await readIssuePlan(projectPath, issueId))?.doc ?? null,
   git: async (cwd, args) => {
     try {
       return (await execFileAsync('git', ['-C', cwd, ...args], { env: await hostGitEnv(cwd), encoding: 'utf8', timeout: GIT_TIMEOUT_MS })).stdout;
@@ -260,7 +259,7 @@ export async function buildIssueAcceptanceView(
 
     let doc: XBriefDocument | null;
     try {
-      doc = await d.readPlan(join(projectPath, 'workspaces', `feature-${id.toLowerCase()}`));
+      doc = await d.readPlan(projectPath, id);
     } catch {
       return { issueId: id, status: 'unavailable', reason: 'plan-unreadable' };
     }

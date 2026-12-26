@@ -12,21 +12,21 @@
  * `IssueDetailShell` or `DrawerAgentSession` (conformance gate).
  */
 import { Fragment, useMemo, type ReactNode } from 'react';
-import { Check, CircleAlert, MessageSquare, Pause } from 'lucide-react';
+import { Check, CircleAlert, MessageSquare, Minus, Pause } from 'lucide-react';
 import { presenceForPaneState } from '@overdeck/contracts';
 
 import type { Agent } from '../../types';
 import { isEndedAgent } from '../../lib/agentConversation';
 import { cn } from '../../lib/utils';
 import { derivePipelineState } from '../../lib/issuePipelineState';
-import { PHASES, phaseLabel, phaseRailState, type Phase, type PhaseRailState, type PhaseStepState } from '../../lib/simple/phases';
+import { PHASES, phaseLabel, phaseRailState, planSkippedReason, type Phase, type PhaseRailState, type PhaseStepState } from '../../lib/simple/phases';
 import { useIssueData } from '../drawer/useDrawerData';
 import type { PhaseAgentInfo } from '../issue-detail/PhaseRail';
 import { LEGACY_WHEN_TO_PHASE, ROLE_TO_PHASE, agentPhaseInfo, pickPhaseAgent } from '../issue-detail/IssuePhaseRail';
 import { deriveSpecialistChips } from '../issue-detail/deriveSpecialists';
 import { useReviewSessions } from '../issue-detail/useReviewSessions';
 
-export type PipelineStepKind = 'done' | 'live' | 'paused' | 'waiting' | 'attention' | 'next' | 'pending';
+export type PipelineStepKind = 'done' | 'live' | 'paused' | 'waiting' | 'attention' | 'skipped' | 'next' | 'pending';
 
 /**
  * D-6: the look of one phase button. First match wins. PAN-6327 D-11: an agent
@@ -38,6 +38,7 @@ export function pipelineStepKind(phase: Phase, state: PhaseStepState, live: bool
   if (waiting) return 'waiting';
   if (live) return 'live';
   if (state === 'attention') return 'attention';
+  if (state === 'skipped') return 'skipped';
   if (state === 'done') return 'done';
   if (state === 'current') return phase === 'done' ? 'done' : 'next';
   return 'pending';
@@ -51,7 +52,7 @@ export function usePipelineRail(issueId: string) {
       derived: derived ?? null,
       panes,
       issueCanonicalState: issue?.state ?? issue?.status ?? null,
-    })),
+    }), derived?.plan),
     [issue, derived, panes],
   );
   const meta = useMemo(() => {
@@ -73,6 +74,7 @@ const KIND_TEXT: Record<PipelineStepKind, string> = {
   done: 'text-body-foreground font-medium',
   next: 'text-body-foreground font-medium',
   pending: 'text-muted-foreground font-normal',
+  skipped: 'text-muted-foreground font-normal',
 };
 
 function glyph(kind: PipelineStepKind): ReactNode {
@@ -85,6 +87,8 @@ function glyph(kind: PipelineStepKind): ReactNode {
       return <span data-testid="pipeline-step-pulse" className="h-2 w-2 animate-pulse rounded-full bg-info motion-reduce:animate-none" />;
     case 'attention':
       return <CircleAlert className="h-3 w-3" />;
+    case 'skipped':
+      return <Minus className="h-3 w-3" />;
     case 'done':
       return <Check className="h-3 w-3 text-muted-foreground" />;
     case 'next':
@@ -94,7 +98,7 @@ function glyph(kind: PipelineStepKind): ReactNode {
   }
 }
 
-function stepTitle(phase: Phase, kind: PipelineStepKind, state: PhaseStepState, date: string | undefined, clickable: boolean): string {
+function stepTitle(phase: Phase, kind: PipelineStepKind, state: PhaseStepState, date: string | undefined, clickable: boolean, skippedReason = 'Skipped'): string {
   const label = phaseLabel(phase);
   let title: string;
   switch (kind) {
@@ -121,6 +125,9 @@ function stepTitle(phase: Phase, kind: PipelineStepKind, state: PhaseStepState, 
     case 'pending':
       title = 'Not started';
       break;
+    case 'skipped':
+      title = skippedReason;
+      break;
   }
   return clickable ? `${title}. Open its conversation.` : title;
 }
@@ -137,6 +144,8 @@ export interface PipelineStripViewProps {
   /** The phase whose agent's conversation is showing. */
   activePhase?: Phase | null;
   reviewCount?: { done: number; total: number } | null;
+  /** PAN-7198: the title of a skipped phase (`planSkippedReason`). */
+  skippedReason?: string;
   onSelectPhase?: (phase: Phase) => void;
   /** PAN-6327: the status sentence, between the steps and the right-hand cluster. */
   narrative?: ReactNode;
@@ -145,14 +154,14 @@ export interface PipelineStripViewProps {
   className?: string;
 }
 
-export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, livePhases, meta, activePhase, reviewCount, onSelectPhase, narrative, children, className }: PipelineStripViewProps) {
+export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, livePhases, meta, activePhase, reviewCount, skippedReason, onSelectPhase, narrative, children, className }: PipelineStripViewProps) {
   return (
     <div
       data-component="pipeline-strip"
       data-testid="drawer-pipeline-strip"
-      className={cn('relative flex flex-wrap items-center gap-x-[8px] gap-y-[6px]', className)}
+      className={cn('@container/strip relative flex flex-wrap items-center gap-x-[8px] gap-y-[6px]', className)}
     >
-      <div role="group" aria-label="Pipeline" className="flex shrink-0 items-center">
+      <div role="group" aria-label="Pipeline" className="flex min-w-0 flex-wrap items-center gap-y-[2px] @[480px]/strip:shrink-0 @[480px]/strip:flex-nowrap">
         {PHASES.map((phase, index) => {
           const state = rail[phase];
           const info = agents?.[phase];
@@ -161,7 +170,7 @@ export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, l
           const selected = activePhase === phase;
           return (
             <Fragment key={phase}>
-              {index > 0 && <span aria-hidden className="h-px w-[10px] shrink-0 bg-border" />}
+              {index > 0 && <span aria-hidden className="hidden h-px w-[10px] shrink-0 bg-border @[480px]/strip:block" />}
               <button
                 type="button"
                 data-phase={phase}
@@ -169,10 +178,10 @@ export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, l
                 data-kind={kind}
                 aria-pressed={selected}
                 disabled={!clickable}
-                title={stepTitle(phase, kind, state, meta?.[phase], clickable)}
+                title={stepTitle(phase, kind, state, meta?.[phase], clickable, skippedReason)}
                 onClick={() => clickable && onSelectPhase?.(phase)}
                 className={cn(
-                  'inline-flex h-[26px] items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] border px-[8px] text-[12.5px] transition-colors',
+                  'inline-flex h-[26px] items-center gap-[4px] @[480px]/strip:gap-[6px] whitespace-nowrap rounded-[var(--radius)] border px-[4px] @[480px]/strip:px-[8px] text-[12.5px] transition-colors',
                   KIND_TEXT[kind],
                   // .chip-selected lives in @layer components, so a
                   // border-transparent utility would override its border.
@@ -227,7 +236,7 @@ export interface IssuePipelineStripProps {
 }
 
 export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgentConversation, narrative, children, className }: IssuePipelineStripProps) {
-  const { rail, meta, panes } = usePipelineRail(issueId);
+  const { rail, meta, derived, panes } = usePipelineRail(issueId);
 
   const phaseAgents = useMemo(() => agentPhaseInfo(agents), [agents]);
   const pausedPhases = useMemo(() => {
@@ -275,6 +284,7 @@ export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgent
       meta={meta}
       activePhase={activePhase}
       reviewCount={reviewCount}
+      skippedReason={planSkippedReason(derived?.plan)}
       onSelectPhase={onSelectPhase}
       narrative={narrative}
       className={className}

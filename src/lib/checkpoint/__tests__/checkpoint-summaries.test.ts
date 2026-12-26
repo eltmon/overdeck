@@ -136,3 +136,47 @@ describe('readCheckpointSummaries', () => {
     expect(gitSpawns.map((args) => args[1])).toEqual(['for-each-ref', 'diff-tree']);
   });
 });
+
+describe('diffCheckpointFiles (PAN-5972)', () => {
+  let repo: string;
+  let starts = 0;
+  const count = (): void => { starts += 1; };
+
+  beforeEach(async () => {
+    repo = await mkdtemp(join(tmpdir(), 'pan-5972-diff-'));
+    await initRepo(repo);
+    await capture(repo, 't1');
+    await writeFile(join(repo, 'n.txt'), 'new\n');
+    await capture(repo, 't2');
+    starts = 0;
+    subscribe('child_process', count);
+  });
+  afterEach(async () => {
+    unsubscribe('child_process', count);
+    await rm(repo, { recursive: true, force: true });
+  });
+
+  const diff = (options = {}) => Effect.runPromise(diffCheckpointFiles(repo, AGENT, 't1', 't2', options));
+
+  it('starts two gits for a new pair and one after that, and sees a checkpoint taken again', async () => {
+    const added = [{ path: 'n.txt', kind: 'A', additions: 1, deletions: 0 }];
+    const first = await diff();
+    expect(first).toEqual(added);
+    expect(starts).toBe(2);
+    first.length = 0; // a caller that changes its answer does not change the next one
+    expect(await diff()).toEqual(added);
+    expect(starts).toBe(3);
+
+    await writeFile(join(repo, 'n.txt'), 'new\nmore\n');
+    await capture(repo, 't2');
+    expect(await diff()).toEqual([{ ...added[0], additions: 2 }]);
+  });
+
+  it('keeps answers with other options apart, and names a missing checkpoint', async () => {
+    await diff();
+    const before = starts;
+    await diff({ ignoreWhitespace: true });
+    expect(starts - before).toBe(2);
+    await expect(Effect.runPromise(diffCheckpointFiles(repo, AGENT, 't1', 't9'))).rejects.toThrow(/t9\(null\)/);
+  });
+});

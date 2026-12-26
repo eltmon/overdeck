@@ -291,6 +291,21 @@ git status   # Must not show .overdeck/ runtime files, *.log, or dist/ changes
 
 Pages in `docs.json` navigation are the published docs site. Every published page needs a `title` and a `description` of 50 to 160 characters, with no em or en dash. Quote a frontmatter value that contains `: `. Write a bare `<word>` in prose as `&lt;word&gt;` or put it in backticks, because MDX reads it as a JSX tag. Use only current `docs.json` keys (`navbar`, `footer`, `seo`); Mintlify ignores the old `mint.json` keys, and `mint validate` does not report them. Link a repo file outside the docs site by its GitHub URL, not a relative path. Before pushing a docs change, run `npx -y mint@4.3.49 validate` and `npx -y mint@4.3.49 broken-links` and check that both exit 0.
 
+### 6. Lists that many pull requests extend
+
+Git merges by line. When a list stands on one line, any two pull requests that each add an entry conflict, and each conflict costs a merge, a CI run and a new review (PAN-7239). So a generated list, or a list that many pull requests extend, has **one entry per line, sorted**. Never add entries at the end: two additions at the same place always conflict.
+
+- If entries are longer than a line, use a folder with one file per entry, as `changelog.d/` does.
+- If a script can build the file and nobody needs to read it in the repository, do not commit it. Build it in CI, as the hook bundles in `dist/hooks/` are.
+- Sorting makes conflicts rare, but two entries that sort next to each other still conflict. Give a generated list a script that writes it, so the conflict is solved by running the script.
+
+`docs/TELEMETRY.md` is an example. After a change to `packages/contracts/src/telemetry.ts`, or a conflict in the generated part of the file:
+
+1. Resolve a conflict in `telemetry.ts` first, if there is one.
+2. Run `npx tsx scripts/generate-telemetry-docs.ts`.
+3. Check that no conflict markers are left outside the generated part.
+4. Commit the result.
+
 ---
 
 ## Architecture Rules
@@ -488,8 +503,8 @@ pan start <PAN-XXX>
                          │   (resolves conflicts if any, pushes rebased branch)
                          ├─ gh pr merge --squash (squash commit to main)
                          ▼
-                    pan reload (flywheel, after green CI on main)
-                    (builds origin/main, waits on the restart gate, restarts)
+                    pan reload --green (flywheel)
+                    (builds the newest green commit on main, waits on the restart gate, restarts)
 ```
 
 ### Review status state machine

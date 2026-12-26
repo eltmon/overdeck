@@ -19,7 +19,8 @@
     { "name": "CONNECT_LIMIT", "namespace_id": "1102", "simple": { "limit": 30, "period": 60 } },
     { "name": "INTEGRATION_LIMIT", "namespace_id": "1103", "simple": { "limit": 120, "period": 60 } }
   ],
-  "vars": { "PUBLIC_BASE_URL": "https://connect.overdeck.ai", "STUN_URLS": "stun:stun.cloudflare.com:3478" }
+  // ACCOUNT_BASE_URL (PAN-6957): where install links pass the owner check (GET /auth/connect-install).
+  "vars": { "PUBLIC_BASE_URL": "https://connect.overdeck.ai", "STUN_URLS": "stun:stun.cloudflare.com:3478", "ACCOUNT_BASE_URL": "https://account.overdeck.ai" }
   // TURN_KEY_ID, TURN_KEY_API_TOKEN: Worker secrets set by the operator (docs/CONNECT-SERVICE.md "Deploy").
   // APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID, FCM_SERVICE_ACCOUNT_JSON, FCM_PROJECT_ID: Worker secrets for phone push (PAN-4830).
   // LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET, LINEAR_WEBHOOK_SECRET, INTEGRATION_TOKEN_KEYS: Worker secrets for the Linear app (PAN-6140).

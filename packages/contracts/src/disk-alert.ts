@@ -9,7 +9,8 @@ export type DiskAlertLevel = "ok" | "warning" | "critical"
 export interface DiskSpaceHolder {
   readonly label: string // e.g. "~/.overdeck/transcript-preservation", "Docker reclaimable"
   readonly path: string | null // null for Docker
-  readonly bytes: number
+  /** Null when it could not be measured. */
+  readonly bytes: number | null
 }
 
 export interface DiskAlertHolders {

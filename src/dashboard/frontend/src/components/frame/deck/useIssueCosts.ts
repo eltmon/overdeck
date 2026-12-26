@@ -6,20 +6,8 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { fetchCostsByIssue } from './issueCostRows';
 import type { IssueCostBreakdown } from '../../CommandDeck/ProjectOverview';
-
-interface IssueCostEntry {
-  issueId: string;
-  totalCost: number;
-  byModel: IssueCostBreakdown['byModel'];
-  byStage: IssueCostBreakdown['byStage'];
-}
-
-async function fetchCostsByIssue(): Promise<{ issues: IssueCostEntry[] }> {
-  const res = await fetch('/api/costs/by-issue');
-  if (!res.ok) throw new Error('Failed to fetch costs');
-  return res.json();
-}
 
 export interface IssueCosts {
   issueCosts: Record<string, number>;
@@ -30,7 +18,7 @@ export function useIssueCosts(): IssueCosts {
   const { data: costData } = useQuery({
     queryKey: ['costs-by-issue'],
     queryFn: fetchCostsByIssue,
-    refetchInterval: 15000,
+    refetchInterval: 60_000,
   });
 
   // Map aggregated costs per issue for the project tree sidebar and project overview.
@@ -38,7 +26,7 @@ export function useIssueCosts(): IssueCosts {
     const costs: Record<string, number> = {};
     const detailsByIssue: Record<string, IssueCostBreakdown> = {};
 
-    for (const entry of costData?.issues || []) {
+    for (const entry of costData ?? []) {
       costs[entry.issueId] = entry.totalCost;
       costs[entry.issueId.toLowerCase()] = entry.totalCost;
 

@@ -12,6 +12,8 @@
  * also mute the title, hide rename and the view toggle, and replace the
  * composer with a read-only notice.
  */
+import { permissionWaitLabel } from '@overdeck/contracts';
+
 import type { Conversation } from '../CommandDeck/ConversationList';
 
 export type ConversationMachineState = 'local' | 'remote' | 'offline-saved' | 'offline-none' | 'released';
@@ -51,11 +53,12 @@ export interface HeaderStatus {
 /**
  * The header's status dot and label. v1.2 signal law: blue = machine activity
  * (forking/starting/alive), red = failed, neutral = ended. Amber is reserved
- * for human-action states. The non-live machine states are neutral and hollow.
+ * for human-action states: a tool call that waits for approval (PAN-7057). The non-live machine states are neutral and hollow.
  */
 export function conversationHeaderStatus(
-  conv: MachineInput & Pick<Conversation, 'sessionAlive'>,
+  conv: MachineInput & Pick<Conversation, 'sessionAlive' | 'approvalWaitingSince'>,
   flags: { forking: boolean; spawning: boolean; failed: boolean },
+  nowMs: number = Date.now(),
 ): HeaderStatus {
   const state = conversationMachineState(conv);
   if (state === 'released') return { color: 'var(--muted-foreground)', label: 'released', hollow: true };
@@ -63,6 +66,9 @@ export function conversationHeaderStatus(
   if (flags.forking) return { color: 'var(--info)', label: 'forking', hollow: false };
   if (flags.spawning) return { color: 'var(--info)', label: 'starting', hollow: false };
   if (flags.failed) return { color: 'var(--destructive)', label: 'failed', hollow: false };
+  if (conv.sessionAlive && conv.approvalWaitingSince) {
+    return { color: 'var(--state-needs-you)', label: permissionWaitLabel(conv.approvalWaitingSince, nowMs).toLowerCase(), hollow: false };
+  }
   return conv.sessionAlive ? { color: 'var(--info)', label: 'active', hollow: false } : { color: 'var(--muted-foreground)', label: 'ended', hollow: false };
 }
 

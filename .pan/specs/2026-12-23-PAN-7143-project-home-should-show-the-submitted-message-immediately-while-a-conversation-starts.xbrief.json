@@ -1,0 +1,772 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T21:06:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7143: Project Home should show the submitted message immediately while a conversation starts",
+    "updated": "2026-12-23T21:09:28.264Z"
+  },
+  "plan": {
+    "id": "pan-7143",
+    "title": "Project Home should show the submitted message immediately while a conversation starts",
+    "status": "running",
+    "uid": "843b2948-31a7-458a-8c6c-e32ed89bd6c9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T21:06:12Z",
+    "updated": "2026-12-23T21:09:28.264Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7143",
+        "label": "PAN-7143",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversation",
+      "project-home"
+    ],
+    "narratives": {
+      "Problem": "A message sent from Project Home is not shown while the new conversation starts. The panel replaces the timeline with a full-pane placeholder until the transcript exists, so the user cannot tell whether Overdeck kept the text, and a failed start hides it for good.",
+      "Proposal": "Store the submitted text in the browser when the create succeeds. The panel shows it as the first timeline row, with a one-line startup notice, until the transcript contains the message. The check runs during render, so one copy shows at all times. The record never sends anything.",
+      "NonGoals": "- No Codex authentication changes\n- No resend or automatic send of a first message\n- No server storage of the first message, and no display in another browser or on the phone\n- No change to creates on a linked machine, Auto or Fly\n- No change to held handoffs, forks, scheduled messages or /pan commands\n- No change to the composer outbox, its timers or its matching\n- No feature flag or setting\n- No raise in scripts/file-size-allowlist.txt"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the first message in the browser, not on the server",
+        "rationale": "The defect is in what the panel shows. A browser record needs no schema or route change and survives a reload, a tab switch and the hand-off from a pane window. Drafts are already stored the same way."
+      },
+      {
+        "summary": "Keep the record out of the composer outbox",
+        "rationale": "The outbox moves an unmatched message to \"Not found\" with Resend after 4 minutes. A slow start would then offer a duplicate send."
+      },
+      {
+        "summary": "Recovery is Copy and Discard, with no Resend",
+        "rationale": "The issue asks for recoverable text and no duplicate send. The server may still deliver the message, so a resend could run it twice."
+      },
+      {
+        "summary": "Include the Home composer, the options dialog on this machine and the pane window",
+        "rationale": "They share the panel and the same missing text, and each needs one call. Project Home opens the options dialog from its caret menu."
+      },
+      {
+        "summary": "Creates on a linked machine, Auto or Fly are out of scope",
+        "rationale": "They use another route and another row name, and the issue names Project Home on this machine."
+      },
+      {
+        "summary": "Held handoffs keep their current Starting view",
+        "rationale": "Their text is on the server as the held kickoff and has its own view. The issue asks to keep behavior for sessions without a submitted prompt."
+      },
+      {
+        "summary": "Records are deleted after 7 days",
+        "rationale": "A conversation that never saves its message would otherwise keep the text in localStorage forever."
+      }
+    ],
+    "items": [
+      {
+        "id": "first-message-record",
+        "title": "Store a new conversation's first message in the browser until the transcript has it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T21:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7143",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/firstMessage.ts",
+            "src/dashboard/frontend/src/lib/__tests__/firstMessage.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/firstMessage.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "firstMessage.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "first-message-row",
+            "panel-first-message",
+            "project-home-create",
+            "home-composer-create",
+            "agent-pane-placeholder"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Create lib/firstMessage.ts with exactly the functions and rules listed there. Keep it separate from composerStore: no timer, no resend. Add the test file to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "first-message-record.ac1",
+            "title": "Given a three-line text stored under one name, when the in-memory records are reset, then readFirstMessage returns the same text for that name and null for another name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-record.ac2",
+            "title": "Given localStorage.setItem throws, when rememberFirstMessage runs, then it does not throw and readFirstMessage returns the record in the same page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-record.ac3",
+            "title": "Given a stored record, when a user row contains its body with different whitespace or inside added context, then firstMessageSaved returns true; for an unrelated user row or an assistant row it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-record.ac4",
+            "title": "Given draft attachment paths and the moved paths from the create response, when the record is stored, then its text contains only the moved paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-record.ac5",
+            "title": "Given a record older than 7 days, when another first message is stored, then the old localStorage key is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-placeholders",
+        "title": "Move the history-error and failed-start placeholders out of ConversationPanel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T21:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-7143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPlaceholders.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ConversationPanel.test.tsx",
+            "test \"$(wc -l < src/dashboard/frontend/src/components/chat/ConversationPanel.tsx)\" -le 975",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationPanel.test.tsx passes with no edit to it",
+            "ConversationPanel.tsx has at most 975 lines",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Move the two JSX blocks unchanged into HistoryFetchFailedView and SpawnFailedView. No behavior change. Do not edit scripts/file-size-allowlist.txt."
+        },
+        "items": [
+          {
+            "id": "extract-placeholders.ac1",
+            "title": "Given a conversation with a spawnError and no transcript, when the panel renders, then it shows \"Failed to start\", the reason and the Archive button as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-placeholders.ac2",
+            "title": "Given a failed messages read on an ended conversation, when the viewer clicks Retry, then the panel sends the messages read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-placeholders.ac3",
+            "title": "When wc -l runs on ConversationPanel.tsx, then it prints 975 or less, and the diff contains no change to scripts/file-size-allowlist.txt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-message-row",
+        "title": "Render the first message as a timeline row with a status, Copy and Discard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T21:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/chat-types.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/FirstMessageRow.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/FirstMessageRow.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/messagesTimeline/__tests__/FirstMessageRow.test.tsx src/components/chat/messagesTimeline/messageRows.test.tsx",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Add the first-message delivery state and the firstMessage field, the FirstMessageRow component with the status table from the PRD, and the branch in UserMessageRow after userMessageText. Reuse ChatMarkdown and styles.userMessageText."
+        },
+        "items": [
+          {
+            "id": "first-message-row.ac1",
+            "title": "Given a first-message row with three lines of text, when it renders, then the row contains all three lines with their line breaks inside the userMessageText element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-row.ac2",
+            "title": "Given status starting or waiting, then the row shows Copy and no Discard; given unsent, failed or missing, then it shows both, with the label from the PRD table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-row.ac3",
+            "title": "When the viewer clicks Copy, then the clipboard receives the whole text; when the viewer clicks Discard, then readFirstMessage returns null for that conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-row.ac4",
+            "title": "Given a first-message row, when it renders, then it shows no Resend, Send now, Edit from here or bookmark control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-first-message",
+        "title": "Show the stored first message in the conversation panel during startup",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T21:06:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/useFirstMessage.ts",
+            "src/dashboard/frontend/src/components/chat/FirstMessageNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx src/components/chat/__tests__/ConversationPanel.test.tsx src/components/chat/__tests__/ConversationPanel.native.test.tsx src/__tests__/reactCompilerCoverage.test.ts",
+            "test \"$(wc -l < src/dashboard/frontend/src/components/chat/ConversationPanel.tsx)\" -le 1000",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The named test files pass, the two existing ones unedited",
+            "ConversationPanel.tsx has at most 1000 lines",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "acJustification": "The sixth criterion covers a separate failure the others cannot show: a leftover record on an old conversation."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 step by step. Compute saved during render, never in an effect. Leave messages, hasTimelineActivity and the other flags unchanged (D-4); only the JSX conditions, the timeline props and the bottom-bar condition change. The new test renders the real MessagesTimeline."
+        },
+        "items": [
+          {
+            "id": "panel-first-message.ac1",
+            "title": "Given a stored first message and a first payload that stays pending, when the panel first renders, then the whole text and \"Starting…\" show and no loading skeleton renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-first-message.ac2",
+            "title": "Given that state, when the stream delivers the transcript with the same user message, then the text shows once, no commit in between renders it twice, and the stored record is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-first-message.ac3",
+            "title": "Given a spawnError or a session that ended with an empty transcript, when the panel renders, then the text, the reason and Copy show, and the ended one also shows the resume bar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-first-message.ac4",
+            "title": "Given the panel switches to another conversation and back, then the text is absent from the other conversation and shows again in its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-first-message.ac5",
+            "title": "Given a conversation with no stored first message, when it renders, then the skeleton, \"Starting…\", \"Failed to start\" and \"How can I help you?\" views show as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-first-message.ac6",
+            "title": "Given an ended or older conversation with a leftover record, when its transcript is still loading, then the skeleton shows; when the transcript with the message arrives, the text shows once and \"Not in the transcript\" never rendered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-home-create",
+        "title": "Store the first message when Project Home creates a conversation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T21:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/deck/postNewConversation.ts",
+            "src/dashboard/frontend/src/components/frame/deck/__tests__/postNewConversation.test.ts",
+            "src/dashboard/frontend/src/components/newConversation/NewConversationDialog.tsx",
+            "src/dashboard/frontend/src/components/newConversation/__tests__/NewConversationDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/deck/__tests__/postNewConversation.test.ts src/components/newConversation/__tests__/NewConversationDialog.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Call rememberFirstMessage once in postNewConversation and once in the this-machine branch of the options dialog. Leave the fleet branch unchanged."
+        },
+        "items": [
+          {
+            "id": "project-home-create.ac1",
+            "title": "Given a multiline message, when postNewConversation resolves, then readFirstMessage returns the trimmed text for the created name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-home-create.ac2",
+            "title": "Given no message, or a create the server refuses, then no overdeck:first-message key exists in localStorage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-home-create.ac3",
+            "title": "Given a first message in the options dialog on this machine, when the create succeeds, then the record is stored before the route changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-composer-create",
+        "title": "Store the first message when the Home composer creates a conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/HomeComposer.sendMode.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Store the record in spawn.onSuccess before the attachments are consumed and before window.location.assign."
+        },
+        "items": [
+          {
+            "id": "home-composer-create.ac1",
+            "title": "Given a message, when window.location.assign is called, then localStorage already contains the record for the created conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-composer-create.ac2",
+            "title": "Given a /pan command or a \"when the limit resets\" send, when the create succeeds, then no overdeck:first-message key exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-pane-placeholder",
+        "title": "Show the first message in the pane's \"Starting...\" placeholder",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/AgentPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/AgentPane.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/panes/AgentPane.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AgentPane.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. Read the record with useFirstMessageRecord and render its text below the placeholder hint. Add AgentPane.test.tsx to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "agent-pane-placeholder.ac1",
+            "title": "Given a pane whose conversation is not in the list yet and has a stored first message, when it renders, then \"Starting...\" and the whole text show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-pane-placeholder.ac2",
+            "title": "Given the same pane without a stored first message, when it renders, then it shows only \"Starting...\" and the hint line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-spec",
+        "title": "Cover Project Home submission in a real browser with the first payload held",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T21:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7143-first-message.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7143-first-message.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The build exits 0",
+            "Every test in pan-7143-first-message.spec.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "NFR-1"
+          ],
+          "acJustification": "The sixth criterion covers a separate failure the others cannot show: the match against a real transcript, which mocked tests satisfy by construction."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8. Use the isolated dashboard fixture and an isolated browser context, never the operator's dashboard. Hold GET /messages on a promise the test resolves; use no fixed delays. Inspect the light and dark screenshots of the start state and attach them to the PR."
+        },
+        "items": [
+          {
+            "id": "browser-spec.ac1",
+            "title": "Given a three-line prompt sent with Enter, and in a second test with a click, when the messages read is held, then the whole text and \"Starting…\" show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac2",
+            "title": "When the held read is released with the transcript, then the text shows exactly once and the page has sent one POST /api/conversations and no POST to a message route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac3",
+            "title": "Given a 4,000-character prompt with a 300-character word, when it renders, then its first and last lines are reachable and the bubble's scrollWidth is not larger than its clientWidth",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac4",
+            "title": "Given a conversation row with a spawnError, when it opens, then the submitted text and the reason show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac5",
+            "title": "When the viewer switches to the Home tab and back, or reloads, while the read is held, then the text shows in the conversation and never on Home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac6",
+            "title": "Given a real Claude Code conversation started from Project Home with a 30-line prompt on a dashboard built from this branch, when its turn has started, then the text shows once and localStorage contains no overdeck:first-message key; the PR names each harness that ran",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the first-message record and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-7143.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9. Name the three places exactly as the PRD does. Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the overdeck:first-message storage key, who writes it, when it counts as saved, and why it is separate from the composer outbox",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "features/conversations.mdx contains a statement that the message shows while the session starts and stays with Copy and Discard after a failed start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-7143.md contains one \"#### Fixed\" bullet that links issue #7143, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "first-message-record",
+        "to": "first-message-row",
+        "type": "blocks"
+      },
+      {
+        "from": "first-message-record",
+        "to": "panel-first-message",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-placeholders",
+        "to": "panel-first-message",
+        "type": "blocks"
+      },
+      {
+        "from": "first-message-row",
+        "to": "panel-first-message",
+        "type": "blocks"
+      },
+      {
+        "from": "first-message-record",
+        "to": "project-home-create",
+        "type": "blocks"
+      },
+      {
+        "from": "first-message-record",
+        "to": "home-composer-create",
+        "type": "blocks"
+      },
+      {
+        "from": "first-message-record",
+        "to": "agent-pane-placeholder",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-first-message",
+        "to": "agent-pane-placeholder",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-first-message",
+        "to": "browser-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "project-home-create",
+        "to": "browser-spec",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7143-project-home-should-show-the-submitted-message-immediately-while-a-conversation-starts.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

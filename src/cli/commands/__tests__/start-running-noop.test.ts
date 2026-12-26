@@ -96,6 +96,8 @@ vi.mock('../../../lib/projects.js', () => ({
   getProjectSync: vi.fn(),
   findProjectByPath: vi.fn(),
   getIssuePrefix: vi.fn(() => 'PAN'),
+  // PAN-6944: no registered project, so no order book holds the issue and the start door passes.
+  listProjectsSync: vi.fn(() => []),
 }));
 
 vi.mock('ora', () => ({ default: oraMocks.ora }));

@@ -314,7 +314,8 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
               {mcpApproval.ingress === 'funnel' ? 'Over Tailscale Funnel'
                 : mcpApproval.ingress === 'relay' ? 'Over the overdeck.ai relay'
                 : mcpApproval.ingress === 'gateway' ? 'Over the shared address'
-                : 'From this machine'}
+                // PAN-6283: "this machine" needs proof; an unproven direct caller is "another device".
+                : mcpApproval.fromThisMachine === true ? 'From this machine' : 'From another device'}
               {mcpApproval.clientIp && mcpApproval.clientIp !== 'unknown' ? ` (${mcpApproval.clientIp})` : ''}
             </p>
           )}

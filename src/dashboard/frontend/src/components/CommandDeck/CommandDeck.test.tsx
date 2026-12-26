@@ -292,7 +292,7 @@ function renderCommandDeck(
           json: async () => conversationCreateResponse.body,
         };
       }
-      if (url === '/api/issues/resource-allocated') {
+      if (url === '/api/issues/resource-allocated?scan=1&kept=1') {
         return {
           ok: true,
           json: async () => resourceProjectsResponse ?? [
@@ -679,6 +679,31 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(await screen.findByTestId('stage')).toHaveAttribute('data-deck', 'test-project');
+  });
+
+  it('keeps the Stage when the project poll fails after the projects were loaded (PAN-7369)', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderCommandDeck({ selectedProject: 'test-project' }, queryClient);
+    const stage = await screen.findByTestId('stage');
+
+    registeredProjectsRequestError = new Error('Failed to fetch');
+    await act(async () => { await queryClient.refetchQueries({ queryKey: ['command-deck-projects'] }); });
+    expect(queryClient.getQueryState(['registered-projects'])?.status).toBe('error');
+
+    // The same element: nothing was unmounted, so tabs and unsaved text are still there.
+    expect(screen.getByTestId('stage')).toBe(stage);
+    expect(screen.queryByText('Couldn’t load projects')).not.toBeInTheDocument();
+  });
+
+  it('still names an unknown project after a failed poll (PAN-7369)', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderCommandDeck({ selectedProject: 'missing-project' }, queryClient);
+    await screen.findByRole('heading', { name: 'Unknown project' });
+
+    registeredProjectsRequestError = new Error('Failed to fetch');
+    await act(async () => { await queryClient.refetchQueries({ queryKey: ['command-deck-projects'] }); });
+    expect(queryClient.getQueryState(['registered-projects'])?.status).toBe('error');
+    expect(screen.getByRole('heading', { name: 'Unknown project' })).toBeInTheDocument();
   });
 
   it('treats a malformed registered-project response as a load failure', async () => {

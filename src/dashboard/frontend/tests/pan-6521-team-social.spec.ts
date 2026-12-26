@@ -93,8 +93,11 @@ function memberQueue() {
   };
 }
 
-/** How a read answers in each state. `unreachable` answers once, then fails like a host that went away. */
-function readHandler(state: State, body: unknown): (route: Route) => Promise<void> | void {
+/**
+ * How a read answers in each state. `unreachable` answers once, then fails like a host that went
+ * away; `onFirstFailure` (PAN-7016) fires right before that first 503 is fulfilled.
+ */
+function readHandler(state: State, body: unknown, onFirstFailure?: () => void): (route: Route) => Promise<void> | void {
   let served = 0;
   return (route) => {
     if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } });
@@ -105,6 +108,7 @@ function readHandler(state: State, body: unknown): (route: Route) => Promise<voi
       case 'denied':
         return route.fulfill({ status: 401, json: { error: 'unauthorized' } });
       case 'unreachable':
+        if (served === 2) onFirstFailure?.();
         return served === 1 ? route.fulfill({ json: body }) : route.fulfill({ status: 503, json: { error: 'team-unavailable', code: 'team-unavailable' } });
       default:
         return route.fulfill({ json: body });
@@ -165,17 +169,21 @@ async function tabTo(page: Page, name: string, max = 120): Promise<void> {
 async function openMemberPage(browser: Browser, width: Width, theme: Theme, state: State) {
   const opened = await newPage(browser, width, theme);
   const { page } = opened;
+  let resolveNotesFailed = (): void => {};
+  let resolveInboxFailed = (): void => {};
+  const notesFailed = new Promise<void>((resolve) => { resolveNotesFailed = resolve; });
+  const inboxFailed = new Promise<void>((resolve) => { resolveInboxFailed = resolve; });
   await page.route('**/api/team/me', (route) => route.fulfill({ json: { principal: { kind: 'member', login: 'octo-teammate', orgId: 'org-1' }, projects: [{ projectKey: 'alpha', name: 'Alpha', role: 'editor' }] } }));
   await page.route('**/api/team/projects/alpha/queue', (route) => route.fulfill({ json: memberQueue() }));
-  await page.route(INBOX_ROUTE, readHandler(state, inboxBody(MEMBER, state !== 'empty')));
-  await page.route(NOTES_ROUTE, readHandler(state, notesBody(MEMBER, state === 'empty' ? [] : NOTES)));
+  await page.route(INBOX_ROUTE, readHandler(state, inboxBody(MEMBER, state !== 'empty'), resolveInboxFailed));
+  await page.route(NOTES_ROUTE, readHandler(state, notesBody(MEMBER, state === 'empty' ? [] : NOTES), resolveNotesFailed));
   await page.goto(`${dashboard.baseUrl}/team`);
   await expect(page.getByRole('heading', { name: 'Alpha' })).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
-  return opened;
+  return { ...opened, unreachable: Promise.all([notesFailed, inboxFailed]) };
 }
 
-async function expectMemberState(page: Page, state: State): Promise<void> {
+async function expectMemberState(page: Page, state: State, unreachable: Promise<unknown>): Promise<void> {
   switch (state) {
     case 'loading':
       await expect(page.getByText('Loading your inbox…')).toBeVisible();
@@ -197,8 +205,9 @@ async function expectMemberState(page: Page, state: State): Promise<void> {
       break;
     case 'unreachable':
       await expect(page.getByText('the migration looks risky, can you check the rollback?', { exact: false })).toBeVisible();
-      await expect(page.getByRole('status').filter({ hasText: 'Showing notes from' })).toContainText('The host is unreachable.', { timeout: 25_000 });
-      await expect(page.getByRole('status').filter({ hasText: 'Showing your inbox from' })).toContainText('The host is unreachable.', { timeout: 25_000 });
+      await unreachable;
+      await expect(page.getByRole('status').filter({ hasText: 'Showing notes from' })).toContainText('The host is unreachable.');
+      await expect(page.getByRole('status').filter({ hasText: 'Showing your inbox from' })).toContainText('The host is unreachable.');
       for (const name of ['Post', 'Follow', 'Pin', 'Mark all read']) await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
       await expect(page.getByLabel('Snooze')).toBeDisabled();
       break;
@@ -235,6 +244,8 @@ function buildSnapshot(): DashboardSnapshot {
 async function openDrawerTeamTab(browser: Browser, width: Width, theme: Theme, state: State) {
   const opened = await newPage(browser, width, theme);
   const { page } = opened;
+  let resolveNotesFailed = (): void => {};
+  const notesFailed = new Promise<void>((resolve) => { resolveNotesFailed = resolve; });
   const cacheEntry = { data: buildSnapshot(), timestamp: new Date(NOW).toISOString() };
   await page.addInitScript((entry) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
@@ -243,14 +254,14 @@ async function openDrawerTeamTab(browser: Browser, width: Width, theme: Theme, s
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [{ key: 'alpha', name: 'alpha', path: '/srv/alpha', linearTeam: 'PAN' }] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/team/me', (route) => route.fulfill({ json: { principal: OPERATOR, projects: [{ projectKey: 'alpha', name: 'alpha', role: 'operator' }] } }));
-  await page.route(NOTES_ROUTE, readHandler(state, notesBody(OPERATOR, state === 'empty' ? [] : NOTES)));
+  await page.route(NOTES_ROUTE, readHandler(state, notesBody(OPERATOR, state === 'empty' ? [] : NOTES), resolveNotesFailed));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${dashboard.baseUrl}/work/board?project=alpha&issue=PAN-12&tab=team`);
   await expect(page.getByTestId('drawer-tab-team')).toBeVisible({ timeout: 30_000 });
-  return opened;
+  return { ...opened, unreachable: notesFailed };
 }
 
-async function expectDrawerState(page: Page, state: State): Promise<void> {
+async function expectDrawerState(page: Page, state: State, unreachable: Promise<unknown>): Promise<void> {
   const panel = page.locator('[data-section="Team tab"]');
   switch (state) {
     case 'loading':
@@ -270,7 +281,8 @@ async function expectDrawerState(page: Page, state: State): Promise<void> {
       break;
     case 'unreachable':
       await expect(panel.getByText('the migration looks risky, can you check the rollback?', { exact: false })).toBeVisible();
-      await expect(panel.getByRole('status')).toContainText('The host is unreachable.', { timeout: 25_000 });
+      await unreachable;
+      await expect(panel.getByRole('status')).toContainText('The host is unreachable.');
       for (const name of ['Post', 'Follow', 'Pin']) await expect(panel.getByRole('button', { name, exact: true })).toBeDisabled();
       await expect(panel.getByLabel('Snooze')).toBeDisabled();
       break;
@@ -292,8 +304,8 @@ test.describe('PAN-6521 /team inbox and task notes', () => {
     for (const theme of THEMES) {
       test(`renders every state at ${width} px in ${theme} without horizontal overflow`, async ({ browser }) => {
         for (const state of STATES) {
-          const { page, close } = await openMemberPage(browser, width, theme, state);
-          await expectMemberState(page, state);
+          const { page, close, unreachable } = await openMemberPage(browser, width, theme, state);
+          await expectMemberState(page, state, unreachable);
           await expectTheme(page, theme);
           await expectNoOverflow(page);
           if (state === 'populated') await screenshot(page, `team-social-${width}-${theme}`);
@@ -304,8 +316,8 @@ test.describe('PAN-6521 /team inbox and task notes', () => {
   }
 
   test('Tab alone reaches Show me to my team, Mark all read, Follow, Pin, Snooze and Post', async ({ browser }) => {
-    const { page, close } = await openMemberPage(browser, 1440, 'light', 'populated');
-    await expectMemberState(page, 'populated');
+    const { page, close, unreachable } = await openMemberPage(browser, 1440, 'light', 'populated');
+    await expectMemberState(page, 'populated', unreachable);
     await page.locator('body').focus();
     await tabTo(page, 'Show me to my team');
     await tabTo(page, 'Mark all read');
@@ -324,8 +336,8 @@ test.describe('PAN-6521 Work drawer Team tab', () => {
     for (const theme of THEMES) {
       test(`renders every state at ${width} px in ${theme} without horizontal overflow`, async ({ browser }) => {
         for (const state of STATES) {
-          const { page, close } = await openDrawerTeamTab(browser, width, theme, state);
-          await expectDrawerState(page, state);
+          const { page, close, unreachable } = await openDrawerTeamTab(browser, width, theme, state);
+          await expectDrawerState(page, state, unreachable);
           await expectTheme(page, theme);
           await expectNoOverflow(page);
           if (state === 'populated') await screenshot(page, `team-tab-${width}-${theme}`);
@@ -336,8 +348,8 @@ test.describe('PAN-6521 Work drawer Team tab', () => {
   }
 
   test('Tab alone reaches Follow, Pin, Snooze and Post', async ({ browser }) => {
-    const { page, close } = await openDrawerTeamTab(browser, 1440, 'light', 'populated');
-    await expectDrawerState(page, 'populated');
+    const { page, close, unreachable } = await openDrawerTeamTab(browser, 1440, 'light', 'populated');
+    await expectDrawerState(page, 'populated', unreachable);
     await page.getByTestId('drawer-tab-team').focus();
     await tabTo(page, 'Follow');
     await tabTo(page, 'Pin');

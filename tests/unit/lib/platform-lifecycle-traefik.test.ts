@@ -10,21 +10,29 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const calls: string[] = [];
 
-const { migrateTraefikCompose } = vi.hoisted(() => ({ migrateTraefikCompose: vi.fn() }));
+const { migrateTraefikCompose, dockerHangs } = vi.hoisted(() => ({ migrateTraefikCompose: vi.fn(), dockerHangs: { value: false } }));
 
 vi.mock('../../../src/lib/traefik.js', () => ({ migrateTraefikCompose }));
 
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
-  const exec = (cmd: string, opts: unknown, cb?: (err: Error | null, out: { stdout: string; stderr: string }) => void) => {
-    const callback = typeof opts === 'function' ? (opts as typeof cb) : cb;
-    calls.push(`exec:${cmd}`);
-    callback?.(null, { stdout: '', stderr: '' });
+  const execFile = (
+    file: string,
+    args: readonly string[],
+    opts: { timeout?: number },
+    cb: (err: Error | null, out: { stdout: string; stderr: string }) => void,
+  ) => {
+    calls.push(`exec:${[file, ...args].join(' ')}`);
+    // A `docker` that hangs: Node stops it at the limit and reports `killed`.
+    const hangs = dockerHangs.value && opts.timeout !== undefined;
+    cb(hangs ? Object.assign(new Error('Command failed'), { killed: true }) : null, { stdout: '', stderr: '' });
   };
-  return { ...actual, exec };
+  // No real process: neither docker nor a shell may run from this file.
+  const exec = () => { throw new Error('unexpected shell call'); };
+  return { ...actual, exec, execFile };
 });
 
-import { startTraefik } from '../../../src/lib/platform-lifecycle.js';
+import { startTraefik, stopTraefik } from '../../../src/lib/platform-lifecycle.js';
 
 describe('startTraefik compose migration — PAN-4299', () => {
   let traefikDir: string;
@@ -32,6 +40,7 @@ describe('startTraefik compose migration — PAN-4299', () => {
   beforeEach(() => {
     traefikDir = mkdtempSync(join(tmpdir(), 'pan-lifecycle-traefik-'));
     calls.length = 0;
+    dockerHangs.value = false;
     migrateTraefikCompose.mockReset();
   });
 
@@ -71,6 +80,16 @@ describe('startTraefik compose migration — PAN-4299', () => {
 
     expect(calls).toEqual(['exec:docker compose up -d']);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('EACCES'));
+    warn.mockRestore();
+  });
+
+  it('names the limit when docker hangs: the start fails, the stop only warns (PAN-7054)', async () => {
+    dockerHangs.value = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(startTraefik(config(), 5_000)).rejects.toThrow('docker compose up did not finish within 5s and was stopped');
+    await expect(stopTraefik(config(), 5_000)).resolves.toBeUndefined();
+    expect(calls).toEqual(['exec:docker compose up -d', 'exec:docker compose down']);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('docker compose down did not finish within 5s'));
     warn.mockRestore();
   });
 

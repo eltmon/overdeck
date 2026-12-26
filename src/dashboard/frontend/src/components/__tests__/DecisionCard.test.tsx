@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { needsYouItems } from '../activityFeed/needsYou';
+import { decisionItem } from '../../test-utils/needsYouItem';
 import { NeedsYouSection } from '../activityFeed/NeedsYouSection';
 import { connectorNoticeDecisions, type Decision } from '../../lib/useDecisions';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
@@ -19,7 +19,7 @@ function renderDecisions(...decisions: Decision[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DialogProvider><NeedsYouSection items={needsYouItems(decisions, [])} now={new Date('2026-12-19T12:00:00.000Z')} /></DialogProvider>
+      <DialogProvider><NeedsYouSection items={decisions.map(decisionItem)} dismissed={[]} now={new Date('2026-12-19T12:00:00.000Z')} /></DialogProvider>
     </QueryClientProvider>,
   );
 }
@@ -65,6 +65,7 @@ describe('decisions without a card of their own', () => {
 
   /** Conversations arrive through another door than agents, and were once missing from Needs you. */
   it('lists conversations alongside agents, with the question itself', () => {
+    useDashboardStore.setState({ issuesRaw: [{ id: 'PAN-2760', identifier: 'PAN-2760', title: 'Add issue titles' }, { id: conversationDecision.issueId, identifier: conversationDecision.issueId, title: 'Add question context' }] as never });
     renderDecisions(agentDecision, conversationDecision);
     expect(row('planning-pan-2760')).toHaveTextContent('Add issue titles');
     expect(row('planning-pan-2760')).toHaveTextContent('Which approach for crew create?');

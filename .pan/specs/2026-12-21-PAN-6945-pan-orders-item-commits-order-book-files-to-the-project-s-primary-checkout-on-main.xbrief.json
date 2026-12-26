@@ -1,0 +1,563 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T02:34:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6945: pan orders item commits order book files to the project's primary checkout on main",
+    "updated": "2026-12-21T02:43:18.178Z"
+  },
+  "plan": {
+    "id": "pan-6945",
+    "title": "pan orders item commits order book files to the project's primary checkout on main",
+    "status": "running",
+    "uid": "3c3eaa0f-70ec-4016-bf66-926091dcc62f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T02:34:56Z",
+    "updated": "2026-12-21T02:43:18.178Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6945",
+        "label": "PAN-6945",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6945.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "orders",
+      "plan-artifacts",
+      "git-safety",
+      "cli",
+      "projects-config"
+    ],
+    "narratives": {
+      "Problem": "Every pan orders write verb (13 of them, through commitOrders in src/cli/commands/orders-shared.ts) commits .pan/orders/ in the project's plan home on whatever branch it is on and then pushes it. In a work repo the operator does not own, that put Overdeck commits on the company repo's local main, authored as the operator, with no warning, ready to be pushed. pan backlog write-sequence, pan scope on the primary checkout, and issue skill-override writes (src/lib/skill-overrides/store.ts) do the same with their own project-level files. The dashboard routes and MCP tools never commit, so a CLI verb later sweeps their uncommitted files into its own commit, which is why the reporter saw only item commit.",
+      "Proposal": "Add one commit decision, decideProjectArtifactCommit(planHome) in src/lib/overdeck/project-artifact-policy.ts, and call it at the four sites before they commit. The rule: projects.<key>.commit_project_artifacts true commits and pushes as today; false keeps the files local (written, not committed, not pushed); unset commits only when the plan home's current branch has an upstream that already tracks a file under a project-level path (.pan/orders/, .pan/notes/, .pan/backlog/, .pan/flywheel/, .pan/skill-overrides/, .pan/parked.md). Detached HEAD, no upstream or a git refusal keeps the files local. A kept-local CLI write prints one stderr line with the path, the reason and how to opt in; a committed order-book write prints one stderr line with the branch, the short sha and the upstream. The list of project-level paths moves from rebase-helper.ts to an exported PROJECT_LEVEL_PAN_PATHS in src/lib/pan-dir/types.ts. Docs and a changelog entry describe the rule.",
+      "NonGoals": "- Moving order-book storage out of <planHome>/.pan/ or into Overdeck's own store.\n- Committing opted-in projects' files on a dedicated branch (PAN-3917 removed the state-branch model).\n- Making the dashboard order routes or the MCP order-book tools commit.\n- Changing the pan-flywheel skill's own git commit/push of .pan/flywheel/.\n- Any change to per-issue commits (done.ts, task.ts, planning-promotion.ts) or to commitPlanArtifacts()/pushPlanArtifacts() themselves.\n- Editing a user repo's .gitignore or .git/info/exclude.\n- Removing or resetting commits that already sit on a local main.\n- Printing anything new on stdout of a pan orders verb.\n- pan admin migrate-plan-home and the legacy ignore repair (src/lib/pan-dir/plan-home-commit.ts), which commit on purpose.\n- Setting commit_project_artifacts automatically when pan project new creates a repo."
+    },
+    "autoDecisions": [
+      {
+        "summary": "When commit_project_artifacts is unset, commit only if the plan home's upstream already tracks a project-level .pan path; otherwise keep the files local.",
+        "rationale": "projects.yaml is per-machine. A 'never commit' default would leave this repo's 16 tracked order-book files permanently modified on every machine without the key and stop books reaching other machines; 'always commit' is the bug. The upstream (not local HEAD) is the evidence so a polluted local main is not read as consent."
+      },
+      {
+        "summary": "Fix all four sites with the same hazard (pan orders, pan backlog write-sequence, pan scope on the primary checkout, issue skill-override writes) through one decision function.",
+        "rationale": "The issue names the hazard class ('never commit to a primary checkout's default branch'); the backlog sequence and skill overrides push to the same main. One function keeps the rule identical everywhere."
+      },
+      {
+        "summary": "Opted-in projects keep committing on the plan home's branch, not on a dedicated branch as the issue suggests; the new stderr line says where it committed.",
+        "rationale": "PAN-3917 deliberately deleted the overdeck-state branch model and put project-level files on main; a dedicated branch would reintroduce it and break cross-machine order-book sync."
+      },
+      {
+        "summary": "Keep order books in <planHome>/.pan/orders/ as untracked files instead of moving storage outside the repo.",
+        "rationale": "The issue accepts 'at most untracked files'; the server, CLI and Flywheel already read books from the working tree, and moving storage would touch the resolver, routes and PAN-6007 rebase rule."
+      },
+      {
+        "summary": "Leave the dashboard routes and MCP tools writing without committing.",
+        "rationale": "In a repo that has not opted in, both surfaces now behave the same (no commit). Making the server commit on main is a separate design change."
+      },
+      {
+        "summary": "pan project new does not set commit_project_artifacts for the repo it creates; a repo without an upstream keeps project-level files local until the operator sets true, and the projects.mdx row says so.",
+        "rationale": "The operator may point a new repo at a shared remote later; opting in stays an explicit choice. A read-only check of this machine showed every project that holds order books (overdeck, mind-your-now, okf) already has project-level files on its upstream, so no live project changes behaviour."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 26 files, most of them single-sentence doc edits each counted as its own subsystem by the lint; the code is one shared decision function plus four three-line gates. Splitting the gates into sibling issues would ship the same foundation four times and leave the hazard open at the unshipped sites.",
+      "canonicalFilename": "2026-12-21-PAN-6945-pan-orders-item-commits-order-book-files-to-the-project-s-primary-checkout-on-main.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "shared-paths",
+        "title": "Export PROJECT_LEVEL_PAN_PATHS from pan-dir/types.ts and use it in rebase-helper.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:34:56Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "refactor",
+          "issueLabel": "pan-6945",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pan-dir/types.ts",
+            "src/lib/rebase-helper.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/rebase-helper.test.ts tests/unit/lib/rebase-helper-state.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rebase-helper.test.ts and rebase-helper-state.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/pan-dir/types.ts add `export const PROJECT_LEVEL_PAN_PATHS = ['.pan/orders/', '.pan/notes/', '.pan/backlog/', '.pan/flywheel/', '.pan/skill-overrides/', '.pan/parked.md'] as const` with the doc comment from the PRD (no semicolons, matching the file). In src/lib/rebase-helper.ts delete the private `TARGET_OWNED_PAN_PATHS` constant (line 208) and its comment, import PROJECT_LEVEL_PAN_PATHS from './pan-dir/types.js', and rename the two references (header comment line 12 and the `.some(...)` call at line 248). No behaviour change."
+        },
+        "items": [
+          {
+            "id": "shared-paths.ac1",
+            "title": "Given the change, when `grep -rn TARGET_OWNED_PAN_PATHS src` runs, then it returns no matches and rebase-helper.ts imports PROJECT_LEVEL_PAN_PATHS from ./pan-dir/types.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-paths.ac2",
+            "title": "Given a rebase conflict confined to .pan/orders/ or .pan/parked.md, when the rebase helper auto-resolves it, then it keeps the target branch copy exactly as before the move",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "commit-decision",
+        "title": "Add decideProjectArtifactCommit and the commit_project_artifacts project key",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T02:34:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6945",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "orders-gate",
+            "backlog-gate",
+            "scope-gate",
+            "skill-overrides-gate"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/project-artifact-policy.ts",
+            "src/lib/projects.ts",
+            "tests/unit/lib/overdeck/project-artifact-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/project-artifact-policy.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-artifact-policy.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add `commit_project_artifacts?: boolean; // PAN-6945 ...` to ProjectConfig in src/lib/projects.ts next to commit_trailers (line 547); the file must stay at or under 1217 lines. Create src/lib/overdeck/project-artifact-policy.ts exporting `ProjectArtifactCommitDecision`, `ProjectArtifactCommitOptions`, `decideProjectArtifactCommit(planHome, { project? })`, `keptLocalMessage(what, path, decision)` and `committedMessage(what, branch, sha, pushedTo?)` exactly as the PRD gives them. Rule: setting === false -> keep local (basis config); setting === true -> commit (basis config, branch from `git symbolic-ref --short HEAD` or 'detached HEAD', upstream when known); otherwise detached HEAD -> keep local 'HEAD is detached'; no upstream -> keep local '<branch> has no upstream'; `git ls-tree -r --name-only <upstream> -- <PROJECT_LEVEL_PAN_PATHS without trailing slash>` empty -> keep local '<upstream> has no committed Overdeck project files'; else commit (basis upstream). hostGitEnv(planHome) supplies git's env; if it throws, keep local with its message. Async execFile only. Write the seven real-git tests listed in the PRD, always passing `project` explicitly (an object or null) so the real projects.yaml is never read; temp dirs via mkdtempSync, removed in afterEach; no .skip/.only/skipIf; no source-file reads."
+        },
+        "items": [
+          {
+            "id": "commit-decision.ac1",
+            "title": "Given commit_project_artifacts: false, when decideProjectArtifactCommit runs, then it returns commit: false with basis 'config' and a reason containing 'commit_project_artifacts is false'; given true with no remote, then it returns commit: true with basis 'config' and branch 'main'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-decision.ac2",
+            "title": "Given project: null and an origin/main that tracks .pan/notes/a.md, when the decision runs, then it returns commit: true, basis 'upstream', branch 'main', upstream 'origin/main'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-decision.ac3",
+            "title": "Given project: null and an origin/main that tracks only README.md and .pan/specs/x.json, or a project-level file committed locally but not pushed, when the decision runs, then it returns commit: false with reason 'origin/main has no committed Overdeck project files'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-decision.ac4",
+            "title": "Given project: null with no upstream, or a detached HEAD, when the decision runs, then it returns commit: false with reason 'main has no upstream' or 'HEAD is detached' respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-decision.ac5",
+            "title": "keptLocalMessage returns '<what> saved in <path>; not committed: <reason>.' plus the 'set commit_project_artifacts: true for project <key> in ~/.overdeck/projects.yaml' hint only for basis 'upstream'; committedMessage('Order book','main','abcdef1234','origin/main') returns 'Order book committed on main (abcdef1) and pushed to origin/main.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-gate",
+        "title": "Gate commitOrders on the commit decision",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T02:34:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6945",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders-shared.ts",
+            "tests/unit/cli/orders.test.ts",
+            "tests/unit/cli/orders-edit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/orders.test.ts tests/unit/cli/orders-edit.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders.test.ts and orders-edit.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-3",
+            "NFR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In commitOrders (src/cli/commands/orders-shared.ts line 67) call `decideProjectArtifactCommit(planHome)` first; on commit: false print `chalk.yellow(keptLocalMessage('Order book', join(panDir, 'orders'), decision))` with console.error and return without committing or pushing. Otherwise commit and push as today, then, when commit.committed, print `committedMessage('Order book', decision.branch, commit.sha, push.pushed ? decision.upstream : undefined)` with console.error before the existing push warning. Update the two doc comments named in the PRD. Tests: add `findProjectByPath: mockFindProjectByPath` (default null) to the projects.js mock in both test files; make gitFixture() seed and push `.pan/notes/fixture.md` with README.md by default and accept `{ projectFiles: false }` to skip it; add the three PAN-6945 tests from the PRD (unseeded repo keeps create+item local and untracked with the reason on stderr; commit_project_artifacts: false keeps a seeded repo local; seeded repo prints the committed line matching /^Order book committed on main \\([0-9a-f]{7}\\) and pushed to origin\\/main\\.$/)."
+        },
+        "items": [
+          {
+            "id": "orders-gate.ac1",
+            "title": "Given a repo whose origin/main holds no project-level .pan file, when runOrdersCreate and runOrdersItem run, then local HEAD and origin main are unchanged, git status lists .pan/orders files as untracked (??), and stderr contains 'not committed: origin/main has no committed Overdeck project files'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-gate.ac2",
+            "title": "Given findProjectByPath returns a project with commit_project_artifacts: false, when runOrdersCreate runs in a seeded repo, then no commit is created and stderr contains 'commit_project_artifacts is false'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-gate.ac3",
+            "title": "Given a seeded repo, when runOrdersCreate runs, then it commits and pushes as before and stderr receives one line matching 'Order book committed on main (<7 hex>) and pushed to origin/main.' while stdout output is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-gate",
+        "title": "Gate pan backlog write-sequence on the commit decision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:34:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6945",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/backlog-write-sequence.ts",
+            "src/cli/commands/__tests__/backlog-write-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/backlog-write-sequence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-write-sequence.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. After `const planHome = resolvePlanHome(projectRoot);` (line 56) call decideProjectArtifactCommit(planHome). On commit: false print the existing '✓ Wrote …' line when written, else the existing '✓ .pan/backlog/sequence.md unchanged (only generatedAt differs), not committed' line, then console.error(chalk.yellow(`  ${keptLocalMessage('Backlog sequence', join(planHome, '.pan', 'backlog', 'sequence.md'), decision)}`)) and return before commitPlanArtifacts and pushPlanArtifacts. Tests: vi.mock the policy module keeping the real message helpers and replacing decideProjectArtifactCommit with a vi.fn() that defaults to { commit: true, basis: 'config', branch: 'main' } in beforeEach; add the kept-local test from the PRD."
+        },
+        "items": [
+          {
+            "id": "backlog-gate.ac1",
+            "title": "Given the decision returns commit: false with reason 'main has no upstream', when write-sequence runs with a changed ranking, then sequence.md is written, the commit count is unchanged, and stderr contains 'Backlog sequence saved in' and 'not committed: main has no upstream'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-gate.ac2",
+            "title": "Given the decision returns commit: true, when write-sequence runs with a changed ranking, then it commits once and pushes, and an unchanged ranking prints the existing 'unchanged ... not committed' line with no new commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scope-gate",
+        "title": "Gate finishScopeTransition on the commit decision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:34:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6945",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/scope.ts",
+            "tests/unit/cli/commands/scope-plan-home.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/scope-plan-home.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "scope-plan-home.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In finishScopeTransition (src/cli/commands/scope.ts) after `if (!target.onMain) return null;` (line 74) add `const decision = await decideProjectArtifactCommit(target.planHome); if (!decision.commit) return keptLocalMessage('xBRIEF spec', specPath, decision);` and update the function's doc comment. Tests: vi.mock the policy module as in backlog-gate (default commit) so the existing ac1-ac3 tests pass; add the kept-local test from the PRD."
+        },
+        "items": [
+          {
+            "id": "scope-gate.ac1",
+            "title": "Given the decision returns commit: false, when finishScopeTransition runs with onMain: true, then it returns a string containing 'xBRIEF spec saved in' and git log length is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-gate.ac2",
+            "title": "Given onMain: false, when finishScopeTransition runs, then it returns null and creates no commit, without consulting the commit decision",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-overrides-gate",
+        "title": "Gate issue skill-override commits on the commit decision and show the reason in pan skills set",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:34:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6945",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-overrides/store.ts",
+            "src/lib/skill-overrides/__tests__/store.test.ts",
+            "src/cli/commands/skills.ts",
+            "src/cli/commands/__tests__/skills.test.ts",
+            "src/lib/deft/__tests__/issue-pipeline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/store.test.ts src/cli/commands/__tests__/skills.test.ts src/lib/deft/__tests__/issue-pipeline.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "store.test.ts, skills.test.ts and issue-pipeline.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In persistIssueFile (src/lib/skill-overrides/store.ts) immediately before `const commit = await commitPlanArtifacts({ cwd: planHome, paths: [path], message });` (line 533) add `const decision = await decideProjectArtifactCommit(planHome); if (!decision.commit) return { committed: false, reason: keptLocalMessage('Skill overrides', path, decision) };`. The never-committed-deletion early return stays first. Tests: add `commit_project_artifacts: true` to the fixture project in the temp projects.yaml (line 79 of the test) so the existing commit tests pass; add one test where the owning project has commit_project_artifacts: false (rewrite projects.yaml and call invalidateProjectsConfigCache()) asserting the YAML is written, the result is committed: false with a reason containing 'commit_project_artifacts is false', and no commit is added. Also, in src/cli/commands/skills.ts setOne(), after the console.log of the outcome line, add `if (!result.committed && result.reason && result.reason !== 'nothing to commit') console.error(chalk.yellow(result.reason));` (only the CLI drops the reason today: the dashboard route spreads the result into its JSON, deft/switch.ts ignores it). Add `    commit_project_artifacts: true\\n` to the projects.yaml fixture in src/lib/deft/__tests__/issue-pipeline.test.ts so its committed: true assertions keep holding, and add one skills.test.ts test where the mocked setSkillOverride resolves { committed: false, reason: 'Skill overrides saved in /x; not committed: main has no upstream.' } and the reason is written to console.error."
+        },
+        "items": [
+          {
+            "id": "skill-overrides-gate.ac1",
+            "title": "Given the owning project has commit_project_artifacts: false, when setSkillOverride writes an issue override, then the YAML file exists, the result is committed: false with a reason containing 'commit_project_artifacts is false', and the repo's commit count is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-overrides-gate.ac2",
+            "title": "Given commit_project_artifacts: true on the store and issue-pipeline fixtures, when an issue override or pipeline is written, then the result still returns committed: true and the repo gains one commit with the expected subject",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-overrides-gate.ac3",
+            "title": "Given setSkillOverride returns committed: false with a kept-local reason, when pan skills set runs for an issue, then it prints that reason to stderr in addition to the usual stdout line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document commit_project_artifacts and the kept-local behaviour",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:34:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6945",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/projects.mdx",
+            "configuration/order-books.mdx",
+            "cli/pipeline-commands.mdx",
+            "docs/XBRIEF.md",
+            "CLAUDE.md",
+            "configuration/skills.mdx",
+            "docs/BACKLOG-SEQUENCING.md",
+            "src/lib/overdeck/plan-artifact-commit.ts",
+            "changelog.d/pan-6945.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, steps 1-9, with the exact wording given there: a commit_project_artifacts row after commit_trailers in configuration/projects.mdx (including that an upstream that received the files by mistake counts as consent, so set false there, and that a repo with no upstream keeps files local until true is set); a '### Where the books are kept' subsection in configuration/order-books.mdx after '### Work on another project's books' quoting both stderr message formats; a paragraph under '## pan orders' in cli/pipeline-commands.mdx; replace the project-level sentence at docs/XBRIEF.md line 51; edit the Planning artifacts bullet at CLAUDE.md line 32; one sentence in configuration/skills.mdx at the issue-file section and in docs/BACKLOG-SEQUENCING.md after line 151; extend the header comment of src/lib/overdeck/plan-artifact-commit.ts (comment only); create changelog.d/pan-6945.md with the '#### Fixed' entry. No doc may describe a 'reset and observe' step."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/projects.mdx renders a commit_project_artifacts row that states true commits and pushes, false keeps files uncommitted, unset decides from whether the upstream already holds one of the six project-level paths, and a repo without an upstream keeps files local until true is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/order-books.mdx contains a 'Where the books are kept' subsection that quotes 'Order book saved in <path>; not committed: <reason>.' and 'Order book committed on <branch> (<sha>) and pushed to <upstream>.' and states the dashboard and MCP tools never commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given the change, docs/XBRIEF.md line 51 and the CLAUDE.md Planning artifacts bullet each contain commit_project_artifacts and the rule that project-level files stay uncommitted unless the project allows it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6945.md exists with a '#### Fixed' heading and one bullet linking #6945, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-paths",
+        "to": "commit-decision",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-decision",
+        "to": "orders-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-decision",
+        "to": "backlog-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-decision",
+        "to": "scope-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-decision",
+        "to": "skill-overrides-gate",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

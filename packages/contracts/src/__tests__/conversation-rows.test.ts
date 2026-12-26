@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isSingletonConversation, laneActivityOf, type LaneActivityInput } from "../index"
+import { isSingletonConversation, laneActivityOf, sequencerAgentIdFor, type LaneActivityInput } from "../index"
 
 const NOW = Date.parse("2026-09-28T12:00:00.000Z")
 const minutesBefore = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
@@ -57,5 +57,30 @@ describe("isSingletonConversation", () => {
 
   it("does not match an ordinary conversation", () => {
     expect(isSingletonConversation({ name: "conv-foo", issueId: null })).toBe(false)
+  })
+})
+
+describe("sequencer agent ids (PAN-1999)", () => {
+  it("builds sequencer-<projectKey>", () => {
+    expect(sequencerAgentIdFor("mind-your-now")).toBe("sequencer-mind-your-now")
+    expect(sequencerAgentIdFor("overdeck")).toBe("sequencer-overdeck")
+  })
+
+  it("throws for a key that is not a plain project key", () => {
+    expect(() => sequencerAgentIdFor("Bad/Key")).toThrow(/Invalid project key/)
+    expect(() => sequencerAgentIdFor("")).toThrow(/Invalid project key/)
+    expect(() => sequencerAgentIdFor("a.b")).toThrow(/Invalid project key/)
+    expect(() => sequencerAgentIdFor("a b")).toThrow(/Invalid project key/)
+  })
+
+  it("treats every sequencer-<key> id as a singleton", () => {
+    expect(isSingletonConversation({ name: "sequencer-overdeck" })).toBe(true)
+    expect(isSingletonConversation({ name: "conv-1", issueId: "SEQUENCER-MIND-YOUR-NOW" })).toBe(true)
+  })
+
+  it("keeps the fixed singletons and rejects work agents", () => {
+    expect(isSingletonConversation({ name: "sequencer-runner" })).toBe(true)
+    expect(isSingletonConversation({ name: "flywheel-orchestrator" })).toBe(true)
+    expect(isSingletonConversation({ name: "agent-pan-1" })).toBe(false)
   })
 })

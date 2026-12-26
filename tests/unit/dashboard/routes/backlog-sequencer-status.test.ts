@@ -12,8 +12,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   transcript: '',
+  transcripts: {} as Record<string, string>,
   readPositions: [] as number[],
+  registry: [] as Array<{ key: string; config: Record<string, unknown> }>,
 }));
+
+// PAN-1999: the dashboard directory is the overdeck project.
+vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/projects.js')>();
+  return {
+    ...actual,
+    listProjectsSync: () => mocks.registry,
+    resolveProjectKeyForCwdAsync: async () => 'overdeck',
+    findProjectByPath: () => null,
+  };
+});
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -35,12 +48,13 @@ vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', 
   getSharedIssueService: () => ({ getIssues: () => [] }),
 }));
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
-  SEQUENCER_AGENT_ID: 'sequencer-runner',
+  LEGACY_SEQUENCER_AGENT_ID: 'sequencer-runner',
+  sequencerProjectKeyForRoot: vi.fn(async () => 'overdeck'),
   getSequencerRunStatus: vi.fn(async () => ({ running: true, startedAt: '2026-12-12T00:00:00.000Z' })),
   spawnSequencerAgent: vi.fn(),
 }));
 vi.mock('../../../../src/dashboard/server/routes/jsonl-resolver.js', () => ({
-  resolvePiSessionPath: vi.fn(async () => mocks.transcript),
+  resolvePiSessionPath: vi.fn(async (agentId: string) => mocks.transcripts[agentId] ?? mocks.transcript),
 }));
 vi.mock('../../../../src/lib/backlog/label-ops.js', () => ({
   applyIssueVetoedLabel: vi.fn(), removeIssueVetoedLabel: vi.fn(),
@@ -55,11 +69,12 @@ vi.mock('../../../../src/lib/overdeck/control-settings.js', () => ({
 }));
 
 import { _resetSequencerStatusForTests, backlogRouteLayer } from '../../../../src/dashboard/server/routes/backlog.js';
+import { _resetBacklogProjectForTests } from '../../../../src/dashboard/server/routes/backlog-project.js';
 
 const assistant = (text: string) => JSON.stringify({ message: { role: 'assistant', content: text } });
 
-async function poll(): Promise<{ processed: number; total: number }> {
-  const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/backlog/sequencer-status'));
+async function poll(query = ''): Promise<{ processed: number; total: number; project?: string | null }> {
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost/api/backlog/sequencer-status${query}`));
   const response = await Effect.runPromise(
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(backlogRouteLayer), (app) =>
@@ -67,7 +82,7 @@ async function poll(): Promise<{ processed: number; total: number }> {
     ),
   );
   const body = (response.body as { body?: Uint8Array }).body;
-  return JSON.parse(new TextDecoder().decode(body)) as { processed: number; total: number };
+  return JSON.parse(new TextDecoder().decode(body)) as { processed: number; total: number; project?: string | null };
 }
 
 describe('GET /api/backlog/sequencer-status (PAN-6440)', () => {
@@ -79,7 +94,10 @@ describe('GET /api/backlog/sequencer-status (PAN-6440)', () => {
     cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(root);
     mocks.transcript = join(root, 'sequencer.jsonl');
     mocks.readPositions = [];
+    mocks.transcripts = {};
+    mocks.registry = [];
     _resetSequencerStatusForTests();
+    _resetBacklogProjectForTests();
   });
 
   afterEach(() => {
@@ -137,5 +155,60 @@ describe('GET /api/backlog/sequencer-status (PAN-6440)', () => {
     expect(b.processed).toBe(2);
     expect(mocks.readPositions).toEqual([0]);
     expect((await poll()).processed).toBe(2);
+  });
+});
+
+describe('GET /api/backlog/sequencer-status per project (PAN-1999)', () => {
+  let odRoot: string;
+  let mynRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    odRoot = mkdtempSync(join(tmpdir(), 'seq-status-od-'));
+    mynRoot = mkdtempSync(join(tmpdir(), 'seq-status-myn-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(odRoot);
+    mocks.registry = [
+      { key: 'overdeck', config: { name: 'Overdeck', path: odRoot } },
+      { key: 'mind-your-now', config: { name: 'Mind Your Now', path: mynRoot } },
+    ];
+    mocks.transcripts = {
+      'sequencer-overdeck': join(odRoot, 'od.jsonl'),
+      'sequencer-mind-your-now': join(mynRoot, 'myn.jsonl'),
+    };
+    mocks.readPositions = [];
+    _resetSequencerStatusForTests();
+    _resetBacklogProjectForTests();
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    rmSync(odRoot, { recursive: true, force: true });
+    rmSync(mynRoot, { recursive: true, force: true });
+  });
+
+  it('keeps each project\'s processed count when polls alternate', async () => {
+    writeFileSync(mocks.transcripts['sequencer-overdeck']!, assistant('PAN-1 PAN-2') + '\n');
+    writeFileSync(mocks.transcripts['sequencer-mind-your-now']!, assistant('MIN-1') + '\n');
+
+    expect(await poll()).toMatchObject({ processed: 2, project: 'overdeck' });
+    expect(await poll('?project=mind-your-now')).toMatchObject({ processed: 1, project: 'mind-your-now' });
+
+    appendFileSync(mocks.transcripts['sequencer-overdeck']!, assistant('PAN-3') + '\n');
+    appendFileSync(mocks.transcripts['sequencer-mind-your-now']!, assistant('MIN-2') + '\n');
+    expect((await poll()).processed).toBe(3);
+    expect((await poll('?project=mind-your-now')).processed).toBe(2);
+    // Each transcript was read from 0 once, then only from its own last offset.
+    expect(mocks.readPositions.filter((position) => position === 0)).toHaveLength(2);
+  });
+
+  it('answers 404 for an unknown project key', async () => {
+    const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/backlog/sequencer-status?project=nope'));
+    const response = await Effect.runPromise(
+      Effect.scoped(
+        Effect.flatMap(HttpRouter.toHttpEffect(backlogRouteLayer), (app) =>
+          Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
+      ),
+    );
+    expect(response.status).toBe(404);
   });
 });

@@ -5,6 +5,9 @@
  * - `GET /api/github/pull-requests/:owner/:repo/:number[/wait]`
  * - `GET /api/github/pull-requests/by-issue/:issueId`
  * - `GET /api/github/ci/:owner/:repo[/wait]`
+ * - `GET /api/github/local-state` (PAN-7396): everything the dashboard knows about GitHub, for the deacon.
+ * - `GET /api/github/discussions/:owner/:repo/:number` (PAN-7309): the text of an issue or pull request, only from
+ *   accounts Overdeck trusts. A reviewer reads it instead of `gh`, whose shim refuses comments and issue text.
  *
  * Scope `read:state`. A wait blocks for at most one chunk (`timeoutMs`, 1 to
  * 50,000) and answers `done` with an outcome, or `pending` to be called again.
@@ -20,9 +23,13 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
+import { readGithubDiscussion } from '../../../lib/cloister/github-discussion.js';
+import type { GitHubLocalStateSnapshot } from '../../../lib/github-state/local-view.js';
+import { isRepositoryName } from '../../../lib/github-state/pulse.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isolatedCallerOf } from '../isolated-agent-fence.js';
+import { gitHubLocalStateSnapshot, type SnapshotRequest } from '../services/github-state-service.js';
 import { ciWaitOutcome, isPrWaitCondition, PR_WAIT_CONDITIONS, prWaitOutcome } from '../services/github-wait/predicates.js';
 import {
   ciInterestKey, ciJudgementOf, GitHubStateUnavailable, githubStateSource, isRegisteredRepository, prInterestKey, repoChangeKey,
@@ -39,6 +46,10 @@ export interface GitHubStateRouteDeps {
   isIsolated?: (credential: DashboardCredential | null) => boolean;
   isRegistered?: (repository: string) => Promise<boolean>;
   defaultBranch?: (repository: string) => string;
+  /** PAN-7222: why no review of the PR can come, or null; `noReviewComing` by default. */
+  noReviewComing?: (repository: string, number: number) => Promise<string | null>;
+  readDiscussion?: typeof readGithubDiscussion;
+  localState?: (request: SnapshotRequest) => Promise<GitHubLocalStateSnapshot | 'off' | null>;
 }
 
 export interface GitHubStateRequest {
@@ -99,6 +110,22 @@ export async function handlePrState(request: GitHubStateRequest, deps: GitHubSta
   });
 }
 
+/** A peer dashboard answers too: the read needs no webhooks. */
+export async function handleDiscussion(request: GitHubStateRequest, deps: GitHubStateRouteDeps = {}): Promise<SelfRouteResult> {
+  const target = await prKeyOf(request, deps);
+  if (!('key' in target)) return target;
+  // For every caller: whoever opens a pull request here is trusted only because the repository is the operator's.
+  if (target.key.host !== 'github.com' || !await (deps.isRegistered ?? isRegisteredRepository)(target.key.repository)) {
+    return { status: 403, body: { error: 'unregistered-repository', message: `${target.key.repository} belongs to no registered project` } };
+  }
+  try {
+    const text = await (deps.readDiscussion ?? readGithubDiscussion)(target.key.repository, target.key.number);
+    return text === null ? { status: 404, body: { error: 'unknown-discussion' } } : { status: 200, body: { text } };
+  } catch (error) {
+    return { status: 503, body: { error: 'github-unavailable', message: error instanceof Error ? error.message : String(error) } };
+  }
+}
+
 export async function handlePrByIssue(request: GitHubStateRequest, deps: GitHubStateRouteDeps = {}): Promise<SelfRouteResult> {
   if (isPeer(deps)) return PEER;
   const issueId = request.params['issueId'] ?? '';
@@ -126,6 +153,14 @@ export async function handlePrWait(request: GitHubStateRequest, deps: GitHubStat
   request.signal?.addEventListener('abort', forward, { once: true });
   if (request.signal?.aborted) stop.abort();
   let unknown = false;
+  const { host, repository, number } = target.key;
+  // Asked beside the wait, so a slow read never holds the first answer back.
+  let noReview: string | null = null;
+  let wakeForNoReview: (() => void) | null = null;
+  if (until === 'review' && host === 'github.com') {
+    const ask = deps.noReviewComing ?? (async (repo, pr) => (await import('../../../lib/cloister/follow-up-pr.js')).noReviewComing(repo, pr));
+    void ask(repository, number).then((reason) => { noReview = reason; if (reason) wakeForNoReview?.(); }, () => undefined);
+  }
   const result = await waitFor<PrStateView>({
     read: async () => {
       const pr = await source.readPr(target.key);
@@ -135,9 +170,10 @@ export async function handlePrWait(request: GitHubStateRequest, deps: GitHubStat
       }
       return pr;
     },
-    done: (pr) => prWaitOutcome(until, pr.snapshot),
-    changeKey: repoChangeKey(target.key.repository),
-    onChange: (key, listener) => source.onChange(key, listener),
+    done: (pr) => prWaitOutcome(until, pr.snapshot)
+      ?? (noReview ? { outcome: 'failure', reason: 'no-review-coming', detail: noReview } : null),
+    changeKey: repoChangeKey(repository),
+    onChange: (key, listener) => { wakeForNoReview = listener; return source.onChange(key, listener); },
     holdInterest: () => source.holdInterest(prInterestKey(target.key)),
     timeoutMs: timeout.value,
     signal: stop.signal,
@@ -196,6 +232,22 @@ export async function handleCiWait(request: GitHubStateRequest, deps: GitHubStat
   return { status: 200, body: result.status === 'done' ? { status: 'done', ...result.outcome, ci: result.value } : { status: 'pending', ci: result.value } };
 }
 
+/** `?since=<version>` answers `unchanged`; `?refresh=1|<owner/repo>` asks GitHub first; `?hold=<owner/repo>,…` holds until the next request. */
+export async function handleLocalState(request: GitHubStateRequest, deps: GitHubStateRouteDeps = {}): Promise<SelfRouteResult> {
+  if (isPeer(deps)) return PEER;
+  // It names every repository of the operator.
+  const isolated = deps.isIsolated ?? ((credential) => isolatedCallerOf(credential) !== null);
+  if (isolated(request.credential ?? null)) return { status: 403, body: { error: 'not-for-agents' } };
+  const refresh = request.query.get('refresh');
+  const hold = (request.query.get('hold') ?? '').split(',').filter(Boolean);
+  const names = [...hold, ...(refresh !== null && refresh !== '1' ? [refresh] : [])];
+  if (names.some((name) => !isRepositoryName(name))) return bad('hold and refresh must name repositories as owner/repo');
+  const state = await (deps.localState ?? gitHubLocalStateSnapshot)({ hold, ...(refresh === null ? {} : { refresh: refresh === '1' ? true : refresh }) });
+  if (state === null) return PEER;
+  if (state === 'off') return { status: 200, body: { mode: 'off' } };
+  return { status: 200, body: state.version === request.query.get('since') ? { mode: 'serve', unchanged: true } : { mode: 'serve', ...state } };
+}
+
 function respond(handle: (request: GitHubStateRequest) => Promise<SelfRouteResult>) {
   return httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
@@ -210,9 +262,11 @@ function respond(handle: (request: GitHubStateRequest) => Promise<SelfRouteResul
 
 export function makeGitHubStateRouteLayer(deps: GitHubStateRouteDeps = {}) {
   return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/github/local-state', respond((request) => handleLocalState(request, deps))),
     HttpRouter.add('GET', '/api/github/pull-requests/by-issue/:issueId', respond((request) => handlePrByIssue(request, deps))),
     HttpRouter.add('GET', '/api/github/pull-requests/:owner/:repo/:number', respond((request) => handlePrState(request, deps))),
     HttpRouter.add('GET', '/api/github/pull-requests/:owner/:repo/:number/wait', respond((request) => handlePrWait(request, deps))),
+    HttpRouter.add('GET', '/api/github/discussions/:owner/:repo/:number', respond((request) => handleDiscussion(request, deps))),
     HttpRouter.add('GET', '/api/github/ci/:owner/:repo', respond((request) => handleCiState(request, deps))),
     HttpRouter.add('GET', '/api/github/ci/:owner/:repo/wait', respond((request) => handleCiWait(request, deps))),
   );

@@ -5,9 +5,11 @@
  * BackendConnectionBoundary does when the phase leaves an outage. On a wake
  * both fire within milliseconds, and a flapping network repeats them. Requests
  * within FULL_QUERY_REFRESH_COALESCE_MS of each other collapse into one
- * trailing invalidateQueries(); a new outage cancels a pending one.
+ * trailing refetch; a new outage cancels a pending one. A hidden tab reads once,
+ * when it is shown (PAN-7177).
  */
 import type { QueryClient } from '@tanstack/react-query'
+import { refetchWhenShown } from './refetchWhenShown'
 
 export const FULL_QUERY_REFRESH_COALESCE_MS = 1_000
 
@@ -21,7 +23,7 @@ export function requestFullQueryRefresh(queryClient: QueryClient, reason: string
   const timer = setTimeout(() => {
     pending.delete(queryClient)
     console.log(`[queryRefresh] ${[...reasons].join(', ')} — invalidating query caches`)
-    void queryClient.invalidateQueries()
+    refetchWhenShown(queryClient)
   }, FULL_QUERY_REFRESH_COALESCE_MS)
   pending.set(queryClient, { timer, reasons })
 }

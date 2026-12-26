@@ -111,6 +111,47 @@ describe('channel pool against a real Node HTTP server', () => {
     expect(seen!.headers['content-length']).toBe(String(body.byteLength));
   });
 
+  it('reports upload progress and delivers a 1 MiB body intact (PAN-7160)', async () => {
+    const body = new Uint8Array(1024 * 1024).map((_, i) => (i * 31) % 251);
+    let received = Buffer.alloc(0);
+    handler = (req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        received = Buffer.concat(chunks);
+        res.end('ok');
+      });
+    };
+    const pool = track(createChannelPool({ dial }));
+    const progress: Array<[number, number]> = [];
+    const response = await pool.request(
+      { method: 'POST', path: '/api/up', body },
+      { onUploadProgress: (sent, total) => progress.push([sent, total]) },
+    );
+    expect(response.status).toBe(200);
+    expect(received.equals(Buffer.from(body))).toBe(true);
+    const sent = progress.map(([bytes]) => bytes);
+    const total = progress[0]![1];
+    expect(total).toBeGreaterThan(body.byteLength);
+    expect(sent.length).toBeGreaterThan(10);
+    expect(sent).toEqual([...new Set(sent)].sort((a, b) => a - b));
+    expect(sent.at(-1)).toBe(total);
+    expect(pool.idleCount).toBe(1);
+  });
+
+  it('writes a request without onUploadProgress once, as before', async () => {
+    handler = (req, res) => {
+      req.resume();
+      req.on('end', () => res.end('ok'));
+    };
+    const pool = track(createChannelPool({ dial }));
+    await pool.request({ method: 'GET', path: '/api/first' });
+    const write = vi.spyOn(clients[0]!, 'write');
+    await pool.request({ method: 'POST', path: '/api/up', body: new Uint8Array(300 * 1024) });
+    expect(dial).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it('answers HEAD with an empty body and reuses the channel', async () => {
     handler = (_req, res) => {
       res.setHeader('content-length', '10');
@@ -240,6 +281,45 @@ describe('channel pool against scripted channels', () => {
     expect((failure as DOMException).name).toBe('AbortError');
     expect(clientEnds[0].destroyed).toBe(true);
     expect(pool.size).toBe(0);
+  });
+
+  it('resolves an early 429 and does not reuse the channel (PAN-7160)', async () => {
+    const [client, peer] = linkedPair();
+    const dial = vi.fn(async () => client);
+    // Read only the first piece, then answer: the rest of the body stays unread.
+    peer.once('data', () => {
+      peer.pause();
+      peer.write('HTTP/1.1 429 Too Many Requests\r\nContent-Length: 4\r\n\r\nslow');
+    });
+    const pool = track(createChannelPool({ dial }));
+    const onUploadProgress = vi.fn();
+    const response = await pool.request(
+      { method: 'POST', path: '/api/up', body: new Uint8Array(1024 * 1024) },
+      { onUploadProgress },
+    );
+    expect(response.status).toBe(429);
+    expect(pool.idleCount).toBe(0);
+    expect(client.destroyed).toBe(true);
+    expect(onUploadProgress.mock.calls.every(([sent, total]) => sent < total)).toBe(true);
+  });
+
+  it('stops progress and destroys the channel when aborted mid-body (PAN-7160)', async () => {
+    const [client, peer] = linkedPair();
+    const pool = track(createChannelPool({ dial: vi.fn(async () => client) }));
+    const controller = new AbortController();
+    const onUploadProgress = vi.fn((sent: number) => {
+      if (sent >= 128 * 1024) controller.abort();
+    });
+    peer.resume();
+    await expect(pool.request(
+      { method: 'POST', path: '/api/up', body: new Uint8Array(1024 * 1024) },
+      { signal: controller.signal, onUploadProgress },
+    )).rejects.toMatchObject({ name: 'AbortError' });
+    const calls = onUploadProgress.mock.calls.length;
+    await settle();
+    expect(client.destroyed).toBe(true);
+    expect(onUploadProgress).toHaveBeenCalledTimes(calls);
+    expect(onUploadProgress.mock.lastCall![0]).toBe(128 * 1024);
   });
 
   it('hands the slot an aborted in-flight request frees to the queued request', async () => {

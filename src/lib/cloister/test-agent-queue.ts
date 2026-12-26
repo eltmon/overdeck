@@ -11,6 +11,7 @@ import { resolveEffort } from '../agents/resolve-effort.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { getPrFacts } from './pr-facts.js';
 import { clearTestVerdictArtifact } from './test-verdict.js';
+import { recheckExternalReviewWorktree } from '../workspace-manager/external-review-worktree.js';
 
 export function buildTestRolePrompt(options: {
   issueId: string;
@@ -77,8 +78,8 @@ export interface DispatchTestAgentResult {
  */
 export const dispatchTestAgentAndNotify = (
   issueId: string,
-  workspace?: string,
-  branch?: string,
+  callerWorkspace?: string,
+  callerBranch?: string,
   notifyAgent?: (agentId: string, msg: string) => Promise<void>,
 ): Effect.Effect<DispatchTestAgentResult> =>
   Effect.gen(function* () {
@@ -87,6 +88,16 @@ export const dispatchTestAgentAndNotify = (
       console.error(`[test-dispatch] No project configured for ${issueId} — cannot spawn test role. Add it to projects.yaml.`);
       return { delivered: false, notified: false, reason: 'no-project' as const };
     }
+
+    // PAN-7003: an issue reviewed from an external worktree is tested there too, on the host, whatever
+    // workspace and branch the caller derived from the issue id.
+    const external = yield* Effect.promise(() => recheckExternalReviewWorktree(issueId));
+    if (external && !external.ok) {
+      console.error(`[test-dispatch] Test role not dispatched for ${issueId}: ${external.error}. ${external.hint}`);
+      return { delivered: false, notified: false, reason: 'spawn-failed' as const };
+    }
+    const workspace = external?.checkout.path ?? callerWorkspace;
+    const branch = external?.checkout.branch ?? callerBranch;
 
     // Clear any stale verdict artifact so a previous cycle's result.json can
     // never be misread by the deacon failsafe as this dispatch's verdict (H3).
@@ -110,6 +121,7 @@ export const dispatchTestAgentAndNotify = (
       try: () => spawnRun(issueId, 'test', {
         workspace,
         prompt,
+        ...(external ? { allowHost: true } : {}),
         startedBy: 'test-agent-queue',
         effort: testEffort.effort,
         effortSource: testEffort.source,

@@ -7,13 +7,39 @@ import { getProjectPanPaths } from '../pan-dir/specs.js';
 
 const MACHINE_MARKER = '<!-- machine-readable; do not hand-edit below this line -->';
 const TOP_TIER_SIZE = 80;
-function sequencePath(projectRoot: string): string {
-  return join(getProjectPanPaths(projectRoot).panDir, 'backlog', 'sequence.md');
+
+/**
+ * PAN-1999 D-11: the one backlog dir resolver, `<plan home>/.pan/backlog`.
+ * Every backlog file path builds on it. Pass a project root (registered
+ * checkout or workspace), never a plan home.
+ */
+export function backlogDirFor(projectRoot: string): string {
+  return join(getProjectPanPaths(projectRoot).panDir, 'backlog');
+}
+
+/** The committed ranked backlog. `writeSequenceMd` is its only writer. */
+export function sequenceMdPath(projectRoot: string): string {
+  return join(backlogDirFor(projectRoot), 'sequence.md');
 }
 
 /** PAN-6394 FR-10: where the sequencer writes its JSON before submitting it. */
 export function sequenceResultPath(projectRoot: string): string {
-  return join(getProjectPanPaths(projectRoot).panDir, 'backlog', 'sequence-result.json');
+  return join(backlogDirFor(projectRoot), 'sequence-result.json');
+}
+
+/** The manifest of open issues the sequencer ranks (scratch, never committed). */
+export function manifestPathFor(projectRoot: string): string {
+  return join(backlogDirFor(projectRoot), 'manifest.json');
+}
+
+/** The copy of the manifest the last submitted pass ranked (PAN-5357 FR-11). */
+export function examinedManifestPathFor(projectRoot: string): string {
+  return join(backlogDirFor(projectRoot), 'examined-manifest.json');
+}
+
+/** Per-issue body files the sequencer reads, `bodies/<ISSUE-ID>.md` (PAN-1999 D-6). */
+export function bodiesDirFor(projectRoot: string): string {
+  return join(backlogDirFor(projectRoot), 'bodies');
 }
 
 export type ParseSequenceMdResult = { ok: true; doc: SequenceDoc } | SequenceParseError;
@@ -117,9 +143,9 @@ function renderSequenceMd(doc: SequenceDoc): string {
  * auto-trigger can tell "nothing changed since the last submitted pass" from
  * "nothing changed since the last spawn attempt". Operator edits never call this.
  */
-function recordExaminedManifest(outPath: string): void {
-  const manifestPath = join(dirname(outPath), 'manifest.json');
-  if (existsSync(manifestPath)) copyFileSync(manifestPath, join(dirname(outPath), 'examined-manifest.json'));
+function recordExaminedManifest(projectRoot: string): void {
+  const manifestPath = manifestPathFor(projectRoot);
+  if (existsSync(manifestPath)) copyFileSync(manifestPath, examinedManifestPathFor(projectRoot));
 }
 
 export interface WriteSequenceMdResult {
@@ -155,7 +181,7 @@ export interface WriteSequenceMdOpts {
  * the correct operator-intended value; prior-preservation is skipped entirely.
  */
 export function writeSequenceMd(projectRoot: string, doc: SequenceDoc, opts?: WriteSequenceMdOpts): WriteSequenceMdResult {
-  const outPath = sequencePath(projectRoot);
+  const outPath = sequenceMdPath(projectRoot);
 
   // PAN-5357: read the prior file once, whatever opts?.operatorEdit is, so the
   // change-detection below can compare against it either way.
@@ -209,7 +235,7 @@ export function writeSequenceMd(projectRoot: string, doc: SequenceDoc, opts?: Wr
         // FR-3: bump mtime so getSequencerRunStatus still sees a fresh sequence.
         const now = new Date();
         utimesSync(outPath, now, now);
-        recordExaminedManifest(outPath);
+        recordExaminedManifest(projectRoot);
       }
       return { written: false };
     }
@@ -217,6 +243,6 @@ export function writeSequenceMd(projectRoot: string, doc: SequenceDoc, opts?: Wr
 
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, renderSequenceMd(mergedDoc), 'utf-8');
-  if (!opts?.operatorEdit) recordExaminedManifest(outPath);
+  if (!opts?.operatorEdit) recordExaminedManifest(projectRoot);
   return { written: true };
 }

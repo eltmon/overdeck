@@ -35,6 +35,7 @@ import {
   type TerminalBackendConfig,
 } from '../../../lib/terminal-backends/select.js';
 import { paneFromBackendSnapshot } from '../../../lib/overdeck/derived-issue-state.js';
+import { settleWithin } from '../../../lib/time-limit.js';
 import { BOUNDED_TMUX_CHILD } from '../../../lib/tmux-managed-server.js';
 
 /** How long a pane may sit without output before the tmux fallback calls it idle. */
@@ -468,6 +469,9 @@ function notifyConnection(edge: keyof BackendConnectionListener): void {
 /** How long a snapshot is served before another `list()` is issued. */
 export const INVENTORY_TTL_MS = 5_000;
 
+/** PAN-7164: how long one shared listing may run before it is given up. */
+export const INVENTORY_READ_LIMIT_MS = 30_000;
+
 /**
  * The read door every route and service uses. Serves the cached snapshot until
  * it ages out, then re-reads the backend. Concurrent callers share one read.
@@ -479,7 +483,17 @@ export async function getBackendPanes(deps: BackendInventoryDeps = {}): Promise<
 
   inFlight = (async () => {
     try {
-      const panes = await listBackendPanes(deps, cache ?? undefined);
+      const limitError = new Error('no answer');
+      const panes = await settleWithin(listBackendPanes(deps, cache ?? undefined), INVENTORY_READ_LIMIT_MS, () => limitError)
+        .catch((error: unknown) => {
+          if (error !== limitError) throw error;
+          return null;
+        });
+      if (panes === null) {
+        // PAN-7164: like any failed read, a lost one serves the last-known panes; the next caller reads again.
+        console.warn(`[backend-inventory] the pane listing did not answer within ${INVENTORY_READ_LIMIT_MS / 1000} s; serving last-known panes`);
+        return cache?.list() ?? [];
+      }
       const next = new BackendPaneCache(panes);
       publishDelta(cache, next);
       cache = next;

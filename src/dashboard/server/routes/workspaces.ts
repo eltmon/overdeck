@@ -41,7 +41,7 @@ import { spawnPanCli } from '../../../lib/pan-cli-invocation.js';
  * workspace planning artifact that no longer exists; deleted with it.
  */
 
-import { exec, execFile, spawn } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { existsSync } from 'node:fs';
 import { access, chmod, mkdir, readdir, readFile, stat, symlink, unlink, writeFile } from 'node:fs/promises';
@@ -91,6 +91,7 @@ import { loadConfigSync } from '../../../lib/config.js';
 import { extractPrefix, parseIssueId } from '../../../lib/issue-id.js';
 import { getContainersReferencingWorkspacePath } from '../../../lib/workspace-manager.js';
 import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth } from '../../../lib/workspace/stack-health.js';
+import { execFileRead } from '../../../lib/spawn-helper/client.js';
 import { refreshRecordedFiles } from '../../../lib/workspaces/written-files-record.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { createRecoveryBranchFromStash, dropStash, isSalvageableStash, listStashes } from '../../../lib/stashes.js';
@@ -106,7 +107,6 @@ import { mergeOpsRouteLayer } from './workspaces/merge-ops.js';
 import { uatStackActionRouteLayer } from './workspaces/uat-stack-actions.js';
 
 const execAsync = promisify(exec);
-const execFileAsync = promisify(execFile);
 const MAX_PROBED_PORTS = 5;
 const MAX_PROBED_CONTAINERS = 10;
 const PROBE_CACHE_TTL_MS = 30_000;
@@ -540,7 +540,7 @@ export async function getContainerStatusAsync(
     if (runningNames.length > 0) {
       let inspectByName = new Map<string, any>();
       try {
-        const { stdout: inspectStdout } = await execFileAsync(
+        const { stdout: inspectStdout } = await execFileRead(
           'docker',
           ['inspect', ...runningNames],
           { encoding: 'utf-8', timeout: 10000 }

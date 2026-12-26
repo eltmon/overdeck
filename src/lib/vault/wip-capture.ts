@@ -13,15 +13,16 @@
  * Git runs through promisified `execFile` only (never `execSync`, never
  * `git stash`, no shell pipes); intermediate output goes to temp files.
  *
- * Imports only Node built-ins, sibling vault modules (NFR-1) and the two checks every host
- * `git add -A` shares: the nested-repository listing (PAN-6845) and the environment
- * that pins git to the recorded worktree (PAN-6850).
+ * Imports only Node built-ins, sibling vault modules (NFR-1), the two checks every host
+ * `git add -A` shares (the nested-repository listing, PAN-6845, and the environment that pins
+ * git to the recorded worktree, PAN-6850) and the index copy of the checkpoint snapshots.
  */
 import { execFile } from 'node:child_process';
-import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { copyIndex } from '../checkpoint/own-index.js';
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { encodeWipParts, type Settlement, type WipSnapshotRef } from './format.js';
@@ -68,6 +69,15 @@ function firstLine(text: string): string {
   return (text.split('\n').find((line) => line.trim().length > 0) ?? '').trim().slice(0, 200);
 }
 
+type RunWipGitOptions = {
+  env?: NodeJS.ProcessEnv;
+  maxBuffer?: number;
+  /** Written to git's stdin, which is then closed. */
+  input?: string;
+  /** Of stdout and `input`; 'latin1' keeps the bytes of a path that is not UTF-8. */
+  encoding?: 'utf8' | 'latin1';
+};
+
 /**
  * Run git in `cwd` (D-10) and return stdout. The environment drops inherited
  * repository overrides, is pinned to the recorded worktree (`gitEnvForFolder`, PAN-6850), never takes optional locks or prompts, and carries a
@@ -77,7 +87,7 @@ function firstLine(text: string): string {
 export async function runWipGit(
   cwd: string,
   args: string[],
-  options: { env?: NodeJS.ProcessEnv; maxBuffer?: number } = {},
+  options: RunWipGitOptions = {},
 ): Promise<string> {
   const pinned = await gitEnvForFolder(cwd);
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -91,12 +101,19 @@ export async function runWipGit(
     GIT_COMMITTER_EMAIL: WIP_EMAIL,
   }, options.env);
   try {
-    const { stdout } = await execFileAsync('git', args, {
+    const encoding = options.encoding ?? 'utf8';
+    const running = execFileAsync('git', args, {
       cwd,
       env,
-      encoding: 'utf8',
+      encoding,
       maxBuffer: options.maxBuffer ?? 16 * 1024 * 1024,
     });
+    if (options.input !== undefined) {
+      // git that exits early closes the pipe (EPIPE); unhandled, that stops the process. The exit code reports it.
+      running.child.stdin?.on('error', () => {});
+      running.child.stdin?.end(options.input, encoding);
+    }
+    const { stdout } = await running;
     return stdout;
   } catch (error) {
     const failure = error as Error & { stderr?: unknown };
@@ -162,11 +179,41 @@ export interface WipCommit {
   cleanup(): Promise<void>;
 }
 
+/** git against the temporary index of one capture. */
+type IndexGit = (args: readonly string[], options?: Omit<RunWipGitOptions, 'env'>) => Promise<string>;
+
+/**
+ * Clear the assume-unchanged and skip-worktree marks in the temporary index, so that `git add -A` reads those
+ * files (PAN-7383). A skip-worktree file that is absent keeps its mark: that is how a sparse checkout leaves a
+ * file out. Two calls, because one `update-index` with both options clears only assume-unchanged.
+ */
+async function clearIndexMarks(root: string, git: IndexGit): Promise<void> {
+  const listing = await git(['ls-files', '-v', '-z'], { encoding: 'latin1', maxBuffer: NESTED_LIST_MAX_BUFFER });
+  const assumed: string[] = [];
+  const skipped: string[] = [];
+  for (const entry of listing.split('\0')) {
+    // `h` assume-unchanged, `S` skip-worktree, `s` both.
+    const tag = entry[0];
+    const path = entry.slice(2);
+    if (tag === 'h' || tag === 's') assumed.push(path);
+    if (tag !== 'S' && tag !== 's') continue;
+    const onDisk = Buffer.concat([Buffer.from(`${root}/`), Buffer.from(path, 'latin1')]);
+    if (await lstat(onDisk).then(() => true, () => false)) skipped.push(path);
+  }
+  for (const [option, paths] of [['--no-assume-unchanged', assumed], ['--no-skip-worktree', skipped]] as const) {
+    if (paths.length === 0) continue;
+    await git(['update-index', option, '-z', '--stdin'], { input: paths.map((path) => `${path}\0`).join(''), encoding: 'latin1' });
+  }
+}
+
 /**
  * Build the WIP commit for `cwd`. Returns null when `cwd` is not inside a git
  * work tree, git is unavailable, or HEAD is unborn ("no-git"). The temporary
  * index is a copy of the user's, so tracked-but-ignored files stay tracked;
- * the user's index file is never written. PAN-6845: a nested repository is never
+ * the user's index file is never written. PAN-7383: assume-unchanged and skip-worktree
+ * marks are cleared in the copy, so an edit to a marked file is in the snapshot. That comes
+ * before the nested-repository listing, whose `git diff-files` skips a marked file and would
+ * miss a repository that replaced one. PAN-6845: a nested repository is never
  * entered, because `git add` would run the filters its own config names. PAN-6850: also null
  * where host git is refused.
  */
@@ -184,14 +231,20 @@ export async function buildWipCommit(cwd: string, vaultId = 'snapshot'): Promise
   try {
     const tempIndex = join(dir, 'index');
     try {
-      await copyFile(indexPath, tempIndex);
+      // PAN-7383: copyIndex keeps the original's time, so git still rereads a file edited in that second. It
+      // takes a plain file only: resolve a symlinked index first, or its tracked but ignored files would drop out.
+      if (!(await copyIndex(await realpath(indexPath), tempIndex))) throw new Error('the git index is not a plain file');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
     const env = { GIT_INDEX_FILE: tempIndex };
-    const excludes = await nestedRepositoryExcludes(root, (args) => runWipGit(root, [...args], { env, maxBuffer: NESTED_LIST_MAX_BUFFER }));
-    await runWipGit(root, ['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { env });
-    const tree = (await runWipGit(root, ['write-tree'], { env })).trim();
+    // Without the sparse checkout, git shows the mark of a file that is present and adds files outside the folders.
+    const indexGit: IndexGit = (args, options) =>
+      runWipGit(root, ['-c', 'core.sparseCheckout=false', ...args], { ...options, env });
+    await clearIndexMarks(root, indexGit);
+    const excludes = await nestedRepositoryExcludes(root, (args) => indexGit(args, { maxBuffer: NESTED_LIST_MAX_BUFFER }));
+    await indexGit(['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes]);
+    const tree = (await indexGit(['write-tree'])).trim();
     const wip = (
       await runWipGit(root, ['commit-tree', '--no-gpg-sign', tree, '-p', base, '-m', `overdeck wip ${vaultId}`])
     ).trim();

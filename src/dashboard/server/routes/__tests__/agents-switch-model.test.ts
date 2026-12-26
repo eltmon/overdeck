@@ -1,6 +1,8 @@
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+// PAN-2421: a large module. Loaded here, it takes none of the first test's 5 s.
+import { postAgentSwitchModelRoute } from '../agents/control.js';
 
 function decodeJsonResponse(response: { status: number; body: unknown }) {
   const payload = response.body as { body: Uint8Array } | null;
@@ -9,7 +11,6 @@ function decodeJsonResponse(response: { status: number; body: unknown }) {
 }
 
 async function postAgentSwitchModel(agentId: string, body: Record<string, unknown>) {
-  const { postAgentSwitchModelRoute } = await import('../agents/control.js');
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost/api/agents/${agentId}/switch-model`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3011' },

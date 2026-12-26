@@ -2,9 +2,10 @@ import { createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 
 import { describe, expect, it, vi } from 'vitest';
+import { WebSocket, WebSocketServer } from 'ws';
 import { OpenKnowledgeSetupRequiredError } from '../../../../lib/installers/open-knowledge.js';
 import { markRelaySocket } from '../../public-ingress.js';
-import { createKnowledgeViewerRouteHandlers, setupKnowledgeViewerProxy, type KnowledgeViewerRouteHandlers } from '../knowledge-viewer.js';
+import { createKnowledgeViewerRouteHandlers, knowledgeViewerProxyUrl, resetKnowledgeViewerAccessTokensForTests, setupKnowledgeViewerProxy, type KnowledgeViewerRouteHandlers } from '../knowledge-viewer.js';
 
 const installedStatus = {
   projectKey: 'overdeck',
@@ -109,5 +110,41 @@ describe('setupKnowledgeViewerProxy and public requests (PAN-5492)', () => {
       expect(await get(port)).toBe(401);
       expect(dashboard).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('a dropped viewer connection (PAN-7249)', () => {
+  const viewerHost = `knowledge-${Buffer.from('overdeck').toString('hex')}.overdeck.localhost`;
+  const access = new URL(knowledgeViewerProxyUrl('overdeck', 'overdeck.localhost'), 'http://localhost').search;
+
+  async function listen(server: Server): Promise<number> {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return (server.address() as AddressInfo).port;
+  }
+
+  it('closes the browser socket with 1011 when the viewer drops without a close frame', async () => {
+    const viewer = createServer();
+    new WebSocketServer({ server: viewer }).on('connection', (ws) => ws.terminate());
+    const target = `http://127.0.0.1:${await listen(viewer)}`;
+    const dashboard = createServer();
+    setupKnowledgeViewerProxy(dashboard, { resolveTarget: async () => target } as unknown as KnowledgeViewerRouteHandlers);
+    const port = await listen(dashboard);
+    const client = new WebSocket(`ws://127.0.0.1:${port}/${access}`, { headers: { host: viewerHost, origin: `http://${viewerHost}` } });
+    expect(await new Promise<number>((resolve, reject) => { client.once('close', resolve); client.once('error', reject); })).toBe(1011);
+    viewer.close();
+    dashboard.close();
+  });
+
+  it('answers 502 when the viewer lookup fails', async () => {
+    const dashboard = createServer();
+    setupKnowledgeViewerProxy(dashboard, { resolveTarget: () => Promise.reject(new Error('lookup failed')) } as unknown as KnowledgeViewerRouteHandlers);
+    dashboard.on('request', () => undefined);
+    const port = await listen(dashboard);
+    const status = await new Promise<number>((resolve, reject) => {
+      httpRequest({ host: '127.0.0.1', port, path: `/${access}`, headers: { host: viewerHost, connection: 'close' } }, (res) => { res.resume(); resolve(res.statusCode ?? 0); }).on('error', reject).end();
+    });
+    expect(status).toBe(502);
+    dashboard.close();
+    resetKnowledgeViewerAccessTokensForTests();
   });
 });

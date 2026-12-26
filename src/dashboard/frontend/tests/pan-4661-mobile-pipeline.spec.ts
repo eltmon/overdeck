@@ -154,7 +154,11 @@ test('lists active issues by phase', async ({ browser }) => {
     await installFixtures(page);
     await page.goto(`${baseUrl}/m`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-component="mobile-app"]')).toBeVisible({ timeout: 30_000 });
-    await page.waitForTimeout(1_000);
+    // PAN-7016: close the baseline after /m's own reads, not after a guessed second. The
+    // Needs-you section's loaded content never appears here: this fixture closes /ws/rpc before
+    // a live stream bootstraps, so `liveSnapshot` (and so `freshness.loaded`) never turns true,
+    // and the section stays on its skeleton by design (PRD WI-5 implementation checkpoint).
+    await page.waitForLoadState('networkidle');
   } finally {
     await baselineContext.close();
   }

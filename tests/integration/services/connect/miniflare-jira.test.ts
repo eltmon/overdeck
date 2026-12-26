@@ -56,6 +56,10 @@ export class AccountRpc extends WorkerEntrypoint {
   async deviceStatus() {
     return { active: true };
   }
+  // PAN-6957: any odci_ code is the Jira account's owner check.
+  async redeemConnectCode(input) {
+    return /^odci_[0-9a-f]{64}$/.test(input.code) ? { ok: true, userId: 'u-jira', githubLogin: 'ada' } : { ok: false, error: 'invalid_grant' };
+  }
 }
 export default { fetch() { return new Response('account stub'); } };
 `;
@@ -165,6 +169,7 @@ beforeAll(async () => {
             INSTALLS: { type: 'durable-object', worker: 'overdeck-connect', exportName: 'IntegrationInstall' },
             ACCOUNT: { type: 'worker', worker: 'account-stub', exportName: 'AccountRpc' },
             PUBLIC_BASE_URL: text(BASE),
+            ACCOUNT_BASE_URL: text('https://account.test'),
             LINEAR_CLIENT_ID: text('linear-id'), LINEAR_CLIENT_SECRET: text(SECRET.linear), LINEAR_WEBHOOK_SECRET: text('linear-hook'),
             SLACK_CLIENT_ID: text('slack-id'), SLACK_CLIENT_SECRET: text(SECRET.slack), SLACK_SIGNING_SECRET: text('slack-sign'),
             JIRA_CLIENT_ID: text('jira-id'), JIRA_CLIENT_SECRET: text(SECRET.jira),
@@ -234,12 +239,32 @@ class Peer {
   }
 }
 
-async function get(path: string): Promise<{ status: number; text: string; location: URL | null }> {
-  const res = (await mf.dispatchFetch(`${BASE}${path}`, { redirect: 'manual' } as never)) as unknown as Response;
+async function get(path: string, cookie?: string): Promise<{ status: number; text: string; location: URL | null; cookie: string }> {
+  const init = { redirect: 'manual', headers: cookie === undefined ? {} : { Cookie: cookie } };
+  const res = (await mf.dispatchFetch(`${BASE}${path}`, init as never)) as unknown as Response;
   const text = await res.text();
   bodies.push(text);
   const location = res.headers.get('Location');
-  return { status: res.status, text, location: location === null ? null : new URL(location) };
+  return { status: res.status, text, location: location === null ? null : new URL(location), cookie: (res.headers.get('Set-Cookie') ?? '').split(';')[0] ?? '' };
+}
+
+const ODCI = `odci_${'7c'.repeat(32)}`;
+
+/** PAN-6957: /install sends the browser to the account owner check; /owner brings it back to the provider. */
+async function ownerCheck(provider: string, state: string): Promise<{ cookie: string; consent: Awaited<ReturnType<typeof get>> }> {
+  const install = await get(`/i/${provider}/install?state=${state}`);
+  expect(install.status).toBe(302);
+  expect(install.location?.origin).toBe('https://account.test');
+  expect(install.location?.searchParams.get('state')).toBe(state);
+  const consent = await get(`/i/${provider}/owner?code=${ODCI}&state=${state}`, install.cookie);
+  expect(consent.status).toBe(302);
+  return { cookie: install.cookie, consent };
+}
+
+/** A machine's install link, opened and past the owner check in one browser. */
+async function signIn(peer: Peer, provider: string): Promise<{ state: string; cookie: string }> {
+  const state = await startState(peer, provider);
+  return { state, cookie: (await ownerCheck(provider, state)).cookie };
 }
 
 async function register(n: number): Promise<Peer> {
@@ -260,10 +285,10 @@ async function startState(peer: Peer, provider: string): Promise<string> {
 }
 
 /** `person` approves on Atlassian's page and comes back. */
-async function approve(state: string, person: string): Promise<{ status: number; text: string }> {
+async function approve(link: { state: string; cookie: string }, person: string): Promise<{ status: number; text: string }> {
   const code = sentinel(person);
   atlassian.codes.push(code);
-  return get(`/i/jira/callback?code=${code}&state=${state}`);
+  return get(`/i/jira/callback?code=${code}&state=${link.state}`, link.cookie);
 }
 
 const jiraOf = (installs: Frame[]) => installs.filter((install) => install['provider'] === 'jira');
@@ -289,30 +314,36 @@ describe('Jira sign-in on real workerd (PAN-6924 WI-7)', () => {
     expect(JSON.parse((await get('/healthz')).text)).toMatchObject({ linear: true, slack: true, jira: true });
 
     const state = await startState(target, 'jira');
-    const consent = await get(`/i/jira/install?state=${state}`);
-    expect(consent.status).toBe(302);
+    const { cookie, consent } = await ownerCheck('jira', state);
     expect(consent.location?.host).toBe('auth.atlassian.com');
     expect(consent.location?.searchParams.get('redirect_uri')).toBe(`${BASE}/i/jira/callback`);
 
+    // PAN-6957: a callback in another browser is refused and asks Atlassian nothing.
+    const stranger = await startState(target, 'jira');
+    await ownerCheck('jira', stranger);
+    const issuedBefore = atlassian.issued.length;
+    expect((await approve({ state: stranger, cookie: '' }, 'eve')).status).toBe(403);
+    expect(atlassian.issued).toHaveLength(issuedBefore);
+
     const from = target.frames.length;
-    const done = await approve(state, 'ada');
+    const done = await approve({ state, cookie }, 'ada');
     expect(done.status).toBe(200);
     expect(done.text).toContain(`${SITE} is connected as ada.`);
     await target.waitFor((f) => f['type'] === 'integration-changed', from);
     const [install, ...rest] = await target.installs();
     expect(rest).toEqual([]);
-    expect(install).toMatchObject({ provider: 'jira', workspaceName: SITE, environmentId: envId(1), status: 'active', allowlist: [], jira: { site: SITE, cloudId: CLOUD_ID }, installer: { name: 'ada' } });
     ada = String(install?.['workspaceId']);
     expect(ada).toMatch(/^[0-9a-f]{64}$/);
+    expect(install).toMatchObject({ provider: 'jira', workspaceName: SITE, environmentId: envId(1), status: 'active', allowlist: [], jira: { site: SITE, cloudId: CLOUD_ID }, installer: { id: ada, name: 'Jira user' } });
 
     // The spent link exchanges nothing more.
     const issued = atlassian.issued.length;
-    expect((await approve(state, 'ada')).status).toBe(400);
+    expect((await approve({ state, cookie }, 'ada')).status).toBe(400);
     expect(atlassian.issued).toHaveLength(issued);
   }, SLOW);
 
   it('(b) seals the access token to the target machine', async () => {
-    expect(await tokenOf(target, 1, ada, false)).toMatchObject({ accessToken: atlassian.issued[0], appUserId: '557058:ada' });
+    expect(await tokenOf(target, 1, ada, false)).toMatchObject({ accessToken: atlassian.issued[0], appUserId: '' });
     expect(atlassian.refreshes).toBe(0);
   }, SLOW);
 
@@ -342,11 +373,12 @@ describe('Jira sign-in on real workerd (PAN-6924 WI-7)', () => {
   }, SLOW);
 
   it('(e) a coworker at the same site, Slack and Linear sit beside it', async () => {
-    expect((await approve(await startState(target, 'jira'), 'bo')).status).toBe(200);
-    expect((await get(`/i/slack/callback?code=c&state=${await startState(target, 'slack')}`)).status).toBe(200);
-    const linear = await startState(target, 'linear');
-    expect((await get(`/i/linear/identify?code=user-code&state=${linear}`)).status).toBe(302);
-    expect((await get(`/i/linear/callback?code=app-code&state=${linear}`)).status).toBe(200);
+    expect((await approve(await signIn(target, 'jira'), 'bo')).status).toBe(200);
+    const slack = await signIn(target, 'slack');
+    expect((await get(`/i/slack/callback?code=c&state=${slack.state}`, slack.cookie)).status).toBe(200);
+    const linear = await signIn(target, 'linear');
+    expect((await get(`/i/linear/identify?code=user-code&state=${linear.state}`, linear.cookie)).status).toBe(302);
+    expect((await get(`/i/linear/callback?code=app-code&state=${linear.state}`, linear.cookie)).status).toBe(200);
 
     const installs = await target.installs();
     expect(installs.map((install) => install['provider']).sort()).toEqual(['jira', 'jira', 'linear', 'slack']);
@@ -357,9 +389,9 @@ describe('Jira sign-in on real workerd (PAN-6924 WI-7)', () => {
 
   it('(f) removing a machine deletes its grant, and its open sign-in cannot finish', async () => {
     const leaving = await register(3);
-    expect((await approve(await startState(leaving, 'jira'), 'ada')).status).toBe(200);
+    expect((await approve(await signIn(leaving, 'jira'), 'ada')).status).toBe(200);
     expect(jiraOf(await target.installs())).toHaveLength(3);
-    const open = await startState(leaving, 'jira');
+    const open = await signIn(leaving, 'jira');
     const from = target.frames.length;
     leaving.send({ type: 'forget', environmentId: envId(3) });
     await target.waitFor((f) => f['type'] === 'integration-changed', from);
@@ -377,7 +409,7 @@ describe('Jira sign-in on real workerd (PAN-6924 WI-7)', () => {
   }, SLOW);
 
   it('(h) no secret is in storage, a log line, a page or a frame in the clear', async () => {
-    const needles = [...Object.values(SECRET), ...atlassian.issued, ...atlassian.codes];
+    const needles = [...Object.values(SECRET), ...atlassian.issued, ...atlassian.codes, ODCI];
     const files = await filesUnder(join(tmp, 'state'));
     expect(files.length).toBeGreaterThan(0);
     expect(logs.length).toBeGreaterThan(0);

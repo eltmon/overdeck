@@ -1,5 +1,9 @@
 # Overdeck Remodel — Cost Domain Field & Architecture Audit
 
+> **History.** This is the design from June 2026, before the cost domain was built. It is kept for its reasons and does not
+> describe the present. Routes named here can be gone: `GET /api/costs/trends`, `/by-model` and `/by-agent` were removed
+> with PAN-7176 (see [`THE-CUT.md`](../../THE-CUT.md)).
+
 **Goal:** radical complexity reduction on a fresh empty DB. Keep only the cost
 fields the dashboard/pipeline genuinely NEEDS. Classify every `cost_events`
 column and every cost store as **SOURCE-OF-TRUTH**, **CACHE (rebuildable)**, or

@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
 
+import { keptVolumeRemoved } from '../../../../lib/workspace-manager/kept-volumes.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { httpHandler } from '../http-handler.js';
@@ -59,7 +60,10 @@ export const deleteDockerVolumeRoute = HttpRouter.add(
     }
 
     yield* Effect.tryPromise({
-      try: () => execFileAsync('docker', ['volume', 'rm', name], { encoding: 'utf-8', timeout: 10000 }),
+      try: async () => {
+        await execFileAsync('docker', ['volume', 'rm', name], { encoding: 'utf-8', timeout: 10000 });
+        await keptVolumeRemoved(name, 'somebody deleted the volume by name');
+      },
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
     yield* eventStore.append({ type: 'resources.updated', timestamp: new Date().toISOString(), payload: { resources: { containers: getCurrentDockerStats() } } });

@@ -317,6 +317,7 @@ async function computeAgentsList(now: number): Promise<unknown[]> {
         pendingQuestionCount: enrichment.pendingQuestionCount,
         pendingQuestionPrompt: enrichment.pendingQuestionPrompt,
         pendingQuestionReason: enrichment.pendingQuestionReason,
+        approvalWaitingSince: enrichment.approvalWaitingSince,
         pendingInputCount: enrichment.pendingInputCount,
         pendingInputKinds: enrichment.pendingInputKinds,
         pendingAskUserQuestion: enrichment.pendingAskUserQuestion,

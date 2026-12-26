@@ -92,7 +92,7 @@ describe('sync-discussions uses the issue\'s own repository (PAN-5153)', () => {
     _resetInternalTokenCacheForTests();
     execFileMock.mockReset();
     execFileMock.mockImplementation(async (_file, args) => {
-      if (args[0] === 'pr' && args[1] === 'list') return { stdout: '11\n', stderr: '' };
+      if (args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ number: 12, isCrossRepository: true }, { number: 11, isCrossRepository: false }]), stderr: '' };
       return { stdout: 'comment body\n', stderr: '' };
     });
   });

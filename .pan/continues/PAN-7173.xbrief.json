@@ -1,0 +1,119 @@
+{
+  "version": "1",
+  "issueId": "PAN-7173",
+  "created": "2026-12-24T04:00:56.102Z",
+  "updated": "2026-12-24T04:23:33.836Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "version-read-retries": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7173",
+      "claimedAt": "2026-12-24T04:00:56.102Z",
+      "doneAt": "2026-12-24T04:04:31.687Z"
+    },
+    "version-read-retries.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:04:31.687Z"
+    },
+    "version-read-retries.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:04:31.687Z"
+    },
+    "version-read-retries.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:04:31.687Z"
+    },
+    "version-read-retries.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:04:31.687Z"
+    },
+    "green-says-why": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7173",
+      "claimedAt": "2026-12-24T04:04:35.950Z",
+      "doneAt": "2026-12-24T04:07:53.282Z"
+    },
+    "green-says-why.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:07:53.282Z"
+    },
+    "green-says-why.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:07:53.282Z"
+    },
+    "green-says-why.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:07:53.282Z"
+    },
+    "feed-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7173",
+      "claimedAt": "2026-12-24T04:07:57.998Z",
+      "doneAt": "2026-12-24T04:14:11.351Z"
+    },
+    "feed-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:14:11.351Z"
+    },
+    "feed-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:14:11.351Z"
+    },
+    "feed-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:14:11.351Z"
+    },
+    "feed-row.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:14:11.351Z"
+    },
+    "feed-row.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:14:11.351Z"
+    },
+    "feed-row-replaced": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7173",
+      "claimedAt": "2026-12-24T04:14:16.783Z",
+      "doneAt": "2026-12-24T04:20:23.054Z"
+    },
+    "feed-row-replaced.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:20:23.054Z"
+    },
+    "feed-row-replaced.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:20:23.054Z"
+    },
+    "feed-row-replaced.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:20:23.054Z"
+    },
+    "feed-row-replaced.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:20:23.054Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7173",
+      "claimedAt": "2026-12-24T04:20:25.661Z",
+      "doneAt": "2026-12-24T04:23:33.835Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:23:33.835Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:23:33.835Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:23:33.835Z"
+    }
+  }
+}

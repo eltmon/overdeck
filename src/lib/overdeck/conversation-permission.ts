@@ -14,8 +14,13 @@
  *    terminal", never keys.
  *
  * `handleConversationPermissionAnswer` answers an on-screen prompt with arrows
- * + Enter after verifying the prompt's signature.
+ * + Enter after verifying the prompt's signature. PAN-7057: allowing a prompt
+ * older than `LATE_PERMISSION_ANSWER_MS` is refused until the caller repeats
+ * the prompt's start time; the age comes from the transcript, so a dashboard
+ * restart does not reset it.
  */
+import { latePermissionAnswerRefusal } from '@overdeck/contracts';
+
 import {
   getConversationById,
   getConversationByName,
@@ -28,14 +33,24 @@ import {
   type PermissionChoice,
   type PermissionPrompt,
 } from '../agents/permission-prompt.js';
+import { waitingToolCall, type WaitingToolCall } from '../agents/permission-prompt-start.js';
+import { recordPermissionAnswer, type EmitPermissionAnswer, type RecordedPermissionAnswer } from '../permission-answer-record.js';
+import { sessionFilePath } from '../runtimes/storage/claude-code.js';
+import { findClaudeSessionFileById } from './claude-session-file-search.js';
+import { resolveConversationClaudeSessionId } from './conversation-claude-session.js';
 import { resolveAgentPaneIo, type AgentPaneIo } from '../terminal-backends/agent-pane-io.js';
 import { PANE_CAPTURE_LINES } from '../session-pane-choice.js';
 import {
   clearPermissionRequest,
-  firstSeenAt,
+  forgetOverdeckAllow,
+  knownPromptStart,
   listPermissionRequests,
   markPermissionSeenOnPane,
+  noteOverdeckAllow,
   pruneAnsweredPermissions,
+  recordPermissionRequest,
+  rememberPromptStart,
+  takeReleasedPermission,
   type ConversationPermissionEntry,
 } from './conversation-permission-registry.js';
 
@@ -55,7 +70,7 @@ export interface PendingPermission {
   detailLines: string[];
   reason: string | null;
   options: Array<{ choice: PermissionChoice; label: string }>;
-  since: string;                     // registry requestedAt, else when the pane first showed this prompt
+  since: string;                     // the earliest of the transcript's call and the hook's request, else the first pane read
 }
 
 export interface ConversationPermissionDeps {
@@ -63,7 +78,11 @@ export interface ConversationPermissionDeps {
   now?: () => string;
   /** PAN-5169: false for the polled read-model reads, so a Herdr host never reads them through tmux. Default keeps the fallback. */
   legacyTmuxFallback?: boolean;
+  /** PAN-7057: the call a prompt asks about, from the conversation's transcript. */
+  waitingCall?: WaitingCallReader;
 }
+
+export type WaitingCallReader = (conv: Conversation, prompt: PermissionPrompt) => Promise<WaitingToolCall | null>;
 
 export interface ConversationPermissionRead {
   pendingPermission: PendingPermission | null;
@@ -122,16 +141,60 @@ function unmatchedLabel(prompt: PermissionPrompt, candidates: number): string {
   return prompt.fromAgent !== null ? `Subagent: ${prompt.fromAgent}` : 'Main agent';
 }
 
+async function readWaitingCall(conv: Conversation, prompt: PermissionPrompt): Promise<WaitingToolCall | null> {
+  const sessionId = await resolveConversationClaudeSessionId(conv);
+  if (!sessionId) return null;
+  const derived = sessionFilePath(conv.cwd, sessionId);
+  return await waitingToolCall(prompt, derived)
+    ?? await findClaudeSessionFileById(sessionId).then((found) => (found && found !== derived ? waitingToolCall(prompt, found) : null));
+}
+
+/**
+ * When the on-screen prompt began waiting (PAN-7057): the earliest of its call
+ * in the transcript and its hook entry, else now. Worked out once per prompt.
+ * A prompt with no hook entry (the dashboard restarted, or the hook's post was
+ * lost) gets one from the transcript, so its answer is still recorded.
+ */
+async function promptStart(
+  conv: Conversation,
+  prompt: PermissionPrompt,
+  now: string,
+  waitingCall: WaitingCallReader = readWaitingCall,
+): Promise<string> {
+  const known = knownPromptStart(conv.name, prompt.signature);
+  if (known) return known;
+  // An unreadable transcript leaves the hook's time, never an error.
+  const call = await waitingCall(conv, prompt).catch(() => null);
+  let entry = entryForPrompt(prompt, listPermissionRequests(conv.name));
+  if (!entry && call && threadCandidates(prompt, listPermissionRequests(conv.name)).length === 0) {
+    entry = {
+      agentKey: call.agentId ?? 'main',
+      agentId: call.agentId,
+      agentType: prompt.fromAgent,
+      agentDescription: null,
+      toolName: call.toolName,
+      toolInputPreview: call.inputPreview,
+      requestedAt: call.startedAt,
+    };
+    recordPermissionRequest(conv.name, entry);
+  }
+  const start = [call?.startedAt, entry?.requestedAt].filter((at): at is string => at !== undefined).sort()[0] ?? now;
+  rememberPromptStart(conv.name, prompt.signature, start);
+  return start;
+}
+
 /** Build the feed row from a pane screen (or null when unread) and the registry. */
-export function pendingPermissionFromPane(
+async function pendingPermissionFromPane(
   conv: Conversation,
   paneText: string | null,
   now: string,
-): PendingPermission | null {
+  waitingCall?: WaitingCallReader,
+): Promise<PendingPermission | null> {
   const prompt = paneText ? parsePermissionPrompt(paneText) : null;
   // A pane we could read is evidence: an entry whose prompt it showed before
   // and does not show now was answered. An unread pane proves nothing.
-  if (paneText !== null) pruneAnsweredPermissions(conv.name, prompt?.signature ?? null);
+  if (paneText !== null) pruneAnsweredPermissions(conv.name, prompt?.signature ?? null, now);
+  const since = prompt ? await promptStart(conv, prompt, now, waitingCall) : now;
   const entries = listPermissionRequests(conv.name);
   if (prompt) {
     const entry = entryForPrompt(prompt, entries);
@@ -148,7 +211,7 @@ export function pendingPermissionFromPane(
       detailLines: [...prompt.detailLines],
       reason: prompt.reason,
       options: prompt.options.map((option) => ({ choice: option.choice, label: option.label })),
-      since: entry?.requestedAt ?? firstSeenAt(conv.name, prompt.signature, now),
+      since,
     };
   }
   const oldest = entries[0];
@@ -189,7 +252,7 @@ export async function readConversationPermission(
     paneText = null;
   }
   return {
-    pendingPermission: pendingPermissionFromPane(conv, paneText, now),
+    pendingPermission: await pendingPermissionFromPane(conv, paneText, now, deps.waitingCall),
     paneText,
   };
 }
@@ -204,6 +267,68 @@ export async function conversationPendingPermission(
 export interface ConversationPermissionAnswerDeps {
   io?: Pick<AgentPaneIo, 'read' | 'sendKey'>;
   sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+  waitingCall?: WaitingCallReader;
+  /** PAN-7057: the path the answer came through, for the record. */
+  via?: string;
+  record?: EmitPermissionAnswer;
+}
+
+const RECORDED_ANSWER: Record<PermissionChoice, RecordedPermissionAnswer> = {
+  'allow-once': 'allowed once',
+  'allow-always': 'allowed always',
+  deny: 'denied',
+};
+
+export interface PermissionAnswerGuard {
+  /** Set when a late approval was not confirmed: send this, press nothing. */
+  refusal: { body: Record<string, unknown>; status: number } | null;
+  /** The prompt left the screen: record the answer. */
+  answered: () => void;
+  /** The keys did not answer the prompt. */
+  failed: () => void;
+}
+
+/**
+ * The checks and the record every Overdeck path that keys a conversation's
+ * permission prompt shares (PAN-7057): the permission door and the menu door,
+ * which also reads a two-option prompt. Called with the prompt just read from
+ * the pane, before any key is sent.
+ */
+export async function guardConversationPermissionAnswer(
+  conv: Conversation,
+  prompt: PermissionPrompt,
+  choice: PermissionChoice,
+  confirmedSince: unknown,
+  deps: Pick<ConversationPermissionAnswerDeps, 'now' | 'waitingCall' | 'via' | 'record'> = {},
+): Promise<PermissionAnswerGuard> {
+  const now = deps.now ?? Date.now;
+  const since = await promptStart(conv, prompt, new Date(now()).toISOString(), deps.waitingCall);
+  const nothing = () => {};
+  if (choice !== 'deny') {
+    const refusal = latePermissionAnswerRefusal({ since, nowMs: now(), confirmedSince });
+    if (refusal) return { refusal: { body: { ...refusal }, status: 409 }, answered: nothing, failed: nothing };
+  }
+  const entry = entryForPrompt(prompt, listPermissionRequests(conv.name));
+  const agentKey = entry?.agentKey ?? (prompt.fromAgent === null && !prompt.clipped ? 'main' : null);
+  const toolName = entry?.toolName || prompt.header;
+  const answeredAt = new Date(now()).toISOString();
+  if (agentKey && choice !== 'deny') noteOverdeckAllow(conv.name, agentKey, { toolName, inputPreview: entry?.toolInputPreview || null, since, answeredAt });
+  return {
+    refusal: null,
+    answered: () => {
+      if (agentKey) {
+        // The answered prompt's hook entry is resolved; no hook reliably says so.
+        clearPermissionRequest(conv.name, agentKey);
+        takeReleasedPermission(conv.name, agentKey);
+      }
+      recordPermissionAnswer({
+        subject: conv.name, kind: 'conversation', issueId: conv.issueId, toolName, since, answeredAt,
+        answer: RECORDED_ANSWER[choice], via: deps.via ?? 'Overdeck',
+      }, deps.record);
+    },
+    failed: () => { if (agentKey) forgetOverdeckAllow(conv.name, agentKey); },
+  };
 }
 
 const PERMISSION_CHOICES: readonly PermissionChoice[] = ['allow-once', 'allow-always', 'deny'];
@@ -215,6 +340,10 @@ const DELIVERY_CONFIRM_WAIT_MS = 700;
  * the conversation's pane. Re-reads the pane and refuses, sending no keys,
  * when the prompt is gone or is not the one the dialog rendered; after the
  * keys it re-reads and succeeds only when that prompt left the screen.
+ *
+ * PAN-7057: allowing a prompt older than an hour is refused with
+ * `late-approval-unconfirmed` until the body carries `confirmedSince`, the
+ * refusal's own `since`.
  */
 export async function handleConversationPermissionAnswer(
   rawId: string,
@@ -255,6 +384,9 @@ export async function handleConversationPermissionAnswer(
       return { body: { error: `This prompt does not offer ${choice}`, code: 'choice-not-offered' }, status: 400 };
     }
 
+    const guard = await guardConversationPermissionAnswer(conv, prompt, choice as PermissionChoice, body['confirmedSince'], deps);
+    if (guard.refusal) return guard.refusal;
+
     for (const key of keys) {
       await io.sendKey(key);
       await sleep(KEYSTROKE_GAP_MS);
@@ -263,11 +395,10 @@ export async function handleConversationPermissionAnswer(
     await sleep(DELIVERY_CONFIRM_WAIT_MS);
     const after = parsePermissionPrompt(await io.read(PANE_CAPTURE_LINES));
     if (after && after.signature === signature) {
+      guard.failed();
       return { body: { error: 'The keys were sent but the prompt is still up — answer it in the terminal', code: 'delivery-unconfirmed' }, status: 409 };
     }
-    // The answered prompt's hook entry is resolved; no hook reliably says so.
-    const answeredEntry = entryForPrompt(prompt, listPermissionRequests(conv.name));
-    if (answeredEntry) clearPermissionRequest(conv.name, answeredEntry.agentKey);
+    guard.answered();
     console.log(`[conversations] ${conv.name}: permission answered ${choice}`);
     return { body: { ok: true, answered: choice } };
   } catch (error: unknown) {

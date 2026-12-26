@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
     readFileSync: vi.fn(() => 'GITHUB_REPOS=eltmon/overdeck:PAN\n'),
     appendOnce: vi.fn().mockResolvedValue('appended'),
     getDashboardApiUrl: vi.fn(() => 'http://dashboard.test'),
+    closeOutWarnings: vi.fn(async (): Promise<string[]> => []),
   };
 });
 
@@ -37,6 +38,10 @@ vi.mock('readline', () => ({
 
 vi.mock('../../../lib/lifecycle/index.js', () => ({
   closeOut: mocks.closeOut,
+}));
+
+vi.mock('../../../lib/lifecycle/close-out-warnings.js', () => ({
+  closeOutWarnings: mocks.closeOutWarnings,
 }));
 
 vi.mock('../../../lib/projects.js', async (importActual) => ({
@@ -136,6 +141,19 @@ describe('closeOutCommand', () => {
 
     expect(mocks.createInterface).not.toHaveBeenCalled();
     expect(mocks.closeOut).toHaveBeenCalledOnce();
+  });
+
+  it('warns about unfinished work before it asks, and with --force too (PAN-7259)', async () => {
+    mocks.closeOutWarnings.mockResolvedValue(['no merged pull request closes PAN-1190: #7227 merged without closing it']);
+    answerConfirmation('no');
+    await closeOutCommand('PAN-1190', {});
+    expect(mocks.closeOut).not.toHaveBeenCalled();
+    await expect(closeOutCommand('PAN-1190', { force: true })).rejects.toThrow('process.exit unexpectedly called with "0"');
+
+    const errors = vi.mocked(console.error).mock.calls.map((call) => String(call[0]));
+    expect(errors.filter((line) => line.includes('Warning: no merged pull request closes PAN-1190'))).toHaveLength(2);
+    expect(mocks.closeOut).toHaveBeenCalledOnce();
+    mocks.closeOutWarnings.mockResolvedValue([]);
   });
 
   it('publishes a settled cross-process status event after successful close-out', async () => {

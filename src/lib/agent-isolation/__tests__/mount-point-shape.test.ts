@@ -87,6 +87,16 @@ describe('sandboxMountPointPaths', () => {
     expect(await sandboxMountPointPaths(porcelain, wt)).toEqual([]);
   });
 
+  it('matches a placeholder for a denied project config name in a subdirectory (PAN-6284)', async () => {
+    await setExcludeBlock(wt, 'isolation', []);
+    mkdirSync(join(wt, 'sub'));
+    makeFile(wt, 'sub/.claude', 0, 0o444);
+    makeFile(wt, 'sub/.other', 0, 0o444);
+
+    const porcelain = git(wt, 'status', '--porcelain', '-uall');
+    expect(await sandboxMountPointPaths(porcelain, wt)).toEqual(['sub/.claude']);
+  });
+
   it('rejects a writable file, a non-empty file, a tracked change and a missing path', async () => {
     await setExcludeBlock(wt, 'isolation', []);
     makeFile(wt, '.x', 0, 0o644);

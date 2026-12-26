@@ -5,7 +5,8 @@
  * or file action calls `ensureEditRoot`, which asks the server for an edit
  * workspace and then moves everything bound to the project root onto it:
  *   1. drafts are re-keyed first, so the old pane's unmount flush finds
- *      nothing under the old key; a dirty one is marked for a pending save;
+ *      nothing under the old key; a dirty one is marked for a pending save.
+ *      Unsaved plan edits move too, and wait for their own Save (PAN-7058);
  *   2. explorer and code panes are retargeted (or closed when the deck
  *      already has the same pane on the edit root);
  *   3. the expanded-folder set is copied.
@@ -26,6 +27,7 @@ import { draftKey, isDraftDirty, useCodeDrafts } from '../code/code-drafts'
 import { carryViewStates } from '../code/view-state-registry'
 import { beginEdit, explorerErrorMessage, parseRootId, rootLabel } from '../explorer-rpc'
 import { useExplorerStore } from '../explorerStore'
+import { planPathsIn, usePlanDrafts } from '../../xbrief/planDrafts'
 import { useActiveDock } from '../../dock/activeDock'
 import { useWorkDockStore } from '../../dock/workDockStore'
 import { useEditWorkspaceStore } from './edit-workspace-store'
@@ -89,6 +91,13 @@ export function switchRoot(fromRootId: string, toRootId: string, opts: { name?: 
     }
     useCodeDrafts.getState().rekey(key, target)
     if (isDraftDirty(draft)) useEditWorkspaceStore.getState().markPendingSave(target)
+  }
+
+  const plans = usePlanDrafts.getState()
+  for (const path of planPathsIn(plans.drafts, fromRootId)) {
+    if (!plans.rekey(draftKey(fromRootId, path), draftKey(toRootId, path))) {
+      toast.warning(`Edit workspace ${name} already has unsaved plan edits to ${path}. Your other edits stay with the main checkout's copy.`)
+    }
   }
 
   retargetPanes(fromRootId, toRootId)
@@ -158,6 +167,17 @@ export async function openNewEditWorkspace(projectKey: string, deckKey: string):
 export function leaveEditWorkspace(editRootId: string, projectKey: string): void {
   for (const key of Object.keys(useCodeDrafts.getState().drafts)) {
     if (splitDraftKey(key).rootId === editRootId) useCodeDrafts.getState().drop(key)
+  }
+  // Dropped like the code drafts: merge and Create PR wait for unsaved plans, and Discard lists them as lost.
+  const plans = usePlanDrafts.getState()
+  for (const path of planPathsIn(plans.drafts, editRootId)) {
+    const key = draftKey(editRootId, path)
+    const copy = plans.drafts[key]?.copy
+    // An edited copy belongs to neither checkout, so it stays with its tab.
+    if (copy && !plans.rekey(key, draftKey(`project:${projectKey}`, path))) {
+      toast.warning(`Your edits to the copy ${copy.name} were discarded: ${path} has other unsaved edits in the main checkout.`)
+    }
+    plans.drop(key)
   }
   // Cleared, not moved: the dock follows the active tab again.
   moveDockOverrides(editRootId, undefined)

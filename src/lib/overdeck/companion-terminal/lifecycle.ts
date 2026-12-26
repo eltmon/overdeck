@@ -43,7 +43,7 @@ export type CompanionTargetResolution =
       readonly ok: true;
       readonly argv: readonly string[];
       readonly cwd: string;
-      /** Extra environment for the companion pane (e.g. the owner's CODEX_HOME). */
+      /** Extra environment for the companion pane (e.g. the owner's CODEX_HOME). Never a secret: the tmux host passes it as arguments. */
       readonly env?: Readonly<Record<string, string>>;
       /** Identity of the owner runtime the argv points at (e.g. `<port>:<sessionId>`). */
       readonly fingerprint: string;

@@ -33,6 +33,18 @@ describe('clearManualQueueRun (PAN-5774)', () => {
   });
 });
 
+describe('gaveSlotBack (PAN-7238)', () => {
+  beforeEach(() => _resetMergeRunsForTests());
+
+  it.each(['merged', 'failed'] as const)('is kept while the merge request goes on, and forgotten once it %s', (end) => {
+    setMergeRun('PAN-1', { phase: 'queued', gaveSlotBack: true });
+    setMergeRun('PAN-1', { phase: 'merging', step: 'validating-pr' });
+    expect(getMergeRun('PAN-1')?.gaveSlotBack).toBe(true);
+    setMergeRun('PAN-1', { phase: end });
+    expect(getMergeRun('PAN-1')?.gaveSlotBack).toBeUndefined();
+  });
+});
+
 describe('mergeRunInFlight (PAN-5774)', () => {
   it.each([
     ['queued', true], ['merging', true], ['verifying', true], ['merged', false], ['failed', false],

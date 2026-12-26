@@ -1,12 +1,4 @@
-/** Whether `target` parses as a URL; a Flywheel row's text can end in a malformed `<…>` (PAN-5684 review). */
-export function isParsableNeedsYouTarget(target: string): boolean {
-  try {
-    new URL(target);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { isParsableNeedsYouTarget } from '@overdeck/contracts';
 
 /** `Open <hostname>`, or `Open link` when the target does not parse (D8). */
 export function targetHostLabel(target: string): string {

@@ -1,0 +1,89 @@
+{
+  "version": "1",
+  "issueId": "PAN-7048",
+  "created": "2026-12-23T02:32:13.235Z",
+  "updated": "2026-12-23T03:42:56.866Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "canonical-peer-address": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7048",
+      "claimedAt": "2026-12-23T02:32:13.235Z",
+      "doneAt": "2026-12-23T02:57:23.894Z"
+    },
+    "canonical-peer-address.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:57:23.894Z"
+    },
+    "canonical-peer-address.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:57:23.894Z"
+    },
+    "canonical-peer-address.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:57:23.894Z"
+    },
+    "own-machine-address": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7048",
+      "claimedAt": "2026-12-23T02:57:32.993Z",
+      "doneAt": "2026-12-23T03:22:53.157Z"
+    },
+    "own-machine-address.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:22:53.157Z"
+    },
+    "own-machine-address.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:22:53.157Z"
+    },
+    "own-machine-address.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:22:53.157Z"
+    },
+    "own-machine-address.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:22:53.157Z"
+    },
+    "deny-default-search-index": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7048",
+      "claimedAt": "2026-12-23T03:22:58.954Z",
+      "doneAt": "2026-12-23T03:40:24.291Z"
+    },
+    "deny-default-search-index.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:40:24.291Z"
+    },
+    "deny-default-search-index.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:40:24.291Z"
+    },
+    "deny-default-search-index.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:40:24.291Z"
+    },
+    "isolation-docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7048",
+      "claimedAt": "2026-12-23T03:40:31.860Z",
+      "doneAt": "2026-12-23T03:42:56.865Z"
+    },
+    "isolation-docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:42:56.865Z"
+    },
+    "isolation-docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:42:56.865Z"
+    },
+    "isolation-docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:42:56.865Z"
+    }
+  }
+}

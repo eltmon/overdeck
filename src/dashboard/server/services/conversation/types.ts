@@ -1,4 +1,4 @@
-import type { ChatMessage, CompactBoundary, EffortLevel, ProposedPlan, WorkLogEntry } from '@overdeck/contracts';
+import type { ChatMessage, CompactBoundary, EffortLevel, ProposedPlan, ToolPicture, WorkLogEntry } from '@overdeck/contracts';
 
 /** The most recent compaction summary record encountered while parsing a transcript. */
 export interface CompactSummaryRecord {
@@ -12,6 +12,14 @@ export interface CompactSummaryRecord {
 export interface RecordLocation {
   readonly offset: number;
   readonly length: number;
+}
+
+/** A tool_result whose tool_use has not been read yet. */
+export interface UnresolvedToolResult {
+  resultText?: string;
+  isError: boolean;
+  rawContent: unknown;
+  pictures?: ToolPicture[];
 }
 
 export interface ParseResult {
@@ -40,7 +48,7 @@ export interface ParseResult {
   /** Unpaired tool_use entries waiting for tool_result (persist across incremental calls). */
   pendingToolUse: Map<string, WorkLogEntry>;
   /** Pre-arrived tool_result entries waiting for tool_use (persist across incremental calls). */
-  unresolvedResults: Map<string, { resultText?: string; isError: boolean; rawContent: unknown }>;
+  unresolvedResults: Map<string, UnresolvedToolResult>;
   /** Last sequence number assigned (persist across incremental calls). */
   lastSequence: number;
   /** File modification time in ms from the stat call made during parsing. */
@@ -70,6 +78,10 @@ export interface ParseResult {
   latestCompactSummary?: CompactSummaryRecord;
   /** PAN-5211: byte offset of the oldest record this result holds; > 0 means older history is only on disk. */
   historyStartOffset?: number;
+  /** PAN-7155: `'claude'` when this result is a bounded Claude parse, so older rows are read with the Claude parser. */
+  historyFormat?: 'claude';
+  /** PAN-7155: byte offset the parse started at; > 0 means `totalCost` and `totalTokens` miss the records before it. */
+  parsedFromOffset?: number;
   /** PAN-5211: byte location of each kept Codex tool result's record; server-internal. */
   toolResultLocations?: ReadonlyMap<string, RecordLocation>;
 }
@@ -77,7 +89,7 @@ export interface ParseResult {
 /** State carried across incremental parseConversationMessages calls. */
 export interface ParseState {
   pendingToolUse: Map<string, WorkLogEntry>;
-  unresolvedResults: Map<string, { resultText?: string; isError: boolean; rawContent: unknown }>;
+  unresolvedResults: Map<string, UnresolvedToolResult>;
   lastSequence: number;
   planToolUseIds?: Set<string>;
   proposedPlan?: ProposedPlan;
@@ -150,6 +162,15 @@ export interface JsonlEntry {
   isCompactSummary?: boolean;
   /** Set on a record Claude Code wrote for a scheduled /loop or cron fire (PAN-5690). */
   scheduledTaskId?: string;
+  /** True on a record Claude Code wrote itself. */
+  isMeta?: boolean;
+  /** True on a record of a subagent. */
+  isSidechain?: boolean;
+  /** Where the prompt came from; `kind` is `human` for a typed one. */
+  origin?: unknown;
+  promptSource?: string;
+  /** What the tool returned to Claude Code itself; its shape differs per tool. */
+  toolUseResult?: unknown;
 }
 
 export interface ContentBlock {

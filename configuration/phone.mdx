@@ -157,17 +157,25 @@ desktop.
 
 The phone can watch a project's or an issue workspace's codebase timelapse, but cannot open files from it, export it or follow new commits live.
 
-The phone groups conversations by project. Each project gets its own header,
-with No project last. Every group starts collapsed, and the phone remembers
-which groups you opened. Tap **+** next to a project's name to start a
-conversation in that project; it opens full screen and uses the machine's
-default model. Conversations owned by linked machines are listed too; opening
-one reads it from the machine that runs it, the same as the desktop, at
-`/m?conversation=@<environment-id>/<name>`. The app opens that conversation through the
-paired machine, with the access its pairing was given. A machine running an older version
-of Overdeck shows its groups by project key, with no **+**, until you update
-it. The phone does not show terminals. It shows the pipeline but does not
-change it: there are no issue actions, filters or drag and drop.
+The phone groups conversations by project. Each project gets its own header, with No
+project last. Every group starts collapsed, and the phone remembers which groups you
+opened. Tap **+** next to a project's name to start a conversation in that project; it
+opens full screen and uses the machine's default model. Inside a group, conversations
+are drawn as threads, the same as on the desktop: a conversation and its successors
+share one left edge with one **Latest**, a successor from another project starts its
+own thread there with **Continued**, lanes sit one step in, and an archived line lists
+the archived children when you tap it. A square dot before a title marks a
+conversation with something new since you last opened it, the same as on the desktop,
+and a closed project shows the dot when one of its conversations has it. Opening the
+conversation on the phone clears the mark in every browser. Tap a row to open it; tap
+its chevron or summary to open or close it. Rows and toggles are at least 44 px tall,
+and the phone has no row menu. Conversations owned by linked machines are listed too;
+opening one reads it from the machine that runs it, the same as the desktop, at
+`/m?conversation=@<environment-id>/<name>`. The app opens that conversation through
+the paired machine, with the access its pairing was given. A machine running an older
+version of Overdeck shows its groups by project key, with no **+**, until you update
+it. The phone does not show terminals. It shows the pipeline but does not change it:
+there are no issue actions, filters or drag and drop.
 
 In a phone browser at `/m`, a banner "A newer Overdeck is running. Reload to
 update." appears once the dashboard you are pointed at has been updated since

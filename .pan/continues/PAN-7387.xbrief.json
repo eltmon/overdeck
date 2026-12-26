@@ -1,0 +1,47 @@
+{
+  "version": "1",
+  "issueId": "PAN-7387",
+  "created": "2026-12-26T18:50:32.000Z",
+  "updated": "2026-12-26T18:50:32.000Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A try that lost the helper refuses every later git, instead of each error handler passing the loss on. own-index.ts needs no change, and a later error handler cannot hide a loss.",
+      "recordedAt": "2026-12-26T18:50:32.000Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The second try does not check afterwards that the ref holds its own commit. A git left from the first try could still change it later, and then to the commit of a whole checkpoint of the same turn.",
+      "recordedAt": "2026-12-26T18:50:32.000Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "items": {
+    "checkpoint-writes": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:50:32.000Z"
+    },
+    "checkpoint-writes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:50:32.000Z"
+    },
+    "checkpoint-writes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:50:32.000Z"
+    },
+    "checkpoint-writes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:50:32.000Z"
+    },
+    "checkpoint-writes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:50:32.000Z"
+    },
+    "checkpoint-writes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:50:32.000Z"
+    }
+  }
+}

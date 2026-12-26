@@ -251,6 +251,14 @@ describe('tiered execution tier table', () => {
     expect(tieredExecutionConfigForSave(result, {})?.supervisor).not.toHaveProperty('owns_inspection');
   });
 
+  it('accepts the commitless kinds research and decision in by_kind (PAN-7128)', () => {
+    const result = validateTieredExecutionConfig(validConfig({
+      by_kind: { research: 'frontier', decision: 'frontier' },
+    }));
+
+    expect(result.byKind).toEqual({ research: 'frontier', decision: 'frontier' });
+  });
+
   it('validates by_kind item kinds and tier references', () => {
     const result = validateTieredExecutionConfig(validConfig({
       by_kind: { design: 'frontier' },

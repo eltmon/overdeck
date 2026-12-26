@@ -1,0 +1,151 @@
+{
+  "version": "1",
+  "issueId": "PAN-6961",
+  "created": "2026-12-23T09:24:55.770Z",
+  "updated": "2026-12-23T10:00:59.021Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "orders-owner-project": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:24:55.770Z",
+      "doneAt": "2026-12-23T09:40:06.746Z"
+    },
+    "orders-owner-project.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:40:06.746Z"
+    },
+    "orders-owner-project.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:40:06.746Z"
+    },
+    "orders-owner-project.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:40:06.746Z"
+    },
+    "orders-owner-project.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:40:06.746Z"
+    },
+    "backlog-owner-project": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:40:10.893Z",
+      "doneAt": "2026-12-23T09:43:43.987Z"
+    },
+    "backlog-owner-project.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:43:43.987Z"
+    },
+    "backlog-owner-project.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:43:43.987Z"
+    },
+    "scope-owner-project": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:43:48.488Z",
+      "doneAt": "2026-12-23T09:46:37.492Z"
+    },
+    "scope-owner-project.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:46:37.492Z"
+    },
+    "scope-owner-project.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:46:37.492Z"
+    },
+    "scope-owner-project.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:46:37.492Z"
+    },
+    "skill-override-owner": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:46:41.982Z",
+      "doneAt": "2026-12-23T09:50:29.636Z"
+    },
+    "skill-override-owner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:50:29.636Z"
+    },
+    "skill-override-owner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:50:29.636Z"
+    },
+    "skill-override-owner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:50:29.636Z"
+    },
+    "kept-local-deletion": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:50:35.775Z",
+      "doneAt": "2026-12-23T09:54:30.557Z"
+    },
+    "kept-local-deletion.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:54:30.557Z"
+    },
+    "kept-local-deletion.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:54:30.557Z"
+    },
+    "kept-local-deletion.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:54:30.557Z"
+    },
+    "kept-local-deletion.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:54:30.557Z"
+    },
+    "pushed-sha": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:54:34.410Z",
+      "doneAt": "2026-12-23T09:57:49.352Z"
+    },
+    "pushed-sha.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:57:49.352Z"
+    },
+    "pushed-sha.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:57:49.352Z"
+    },
+    "pushed-sha.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:57:49.352Z"
+    },
+    "docs-commit-policy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:57:54.448Z",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    }
+  }
+}

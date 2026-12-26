@@ -20,6 +20,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { readNotificationPause, writeNotificationPause } from '../../../lib/notifications/pause.js';
 import { jsonResponse } from '../http-helpers.js';
+import { wakePageStatus } from '../services/page-status-wake.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -47,6 +48,7 @@ const postPauseRoute = HttpRouter.add(
     const parsed = parseNotificationPauseRequest(body, Date.now());
     if (!parsed.ok) return jsonResponse({ error: parsed.error }, { status: 400 });
     const status = writeNotificationPause(parsed.request);
+    wakePageStatus('notificationPause');
     console.log(`[notifications] ${status.paused ? `paused until ${status.until ?? 'resumed'}` : 'resumed'}`);
     return jsonResponse(status);
   })),

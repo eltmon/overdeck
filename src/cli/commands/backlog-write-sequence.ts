@@ -6,13 +6,16 @@
  * would change and refuses a dependency cycle, PAN-6394 D-8), deletes the
  * file at `file` when it is exactly the sequencer's result path (FR-10;
  * never on a refusal, and never another argument), then commits and pushes
- * `.pan/backlog` as always — an unchanged write leaves `commitPlanArtifacts`
+ * `.pan/backlog/sequence.md` and `.pan/backlog/.gitignore` (never the scratch
+ * files, PAN-1999 FR-10) as always — an unchanged write leaves `commitPlanArtifacts`
  * nothing to stage, so no-op commits stop without skipping the commit/push
- * calls that recover a prior write that failed to commit or push (D3).
+ * calls that recover a prior write that failed to commit or push (D3) — but
+ * only when `decideProjectArtifactCommit` allows it (PAN-6945); otherwise the
+ * write stays local and the reason goes to stderr.
  */
 
-import { readFileSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import chalk from 'chalk';
 import { exitCli } from '../exit.js';
 import { parseSequenceJson } from '../../lib/backlog/types.js';
@@ -20,7 +23,9 @@ import { writeSequenceMd, sequenceResultPath } from '../../lib/backlog/sequence-
 import { SequenceCycleError } from '../../lib/backlog/sequence-canonical.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
+import { decideProjectArtifactCommit, keptLocalMessage } from '../../lib/overdeck/project-artifact-policy.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
+import { findProjectByPath } from '../../lib/projects.js';
 
 export async function backlogWriteSequenceCommand(file: string, opts: { projectRoot?: string }): Promise<void> {
   const projectRoot = opts.projectRoot ?? process.cwd();
@@ -54,7 +59,18 @@ export async function backlogWriteSequenceCommand(file: string, opts: { projectR
   // PAN-5357 D3: commit and push even when unchanged. An untouched file gives git
   // nothing to commit, and a write that failed to commit or push earlier still lands.
   const planHome = resolvePlanHome(projectRoot);
-  const commit = await commitPlanArtifacts({ cwd: planHome, paths: ['.pan/backlog'], message: 'chore(workspace): backlog sequence' });
+  const decision = await decideProjectArtifactCommit(planHome, { project: findProjectByPath(projectRoot) });
+  if (!decision.commit) {
+    if (written) console.log(chalk.green(`✓ Wrote .pan/backlog/sequence.md (${result.doc.nodes.length} nodes, pass=${result.doc.pass})`));
+    else console.log(chalk.green('✓ .pan/backlog/sequence.md unchanged (only generatedAt differs), not committed'));
+    console.error(chalk.yellow(`  ${keptLocalMessage('Backlog sequence', join(planHome, '.pan', 'backlog', 'sequence.md'), decision)}`));
+    return;
+  }
+  // PAN-1999 FR-10: stage only the sequence and the backlog .gitignore, never
+  // the scratch files. `git add` fails on a pathspec that matches nothing, so a
+  // .gitignore no spawn has written yet is left out.
+  const paths = ['.pan/backlog/sequence.md', '.pan/backlog/.gitignore'].filter((p) => existsSync(join(planHome, p)));
+  const commit = await commitPlanArtifacts({ cwd: planHome, paths, message: 'chore(workspace): backlog sequence' });
   if (written) {
     console.log(chalk.green(`✓ Wrote .pan/backlog/sequence.md (${result.doc.nodes.length} nodes, pass=${result.doc.pass})`));
   } else if (commit.committed) {

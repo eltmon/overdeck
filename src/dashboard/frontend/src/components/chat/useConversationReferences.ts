@@ -11,7 +11,8 @@
 import { useMemo, useRef } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { parseLinkedConversationName } from '@overdeck/contracts';
-import { fetchConversations, type Conversation } from '../CommandDeck/ConversationList';
+import type { Conversation } from '../CommandDeck/ConversationList';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import {
   collectConversationReferenceKeys,

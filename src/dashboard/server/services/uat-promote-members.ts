@@ -34,6 +34,8 @@ import { listReadyIssuesForProject } from './derived-issue-state.js';
 import { memberReviewedHeadsRefusal } from './uat-reviewed-heads.js';
 import { gitHubOnlyContributions, gitHubOnlyMemberRefusal } from './uat-promote-github-members.js';
 import { openReviewFor, sameCommit, type DepartureEvidenceDeps, type DepartureRepo } from './uat-departure-evidence.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { spanningExclusion } from '../../../lib/workspace-manager/spanning-exclusion.js';
 
 /**
  * PAN-5680: how long a batch merge waits for its members' merge-gate reads
@@ -116,7 +118,10 @@ export async function readPromoteMemberStates(
   await Promise.all(current.members.map(async (member) => {
     const issueId = member.issueId.toUpperCase();
     try {
-      const gate = await withDeadline(evaluateIssueMergeGate(issueId), PROMOTE_MEMBER_READ_DEADLINE_MS);
+      // PAN-6944: refused before any forge read; an unreadable membership record lands in the catch below.
+      const spanning = spanningExclusion(issueId, 'batch promotion');
+      if (spanning) { memberStates.set(issueId, { eligible: false, reason: spanning }); return; }
+      const gate = await withDeadline(withNetworkLane('foreground', () => evaluateIssueMergeGate(issueId)), PROMOTE_MEMBER_READ_DEADLINE_MS);
       // PAN-5641: the gate reads a polyrepo issue's PR through the project's
       // `github_repo` or its GitLab members, so a member whose contributions
       // are all in GitHub member repos reads there as having no PR. Only for

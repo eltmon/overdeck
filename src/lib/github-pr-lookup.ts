@@ -2,6 +2,7 @@ import { isGitHubAppConfigured, listPullRequestsForHead, type GitHubPullRequestF
 import { appCoversRepo } from './github-app-installations.js';
 import { selectPullRequestForHead } from './github-pr-selection.js';
 import { runGh } from './github-quota/run-gh.js';
+import { ownRepositoryRows } from './pr-head-repository.js';
 
 export function githubPrLookupSource(): string {
   return isGitHubAppConfigured() ? 'GitHub App PR lookup' : 'gh pr list';
@@ -47,8 +48,8 @@ async function listPullRequestsWithGh(
       '--repo', `${owner}/${repo}`,
       '--head', branchName,
       '--state', 'all',
-      '--json', 'number,state,mergedAt,updatedAt',
-      '--limit', '20',
+      '--json', 'number,state,mergedAt,updatedAt,isCrossRepository',
+      '--limit', '100',
     ],
     { fallbackCaller: 'pr-facts', timeout: 15_000 },
   );
@@ -60,8 +61,9 @@ async function listPullRequestsWithGh(
     state?: string;
     mergedAt?: string | null;
     updatedAt?: string | null;
+    isCrossRepository?: boolean;
   }>;
-  return rows
+  return ownRepositoryRows(rows)
     .filter((row) => Number.isFinite(row.number))
     .map((row) => {
       const state = typeof row.state === 'string' ? row.state.toUpperCase() : 'CLOSED';

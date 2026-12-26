@@ -34,9 +34,24 @@ export const SearchModal = lazy(() =>
   import('../components/search/SearchModal').then((m) => ({ default: m.SearchModal })),
 );
 
+const importCommandPalette = () => import('../components/CommandPalette');
+
 export const CommandPalette = lazy(() =>
-  import('../components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+  importCommandPalette().then((m) => ({ default: m.CommandPalette })),
 );
+
+/**
+ * PAN-7374: fetch the palette's code when the browser is idle, so the first
+ * Ctrl+K needs no request. A tab older than a deploy would otherwise ask for a
+ * chunk that is gone, reload, and drop the rest of the typing into the Home
+ * composer. Without `requestIdleCallback` (Safari) it does nothing. Returns the
+ * cancel function.
+ */
+export function preloadCommandPalette(): () => void {
+  if (typeof requestIdleCallback !== 'function') return () => {};
+  const handle = requestIdleCallback(() => { void importCommandPalette().catch(() => {}); }, { timeout: 10_000 });
+  return () => cancelIdleCallback(handle);
+}
 
 export const UpdateDialog = lazy(() =>
   import('../components/UpdateDialog').then((m) => ({ default: m.UpdateDialog })),

@@ -30,11 +30,11 @@ merge mechanics after a PR is chosen are in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.m
 | **Status reason** | `uat_generations.status_reason`: one sentence saying why a batch became `superseded` or `invalidated`. |
 | **Voided by** | `uat_generations.voided_by`: the name of the batch whose promote voided this one. Promote writes it on every sibling it voids; it is null for any other void and for rows voided before PAN-5364. |
 | **Outcome** | The merged batch the board shows in the hero slot when no live batch remains and nothing was created after its merge except voided rebuilds of its own members. |
-| **Cooldown** | `AUTO_MERGE_COOLDOWN_MS` (5 minutes) between scheduling an auto-merge and merging it. Cancel works during it. |
+| **Cooldown** | `AUTO_MERGE_COOLDOWN_MS` (5 minutes) between scheduling an auto-merge and merging it, the operator's window to cancel. For one PR it starts at the approval, while CI runs; a new push, or an approval withdrawn and given again, starts it again (PAN-7368, [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md#the-window-to-cancel-pan-7368)). Cancel works during it and while the merge waits for its checks. |
 
 ## The merge route rule
 
-`mergeRouteFor({ heldForUat, trainOn, highPriority, droppedFromBatch })`.
+`mergeRouteFor({ heldForUat, trainOn, highPriority, repairsRedMain, droppedFromBatch })`.
 First match wins:
 
 | # | Condition | Route |
@@ -42,8 +42,9 @@ First match wins:
 | 1 | Held for UAT (its label, else the project default, else global) | `batch`. A hold always wins; priority never bypasses it. |
 | 2 | The train is off for the issue's project (master switch, project override, or the project lacks batch CI) | `per-pr` |
 | 3 | High priority | `per-pr` |
-| 4 | Dropped from a batch because the combined CI failed | `per-pr` |
-| 5 | Otherwise (train on, normal priority) | `batch`; the batch window decides when it assembles |
+| 4 | Its open PR repairs a red `main` ([While main is red](MERGE-WORKFLOW.md#while-main-is-red-pan-7272)); a batch waits until `main` is green | `per-pr` |
+| 5 | Dropped from a batch because the combined CI failed | `per-pr` |
+| 6 | Otherwise (train on, normal priority) | `batch`; the batch window decides when it assembles |
 
 The schedule door's policy check (`autoMergePolicyRefusal`), auto-merge
 eligibility, `mergePathOwner` and the board all ask this one rule, so the
@@ -579,7 +580,8 @@ State, first match wins: `merging` (a run in flight, meaning `queued`,
 `merging` or `verifying`, or a `merging` row), `failed`
 (a failed run, a failed row at the current head, or the journal's last merge
 outcome), `blocked` (any blocker, or a `blocked` row), `cooldown` (a `pending`
-row; carries `mergeAt` and the row id for Cancel), `held` (batch-routed, in
+row; carries `mergeAt` and the row id for Cancel, and in `notes` the checks it waits
+for, which the pill shows once `mergeAt` is over), `held` (batch-routed, in
 the ready set, not in a live `ready`/`assembling` batch), `ready`. A member of
 a live batch carries `liveBatch`; the UI shows it inside the batch, not as a
 row. `readyAt` is the D4 ready-since clock (newest check completion on the
@@ -593,7 +595,11 @@ the issue title when the PR has none, and to the bare issue id when neither
 is known — pipeline PRs are opened titled with the bare issue id, so the
 board never shows it twice. A ready car the scheduler skipped
 carries "Not scheduled: <reason>" in its notes (PAN-4772); a project the pass
-skipped whole (PAN-5036) carries it in the card's `notices`.
+skipped whole (PAN-5036) carries it in the card's `notices`. While a cancel holds
+the open PR, the car or strike carries `autoMergeCancelled` (`by`, `at`), and the
+row shows it with **Schedule again** (PAN-7352). `by` is `cancelled_by`:
+`operator`, or the id that `pan merge cancel` sent in `x-overdeck-sender`
+(`auto-merge-canceller.ts`).
 
 A polyrepo car never reads `getPrFacts` (PAN-5641). That read finds one PR
 per issue through the project's `github_repo` or its GitLab members, so it

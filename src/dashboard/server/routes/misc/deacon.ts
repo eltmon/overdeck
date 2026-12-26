@@ -11,6 +11,7 @@ import {
   requestDurablePatrol,
 } from '../../services/cloister-control-surface.js';
 import { jsonResponse } from '../../http-helpers.js';
+import { wakePageStatus } from '../../services/page-status-wake.js';
 import { httpHandler } from '../http-handler.js';
 import { readJsonBody } from './shared.js';
 
@@ -120,6 +121,7 @@ const postDeaconPauseRoute = HttpRouter.add(
       return jsonResponse({ error: 'Body must include { paused: boolean }' }, { status: 400 });
     }
     setDeaconGloballyPaused(body.paused);
+    wakePageStatus('deaconPause');
     console.log(`[deacon] Global pause flag set to ${body.paused}`);
     return jsonResponse({ paused: isDeaconGloballyPaused() });
   })),

@@ -45,7 +45,8 @@ import { createSettledTtlPromiseCache } from '../concurrency.js';
 import type { ForgeType } from '../forge.js';
 import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
 import { resolveConfiguredRepos } from '../project-repos.js';
-import { findProjectByPath, type ProjectConfig } from '../projects.js';
+import { findProjectByPath, loadProjectsConfigSync, type ProjectConfig } from '../projects.js';
+import { findContainingProject } from '../projects/path-containment.js';
 import {
   forgeForProject,
   issueIdFromBranch,
@@ -62,6 +63,7 @@ import {
   readCachedGitLabMrFacts,
 } from './gitlab-mr-facts-cache.js';
 import { isPipelineMergeRequest } from './gitlab-mr-facts-schedule.js';
+import { spanningHomeOf, spanningIssueHomes, spanningMemberRepos } from './spanning-issues.js';
 
 export { issueIdFromBranch };
 
@@ -87,13 +89,19 @@ export interface ReadySetRepo {
   readonly forge: ForgeType;
   /** The repo's issue-branch prefix (`feature/`). */
   readonly branchPrefix: string;
+  /**
+   * PAN-6983: a spanning issue's member repo lists exactly this branch for
+   * this issue (`memberSourceBranch`), so an adopted PR on its own branch is
+   * matched; set, it replaces the prefix match.
+   */
+  readonly issueBranch?: { readonly branch: string; readonly issueId: string };
   /** PAN-5637: the member declares `ci: none`; a PR or MR here with no checks passes (`checksPass`). */
   readonly ciNone?: boolean;
 }
 
 export interface ReadySetDeps {
   /** GitHub monorepo: the open PR rows (today's dep; a failed read is empty). */
-  readonly listPullRequests?: (projectPath: string) => Promise<readonly GhPrRow[]>;
+  readonly listPullRequests?: (projectPath: string) => Promise<readonly GhPrRow[] | null>;
   /** A GitHub repo's open rows, null when the read failed. */
   readonly readOpenPullRequests?: (repoPath: string) => Promise<readonly GhPrRow[] | null>;
   /** A GitHub repo's rows of every state, null when the read failed. */
@@ -114,6 +122,14 @@ export interface ReadySetDeps {
   readonly freshFactsFor?: ReadonlySet<string>;
   /** A polyrepo project's writable member repos. */
   readonly memberRepos?: (projectPath: string, config: ProjectConfig) => readonly ReadySetRepo[];
+  /** PAN-6944: the home key of a spanning issue, null for an ordinary one; throws on a bad record. */
+  readonly spanningHome?: (issueId: string) => string | null;
+  /** PAN-6944: every spanning issue with its home key, from the host membership records. */
+  readonly spanningIssues?: () => Promise<ReadonlyArray<{ issueId: string; home: string }>>;
+  /** PAN-6944: every member repo of a spanning issue, home first. */
+  readonly spanningMemberRepos?: (issueId: string) => readonly ReadySetRepo[];
+  /** PAN-6944: the registered project key whose checkout is `projectPath`. */
+  readonly projectKeyOf?: (projectPath: string) => string | null;
 }
 
 /** A row reduced to what readiness needs, from either forge. */
@@ -147,6 +163,12 @@ export function issueIdForBranch(branch: string | undefined, prefix: string): st
   return /^[a-z]+-\d+$/i.test(rest) ? rest.toUpperCase() : null;
 }
 
+/** PAN-6983: the issue a listed branch carries in `repo`: its exact member branch when set, else `<prefix><issue>`. */
+export function issueIdForRepoBranch(branch: string | undefined, repo: Pick<ReadySetRepo, 'branchPrefix' | 'issueBranch'>): string | null {
+  if (!repo.issueBranch) return issueIdForBranch(branch, repo.branchPrefix);
+  return branch !== undefined && branch.toLowerCase() === repo.issueBranch.branch.toLowerCase() ? repo.issueBranch.issueId.toUpperCase() : null;
+}
+
 const BRANCH_SENTINEL = 'ready-0';
 
 /** A polyrepo project's configured writable member repos, with each one's forge and branch prefix. */
@@ -163,8 +185,19 @@ export function memberReposForProject(projectPath: string, config: ProjectConfig
 }
 
 async function defaultGithubPrFacts(issueId: string, row: GhPrRow): Promise<PrFacts> {
-  const { readGitHubMemberReadyFacts } = await import('../cloister/github-member-pr-facts.js');
-  return readGitHubMemberReadyFacts(issueId, row.url ?? '');
+  const { previewMemberReadyFacts } = await import('../cloister/pr-facts-preview.js');
+  return previewMemberReadyFacts(issueId, row.url ?? '');
+}
+
+/**
+ * PAN-7396: the listing did not say what the checks are, for a PR that only
+ * they keep out. Then the set is unknown: a set without it would end the batch
+ * that holds it.
+ */
+function requireReadChecks(repoPath: string, row: GhPrRow, pr: LoadedPr): void {
+  if (row.statusCheckRollup !== undefined || row.isDraft || pr.merged || pr.mergeable === false) return;
+  if (pr.reviewState === 'changes-requested' || row.reviewDecision === 'REVIEW_REQUIRED') return;
+  throw new ReadySetUnavailableError(repoPath, `the checks of PR #${pr.number} were not read yet`);
 }
 
 /**
@@ -181,6 +214,7 @@ async function githubRowReady(
   pr: LoadedPr,
   deps: ReadySetDeps,
 ): Promise<boolean> {
+  requireReadChecks(repoPath, row, pr);
   if (row.isDraft || pr.checks !== 'green' || pr.mergeable !== true) return false;
   if (pr.reviewState === 'approved') return true;
   if (pr.reviewState === 'changes-requested') return false;
@@ -240,7 +274,7 @@ async function githubRows(repo: ReadySetRepo, deps: ReadySetDeps, scope: 'open' 
   const rows = await read(repo.repoPath);
   if (rows === null) throw new ReadySetUnavailableError(repo.repoPath, 'the GitHub PR listing could not be read');
   return rows.flatMap((row) => {
-    const issueId = issueIdForBranch(row.headRefName, repo.branchPrefix);
+    const issueId = issueIdForRepoBranch(row.headRefName, repo);
     const pr = issueId ? prFromGhRow(row) : null;
     if (!issueId || !pr) return [];
     const ready = () => githubRowReady(repo, issueId, row, withCiNone(pr, row, repo.ciNone), deps);
@@ -259,7 +293,7 @@ async function gitlabRows(repo: ReadySetRepo, deps: ReadySetDeps): Promise<Issue
   if (rows === null) throw new ReadySetUnavailableError(repo.repoPath, 'the GitLab MR listing could not be read');
   const readFacts = deps.gitlabMrFacts ?? defaultGitLabMrFactsReader;
   return rows.flatMap((row) => {
-    const issueId = issueIdForBranch(row.source_branch, repo.branchPrefix);
+    const issueId = issueIdForRepoBranch(row.source_branch, repo);
     const state = (row.state ?? '').toLowerCase();
     if (!issueId || typeof row.iid !== 'number' || (state !== 'opened' && state !== 'merged')) return [];
     const ready = async (): Promise<boolean> => {
@@ -300,10 +334,57 @@ export async function listReadyIssuesForProject(
   projectPath: string,
   deps: ReadySetDeps = {},
 ): Promise<ReadyIssue[]> {
+  return withSpanningIssues(projectPath, await readyInProjectRepos(projectPath, deps), deps);
+}
+
+function projectKeyForPath(projectPath: string): string | null {
+  return findContainingProject(loadProjectsConfigSync().projects, projectPath)?.[0] ?? null;
+}
+
+/**
+ * PAN-6944: a spanning issue is never ready in a member project. Its home
+ * lists it once, ready only when every outstanding PR across the members is
+ * (a merged member is done), even after the home's own PR merged. An issue
+ * whose membership cannot be read is never ready. Ordinary issues pass as is.
+ */
+async function withSpanningIssues(projectPath: string, ready: ReadyIssue[], deps: ReadySetDeps): Promise<ReadyIssue[]> {
+  const homeOf = deps.spanningHome ?? spanningHomeOf;
+  const ordinary: ReadyIssue[] = [];
+  const listed: Array<{ issueId: string; home: string }> = [];
+  let unreadable = false;
+  for (const issue of ready) {
+    let home: string | null;
+    try {
+      home = homeOf(issue.issueId);
+    } catch {
+      unreadable = true;
+      continue;
+    }
+    if (home === null) ordinary.push(issue);
+    else listed.push({ issueId: issue.issueId, home });
+  }
+  const records = await (deps.spanningIssues ?? spanningIssueHomes)();
+  if (records.length === 0 && listed.length === 0 && !unreadable) return ready;
+  const projectKey = (deps.projectKeyOf ?? projectKeyForPath)(projectPath);
+  const homed = new Set([...listed, ...records].filter((entry) => entry.home === projectKey).map((entry) => entry.issueId));
+  for (const issueId of homed) {
+    let repos: readonly ReadySetRepo[];
+    try {
+      repos = (deps.spanningMemberRepos ?? spanningMemberRepos)(issueId);
+    } catch {
+      continue;
+    }
+    ordinary.push(...await readyAcrossRepos(repos, deps, issueId));
+  }
+  return ordinary;
+}
+
+async function readyInProjectRepos(projectPath: string, deps: ReadySetDeps): Promise<ReadyIssue[]> {
   const repos = readySetRepos(projectPath, deps);
   if (repos) return readyAcrossRepos(repos, deps);
 
-  const rows = await (deps.listPullRequests ?? (async (p) => (await readOpenRepoPullRequests(p)) ?? []))(projectPath);
+  const rows = await (deps.listPullRequests ?? readOpenRepoPullRequests)(projectPath);
+  if (rows === null) throw new ReadySetUnavailableError(projectPath, 'the GitHub PR listing could not be read');
   const ready: ReadyIssue[] = [];
   for (const row of rows) {
     if (row.isDraft) continue;
@@ -320,6 +401,7 @@ export async function listReadyIssuesForProject(
     // auto-merge scheduler (which read its facts) held it for a batch that
     // never came. Only such a row costs a facts read; a protected repo's
     // REVIEW_REQUIRED row does not.
+    requireReadChecks(projectPath, row, pr);
     const isReady = (row.reviewDecision ?? '') === ''
       ? await githubRowReady({ repoPath: projectPath }, issueId, row, pr, deps)
       : pr.reviewState === 'approved' && pr.checks === 'green' && pr.mergeable === true;
@@ -329,13 +411,17 @@ export async function listReadyIssuesForProject(
   return ready;
 }
 
-/** Group open rows by issue across the repos; an issue is ready when every one of its rows is. */
-async function readyAcrossRepos(repos: readonly ReadySetRepo[], deps: ReadySetDeps): Promise<ReadyIssue[]> {
+/**
+ * Group open rows by issue across the repos; an issue is ready when every one
+ * of its rows is. `only` (PAN-6944) judges that one issue and no other.
+ */
+async function readyAcrossRepos(repos: readonly ReadySetRepo[], deps: ReadySetDeps, only?: string): Promise<ReadyIssue[]> {
   const byIssue = new Map<string, IssueRow[]>();
   for (const repo of repos) {
     const rows = repo.forge === 'gitlab' ? await gitlabRows(repo, deps) : await githubRows(repo, deps, 'open');
     for (const row of rows) {
       if (row.merged || (deps.freshFactsFor && !deps.freshFactsFor.has(row.issueId))) continue;
+      if (only && row.issueId !== only) continue;
       byIssue.set(row.issueId, [...(byIssue.get(row.issueId) ?? []), row]);
     }
   }

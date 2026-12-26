@@ -92,9 +92,11 @@ export function introLine(project: Pick<BoardProject, 'mode' | 'polyrepo' | 'win
     return `With the train on, two or more ready features are tested together in a batch that you merge, and a single ready feature waits for the Merge button on its issue page. High-priority PRs merge on their own ${project.cooldownMinutes} minutes after they are ready. Turn the train off for this project to merge each ready feature on its own.`;
   }
   if (project.window) {
-    return `Ready features merge together in batches of ${project.window.size}, or after ${project.window.waitMinutes} minutes. High-priority PRs merge on their own ${project.cooldownMinutes} minutes after they are ready. Cancel stops them.`;
+    return `Ready features merge together in batches of ${project.window.size}, or after ${project.window.waitMinutes} minutes. High-priority PRs merge on their own once their checks are green, at the earliest ${project.cooldownMinutes} minutes after the approval. Cancel stops them.`;
   }
-  return `Each ready feature merges on its own ${project.cooldownMinutes} minutes after it is ready. Cancel stops it.`;
+  // PAN-7368: only one PR can be judged while CI runs; a change across several repos has its window from green on.
+  if (project.polyrepo != null) return `Each ready feature merges on its own ${project.cooldownMinutes} minutes after it is ready. Cancel stops it.`;
+  return `Each approved feature merges on its own once its checks are green, at the earliest ${project.cooldownMinutes} minutes after the approval. Cancel stops it.`;
 }
 
 /** The queue section heading: hold projects batch everything, so their queue is what is not in a batch yet. */
@@ -116,6 +118,15 @@ export function nextBatchLine(window: BatchWindowState | null, now: number): str
 export function idleFooter(names: readonly string[]): string {
   return `${names.length} project${names.length === 1 ? '' : 's'} with nothing to merge: ${names.join(', ')}`;
 }
+
+// PAN-6397 FR-14: the one-line merge train on Project Home.
+export const TRAIN_LINE_ON = 'Merge train on';
+export const TRAIN_LINE_OFF = 'Merge train off';
+export function trainLineWaiting(n: number): string {
+  return '· ' + n + ' waiting to merge';
+}
+export const TRAIN_LINE_DETAILS = 'Details';
+export const TRAIN_LINE_HIDE = 'Hide details';
 
 export const LOADING_LINE = 'Loading the merge train…';
 export const MERGE_BACKEND_UNAVAILABLE = 'Merge backend unavailable: nothing merges automatically until GitHub App credentials or gh CLI authentication are configured.';
@@ -168,14 +179,28 @@ export function cooldownPill(mergeAt: string | null, now: number): string {
   return Number.isFinite(at) ? `Cooling down ${countdown(at - now)}` : 'Cooling down';
 }
 
+/** Hover text of the countdown while CI runs. */
+export const CHECKS_RUN_TITLE = 'Its checks still run. It merges once they are green and this time is over.';
+
 export function mergingPill(step: MergeStepKey | null): string {
   const index = step ? MERGE_STEPS.findIndex((s) => s.key === step) : -1;
   return index >= 0 ? `Merging · step ${index + 1} of ${MERGE_STEPS.length}` : 'Merging';
 }
 
+/** "Waits for 20 checks of #7227": the server's note as a sentence start. */
+export function waitingPill(note: string): string {
+  return note.charAt(0).toUpperCase() + note.slice(1);
+}
+
 export const FAILED_PILL = 'Last merge failed';
 export const HELD_PILL = 'Waiting for batch';
 export const READY_PILL = 'Ready';
+
+/** PAN-7352: `by` is `operator`, or the id of the conversation or agent that cancelled. */
+export function autoMergeCancelledLine(by: string): string {
+  return `Auto-merge cancelled by ${by === 'operator' ? 'the operator' : by}`;
+}
+export const SCHEDULE_AGAIN_LABEL = 'Schedule again';
 
 // ─── Step tracker ─────────────────────────────────────────────────────────
 

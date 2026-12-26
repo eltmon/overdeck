@@ -7,7 +7,8 @@
  * against the resolution, waits for the report, and writes the critique file
  * with the plan digest on line 1. The worker is named `plan-critic-r<N>`, so a
  * re-run waits on a live critic or reuses its finished report instead of
- * starting another one.
+ * starting another one. A critic that failed to start, or never got past
+ * `starting` by the deadline, is stopped, so a re-run starts a new one.
  *
  * Only the CLI dispatches; the complete-planning server only verifies.
  */
@@ -165,7 +166,10 @@ export async function dispatchPlanCritic(
       );
       workerId = started.id;
     } catch (error) {
+      // PAN-7018: a critic whose start failed never got its brief. Left alive, the next run would wait
+      // on it. A start refused before the launch has no state, so there is nothing to stop.
       const failedId = (error as { workerId?: unknown }).workerId;
+      if (typeof failedId === 'string' && getAgentState(failedId)) await stop(failedId);
       return {
         kind: 'failed',
         workerId: typeof failedId === 'string' ? failedId : null,
@@ -189,6 +193,16 @@ export async function dispatchPlanCritic(
 
   const outcome = await waitForWorkerReport(workerId, { afterSeq: 0, timeoutMs });
   if (outcome.kind === 'timeout') {
+    // PAN-7018: only a critic that got its brief is marked running; no wait can end for any other.
+    const status = getAgentState(workerId)?.status;
+    if (status && status !== 'running') {
+      await stop(workerId);
+      return {
+        kind: 'failed',
+        workerId,
+        message: `critic ${workerId} is not running (state: ${status}) and sent no report in ${Math.round(timeoutMs / 1000)} s, so it was stopped; re-run pan plan finalize to start a new one`,
+      };
+    }
     return {
       kind: 'running',
       workerId,

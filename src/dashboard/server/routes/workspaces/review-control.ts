@@ -31,6 +31,7 @@ import { HttpRouter } from 'effect/unstable/http';
 import { parseIssueId } from '../../../../lib/issue-id.js';
 import { findWorkspacePath } from '../../../../lib/lifecycle/archive-planning.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
+import { externalReviewCheckout } from '../../../../lib/workspace-manager/issue-members.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import {
@@ -146,7 +147,9 @@ const postWorkspaceAbortReviewRoute = HttpRouter.add(
       return jsonResponse({ success: false, error: 'Missing issueId' }, { status: 400 });
     }
 
-    const workspaceInfo = getWorkspaceInfoForIssue(issueId);
+    // PAN-7003: reviewers of an external worktree run there, and the abort is journaled where they are.
+    const external = externalReviewCheckout(issueId);
+    const workspaceInfo = external ? { exists: true, localPath: external.path } : getWorkspaceInfoForIssue(issueId);
     if (!workspaceInfo.exists) {
       return jsonResponse({ success: false, error: 'Workspace does not exist' }, { status: 400 });
     }

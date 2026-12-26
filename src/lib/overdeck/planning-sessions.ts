@@ -18,7 +18,7 @@ import { getAgentState, getProviderAuthMode, saveAgentStateSync } from '../agent
 import { buildHostOverrideConfirmation } from '../agents/host-override.js';
 import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
 import { appendContinueSessionEntryForIssue } from '../xbrief/lifecycle-io.js';
-import { isPlanningComplete, findPlan } from '../xbrief/io.js';
+import { PLANNING_FINISHED_STATUSES } from '../xbrief/io.js';
 import { extractPrefix } from '../issue-id.js';
 import { spawnPlanningSession, type PlanningIssue } from '../planning/spawn-planning-session.js';
 import { findProjectByTeam, getProjectSync, loadProjectsConfig, resolveProjectFromIssue, resolveProjectFromIssueSync } from '../projects.js';
@@ -36,6 +36,7 @@ import { saveAgentStateAndEmitEventProgram } from '../../dashboard/server/servic
 import { TrackerApiError } from '../../dashboard/server/services/typed-errors.js';
 import type { GitHubClientError, GitHubClientShape, GitHubIssue } from '../../dashboard/server/services/github-client.js';
 import { buildChildStoriesFromRally } from './task-generation.js';
+import { readIssuePlan } from './issue-documents.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
 
 const execAsync = promisify(exec);
@@ -868,12 +869,15 @@ export function getPlanningState(id: string) {
     const workspacePath = projectPath
       ? join(projectPath, 'workspaces', `feature-${issueLower}`)
       : '';
-    const planPath = workspacePath ? yield* findPlan(workspacePath) : null;
-    const hasPlan = planPath !== null;
+    // A plan that cannot be read, such as one that is being written, is still a plan.
+    const plan = projectPath
+      ? yield* Effect.promise(() => readIssuePlan(projectPath, id).catch(() => 'unreadable' as const))
+      : null;
+    const hasPlan = plan !== null;
     // planningComplete now means "plan.status indicates planning has finished" —
     // any of proposed/approved/pending/running/completed/blocked.
     // It's the definitive signal for "tasks have been generated from this plan."
-    const planningComplete = workspacePath ? yield* isPlanningComplete(workspacePath) : false;
+    const planningComplete = plan !== null && plan !== 'unreadable' && PLANNING_FINISHED_STATUSES.has(plan.doc.plan.status ?? '');
 
     const hasTasks = !!planningComplete;
 
@@ -883,6 +887,7 @@ export function getPlanningState(id: string) {
       beadsCount: 0,  // Deprecated — use hasTasks. Kept for backward compat.
       planningComplete,
       workspacePath,
+      readFrom: plan !== null && plan !== 'unreadable' ? plan.readFrom : null,
     });
   });
 }

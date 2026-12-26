@@ -1,5 +1,24 @@
-import { describe, it, expect } from 'vitest';
-import { parseSequenceMd } from '../sequence-io.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import {
+  backlogDirFor,
+  bodiesDirFor,
+  examinedManifestPathFor,
+  manifestPathFor,
+  parseSequenceMd,
+  sequenceMdPath,
+  sequenceResultPath,
+} from '../sequence-io.js';
+
+type ProjectConfig = import('../../projects.js').ProjectConfig;
+let findProject: (path: string) => ProjectConfig | null = () => null;
+
+vi.mock('../../projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../projects.js')>();
+  return { ...actual, findProjectByPath: (path: string) => findProject(path) };
+});
 
 const VALID_DOC = {
   version: 1,
@@ -84,5 +103,40 @@ describe('parseSequenceMd', () => {
   it('does not throw on empty string input', () => {
     expect(() => parseSequenceMd('')).not.toThrow();
     expect(parseSequenceMd('').ok).toBe(false);
+  });
+});
+
+describe('backlogDirFor (PAN-1999 D-11)', () => {
+  const roots: string[] = [];
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+    findProject = () => null;
+  });
+  function tempRoot(): string {
+    const root = mkdtempSync(join(tmpdir(), 'pan-1999-backlog-dir-'));
+    roots.push(root);
+    return root;
+  }
+
+  it('resolves a polyrepo project to its pan_records.repo plan home', () => {
+    const root = tempRoot();
+    findProject = () => ({
+      name: 'Mind Your Now',
+      path: root,
+      pan_records: { repo: 'infra' },
+      workspace: { repos: [{ name: 'infra', path: 'infra' }] },
+    } as ProjectConfig);
+    const dir = join(root, 'infra', '.pan', 'backlog');
+    expect(backlogDirFor(root)).toBe(dir);
+    expect(sequenceMdPath(root)).toBe(join(dir, 'sequence.md'));
+    expect(sequenceResultPath(root)).toBe(join(dir, 'sequence-result.json'));
+    expect(manifestPathFor(root)).toBe(join(dir, 'manifest.json'));
+    expect(examinedManifestPathFor(root)).toBe(join(dir, 'examined-manifest.json'));
+    expect(bodiesDirFor(root)).toBe(join(dir, 'bodies'));
+  });
+
+  it('resolves an unregistered directory to its own .pan/backlog', () => {
+    const dir = tempRoot();
+    expect(backlogDirFor(dir)).toBe(join(dir, '.pan', 'backlog'));
   });
 });

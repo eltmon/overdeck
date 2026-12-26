@@ -160,7 +160,9 @@ export function normalizeModelName(model: string): { provider: AIProvider; model
     }
 
     // Opus models
-    if (model.includes('opus-5-5') || model.includes('opus-5.5') || model.includes('opus.5.5')) {
+    if (model.includes('opus-5-6') || model.includes('opus-5.6') || model.includes('opus.5.6')) {
+      normalizedModel = 'claude-opus-5-6';
+    } else if (model.includes('opus-5-5') || model.includes('opus-5.5') || model.includes('opus.5.5')) {
       normalizedModel = 'claude-opus-5-5';
     } else if (model.includes('opus-5') || model.includes('opus.5')) {
       normalizedModel = 'claude-opus-5';
@@ -177,7 +179,9 @@ export function normalizeModelName(model: string): { provider: AIProvider; model
     }
 
     // Sonnet models
-    if (model.includes('sonnet-5-5') || model.includes('sonnet-5.5') || model.includes('sonnet.5.5')) {
+    if (model.includes('sonnet-5-6') || model.includes('sonnet-5.6') || model.includes('sonnet.5.6')) {
+      normalizedModel = 'claude-sonnet-5-6';
+    } else if (model.includes('sonnet-5-5') || model.includes('sonnet-5.5') || model.includes('sonnet.5.5')) {
       normalizedModel = 'claude-sonnet-5-5';
     } else if (model.includes('sonnet-5') || model.includes('sonnet.5')) {
       normalizedModel = 'claude-sonnet-5';

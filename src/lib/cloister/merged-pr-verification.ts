@@ -1,6 +1,7 @@
 import { listPullRequestsForHead } from '../github-app.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { ownRepositoryRows } from '../pr-head-repository.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 
 export async function verifyMergedBeforeLifecycle(
@@ -36,10 +37,10 @@ export async function verifyMergedBeforeLifecycle(
     }
 
     const { stdout } = await runGh(
-      ['pr', 'list', '--repo', `${owner}/${repo}`, '--state', 'all', '--head', branchName, '--json', 'number,mergedAt,mergeCommit', '--limit', '5'],
+      ['pr', 'list', '--repo', `${owner}/${repo}`, '--state', 'all', '--head', branchName, '--json', 'number,mergedAt,mergeCommit,isCrossRepository', '--limit', '100'],
       { caller: 'merge', cwd: projectPath, timeout: 0 },
     );
-    const prs = JSON.parse(stdout || '[]') as Array<{ number: number; state: 'open' | 'closed' | 'MERGED'; mergedAt: string | null }>;
+    const prs = ownRepositoryRows(JSON.parse(stdout || '[]') as Array<{ number: number; state: 'open' | 'closed' | 'MERGED'; mergedAt: string | null; isCrossRepository?: boolean }>);
     const mergedPr = prs.find((pr) => (pr.state === 'closed' || pr.state === 'MERGED') && pr.mergedAt != null);
     if (mergedPr) {
       return { merged: true, reason: `GitHub PR #${mergedPr.number} is merged` };

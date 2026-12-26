@@ -95,6 +95,19 @@ describe('replayDeferredReviewVerdict (PAN-4263)', () => {
     expect(gaveUp()).toEqual([]);
   });
 
+  // PAN-7335: verification of the commit still ran, so the first replay held the verdict; the next tick must not try again.
+  it('replays no verdict that an earlier replay held', async () => {
+    execFile.mockImplementation(async () => {
+      appendPipelineEntry(workspace, { type: 'review.verdict-held', issueId: ISSUE, data: { runId: RUN_ID, status: 'passed' } });
+      return { stdout: '', stderr: '' };
+    });
+    defer(11);
+    await expect(replay()).resolves.toBeNull();
+    await expect(replay()).resolves.toBeNull();
+    expect(execFile).toHaveBeenCalledTimes(1);
+    expect(gaveUp()).toEqual([]);
+  });
+
   it('replays through pan admin specialists done under the original review caller', async () => {
     defer(11);
 

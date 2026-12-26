@@ -14,15 +14,13 @@
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { promisify } from 'node:util';
 
-import { Duration, Effect } from 'effect';
+import { Cause, Duration, Effect } from 'effect';
 
 import { captureCheckpoint, isCheckpointTargetDisabled } from '../checkpoint/checkpoint-manager.js';
 import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { findPrimaryCheckout, type PrimaryCheckoutDeps } from '../projects/primary-checkout.js';
-
-const execFileAsync = promisify(execFile);
 
 export const REWIND_CAPTURE_BUDGET_MS = 5_000;
 export const REWIND_SNAPSHOT_KEEP = 200;
@@ -107,12 +105,18 @@ export function resetRewindSnapshotTargetCache(): void {
 async function headPrefix(cwd: string): Promise<string> {
   try {
     const env = await gitEnvForFolder(cwd);
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { cwd, ...(env ? { env } : {}), encoding: 'utf-8', timeout: REWIND_CAPTURE_BUDGET_MS });
+    const { stdout } = await execFileRead('git', ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { cwd, ...(env ? { env } : {}), encoding: 'utf-8', timeout: REWIND_CAPTURE_BUDGET_MS });
     const sha = stdout.trim();
     return /^[0-9a-f]{12}/.test(sha) ? sha.slice(0, 12) : NO_HEAD;
   } catch {
     return NO_HEAD;
   }
+}
+
+/** Why a snapshot was skipped, for the log. The error of `Effect.timeout` has no message. */
+export function snapshotSkipReason(error: unknown, budgetMs: number): string {
+  if (Cause.isTimeoutError(error)) return `it took longer than ${budgetMs} ms`;
+  return error instanceof Error ? error.message : String(error);
 }
 
 function rand4(): string {
@@ -139,14 +143,14 @@ export async function captureRewindSnapshot(
     if (isCheckpointTargetDisabled(conv.cwd)) return null;
     return id;
   } catch (error) {
-    console.warn(`[rewind-snapshots] Snapshot of ${conv.cwd} for ${conv.tmuxSession} skipped: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`[rewind-snapshots] Snapshot of ${conv.cwd} for ${conv.tmuxSession} skipped: ${snapshotSkipReason(error, REWIND_CAPTURE_BUDGET_MS)}`);
     return null;
   }
 }
 
 async function listSnapshotRefs(cwd: string, tmuxSession: string): Promise<string[]> {
   const env = await gitEnvForFolder(cwd);
-  const { stdout } = await execFileAsync('git', ['for-each-ref', '--format=%(refname)', `${REF_PREFIX}/${tmuxSession}/`], { cwd, ...(env ? { env } : {}), encoding: 'utf-8' });
+  const { stdout } = await execFileRead('git', ['for-each-ref', '--format=%(refname)', `${REF_PREFIX}/${tmuxSession}/`], { cwd, ...(env ? { env } : {}), encoding: 'utf-8' });
   return stdout.split('\n').map((line) => line.trim()).filter((ref) => ref.length > 0 && parseRewindSnapshotId(ref.slice(ref.lastIndexOf('/') + 1)) !== null);
 }
 

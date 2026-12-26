@@ -79,7 +79,6 @@ function world(listed: ComposeContainer[] | null, overrides: Partial<StackRestor
   // PAN-5648: stubbed so no door test runs real `docker ps` or writes the
   // global lifecycle cache; a test that cares about the refresh overrides these.
   const collect = vi.fn(async (): Promise<DockerContainerLifecycle[]> => []);
-  const record = vi.fn();
   // PAN-6449: stubbed so no door test runs a real compose/docker ui-profile
   // call; a test exercising ensureUiContainersRunning overrides these.
   const findComposeFile = vi.fn((_workspacePath: string): string | null => null);
@@ -97,13 +96,12 @@ function world(listed: ComposeContainer[] | null, overrides: Partial<StackRestor
     emitActivity,
     withLock,
     collect,
-    record,
     findComposeFile,
     readUiServices,
     startUiProfile,
     ...overrides,
   };
-  return { deps, listContainers, startContainer, appendEntry, emitActivity, withLock, journalReadsInLock, collect, record, findComposeFile, readUiServices, startUiProfile };
+  return { deps, listContainers, startContainer, appendEntry, emitActivity, withLock, journalReadsInLock, collect, findComposeFile, readUiServices, startUiProfile };
 }
 
 function restored() {
@@ -481,19 +479,19 @@ describe('wakeWorkspaceStack ui option (PAN-6449)', () => {
 });
 
 describe('restoreReclaimedStack snapshot refresh (PAN-5648 restore-refresh-snapshot, CodeRabbit r4672667736/787)', () => {
-  it('records the fresh snapshot before journaling stack.restored, and the result carries it (ac1)', async () => {
+  it('takes the fresh snapshot before journaling stack.restored, and the result carries it (ac1)', async () => {
     reclaim([API]);
     const w = world([container(API, 'exited')]);
-    const record = vi.fn();
+    const collect = vi.fn(async () => FRESH);
 
     const result = await restoreReclaimedStack(
       { issueId: ISSUE, workspacePath: workspace, trigger: 'turn' },
-      { ...w.deps, collect: async () => FRESH, record },
+      { ...w.deps, collect },
     );
 
     expect(result).toMatchObject({ kind: 'restored', started: [API], snapshot: FRESH });
-    expect(record).toHaveBeenCalledExactlyOnceWith(FRESH);
-    expect(record.mock.invocationCallOrder[0]).toBeLessThan(w.appendEntry.mock.invocationCallOrder[0]!);
+    expect(collect).toHaveBeenCalledOnce();
+    expect(collect.mock.invocationCallOrder[0]).toBeLessThan(w.appendEntry.mock.invocationCallOrder[0]!);
   });
 
   it('on a partial failure, returns failed carrying the started name and a refreshed snapshot (ac2)', async () => {
@@ -501,64 +499,61 @@ describe('restoreReclaimedStack snapshot refresh (PAN-5648 restore-refresh-snaps
     const w = world([container(API, 'exited'), container(FE, 'exited')]);
     w.startContainer.mockImplementation(async (name: string) =>
       (name === FE ? { ok: false, error: 'port is already allocated' } : { ok: true }));
-    const record = vi.fn();
+    const collect = vi.fn(async () => FRESH);
 
     const result = await restoreReclaimedStack(
       { issueId: ISSUE, workspacePath: workspace, trigger: 'turn' },
-      { ...w.deps, collect: async () => FRESH, record },
+      { ...w.deps, collect },
     );
 
     expect(result).toMatchObject({ kind: 'failed', failed: [FE], started: [API], snapshot: FRESH });
-    expect(record).toHaveBeenCalledExactlyOnceWith(FRESH);
+    expect(collect).toHaveBeenCalledOnce();
   });
 });
 
 describe('restoreReclaimedStackForSpawn (PAN-5623)', () => {
   const fresh: DockerContainerLifecycle[] = [{ id: 'id-api', name: API, status: 'Up 1 second', state: 'running', composeProject: PROJECT }];
 
-  it('returns the recorded fresh listing when something started', async () => {
+  it('returns the fresh listing when something started', async () => {
     reclaim([API]);
     const w = world([container(API, 'exited')]);
-    const record = vi.fn();
-    const result = await restoreReclaimedStackForSpawn(ISSUE, workspace, { ...w.deps, collect: async () => fresh, record });
+    const collect = vi.fn(async () => fresh);
+    const result = await restoreReclaimedStackForSpawn(ISSUE, workspace, { ...w.deps, collect });
     expect(result).toBe(fresh);
-    expect(record).toHaveBeenCalledExactlyOnceWith(fresh);
+    expect(collect).toHaveBeenCalledOnce();
     expect(restored()[0]?.source).toBe('stack-restore:spawn');
   });
 
-  it('returns a fresh recorded listing when every container is already running (PAN-5648 restore-refresh-snapshot.ac3)', async () => {
+  it('returns a fresh listing when every container is already running (PAN-5648 restore-refresh-snapshot.ac3)', async () => {
     reclaim([API]);
     const w = world([container(API, 'running')]);
     const collect = vi.fn(async () => fresh);
-    const record = vi.fn();
-    const result = await restoreReclaimedStackForSpawn(ISSUE, workspace, { ...w.deps, collect, record });
+    const result = await restoreReclaimedStackForSpawn(ISSUE, workspace, { ...w.deps, collect });
     expect(result).toBe(fresh);
-    expect(record).toHaveBeenCalledExactlyOnceWith(fresh);
+    expect(collect).toHaveBeenCalledOnce();
   });
 
-  it('returns undefined without recording when the fresh listing fails or is empty (PAN-5648 restore-refresh-snapshot.ac5)', async () => {
+  it('returns undefined when the fresh listing fails or is empty (PAN-5648 restore-refresh-snapshot.ac5)', async () => {
     for (const collect of [async () => { throw new Error('docker not found'); }, async () => []]) {
       rmSync(workspace, { recursive: true, force: true });
       workspace = mkdtempSync(join(tmpdir(), 'stack-restore-'));
       reclaim([API]);
       const w = world([container(API, 'exited')]);
-      const record = vi.fn();
-      await expect(restoreReclaimedStackForSpawn(ISSUE, workspace, { ...w.deps, collect, record })).resolves.toBeUndefined();
-      expect(record).not.toHaveBeenCalled();
+      await expect(restoreReclaimedStackForSpawn(ISSUE, workspace, { ...w.deps, collect })).resolves.toBeUndefined();
     }
   });
 
-  it('on a partial failure, still returns the fresh listing with record called once (PAN-5648 restore-refresh-snapshot.ac2)', async () => {
+  it('on a partial failure, still returns the fresh listing from one docker ps (PAN-5648 restore-refresh-snapshot.ac2)', async () => {
     reclaim([API, FE]);
     const w = world([container(API, 'exited'), container(FE, 'exited')]);
     w.startContainer.mockImplementation(async (name: string) =>
       (name === FE ? { ok: false, error: 'port is already allocated' } : { ok: true }));
-    const record = vi.fn();
+    const collect = vi.fn(async () => FRESH);
 
-    const result = await restoreReclaimedStackForSpawn(ISSUE, workspace, { ...w.deps, collect: async () => FRESH, record });
+    const result = await restoreReclaimedStackForSpawn(ISSUE, workspace, { ...w.deps, collect });
 
     expect(result).toBe(FRESH);
-    expect(record).toHaveBeenCalledExactlyOnceWith(FRESH);
+    expect(collect).toHaveBeenCalledOnce();
   });
 
   it('for "none", refreshes only when the newest stack.* entry is stack.restored, never touching docker otherwise (PAN-5648 restore-refresh-snapshot.ac4)', async () => {
@@ -566,11 +561,9 @@ describe('restoreReclaimedStackForSpawn (PAN-5623)', () => {
     appendPipelineEntry(workspace, { type: 'stack.restored', issueId: ISSUE, data: { containers: [API] } });
     const restoredCase = world([]);
     const collectRestored = vi.fn(async () => FRESH);
-    const recordRestored = vi.fn();
-    await expect(restoreReclaimedStackForSpawn(ISSUE, workspace, { ...restoredCase.deps, collect: collectRestored, record: recordRestored }))
+    await expect(restoreReclaimedStackForSpawn(ISSUE, workspace, { ...restoredCase.deps, collect: collectRestored }))
       .resolves.toBe(FRESH);
     expect(collectRestored).toHaveBeenCalledOnce();
-    expect(recordRestored).toHaveBeenCalledExactlyOnceWith(FRESH);
 
     rmSync(workspace, { recursive: true, force: true });
     workspace = mkdtempSync(join(tmpdir(), 'stack-restore-'));

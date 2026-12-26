@@ -8,6 +8,10 @@
  * level to read. There is no optimistic hide on Approve/Deny: the row disappears
  * only once `MCP_OAUTH_APPROVALS_QUERY_KEY` refetches and the server confirms the
  * approval is gone.
+ *
+ * PAN-6283: a direct caller (ingress null) shows as "from this machine" only
+ * when the server proved it (`fromThisMachine`); otherwise it shows as "from
+ * another device", with its address when known.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -30,11 +34,12 @@ import {
 import styles from './styles/decisions.module.css';
 
 /** PAN-6231: where the sign-in came from, for the operator to weigh before approving. */
-function originText(ingress: 'funnel' | 'relay' | 'gateway' | null, clientIp: string): string {
+function originText(ingress: 'funnel' | 'relay' | 'gateway' | null, fromThisMachine: boolean, clientIp: string): string {
   const where = ingress === 'funnel' ? 'over Tailscale Funnel'
     : ingress === 'relay' ? 'over the overdeck.ai relay'
     : ingress === 'gateway' ? 'over the shared address'
-    : 'from this machine';
+    // PAN-6283: "this machine" needs proof; a direct caller the server did not confirm local is "another device".
+    : fromThisMachine ? 'from this machine' : 'from another device';
   return clientIp && clientIp !== 'unknown' ? `${where} (${clientIp})` : where;
 }
 
@@ -84,7 +89,7 @@ export function McpSignInCard({ decision }: { decision: Decision }) {
         )}
         <div className={styles.meta} data-testid="mcp-sign-in-origin">
           <span className={styles.mono}>{approval.redirectHost}</span>
-          <span>· {originText(approval.ingress, approval.clientIp)}</span>
+          <span>· {originText(approval.ingress, approval.fromThisMachine === true, approval.clientIp)}</span>
           <span>· asked {formatRelativeTime(approval.createdAt, now)} · expires {expiresInText(approval.expiresAt, now)}</span>
         </div>
         <p className={styles.prompt}>

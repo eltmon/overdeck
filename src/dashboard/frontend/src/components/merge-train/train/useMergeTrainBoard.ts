@@ -161,7 +161,7 @@ export function boardHasMerging(board: MergeTrainBoard | undefined | null): bool
 
 interface MergeRunEntry { issueId: string; phase: string; step?: string; notes?: string }
 
-export interface LiveMergeRun { step: MergeStepKey | null; notes: string | null; failed: boolean }
+export interface LiveMergeRun { step: MergeStepKey | null; notes: string | null; failed: boolean; /** PAN-7238: it holds no merge slot; `notes` says what it waits for. */ waiting?: boolean }
 
 const MERGE_STEP_KEYS = new Set<string>([
   'queued', 'validating-pr', 'preparing-work-agent', 'rebasing', 'stripping-planning',
@@ -183,6 +183,7 @@ export function useMergeRuns(active: boolean): ReadonlyMap<string, LiveMergeRun>
       step: run.step && MERGE_STEP_KEYS.has(run.step) ? (run.step as MergeStepKey) : null,
       notes: run.notes ?? null,
       failed: run.phase === 'failed',
+      waiting: run.phase === 'queued',
     });
   }
   return runs;

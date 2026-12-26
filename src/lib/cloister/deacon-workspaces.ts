@@ -23,6 +23,7 @@ export function listFeatureWorkspaces(options: ListFeatureWorkspacesOptions = {}
 
     let entries: string[];
     try {
+      // PAN-6944: the prefix also keeps `.members` (member worktrees of home workspaces) from becoming an issue.
       entries = readdirSync(workspacesRoot, { withFileTypes: true })
         .filter(e => e.isDirectory() && e.name.startsWith('feature-'))
         .filter(e => includeSlotWorkspaces || !/-slot-\d+$/.test(e.name))

@@ -3,12 +3,14 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { findPlanSync } from './xbrief/io.js';
+import { externalReviewPlanPath } from './xbrief/external-review-plan.js';
 import { promisify } from 'node:util';
 import { getForgeAdapter } from './forge.js';
 import { workspaceRootGitEnv } from './git/trusted-git-env.js';
-import { extractNumber } from './issue-id.js';
+import { issueReferenceLine } from './issue-pr-reference.js';
 import {
   ensureMergeSetForIssue,
+  memberWorkspaceRoot,
   upsertMergeSet,
   withRepoArtifactUrl,
   withRepoState,
@@ -17,6 +19,7 @@ import {
 } from './merge-set.js';
 import { emitActivityEntry } from './activity-logger.js';
 import { linkCreatedPullRequestToIssueConversations } from './overdeck/conversation-pull-requests.js';
+import { issuePushPolicy } from './projects/push-policy.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from './review-artifact-title.js';
 
 const execAsync = promisify(exec);
@@ -41,11 +44,11 @@ async function buildRichReviewArtifactBody(issueId: string, workspacePath: strin
   // reachable from main and races the pipeline's verifying_on_main → close-out
   // lifecycle (the first UAT batch promote closed 2 of 3 member issues
   // mid-handoff, 2026-06-11). Overdeck's close-out owns issue closing.
-  lines.push(`**Issue:** #${extractNumber(issueId) ?? issueId}`);
+  lines.push(issueReferenceLine(issueId));
   lines.push('');
 
   try {
-    const planPath = findPlanSync(workspacePath);
+    const planPath = externalReviewPlanPath(issueId, workspacePath) ?? findPlanSync(workspacePath);
     if (planPath && existsSync(planPath)) {
       const raw = await readFile(planPath, 'utf-8');
       const doc = JSON.parse(raw);
@@ -111,18 +114,27 @@ export async function createReviewArtifactsForIssue(
   }
 
   const body = await buildRichReviewArtifactBody(issueId, workspacePath);
-  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
+  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath, externalReviewPlanPath(issueId, workspacePath)));
   const artifacts: ReviewArtifactCreationResult['artifacts'] = [];
   const refusals: unknown[] = [];
 
+  // getMergeSet and ensureMergeSetForIssue always set the layout of a stored set.
+  const members = mergeSet.layout === 'members';
+  // PAN-7128: only the operator opens an operator-push issue's pull request; Overdeck only finds it.
+  const operatorPush = issuePushPolicy(issueId) === 'operator';
   for (const repo of mergeSet.repos) {
-    const repoWorkspacePath = getRepoWorkspacePath(workspacePath, mergeSet, repo);
+    let repoWorkspacePath = getRepoWorkspacePath(workspacePath, mergeSet, repo);
     // PAN-6850: git and the forge CLI run through the registered git dir. A checkout that has none
-    // fails the call, after the other repositories' artifacts are made and stored.
+    // fails the call, after the other repositories' artifacts are made and stored. PAN-6944: a member
+    // is found by exact key, and a missing member worktree is a refusal, never a skipped row.
     let env: NodeJS.ProcessEnv | undefined;
-    if (existsSync(join(repoWorkspacePath, '.git'))) {
+    if (members || existsSync(join(repoWorkspacePath, '.git'))) {
       try {
-        env = await workspaceRootGitEnv(issueId, { repoKey: repo.repoKey, dir: repoWorkspacePath });
+        const root = members
+          ? memberWorkspaceRoot(issueId, workspacePath, repo.repoKey)
+          : { repoKey: repo.repoKey, dir: repoWorkspacePath };
+        repoWorkspacePath = root.dir;
+        env = await workspaceRootGitEnv(issueId, root);
       } catch (error) {
         refusals.push(error);
         continue;
@@ -143,14 +155,20 @@ export async function createReviewArtifactsForIssue(
     }
 
     const adapter = getForgeAdapter(repo.forge);
-    const artifact = await adapter.createReviewArtifact({
-      title,
-      body,
-      sourceBranch: repo.sourceBranch,
-      targetBranch: repo.targetBranch,
-      cwd: repoWorkspacePath,
-      env,
-    });
+    const artifact = operatorPush
+      ? await adapter.discoverArtifact({ sourceBranch: repo.sourceBranch, cwd: repoWorkspacePath, env })
+      : await adapter.createReviewArtifact({
+        title,
+        body,
+        sourceBranch: repo.sourceBranch,
+        targetBranch: repo.targetBranch,
+        cwd: repoWorkspacePath,
+        env,
+      });
+    if (!artifact) {
+      artifacts.push({ repoKey: repo.repoKey, created: false, skipped: true });
+      continue;
+    }
 
     if (artifact.url) {
       mergeSet = withRepoArtifactUrl(mergeSet, repo.repoKey, artifact.url, artifact.id);

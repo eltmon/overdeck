@@ -166,4 +166,24 @@ describe('lint-manual-memo.sh', () => {
     expect(init.ok).toBe(true);
     expect(baselineRowsOf(root)).toEqual([`1 ${SRC}/a.tsx`]);
   });
+
+  it('counts nested and repeated calls on one line, skips comment lines, and reads a name with a colon', () => {
+    const root = makeTempGuard({
+      [`${SRC}/a.tsx`]: [
+        'const a = useMemo(useCallback(() => 1), []); const b = React.memo<Props>(X);',
+        '// useMemo(x)',
+        '  * memo(x)',
+        '/* useCallback(x) */',
+        'x.useMemo(1); memoize(2);',
+        'const c = memo(Y)',
+      ].join('\n'),
+      [`${SRC}/b:c.tsx`]: ONE_MEMO,
+    }, []);
+
+    const result = runGuard(root);
+
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain(`${SRC}/a.tsx (3 call sites, baseline none)`);
+    expect(result.output).toContain(`${SRC}/b (1 call sites, baseline none)`);
+  });
 });

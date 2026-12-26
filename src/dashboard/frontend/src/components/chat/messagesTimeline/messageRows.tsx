@@ -17,6 +17,7 @@ import { type AttachmentImageRef, extractAttachmentImageRefs, formatElapsed, for
 import { SlashCommandDivider } from './dividers';
 import { MessageRoleIcon } from '../bookmarks/MessageRoleIcon';
 import { ScheduledMessageRow } from './ScheduledMessageRow';
+import { FirstMessageRow } from './FirstMessageRow';
 import { ContextEnvelopeBlock } from './ContextEnvelopeBlock';
 import { useCitationHighlight } from '../citations/citationHighlight';
 import { useChannelMediaSrc } from '../../../lib/useChannelMediaSrc';
@@ -164,17 +165,28 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
   const pendingLabel = message.cancelState === 'cancelling' ? 'Cancelling…'
     : message.cancelState === 'too-late' ? "Already delivered, can't cancel"
       : message.cancelState === 'unconfirmed' ? "Couldn't confirm the cancel"
-        : message.deliveryState === 'unknown' ? 'Delivery not confirmed' : 'Sending…';
-  const pendingSpinner = message.cancelState !== 'too-late' && message.cancelState !== 'unconfirmed';
+        : message.deliveryState === 'unknown' ? 'Delivery not confirmed'
+          : message.received ? 'Sent' : 'Sending…';
+  const pendingSpinner = message.cancelState !== 'too-late' && message.cancelState !== 'unconfirmed' && pendingLabel !== 'Sent';
   const isCitable = !!citeConversationName && !isPending && !isOptimistic;
   // PAN-6041: notes sent in a context envelope render as collapsed blocks after the text.
   const { text: visibleText, entries: contextEntries } = splitContextEnvelope(message.text);
-  const userMessageText = visibleText.trim() ? <ChatMarkdown text={visibleText} cwd={cwd} issueId={issueId} /> : null;
+  // PAN-7143: keep the line breaks the person typed.
+  const userMessageText = visibleText.trim() ? <ChatMarkdown text={visibleText} cwd={cwd} issueId={issueId} softBreaks /> : null;
+  if (message.deliveryState === 'first-message') {
+    return (
+      <FirstMessageRow message={message}>
+        <div className={styles.userMessageText}>{userMessageText}</div>
+        <ContextEnvelopeBlock entries={contextEntries} />
+        <AttachmentThumbnails text={message.text} />
+      </FirstMessageRow>
+    );
+  }
   return (
     <div className={`${styles.userMessageRow} group/msg`} data-message-id={message.id}>
       <div
         className={styles.userMessageBubble}
-        style={isPending ? { opacity: 0.6 } : undefined}
+        style={isPending && !message.received ? { opacity: 0.6 } : undefined}
         title={isPending ? 'Pending — waiting for agent to process' : undefined}
       >
         {isCitable ? (
@@ -196,7 +208,7 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
           {isPending ? (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
               {pendingSpinner && (
-                <svg style={{ width: '10px', height: '10px', animation: 'spin 1s linear infinite', color: 'var(--primary)' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <svg style={{ width: '10px', height: '10px', animation: 'spin 1s linear infinite', color: 'var(--activity)' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M21 12a9 9 0 11-6.219-8.56" />
                 </svg>
               )}

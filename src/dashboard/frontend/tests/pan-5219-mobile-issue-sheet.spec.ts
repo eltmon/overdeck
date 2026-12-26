@@ -17,6 +17,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { isGet, nextLoadResponse } from './fixtures/next-response.js';
 
 const SHOT_DIR = 'test-results/pan-5219';
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
@@ -168,6 +169,11 @@ async function expectTapTargets(page: Page): Promise<void> {
   }
 }
 
+/** The three reads the sheet's Cost, Checks and Agent rows render from (PAN-7031). */
+function sheetReads(page: Page, issueId: string): Promise<unknown> {
+  return Promise.all([`/api/issues/${issueId}/costs`, `/api/issues/${issueId}/check-runs`, '/api/agent-directory'].map((path) => nextLoadResponse(page, isGet(path))));
+}
+
 let dashboard: IsolatedDashboard;
 
 test.beforeAll(async () => {
@@ -186,10 +192,12 @@ test('pipeline issue sheet with a PR, cost, checks and a live agent (PAN-90010)'
     await installFixtures(page);
 
     const at = encodeURIComponent(iso(-60_000));
+    const reads = sheetReads(page, 'PAN-90010');
     await page.goto(`${baseUrl}/m/pipeline?issue=PAN-90010&event=merge.completed&at=${at}`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-component="mobile-app"]')).toBeVisible({ timeout: 30_000 });
 
     await expect(page.getByTestId('mobile-issue-event')).toContainText('Merged PR #90010 at', { timeout: 30_000 });
+    await reads;
     await expect(page.getByText('$2.50')).toBeVisible();
     await expect(page.getByRole('link', { name: '3 passed · 0 failed · 1 running' })).toBeVisible();
     await expect(page.getByText(/Approved/)).toBeVisible();
@@ -213,10 +221,12 @@ test('Linear issue sheet with no PR, cost or agent (MIN-1141)', async ({ browser
     await installFixtures(page);
 
     const at = encodeURIComponent(iso(-30_000));
+    const reads = sheetReads(page, 'MIN-1141');
     await page.goto(`${baseUrl}/m/pipeline?issue=MIN-1141&event=stopped&at=${at}`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-component="mobile-app"]')).toBeVisible({ timeout: 30_000 });
 
     await expect(page.getByTestId('mobile-issue-event')).toContainText('Agent stopped responding at', { timeout: 30_000 });
+    await reads;
     await expect(page.getByText('Cost not available')).toBeVisible();
     await expect(page.getByText('No pull request')).toBeVisible();
     await expect(page.getByText('A short description.')).toBeVisible();

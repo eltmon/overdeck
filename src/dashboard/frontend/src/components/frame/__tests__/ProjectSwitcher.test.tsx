@@ -2,7 +2,7 @@
  * PAN-5293 WI-7: the left column's project switcher. Replaces the Sidebar's
  * owner-group and project/No-project cases.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectSwitcher, projectInitials, tildeHomePath } from '../ProjectSwitcher';
@@ -29,7 +29,7 @@ let props: {
   onNewWorkspace: ReturnType<typeof vi.fn>;
 };
 
-function renderSwitcher(projects: ProjectData[], selectedProject: string | null = null, conversations?: Array<{ name: string; sessionAlive: boolean }>) {
+function renderSwitcher(projects: ProjectData[] | undefined, selectedProject: string | null = null, conversations?: Array<{ name: string; sessionAlive: boolean }>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['command-deck-projects'], projects);
   if (conversations) client.setQueryData(['conversations'], conversations);
@@ -57,6 +57,31 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('ProjectSwitcher without a project list (PAN-7251)', () => {
+  const menu = () => screen.getByTestId('project-switcher-menu');
+
+  it('says it is loading, not that there are no projects', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    renderSwitcher(undefined, null, [{ name: 'c', sessionAlive: true }]);
+    expect(menu()).toHaveTextContent('Loading projects…');
+    expect(menu()).not.toHaveTextContent('No projects');
+    expect(screen.getByTestId('project-switcher-row-all-projects')).toHaveTextContent(/^✱?All projects1 active$/);
+  });
+
+  it('says so when the list could not be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('no', { status: 500 })));
+    renderSwitcher(undefined, null, []);
+    await waitFor(() => expect(menu()).toHaveTextContent('Projects could not be loaded.'));
+    expect(menu()).not.toHaveTextContent('0 projects');
+  });
+
+  it('says no projects only when the server answered that there are none', () => {
+    renderSwitcher([], null, []);
+    expect(menu()).toHaveTextContent('No projects');
+    expect(screen.getByTestId('project-switcher-row-all-projects')).toHaveTextContent('0 projects · 0 active');
+  });
 });
 
 describe('ProjectSwitcher (PAN-5293 F-D7)', () => {

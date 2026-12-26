@@ -59,13 +59,13 @@ describe('findBranchPr', () => {
     expect(await findBranchPr(gh, 'o/r', 'scratch/edit-1113-1405', '/w')).toBeNull();
     expect(calls[0]).toEqual([
       'pr', 'list', '--repo', 'o/r', '--head', 'scratch/edit-1113-1405', '--state', 'all',
-      '--json', 'number,url,state', '--limit', '1',
+      '--json', 'number,url,state,isCrossRepository', '--limit', '100',
     ]);
   });
 });
 
 describe('readPrWithVerdict', () => {
-  const listed = JSON.stringify([{ number: 7, url: 'https://github.com/o/r/pull/7', state: 'OPEN' }]);
+  const listed = JSON.stringify([{ number: 7, url: 'https://github.com/o/r/pull/7', state: 'OPEN', isCrossRepository: false }]);
   const view = (mergeable: string, mergeStateStatus: string) =>
     JSON.stringify({ mergeable, mergeStateStatus, headRefOid: 'deadbeef', state: 'OPEN', isDraft: false });
 
@@ -105,7 +105,7 @@ describe('readPrWithVerdict', () => {
   });
 
   it('skips gh pr view for a merged PR', async () => {
-    const merged = JSON.stringify([{ number: 7, url: 'https://github.com/o/r/pull/7', state: 'MERGED' }]);
+    const merged = JSON.stringify([{ number: 7, url: 'https://github.com/o/r/pull/7', state: 'MERGED', isCrossRepository: false }]);
     const { gh, calls } = fakeGh([merged]);
     const pr = await readPrWithVerdict(gh, 'o/r', 'scratch/edit-1', '/w', async () => {});
     expect(calls).toHaveLength(1);

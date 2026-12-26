@@ -345,6 +345,14 @@ export interface MemberToUpdate {
   unpushed?: boolean;
   /** The workspace HEAD the start check read. */
   workspaceHead: string;
+  /** PAN-6983: an adopted PR's branch, which the door never pushes; a member that needs a push is refused. */
+  adopted?: boolean;
+}
+
+/** PAN-6983: the refusal for an adopted member the door would have to push. */
+export function adoptedPushRefusal(member: Pick<MemberToUpdate, 'repoKey' | 'targetBranch'>, why: 'behind' | 'unpushed'): string {
+  const state = why === 'behind' ? `is behind ${member.targetBranch}` : 'has commits that are not pushed';
+  return `${member.repoKey}: adopted PR ${state}, and Overdeck never pushes an adopted PR's branch. Bring the PR up to date on its forge, then run pan review request again.`;
 }
 
 export type MembersUpdate =
@@ -373,6 +381,8 @@ export async function bringMembersUpToDate(
     if (dirty) return { refusal: dirty };
     const plan = await planMemberUpdate(gitFor(member.repoKey), { ...member, base: member.pushedHead });
     if (plan.kind === 'refusal') return { refusal: plan.refusal };
+    if (member.adopted && plan.kind === 'merge') return { refusal: adoptedPushRefusal(member, 'behind') };
+    if (member.adopted && plan.kind === 'current' && member.unpushed) return { refusal: adoptedPushRefusal(member, 'unpushed') };
     plans.push({ member, plan });
   }
   const conflicts = plans.flatMap(({ member, plan }) => (plan.kind === 'conflict' ? [{ repoKey: member.repoKey, targetBranch: member.targetBranch, files: plan.files }] : []));

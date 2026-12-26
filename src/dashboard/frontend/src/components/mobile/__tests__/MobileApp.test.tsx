@@ -60,6 +60,8 @@ vi.mock('../../../lib/notificationPause', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/notificationPause')>()),
   useNotificationPauseSync: () => {},
 }));
+// PAN-7408: the line about the network has its own tests in NetworkStatus.test.tsx.
+vi.mock('../NetworkLine', () => ({ NetworkLine: () => <p>network line</p> }));
 vi.mock('../../NewBuildBanner', () => ({
   NewBuildBanner: ({ safeAreaTop }: { safeAreaTop?: boolean }) => (
     <div data-component="new-build-banner" data-safe-area-top={safeAreaTop ? 'true' : 'false'} />
@@ -291,6 +293,19 @@ describe('MobileApp', () => {
     });
     expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser');
     expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
+  });
+
+  it('says the network state below the header of a list, and leaves a full-screen view alone (PAN-7408)', () => {
+    setSecureContext(false);
+    render(<MobileApp />);
+    expect(screen.getByText('network line')).toBeInTheDocument();
+    act(() => {
+      screen.getByRole('button', { name: 'Browser', exact: true }).click();
+    });
+    act(() => {
+      screen.getByRole('button', { name: 'browser-row' }).click();
+    });
+    expect(screen.queryByText('network line')).toBeNull();
   });
 
   it('tapping the Pipeline tab pushes /m/pipeline and marks it current', () => {

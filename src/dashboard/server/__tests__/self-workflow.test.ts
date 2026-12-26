@@ -220,6 +220,39 @@ describe('handleSelfTaskDone itemIds (PAN-5118)', () => {
     expect(recorded[0]?.args.slice(1)).toEqual(['task', 'done', 'PAN-1', 'item-a', 'item-a.ac1', 'item-a.ac2', '--json']);
   });
 
+  it('passes evidence as one --evidence=<path> element before --json (PAN-7128 ac1)', async () => {
+    const { jobs, recorded, finish } = controlledJobs();
+    const promise = handleSelfTaskDone(
+      agentCredential('agent-pan-1'),
+      JSON.stringify({ itemIds: ['study', 'study.ac1'], evidence: '/notes/study findings.md' }),
+      undefined,
+      { jobs, caller: callerDeps },
+    );
+    finish(0, { exitCode: 0, stdout: 'ok' });
+    expect((await promise).status).toBe(200);
+    expect(recorded[0]?.args.slice(1)).toEqual(['task', 'done', 'PAN-1', 'study', 'study.ac1', '--evidence=/notes/study findings.md', '--json']);
+  });
+
+  it('passes result as one --result=<text> element (PAN-7128)', async () => {
+    const { jobs, recorded, finish } = controlledJobs();
+    const promise = handleSelfTaskDone(agentCredential('agent-pan-1'), '{"itemId":"pick","result":"--keep SQLite"}', undefined, { jobs, caller: callerDeps });
+    finish(0, { exitCode: 0, stdout: 'ok' });
+    await promise;
+    expect(recorded[0]?.args.slice(1)).toEqual(['task', 'done', 'PAN-1', 'pick', '--result=--keep SQLite', '--json']);
+  });
+
+  it.each([
+    ['both evidence and result', '{"itemId":"pick","evidence":"/a.md","result":"x"}', 'pass evidence or result, not both'],
+    ['an empty result', '{"itemId":"pick","result":"  "}', 'result is required and must be a non-empty string'],
+    ['a result over 4000 characters', JSON.stringify({ itemId: 'pick', result: 'x'.repeat(4001) }), 'result must be at most 4000 characters'],
+    ['an evidence path over 4096 characters', JSON.stringify({ itemId: 'pick', evidence: 'x'.repeat(4097) }), 'evidence must be at most 4096 characters'],
+  ])('refuses %s with 400 and starts no job (PAN-7128 ac2)', async (_label, bodyText, error) => {
+    const { jobs, recorded } = controlledJobs();
+    const result = await handleSelfTaskDone(agentCredential('agent-pan-1'), bodyText, undefined, { jobs, caller: callerDeps });
+    expect(result).toEqual({ status: 400, body: { error, code: 'bad-request' } });
+    expect(recorded).toEqual([]);
+  });
+
   it('refuses itemId and itemIds together with 400, and starts no job', async () => {
     const { jobs, recorded } = controlledJobs();
     const result = await handleSelfTaskDone(

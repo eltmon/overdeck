@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import chalk from 'chalk';
 import { Effect } from 'effect';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
+import { refusedForOperatorPush } from './swarm-push-policy.js';
 import { findSpecByIssue } from '../../lib/pan-dir/specs.js';
 import { createWorkspace } from '../../lib/workspace-manager.js';
 import { workspaceNeedsSetup } from '../../lib/workspace-manager/setup-marker.js';
@@ -101,6 +102,7 @@ export async function swarmDispatchCommand(
   deps: SwarmDispatchCommandDeps = defaultDispatchDeps,
 ): Promise<SwarmGateResult> {
   const issue = issueId.toUpperCase();
+  if (refusedForOperatorPush(issue, deps.console)) return { ok: false, actions: [] }; // PAN-7128
   const loaded = await loadSwarmPlan(issue, deps);
   if (!loaded.ok) {
     deps.console.error(chalk.red(loaded.error));

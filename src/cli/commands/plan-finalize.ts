@@ -1,15 +1,18 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
-import { findPlanSync, findWorkspaceDraftPlanSync, readPlanSync, serializeXBriefDocument } from '../../lib/xbrief/io.js';
+import { findWorkspaceDraftPlanSync, readPlanSync, serializeXBriefDocument } from '../../lib/xbrief/io.js';
+import { canPromoteFrom, resolveFinalizeTarget } from './plan-finalize-target.js';
 import { generateXBriefFilename, slugify } from '../../lib/xbrief/lifecycle.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { getDashboardApiUrl } from '../../lib/config.js';
 import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN_DIRNAME, PAN_SPEC_FILENAME, WORKSPACE_RUNTIME_DIRNAME } from '../../lib/pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
-import { formatQualityIssues, lintPlanQuality, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
+import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue, type ScopeKindLookup } from '../../lib/xbrief/quality-lint.js';
+import { resolvePlanMembershipContext } from '../../lib/xbrief/plan-membership.js';
+import { resolveScopeKinds } from '../../lib/xbrief/files-scope-kinds.js';
 import { applyScenarioPins, canonicalJson, collectScenarioRefs } from '../../lib/xbrief/factory-cases.js';
 import { checkPlanScenarios } from '../../lib/xbrief/factory-cases-load.js';
 import { applyWorkflowPin, type PinnedWorkflowSnapshot } from '../../lib/xbrief/factory-recipes.js';
@@ -23,8 +26,13 @@ import { evaluateCritiqueGate, type CritiqueGateResult } from '../../lib/plannin
 import { isPlanFlagged, loadCritiqueGateInput } from '../../lib/planning/plan-critique-io.js';
 import { resolvePlanCritic } from '../../lib/planning/plan-critic-model.js';
 import { dispatchPlanCritic } from '../../lib/planning/plan-critic-dispatch.js';
+import { inlineLimitExcess, inlinePlanPending, stagedOutsidePan } from '../../lib/planning/inline-plan.js';
+import { dashboardFetch } from '../../lib/dashboard-client/agent-credential.js';
 import { reviewAcceptanceCriteria } from '../../lib/jev/acceptance-criteria.js';
 import { readAutoSpawnOnFinalizeFlagAsync } from '../../lib/planning/auto-spawn-consent.js';
+import { resolvePlanningDraftPath } from '../../lib/pan-dir/drafts.js';
+import { hasRegisteredMembers, resolveIssueHome, resolveIssueMembers } from '../../lib/workspace-manager/issue-members.js';
+import { homeWorkspacePath } from '../../lib/workspace-manager/issue-members.js';
 
 interface PlanFinalizeOptions {
   workspace?: string;
@@ -37,6 +45,8 @@ interface PlanFinalizeOptions {
   prd?: boolean;
   /** `--critic`: require a plan critique even without a critic label (PAN-4341). */
   critic?: boolean;
+  /** `--issue <id>`: the plan's issue, for a workspace folder not named feature-<issue> (PAN-6991). */
+  issue?: string;
 }
 
 export interface PendingPromotionMarker {
@@ -57,12 +67,16 @@ export type PlanFinalizeQualityGateResult =
 
 export function evaluatePlanFinalizeQualityGate(
   doc: XBriefDocument,
-  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[] } = {},
+  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[]; issueId?: string; members?: PlanMembershipContext; scopeKind?: ScopeKindLookup } = {},
 ): PlanFinalizeQualityGateResult {
   if (options.qualityLint === false) {
-    return { ok: true, skipped: true, issues: [] };
+    // PAN-6944: member keys are a trust check, so --no-quality-lint never skips them.
+    const memberIssues = lintPlanMembers(doc, options);
+    return memberIssues.some(issue => issue.severity === 'error')
+      ? { ok: false, skipped: false, issues: memberIssues }
+      : { ok: true, skipped: true, issues: [] };
   }
-  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots });
+  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots, issueId: options.issueId, members: options.members, scopeKind: options.scopeKind });
   const errors = issues.filter(issue => issue.severity === 'error');
   return errors.length > 0
     ? { ok: false, skipped: false, issues }
@@ -144,18 +158,43 @@ function emitAutoPromotePhase(
   });
 }
 
-function findWorkspaceRoot(start: string): string | null {
-  let dir = resolve(start);
-  while (true) {
-    if (findPlanSync(dir)) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
+function canonicalPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
   }
 }
 
-/** The workspace PRD text for the trace-coverage lint: `pan-123.md` (canonical) or legacy `PAN-123.md`. */
+/**
+ * PAN-6944: the pinned home workspace and home project a spanning issue
+ * finalizes in, or null for an ordinary issue. Throws when `workspacePath` is
+ * not the home workspace, so a plan or draft in a member never finalizes.
+ */
+export function resolveFinalizeHome(workspacePath: string, issueId: string): { workspacePath: string; projectRoot: string } | null {
+  if (!hasRegisteredMembers(issueId)) return null;
+  const home = resolveIssueHome(issueId);
+  const homeWs = homeWorkspacePath(home.config, issueId);
+  if (canonicalPath(homeWs) !== canonicalPath(workspacePath)) {
+    throw new Error(`${issueId} spans registered projects, so it finalizes in its home workspace ${homeWs}, not ${workspacePath}`);
+  }
+  return { workspacePath: homeWs, projectRoot: home.config.path };
+}
+
+/**
+ * The workspace PRD text for the trace-coverage lint: `pan-123.md` (canonical) or legacy `PAN-123.md`.
+ * A spanning issue reads the home workspace's draft, then the home plan home's (PAN-6944).
+ */
 export function readPrdDraftText(workspacePath: string, issueId: string): string | undefined {
+  const home = resolveFinalizeHome(workspacePath, issueId);
+  if (home) {
+    const path = resolvePlanningDraftPath(home.workspacePath, home.projectRoot, issueId);
+    try {
+      return path ? readFileSync(path, 'utf-8') : undefined;
+    } catch {
+      return undefined;
+    }
+  }
   const draftsDir = join(workspacePath, PAN_DIRNAME, 'drafts');
   for (const name of [`${issueId.toLowerCase()}.md`, `${issueId.toUpperCase()}.md`]) {
     const path = join(draftsDir, name);
@@ -277,39 +316,79 @@ export async function runCritiqueStep(
 
 export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Promise<void> {
   const startDir = options.workspace ? resolve(options.workspace) : process.cwd();
-  const workspacePath = findWorkspaceRoot(startDir);
+  const target = resolveFinalizeTarget(startDir, options.issue);
+  if (!target.ok) {
+    if (options.json) console.log(JSON.stringify({ success: false, error: target.error }));
+    else console.error(chalk.red('✗ ' + target.error));
+    return exitCli(1);
+  }
+  const { workspacePath, planPath, issueId } = target;
 
-  if (!workspacePath) {
-    const msg = 'No workspace spec found in current directory or any parent. Run this from a workspace where the planning agent wrote .overdeck/spec.vbrief.json (or legacy .pan/spec.vbrief.json).';
+  const promotable = canPromoteFrom(workspacePath, issueId);
+  if (options.promote !== false && !promotable) {
+    const msg = `Promotion reads the plan from the workspace folder feature-${issueId.toLowerCase()}, not from ${workspacePath}, so nothing was finalized. Run again with --no-promote to check and stamp this plan, or move the plan and its PRD into feature-${issueId.toLowerCase()} and finalize there.`;
     if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
     else console.error(chalk.red('✗ ' + msg));
     return exitCli(1);
   }
 
-  const planPath = findWorkspaceDraftPlanSync(workspacePath, 'authored-first') ?? findPlanSync(workspacePath);
-  if (!planPath) {
-    const msg = `xBRIEF plan not readable at ${workspacePath}/.overdeck/spec.vbrief.json (or legacy .pan/spec.vbrief.json)`;
-    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
-    else console.error(chalk.red('✗ ' + msg));
+  const refuse = (error: string): Promise<never> => {
+    if (options.json) console.log(JSON.stringify({ success: false, error }));
+    else console.error(chalk.red('✗ ' + error));
     return exitCli(1);
-  }
+  };
 
-  // Derive issue ID from workspace directory name (feature-<id> or <id>) so we
-  // can stamp the canonical filename onto the plan before generating beads.
-  const workspaceName = workspacePath.split('/').pop() || '';
-  const issueId = workspaceName.replace(/^feature-/, '').toUpperCase();
+  // PAN-7326: the small path. The issue's own work agent may finalize while the spec is
+  // provisional, and never again; a planner over a leftover provisional spec finalizes as before.
+  // For an isolated agent this command is a forwarded job with the dashboard's rights, so these
+  // refusals are the only guard; a swarm slot (`agent-<issue>-slot-N`) never finalizes.
+  const callerId = process.env.OVERDECK_AGENT_ID ?? '';
+  const workAgentId = `agent-${issueId.toLowerCase()}`;
+  if (callerId.startsWith(`${workAgentId}-`)) {
+    return refuse(`${callerId} may not finalize the plan of ${issueId}; only its planner or its work agent may.`);
+  }
+  const byWorkAgent = callerId === workAgentId;
+  const inline = byWorkAgent && await inlinePlanPending(workspacePath);
+  if (byWorkAgent && !inline) {
+    return refuse(`The plan of ${issueId} is already finalized. If it is wrong, stop and ask for re-planning.`);
+  }
+  if (inline) {
+    if (!findWorkspaceDraftPlanSync(workspacePath, 'authored-first')) {
+      return refuse('Write .overdeck/spec.vbrief.json first; the current spec is only a provisional spec.');
+    }
+    const staged = await stagedOutsidePan(workspacePath);
+    if (staged.length > 0) {
+      return refuse(`Files outside .pan/ are staged, and the plan commit would take them: ${staged.join(', ')}. Unstage them, then finalize again.`);
+    }
+  }
 
   // PRD-first gate (PAN-2234): refuse to finalize without a non-trivial PRD
   // draft. The prompt in roles/plan.md has always required this; this is the
   // mechanical enforcement. --no-prd bypasses loudly (and propagates noPrd to
   // the complete-planning endpoint so the server doesn't 422 the same run).
-  const projectRootHint = findProjectByPath(workspacePath)?.path ?? null;
-  if (options.prd === false) {
-    if (!options.json) console.error(chalk.yellow('⚠ PRD gate SKIPPED (--no-prd)'));
+  let finalizeHome: ReturnType<typeof resolveFinalizeHome>;
+  let members: PlanMembershipContext;
+  let planDoc: XBriefDocument;
+  try {
+    finalizeHome = resolveFinalizeHome(workspacePath, issueId);
+    planDoc = readPlanSync(planPath);
+    members = resolvePlanMembershipContext(issueId, planDoc);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
+    else console.error(chalk.red('✗ ' + msg));
+    return exitCli(1);
+  }
+  const projectRootHint = finalizeHome?.projectRoot ?? findProjectByPath(workspacePath)?.path ?? null;
+  // On the small path the plan's size decides, not --no-prd.
+  const inlineExcess = inline ? inlineLimitExcess(planDoc) : null;
+  const noPrd = inline ? inlineExcess === null : options.prd === false;
+  if (noPrd) {
+    if (!options.json && !inline) console.error(chalk.yellow('⚠ PRD gate SKIPPED (--no-prd)'));
   } else {
     const prdGate = checkPrdGate({ projectRoot: projectRootHint, workspacePath, issueId });
     if (!prdGate.ok) {
-      const message = formatPrdGateFailureMessage(issueId, prdGate, workspacePath);
+      const message = [inlineExcess, formatPrdGateFailureMessage(issueId, prdGate, workspacePath)].filter(Boolean).join('\n');
       if (options.json) {
         console.log(JSON.stringify({ success: false, error: 'PRD-first gate failed', message, prdGate }));
       } else {
@@ -324,10 +403,10 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     console.log(chalk.dim('finalizing xBRIEF checklist…'));
   }
 
-  const planDoc = readPlanSync(planPath);
   const prdText = readPrdDraftText(workspacePath, issueId);
   const hotspots = getProjectSwarmHotspots(findProjectByPath(workspacePath));
-  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots });
+  const scopeKind = await resolveScopeKinds(planDoc, { workspacePath, issueId, home: members.home });
+  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots, issueId, members, scopeKind });
   const readinessReport = formatReadinessReport(analyzeSwarmReadiness(planDoc, { hotspots }));
   if (qualityGate.skipped) {
     if (!options.json) {
@@ -378,6 +457,9 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     }
     return exitCli(3);
   }
+  if (inline && workflowCheck.stamp?.resolved.operatorStartRequired) {
+    return refuse(`This workflow needs an operator to start the work. Use pan start ${issueId} --plan auto.`);
+  }
   // PAN-6512: protected scenario references. A trust check, so --no-quality-lint never skips it.
   const scenarioCheck = await checkPlanScenarios(workspacePath, workflowCheck.doc);
   if (scenarioCheck.issues.length > 0) {
@@ -392,7 +474,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   const critique = await runCritiqueStep({ issueId, workspacePath, doc: planDoc, forced: options.critic === true, json: options.json === true });
   if (!critique.proceed) return;
 
-  const autoSpawnOnFinalize = await readAutoSpawnOnFinalizeFlagAsync(issueId);
+  const autoSpawnOnFinalize = !inline && await readAutoSpawnOnFinalizeFlagAsync(issueId);
 
   // PAN-6512: pins are keyed by item and criterion ID, so refuse if the references changed since they were checked.
   if (scenarioCheck.pins.size > 0 && JSON.stringify(collectScenarioRefs(readPlanSync(planPath))) !== JSON.stringify(collectScenarioRefs(planDoc))) {
@@ -433,13 +515,13 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     audience: 'timeline',
     message: autoSpawnOnFinalize
       ? `${issueId} planning finalized — promoting with auto-start`
-      : `${issueId} planning finalized — awaiting your approval`,
+      : `${issueId} planning finalized — ${inline ? 'its work agent continues' : 'awaiting your approval'}`,
     issueId,
   });
   emitActivityTts({
     utterance: autoSpawnOnFinalize
       ? `${issueId} planning finalized, promoting with auto-start`
-      : `${issueId} planning is done, awaiting your approval`,
+      : `${issueId} planning is done, ${inline ? 'its work agent continues' : 'awaiting your approval'}`,
     priority: 1,
     issueId,
     source: 'planning-agent',
@@ -461,10 +543,16 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   const noPromote = options.promote === false;
   if (!noPromote) {
     emitAutoPromotePhase(issueId, 'completePlanning', 'start', autoSpawnOnFinalize ? 'posting complete-planning autoSpawn request' : 'posting complete-planning request');
-    const promotion = await promotePlanning(issueId, { noPrd: options.prd === false, critic: critique.required });
+    const promotion = await promotePlanning(issueId, { noPrd, critic: critique.required, inline });
     promoted = promotion.success;
     promoteMessage = promotion.message;
     promoteError = promotion.error;
+    // PAN-7326: the answer can be lost (a timeout) after the server finalized the plan. The server
+    // puts the provisional spec back when it fails, so a spec that is no longer provisional is final.
+    if (inline && !promoted && !(await inlinePlanPending(workspacePath))) {
+      promoted = true;
+      promoteError = null;
+    }
 
     workAgentSpawned = promotion.workAgentSpawned;
     workAgentMessage = promotion.workAgentMessage;
@@ -487,7 +575,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
         version: '1',
         issueId,
         canonicalFilename,
-        noPrd: options.prd === false,
+        noPrd,
         autoSpawnRequested: autoSpawnOnFinalize,
         finalizedAt,
         lastError: promoteError ?? 'complete-planning failed',
@@ -525,7 +613,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
       success: promoted || noPromote,
       count: planDoc.plan.items.length,
       canonicalFilename,
-      planStatus: 'proposed',
+      planStatus: inline && promoted ? 'running' : 'proposed',
       promoted,
       promotionDeferred,
       workAgentSpawned,
@@ -540,11 +628,17 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     }));
   } else {
     console.log(chalk.green(`✓ Finalized ${planDoc.plan.items.length} checklist item${planDoc.plan.items.length === 1 ? '' : 's'}`));
-    console.log(chalk.green(`✓ Set plan.status=proposed (canonical: ${canonicalFilename})`));
+    if (!inline) console.log(chalk.green(`✓ Set plan.status=proposed (canonical: ${canonicalFilename})`));
     console.log('');
     if (noPromote) {
       console.log(chalk.cyan('Planning is finalized. Promotion skipped (--no-promote).'));
-      console.log(chalk.dim('Run `pan plan done ' + issueId + '` or click Done in the dashboard to promote.'));
+      console.log(chalk.dim(promotable
+        ? 'Run `pan plan done ' + issueId + '` or click Done in the dashboard to promote.'
+        : `\`pan plan done ${issueId}\` and the dashboard's Done button read the workspace folder feature-${issueId.toLowerCase()}, not this one. Move the plan and its PRD there before you promote.`));
+    } else if (promoted && inline) {
+      console.log(chalk.green(`✓ Plan committed. Continue with pan task next ${issueId}.`));
+    } else if (inline) {
+      console.log(chalk.red(`✗ The plan was not committed: ${promoteError ?? 'complete-planning failed'}. Fix the cause and run pan plan finalize again.`));
     } else if (promoted) {
       console.log(chalk.green(`✓ Plan committed on the feature branch (feature/${issueId.toLowerCase()}); it reaches main when the PR merges. Issue is ready for implementation.`));
       if (promoteMessage) console.log(chalk.dim('  ' + promoteMessage));
@@ -611,8 +705,15 @@ const promoteFailure = (error: string): PromotePlanningResult => ({
   workAgentSpawned: false, workAgentMessage: null, workAgentError: null, workAgentSkipReason: null,
 });
 
-export async function promotePlanning(issueId: string, opts: { noPrd?: boolean; critic?: boolean } = {}): Promise<PromotePlanningResult> {
-  const url = `${getDashboardApiUrl()}/api/issues/${issueId}/complete-planning`;
+export async function promotePlanning(issueId: string, opts: { noPrd?: boolean; critic?: boolean; inline?: boolean } = {}): Promise<PromotePlanningResult> {
+  // PAN-6944: the server promotes into the issue's home; a spanning issue whose
+  // pinned home no longer resolves is refused before the request.
+  try {
+    if (hasRegisteredMembers(issueId)) resolveIssueMembers(issueId);
+  } catch (error) {
+    return promoteFailure(error instanceof Error ? error.message : String(error));
+  }
+  const path = `/api/issues/${issueId}/complete-planning`;
   let lastError = 'complete-planning failed';
 
   for (let attempt = 0; attempt < PROMOTE_MAX_ATTEMPTS; attempt++) {
@@ -622,12 +723,14 @@ export async function promotePlanning(issueId: string, opts: { noPrd?: boolean; 
       const timeout = setTimeout(() => controller.abort(), 90_000);
       let response: Response;
       try {
-        response = await fetch(url, {
+        // PAN-7326: carries the agent's own token from an isolated session, which plain fetch does not.
+        response = await dashboardFetch(path, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Origin: getDashboardApiUrl() },
           body: JSON.stringify({
             ...(opts.noPrd ? { noPrd: true } : {}),
             ...(opts.critic ? { critic: true } : {}),
+            ...(opts.inline ? { inline: true } : {}),
           }),
           signal: controller.signal,
         });

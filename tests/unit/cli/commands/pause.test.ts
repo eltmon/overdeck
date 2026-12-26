@@ -1,5 +1,7 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+// PAN-2421: a large module. Loaded here, it takes none of the first test's 5 s.
+import '../../../../src/cli/commands/pause.js';
 
 const agentMocks = vi.hoisted(() => ({
   resolveAgentTarget: vi.fn(),

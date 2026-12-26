@@ -30,6 +30,7 @@ import { inferProjectForge, normalizeForge, resolveConfiguredRepos } from '../pr
 import { findProjectByPath, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { readGitHubMemberPrFacts } from './github-member-pr-facts.js';
 import { readGitLabMrFacts, type PrFacts } from './pr-facts.js';
+import { reviewBranchFor } from '../workspace-manager/issue-members.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -114,7 +115,7 @@ export async function resolveReviewArtifactTargets(
       `no project is configured for ${issueId}, so there is no registered checkout to read ${workspacePath}'s git through`,
     );
   }
-  const sourceBranch = `feature/${issueId.toLowerCase()}`;
+  const sourceBranch = reviewBranchFor(issueId);
   const repoKey = project.key;
   const registeredCheckout = resolveConfiguredRepos(project.key, project.config.path, project.config, issueId)[0]!.repoPath;
   let env: NodeJS.ProcessEnv;

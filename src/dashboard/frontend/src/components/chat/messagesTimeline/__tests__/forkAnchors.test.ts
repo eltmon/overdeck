@@ -32,4 +32,12 @@ describe('forkAnchorsFor (PAN-5852 D-23)', () => {
   it('offers nothing when disabled', () => {
     expect(forkAnchorsFor(messages, false, false).anchorIds.size).toBe(0);
   });
+
+  it('answers from memory for a list that did not change, and again when it or the turn changed (PAN-7204)', () => {
+    const first = forkAnchorsFor(messages, false, true);
+    expect(forkAnchorsFor(messages, false, true)).toBe(first);
+    expect([...forkAnchorsFor(messages, true, true).anchorIds]).not.toEqual([...first.anchorIds]);
+    expect(forkAnchorsFor([...messages], false, true)).not.toBe(first);
+    expect(forkAnchorsFor([...messages], false, true)).toEqual(first);
+  });
 });

@@ -19,8 +19,10 @@
  */
 
 import { readFile, stat } from 'node:fs/promises';
-import type { ChatMessage, CompactBoundary, WorkLogEntry } from '@overdeck/contracts';
+import { startConversationWork } from '../../../lib/conversation-work.js';
+import type { ChatMessage, CompactBoundary, ToolPicture, WorkLogEntry } from '@overdeck/contracts';
 import type { ParseResult } from './conversation/types.js';
+import { toolPictures } from './conversation/tool-pictures.js';
 import { boundToolResultText } from './conversation/tool-result-bounds.js';
 import { summarizeKimiEntries } from '../../../lib/cost-parsers/kimi-parser.js';
 
@@ -70,6 +72,7 @@ function extractToolOutput(result: KimiLoopEvent['result']): string {
 export async function parseKimiConversationMessages(sessionFile: string): Promise<ParseResult> {
   const fileStats = await stat(sessionFile);
   const raw = await readFile(sessionFile, 'utf-8');
+  const endWork = startConversationWork('parseKimiConversationMessages', sessionFile);
   const lines = raw.split('\n').filter((line) => line.trim().length > 0);
 
   const messages: ChatMessage[] = [];
@@ -149,9 +152,11 @@ export async function parseKimiConversationMessages(sessionFile: string): Promis
       const callId = event.toolCallId ?? '';
       // PAN-5211: image data URLs become placeholders and long text keeps its head and tail.
       const output = boundToolResultText(extractToolOutput(event.result)).text;
+      const pictures = toolPictures(event.result?.output);
       const wl = callId ? toolCallsByCallId.get(callId) : undefined;
       if (wl) {
         if (output) (wl as { result?: string }).result = output;
+        if (pictures) (wl as { pictures?: ToolPicture[] }).pictures = pictures;
         if (callId) toolCallsByCallId.delete(callId);
       } else if (output) {
         sequence += 1;
@@ -162,6 +167,7 @@ export async function parseKimiConversationMessages(sessionFile: string): Promis
           result: output,
           tone: 'tool',
           sequence,
+          ...(pictures ? { pictures } : {}),
         });
       }
       continue;
@@ -186,6 +192,7 @@ export async function parseKimiConversationMessages(sessionFile: string): Promis
     ? usage.usage.inputTokens + usage.usage.outputTokens + (usage.usage.cacheReadTokens ?? 0) + (usage.usage.cacheWriteTokens ?? 0)
     : 0;
 
+  endWork();
   return {
     messages,
     workLog,

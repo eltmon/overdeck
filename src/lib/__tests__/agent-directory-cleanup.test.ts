@@ -414,10 +414,36 @@ describe('closed issue agent directory cleanup', () => {
       nowMs: NOW_MS,
       force: true,
       issues: [{ identifier: 'PAN-1190', status: 'closed', completedAt: OLD_CLOSED_AT }],
+      isClosedNow: async () => true,
     });
 
     expect(result.removed).toEqual(['agent-pan-1190-review']);
     expect(existsSync(join(TEST_DIR, 'agent-pan-1190-review'))).toBe(true);
+  });
+
+  it.each([
+    ['says that the issue is open', async () => false],
+    ['does not answer', async () => { throw new Error('rate limit'); }],
+  ])('keeps the directory of an issue that an old list calls closed when the tracker %s (PAN-7251)', async (_name, answer) => {
+    vi.mocked(listSessionNames).mockReturnValue(Effect.succeed([]));
+    for (const dir of ['agent-pan-1190', 'agent-pan-1190-review']) {
+      mkdirSync(join(TEST_DIR, dir), { recursive: true });
+      writeFileSync(join(TEST_DIR, dir, 'notes.txt'), 'x', 'utf8');
+    }
+    const isClosedNow = vi.fn(answer);
+
+    const result = await cleanupClosedIssueAgentDirectories({
+      agentsDir: TEST_DIR,
+      nowMs: NOW_MS,
+      force: true,
+      issues: [{ identifier: 'PAN-1190', status: 'closed', completedAt: OLD_CLOSED_AT }],
+      isClosedNow,
+    });
+
+    expect(result.removed).toEqual([]);
+    expect(result.protected.sort()).toEqual(['agent-pan-1190', 'agent-pan-1190-review']);
+    expect(existsSync(join(TEST_DIR, 'agent-pan-1190', 'notes.txt'))).toBe(true);
+    expect(isClosedNow.mock.calls).toEqual([['PAN-1190']]); // Once for the issue, not for each directory.
   });
 
   it('protects directories that contain JSONL session files', async () => {

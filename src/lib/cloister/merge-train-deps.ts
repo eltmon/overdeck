@@ -29,6 +29,7 @@ import { withDeftInstallLifted } from '../deft/lift.js';
 import { moveWorkspace, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspaceGitEnvFor } from '../git/trusted-git-env.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
 import type { MergeGateResult } from './merge-gate.js';
 import type { ApprovalCarry, ReconcileDeps, RebaseStatus } from './merge-train-reconciler.js';
 import { appendPipelineEntry, type PipelineJournalEntry } from './pipeline-journal.js';
@@ -72,6 +73,18 @@ export interface TrainIo {
   moveWorkspace: typeof moveWorkspace;
 }
 
+/** `git patch-id --stable` of `git diff base head`; empty when the diff is. */
+export async function gitPatchId(cwd: string, base: string, head: string, env?: NodeJS.ProcessEnv): Promise<string> {
+  if (!SHA_RE.test(base) || !SHA_RE.test(head)) throw new Error(`patch-id needs full shas, got ${base}..${head}`);
+  const { stdout } = await execAsync(`git diff ${base} ${head} | git patch-id --stable`, {
+    cwd,
+    encoding: 'utf-8',
+    ...(env ? { env } : {}),
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return stdout.trim().split(/\s+/)[0] ?? '';
+}
+
 const defaultIo: TrainIo = {
   withDeftInstallLifted,
   withPrivateWorktree,
@@ -98,16 +111,7 @@ const defaultIo: TrainIo = {
   evaluateGate: async (issueId) => (await import('./merge-gate.js')).evaluateIssueMergeGate(issueId),
   waitsForBatch: async (issueId) => (await import('./auto-merge-eligibility.js')).issueWaitsForBatch(issueId),
   reviewRequester: getGuardedReviewRequester,
-  patchId: async (cwd, base, head, env) => {
-    if (!SHA_RE.test(base) || !SHA_RE.test(head)) throw new Error(`patch-id needs full shas, got ${base}..${head}`);
-    const { stdout } = await execAsync(`git diff ${base} ${head} | git patch-id --stable`, {
-      cwd,
-      encoding: 'utf-8',
-      ...(env ? { env } : {}),
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return stdout.trim().split(/\s+/)[0] ?? '';
-  },
+  patchId: gitPatchId,
   readFacts: async (issueId) => (await import('./pr-facts.js')).getPrFacts(
     issueId,
     {},
@@ -156,6 +160,9 @@ export function buildRealReconcileDeps(overrides: Partial<TrainIo> = {}): Reconc
     },
 
     rebaseSibling: async (issueId): Promise<{ status: RebaseStatus; carry?: ApprovalCarry }> => {
+      // PAN-7128: the train never rebases and force-pushes an operator-push branch; it records the refusal as an error.
+      const policyRefusal = operatorPushRefusal(issueId);
+      if (policyRefusal) throw new Error(policyRefusal);
       const ws = io.workspacePathFor(issueId);
       if (!ws) throw new Error(`no workspace for ${issueId}`);
       const env = await io.gitEnvFor(issueId, ws);

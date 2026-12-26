@@ -1,0 +1,134 @@
+{
+  "version": "1",
+  "issueId": "PAN-6964",
+  "created": "2026-12-21T05:54:50.234Z",
+  "updated": "2026-12-21T06:50:31.628Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T06:39Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-21T06:39:48.450Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T06:50Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-21T06:50:31.628Z"
+    }
+  ],
+  "items": {
+    "tstack-entry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6964",
+      "claimedAt": "2026-12-21T05:54:50.234Z",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "docs-dev": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6964",
+      "claimedAt": "2026-12-21T05:57:54.793Z",
+      "doneAt": "2026-12-21T06:13:56.310Z"
+    },
+    "changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6964",
+      "claimedAt": "2026-12-21T05:58:45.357Z",
+      "doneAt": "2026-12-21T06:14:14.466Z"
+    },
+    "tstack-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "tstack-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "tstack-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "tstack-entry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "tstack-entry.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "docs-dev.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:56.310Z"
+    },
+    "docs-dev.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:56.310Z"
+    },
+    "changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:14:14.466Z"
+    },
+    "changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:14:14.466Z"
+    },
+    "live-checkpoint": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6964",
+      "claimedAt": "2026-12-21T06:14:22.607Z",
+      "doneAt": "2026-12-21T06:16:04.985Z"
+    },
+    "live-checkpoint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:16:04.985Z"
+    },
+    "live-checkpoint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:16:04.985Z"
+    },
+    "live-checkpoint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:16:04.985Z"
+    },
+    "docs-user": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6964",
+      "claimedAt": "2026-12-21T06:16:11.281Z",
+      "doneAt": "2026-12-21T06:17:52.659Z"
+    },
+    "docs-user.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:17:52.659Z"
+    },
+    "docs-user.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:17:52.659Z"
+    },
+    "docs-user.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:17:52.659Z"
+    },
+    "docs-user.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:17:52.659Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-21T06:39:48Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6964\n\nPull request: https://github.com/eltmon/overdeck/pull/6969 (head `6e892138`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/156582046187/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50742911719/job/156582046187  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-21T06:50:31Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6964\n\n# Review — PAN-6964\n## Verdict: CHANGES REQUESTED — CI test-shard (4/4) is red: `tests/unit/skills/pan-skills-skill.test.ts` requires the pan-skills bundled skill to name every KNOWN_PACKS id, and the committed branch does not add `tstack` to it\n\n## Context\n- Run ID: agent-pan-6964-review-6e892138\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6964/.pan/review/agent-pan-6964-review-6e892138/context.json\n- Branch / workspace: feature/pan-6964 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6964\n- PR: https://github.com/eltmon/overdeck/pull/6969 (OPEN, MERGEABLE)\n- HEAD reviewed: 6e89213813b41bad6b77105abc2e42d68a1ad740\n- Base / prior cycle SHA: origin/main merge-base; no prior review cycle (`.pan/review/` holds only this run)\n\n## Blocking Findings\n\n### [correctness] New KNOWN_PACKS id breaks the pan-skills skill contract test — `sync-sources/skills/pan-skills/SKILL.md:40`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect, in_pr_scope. It is also a specification gap: the PRD (`.pan/drafts/PAN-6964.md`, WI-1 to WI-5) never lists `sync-sources/skills/pan-skills/SKILL.md`, even though `tests/unit/skills/pan-skills-skill.test.ts` (PAN-5540 WI-9) says: \"A new KNOWN_PACKS id or built-in group fails this test until the skill lists it.\"\n- Trigger and changed-code connection: `src/lib/skill-packs/adapters.ts` adds `KNOWN_PACKS.tstack`. The test `names every known pack and pack group` loops over `Object.keys(KNOWN_PACKS)` and expects the SKILL.md text to contain `` `tstack` ``. The committed SKILL.md has no tstack row.\n- Expected / observed / impact: Expected the full test suite to stay green. Observed on CI for this exact HEAD: `test-shard (4/4)` failed with `AssertionError: tstack: expected '---\\nname: pan-skills\\ndescription: \"…' to contain '`tstack`'` (`Test Files 1 failed | 1042 passed`; `Tests 1 failed | 11796 passed`). This is a required CI check, so the PR cannot merge green. The user-facing effect matches the failure: an agent that the bundled `pan-skills` skill sends to find a missing skill (for example \"Theo's file-pr skill\") would not learn that `tstack` holds it.\n- Evidence: CI run 50742911719, job 156582046187 (log lines 10723–10835). The worktree now has an **uncommitted** edit that adds a `tstack` row to SKILL.md. That edit is not part of the reviewed HEAD and does not change this verdict.\n- Fix: Commit the `tstack` row in the `## Known packs` table of `sync-sources/skills/pan-skills/SKILL.md`. The uncommitted row in the worktree is suitable. Also add `tstack` to the frontmatter `description` list (`…pstack, atlassian, sageox, …`) so it matches the table (this part is advisory; the test does not check it). Then confirm `npx vitest run tests/unit/skills/pan-skills-skill.test.ts` passes and that CI `test-shard` goes green. Changing this file may also need `lint:skills` and the `sync-sources` contract gates: run `npm run lint:changed`.\n\n## Non-blocking Findings\n- `~` `cli/skills-commands.mdx:126` lists the known packs for `pan skills pack add` (`mattpocock`, `pstack`, `gstack`, `deft`, `sageox`, `atlassian`, the four video packs) and says which default the ref. It omits `tstack`, which is now stale for the CLI reference page. The PRD did not name this file, but FR-6 asks the docs to list tstack. Add `tstack` to the list in the same fix. The sentence's \"every one except `mattpocock`, `gstack` and `deft`\" stays correct, because tstack defaults its ref.\n- Enumeration sweep of the committed HEAD (files that name pstack, sageox and atlassian but not tstack): `changelog.mdx` (history; must not be edited), `docs/token-spend-report/timelapse/data.json` (generated data), and `adapters.test.ts`, `sources.test.ts` and `SkillPacksSection.test.tsx` (self-contained fixtures). None of these needs a change. The two that do are `sync-sources/skills/pan-skills/SKILL.md` (blocker) and `cli/skills-commands.mdx` (above). The `Known packs not added (2)` sample in `features/skill-packs.mdx:204` is an illustrative partial listing with no stale count.\n- `?` `src/dashboard/frontend/src/components/skills/SkillPacksSection.test.tsx:59` holds a static `KNOWN_IDS` fixture without `tstack`. It is a self-contained fixture: it is not compared with `KNOWN_PACKS`, so it needs no change.\n- `≉` The PRD's file list missed the pan-skills skill (see the blocker). If a future known-pack PRD uses this one as its template, add \"`sync-sources/skills/pan-skills/SKILL.md` table row\" to the work item.\n- CodeRabbit: skipped on this PR (status \"skipping\"), so it gave no findings to verify.\n\n## Coverage\n\nChanged-file ledger (13 files):\n| File | Status |\n| --- | --- |\n| `src/lib/skill-packs/adapters.ts` | Reviewed. The data-only entry matches FR-1 exactly: no new field, no `skillsRoot`, no `disclosure`. `ref` is a 40-hex commit that exists on the fork. |\n| `src/lib/skill-packs/__tests__/tstack.test.ts` | Reviewed. It uses temp-dir fixtures only, reads no source files, and adds no skip/only. The fixture tree matches the pinned commit's tree (verified with the GitHub API, including mode 100755 on `pr-wait`). |\n| `src/lib/skill-packs/__tests__/pack-metadata.test.ts` | Reviewed. The alias test matches AC-4. The collision test is unchanged. |\n| `src/lib/skill-packs/__tests__/known.test.ts` | Reviewed. It adds `tstack` to the addable list and the `packAddCommand` assertion, and changes the counts from 10 to 11. |\n| `features/skill-packs.mdx` | Reviewed. It has the catalog row, the alias row, the known/default-ref/addable/commit-ref sentences, the fork sync row, and a `### tstack` section above `### gstack`. The preview block matches the checkpoint line for line. `grep -c tstack` = 22. |\n| `configuration/skills.mdx` | Reviewed. The `ref` row names tstack. |\n| `docs/SKILL-PACKS.md` | Reviewed. The `ref` and `optIn` rows name tstack. |\n| `docs/USAGE.md` | Reviewed. The comment names tstack. |\n| `changelog.d/pan-6964.md` | Reviewed. One `#### New` heading, one bullet that lists 4 default and 6 opt-in skills, and a link to #6964. `changelog.mdx` is untouched. |\n| `.pan/drafts/PAN-6964-live-checkpoint.md` | Reviewed. It records the add preview, the mount listing of 4 skills, and the `inherit` revert. |\n| `.pan/drafts/PAN-6964.md` | Reviewed as the spec (source of the spec gap above). |\n| `.pan/specs/…tstack….xbrief.json`, `.pan/continues/PAN-6964.xbrief.json` | Not applicable: planning artifacts with no runtime effect. |\n\nDimensions:\n- **Correctness:** The entry is consumed through `readPackManifest` (plain adapter, default `skills/` root), `notAddableReason`/`packAddCommand` (known.ts), and `resolvePackAlias` (pack-metadata.ts). I traced all three through the tests and the live checkpoint. The opt-in filter at mount time is proven by the checkpoint's `ls` of 4 skills. The only defect is the contract-test break above.\n- **Security:** The source is an operator-controlled fork, pinned to a commit that exists (`gh api repos/eltmon/tstack/commits/b4260d8…`). `pr-wait` is reported as an executable that is not applied, and Overdeck never runs it. Adding a pack still requires trust confirmation. No new trust boundary.\n- **Performance:** Not applicable: one static map entry, no runtime loops or I/O added.\n- **Requirements/UX:** FR-1 to FR-7 are met in the committed code and docs. The pan-skills discovery skill, which a user reaches by asking an agent for a missing skill, was missed (blocker).\n\nAC matrix:\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 entry toEqual + 40-hex ref | met | tstack.test.ts; local vitest 101/101 pass |\n| 2 10 skills alphabetical, optIn flags, MIT | met | tstack.test.ts test 2 |\n| 3 notAppliedLabels + agents false | met | tstack.test.ts test 3 |\n| 4 aliases resolve; collision test unchanged | met | pack-metadata.test.ts |\n| 5 notAddableReason null, packAddCommand, adapters.test.ts unchanged | met | known.test.ts; adapters.test.ts not in diff |\n| 6 checkpoint add preview | met | checkpoint file \"Add\" section |\n| 7 mounted tstack/skills = 4 defaults | met | checkpoint file \"Project level\" section |\n| 8 inherit revert; no .tmp staged | met | checkpoint \"Cleanup\"; no `.tmp/` in diff |\n| 9 catalog + alias rows | met | features/skill-packs.mdx diff |\n| 10 sentences + fork table, count ≥ 10 | met | count 22 |\n| 11 ### tstack section with babysit-pr / 30 s / `pan pr wait` | met | section text; `REPEAT_WINDOW_SECONDS = 30` in `src/lib/launcher-gh-shim-limits.ts:29`; pr-wait `--interval 20` default confirmed at the pinned commit |\n| 12 preview matches checkpoint; lint:docs | met | blocks are identical; CI `lint` and `lint-group (core)` pass |\n| 13 SKILL-PACKS.md ref + optIn rows | met | diff |\n| 14 skills.mdx + USAGE.md | met | diff |\n| 15 changelog single #### New | met | file |\n| 16 lint:docs; changelog.mdx unchanged | met | CI lint pass; not in diff |\n| (implicit) full suite green | **unmet** | CI test-shard 4/4 red (blocker) |\n\n## Verification\n- `gh pr checks feature/pan-6964` (HEAD 6e89213): `test-shard (4/4)` **fail**. Shards 1–3 pass; build, lint, every lint-group, test-browser, and bare-host pass. On a re-check, `test-e2e` and `test-frontend` both **pass**. HEAD was unchanged at re-check (local HEAD and PR headRefOid are both 6e89213). `overdeck/test` verification gate passed (install + typecheck).\n- Failed job log: one failure, `tests/unit/skills/pan-skills-skill.test.ts > names every known pack and pack group`, `tstack` missing.\n- `npx vitest run src/lib/skill-packs/__tests__/{tstack,pack-metadata,known,adapters}.test.ts`: 4 files, 101 tests passed.\n- GitHub API: `eltmon/tstack` is a fork of `t3dotgg/tstack`. Commit `b4260d887cf22bd26617cdf86847138577d46414` exists, and its tree matches the PRD source facts and the test fixture.\n- `npm run lint:effect-diagnostics`: reused CI `lint-group (effect)` for this HEAD (pass). The change is a data-only object-literal entry.\n- Did not run `pan-skills-skill.test.ts` locally: the worktree's uncommitted SKILL.md edit would make a local run unrepresentative of HEAD. CI is the exact-HEAD evidence.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6964/.pan/review/agent-pan-6964-review-6e892138/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6964 -m \"Fixed review issues\"`"
+    }
+  ]
+}

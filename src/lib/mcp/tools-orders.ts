@@ -5,6 +5,12 @@
  * tool takes an optional `project` (a registered project key), appended to
  * the query string. `audience: 'any'` (D-3): a caller's scope decides, as
  * for `start_issue`.
+ *
+ * PAN-6944: `project` only selects whose books are read; it never widens what the caller may see.
+ * The dashboard judges each item by its home project against the caller's own token and returns an
+ * item the caller cannot read as `{ issue, status, waitingReason }` only. `memberProjects` and
+ * `releasePrereqs` are checked here for shape only; the route validates them (registration, exact
+ * tags and cycles) and its error text is passed back as is.
  */
 import {
   type ArgResult,
@@ -27,8 +33,26 @@ const LANE_PROPERTY = { type: 'string', enum: ['A', 'B'], description: 'Lane A r
 const PREREQS_PROPERTY = { type: 'array', items: { type: 'string' }, description: 'Issue ids that must land first.' } as const;
 const RE_VERIFY_PROPERTY = { type: 'boolean', description: 'Re-check the PRD before starting.' } as const;
 const PLAN_AT_PICKUP_PROPERTY = { type: 'boolean', description: 'Write the plan when the issue starts.' } as const;
+const MEMBER_PROJECTS_PROPERTY = {
+  type: 'array',
+  items: { type: 'string' },
+  description: 'Registered project keys to attach to the issue at pickup, beside its home. On update, a list replaces the stored one and [] clears it.',
+} as const;
+const RELEASE_PREREQS_PROPERTY = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: {
+      project: { type: 'string', description: 'The registered project that produces the release.' },
+      issue: { type: 'string', description: 'The producer issue in that project.' },
+      tag: { type: 'string', description: 'One exact Git tag, for example v2.4.0 (no patterns, refs/ prefixes or ranges).' },
+    },
+    required: ['project', 'issue', 'tag'],
+  },
+  description: 'Releases that must exist before the issue starts: the tag must contain the producer issue\'s merged work. On update, a list replaces the stored one and [] clears it.',
+} as const;
 
-/** Appends `project=<key>` to `path` with `?` or `&`, whichever it needs. */
+/** Appends `project=<key>` to `path` with `?` or `&`, whichever it needs. A selector only: the server scopes the answer to the caller's token. */
 function withProject(path: string, project: string | undefined): string {
   if (project === undefined) return path;
   const sep = path.includes('?') ? '&' : '?';
@@ -51,6 +75,21 @@ function optionalStringList(args: Record<string, unknown>, field: string): ArgRe
     return { ok: false, error: errorResult(`${field} must be a list of strings`) };
   }
   return { ok: true, value };
+}
+
+/** PAN-6944: an optional list of `{ project, issue, tag }` release waits; `undefined` when absent. */
+function optionalReleaseList(args: Record<string, unknown>, field: string): ArgResult<Array<{ project: string; issue: string; tag: string }> | undefined> {
+  const value = args[field];
+  if (value === undefined) return { ok: true, value: undefined };
+  const isRelease = (entry: unknown): entry is { project: string; issue: string; tag: string } => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const raw = entry as Record<string, unknown>;
+    return ['project', 'issue', 'tag'].every((key) => typeof raw[key] === 'string' && (raw[key] as string).trim() !== '');
+  };
+  if (!Array.isArray(value) || !value.every(isRelease)) {
+    return { ok: false, error: errorResult(`${field} must be a list of { project, issue, tag } with non-empty strings`) };
+  }
+  return { ok: true, value: value.map(({ project, issue, tag }) => ({ project, issue, tag })) };
 }
 
 /** An optional lane argument (A or B); `undefined` when absent. */
@@ -243,6 +282,8 @@ const addOrderBookIssues: OverdeckTool = {
       prereqs: PREREQS_PROPERTY,
       reVerify: RE_VERIFY_PROPERTY,
       planAtPickup: PLAN_AT_PICKUP_PROPERTY,
+      memberProjects: MEMBER_PROJECTS_PROPERTY,
+      releasePrereqs: RELEASE_PREREQS_PROPERTY,
       project: PROJECT_PROPERTY,
     },
     required: ['book', 'issues'],
@@ -262,6 +303,10 @@ const addOrderBookIssues: OverdeckTool = {
     if (!reVerify.ok) return reVerify.error;
     const planAtPickup = optionalBoolean(args, 'planAtPickup');
     if (!planAtPickup.ok) return planAtPickup.error;
+    const memberProjects = optionalStringList(args, 'memberProjects');
+    if (!memberProjects.ok) return memberProjects.error;
+    const releasePrereqs = optionalReleaseList(args, 'releasePrereqs');
+    if (!releasePrereqs.ok) return releasePrereqs.error;
     const project = optionalString(args, 'project');
     if (!project.ok) return project.error;
 
@@ -271,15 +316,56 @@ const addOrderBookIssues: OverdeckTool = {
       ...(prereqs.value !== undefined ? { prereqs: prereqs.value } : {}),
       ...(reVerify.value !== undefined ? { reVerify: reVerify.value } : {}),
       ...(planAtPickup.value !== undefined ? { planAtPickup: planAtPickup.value } : {}),
+      ...(memberProjects.value !== undefined ? { memberProjects: memberProjects.value } : {}),
+      ...(releasePrereqs.value !== undefined ? { releasePrereqs: releasePrereqs.value } : {}),
     }));
     return routeResult(await ctx.api.request('POST', withProject(`/api/orders/${encodeURIComponent(book.value)}/items`, project.value), { items }));
+  },
+};
+
+/** PAN-6398 FR-6: the epic-to-book route, as `pan orders add-epic` calls it. */
+const addOrderBookEpic: OverdeckTool = {
+  name: 'add_order_book_epic',
+  title: 'Add epic to order book',
+  description: "Build an order book from an epic's children in build order: hard dependencies become prerequisites and issues in the same conflict zone run one after another. Every issue goes to lane A. Call it first with dryRun: true and show the operator the preview; without dryRun it writes. Without book it creates a new draft book.",
+  scope: 'operate',
+  audience: 'any',
+  fencedForIsolated: true,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      epic: { type: 'string', description: 'The epic issue id.' },
+      book: { type: 'string', description: 'An existing order book id to add to. Omit it to create a new draft book.' },
+      name: { type: 'string', description: "The new book's name. Default: the epic's title." },
+      dryRun: { type: 'boolean', description: 'true returns the preview and writes nothing. Default false.' },
+      project: PROJECT_PROPERTY,
+    },
+    required: ['epic'],
+  },
+  async run(args, ctx) {
+    const epic = requiredString(args, 'epic');
+    if (!epic.ok) return epic.error;
+    const book = optionalString(args, 'book');
+    if (!book.ok) return book.error;
+    const name = optionalString(args, 'name');
+    if (!name.ok) return name.error;
+    const dryRun = optionalBoolean(args, 'dryRun');
+    if (!dryRun.ok) return dryRun.error;
+    const project = optionalString(args, 'project');
+    if (!project.ok) return project.error;
+    return routeResult(await ctx.api.request('POST', withProject('/api/orders/from-epic', project.value), {
+      epic: epic.value,
+      ...(book.value !== undefined ? { bookId: book.value } : {}),
+      ...(name.value !== undefined ? { name: name.value } : {}),
+      dryRun: dryRun.value ?? false,
+    }));
   },
 };
 
 const updateOrderBookIssue: OverdeckTool = {
   name: 'update_order_book_issue',
   title: 'Update order book issue',
-  description: 'Move an issue within or between lanes, or change what it waits for.',
+  description: 'Move an issue within or between lanes, or change what it waits for (issues, releases) and which member projects it attaches.',
   scope: 'operate',
   audience: 'any',
   fencedForIsolated: true,
@@ -293,6 +379,8 @@ const updateOrderBookIssue: OverdeckTool = {
       prereqs: PREREQS_PROPERTY,
       reVerify: RE_VERIFY_PROPERTY,
       planAtPickup: PLAN_AT_PICKUP_PROPERTY,
+      memberProjects: MEMBER_PROJECTS_PROPERTY,
+      releasePrereqs: RELEASE_PREREQS_PROPERTY,
       project: PROJECT_PROPERTY,
     },
     required: ['book', 'issue'],
@@ -312,11 +400,18 @@ const updateOrderBookIssue: OverdeckTool = {
     if (!reVerify.ok) return reVerify.error;
     const planAtPickup = optionalBoolean(args, 'planAtPickup');
     if (!planAtPickup.ok) return planAtPickup.error;
+    const memberProjects = optionalStringList(args, 'memberProjects');
+    if (!memberProjects.ok) return memberProjects.error;
+    const releasePrereqs = optionalReleaseList(args, 'releasePrereqs');
+    if (!releasePrereqs.ok) return releasePrereqs.error;
     const project = optionalString(args, 'project');
     if (!project.ok) return project.error;
 
-    if (lane.value === undefined && order.value === undefined && prereqs.value === undefined && reVerify.value === undefined && planAtPickup.value === undefined) {
-      return errorResult('give at least one of lane, order, prereqs, reVerify or planAtPickup');
+    if (
+      lane.value === undefined && order.value === undefined && prereqs.value === undefined && reVerify.value === undefined
+      && planAtPickup.value === undefined && memberProjects.value === undefined && releasePrereqs.value === undefined
+    ) {
+      return errorResult('give at least one of lane, order, prereqs, reVerify, planAtPickup, memberProjects or releasePrereqs');
     }
 
     const body: Record<string, unknown> = {};
@@ -325,6 +420,8 @@ const updateOrderBookIssue: OverdeckTool = {
     if (prereqs.value !== undefined) body['prereqs'] = prereqs.value;
     if (reVerify.value !== undefined) body['reVerify'] = reVerify.value;
     if (planAtPickup.value !== undefined) body['planAtPickup'] = planAtPickup.value;
+    if (memberProjects.value !== undefined) body['memberProjects'] = memberProjects.value;
+    if (releasePrereqs.value !== undefined) body['releasePrereqs'] = releasePrereqs.value;
 
     return routeResult(await ctx.api.request('PATCH', withProject(`/api/orders/${encodeURIComponent(book.value)}/items/${encodeURIComponent(issue.value)}`, project.value), body));
   },
@@ -396,4 +493,5 @@ export const ORDER_TOOLS: readonly OverdeckTool[] = [
   updateOrderBookIssue,
   removeOrderBookIssue,
   startOrderBook,
+  addOrderBookEpic,
 ];

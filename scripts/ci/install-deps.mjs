@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+// PAN-7089: retries a transient registry failure (seen as npm/bun 403s on
+// main 2026-12-23, run 51273198445) instead of failing CI on one attempt.
+// Classifies by the installer's own output text, not its exit code: bun
+// exits 127 for both a 403 and an integrity error alike, because it still
+// runs the `prepare` script after a failed download.
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const INSTALLERS = {
+  bun: ['bun', 'install', '--frozen-lockfile'],
+  npm: ['npm', 'ci'],
+};
+const RETRY_WAITS_MS = [10_000, 30_000];
+// Matched on the output, never the exit code: bun exits 127 for a 403 and for
+// an integrity error alike, because it still runs the `prepare` script.
+const NEVER_RETRY = [
+  /lockfile is frozen/i,
+  /failed to parse lockfile/i,
+  /integrity ?check ?failed/i,
+  /\bcode (?:EUSAGE|EINTEGRITY)\b/,
+];
+// bun exits 0 when an optional package's download fails, and leaves it out.
+const SKIPPED_DOWNLOAD = /^warn: GET \S+ - [45]\d\d\s*$/m;
+const ANSI = /\u001b\[[0-9;]*m/g;
+
+// The global setTimeout, not node:timers/promises: Vitest cannot fake that one.
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+export function runCommand([command, ...args]) {
+  return new Promise((resolve) => {
+    let output = '';
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    for (const name of ['stdout', 'stderr']) {
+      child[name].setEncoding('utf8');
+      child[name].on('data', (text) => {
+        output += text;
+        process[name].write(text);
+      });
+    }
+    child.on('error', (error) => resolve({ code: 1, output, startError: error.message }));
+    child.on('close', (code) => resolve({ code: code ?? 1, output }));
+  });
+}
+
+function reason(output) {
+  const lines = output.split(/\r?\n/).map((line) => line.trim());
+  const line = lines.find((l) => /^(?:npm )?error\b/i.test(l)) ?? lines.find((l) => SKIPPED_DOWNLOAD.test(l));
+  return (line ?? 'no error line in the output').replaceAll('%', '%25');
+}
+
+export async function installWithRetry(command, { run = runCommand, log = console.log } = {}) {
+  const label = command.join(' ');
+  const attempts = RETRY_WAITS_MS.length + 1;
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await run(command);
+    const output = result.output.replace(ANSI, '');
+    if (result.startError) {
+      log(`::error title=Install failed::${label} could not start: ${result.startError}`);
+      return result.code;
+    }
+    const skipped = result.code === 0 && SKIPPED_DOWNLOAD.test(output);
+    if (result.code === 0 && !skipped) return 0;
+    const why = reason(output);
+    if (!skipped && NEVER_RETRY.some((pattern) => pattern.test(output))) {
+      log(`::error title=Install failed::${label} failed (exit ${result.code}) and is not retried: ${why}`);
+      return result.code;
+    }
+    if (attempt === attempts) {
+      const code = skipped ? 1 : result.code;
+      log(`::error title=Install failed::${label} failed on all ${attempts} attempts (exit ${code}): ${why}`);
+      return code;
+    }
+    const waitMs = RETRY_WAITS_MS[attempt - 1];
+    log(`::warning title=Install retried::${label} attempt ${attempt} of ${attempts} failed; retrying in ${waitMs / 1000} s: ${why}`);
+    await sleep(waitMs);
+  }
+}
+
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+
+if (isMain) {
+  const command = INSTALLERS[process.argv[2]];
+  if (!command) {
+    console.error('usage: node scripts/ci/install-deps.mjs <bun|npm>');
+    process.exit(2);
+  }
+  process.exitCode = await installWithRetry(command);
+}

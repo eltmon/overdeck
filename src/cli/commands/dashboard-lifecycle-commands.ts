@@ -35,6 +35,7 @@ export function registerReloadAndRestartCommands(program: Command): void {
     .description('Build Overdeck, then restart the dashboard only after the build succeeds')
     .allowExcessArguments(false)
     .option('--skip-build', 'Skip npm run build and restart the existing bundle')
+    .option('--green', 'Build the newest commit on origin/main whose CI passed instead of its tip; changes nothing when none is newer than the running build')
     .option('--force', 'Bypass the agent deploy-window gate (agent-initiated reloads are otherwise refused while deploy-window block reasons are active)')
     .option('--health-timeout <duration>', 'Dashboard /api/health wait budget — ms, or Ns/Nm suffix (default 30s; floor 1000ms)')
     .option('--deacon', 'Start Cloister/Deacon on the reloaded dashboard (always on after a reload)')

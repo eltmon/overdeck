@@ -12,10 +12,11 @@
  */
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Request } from '@playwright/test';
 import type { DashboardSnapshot, FeedEntryRow, FeedIssueRow, FeedRow, FeedStage, IssueActivityResponse, IssueTimelineItem } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly } from './fixtures/route-teardown.js';
+import { isGet, nextLoadResponse, nextResponse } from './fixtures/next-response.js';
 
 test.setTimeout(120_000);
 
@@ -164,6 +165,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await dashboard?.stop(); });
 
+/** Diagnostics' own read; EventRouter also reads /api/activity, without a limit (PAN-7031). */
+const isActivityLog = (request: Request) => isGet('/api/activity')(request) && new URL(request.url()).searchParams.has('limit');
+
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
@@ -186,7 +190,8 @@ async function expectNoHorizontalScroll(page: Page, container: string): Promise<
   expect(overflow).toEqual([]);
 }
 
-const badgeSitsOnTitleLine = (page: Page, scope: string) => page.locator(`${scope} [data-testid="feed-row-PAN-6652"]`).evaluate((row) => {
+const badgeSitsOnTitleLine = (page: Page, scope: string) => page.locator(`${scope} [data-testid="feed-row-PAN-6652"]`).evaluate(async (row) => {
+  await document.fonts.ready; // the title wraps by its web font (PAN-7031)
   const title = row.querySelector('[data-testid="feed-row-title"]')!.getBoundingClientRect();
   const badge = row.querySelector('[data-testid="feed-badge"]')!.getBoundingClientRect();
   const id = row.querySelector('button span span')!.getBoundingClientRect();
@@ -200,8 +205,11 @@ test('a decision link lands on the Feed although Diagnostics is the stored view'
     await page.evaluate(() => localStorage.setItem('overdeck.ui.activityStream', 'normal'));
     await page.goto(`${baseUrl}/activity`);
     await expect(page.getByTestId('activity-stream-diagnostics')).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+    const agentRequests = nextLoadResponse(page, isGet('/api/agent-requests'));
+    const flywheel = nextLoadResponse(page, isGet('/api/flywheel/status'));
     await page.goto(`${baseUrl}/activity?view=feed`);
     await expect(page.getByTestId('activity-stream-feed')).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+    await Promise.all([agentRequests, flywheel]);
     await expect(page.getByRole('region', { name: 'Needs you' })).toContainText('OPENAI_API_KEY');
     await expect(page.getByTestId('needs-you-flywheel-row')).toHaveCount(2);
     await expect(page.getByTestId('needs-you-flywheel-row').first().getByTestId('feed-row-title')).toHaveText('Flywheel request');
@@ -223,13 +231,17 @@ for (const dark of [true, false]) {
       await shot(page, `phone-${theme}`);
 
       const row = page.getByTestId('feed-row-PAN-6697');
+      const history = nextResponse(page, isGet('/api/issues/PAN-6697/activity'));
       await row.getByRole('button').first().click();
+      await history;
       await expect(row.getByTestId('stage-trail')).toContainText('Fixing checks');
       await expectNoHorizontalScroll(page, '[data-testid="activity-feed-tab"]');
       await row.scrollIntoViewIfNeeded();
       await shot(page, `phone-expanded-${theme}`);
 
+      const log = nextResponse(page, isActivityLog);
       await page.getByTestId('activity-stream-diagnostics').click();
+      await log;
       await expect(page.getByText(/phase=stackHealthGate/).first()).toBeVisible();
       await expectNoHorizontalScroll(page, '[data-testid="activity-diagnostics"]');
       await shot(page, `phone-diagnostics-${theme}`);
@@ -247,7 +259,9 @@ for (const dark of [true, false]) {
       await expectNoHorizontalScroll(wide, '[data-testid="activity-feed-tab"]');
       await shot(wide, `desktop-${theme}`);
       const row = wide.getByTestId('feed-row-PAN-6697');
+      const history = nextResponse(wide, isGet('/api/issues/PAN-6697/activity'));
       await row.getByRole('button').first().click();
+      await history;
       await expect(row.getByTestId('stage-trail')).toBeVisible();
       const group = wide.getByTestId('feed-group-row');
       await group.getByRole('button').first().click();
@@ -255,7 +269,9 @@ for (const dark of [true, false]) {
       await shot(wide, `desktop-expanded-${theme}`);
       await wide.getByRole('region', { name: 'System' }).scrollIntoViewIfNeeded();
       await shot(wide, `desktop-system-${theme}`);
+      const log = nextResponse(wide, isActivityLog);
       await wide.getByTestId('activity-stream-diagnostics').click();
+      await log;
       await expect(wide.getByText(/phase=stackHealthGate/).first()).toBeVisible();
       await expectNoHorizontalScroll(wide, '[data-testid="activity-diagnostics"]');
       await shot(wide, `desktop-diagnostics-${theme}`);

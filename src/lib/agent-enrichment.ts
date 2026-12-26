@@ -32,6 +32,7 @@ import {
   readOpenOperatorDecision,
   type OperatorDecision,
 } from './cloister/operator-decision.js'
+import { oldestOpenCallStart } from './agents/permission-prompt-start.js'
 import { isAskUserQuestionHookDenyToolResult, isUserTextEntry } from './ask-user-question-signals.js'
 import { carriedAsksBefore, noteOperatorTurnInWindow, readPendingInputWindow, type CarriedAsk } from './pending-input-window.js'
 
@@ -98,6 +99,8 @@ export interface AgentEnrichment {
   pendingQuestionCount: number
   pendingQuestionPrompt?: string
   pendingQuestionReason?: string
+  /** PAN-7057 — when the tool call behind the permission prompt was asked for. */
+  approvalWaitingSince?: string
   // PAN-1520 — unified pending-input surfaces.
   pendingInputCount: number
   pendingInputKinds: PendingInputKind[]
@@ -849,8 +852,15 @@ export async function computeAgentEnrichment(
     appendPaneDetectionKind(detection, pendingInputKinds)
   }
 
+  let approvalWaitingSince: string | null = null
+  if (pendingInputKinds.includes('permissionRequest')) {
+    jsonlPath ??= await getAgentJsonlPath(agentId)
+    if (jsonlPath) approvalWaitingSince = await oldestOpenCallStart(jsonlPath)
+  }
+
   return {
     role,
+    ...(approvalWaitingSince ? { approvalWaitingSince } : {}),
     hasPendingQuestion,
     // PAN-3233 — pane/runtime blocking detections carry no JSONL AskUserQuestion
     // entries, so this used to report count 0 even when hasPendingQuestion was

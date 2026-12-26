@@ -1,0 +1,57 @@
+{
+  "version": "1",
+  "issueId": "PAN-6947",
+  "created": "2026-12-21T02:42:28.034Z",
+  "updated": "2026-12-21T02:59:11.091Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "guard-subdir-listing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6947",
+      "claimedAt": "2026-12-21T02:42:28.034Z",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "changelog-entry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6947",
+      "claimedAt": "2026-12-21T02:49:09.671Z",
+      "doneAt": "2026-12-21T02:49:37.188Z"
+    },
+    "changelog-entry.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:37.188Z"
+    },
+    "changelog-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:59:11.091Z"
+    },
+    "changelog-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:59:11.091Z"
+    }
+  }
+}

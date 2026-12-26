@@ -117,7 +117,7 @@ describe('PlanUsageWidget (PAN-6054)', () => {
   it('posts one refresh on mount and never polls', async () => {
     show();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('/api/plan-usage/refresh', { method: 'POST' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/plan-usage/refresh?opened=1', { method: 'POST' });
     await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

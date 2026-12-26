@@ -18,8 +18,11 @@ import {
   invalidateKnowledgeViewerInstallationCache,
   type KnowledgeViewerStatus,
 } from '../services/knowledge-viewer.js';
+import { guardSocket } from '../../../lib/connection-guard.js';
+import { isCrossSiteBrowserRequest } from '../../../lib/browser-request-guard.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publicIngressOfIncoming } from '../public-ingress.js';
+import { onUpgrade } from '../upgrade-dispatcher.js';
 import { httpHandler } from './http-handler.js';
 import {
   rejectUnauthorizedDashboardRequest,
@@ -316,45 +319,44 @@ export function setupKnowledgeViewerProxy(
       const wrapped = (request: http.IncomingMessage, response: http.ServerResponse) => {
         const projectKey = viewerProjectForRequest(request);
         if (projectKey) {
-          void proxyKnowledgeViewerHttp(request, response, projectKey, routeHandlers);
+          proxyKnowledgeViewerHttp(request, response, projectKey, routeHandlers).catch((error: unknown) => {
+            if (!response.headersSent) writeJsonError(response, 502, errorMessage(error));
+            else response.destroy();
+          });
           return;
         }
         (listener as (req: http.IncomingMessage, res: http.ServerResponse) => void)(request, response);
       };
       return originalOn(event, wrapped as never);
     }
-    if (event === 'upgrade') {
-      const wrapped = (request: http.IncomingMessage, socket: Socket, head: Buffer) => {
-        if (viewerProjectForRequest(request)) return;
-        (listener as (req: http.IncomingMessage, socket: Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
     return originalOn(event, listener as never);
   } as typeof server.on;
 
-  originalOn('upgrade', (request: http.IncomingMessage, socket: Socket, head: Buffer) => {
-    const projectKey = viewerProjectForRequest(request);
-    if (!projectKey) return;
-    const access = authorizeViewerRequest(request, projectKey);
-    if (!access.ok) {
-      rejectUpgrade(socket, 401, 'Unauthorized');
-      return;
-    }
-    if (!viewerOriginIsAllowed(request)) {
-      rejectUpgrade(socket, 403, 'Invalid origin');
-      return;
-    }
-
-    void routeHandlers.resolveTarget(projectKey).then((target) => {
-      if (!target) {
-        rejectUpgrade(socket, 503, 'Knowledge viewer is not running');
+  onUpgrade(server, {
+    name: 'setupKnowledgeViewerProxy',
+    takes: (request) => viewerProjectForRequest(request) !== null,
+    handle: (request, socket, head) => {
+      const projectKey = viewerProjectForRequest(request)!;
+      const access = authorizeViewerRequest(request, projectKey);
+      if (!access.ok) {
+        rejectUpgrade(socket, 401, 'Unauthorized');
         return;
       }
-      wss.handleUpgrade(request, socket, head, (client) => {
-        bridgeWebSocket(client, request, knowledgeViewerUpstreamUrl(request.url || '/', target, true));
-      });
-    }).catch((error) => rejectUpgrade(socket, 502, errorMessage(error)));
+      if (!viewerOriginIsAllowed(request)) {
+        rejectUpgrade(socket, 403, 'Invalid origin');
+        return;
+      }
+
+      void routeHandlers.resolveTarget(projectKey).then((target) => {
+        if (!target) {
+          rejectUpgrade(socket, 503, 'Knowledge viewer is not running');
+          return;
+        }
+        wss.handleUpgrade(request, socket, head, (client) => {
+          bridgeWebSocket(client, request, knowledgeViewerUpstreamUrl(request.url || '/', target, true));
+        });
+      }).catch((error) => rejectUpgrade(socket, 502, errorMessage(error)));
+    },
   });
 }
 
@@ -367,6 +369,12 @@ async function proxyKnowledgeViewerHttp(
   const access = authorizeViewerRequest(request, projectKey);
   if (!access.ok) {
     writeJsonError(response, 401, 'unauthorized');
+    return;
+  }
+  // PAN-6288: the browser attaches the cookie by itself, so only the viewer's own pages may use it.
+  // A request with ?access= proves the dashboard handed out the link; its first load is cross-site.
+  if (!access.grantCookie && sentByAnotherPage(request)) {
+    writeJsonError(response, 403, 'cross-site request refused');
     return;
   }
 
@@ -461,6 +469,12 @@ function authorizeViewerRequest(
   return { ok: false };
 }
 
+/** PAN-6288: true when a page other than this viewer sent the request, sibling workspace hosts included. */
+function sentByAnotherPage(request: http.IncomingMessage): boolean {
+  const host = request.headers.host ?? '';
+  return isCrossSiteBrowserRequest(request.headers, [`http://${host}`, `https://${host}`]);
+}
+
 function viewerOriginIsAllowed(request: http.IncomingMessage): boolean {
   const origin = request.headers.origin;
   if (origin) {
@@ -473,8 +487,16 @@ function viewerOriginIsAllowed(request: http.IncomingMessage): boolean {
   return validateOriginHeaders(request.headers, request.method ?? 'GET').ok;
 }
 
-function viewerCookieHeader(token: string, _request: http.IncomingMessage): string {
-  return `${VIEWER_ACCESS_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=None; Secure; Path=/`;
+/**
+ * PAN-6288: the dashboard frames the viewer. Under a dashboard host with a dot (overdeck.localhost) the two are
+ * same-site and Strict works. Under `localhost` or a single-label host the browser calls them cross-site and
+ * sends a Strict or Lax cookie on no request, so the cookie must be None; sentByAnotherPage protects it.
+ */
+function viewerCookieHeader(token: string, request: http.IncomingMessage): string {
+  const { hostname } = splitHostAndPort(request.headers.host ?? '');
+  const dashboardHost = hostname.slice(hostname.indexOf('.') + 1).replace(/\.$/, '');
+  const sameSite = dashboardHost.includes('.') ? 'Strict' : 'None';
+  return `${VIEWER_ACCESS_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=${sameSite}; Secure; Path=/`;
 }
 
 function bridgeWebSocket(client: WebSocket, request: http.IncomingMessage, upstreamUrl: string): void {
@@ -488,6 +510,7 @@ function bridgeWebSocket(client: WebSocket, request: http.IncomingMessage, upstr
   const queued: Array<{ data: Buffer; binary: boolean }> = [];
   let queuedBytes = 0;
 
+  guardSocket(client); // PAN-7249
   client.on('message', (data, binary) => {
     const payload = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
     if (upstream.readyState === WebSocket.OPEN) {
@@ -513,7 +536,10 @@ function bridgeWebSocket(client: WebSocket, request: http.IncomingMessage, upstr
     if (client.readyState === WebSocket.OPEN) client.send(data, { binary });
   });
   upstream.on('close', (code, reason) => {
-    if (client.readyState === WebSocket.OPEN) client.close(code, reason.toString());
+    if (client.readyState !== WebSocket.OPEN) return;
+    // 1005 (no code) and 1006 (the connection dropped) are never sent: `ws` throws on them (PAN-7249).
+    if (code === 1005 || code === 1006) client.close(code === 1005 ? 1000 : 1011);
+    else client.close(code, reason.toString());
   });
   upstream.on('error', () => {
     if (client.readyState === WebSocket.OPEN) client.close(1011, 'knowledge-viewer-upstream-error');

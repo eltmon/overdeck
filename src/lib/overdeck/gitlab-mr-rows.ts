@@ -16,21 +16,23 @@
  *
  * A failed read throws and is never cached: it must not look like "no MR".
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
+import { ownProjectMergeRequests } from '../pr-head-repository.js';
 import { gitLabCall, retryGitLabRefusals, withoutGitLabWait } from '../gitlab-quota/gate.js';
 import { tryGitLabRepoApi } from './gitlab-http-client.js';
+import { execFileRead } from '../spawn-helper/client.js';
 
-const execFileAsync = promisify(execFile);
 
 export interface GlabMrRow {
   iid?: number;
   web_url?: string;
   state?: string;
   source_branch?: string;
+  /** A fork's MR has another source project, or null once the fork is deleted; the listings leave it out (PAN-6285). */
+  source_project_id?: number | null;
+  target_project_id?: number | null;
   target_branch?: string;
   draft?: boolean;
   detailed_merge_status?: string;
@@ -69,7 +71,7 @@ export type GlabMrListingApi = (projectPath: string, query: string) => Promise<r
 export const defaultGlabMrListingApi: GlabMrListingApi = (projectPath, query) => withDefaultGitHubCaller('pr-cache', async () => {
   const direct = await tryGitLabRepoApi<GlabMrRow[]>(projectPath, (p) => `projects/${p}/merge_requests?${query}`);
   if (direct.used) return direct.data;
-  const { stdout } = await gitLabCall({ op: 'GET merge_requests' }, () => execFileAsync('glab', ['api', `projects/:fullpath/merge_requests?${query}`], {
+  const { stdout } = await gitLabCall({ op: 'GET merge_requests' }, () => execFileRead('glab', ['api', `projects/:fullpath/merge_requests?${query}`], {
     cwd: projectPath, encoding: 'utf-8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024,
   }));
   return JSON.parse(stdout || '[]') as GlabMrRow[];
@@ -87,14 +89,21 @@ export async function fetchOpenMergeRequests(runApi: (query: string) => Promise<
     if (page > MAX_OPEN_MR_PAGES) throw new Error(`more than ${MAX_OPEN_MR_PAGES * MR_PAGE_SIZE} open MRs`);
     const rows = await runApi(`state=opened&per_page=${MR_PAGE_SIZE}&page=${page}`);
     if (!Array.isArray(rows)) throw new Error(`expected an array of MRs from GitLab, got ${typeof rows}`);
-    open.push(...rows);
+    open.push(...ownProjectMergeRequests(rows));
     if (rows.length < MR_PAGE_SIZE) return open;
   }
 }
 
-const openListings = createSettledTtlPromiseCache<string, readonly GlabMrRow[]>(LISTING_TTL_MS);
+/**
+ * PAN-7164: how long one shared listing read may run. It throws then, like any
+ * failed read. Several pages of 100 fit; one page stops after 45 s at most.
+ */
+const LISTING_LIMIT_MS = 60_000;
+const openListings = createSettledTtlPromiseCache<string, readonly GlabMrRow[]>(
+  LISTING_TTL_MS, () => Date.now(), undefined, { step: 'open MR listing', limitMs: LISTING_LIMIT_MS },
+);
 const mergedListings = createSettledTtlPromiseCache<string, { readonly rows: readonly GlabMrRow[]; readonly ttlMs: number }>(
-  LISTING_TTL_MS, () => Date.now(), (entry) => entry.ttlMs,
+  LISTING_TTL_MS, () => Date.now(), (entry) => entry.ttlMs, { step: 'merged MR listing', limitMs: LISTING_LIMIT_MS },
 );
 interface OpenSnapshot {
   readonly rows: ReadonlyMap<number, GlabMrRow>;
@@ -163,7 +172,7 @@ export async function listRecentMergedRepoMergeRequests(
   const kept = mergedRowsUntilTurn(projectPath);
   if (kept) return kept;
   const entry = await retryGitLabRefusals(() => mergedListings(projectPath, () => withoutGitLabWait(async () => {
-    const rows = await api(projectPath, `state=merged&order_by=updated_at&per_page=${MR_PAGE_SIZE}`);
+    const rows = ownProjectMergeRequests(await api(projectPath, `state=merged&order_by=updated_at&per_page=${MR_PAGE_SIZE}`));
     lastMerged.set(projectPath, { rows, readAt: Date.now() });
     return { rows, ttlMs: departedRecently(projectPath) ? LISTING_TTL_MS : MERGED_IDLE_TTL_MS };
   })));

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 type AutoSyncState = 'idle' | 'pending' | 'running' | 'failed' | 'unresolved' | 'disabled';
@@ -26,7 +27,7 @@ export function SyncRequiredBanner() {
       if (!response.ok) throw new Error('Failed to check Overdeck sync status');
       return response.json();
     },
-    refetchInterval: 60_000,
+    ...usePageStatusPolling('syncStatus', 60_000),
   });
   const runSync = useMutation({
     mutationFn: async () => {

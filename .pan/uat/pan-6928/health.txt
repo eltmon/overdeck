@@ -1,0 +1,61 @@
+PAN-6928 deploy and health (WI-7)
+=================================
+
+Who deployed: this agent, on the operator's instruction (decision od-2dab9e8a,
+2026-12-21: "I dont do deployments thats what YOU do for me"). Plan: operator
+decision od-4df81fba "Deploy now, Jira on later".
+
+Code deployed: workspace feature/pan-6928. Its services/connect,
+services/account and the contracts files they import are identical to
+origin/main d9c9dfc2f46 (the only main-vs-branch differences under
+packages/contracts are composer-commands.generated.ts, derived-issue-state.ts,
+orders.ts and telemetry.ts, which neither Worker imports). Both
+`npm run build:dry` runs passed first.
+
+Order (docs/CONNECT-SERVICE.md "Deploy" step 12; the new connect code calls
+the account Worker's new redeemConnectCode RPC, so account goes first):
+
+1. services/connect: printf 1 | npx wrangler secret put JIRA_INSTALLS_PAUSED   exit 0
+   (keeps new Jira sign-ins paused; jiraInstallsOpen() treats any non-empty value as paused)
+2. services/account: npx wrangler d1 migrations apply overdeck-account --remote   exit 0
+   0013_orgs.sql ✅, 0014_connect_codes.sql ✅
+3. services/account: npx wrangler deploy   exit 0
+   Current Version ID: 1fc70676-7c2e-4b50-9997-bf63a4831654 (created 2026-12-21T14:06:14Z, 100%)
+4. services/connect: npx wrangler deploy   exit 0
+   Current Version ID: 7bd89e8b-1f60-42ec-8942-c43e1d09eae8 (created 2026-12-21T14:06:40Z, 100%)
+
+Checks at 2026-12-21T14:06:49Z
+------------------------------
+
+curl -s https://connect.overdeck.ai/healthz
+{"ok":true,"configured":true,"turn":true,"apns":true,"fcm":true,"linear":true,"slack":false,"jira":false}
+
+$ node scripts/anywhere/jira-live-check.mjs health      (exit 1, as the pause intends)
+FAILED healthz: jira false in healthz (secrets missing or sign-in paused)
+FAILED jira-install: HTTP 503 (jira sign-in not configured or paused)
+ok   owner-check HTTP 400
+
+GET https://connect.overdeck.ai/i/jira/install answers the paused page:
+"New Jira sign-ins are paused for now. Jira sites that are already connected keep working."
+Before the deploy the same request answered 404 and the owner check 404 (preflight.md).
+
+$ node scripts/anywhere/linear-live-check.mjs health    (exit 1, see note)
+ok   healthz
+ok   install-unconfigured
+ok   webhook-bad-signature
+FAILED webhook-stale: no webhook secret
+Note: webhook-stale needs --webhook-secret-file; no Linear webhook secret was
+read for this run, so the step reports a missing input, not a Worker fault.
+The three steps that need no secret pass, and /healthz keeps linear true.
+
+$ node scripts/anywhere/smoke-hosted.mjs                (exit 0)
+ok   account-health: {"ok":true,"configured":true,"mcpRelay":true,"gtsEab":false,"mcpGateway":true}
+ok   device-code: verification_uri https://account.overdeck.ai/activate
+ok   connect-health: {"ok":true,"configured":true,"turn":true,"apns":true,"fcm":true,"linear":true,"slack":false,"jira":false}
+
+Turning Jira on later
+---------------------
+When the privacy policy page exists (eltmon/overdeck-landing#18) and sharing is
+enabled in the Atlassian console: in services/connect,
+`npx wrangler secret delete JIRA_INSTALLS_PAUSED`. No deploy is needed. Then
+`node scripts/anywhere/jira-live-check.mjs health` must print three ok lines.

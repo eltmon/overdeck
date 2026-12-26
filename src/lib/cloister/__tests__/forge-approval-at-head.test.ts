@@ -41,6 +41,20 @@ const liveLogins = async () => ['eltmon', 'overdeck-agent[bot]'];
 const noLogins = async () => [] as string[];
 
 describe('readForgeApprovalAtHead', () => {
+  it('says since when the head is approved without a gap (PAN-7368)', async () => {
+    const review = (databaseId: number, state: string, login: string, oid = HEAD): Review => ({ databaseId, state, author: { login }, submittedAt: `2026-12-24T12:0${databaseId}:00Z`, commit: { oid } });
+    const since = async (...reviews: Review[]) => ((await readForgeApprovalAtHead(facts, atHead(reviews), noLogins)) as { at?: string | null }).at;
+    const at = (minute: number) => `2026-12-24T12:0${minute}:00Z`;
+    expect(await since(review(1, 'APPROVED', 'a'))).toBe(at(1));
+    // Another approval, or the same one again, changes nothing.
+    expect(await since(review(1, 'APPROVED', 'a'), review(2, 'APPROVED', 'b'), review(3, 'APPROVED', 'a'))).toBe(at(1));
+    // A dismissed approval, and a change request that its author took back, are gaps.
+    expect(await since(review(1, 'DISMISSED', 'a'), review(2, 'APPROVED', 'a'))).toBe(at(2));
+    expect(await since(review(1, 'APPROVED', 'a'), review(2, 'CHANGES_REQUESTED', 'b'), review(3, 'APPROVED', 'b'))).toBe(at(3));
+    // The usual rework: rejected at an older head, approved at this one.
+    expect(await since(review(1, 'CHANGES_REQUESTED', 'a', OLDER), review(4, 'APPROVED', 'a'))).toBe(at(4));
+  });
+
   it('is unavailable when the reviews read throws', async () => {
     const read = await readForgeApprovalAtHead(facts, async () => { throw new Error('gh: HTTP 502'); }, noLogins);
     expect(read.kind).toBe('unavailable');

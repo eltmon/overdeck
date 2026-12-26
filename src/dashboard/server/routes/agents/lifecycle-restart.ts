@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 
 import { Cause, Effect, Exit } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import type { RuntimeName } from '../../../../lib/runtimes/types.js';
 import { resolveStaffing } from '../../../../lib/agents/staffing.js';
 import {
@@ -11,6 +11,7 @@ import {
 import { findPlanSync, readTierOverrides, readWorkspacePlanSync } from '../../../../lib/xbrief/io.js';
 import { resolveTieredExecutionEnabled, resolveTieredExecutionEnabledForIssue } from '../../../../lib/agents/tier-table.js';
 import { getDispatchableItems } from '../../../../lib/xbrief/dag.js';
+import { pinnedReleaseEvidence } from '../../../../lib/orders/release-dispatch-evidence.js';
 import { loadConfigSync } from '../../../../lib/config-yaml.js';
 import { getIssueStage, isTerminalIssueStage } from '../../../../lib/overdeck/agents.js';
 
@@ -35,6 +36,7 @@ import { listLiveAgentIds } from '../../../../lib/terminal-backends/inventory.js
 import { saveAgentStateAndEmitEventProgram } from '../../services/agent-projection.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { jsonResponse } from '../../http-helpers.js';
+import { messageOriginForRequest } from '../../message-caller.js';
 import { httpHandler } from '../http-handler.js';
 import { isBudgetRefusal } from '../../../../lib/cloister/factory-limits-gate.js';
 import {
@@ -68,6 +70,8 @@ export const postAgentResumeRoute = HttpRouter.add(
     const body = yield* readJsonBody;
 
     const { message, model, harness, compact } = body as { message?: string; model?: string; harness?: RuntimeName; compact?: boolean };
+    const origin = messageOriginForRequest(yield* HttpServerRequest.HttpServerRequest, message);
+    if (!origin.ok) return origin.response;
     let resumeModel: string | undefined;
     try {
       resumeModel = normalizeModelOverride(model);
@@ -108,7 +112,7 @@ export const postAgentResumeRoute = HttpRouter.add(
       ? { ...(resumeModel ? { model: resumeModel } : {}), ...(harness ? { harness } : {}), ...(compact === true ? { compact: true } : {}) }
       : undefined;
     console.log(`[agents/resume] ${id} dispatching resumeAgent() with opts=${JSON.stringify(resumeOpts)}`);
-    const result = yield* Effect.promise(() => resumeAgent(id, message, resumeOpts));
+    const result = yield* Effect.promise(() => origin.run(() => resumeAgent(id, message, resumeOpts)));
     console.log(`[agents/resume] ${id} resumeAgent returned: success=${result.success} messageDelivered=${result.messageDelivered} error=${result.error ?? 'none'}`);
     if (result.success) {
       // PAN-1908: write-through projection — agents-row upsert + lifecycle event
@@ -269,6 +273,8 @@ export const postAgentRestartRoute = HttpRouter.add(
     const parsedBody = parseAgentRestartBody(body);
     if (!parsedBody.ok) return jsonResponse({ error: parsedBody.error }, { status: 400 });
     const { model: restartModel, harness, effort: restartEffort, graceful, message, force } = parsedBody.value;
+    const origin = messageOriginForRequest(yield* HttpServerRequest.HttpServerRequest, message);
+    if (!origin.ok) return origin.response;
 
     const agentState = getAgentState(id);
     if (!agentState) {
@@ -309,7 +315,7 @@ export const postAgentRestartRoute = HttpRouter.add(
             payload: { agentId: id, issueId: agentState.issueId },
           }));
 
-          const result = await restartAgent(id, { model: restartModel, harness, effort: restartEffort, graceful: true, message, force });
+          const result = await origin.run(() => restartAgent(id, { model: restartModel, harness, effort: restartEffort, graceful: true, message, force }));
 
           if (result.success || result.code === 'pending-operator-decision') {
             const updatedState = result.success ? getAgentState(id) : agentState;
@@ -356,7 +362,7 @@ export const postAgentRestartRoute = HttpRouter.add(
     }
 
     // Quick restart — synchronous
-    const result = yield* Effect.promise(() => restartAgent(id, { model: restartModel, harness, effort: restartEffort, graceful: false, message, force }));
+    const result = yield* Effect.promise(() => origin.run(() => restartAgent(id, { model: restartModel, harness, effort: restartEffort, graceful: false, message, force })));
 
     if (result.success) {
       const updatedState = getAgentState(id);
@@ -883,7 +889,7 @@ async function resolveCurrentStaffing(agentId: string, agentState: any, issueId:
       }
     } else {
       // Single-work agent: use first dispatchable item (same as spawn-prep)
-      const dispatchableItems = getDispatchableItems(plan, new Set());
+      const dispatchableItems = getDispatchableItems(plan, new Set(), pinnedReleaseEvidence(issueId, workspacePath, plan.plan));
       workItem = dispatchableItems[0];
       if (!workItem) {
         return { newModel: agentState.model, newHarness: agentState.harness ?? 'claude-code', error: 'No dispatchable items in plan' };

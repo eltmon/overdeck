@@ -43,6 +43,10 @@
  * completion applies (PAN-6735): the host initialises the wrapper before any
  * launch, so the sandbox write-denies its git dir. A wrapper in a workspace
  * created before PAN-6735 may still hold a `.git` a planning agent made.
+ *
+ * PAN-6944: a spanning issue's member worktrees sit in `.members` beside the
+ * folder. Each is checked as a root, through the git dir of its own project's
+ * registered checkout (`workspaceRootGitEnv`, exact key), and named by key.
  */
 import { execFile } from 'node:child_process';
 import type { Dirent } from 'node:fs';
@@ -51,7 +55,7 @@ import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { isReviewRequiredBookkeepingPath } from '../cloister/bookkeeping-paths.js';
-import { registeredWorktreeGitEnv } from '../git/trusted-git-env.js';
+import { registeredWorktreeGitEnv, workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import {
   isGeneratedGitHookPath,
@@ -62,7 +66,7 @@ import {
 import { findIgnoredNestedCheckouts, findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles } from './ignored-work.js';
 import { isOverdeckRuntimeFile } from './overdeck-runtime-files.js';
 import { loadOverdeckWrittenPaths } from './overdeck-written-paths.js';
-import { findUnheldCommitWork, type CheckoutGitEnvOf, type CheckoutRole } from './unheld-commits.js';
+import { findUnheldCommitWork, type CheckoutGitEnvOf, type CheckoutRole, type CommitHolders } from './unheld-commits.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -151,6 +155,8 @@ export async function checkWorkspaceUncommittedWork(
   workspacePath: string,
   issueId: string,
   resolveGitEnv: ResolveCheckoutGitEnv = (id, dir) => registeredWorktreeGitEnv(id, dir),
+  /** PAN-7304, PAN-7311: which refs keep a commit, when the caller has no proof that the merge covers the feature branch. */
+  options: { heldBy?: CommitHolders } = {},
 ): Promise<UncommittedWorkVerdict> {
   if (!existsSync(workspacePath)) return { clean: true, checked: [] };
 
@@ -169,14 +175,20 @@ export async function checkWorkspaceUncommittedWork(
   }
 
   // Every checkout the scan found has its git dir settled before any git runs.
-  const polyrepo = roots.some((root) => root.isPolyrepo || root.degradedPolyrepo);
+  const polyrepo = isWrapperLayout(roots);
+  const members = new Map(roots.filter((root, index) => index > 0 && root.layout === 'members').map((root) => [root.dir, root]));
+  const where = (dir: string): string => {
+    const member = members.get(dir);
+    return member ? `member ${member.repoKey} (${dir})` : dir;
+  };
   const envs = new Map<string, NodeJS.ProcessEnv>();
   for (const dir of checkouts) {
     if (dir === workspacePath && polyrepo) continue;
+    const member = members.get(dir);
     try {
-      envs.set(dir, await resolveGitEnv(issueId, dir));
+      envs.set(dir, member ? await workspaceRootGitEnv(issueId, member) : await resolveGitEnv(issueId, dir));
     } catch (err) {
-      return { clean: false, reason: `cannot check ${dir} safely: ${errorLine(err)}` };
+      return { clean: false, reason: `cannot check ${where(dir)} safely: ${errorLine(err)}` };
     }
   }
   const envOf: CheckoutGitEnvOf = (dir) => envs.get(dir);
@@ -194,30 +206,30 @@ export async function checkWorkspaceUncommittedWork(
     try {
       porcelain = await readStatus(dir, envOf(dir));
     } catch (err) {
-      return { clean: false, reason: `cannot read git status in ${dir}: ${errorLine(err)}` };
+      return { clean: false, reason: `cannot read git status in ${where(dir)}: ${errorLine(err)}` };
     }
     // A wrapper repo that does not ignore its member folders lists them as
     // untracked (`?? fe/`); each member is checked on its own instead.
     const paths = uncommittedWorkPaths(porcelain, isRoot ? written : undefined)
       .filter((path) => !checkouts.includes(join(dir, path.replace(/\/+$/, ''))));
     if (paths.length > 0) {
-      return { clean: false, reason: `uncommitted changes in ${dir}: ${describePaths(paths)}` };
+      return { clean: false, reason: `uncommitted changes in ${where(dir)}: ${describePaths(paths)}` };
     }
 
-    const unheld = await findUnheldCommitWork(dir, checkoutRole(dir, workspacePath, roots), workspacePath, envOf);
+    const unheld = await findUnheldCommitWork(dir, checkoutRole(dir, workspacePath, roots), workspacePath, envOf, options.heldBy);
     if (unheld) return { clean: false, reason: unheld };
 
     try {
       const precious = await findPreciousIgnoredFiles(dir, isRoot ? written : undefined, envOf(dir));
       if (precious.length > 0) {
-        return { clean: false, reason: `gitignored files the reap would delete in ${dir}: ${describePaths(precious)}` };
+        return { clean: false, reason: `gitignored files the reap would delete in ${where(dir)}: ${describePaths(precious)}` };
       }
       const unsynced = isRoot ? await findUnwrittenSyncFolderFiles(dir, written, envOf(dir)) : [];
       if (unsynced.length > 0) {
         return { clean: false, reason: `files pan sync did not write in ${dir}: ${describePaths(unsynced)}` };
       }
     } catch (err) {
-      return { clean: false, reason: `cannot list the gitignored files in ${dir}: ${errorLine(err)}` };
+      return { clean: false, reason: `cannot list the gitignored files in ${where(dir)}: ${errorLine(err)}` };
     }
 
     // PAN-6006: a checkout inside a gitignored folder (`vendor/x/`) shows in
@@ -242,6 +254,14 @@ export async function checkWorkspaceUncommittedWork(
   return { clean: true, checked: checkouts };
 }
 
+/**
+ * A polyrepo umbrella (wrapper layout), including one that resolved no sub-repo root (PAN-3254).
+ * Reads `layout` as `rootLayout` does; a root built without one is a wrapper root when `isPolyrepo`.
+ */
+function isWrapperLayout(roots: WorkspaceRepoRoot[]): boolean {
+  return roots.some((root) => (root.layout ?? (root.isPolyrepo ? 'wrapper' : 'single')) === 'wrapper' || root.degradedPolyrepo);
+}
+
 function errorLine(err: unknown): string {
   return err instanceof Error ? err.message.split('\n')[0] : String(err);
 }
@@ -253,8 +273,7 @@ function errorLine(err: unknown): string {
  * wrapper repo. Null when no root covers it.
  */
 function checkoutRole(dir: string, workspacePath: string, roots: WorkspaceRepoRoot[]): CheckoutRole | null {
-  const polyrepo = roots.some((root) => root.isPolyrepo || root.degradedPolyrepo);
-  if (dir === workspacePath && polyrepo) return { kind: 'wrapper' };
+  if (dir === workspacePath && isWrapperLayout(roots)) return { kind: 'wrapper' };
   const owner = roots
     .filter((root) => !root.degradedPolyrepo && (dir === root.dir || dir.startsWith(`${root.dir}${sep}`)))
     .sort((a, b) => b.dir.length - a.dir.length)[0];

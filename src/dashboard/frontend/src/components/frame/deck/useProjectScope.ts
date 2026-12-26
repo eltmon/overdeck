@@ -13,7 +13,8 @@
 import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Conversation } from '../../CommandDeck/ConversationList';
-import { fetchWithTimeout } from '../../../lib/apiFetch';
+import { fetchConversations } from '../../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../../lib/pageStatusPush';
 import { usePlannedBacklogVisibility } from '../../../hooks/usePlannedBacklogVisibility';
 import {
   filterSpecOnlyPlanned,
@@ -31,11 +32,6 @@ import {
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode';
 import { useDeckProjects } from './useDeckProjects';
 
-export async function fetchConversations(): Promise<Conversation[]> {
-  const res = await fetchWithTimeout('/api/conversations');
-  if (!res.ok) throw new Error('Failed to fetch conversations');
-  return res.json();
-}
 
 export interface ProjectMembership {
   /** The project list or the registry has not loaded yet. */
@@ -57,14 +53,16 @@ export interface ProjectScope {
   selectedRegisteredProject: RegisteredProject | undefined;
   resolveConversationProjectName: (conv: Conversation | null | undefined) => string | null;
   membership: ProjectMembership;
+  /** PAN-6397 FR-15: the session trees have answered, so features carry their agents. */
+  sessionTreesLoaded: boolean;
 }
 
 const NO_CONVERSATIONS: Conversation[] = [];
 
 export function useProjectScope(deckKey: string | null, conversationsOverride?: Conversation[]): ProjectScope {
-  const { projectsWithSessions, isFetched: projectsFetched } = useDeckProjects();
+  const { projectsWithSessions, isFetched: projectsFetched, sessionTreesLoaded } = useDeckProjects();
   const showPlannedBacklog = usePlannedBacklogVisibility((state) => state.showPlannedBacklog);
-  const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isError: registeredProjectsError } = useQuery({
+  const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isLoadingError: registeredProjectsError } = useQuery({
     queryKey: ['registered-projects'],
     queryFn: fetchRegisteredProjects,
     staleTime: 60000,
@@ -72,7 +70,7 @@ export function useProjectScope(deckKey: string | null, conversationsOverride?: 
   const { data: conversationList = [] } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('conversations', 10_000),
   });
   // A catch-all route may answer in another shape; this hook runs beside every page.
   const conversations = conversationsOverride ?? (Array.isArray(conversationList) ? conversationList : NO_CONVERSATIONS);
@@ -176,5 +174,6 @@ export function useProjectScope(deckKey: string | null, conversationsOverride?: 
     selectedRegisteredProject,
     resolveConversationProjectName,
     membership,
+    sessionTreesLoaded,
   };
 }

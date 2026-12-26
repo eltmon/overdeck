@@ -28,10 +28,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function prompt(): Promise<string> {
+async function prompt(env: 'LOCAL' | 'REMOTE' = 'LOCAL'): Promise<string> {
   return buildWorkAgentPrompt({
     issueId: 'PAN-3965',
-    env: 'LOCAL',
+    env,
     workspacePath: root,
     projectRoot: root,
     skipDynamicContext: true,
@@ -60,6 +60,38 @@ describe('work prompt test wording', () => {
     expect(text).not.toContain('runs on CI');
     expect(text).toContain("the project's test runner, scoped to those test files or packages");
     expect(text).toContain('`pan done` runs it as the verification gate');
+  });
+
+  it('a vitest project: item tests run in the background, lint runs once', async () => {
+    writeFileSync(join(root, 'vitest.config.ts'), 'export default {};\n');
+    findProjectByPath.mockReturnValue({ name: 'Overdeck', path: root, verification: { tests: 'ci' } });
+
+    const text = await prompt();
+
+    expect(text).toContain("start this item's own test files in the background");
+    expect(text).toContain('Keep one background test run at a time');
+    expect(text).toContain('**Changed-file lint passes** - Run it once');
+  });
+
+  it('a remote agent runs the once list before it signals completion', async () => {
+    findProjectByPath.mockReturnValue(null);
+
+    const text = await prompt('REMOTE');
+
+    expect(text).toContain('Once, on the final code, before you signal completion:');
+  });
+
+  it('tells a local agent that pan done runs the related tests, and a remote one to run them itself (PAN-7337)', async () => {
+    findProjectByPath.mockReturnValue(null);
+
+    const local = await prompt();
+    const remote = await prompt('REMOTE');
+
+    expect(local).toContain('Then run by hand only what it cannot find');
+    expect(local).toContain('Before `pan review request`, which has no preflight, run that command yourself too');
+    expect(remote).toContain('Where the project has a related-tests command (Overdeck: `npm run test:related`), run that');
+    expect(remote).not.toContain('Then run by hand only what it cannot find');
+    expect(remote).not.toContain("`pan done` runs the project's related tests");
   });
 
   it('detects vitest from package.json', async () => {

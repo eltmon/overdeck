@@ -417,7 +417,15 @@ describe('MobileIssueSheet', () => {
     expect(screen.queryByText('No checks reported')).not.toBeInTheDocument();
   });
 
-  it('renders "No pull request" when neither source knows one', () => {
+  const zeroChecks = { total: 0, passed: 0, failed: 0, running: 0, skipped: 0, pending: 0, cancelled: 0 };
+  it.each([
+    ['No pull request', 'the server says there is none', {}],
+    ['Not known', 'the server could not ask', { error: 'gh pr list failed: api.github.com is not reachable' }],
+  ])('renders "%s" when %s and no pull request is known', async (text, _when, over) => {
+    stubFetch({
+      '/api/agent-directory': () => Response.json({ generatedAt: '2026-01-01T00:00:00.000Z', windowHours: 0, scope: 'live', entries: [] }),
+      '/check-runs': () => Response.json({ issueId: 'PAN-18', pr: null, checkRuns: [], summary: zeroChecks, ...over }),
+    });
     useDashboardStore.setState({
       issuesRaw: [issue({ identifier: 'PAN-18' })],
       derivedIssueStateByIssueId: {
@@ -428,7 +436,7 @@ describe('MobileIssueSheet', () => {
 
     renderSheet('PAN-18');
 
-    expect(screen.getByText('No pull request')).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.queryByText(/Checks/)).not.toBeInTheDocument();
   });
 

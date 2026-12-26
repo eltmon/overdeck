@@ -259,13 +259,12 @@ describe('id handlers take the router param, not a re-parse of the raw path (PAN
     { pattern: '/api/planning/:issueId/status', key: 'issueId', clean: '/api/planning/PAN-1/status' },
     { pattern: '/api/planning/:issueId/message', key: 'issueId', clean: '/api/planning/PAN-1/message' },
     { pattern: '/api/planning/:issueId', key: 'issueId', clean: '/api/planning/PAN-1' },
-    { pattern: '/api/confirmations/:id/respond', key: 'id', clean: '/api/confirmations/CONF-1/respond' },
     { pattern: '/api/health/agents/:id/ping', key: 'id', clean: '/api/health/agents/AG-1/ping' },
   ];
 
   it('the router param is the clean routed id for every hostile variant that still matches the route', async () => {
     for (const { pattern, key, clean } of idRoutes) {
-      const routedId = clean.split('/').find((s) => s === 'PAN-1' || s === 'CONF-1' || s === 'AG-1')!;
+      const routedId = clean.split('/').find((s) => s === 'PAN-1' || s === 'AG-1')!;
       const capture = HttpRouter.add('*', pattern, Effect.gen(function* () {
         const params = yield* HttpRouter.params;
         return HttpServerResponse.text(JSON.stringify({ param: params[key] ?? '' }), { status: 200 });

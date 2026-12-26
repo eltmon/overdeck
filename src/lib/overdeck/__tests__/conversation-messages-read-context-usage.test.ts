@@ -21,12 +21,16 @@ vi.mock('../../../dashboard/server/event-store.js', () => ({
 vi.mock('../claude-session-file-search.js', () => ({
   findClaudeSessionFileById: vi.fn(async () => sessionFile),
 }));
+vi.mock('../../../dashboard/server/services/conversation/claude-transcript-reader.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../dashboard/server/services/conversation/claude-transcript-reader.js')>()),
+  readClaudeTranscript: async (file: string) => ({ result: await parseConversationMessagesMock(file) }),
+  withOpenToolCalls: (result: unknown) => result,
+}));
 vi.mock('../../../dashboard/server/services/conversation-service.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../dashboard/server/services/conversation-service.js')>();
   return {
     ...actual,
     computeContextUsage: computeContextUsageMock,
-    parseConversationMessages: parseConversationMessagesMock,
   };
 });
 

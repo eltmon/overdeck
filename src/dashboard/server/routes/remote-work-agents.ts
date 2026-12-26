@@ -18,6 +18,7 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/u
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { FLY_MACHINE_ERROR_STATUS, FlyMachineError } from '../../../lib/anywhere/fly/provision.js';
+import { operatorPushWorkflowRefusal } from '../../../lib/projects/push-policy.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { FlyWorkAgentError, type StartFlyWorkAgentInput, startFlyWorkAgent } from '../services/fly-work-agent-service.js';
@@ -77,6 +78,9 @@ export const remoteWorkAgentsRouteLayer = HttpRouter.add(
     if (refused) return refused;
     const input = parseWorkAgentBody(yield* request.text);
     if (typeof input === 'string') return jsonResponse({ error: input }, { status: 400 });
+    // PAN-7128: a Fly work agent pushes the branch; refuse before a machine is made.
+    const policyRefusal = operatorPushWorkflowRefusal(input.issueId.toUpperCase());
+    if (policyRefusal) return jsonResponse({ error: 'push-policy-operator', message: policyRefusal }, { status: 409 });
     const outcome = yield* Effect.promise(() => startFlyWorkAgent(input, {
       notifyLinksChanged,
       unlink: (linkId) => handleMachinesUnlink(linkId),

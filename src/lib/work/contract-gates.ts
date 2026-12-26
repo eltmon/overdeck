@@ -1,9 +1,10 @@
 // Contract-gate table parsing, path matching and the pre-push runner for `pan done`
-// (PAN-6299). A failing, invalid or unreachable row refuses `pan done` before it
-// rebases, pushes, opens a PR or requests review, so no verification attempt is
-// spent; rows run through runQualityGates and its admission queue, exactly like
-// any other local gate. See docs/PIPELINE-GATES.md, "Contract gates in pan done",
-// once that section exists.
+// (PAN-6299). The rows run on the branch after its update from the target, so on the
+// tree that is pushed (PAN-7390). A failing, invalid or unreachable row refuses
+// `pan done` before it pushes, opens a PR or requests review, so no verification
+// attempt is spent. A row whose command already passed on the same tree and merge base
+// is not run again (`passed-checks.ts`). Rows run through runQualityGates and its admission queue, exactly
+// like any other local gate. See docs/PIPELINE-GATES.md, "Contract gates in pan done".
 
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,8 +12,11 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { killAllGateProcessGroups, runQualityGates, type QualityGateResult } from '../cloister/validation.js';
+import type { WorkspaceLayout } from '../project-repos.js';
+import { isKeyedRoot } from '../workspace-root-layout.js';
 import type { QualityGateConfig } from '../workspace-config.js';
 import { compileGlob } from '../xbrief/dag.js';
+import { readCheckState, readPassedChecks, recordPassedChecks } from './passed-checks.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -121,6 +125,9 @@ export interface ContractGateRoot {
   dir: string;
   targetBranch: string;
   isPolyrepo?: boolean;
+  /** PAN-6944: the root's workspace layout; a wrapper or member root labels its files by key. */
+  layout?: WorkspaceLayout;
+  degradedPolyrepo?: boolean;
   /** PAN-6702: the repository's trusted git environment (`trustedGitEnv`). */
   gitEnv?: NodeJS.ProcessEnv;
 }
@@ -155,9 +162,9 @@ function formatFailureBlock(
   result: QualityGateResult | undefined,
   dir: string,
   repoKey: string,
-  isPolyrepo: boolean | undefined,
+  keyed: boolean,
 ): string[] {
-  const displayMatched = isPolyrepo ? matched.map((file) => `${repoKey}/${file}`) : matched;
+  const displayMatched = keyed ? matched.map((file) => `${repoKey}/${file}`) : matched;
   const shown = displayMatched.slice(0, 5);
   const more = displayMatched.length - shown.length;
   const triggeredBy = more > 0 ? `${shown.join(', ')} (+${more} more)` : shown.join(', ');
@@ -211,13 +218,20 @@ export async function runContractGateCheck(
         continue;
       }
 
-      const files = await changedFiles(root.dir, `origin/${root.targetBranch}`, root.gitEnv);
+      const base = `origin/${root.targetBranch}`;
+      const files = await changedFiles(root.dir, base, root.gitEnv);
       if (files === null) {
-        warn(`  ⚠ Contract gates skipped for ${root.repoKey}: could not diff against origin/${root.targetBranch}`);
+        warn(`  ⚠ Contract gates skipped for ${root.repoKey}: could not diff against ${base}`);
         continue;
       }
 
-      const matches = matchContractGates(table.rows, files);
+      const state = await readCheckState(root.dir, base, root.gitEnv);
+      const passed = state ? await readPassedChecks(root.dir, state) : {};
+      const matches = matchContractGates(table.rows, files).filter(({ row }) => {
+        const time = passed[row.command];
+        if (time) log(`  Already passed for this tree, not run again: ${row.id} (${time})`);
+        return !time;
+      });
       if (matches.length === 0) continue;
 
       log(`  Running contract gates for ${root.repoKey}: ${matches.map(({ row }) => row.id).join(', ')}`);
@@ -229,11 +243,18 @@ export async function runContractGateCheck(
 
       const results = await runGates(gates, root.dir, 'pre_push', { issueId, projectEnv: {} });
       const resultByName = new Map(results.map((result) => [result.name, result]));
+      if (state) {
+        const green = matches.filter(({ row }) => {
+          const result = resultByName.get(row.id);
+          return result?.passed === true && !result.skipped;
+        });
+        await recordPassedChecks(root.dir, base, state, green.map(({ row }) => row.command), root.gitEnv);
+      }
 
       for (const { row, matched } of matches) {
         const result = resultByName.get(row.id);
         if (result?.passed === true) continue;
-        failures.push(...formatFailureBlock(row, matched, result, root.dir, root.repoKey, root.isPolyrepo));
+        failures.push(...formatFailureBlock(row, matched, result, root.dir, root.repoKey, isKeyedRoot(root)));
       }
     }
 

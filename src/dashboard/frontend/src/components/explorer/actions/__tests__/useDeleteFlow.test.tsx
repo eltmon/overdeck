@@ -8,6 +8,7 @@ vi.mock('../../../../lib/wsTransport', () => ({ getTransport: () => ({}) }))
 
 import { DialogProvider } from '../../../DialogProvider'
 import { draftKey, useCodeDrafts } from '../../code/code-drafts'
+import { usePlanDrafts } from '../../../xbrief/planDrafts'
 import { DELETE_TOAST_MS, useDeleteFlow } from '../useDeleteFlow'
 import type { ExplorerActions } from '../useExplorerActions'
 
@@ -39,6 +40,7 @@ function setup(actions = fakeActions()) {
 beforeEach(() => {
   toastMock.mockReset()
   useCodeDrafts.setState({ drafts: {} })
+  usePlanDrafts.setState({ drafts: {} })
 })
 
 describe('useDeleteFlow', () => {
@@ -54,6 +56,19 @@ describe('useDeleteFlow', () => {
     expect(DELETE_TOAST_MS).toBe(8000)
     toastMock.mock.calls[0][1].action.onClick()
     expect(actions.undoEntry).toHaveBeenCalledWith('op-7')
+  })
+
+  it('confirms before deleting a plan with unsaved edits (PAN-7058)', async () => {
+    usePlanDrafts.getState().keep(draftKey(ROOT, 'plans/a.xbrief.json'), { doc: { edited: 1 }, base: {}, text: '{}', signature: 's' })
+    const { actions, requestDelete } = setup()
+    let pending: Promise<void> = Promise.resolve()
+    act(() => {
+      pending = requestDelete(['plans'])
+    })
+    expect(await screen.findByText(/Unsaved edits in: plans\/a\.xbrief\.json/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await act(() => pending)
+    expect(actions.remove).not.toHaveBeenCalled()
   })
 
   it('confirms two paths first, and a cancel deletes nothing', async () => {

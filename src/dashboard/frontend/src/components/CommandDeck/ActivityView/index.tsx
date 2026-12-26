@@ -89,7 +89,7 @@ function RallyStoriesSection({ feature, issues }: { feature: ProjectFeature; iss
             </span>
           )}
           {feature.stateLabel && feature.stateLabel !== feature.rawTrackerState && (
-            <span className={feature.stateLabel === 'In Progress' ? 'badge-bg-primary text-primary' : 'badge-bg-success text-success-foreground'} style={{
+            <span className={feature.stateLabel === 'In Progress' ? 'badge-bg-activity text-activity' : 'badge-bg-success text-success-foreground'} style={{
               fontSize: 11,
               padding: '1px 6px',
               borderRadius: 3,
@@ -112,7 +112,7 @@ function RallyStoriesSection({ feature, issues }: { feature: ProjectFeature; iss
               <div style={{
                 width: '100%',
                 height: '100%',
-                background: progressPct === 100 ? 'var(--success)' : 'var(--primary)',
+                background: progressPct === 100 ? 'var(--success)' : 'var(--activity)',
                 borderRadius: 3,
                 transform: `scaleX(${progressPct / 100})`,
                 transformOrigin: 'left',

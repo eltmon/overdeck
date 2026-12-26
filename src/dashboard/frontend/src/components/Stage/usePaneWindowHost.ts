@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { usePanesStore, type WorkspacePane } from '../../lib/panesStore'
 import { getPaneWindowLink } from './paneWindows/link'
 import { paneWindowLock, parsePaneWindowLock } from './paneWindows/messages'
-import { openPaneWindow, paneHasUnsavedText } from './paneWindows/openPaneWindow'
+import { openPaneWindow, paneHasUnsavedText, unsavedPaneMessage } from './paneWindows/openPaneWindow'
 import { registerDeckOpenHandlers, type DeckOpenHandlers } from './paneWindows/PaneWindowInbox'
 import { paneWindowTarget } from './paneWindows/poppable'
 
@@ -66,7 +66,7 @@ export function usePaneWindowHost(deckKey: string, handlers: PaneWindowHostHandl
       const pane = usePanesStore.getState().panesByWorkspace[deckKey]?.find((p) => p.paneId === message.paneId)
       if (pane && paneHasUnsavedText(pane)) {
         link.post({ kind: 'dock', deckKey, paneId: message.paneId })
-        toast.error(`Save ${pane.label} before opening it in a new window.`)
+        toast.error(unsavedPaneMessage(pane, 'opening it in a new window'))
         return
       }
       markDetached(message.paneId)

@@ -196,6 +196,39 @@ function EditorRefPlugin({ editorRef }: EditorRefPluginProps) {
   return null;
 }
 
+/**
+ * PAN-7160: a locked editor takes no typing (`disabled` only dims it and blocks
+ * the mouse). Writes through `editor.update` still work.
+ */
+function LockPlugin({ locked }: { locked: boolean }) {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => {
+    if (!locked) return;
+    const root = editor.getRootElement();
+    if (!root) return;
+    const hadFocus = root.contains(document.activeElement);
+    // A browser takes the focus from an element that stops being editable, and the
+    // next typed letters would run the app's one-key shortcuts. Keep it and drop them.
+    const dropTypedKey = (event: KeyboardEvent) => {
+      if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    root.tabIndex = 0;
+    root.addEventListener('keydown', dropTypedKey);
+    editor.setEditable(false);
+    return () => {
+      root.removeEventListener('keydown', dropTypedKey);
+      root.removeAttribute('tabindex');
+      editor.setEditable(true);
+      const active = document.activeElement;
+      // Not when the user has moved on to another control.
+      if (hadFocus && root.isConnected && (active === root || active === document.body)) editor.focus();
+    };
+  }, [editor, locked]);
+  return null;
+}
+
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 export interface ComposerPromptEditorProps {
@@ -209,6 +242,8 @@ export interface ComposerPromptEditorProps {
   /** Explorer root the @ menu searches (PAN-5662); null/undefined = no @ menu. */
   fileRootId?: string | null;
   disabled?: boolean;
+  /** Typing does nothing while true; the text stays (PAN-7160). */
+  locked?: boolean;
   placeholder?: string;
   onCommandKeyDown: (key: 'Enter' | 'SteerEnter') => void;
   /** Ctrl/Cmd+Shift+Enter handler (PAN-6032). Absent: the chord inserts a newline, as Shift+Enter does. */
@@ -384,6 +419,7 @@ export function ComposerPromptEditor({
   skillContext,
   fileRootId,
   disabled = false,
+  locked = false,
   placeholder,
   onCommandKeyDown,
   onShiftCommandEnter,
@@ -661,6 +697,7 @@ export function ComposerPromptEditor({
             onTextChange={handleChange}
             onSlashKey={handleSlashKey}
           />
+          <LockPlugin locked={locked} />
           <EditorRefPlugin editorRef={internalEditorRef} />
           {editorRef && <EditorRefPlugin editorRef={editorRef} />}
         </div>

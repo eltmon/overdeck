@@ -1,0 +1,551 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T09:25:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6978: Jira sign-in: report stored Atlassian account data through Atlassian's Personal Data Reporting API",
+    "updated": "2026-12-23T09:26:32.424Z"
+  },
+  "plan": {
+    "id": "pan-6978",
+    "title": "Jira sign-in: report stored Atlassian account data through Atlassian's Personal Data Reporting API",
+    "status": "running",
+    "uid": "4d5f0f16-46a5-442c-9ac1-9d5ae29bcf75",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T09:25:45Z",
+    "updated": "2026-12-23T09:26:32.424Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6978",
+        "label": "PAN-6978",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6978.md",
+        "label": "PRD draft",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "jira",
+      "connect",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "Atlassian requires apps that store personal data to report it on a cycle. The connect Worker stores each Jira sign-in's display name and Atlassian account id, and Overdeck has no reporting, so the Jira app cannot be shared truthfully.",
+      "Proposal": "Store neither field on the Worker. The callback uses them in passing, the install Durable Object never receives them, and the wire shape carries neutral constants. The machine that made the sign-in reads the name from Jira when it shows it and keeps it in memory only.",
+      "NonGoals": "- Calling Atlassian's Personal Data Reporting API, adding a Cron Trigger or building an index of installs\n- Answering the Atlassian console question, enabling sharing, removing JIRA_INSTALLS_PAUSED or deploying the Worker\n- Publishing the privacy and terms pages (eltmon/overdeck-landing#18)\n- Changing what Linear or Slack installs store\n- Changing what a user's own machine keeps about Jira issues (cache.db, jira-delegations.json, triggers)\n- Changing the Atlassian scopes or the IntegrationInstallView contract\n- Writing the Jira name to any file, database or log"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Stop storing the data instead of building Atlassian's reporting loop",
+        "rationale": "The issue names this alternative and Atlassian's guide recommends it. The loop needs a cron job, a global install index, a stored rotating owner token and a scope that is not documented for OAuth 2.0 (3LO) apps, all for one display name."
+      },
+      {
+        "summary": "Drop the raw account id and its SHA-256 as well as the name",
+        "rationale": "Atlassian has not settled whether a bare account id is personal data, so the design does not depend on the answer. Nothing needs the id at rest: the install key already covers the person."
+      },
+      {
+        "summary": "Read the name from Jira on the target machine, in memory only",
+        "rationale": "The UI needs it to say whose sign-in is used, and reading at use time is what Atlassian recommends."
+      },
+      {
+        "summary": "Keep the Worker's wire shape and send neutral constants",
+        "rationale": "The Worker deploys separately from released dashboards, which read installer.name and require a string appUserId."
+      },
+      {
+        "summary": "No migration of stored rows",
+        "rationale": "Sign-in was paused before the first deploy that had the Jira code, and /healthz still reported jira: false on 2026-12-23. The runbook requires this version to be live before sign-in is turned on."
+      },
+      {
+        "summary": "Jira data on the user's own machine is out of scope and is stated in the docs",
+        "rationale": "cache.db and jira-delegations.json hold names on the user's disk, also with an API token, and never reach overdeck.ai. The operator weighs this when answering the console question."
+      },
+      {
+        "summary": "No changelog entry",
+        "rationale": "Connect Jira is not offered yet, and PRD PAN-6928 D-15 forbids announcing it."
+      }
+    ],
+    "items": [
+      {
+        "id": "worker-no-person",
+        "title": "Stop storing the Atlassian name and account id in the Jira install Durable Object",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T09:25:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/jira-install.ts",
+            "services/connect/src/integrations/jira-routes.ts",
+            "tests/unit/services/connect/integration-jira-install.test.ts",
+            "tests/unit/services/connect/integration-jira-routes.test.ts",
+            "tests/integration/services/connect/miniflare-jira.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-jira-install.test.ts tests/unit/services/connect/integration-jira-routes.test.ts",
+            "npx vitest run tests/integration/services/connect/miniflare-jira.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-jira-install.test.ts and integration-jira-routes.test.ts pass, including \"keeps no name, account id or account id hash in any table\"",
+            "miniflare-jira.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6978.md WI-1. In jira-routes.ts finish(), drop accountId and displayName from the install body; keep both variables for the key and the success page. In jira-install.ts install(), stop reading them and store app_user_id '', installer_id = workspaceId and installer_name 'Jira user'. Remove the app_user_id line of sameGrant, the unused imports, and correct the header comment. Leave INSTALL_SCHEMA, install-base.ts, packages/contracts and the Linear and Slack hosts unchanged. Update the three test files as WI-1 lists."
+        },
+        "items": [
+          {
+            "id": "worker-no-person.ac1",
+            "title": "Given an install body that still carries a name and an account id, when an install, a renewal and a forced refresh have run, then a scan of every table in the Durable Object contains no name, no account id and no SHA-256 of the account id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-no-person.ac2",
+            "title": "When the Jira callback finishes, the body it sends to the install DO contains neither accountId nor displayName, and the success page still shows the escaped name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-no-person.ac3",
+            "title": "The status view returns installer { id: <workspaceId>, name: 'Jira user' } and the token answer returns appUserId as an empty string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-no-person.ac4",
+            "title": "An install for an existing key from another account, machine or site still returns 409 and preserves the stored grant",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-person-name",
+        "title": "Read the name of this machine's Jira sign-in from Jira",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:25:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6978",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/jira-oauth.ts",
+            "src/dashboard/server/services/__tests__/jira-oauth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/jira-oauth.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "jira-oauth.test.ts passes with the five personName tests named in PRD WI-2",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "install-row-person"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6978.md WI-2. Add personName(view) to JiraOAuthClient with PERSON_TTL_MS 600000, PERSON_RETRY_MS 60000 and PERSON_WAIT_MS 4000. It sends only GET /rest/api/3/myself through withToken and the private fetch, without a selected binding, for an active jira install made on this machine. It shares one read per grant, caches in memory by workspaceId and installedAt, cleans the name, never rejects, never writes outcomes and never logs a name. forget() also deletes the cached name. Use fake timers in the wait and expiry tests."
+        },
+        "items": [
+          {
+            "id": "jira-person-name.ac1",
+            "title": "Given an active Jira grant of this machine that no site has selected, personName returns the displayName Jira answers, after one GET /rest/api/3/myself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-person-name.ac2",
+            "title": "Given an install of another machine, another provider or status reconnect, personName returns null and sends no token request and no Jira request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-person-name.ac3",
+            "title": "When a name is known, a second call within ten minutes sends no request; a call after ten minutes or with a new installedAt sends one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-person-name.ac4",
+            "title": "When Jira refuses, answers bad JSON or cannot be reached, personName returns null, lastOutcome stays null, and a call after one minute sends a new request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-person-name.ac5",
+            "title": "When Jira has not answered after four seconds, personName returns null, and the late name is returned by the next call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-row-person",
+        "title": "Add jiraPerson to every install list the dashboard answers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:25:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "anywhere-integrations.test.ts passes with the two new jiraPerson tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6978.md WI-3. Add the optional field jiraPerson to IntegrationInstallRow in the route file and in its frontend mirror integrationsApi.ts. Replace the row building in readInstalls and installRows with one shared async rowsOf that calls currentJiraOAuthClient()?.personName for each view in parallel and sets jiraPerson only when a name came back. Add no route."
+        },
+        "items": [
+          {
+            "id": "install-row-person.ac1",
+            "title": "When Jira names the person, GET /api/anywhere/integrations returns jiraPerson on this machine's Jira row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-row-person.ac2",
+            "title": "After one of two Jira sign-ins is deleted, the DELETE answer returns jiraPerson on the remaining row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-row-person.ac3",
+            "title": "When personName answers null or no Jira client runs, the list returns 200 with the row present and no jiraPerson key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tracker-keys-person",
+        "title": "Show the live Jira name in Tracker Keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:25:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx",
+            "src/dashboard/frontend/tests/pan-6924-jira-connection.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/sections/JiraConnection.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-6924-jira-connection.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "JiraConnection.test.tsx passes, including \"asks and lists without a name when Jira does not say who signed in\"",
+            "pan-6924-jira-connection.spec.ts passes on its isolated dashboard; this is the browser evidence",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow the text table in PRD .pan/drafts/PAN-6978.md WI-4. Replace every grant.installer.name in JiraConnection.tsx with grant.jiraPerson, and use the second column's text when it is absent. Update the grant fixtures in the unit test and the Playwright spec to installer name 'Jira user' plus jiraPerson, and add the no-name unit test. The Playwright spec, with its intercepted routes on an isolated dashboard, is the browser evidence: a live dashboard has no Jira sign-in to show."
+        },
+        "items": [
+          {
+            "id": "tracker-keys-person.ac1",
+            "title": "When jiraPerson is present, the confirmation, the note, the site row and the grant list show that name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-keys-person.ac2",
+            "title": "When jiraPerson is absent, the confirmation title renders \"Use this sign-in for <host>?\" and the note renders \"<host> is connected.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-keys-person.ac3",
+            "title": "When jiraPerson is absent, the site row renders no \"Signed in as\" line and the grant list shows \"Sign-in from <relative time> on <host>\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-keys-person.ac4",
+            "title": "Given a row whose installer.name is \"Jira user\", the panel renders neither \"Jira user\" nor \"undefined\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "integrations-panel-person",
+        "title": "Show the live Jira name in the Integrations panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:25:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IntegrationsPanel.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6978.md WI-5. In JiraInstallRow of IntegrationsPanel.tsx, print the person from install.jiraPerson when it is present and leave the person out when it is absent. Linear rows keep installer.name. Extend the existing Jira row test with both cases. The component test is the only evidence for this text: a live dashboard has no Jira sign-in to show."
+        },
+        "items": [
+          {
+            "id": "integrations-panel-person.ac1",
+            "title": "Given a Jira row of this machine with jiraPerson \"Jo Jira\", the panel shows \"Jira sign-in of Jo Jira on this machine\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-panel-person.ac2",
+            "title": "Given a Jira row of the machine laptop without jiraPerson, the panel shows \"Jira sign-in on laptop\" and does not contain \"Jira user\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-person",
+        "title": "Print the live Jira name in pan integrations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:25:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/integrations.ts",
+            "tests/unit/cli/integrations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/integrations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6978.md WI-6. Add the optional jiraPerson field to InstallRow in src/cli/commands/integrations.ts and use it in jiraLines; leave the person out when it is absent. Extend the existing Jira CLI test with both cases."
+        },
+        "items": [
+          {
+            "id": "cli-person.ac1",
+            "title": "Given a Jira row of this machine with jiraPerson \"Jo Jira\", pan integrations prints \"Jira sign-in of Jo Jira on this machine\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-person.ac2",
+            "title": "Given a Jira row of the machine laptop without jiraPerson, pan integrations prints \"Jira sign-in on laptop\" and does not print \"Jira user\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document what overdeck.ai keeps for a Jira sign-in, with the deploy step",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:25:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "docs/JIRA-SIGN-IN-LIVE-CHECK.md",
+            "configuration/remote-access.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "rg -c \"account id and display name\" configuration/remote-access.mdx; test $? -eq 1"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "rg finds no match in configuration/remote-access.mdx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6978.md WI-7. Correct the storage and install-key paragraphs and add a Personal data paragraph in docs/CONNECT-SERVICE.md. Put a deploy of this Worker version before turning sign-in on in both runbooks. Remove the account id and display name from the Jira bullet of configuration/remote-access.mdx. State what the user's machine keeps and that the operator answers Atlassian's console question; do not state an answer. Comment on eltmon/overdeck-landing#18 that the Worker no longer stores the two fields. Add no changelog entry and leave .pan/uat/pan-6928 unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The Jira bullet of configuration/remote-access.mdx covers the tokens, site address, site id and machine, and does not contain \"account id and display name\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The Personal data paragraph of docs/CONNECT-SERVICE.md records what is kept, why the reporting API is not called, and which Jira data stays on the user's machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Each runbook shows a step that deploys a connect Worker with PAN-6978 before JIRA_INSTALLS_PAUSED is removed and before sharing is enabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "jira-person-name",
+        "to": "install-row-person",
+        "type": "blocks"
+      },
+      {
+        "from": "install-row-person",
+        "to": "tracker-keys-person",
+        "type": "blocks"
+      },
+      {
+        "from": "install-row-person",
+        "to": "integrations-panel-person",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The subsystem count comes from one small change crossing the Worker, the dashboard server, two Settings panels, the CLI and their tests and docs: seven items and 20 files. Split up, the Worker part alone would make every surface show the placeholder 'Jira user' as a person's name, and the machine part alone would leave the stored data in place.",
+      "canonicalFilename": "2026-12-23-PAN-6978-jira-sign-in-report-stored-atlassian-account-data-through-atlassian-s-personal-data-reporting-api.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

@@ -4,9 +4,10 @@
  */
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
-import type { DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contracts';
+import type { DeliveryAttempt, DeliveryMetricsResponse, DeliveryTimeline } from '@overdeck/contracts';
 
 import type { DeliveryFact } from '../../../../lib/cloister/delivery-facts.js';
+import type { DeliveryTimelineRow } from '../../../../lib/cloister/delivery-timelines.js';
 import type { MergeCommit } from '../../../../lib/cloister/factory-release-git.js';
 import type { ReleaseRecord } from '../../../../lib/cloister/factory-release-store.js';
 import type { ReviewRunRecord } from '../../../../lib/cloister/review-run-records.js';
@@ -15,6 +16,7 @@ import type { XBriefDocument } from '../../../../lib/xbrief/types.js';
 import {
   DAY_MS,
   buildDeliveryAttempts,
+  createDeliveryCostReader,
   type DeliveryAttemptsDeps,
   type DeliveryTrackerRow,
 } from '../delivery-attempts.js';
@@ -40,6 +42,7 @@ interface Fixture {
   captureStartedAt?: number | null;
   releaseEnabled?: boolean;
   releaseRecords?: ReleaseRecord[] | Error;
+  timelines?: DeliveryTimelineRow[] | Error;
   tracker?: DeliveryTrackerRow[] | Error;
   specFiles?: string[];
   specs?: Record<string, XBriefDocument>;
@@ -60,6 +63,10 @@ function deps(fixture: Fixture = {}): DeliveryAttemptsDeps & { listSpecFiles: Re
     listFacts: async ({ issueIds, sinceMs }) =>
       (fixture.facts ?? []).filter((fact) => fact.at >= sinceMs && (!issueIds || issueIds.includes(fact.issueId))),
     captureStartedAt: async () => (fixture.captureStartedAt === undefined ? NOW - 365 * DAY_MS : fixture.captureStartedAt),
+    listTimelines: async () => {
+      if (fixture.timelines instanceof Error) throw fixture.timelines;
+      return fixture.timelines ?? [];
+    },
     listReleaseRecords: async () => {
       if (fixture.releaseRecords instanceof Error) throw fixture.releaseRecords;
       return fixture.releaseRecords ?? [];
@@ -422,4 +429,126 @@ describe('buildDeliveryAttempts: single-repository verdict facts (PAN-6519 revie
     const after = await build({ merges: { origin: [merge('PAN-1', mergedAt)] }, captureStartedAt: NOW - 30 * DAY_MS });
     expect(attempt(after, 'PAN-1').outcome).toBe('merged-unverified');
   });
+});
+
+describe('buildDeliveryAttempts: timelines (PAN-7338)', () => {
+  const timeline = (prNumber: number, mergedAt: number): DeliveryTimeline => ({
+    prNumber, way: 'pipeline', startedAt: null, workStartedAt: null, openedAt: mergedAt - 1_000, mergedAt, gateMs: null,
+    steps: {
+      reviewer: 1, model: null, tool: null, gateRunning: null, gateWaiting: null, ciRunning: null, runnerWait: null, reviewWait: null, still: null,
+    },
+  });
+  const row = (issueId: string, wire: DeliveryTimeline): DeliveryTimelineRow =>
+    ({ ...wire, issueId, projectKey: 'overdeck', repository: 'eltmon/overdeck', journaledAt: wire.mergedAt + 1 });
+  const costRows = [costRow('PAN-1', 'api', 1), costRow('PAN-2', 'api', 1)];
+
+  it('gives each attempt its own timelines, oldest merge first, without the stored columns', async () => {
+    const first = timeline(10, NOW - 3 * DAY_MS);
+    const second = timeline(11, NOW - DAY_MS);
+    const response = await build({ costRows, timelines: [row('PAN-1', first), row('PAN-9', first), row('PAN-1', second)] });
+    expect(attempt(response, 'PAN-1').timelines).toEqual([first, second]);
+    expect(attempt(response, 'PAN-2').timelines).toEqual([]);
+    // A timeline alone is no attempt.
+    expect(response.attempts.map((entry) => entry.issueId)).toEqual(['PAN-1', 'PAN-2']);
+  });
+
+  it('asks for the timelines of the project and window, and answers without them when the read fails', async () => {
+    const listTimelines = vi.fn(async () => { throw new Error('no table'); });
+    const response = await Effect.runPromise(buildDeliveryAttempts('overdeck', 7, { ...deps({ costRows }), listTimelines }));
+    expect(listTimelines).toHaveBeenCalledExactlyOnceWith({ projectKey: 'overdeck', startMs: NOW - 7 * DAY_MS, endMs: NOW });
+    expect(response).toMatchObject({ status: 'ready', attempts: [{ timelines: [] }, { timelines: [] }] });
+  });
+});
+
+describe('spec reuse (PAN-7371)', () => {
+  const NAMES = ['PAN-1', 'PAN-2', 'PAN-3'].map((id) => `2026-12-01-${id}-spec.xbrief.json`);
+
+  /** Three pinned specs under a path of their own, with the stamps in `stamps`. */
+  function pinned(path: string, stamps: Record<string, string | null>) {
+    const specs: Record<string, XBriefDocument> = Object.fromEntries(NAMES.map((name) => [name, spec({ id: 'standard', version: 1 })]));
+    const fake = deps({
+      costRows: ['PAN-1', 'PAN-2', 'PAN-3'].map((id) => costRow(id, 'api', 1)),
+      project: { ...PROJECT, path } as ProjectConfig,
+      specFiles: NAMES,
+      specs,
+    });
+    const readSpecDocument = vi.fn(fake.readSpecDocument);
+    const run = async () => {
+      readSpecDocument.mockClear();
+      const specStamp = async (file: string) => stamps[file.slice(file.lastIndexOf('/') + 1)] ?? null;
+      const response = await Effect.runPromise(buildDeliveryAttempts('overdeck', 30, { ...fake, readSpecDocument, specStamp }));
+      if (!response || response.status !== 'ready') throw new Error('not ready');
+      return {
+        workflows: ['PAN-1', 'PAN-2', 'PAN-3'].map((id) => attempt(response, id).workflow),
+        opened: readSpecDocument.mock.calls.map(([file]) => file.slice(file.lastIndexOf('/') + 1)),
+      };
+    };
+    return { specs, run };
+  }
+
+  it('opens only the spec with a new stamp', async () => {
+    const stamps = Object.fromEntries(NAMES.map((name) => [name, '1:10']));
+    const { specs, run } = pinned('/reuse-stamp', stamps);
+    expect((await run()).opened.sort()).toEqual(NAMES);
+    expect(await run()).toEqual({ workflows: ['standard', 'standard', 'standard'], opened: [] });
+    specs[NAMES[1]!] = spec();
+    stamps[NAMES[1]!] = '2:10';
+    expect(await run()).toEqual({ workflows: ['standard', 'unpinned', 'standard'], opened: [NAMES[1]] });
+    expect((await run()).opened).toEqual([]);
+  });
+
+  it('opens a spec without a stamp each time', async () => {
+    const { run } = pinned('/reuse-no-stamp', {});
+    const first = await run();
+    expect(first.opened).toHaveLength(3);
+    expect(await run()).toEqual(first);
+  });
+
+  it('opens an unreadable spec again', async () => {
+    const { specs, run } = pinned('/reuse-unreadable', Object.fromEntries(NAMES.map((name) => [name, '1:10'])));
+    const whole = specs[NAMES[0]!]!;
+    delete specs[NAMES[0]!];
+    expect((await run()).workflows[0]).toBe('unknown');
+    specs[NAMES[0]!] = whole;
+    expect(await run()).toEqual({ workflows: ['standard', 'standard', 'standard'], opened: [NAMES[0]] });
+  });
+});
+
+describe('createDeliveryCostReader (PAN-7371)', () => {
+  const QUERY = { prefixes: ['PAN'], startMs: 0, endMs: NOW };
+
+  /** A job runner whose first fills answer `fills`, and true after them. */
+  function reader(fills: Array<boolean | Error>) {
+    const jobs: string[] = [];
+    const read = createDeliveryCostReader(async <T>(operation: string): Promise<T> => {
+      jobs.push(operation);
+      if (operation === 'listDeliveryCostRows') return [costRow('PAN-1', 'api', 1)] as T;
+      const fill = fills.length > 0 ? fills.shift()! : true;
+      if (fill instanceof Error) throw fill;
+      return fill as T;
+    });
+    return { jobs, read };
+  }
+
+  it('fills the day rollup before the first read, and once', async () => {
+    const { jobs, read } = reader([]);
+    await read(QUERY);
+    await read(QUERY);
+    expect(jobs).toEqual(['ensureCostIssueDayRollup', 'listDeliveryCostRows', 'listDeliveryCostRows']);
+  });
+
+  it.each([['answers false', false], ['is rejected', new Error('queue is full')]])(
+    'reads the cost when the fill %s, and fills again at the next call',
+    async (_name, failure) => {
+      const { jobs, read } = reader([failure]);
+      await expect(read(QUERY)).resolves.toHaveLength(1);
+      await expect(read(QUERY)).resolves.toHaveLength(1);
+      await read(QUERY);
+      expect(jobs).toEqual([
+        'ensureCostIssueDayRollup', 'listDeliveryCostRows',
+        'ensureCostIssueDayRollup', 'listDeliveryCostRows',
+        'listDeliveryCostRows',
+      ]);
+    },
+  );
 });

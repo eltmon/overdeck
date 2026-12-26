@@ -18,6 +18,7 @@ export class SocketGenerationTracker {
   private connected = false
   private readonly attempts = new Map<TrackedAttempt, number>()
   private readonly openWaiters = new Set<() => void>()
+  private readonly closeWaiters = new Set<() => void>()
 
   /** The attempt is about to send its request. */
   begin(attempt: TrackedAttempt): void {
@@ -32,6 +33,23 @@ export class SocketGenerationTracker {
   /** RpcClient.ConnectionHooks.onDisconnect — every socket cycle end, including failed opens. */
   onDisconnect(): void {
     this.connected = false
+    for (const wake of [...this.closeWaiters]) {
+      this.closeWaiters.delete(wake)
+      wake()
+    }
+  }
+
+  /** True while a socket is open. */
+  get isOpen(): boolean {
+    return this.connected
+  }
+
+  /** Calls `wake` once, when the socket that is open now closes (PAN-7164). Returns the canceller. */
+  onNextClose(wake: () => void): () => void {
+    this.closeWaiters.add(wake)
+    return () => {
+      this.closeWaiters.delete(wake)
+    }
   }
 
   /** RpcClient.ConnectionHooks.onConnect — every successful open. Returns how many attempts it orphaned. */

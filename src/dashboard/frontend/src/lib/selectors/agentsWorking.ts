@@ -8,10 +8,11 @@
 
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { AgentSnapshot } from '@overdeck/contracts'
+import { parseLinkedConversationName, type AgentSnapshot } from '@overdeck/contracts'
 import { useDashboardStore, selectAgents } from '../store'
 import { isRunningAgentStatus } from '../../components/AgentPillPopoverRow'
-import { fetchConversations } from '../../components/CommandDeck/ConversationList'
+import { fetchConversations } from '../conversationListFetch'
+import { usePageStatusPolling } from '../pageStatusPush'
 import { useProjectResolver, type ConversationLike, type ProjectResolver } from './projectOf'
 
 export type WorkingRole = 'planning' | 'building' | 'review' | 'test' | 'conversation' | 'other'
@@ -24,6 +25,11 @@ export interface WorkingRow {
   role: WorkingRole
   projectKey?: string
   issueId?: string
+  /** The session id the cost ledger knows: a conversation's tmux session, or the agent's id (PAN-7208). */
+  sessionId?: string
+  harness?: string
+  /** The conversation runs on a linked machine, whose own ledger counts its tokens. */
+  linked?: boolean
 }
 
 export interface AgentsWorking {
@@ -34,7 +40,7 @@ export interface AgentsWorking {
 
 const WORKING_ROLES: readonly WorkingRole[] = ['planning', 'building', 'review', 'test', 'conversation', 'other']
 
-type AgentLike = Pick<AgentSnapshot, 'id' | 'status' | 'role' | 'issueId'>
+type AgentLike = Pick<AgentSnapshot, 'id' | 'status' | 'role' | 'issueId' | 'runtime'>
 
 function agentRole(agent: AgentLike): WorkingRole {
   switch (agent.role) {
@@ -72,6 +78,9 @@ export function buildAgentsWorking(
       role: 'conversation',
       ...(projectKey ? { projectKey } : {}),
       ...(conv.issueId ? { issueId: conv.issueId } : {}),
+      ...(conv.tmuxSession ? { sessionId: conv.tmuxSession } : {}),
+      ...(conv.harness ? { harness: conv.harness } : {}),
+      ...(parseLinkedConversationName(conv.name) ? { linked: true } : {}),
     }
   }
   const rows: WorkingRow[] = []
@@ -109,6 +118,8 @@ export function buildAgentsWorking(
       role: agentRole(agent),
       ...(projectKey ? { projectKey } : {}),
       ...(issueId ? { issueId } : {}),
+      sessionId: agent.id,
+      ...(agent.runtime ? { harness: agent.runtime } : {}),
     })
   }
 
@@ -127,7 +138,7 @@ export function useAgentsWorking(opts?: { projectKey?: string }): AgentsWorking 
   const { data: conversations } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('conversations', 10_000),
   })
   const projectOf = useProjectResolver()
   const projectKey = opts?.projectKey

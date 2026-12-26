@@ -23,6 +23,7 @@ vi.mock('./openPathInDeck', () => ({ openPathInDeck: (...args: unknown[]) => ope
 const revealBrowserTab = vi.fn()
 vi.mock('./revealBrowserTab', () => ({ revealBrowserTab: (...args: unknown[]) => revealBrowserTab(...args) }))
 
+import { useXbriefFileStore } from '../xbriefFileStore'
 import { FOLLOWER_WAIT_MS, useUiCommands } from './useUiCommands'
 
 /** A BroadcastChannel stand-in: tests read `posted` and deliver with `receive`. */
@@ -85,6 +86,16 @@ describe('useUiCommands', () => {
     expect(window.focus).not.toHaveBeenCalled()
     expect(raiseWindow).not.toHaveBeenCalled()
     delete window.overdeckBridge
+  })
+
+  it('opens a plan that has no explorer root in the plan viewer (PAN-7058)', () => {
+    role.mockReturnValue('leader')
+    renderHook(() => useUiCommands(navigation))
+    listener?.({ id: 'cmd-plan', type: 'open-xbrief', path: '/home/me/a plan.xbrief.json' })
+    expect(useXbriefFileStore.getState().target).toEqual({ path: '/home/me/a plan.xbrief.json' })
+    expect(FakeChannel.last?.posted).toEqual([{ handled: 'cmd-plan' }])
+    expect(openPathInDeck).not.toHaveBeenCalled()
+    useXbriefFileStore.getState().close()
   })
 
   it('acts at once in the leader tab and posts handled', () => {

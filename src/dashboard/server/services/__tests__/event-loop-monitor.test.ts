@@ -54,6 +54,7 @@ describe('event-loop-monitor', () => {
       sampledAt: '2026-07-03T12:00:00.000Z',
       windowMs: EVENT_LOOP_MONITOR_WINDOW_MS,
       childSpawns: { git: 0, gh: 0, glab: 0, other: 0 },
+      helperStarts: 0,
       childSpawnCallers: [],
     });
     expect(getEventLoopDelaySample()).toEqual(sample);

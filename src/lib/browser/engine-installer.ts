@@ -32,6 +32,7 @@ import { readBrowserConfig } from './config.js';
 import { type BrowserEngineFailure, type BrowserEngineResolution, defaultEngineDeps, resolveEngine } from './engine.js';
 import { browserSetupCommand } from './preview-browser-host.js';
 import { type BrowserSetupResult, defaultBrowserSetupDeps, runSetup } from './setup.js';
+import { runUnlessHeld } from '../network/start-hold.js';
 
 export { setupOutputTracker };
 
@@ -201,7 +202,9 @@ export function createEngineInstaller(deps: EngineInstallerDeps): BrowserEngineI
     startAtBoot: async () => {
       try {
         const resolved = await deps.resolve();
-        if (!resolved.ok && resolved.reason === 'engine_not_installed' && automaticAllowed()) start('boot');
+        if (!resolved.ok && resolved.reason === 'engine_not_installed' && automaticAllowed()) {
+          runUnlessHeld({ kind: 'download', id: 'browser-engine', label: 'Download the browser engine', issueId: null }, () => void start('boot'));
+        }
       } catch (error) {
         deps.warn('[browser] Could not check the browser engine at boot', error);
       }

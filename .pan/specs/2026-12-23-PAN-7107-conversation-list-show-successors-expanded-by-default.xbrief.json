@@ -1,0 +1,308 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T14:22:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7107: Conversation list: show successors expanded by default",
+    "updated": "2026-12-23T14:27:27.483Z"
+  },
+  "plan": {
+    "id": "pan-7107",
+    "title": "Conversation list: show successors expanded by default",
+    "status": "running",
+    "uid": "f0eea89f-2d71-44e3-ad65-d39625a1ece0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T14:22:14Z",
+    "updated": "2026-12-23T14:27:27.483Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7107",
+        "label": "PAN-7107",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "command-deck",
+      "conversation-list"
+    ],
+    "narratives": {
+      "Problem": "A group in the conversation list starts open only while a nested conversation needs you, so a finished or working successor is hidden behind a closed '1 successor' line.",
+      "Proposal": "Start a group open when it contains any successor. Keep the needs-you rule for groups that hold only lanes. One pure function in conversation-tree.ts decides it, and the list calls it for every section.",
+      "NonGoals": "- No setting, feature flag or new storage key\n- No clearing or migration of commandDeck.groups.collapsed\n- No change to how the tree is drawn (PAN-6953)\n- No change to the rule that a collapsed group still shows the selected row\n- No change to the phone list (/m) or the Agents page nesting\n- No remembering across reloads that the viewer opened a lanes-only group\n- No opening of the Snoozed or Settled section by default\n- No cap on successors shown; a long handoff chain opens too (reverses PAN-5335 D-1 for successor groups, by operator request)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Lanes-only groups keep the rule in the code: open only while a lane needs you",
+        "rationale": "The issue's Today paragraph describes the PAN-4223 rule (open while active), which PAN-5335 replaced. Restoring the active rule would reopen running 20-lane groups, which the issue wants to avoid."
+      },
+      {
+        "summary": "A successor is any nested conversation without a laneKey, at any depth",
+        "rationale": "groupSummary already counts successors this way, so the group opens exactly when its toggle names a successor."
+      },
+      {
+        "summary": "A mixed group opens whole, lanes included",
+        "rationale": "The issue says a mixed group starts open. A partial opening would be a third state nobody asked for."
+      },
+      {
+        "summary": "No change to the phone app's list",
+        "rationale": "It lists every conversation as a flat row and has no successor nesting, so it has no successor default. Its collapsed project sections treat every conversation alike."
+      },
+      {
+        "summary": "The 390 px check uses the dashboard's left-column drawer",
+        "rationale": "Below 900 px the changed list renders in that drawer; /m does not use this component."
+      },
+      {
+        "summary": "Screenshots are committed under docs/screenshots/pan-7107/ and written by a CI Playwright spec",
+        "rationale": "This follows PAN-6990, so the default stays covered in a real browser after the merge."
+      },
+      {
+        "summary": "No cap on successors: a long handoff chain opens too",
+        "rationale": "The operator asked for successors to be open by default. This reverses PAN-5335 D-1 for groups with a successor; the list is virtualized and closing a group persists."
+      }
+    ],
+    "items": [
+      {
+        "id": "successor-default",
+        "title": "Start conversation groups open when they contain a successor",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T14:22:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-7107",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "frontend",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-tree.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-tree.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ConversationsSection.test.tsx",
+            "src/dashboard/frontend/tests/pan-6611-successors.spec.ts"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/conversation-tree.test.ts src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx src/components/frame/__tests__/ConversationsSection.test.tsx",
+            "test \"$(wc -l < src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx)\" -le 1000",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "ConversationList.tsx has at most 1000 lines",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Add groupStartsOpen to conversation-tree.ts exactly as written there. In ConversationList.tsx change only the line 9 import and the return line of isGroupCollapsed, adding no lines. Update the five test blocks and the one pan-6611 spec line in the PRD table, then add the named new tests to the existing files."
+        },
+        "items": [
+          {
+            "id": "successor-default.ac1",
+            "title": "Given a conversation whose only successor has ended, when the list renders, then the successor row shows without a click and the toggle reads 'Hide 1 successor'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-default.ac2",
+            "title": "Given a group with lanes only, when one lane is live but none needs you, then the group renders closed; when a lane has a pending input, groupStartsOpen returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-default.ac3",
+            "title": "Given a group with an ended lane and an ended successor, when the list renders, then it shows both rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-default.ac4",
+            "title": "Given the viewer closed a successor group, when the list mounts again from the same localStorage, then the group renders closed and commandDeck.groups.collapsed still contains the root's name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-default.ac5",
+            "title": "Given a settled conversation with a successor, when the viewer opens the Settled section, then the successor row shows without a second click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-evidence",
+        "title": "Prove the default in a real browser at 1440 px and 390 px",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:22:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-7107",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "test",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-3"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7107-successor-groups.spec.ts",
+            "docs/screenshots/pan-7107/left-list-1440-light.png",
+            "docs/screenshots/pan-7107/left-list-1440-dark.png",
+            "docs/screenshots/pan-7107/left-list-390-light.png",
+            "docs/screenshots/pan-7107/left-list-390-dark.png"
+          ],
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && PAN7107_SCREENSHOT_DIR=$(git rev-parse --show-toplevel)/docs/screenshots/pan-7107 npx playwright test tests/pan-7107-successor-groups.spec.ts tests/pan-6611-successors.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "The build exits 0",
+            "Both named Playwright specs pass",
+            "Four PNG files exist under docs/screenshots/pan-7107/",
+            "run-playwright-ci.test.ts passes"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add the Playwright spec on the isolated dashboard, modeled on pan-6990-no-project-group-header.spec.ts, with the nine-row fixture in the PRD. Cover light and dark at 1440x900 and 390x844, plus one reload test. Open each of the four screenshots yourself and state what it shows in the commit body."
+        },
+        "items": [
+          {
+            "id": "browser-evidence.ac1",
+            "title": "Given ended successors, when the dashboard loads at 1440 px and at 390 px in light and dark, then the spec passes with the successor and mixed-group rows visible and the lanes-only toggle at aria-expanded=false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-evidence.ac2",
+            "title": "Given the viewer hides a successor group, when the page reloads, then the group renders closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-evidence.ac3",
+            "title": "docs/screenshots/pan-7107/ contains four PNGs, light and dark at 1440 px and 390 px, and the commit body records what each one shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-evidence.ac4",
+            "title": "The existing pan-6611-successors.spec.ts passes against the new build",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "State the new default in the docs and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:22:14Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "issueLabel": "pan-7107",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "docs",
+          "traces": [
+            "FR-6"
+          ],
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "features/conversations.mdx",
+            "changelog.d/pan-7107.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Replace the sentences that state the old collapsed default in the two pages that have them, add the default to Organizing successors in features/conversations.mdx, and create changelog.d/pan-7107.md with the text in the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the rule that a group with a successor starts open and names groupStartsOpen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "features/mission-control.mdx contains the new default (a successor group starts open, a lanes-only group starts collapsed unless a lane needs you), and features/conversations.mdx contains the same rule under Organizing successors",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-7107.md contains one Improved bullet that links issue 7107, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "successor-default",
+        "to": "browser-evidence",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7107-conversation-list-show-successors-expanded-by-default.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

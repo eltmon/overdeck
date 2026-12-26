@@ -290,7 +290,7 @@ export function renderAuthorizePage(input: {
 <p>${escapeHtml(mcpClientLabel(input.clientName))} wants access to this Overdeck.</p>
 <p>It will send you back to ${escapeHtml(input.redirectHost)}.</p>
 ${input.sharedAddress ? `<p>${escapeHtml(SHARED_ADDRESS_NOTICE)}</p>\n` : ''}<p class="code">${escapeHtml(input.approvalCode)}</p>
-<p id="status">Approve this in your Overdeck dashboard. Approve only if the dashboard shows this same code.</p>
+<p id="status">To approve, type this code into the sign-in card in your Overdeck dashboard. The dashboard never shows the code.</p>
 <script nonce="${nonce}">
 (function () {
   var requestId = ${requestId};

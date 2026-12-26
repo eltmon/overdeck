@@ -136,3 +136,27 @@ describe('record-cost-event hook effort (PAN-6079)', () => {
   }, 60_000);
 });
 
+describe('record-cost-event hook and a transcript that is being written (PAN-7178)', () => {
+  it('leaves a half-written last line for the next run and records it once it is complete', async () => {
+    const transcript = writeTranscript('claude-opus-5-5', 'req-1');
+    const first = readFileSync(transcript, 'utf-8');
+    // A character of several bytes before the cut: the offset counts bytes.
+    const second = `${JSON.stringify({ ...JSON.parse(first), requestId: 'req-2', note: '✓é' })}\n`;
+    const offset = () => Number(readFileSync(join(home, '.overdeck', 'costs', 'state', 's1.offset'), 'utf-8'));
+    const recorded = () => archiveLines().map((line) => line.requestId);
+
+    writeFileSync(transcript, first + second.slice(0, -20));
+    await runHook(transcript, hookEnv({}));
+    expect(recorded()).toEqual(['req-1']);
+    expect(offset()).toBe(Buffer.byteLength(first));
+
+    // Nothing complete is new: the offset stays.
+    await runHook(transcript, hookEnv({}));
+    expect(offset()).toBe(Buffer.byteLength(first));
+
+    writeFileSync(transcript, first + second);
+    await runHook(transcript, hookEnv({}));
+    expect(recorded()).toEqual(['req-1', 'req-2']);
+    expect(offset()).toBe(Buffer.byteLength(first + second));
+  }, 60_000);
+});

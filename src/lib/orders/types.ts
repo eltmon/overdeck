@@ -42,6 +42,10 @@ export interface OrderIssueState {
   issue: string;
   open: boolean;
   parked: boolean;
+  /** PAN-7353: the issue is an epic; it lands only when the tracker issue is closed. */
+  epic?: true;
+  /** PAN-7353: the issue carries `closed-out`. While open, it was reopened after its close-out. */
+  closedOut?: true;
 }
 
 export type OrderIssueLookup = (
@@ -55,7 +59,25 @@ export interface OrderBookItemProgress {
   closed: boolean;
   parked: boolean;
   terminal: boolean;
+  /**
+   * PAN-6944: set only on a spanning issue the tracker reports closed while its
+   * merge proof is missing or unmerged. Such an item is not closed, not landed
+   * and not terminal. Absent on every ordinary issue.
+   */
+  incomplete?: true;
+  /**
+   * PAN-7353: the tracker issue is open, but its pull request is merged and no
+   * other is open. It releases dependents; it is not closed, terminal or
+   * counted as landed.
+   */
+  merged?: true;
 }
+
+/**
+ * PAN-6944: upper-case spanning issue → whether `verifyEveryMemberPr` proved every member PR merged.
+ * PAN-7353: an open ordinary issue has `true` when its merge releases dependents.
+ */
+export type SpanningLandings = ReadonlyMap<string, boolean>;
 
 export interface OrderBookProgress {
   bookId: string;
@@ -78,7 +100,9 @@ export type OrderBookFindingCode =
   // PAN-6923: no connected tracker can resolve one or more issues.
   | 'tracker-not-connected'
   // PAN-6923: an issue belongs to another registered project (never blocks).
-  | 'foreign-project';
+  | 'foreign-project'
+  // PAN-6944: a spanning issue's pinned home project cannot be read.
+  | 'home-unresolved';
 
 export interface OrderBookFinding {
   code: OrderBookFindingCode;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   classifyFetchRejection,
   installRequestFailureObserver,
+  reportRequestFailure,
   REQUEST_FAILURE_THROTTLE_MS,
 } from '../requestFailures';
 
@@ -147,6 +148,49 @@ describe('installRequestFailureObserver', () => {
     const second = installRequestFailureObserver({ client: 'desktop', target });
 
     expect(second).toBe(first);
+  });
+});
+
+describe('reportRequestFailure', () => {
+  const UPLOAD = '/api/conversations/secret-name/upload-image';
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reports through the installed observer and shares its throttle', async () => {
+    const report = vi.fn();
+    const target = makeTarget(vi.fn(async () => new Response(null, { status: 500 })) as unknown as typeof fetch);
+    const uninstall = installRequestFailureObserver({ client: 'desktop', target, report });
+
+    reportRequestFailure(UPLOAD, 'POST', '500');
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({
+      client: 'desktop', route_area: 'conversations', method: 'POST', status: '500',
+    }));
+    expect(JSON.stringify(report.mock.calls[0])).not.toContain('secret-name');
+
+    await target.fetch(UPLOAD, { method: 'POST' });
+    expect(report).toHaveBeenCalledTimes(1);
+
+    reportRequestFailure('https://elsewhere.example/api/x', 'POST', '500');
+    expect(report).toHaveBeenCalledTimes(1);
+    uninstall();
+  });
+
+  it('does nothing before an install and after the uninstall', () => {
+    const report = vi.fn();
+    const target = makeTarget(vi.fn() as unknown as typeof fetch);
+    // Other tests in this file leave their observer installed; replace and remove it.
+    installRequestFailureObserver({ client: 'desktop', target: makeTarget(vi.fn() as unknown as typeof fetch) })();
+    expect(() => reportRequestFailure(UPLOAD, 'POST', 'timeout')).not.toThrow();
+    installRequestFailureObserver({ client: 'desktop', target, report })();
+    reportRequestFailure(UPLOAD, 'POST', 'timeout');
+    expect(report).not.toHaveBeenCalled();
   });
 });
 

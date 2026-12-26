@@ -25,6 +25,8 @@ import { EventStoreService } from './domain-services.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { transitionJiraIssue } from '../../../lib/tracker/jira-lifecycle.js';
 import type { JiraTransitionTarget } from '../../../lib/tracker/jira-status.js';
+import { githubIssueWriteRefusal } from '../../../lib/tracker/github-issue-write.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../../../lib/tracker/status-owner.js';
 
 // ─── Event emission helper ────────────────────────────────────────────────────
 
@@ -207,22 +209,40 @@ export const IssueLifecycleLive = Layer.effect(
     const github = yield* GitHubClient;
     const rally = yield* RallyClient;
 
+    /** PAN-7381: the labels the issue has now, so that only what changes is written. Null when they could not be read: then all are. */
+    const currentLabels = (issue: { owner: string; repo: string; number: number }): Effect.Effect<ReadonlySet<string> | null> =>
+      github.getIssue(issue.owner, issue.repo, issue.number).pipe(
+        Effect.map(({ labels }): ReadonlySet<string> | null => new Set(labels.map(({ name }) => name))),
+        Effect.catch(() => Effect.succeed(null)),
+      );
+
     const impl: IssueLifecycleShape = {
       transitionTo: (issueId, state) =>
         Effect.gen(function* () {
           const trackerType = resolveTrackerType(issueId);
+          const kept = trackerOwnsStatus(issueId);
+          const refusal = trackerType === 'github' ? yield* Effect.promise(() => githubIssueWriteRefusal(issueId)) : null;
 
-          if (trackerType === 'github') {
+          // PAN-7108/PAN-6979: one rule decides this, whether the tracker owns the
+          // status because of the project setting or because the ticket was gathered
+          // from existing PRs; only the tracker write is left out, the cache patch
+          // and the event still drive the pipeline either way.
+          if (kept) {
+            yield* Effect.sync(() => console.log(`[issue-lifecycle] ${ticketStatusKeptReason(issueId)} (wanted ${state})`));
+          } else if (refusal) {
+            yield* Effect.sync(() => console.warn(`[issue-lifecycle] ${refusal}`));
+          } else if (trackerType === 'github') {
             // GitHub state is managed via labels
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
             const labelOps = GITHUB_STATE_LABELS[state];
-            for (const label of labelOps.add) {
+            const current = yield* currentLabels(ghInfo);
+            for (const label of labelOps.add.filter((name) => !current?.has(name))) {
               const metadata = githubLabelMetadata(label);
               yield* github.ensureLabel(ghInfo.owner, ghInfo.repo, label, metadata.color, metadata.description);
               yield* github.addLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
             }
-            for (const label of labelOps.remove) {
+            for (const label of labelOps.remove.filter((name) => current?.has(name) ?? true)) {
               yield* github.removeLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
             }
             if (state === 'closed' || state === 'canceled') {
@@ -268,7 +288,7 @@ export const IssueLifecycleLive = Layer.effect(
           if (trackerType !== 'github') return; // no-op for Linear/Rally
 
           const ghInfo = resolveGitHubIssue(issueId);
-          if (!ghInfo.isGitHub) return;
+          if (!ghInfo.isGitHub || (yield* Effect.promise(() => githubIssueWriteRefusal(issueId)))) return;
           yield* github.addLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
         }),
 
@@ -278,19 +298,26 @@ export const IssueLifecycleLive = Layer.effect(
           if (trackerType !== 'github') return; // no-op for Linear/Rally
 
           const ghInfo = resolveGitHubIssue(issueId);
-          if (!ghInfo.isGitHub) return;
+          if (!ghInfo.isGitHub || (yield* Effect.promise(() => githubIssueWriteRefusal(issueId)))) return;
           yield* github.removeLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
         }),
 
       close: (issueId) =>
         Effect.gen(function* () {
           const trackerType = resolveTrackerType(issueId);
+          const kept = trackerOwnsStatus(issueId);
+          const refusal = trackerType === 'github' ? yield* Effect.promise(() => githubIssueWriteRefusal(issueId)) : null;
 
-          if (trackerType === 'github') {
+          if (kept) {
+            yield* Effect.sync(() => console.log(`[issue-lifecycle] ${ticketStatusKeptReason(issueId)} (wanted closed)`));
+          } else if (refusal) {
+            yield* Effect.sync(() => console.warn(`[issue-lifecycle] ${refusal}`));
+          } else if (trackerType === 'github') {
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
             // Remove workflow labels then close
-            for (const label of ['in-progress', 'in-review', 'planned', 'in-planning', 'verifying-on-main', 'ready-for-merge']) {
+            const current = yield* currentLabels(ghInfo);
+            for (const label of ['in-progress', 'in-review', 'planned', 'in-planning', 'verifying-on-main', 'ready-for-merge'].filter((name) => current?.has(name) ?? true)) {
               yield* github.removeLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
             }
             yield* github.closeIssue(ghInfo.owner, ghInfo.repo, ghInfo.number);

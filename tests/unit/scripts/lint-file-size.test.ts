@@ -1,14 +1,21 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 const SCRIPT_SOURCE = new URL('../../../scripts/lint-file-size.sh', import.meta.url);
 const ALLOWLIST_SOURCE = new URL('../../../scripts/file-size-allowlist.txt', import.meta.url);
 
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
 function makeTempRepo(setupBase?: (root: string) => void): string {
   const root = mkdtempSync(join(tmpdir(), 'lint-file-size-'));
+  roots.push(root);
   execFileSync('git', ['init', '--quiet'], { cwd: root });
   execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
   execFileSync('git', ['config', 'user.name', 'Test'], { cwd: root });
@@ -43,10 +50,10 @@ function writeAllowlist(root: string, rows: string[]): void {
   );
 }
 
-function runLint(root: string, baseRef = 'base'): { ok: boolean; output: string } {
+function runLint(root: string, baseRef = 'base', args: string[] = []): { ok: boolean; output: string } {
   const script = join(root, 'scripts', 'lint-file-size.sh');
   try {
-    const output = execFileSync('bash', [script], {
+    const output = execFileSync('bash', [script, ...args], {
       cwd: root,
       encoding: 'utf-8',
       env: { ...process.env, FILE_SIZE_BASE_REF: baseRef },
@@ -140,5 +147,28 @@ describe('lint-file-size.sh', () => {
     expect(readFileSync(join(root, 'scripts', 'file-size-allowlist.txt'), 'utf-8')).toBe(
       readFileSync(ALLOWLIST_SOURCE, 'utf-8'),
     );
+  });
+
+  it('counts newlines, so an unterminated last line does not count, in the tree and at a commit', () => {
+    const root = makeTempRepo();
+    writeFileSync(join(root, 'scripts', 'file-size-allowlist.txt'), '1200 src/other.ts # PAN-7178\n');
+    mkdirSync(join(root, 'src'), { recursive: true });
+    writeFileSync(join(root, 'src', 'empty.ts'), '');
+    writeFileSync(join(root, 'src', 'limit.ts'), `${'x\n'.repeat(1000)}unterminated`);
+    writeLines(root, 'src/over.ts', 1001);
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['commit', '--quiet', '-m', 'files'], { cwd: root });
+    writeLines(root, 'src/uncommitted.ts', 1500);
+
+    const tree = runLint(root);
+    const commit = runLint(root, 'base', ['--at', 'HEAD']);
+
+    expect(tree.ok).toBe(false);
+    expect(tree.output.match(/✖ \S+ is \d+ lines/g)).toEqual([
+      '✖ src/over.ts is 1001 lines',
+      '✖ src/uncommitted.ts is 1500 lines',
+    ]);
+    expect(commit.ok).toBe(false);
+    expect(commit.output.match(/✖ \S+ is \d+ lines/g)).toEqual(['✖ src/over.ts is 1001 lines']);
   });
 });

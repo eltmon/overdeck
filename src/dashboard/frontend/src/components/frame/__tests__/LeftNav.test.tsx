@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
 import { LeftNav } from '../LeftNav';
 import { MORE_GROUPS } from '../navGroups';
 import { isExperimentalTab } from '../../../lib/experimentalFeatures';
@@ -256,6 +257,14 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
     expect(screen.getByTestId('sidebar-work-count')).toHaveTextContent('2');
   });
 
+  it('marks the count while a project is missing (PAN-7255)', () => {
+    needsYouCount = 2;
+    useNeedsYouPush.setState({ gaps: { waiting: [], failed: [{ key: 'a', name: 'Alpha' }] } });
+    renderNav();
+    expect(screen.getByText('2+')).toBeInTheDocument();
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+  });
+
   it('shows no count when nothing needs you', () => {
     renderNav();
     expect(screen.getByTestId('sidebar-work')).toBeInTheDocument();
@@ -264,12 +273,12 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
 
   it.each(['kanban', 'pipeline', 'loop', 'metrics'] as Tab[])('is active on the %s work tab', (activeTab) => {
     renderNav({ activeTab, experimental: true });
-    expect(screen.getByTestId('sidebar-work').className).toContain('bg-accent');
+    expect(screen.getByTestId('sidebar-work').className).toContain('selected-row');
   });
 
   it('is not active outside Work', () => {
     renderNav({ activeTab: 'flywheel' });
-    expect(screen.getByTestId('sidebar-work').className).not.toContain('bg-accent');
+    expect(screen.getByTestId('sidebar-work').className).not.toContain('selected-row');
   });
 
   it('opens Board when no Work URL is remembered, else the last Work view', () => {

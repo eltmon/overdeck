@@ -589,7 +589,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
   }
 
   return createPortal(
-    <div data-testid="plan-dialog-overlay" className="fixed inset-0 z-[100]">
+    <div data-testid="plan-dialog-overlay" role="dialog" aria-modal="true" aria-label={`Plan: ${issue.identifier}`} className="fixed inset-0 z-[100]">
       {/* Backdrop - clicking minimizes instead of closing */}
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setMinimized(true)} />
 

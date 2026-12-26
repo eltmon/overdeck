@@ -38,9 +38,10 @@ import { useResolvedModels, resolveWorkTypeKey } from '../../lib/useResolvedMode
 import { useAvailableModels, type Harness, type ModelGroup } from '../shared/ModelPicker';
 import { StatusDot, type StatusDotStatus } from '../CommandDeck/StatusDot';
 import { toolNameToPhase, isSpinnerPhase, type WorkingPhase } from '../../lib/workingPhase';
-import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
+import { useAgentCost } from '../frame/deck/issueCostRows';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import { formatSessionCost } from './useIssueView';
+import { permissionWaitLabel } from '@overdeck/contracts';
 import type { SessionNode as SessionNodeType, Activity, AgentRuntimeSnapshot, ModelOrigin } from '@overdeck/contracts';
 import {
   ContextMenuRoot,
@@ -255,14 +256,14 @@ const PHASE_ICON: Record<WorkingPhase, LucideIcon> = {
 
 const PHASE_COLOR: Record<WorkingPhase, string> = {
   init: 'var(--muted-foreground)',
-  thinking: 'var(--primary)',
+  thinking: 'var(--activity)',
   bash: 'var(--warning)',
   file: 'var(--success)',
   search: 'var(--info, #3b82f6)',
   web: 'var(--info, #3b82f6)',
   agent: 'var(--signal-review, #8b5cf6)',
   tool: 'var(--muted-foreground)',
-  processing: 'var(--primary)',
+  processing: 'var(--activity)',
 };
 
 function PhaseIcon({ runtime, dotStatus }: { runtime: AgentRuntimeSnapshot | undefined; dotStatus: StatusDotStatus }): JSX.Element {
@@ -273,7 +274,7 @@ function PhaseIcon({ runtime, dotStatus }: { runtime: AgentRuntimeSnapshot | und
         <Loader2
           size={12}
           className="animate-spin"
-          style={{ color: 'var(--primary)', flexShrink: 0 }}
+          style={{ color: 'var(--activity)', flexShrink: 0 }}
         />
       );
     }
@@ -303,21 +304,9 @@ function ReviewerVerdict({ session, dotStatus, runtime }: { session: SessionNode
   return <PhaseIcon runtime={runtime} dotStatus={dotStatus} />;
 }
 
-function useSessionCost(issueId: string | undefined): (session: SessionNodeType) => string | undefined {
-  const costs = useIssueCostsQuery(issueId ?? '');
-  const { display } = useMoneyFormat();
-  const sessions = costs.data?.sessions ?? [];
-  return useCallback((session: SessionNodeType) => {
-    const hit = sessions.find((entry) =>
-      entry.sessionId === session.sessionId
-      || (entry.agentId && (entry.agentId === session.tmuxSession || entry.agentId === session.sessionId)));
-    return formatSessionCost(hit?.cost, hit?.tokenCount, display);
-  }, [sessions, display]);
-}
-
 function describeWaitingReason(runtime: AgentRuntimeSnapshot | undefined): string {
   switch (runtime?.waiting?.reason) {
-    case 'tool_permission': return 'Waiting for tool permission approval.';
+    case 'tool_permission': return `${permissionWaitLabel(runtime.waiting.startedAt, Date.now())}.`;
     case 'user_question': return 'Waiting for your reply before continuing.';
     case 'disambiguation': return 'Waiting for clarification before continuing.';
     case 'other': return 'Waiting for external input before continuing.';
@@ -566,7 +555,6 @@ export function AgentStepRow({
 }: AgentStepRowProps): JSX.Element {
   const { groups } = useAvailableModels();
   const resolvedModels = useResolvedModels();
-  const costOf = useSessionCost(issueId);
   const runtime = useDashboardStore((s) => s.agentRuntimeById[session.sessionId]);
   const requestAskUserQuestionReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
   const limitEntry = useHeldSession(session.tmuxSession ?? session.sessionId); // PAN-6057
@@ -578,6 +566,8 @@ export function AgentStepRow({
   const dotStatus = session.awaitingInput ? 'waiting' : deriveDotStatus(runtime, session.presence);
   const activity = effectiveActivity(runtime, session.presence);
   const isLive = session.presence === 'active' || session.presence === 'idle' || session.presence === 'suspended';
+  const agentCost = useAgentCost(issueId, session.sessionId);
+  const { display } = useMoneyFormat();
   // PAN-4290: the outcome label (Merged, Review approved, …) replaces the
   // bare status word for an ended session; null while the session is live.
   const outcome = useSessionNodeOutcome(session, issueId);
@@ -598,7 +588,7 @@ export function AgentStepRow({
   const defaultModel = workTypeKey ? (resolvedModels[workTypeKey] ?? null) : null;
   const sessionModel = deriveSessionModel(session, defaultModel);
   const sessionLabel = density === 'cockpit' ? cockpitLabel(session) : deriveSessionLabel(session);
-  const cost = costOf(session);
+  const cost = formatSessionCost(agentCost, undefined, display);
 
   const canPause = session.presence === 'active' && density === 'rail';
   const canResume = session.presence === 'suspended';
@@ -850,7 +840,15 @@ export function AgentStepRow({
             </span>
           )}
           {cost && (
-            <span className={railStyles.sessionDuration} data-section={SECTIONS.cost}>{cost}</span>
+            <span
+              className={railStyles.sessionDuration}
+              data-section={SECTIONS.cost}
+              title={isLive && session.duration != null && session.duration > 0
+                ? `Cost of this agent so far. Running for ${formatDuration(session.duration)}.`
+                : 'Cost of this agent.'}
+            >
+              {cost}
+            </span>
           )}
           {!cost && isLive && session.duration != null && session.duration > 0 && (
             <span className={railStyles.sessionDuration} data-section={SECTIONS.duration}>{formatDuration(session.duration)}</span>

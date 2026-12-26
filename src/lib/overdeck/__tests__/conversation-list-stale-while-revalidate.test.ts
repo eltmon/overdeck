@@ -186,7 +186,10 @@ describe('conversation list route rows over a snapshot (PAN-5805)', () => {
 
     expect(rows.map((r) => r.name)).toEqual(['fresh', 'live']);
     expect(rows[0]).toMatchObject({ name: 'fresh', sessionAlive: false, branch: null, pendingInputCount: 0 });
-    expect(rows[1]).toMatchObject({ name: 'live', title: 'renamed', status: 'ended', sessionAlive: false, branch: 'build-1' });
+    expect(rows[1]).toMatchObject({
+      name: 'live', title: 'renamed', status: 'ended', sessionAlive: false, branch: 'build-1',
+      runningBackgroundTaskCount: 0,
+    });
   });
 
   it('shows a starting row live once its SessionStart hook wrote ready.json, even before the next build', async () => {

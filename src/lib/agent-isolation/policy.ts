@@ -6,15 +6,17 @@
  *
  * - `denyRead`: the operator secret set (credentials and Overdeck's databases under
  *   `<OVERDECK_HOME>`, credential files and browser profiles under the home directory) plus the
- *   masked socket dirs.
- * - `allowRead`: the owner's own token directory, and the ssh files git still needs.
+ *   masked socket dirs and the conversation transcripts of every harness (PAN-7023).
+ * - `allowRead`: the owner's own token directory, the ssh files git still needs, and the agent's own
+ *   Claude Code project directory, where Claude Code saves tool output too large for a reply.
  * - `allowWrite`: the workspace, `/tmp`, only the data parts of each git common dir and the
  *   agent's own worktree git dir, `logs/`, `tmp/` and the gate admission queue in
  *   `<OVERDECK_HOME>`, the owner's private package cache and `agents.isolation.allow_write`.
  *   Shared package caches, everything else in the home directory and every other entry of
  *   `<OVERDECK_HOME>` stay read-only.
  * - `denyWrite`: everything in `denyRead`, the workspace's `.git` pointer files, `.claude/`,
- *   `.mcp.json`, and every git admin file git could act on outside the sandbox.
+ *   `.mcp.json`, the same two names in every subdirectory that has them at launch (PAN-6284), and
+ *   every git admin file git could act on outside the sandbox.
  * - `maskedSocketDirs`: Herdr, tmux, Overdeck, the user runtime dir, X11 and (unless
  *   `allowDocker`) the Docker socket. Unix sockets are denied altogether unless `allowDocker`.
  * - `mkdirBeforeLaunch` / `createBeforeLaunch`: paths the launcher creates when missing, so a
@@ -57,7 +59,18 @@ export interface IsolationPolicyInput {
   overdeckSecretPaths: string[];
   /** Files inside a denied home directory the agent still needs (`HOME_ALLOW_READ_ENTRIES`) that exist. */
   homeAllowReadPaths: string[];
+  /** Transcript stores that exist at launch: `HOME_TRANSCRIPT_ENTRIES`, and the search index at its default and configured paths. */
+  homeTranscriptPaths: string[];
+  /** `~/.claude/projects`: one directory of transcripts per working directory. */
+  claudeProjectsDir: string;
+  /** The directories in `claudeProjectsDir` this agent's own sessions use. */
+  ownClaudeProjectDirs: string[];
+  /** Every `PROJECT_CONFIG_NAMES` entry below a writable root that exists at launch (`findProjectConfigPaths`). */
+  projectConfigPaths: string[];
 }
+
+/** The names Claude Code reads project settings, hooks, skills, agents and MCP servers from. */
+export const PROJECT_CONFIG_NAMES: readonly string[] = ['.claude', '.mcp.json'];
 
 export interface PlaceholderFile {
   path: string;
@@ -67,6 +80,11 @@ export interface PlaceholderFile {
 export interface IsolationPolicy {
   denyRead: string[];
   allowRead: string[];
+  /**
+   * The one denied root whose exceptions hold for the file tools too. A `Read` deny rule beats any
+   * allow, so the renderer denies everything in `root` except `own` instead of `root` itself.
+   */
+  claudeProjects: { root: string; own: string[] };
   allowWrite: string[];
   denyWrite: string[];
   maskedSocketDirs: string[];
@@ -121,6 +139,10 @@ export const OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT: readonly string[] = [
   'voice-settings.json',
   join('tailscale', 'state'),
   join('transcript-preservation', 'password'),
+  // Conversation text (PAN-7023): the search index, the transcript archive and Antigravity's sessions.
+  join('conversations', 'embeddings.db*'),
+  'archived-transcripts',
+  'antigravity',
 ];
 
 /** The only writable entries inside `<OVERDECK_HOME>` (D-8 write allow). */
@@ -180,6 +202,9 @@ const MACOS_BROWSER_SUPPORT_DIRS: readonly string[] = [
  * readable.
  */
 export const HOME_SECRET_ENTRIES: readonly string[] = [
+  // Provider keys, tracker tokens and OVERDECK_EVENTS_TOKEN, and any copy beside it (PAN-7023). The
+  // settings a sandboxed `pan` needs from it are passed by name (`overdeckEnvSettings`).
+  '.overdeck.env*',
   '.ssh',
   '.fly',
   join('.docker', 'config.json'),
@@ -286,8 +311,12 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
     '/tmp/.X11-unix',
     ...(input.allowDocker ? [] : ['/var/run/docker.sock', '/run/docker.sock']),
   ]);
-  const denyRead = unique([...secrets, ...maskedSocketDirs]);
-  const allowRead = unique([join(overdeckHome, 'agent-tokens', input.owner.kind, input.owner.id), ...input.homeAllowReadPaths]);
+  const denyRead = unique([...secrets, ...input.homeTranscriptPaths, input.claudeProjectsDir, ...maskedSocketDirs]);
+  const allowRead = unique([
+    join(overdeckHome, 'agent-tokens', input.owner.kind, input.owner.id),
+    ...input.homeAllowReadPaths,
+    ...input.ownClaudeProjectDirs,
+  ]);
 
   // A plain clone keeps its admin files at the top of its git dir, beside the data, so the whole
   // git dir stays read-only: the agent cannot commit there (agent workspaces are worktrees).
@@ -317,8 +346,8 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
     ...denyRead,
     ...input.repoRoots.map((root) => join(root, '.git')),
     ...plainGitDirs,
-    join(input.workspace, '.claude'),
-    join(input.workspace, '.mcp.json'),
+    ...PROJECT_CONFIG_NAMES.map((name) => join(input.workspace, name)),
+    ...input.projectConfigPaths,
     ...commonDenied,
     ...ownWorktreeDirs.flatMap((dir) => GIT_WORKTREE_DENIED_ENTRIES.map((entry) => join(dir, entry))),
   ]);
@@ -326,12 +355,13 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
   return {
     denyRead,
     allowRead,
+    claudeProjects: { root: input.claudeProjectsDir, own: unique(input.ownClaudeProjectDirs) },
     allowWrite,
     denyWrite,
     maskedSocketDirs,
     // rr-cache is never created; where it exists it is denied like any other entry, and the agent's
     // git runs with rerere.enabled=false (`SANDBOX_GIT_CONFIG`), so it never tries to write it.
-    mkdirBeforeLaunch: unique([input.herdrSessionsDir, input.tmuxSocketDir, inHome('sockets'), input.agentCacheDir]),
+    mkdirBeforeLaunch: unique([input.herdrSessionsDir, input.tmuxSocketDir, inHome('sockets'), input.agentCacheDir, input.claudeProjectsDir]),
     createBeforeLaunch: [
       ...unique([...commonDirs, ...ownWorktreeDirs]).map((dir) => ({ path: join(dir, 'config.worktree'), content: '' })),
       // `commondir` containing `.` names the git dir itself, so git reads exactly what it would

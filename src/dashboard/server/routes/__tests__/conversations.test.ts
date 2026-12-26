@@ -753,6 +753,7 @@ describe('conversations route — DB integration', () => {
       'hello claude',
       'conversation-message',
       'auto',
+      { origin: 'system' },
     );
   });
 
@@ -898,11 +899,11 @@ describe('conversations route — DB integration', () => {
     const manualPath = '/home/eltmon/Projects/overdeck/README.md';
     const proseResponse = await handleConversationMessage('owner-conv', { message: `hello\n@${manualPath}` });
     expect(proseResponse.status).toBe(200);
-    expect(deliverMock).toHaveBeenLastCalledWith('conv-owner-conv', `hello\n@${manualPath}`, 'conversation-message', expect.any(String));
+    expect(deliverMock).toHaveBeenLastCalledWith('conv-owner-conv', `hello\n@${manualPath}`, 'conversation-message', expect.any(String), { origin: 'system' });
 
     const sendResponse = await handleConversationMessage('owner-conv', { message: `hello\n@${uploadedPath}` });
     expect(sendResponse.status).toBe(200);
-    expect(deliverMock).toHaveBeenLastCalledWith('conv-owner-conv', `hello\n@${uploadedPath}`, 'conversation-message', expect.any(String));
+    expect(deliverMock).toHaveBeenLastCalledWith('conv-owner-conv', `hello\n@${uploadedPath}`, 'conversation-message', expect.any(String), { origin: 'system' });
     expect(existsSync(uploadedPath)).toBe(true);
 
     const rejectedResponse = await handleConversationMessage('other-conv', { message: `hello\n@${uploadedPath}` });

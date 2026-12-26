@@ -1,6 +1,7 @@
-import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { extname, posix as pathPosix, sep, win32 as pathWin32 } from 'node:path';
+import { basename, dirname, extname, join, posix as pathPosix, sep, win32 as pathWin32 } from 'node:path';
 
 import { Effect } from 'effect';
 import {
@@ -11,6 +12,7 @@ import {
   type WriteFileAtPathResult,
 } from '@overdeck/contracts';
 
+import { canSave, recognize, validate } from '../../../../packages/xbrief/model.mjs';
 import { listProjectsSync } from '../../../lib/projects.js';
 import { OVERDECK_HOME } from '../../../lib/paths.js';
 import { languageForPath } from './read-workspace-file.js';
@@ -21,6 +23,11 @@ import { languageForPath } from './read-workspace-file.js';
  * accept the home root + the write roots and report `writable`; writes
  * accept only the write roots and never create files (PAN-4583). Containment
  * is always evaluated on the realpath, never the lexical path.
+ *
+ * xBRIEF plans use the same door under the same roots (PAN-7058). A `.json`
+ * file is answered only when its real name or its content says it is an
+ * xBRIEF document; every other `.json` file stays UNSUPPORTED_FILE_TYPE, so
+ * the door never returns a settings or credentials file.
  */
 
 // 1 MiB — errors instead of truncating (PAN-3260 NFR-1): the internal
@@ -28,6 +35,15 @@ import { languageForPath } from './read-workspace-file.js';
 const MAX_FILE_AT_PATH_BYTES = 1024 * 1024;
 const MAX_PATH_LENGTH = 4096;
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.mdx', '.markdown']);
+const PLAN_EXTENSION = '.json';
+
+function isSupported(ext: string): boolean {
+  return MARKDOWN_EXTENSIONS.has(ext) || ext === PLAN_EXTENSION;
+}
+
+function isPlanFile(path: string): boolean {
+  return extname(path).toLowerCase() === PLAN_EXTENSION;
+}
 
 export function isInsidePath(parent: string, child: string): boolean {
   return child === parent || child.startsWith(`${parent}${sep}`);
@@ -88,7 +104,7 @@ async function resolveHomeRoot(): Promise<string | null> {
 }
 
 /**
- * Shared read+write validation: absolute path, markdown extension, resolves
+ * Shared read+write validation: absolute path, markdown or JSON extension, resolves
  * (via realpath, so symlink escapes are caught) inside an allowlisted root,
  * and is an existing regular file. The write door never creates files
  * (PAN-3260 NonGoal) — this same existing-file check gates both. Containment
@@ -103,7 +119,7 @@ async function validateAndResolve(path: string, door: 'read' | 'write'): Promise
     throw new PanRpcError({ message: 'Path must be absolute', code: 'PATH_NOT_ALLOWED' });
   }
   const ext = extname(path).toLowerCase();
-  if (!MARKDOWN_EXTENSIONS.has(ext)) {
+  if (!isSupported(ext)) {
     throw new PanRpcError({ message: `Unsupported file type: ${ext || '(none)'}`, code: 'UNSUPPORTED_FILE_TYPE' });
   }
 
@@ -116,7 +132,7 @@ async function validateAndResolve(path: string, door: 'read' | 'write'): Promise
   // like `<root>/alias.md -> <root>/package.json` passes it but resolves to
   // a non-markdown file, which would otherwise let a write through.
   const realExt = extname(realPath).toLowerCase();
-  if (!MARKDOWN_EXTENSIONS.has(realExt)) {
+  if (!isSupported(realExt) || isPlanFile(path) !== isPlanFile(realPath)) {
     throw new PanRpcError({ message: `Unsupported file type: ${realExt || '(none)'}`, code: 'UNSUPPORTED_FILE_TYPE' });
   }
 
@@ -149,6 +165,16 @@ function asPanRpcError(error: unknown, fallbackCode: string): PanRpcError {
   return new PanRpcError({ message: `${fallbackCode}: ${message}`, code: fallbackCode });
 }
 
+/** The text of a `.json` file that is, or claims to be, an xBRIEF document. Any other file is refused. */
+async function readPlanText(realPath: string): Promise<string> {
+  const text = await readFile(realPath, 'utf8');
+  // The real path decides, so a link named like a plan cannot expose another file.
+  if (!recognize(realPath, text)) {
+    throw new PanRpcError({ message: 'Unsupported file type: this .json file is not an xBRIEF plan', code: 'UNSUPPORTED_FILE_TYPE' });
+  }
+  return text;
+}
+
 export async function readFileAtPath(input: ReadFileAtPathInput): Promise<ReadFileAtPathResult> {
   const { realPath, writable } = await validateAndResolve(input.path, 'read');
   const fileStat = await stat(realPath);
@@ -156,7 +182,7 @@ export async function readFileAtPath(input: ReadFileAtPathInput): Promise<ReadFi
     throw new PanRpcError({ message: `File exceeds ${MAX_FILE_AT_PATH_BYTES} bytes`, code: 'FILE_TOO_LARGE' });
   }
 
-  const text = await readFile(realPath, 'utf8');
+  const text = isPlanFile(realPath) ? await readPlanText(realPath) : await readFile(realPath, 'utf8');
   return {
     text,
     lang: languageForPath(realPath),
@@ -173,8 +199,54 @@ export function readFileAtPathEffect(input: ReadFileAtPathInput): Effect.Effect<
   });
 }
 
+/** Why `plan` may not replace `current`: an unknown version, or a silent format change. */
+function saveProblem(plan: unknown, current: unknown): string | null {
+  if (!canSave(plan)) return 'this xBRIEF version is not supported';
+  try {
+    if (current) validate(plan, current);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/**
+ * Replace a plan with another valid plan, through a temporary file so a
+ * crash never leaves half a document. The precondition is required: a plan
+ * has no Overwrite action.
+ */
+async function writePlan(realPath: string, input: WriteFileAtPathInput): Promise<WriteFileAtPathResult> {
+  if (input.expectedMtimeMs === undefined) {
+    throw new PanRpcError({ message: 'Saving a plan needs the version it was read at', code: 'WRITE_CONFLICT' });
+  }
+  const { reason, plan } = recognize(realPath, input.content) ?? { reason: 'this is not an xBRIEF plan' };
+  const current = recognize(realPath, await readPlanText(realPath))?.plan;
+  const problem = plan ? saveProblem(plan, current) : reason;
+  if (problem) throw new PanRpcError({ message: `Not saved: ${problem}`, code: 'INVALID_PLAN' });
+  const { mode } = await stat(realPath);
+  const tmp = join(dirname(realPath), `.${basename(realPath)}.overdeck-tmp-${randomBytes(6).toString('hex')}`);
+  try {
+    const file = await open(tmp, 'wx', 0o600);
+    try {
+      await file.writeFile(input.content, 'utf8');
+      await file.chmod(mode & 0o7777);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    if ((await stat(realPath)).mtimeMs !== input.expectedMtimeMs) {
+      throw new PanRpcError({ message: 'File changed on disk since it was read', code: 'WRITE_CONFLICT' });
+    }
+    await rename(tmp, realPath);
+  } finally {
+    await rm(tmp, { force: true });
+  }
+  return { mtimeMs: (await stat(realPath)).mtimeMs };
+}
+
 export async function writeFileAtPath(input: WriteFileAtPathInput): Promise<WriteFileAtPathResult> {
   const { realPath } = await validateAndResolve(input.path, 'write');
+  if (isPlanFile(realPath)) return writePlan(realPath, input);
 
   if (input.expectedMtimeMs !== undefined) {
     const current = await stat(realPath);

@@ -60,6 +60,8 @@ export interface LaneView {
   projectKey: string | null;
   cwd: string;
   activity: LaneActivity;
+  /** PAN-7057: a tool call of this lane has waited for permission since then. */
+  approvalWaitingSince: string | null;
   report: { seq: number; at: string; status: WorkerReportStatus; head: string | null; branch: string | null } | null;
   git: LaneGitFacts | null;
   costUsd: number | null;
@@ -95,6 +97,7 @@ interface EnrichedLiveness {
   sessionAlive?: boolean;
   isWorking?: boolean;
   pendingInputCount?: number;
+  approvalWaitingSince?: string;
   lastActivityAt?: string | null;
   totalCost?: number;
 }
@@ -257,6 +260,7 @@ async function buildLaneViews(filter: LaneViewFilter, deps: LaneViewDeps, now: n
       projectKey: row.projectKey,
       cwd: row.cwd,
       activity,
+      approvalWaitingSince: archived ? null : live?.approvalWaitingSince ?? null,
       report: report
         ? { seq: report.seq, at: report.at, status: report.status, head: report.git?.head ?? null, branch: report.git?.branch ?? null }
         : null,

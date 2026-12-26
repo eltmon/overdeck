@@ -19,6 +19,7 @@ The kit currently owns these reusable pieces:
 - `ShipProgress` renders compact and full merge/verification progress.
 - `VerificationGates` renders the current verification cycle and gate results.
 - `TasksPanel`, `TasksRail`, and `TasksTab` retain the canonical PAN-2696 task-status semantics. Collapsed rail rows use the shared `taskTotals` rollup and never poll task detail per issue. The Tasks tab chip, the drawer task list, the Overview Status line, and the Happened feed all count a done task with `taskStatusBucket` (`completed` and `cancelled` both bucket as done), so their counts agree (PAN-5928).
+- `TasksPanel`, `StatusNarrative`, `HappenedFeed` and `PlanMapViewer` read the plan through `usePlanQuery` (`components/xbrief/usePlanQuery.ts`). They share the cache entry `['plan', issueId]`, which holds `null` when the issue has no plan. A new reader of that key must use the hook (PAN-7243).
 - `StartAgentCta` selects one start, clear-and-start, or resume mode. Its issue-view form includes model and harness overrides; the kanban chip and Fleet inline forms deliberately do not. In the drawer the issue-view form renders on the Conversation tab: as the no-agent start surface, and as the row under an ended agent's meta row.
 - `IssuePipelineStrip` is the compact six-phase strip of the drawer. Selecting a phase opens that phase's agent conversation. It takes its right-hand controls (the checks chip and the pickup strip) as children.
 - `IssueChecksChip` shows the PR check state and opens the `VerificationGates` card in a popover.
@@ -134,7 +135,7 @@ The Stage issue tab ignores, and does not write, a `?tab=` that belongs to anoth
 - **Checks chip** — `IssueChecksChip` renders when the issue has a PR, in every state, and opens the verification gates in a popover. Before a PR exists it is omitted; Overview › Verification shows the gates in every state.
 - **Pickup chip** — `PickupGateControls variant="strip"` renders `PickupChip` (PAN-6327 D-5). `pickupStageFor` maps the derived state to a stage: `open` (backlog, parked, planned, unknown), `picked-up` (working, in review, changes requested, ready) or `finished` (merged, closed). The stage always comes from the derived issue state, never from the server's `inPipeline` field, which only says that a workspace folder exists (D-14). In the `open` stage one chip shows the pickup status and opens the pickup panel in a popover. In the `picked-up` stage a quiet **Pickup** button opens the panel, and a red **Blocks main** badge shows only when the label is on. A `finished` issue renders nothing and makes no request. Escape inside the popover closes the popover, not the drawer. Planned (`state.planned` from `GET /api/backlog/issue-state`, classified against the issue's own project) is true when a spec exists in the main checkout's plan home or, while the issue is still in flight, in `workspaces/feature-<id>/.pan/specs/` (or the `pan_records.repo` sub-repo inside that workspace, for a polyrepo project) — the spec finalize commits to the feature branch before it merges (PAN-5928).
 
-  **The pickup status** (`components/backlog/pickupStatus.ts`) is one word for where an issue stands with Flywheel pickup. The header chip, the pickup panel, the backlog list and the forecast all use it. First match wins:
+  **The pickup status** (`components/backlog/pickupStatus.ts`) is one word for where an issue stands with Flywheel pickup. The header chip and the pickup panel use it. The backlog table on Project Home and on the Backlog page words the same facts in `components/backlog/list/rowStatus.ts` (PAN-6396). First match wins:
 
   | # | Condition | Label | Verdict |
   | --- | --- | --- | --- |
@@ -153,7 +154,7 @@ The Stage issue tab ignores, and does not write, a `?tab=` that belongs to anoth
 
   **The pickup panel** (`PickupPanel`) states the verdict, then the objection notice when there is one, then "It needs all three" (Ready, Planned, Released, with **Release** and **Recall**), "Your call" (**Its turn**: In order, First, Never; **Park**) and "When it merges" (**Blocks main**: its pull request merges on its own and does not wait for a merge batch). Release and Recall are offered only in the `open` stage; a picked-up issue shows the verdict and the Blocks main row, and a finished issue shows only the verdict. There is no planning-mode control: nothing read it.
 - **Banner slot** — `IssueBannerSlot`, under the strip, above the tabs. It renders exactly one of the following, first match wins: a `NeedsYouSlot` whose top item is a waiting (`awaiting_input`) or stuck (`stuck`) agent; the `PausedBanner`, when any agent of the issue has `paused === true`; a `NeedsYouSlot` for any other item (`blocker`, `pickup_gate`, `ready_for_merge`, `stopped`); or nothing. The paused banner takes the `paused` rung of the existing needs-you priority ladder, because it lists every paused agent with its reason and its own Unpause button.
-- **Tabs** — one tab set, Overview first (PAN-6327 D-8); the tab an issue opens on is chosen by `openingIssueTab` (see Opening tab): Overview, Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft issues only), Discussion, Skills. Entry ids: `overview`, `session`, `tasks`, `plan`, `changes`, `activity`, `decisions`, `discussion`, `skills`. Overview was labelled Details; its id and values did not change. The strip scrolls sideways instead of wrapping. There is no second state field: a view is selected by the tab value itself, resolved by the one pure function `resolveIssueTab`, which maps every value either shell has ever accepted to an entry and a view. When no tab is named, or the named value is unknown, both shells open on the tab `openingIssueTab` chooses (see Opening tab); with no agent, Conversation shows the start surface.
+- **Tabs** — one tab set, Overview first (PAN-6327 D-8); the tab an issue opens on is chosen by `openingIssueTab` (see Opening tab): Overview, Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft issues only), Discussion, Skills. Entry ids: `overview`, `session`, `tasks`, `plan`, `changes`, `activity`, `decisions`, `discussion`, `skills`. Overview was labelled Details; its id and values did not change. The strip wraps to a second line instead of scrolling sideways (PAN-7060). There is no second state field: a view is selected by the tab value itself, resolved by the one pure function `resolveIssueTab`, which maps every value either shell has ever accepted to an entry and a view. When no tab is named, or the named value is unknown, both shells open on the tab `openingIssueTab` chooses (see Opening tab); with no agent, Conversation shows the start surface.
 
 | Tab value | Entry | View | Both shells pass |
 | --- | --- | --- | --- |
@@ -181,7 +182,7 @@ The Stage issue tab ignores, and does not write, a `?tab=` that belongs to anoth
 
 `changes`, `code`, `timeline`, `costs`, and `ship` are the old cockpit's values; both shells accept them.
 
-- **Conversation tab** — `DrawerAgentSession` in its `conversation-header` layout: a header row (the agent's name with a menu of every agent on the issue, workers included; the Conversation/Terminal toggle; Tools) and a meta row (status, branch chip with a copy-branch button, model and harness, cost, agent id, start time), then the reviewers row while a review agent is selected, then the transcript. Conversations linked to the issue, such as a supervised `pan handoff`, are in the same menu and render their own row (`useIssueConversations`, PAN-6824). A conversation that is not linked but has cost recorded on the issue is listed too (`conversations` on `GET /api/issues/:id/costs`, PAN-6829); it is the default only when the issue has no agent and no live linked conversation, and the start controls stay above its transcript while it is not working. The Flywheel's own conversation is left out. The default is a live work agent, then the newest live linked conversation, then the other agents, then an ended conversation. With no agent and no linked conversation it shows the start surface; with an ended agent selected it shows the start or resume row under the meta row. When the issue has an open PR and no agent, the start surface names the PR and gives the pick-up fix (`noAgentPrNotice`, PAN-5934).
+- **Conversation tab** — `DrawerAgentSession` in its `conversation-header` layout: a header row (the agent's name with a menu of every agent on the issue, workers included; the Conversation/Terminal toggle; Tools) and a meta row (status, branch chip with a copy-branch button, model and harness, cost, agent id, start time), then the reviewers row while a review agent is selected, then the transcript. Above the header, `IssueSessionList` lists everyone who worked on the issue, with what each one did; one click opens a row (PAN-7324). Conversations are in the same menu and render their own row (`useIssueConversations`, PAN-6824). `GET /api/issues/:id/conversations` (`listConversationsOnIssue`, `src/lib/overdeck/issue-conversations.ts`) finds them: rows linked to the issue, its reviewers, the sessions that signed the commits of its pull requests (`Overdeck-Conversation` and `Overdeck-Agent`, read from the clone), the conversations that opened or were given a pull request on `feature/<id>`, `feature/<id>-…` or `strike/<id>`, and those with cost on the issue. Archived rows and rows of other issues count, and such a row names its other issues. The Flywheel's own conversation counts only for commits it signed. The default is a live work agent, then a live conversation that is linked or wrote the commits, then an ended work agent, then the conversation that wrote the commits, then the other agents, then an ended conversation. The start controls stay above the transcript of a conversation that only visited the issue. The start surface with "No agent has run on this issue yet" shows only when the endpoint has answered and found nobody; with an ended agent selected it shows the start or resume row under the meta row. When the issue has an open PR and no agent, the start surface names the PR and gives the pick-up fix (`noAgentPrNotice`, PAN-5934).
 - **Plan tab** — views Map (`DrawerPlanPanel`, unchanged) and PRD (the PRD rendered inline, not in a dialog). Tasks keeps its own tab entry. The PRD view renders the PRD as a document, so PRDs over 50,000 characters still render as formatted markdown (up to 500,000; PAN-6382).
 - **Changes tab** — views Files (`ChangedFilesView`), Checks (`IssueChecksPanel`, the PR's check runs), and Artifacts (`DrawerArtifactsPanel`).
 - **Activity tab** — views Feed (`HappenedFeed` followed by `DrawerActivityPanel`) and Status history (`ActivityTab`). `DrawerActivityPanel` reads the issue's stored timeline, `GET /api/issues/:id/activity` (7 days, PAN-6732), not the browser's recent-activity cache.
@@ -290,9 +291,26 @@ A planning node derives Plan finalized from `planningComplete` or, when that is 
 
 A plan agent that ends its turn raises the "waiting for your answer" Needs-you item (PAN-2765). After finalize the planner stays at a live prompt on purpose (PAN-3338), so once it has handed off its idle prompt raises nothing. Handed off means complete-planning journaled `planning.finalized` after this planner's current launch, or a work agent launched after it (`plannerHasHandedOff`, `src/lib/planning/planner-handoff.ts`). A planner resumed to revise its plan raises the item again until it finalizes again. An AskUserQuestion, a permission prompt, a runtime `waiting-on-human` state or a `pan ask` decision always raises the item; a prose question asked after finalize does not.
 
+### A phase that did not happen
+
+The Plan phase is done only when a plan exists (PAN-7198). The server says so in `DerivedIssueState.plan`:
+
+| `plan` | When | How Plan shows |
+| --- | --- | --- |
+| `missing` | The workspace is on this machine and has no plan | Skipped: "Started without a plan" |
+| `unrecorded` | The workspace is gone, and no plan is on disk or on the remote default branch | Skipped: "No plan is on record for this issue" |
+| `planning` | A planner is live and has not finalized a plan | Current |
+| absent | A plan exists, nothing has started, or it cannot be known | As the state says |
+
+`planEvidenceFor` (`src/lib/overdeck/derived-plan-fact.ts`) looks wherever the plan route looks: the spec, a workspace draft, the legacy `vbrief/` folders and the remote default branch. `phaseRailState(state, plan)` applies the fact for the strip, the rail, the dots, the peek and the Overview table. `derivePipeline` does the same for the issue tree, and `deriveStageStatuses` for `IssueHeader`. A new surface that draws phases must pass `derived?.plan` too. A skipped phase has a neutral sign, no check mark, and the reason as its tooltip.
+
+When a conversation wrote the issue's commits, the Plan tab says that the issue was built in a conversation without a plan, with a link to it (`IssueNoPlan`, PAN-7324).
+
+Only Plan can be skipped. No recorded fact says that Review or Test did not happen: a merged pull request reports no review state, and no test status is stored.
+
 ### Full-screen artifact overlays
 
-The xBRIEF expand controls stay inside the existing `DrawerPlanPanel / XBriefViewer` and `PlanMapCard` sections. They set `xbriefViewerIssueId`, which opens the globally mounted `XBriefFullscreen` overlay above the current issue surface. The overlay is an interaction layer, not another density section, so it does not belong in `ISSUE_VIEW_INVENTORY` or `DENSITY_SECTIONS`.
+The xBRIEF expand controls stay inside the existing `DrawerPlanPanel / XBriefViewer` and `PlanMapCard` sections. The first name is a protected key and stays, although `IssuePlanPanel` now renders the section (PAN-7198). They set `xbriefViewerIssueId`, which opens the globally mounted `XBriefFullscreen` overlay above the current issue surface. It edits a copy of the plan, and the Plan tab shows the same draft. The overlay is an interaction layer, not another density section, so it does not belong in `ISSUE_VIEW_INVENTORY` or `DENSITY_SECTIONS`.
 
 The tasks and PRD resource chips follow the same global-mount pattern with their own store fields. Keep the originating chip or expand control inside its protected section, and keep overlay hosts beside `IssueDrawer` in `App.tsx`.
 
@@ -341,10 +359,8 @@ disclosure rather than an always-open "This session" section.
 
 `src/dashboard/frontend/src/lib/__tests__/issueActions.menu-by-state.test.ts`
 pins the exact key set for ten derived states and holds every one at or under
-ten actions. It runs in CI through
-`npm run test:frontend-subset`, which reads `scripts/frontend-test-subset.txt`; add new
-must-run frontend tests to that file (one path per line, relative to `src/dashboard/frontend`)
-or CI will not see them.
+ten actions. It runs in CI, like every frontend test file that the exclusions list
+does not name (see [TESTING.md](TESTING.md), "Frontend unit tests in CI").
 
 ### Retired keys (PAN-4198)
 

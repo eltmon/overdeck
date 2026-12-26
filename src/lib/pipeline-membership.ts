@@ -74,6 +74,8 @@ export interface IssueLensSignals {
   explicitlyReady: boolean;
   /** PAN-5279: the issue carries the `epic` label, so a merged PR is a slice, not the issue landing. */
   isEpic?: boolean;
+  /** PAN-7108: Overdeck finished its own close-out cleanup for a kept, merged ticket. */
+  ticketClosedOut?: boolean;
 }
 
 export interface PipelineMembership {
@@ -160,6 +162,9 @@ export function resolvePipelineMembership(s: IssueLensSignals): PipelineMembersh
   }
   if (s.isEpic === true && (s.hasMergedPr || (s.hasConventionBranch && s.hasMergedBranchWork))) {
     return result('planned_backlog', 'open epic with a merged slice — more slices to land; an epic is never closed out on a slice merge');
+  }
+  if (s.ticketClosedOut === true) {
+    return result('clean_terminal', 'merged and closed out in Overdeck; the tracker owns the ticket status');
   }
   if (s.hasMergedPr) {
     return result('post_merge_limbo', 'open issue with a merged PR — merged but never closed out; run close-out');

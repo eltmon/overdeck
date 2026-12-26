@@ -40,6 +40,7 @@ import {
   revokeAgentMcpTokensForIssue,
   type AgentTokenOwner,
 } from '../../../../src/lib/mcp/agent-token.js';
+import { createOpenCodeServerPassword, openCodeServerPasswordPath } from '../../../../src/lib/acp/opencode-server-auth.js';
 import { addPullRequestWatch, listPullRequestWatches, type PullRequestWatchBaseline } from '../../../../src/lib/overdeck/pull-request-watches.js';
 
 const WATCH_BASELINE: PullRequestWatchBaseline = { state: 'open', checks: 'pending', reviewState: 'none', mergeable: null };
@@ -188,6 +189,15 @@ describe('agent MCP tokens (PAN-4930 W-4)', () => {
     await writeFile(join(convDir, 'secrets', 'OPENAI_API_KEY'), 'v', { mode: 0o600 });
     await revokeAgentMcpTokens('abc', { agentKind: 'conversation', dir: convDir });
     await expect(stat(join(convDir, 'secrets'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('PAN-6256: revokeAgentMcpTokens deletes only the stopped owner\'s OpenCode server password', async () => {
+    for (const id of ['agent-pan-1', 'conv-abc', 'conv-other']) await createOpenCodeServerPassword(home, id);
+    await revokeAgentMcpTokens('agent-pan-1');
+    await revokeAgentMcpTokens('abc', { agentKind: 'conversation', dir: join(home, 'agents', 'conv-abc') });
+    await expect(stat(openCodeServerPasswordPath(home, 'agent-pan-1'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(openCodeServerPasswordPath(home, 'conv-abc'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await stat(openCodeServerPasswordPath(home, 'conv-other'))).isFile()).toBe(true);
   });
 
   it('PAN-4941: a missing secrets directory is not an error', async () => {

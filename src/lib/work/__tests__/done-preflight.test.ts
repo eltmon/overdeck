@@ -5,17 +5,12 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { XBriefDocument } from '../../xbrief/types.js';
 import { runPreflightChecks } from '../done-preflight.js';
-import { runContractGateCheck } from '../contract-gates.js';
 import { resolveTrustedWorkspaceRepoRoots } from '../../git/trusted-git-env.js';
 import { runTestRequirementCheck } from '../test-requirement-gate.js';
 import { readWorkspacePlan } from '../../xbrief/io.js';
 
 vi.mock('../test-requirement-gate.js', () => ({
   runTestRequirementCheck: vi.fn(),
-}));
-
-vi.mock('../contract-gates.js', () => ({
-  runContractGateCheck: vi.fn(async () => []),
 }));
 
 // PAN-6702: the roots come with their trusted git environment (real resolution: done-git-dir.test.ts).
@@ -81,30 +76,12 @@ describe('runPreflightChecks', () => {
     expect(failures).toContain('  Test gate failure');
   });
 
-  it('calls runContractGateCheck once with the resolved roots and issue id, and returns its lines, when the other checks pass (preflight-wiring.ac1)', async () => {
+  it('resolves the roots itself when the caller gives none, and returns no line when every check passes', async () => {
     vi.mocked(readWorkspacePlan).mockReturnValueOnce(Effect.succeed(CLEAN_PLAN));
     vi.mocked(runTestRequirementCheck).mockReturnValue(Effect.succeed([]));
-    const roots = [{ repoKey: 'r', dir: '/workspace', sourceBranch: 'feature/pan-1501', targetBranch: 'main', isPolyrepo: false, gitEnv: TRUSTED_ENV }];
-    vi.mocked(resolveTrustedWorkspaceRepoRoots).mockResolvedValue(roots);
-    vi.mocked(runContractGateCheck).mockResolvedValue(['  Contract gate failed: x']);
 
-    const failures = await runPreflightChecks('/workspace', 'PAN-1501');
-
+    expect(await runPreflightChecks('/workspace', 'PAN-1501')).toEqual([]);
     expect(resolveTrustedWorkspaceRepoRoots).toHaveBeenCalledWith('PAN-1501', '/workspace');
-    expect(runContractGateCheck).toHaveBeenCalledTimes(1);
-    expect(runContractGateCheck).toHaveBeenCalledWith(roots, 'PAN-1501');
-    expect(failures).toEqual(['  Contract gate failed: x']);
-  });
-
-  it('never calls runContractGateCheck when the test-requirement check fails (preflight-wiring.ac2)', async () => {
-    vi.mocked(readWorkspacePlan).mockReturnValueOnce(Effect.succeed(CLEAN_PLAN));
-    vi.mocked(runTestRequirementCheck).mockReturnValue(Effect.succeed(['  Test gate failure']));
-    vi.mocked(runContractGateCheck).mockClear();
-
-    const failures = await runPreflightChecks('/workspace', 'PAN-1501');
-
-    expect(failures).toEqual(['  Test gate failure']);
-    expect(runContractGateCheck).not.toHaveBeenCalled();
   });
 });
 

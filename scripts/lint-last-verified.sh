@@ -8,7 +8,7 @@
 # The number of footers is NOT checked: a union merge of concerns.md can leave
 # two date-only footers on main, and a red lint there would block every merge.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 MAP_DIR=".overdeck/context/codebase"
 FOOTER_RE='^[[:space:]]*<!--[[:space:]]*last-verified'

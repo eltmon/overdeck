@@ -45,7 +45,7 @@ describe('MetricTile', () => {
 
       expect(tile).toHaveAttribute('data-signal', signal);
       expect(tile).toHaveAttribute('data-variant', 'pipeline');
-      expect(tile).toHaveClass('rounded-[18px]', 'border', 'border-border', 'bg-card', 'px-[16px]', 'py-[14px]');
+      expect(tile).toHaveClass('rounded-[18px]', 'border', 'border-border', 'bg-card', '@[1100px]:px-[16px]', '@[1100px]:py-[14px]');
       expect(icon).toHaveClass('h-[14px]', 'w-[14px]', signalClass);
       expect(value).toHaveClass('text-foreground', 'text-[22px]', '[font-variant-numeric:tabular-nums]');
       expect(value.className).not.toContain(signalClass);
@@ -108,7 +108,7 @@ describe('MetricStrip', () => {
 
     expect(strip).toHaveAttribute('data-columns', '5');
     expect(strip).toHaveAttribute('data-variant', 'pipeline');
-    expect(strip).toHaveClass('grid', 'gap-[12px]', 'border-b', 'border-border', 'px-[22px]', 'py-[14px]');
+    expect(strip).toHaveClass('@[1100px]:grid', '@[1100px]:gap-[12px]', 'border-b', 'border-border', 'px-[22px]', '@[1100px]:py-[14px]');
     expect(strip?.getAttribute('style')).toContain('grid-template-columns: repeat(5, minmax(0, 1fr));');
     expect(tiles).toHaveLength(2);
     expect(tiles?.[0]).toHaveAttribute('data-variant', 'pipeline');
@@ -131,7 +131,7 @@ describe('MetricStrip', () => {
 
     expect(strip).toHaveAttribute('data-columns', '6');
     expect(strip).toHaveAttribute('data-variant', 'agents');
-    expect(strip).toHaveClass('grid', 'gap-[12px]', 'p-0');
+    expect(strip).toHaveClass('@[1100px]:grid', '@[1100px]:gap-[12px]', 'p-0');
     expect(strip?.getAttribute('style')).toContain('grid-template-columns: repeat(6, minmax(0, 1fr));');
     expect(tiles).toHaveLength(2);
     expect(tiles?.[0]).toHaveAttribute('data-variant', 'agents');

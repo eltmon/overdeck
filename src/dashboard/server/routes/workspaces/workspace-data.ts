@@ -23,7 +23,6 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { GitRefusedError, hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
-import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import {
   resolveProjectFromIssueSync,
   getProjectSync,
@@ -33,6 +32,7 @@ import { loadWorkspaceMetadata } from '../../../../lib/remote/workspace-metadata
 import {
   collectDockerContainerLifecycleSnapshot,
   getWorkspaceStackHealth,
+  type WorkspaceStackHealth,
 } from '../../../../lib/workspace/stack-health.js';
 import type { DockerContainerLifecycle } from '../../../../lib/docker-stats.js';
 import { capturePane } from '../../../../lib/tmux.js';
@@ -41,14 +41,15 @@ import { getActiveSessionModel } from '../../../../lib/cost-parsers/jsonl-parser
 import type { AgentState } from '../../../../lib/agents/agent-state.js';
 import { listStashesCached, isSalvageableStash } from '../../../../lib/stashes.js';
 import { VcsError } from '../../../../lib/errors.js';
-import { findPlan, isPlanningComplete, mergeContinueItemStatuses, readPlan, serializeXBriefDocument } from '../../../../lib/xbrief/io.js';
+import { findPlan, isPlanningComplete, parseXBriefDocument, serializeXBriefDocument } from '../../../../lib/xbrief/io.js';
 import { getCostsForIssue } from '../../../../lib/costs/index.js';
+import { readIssueMrUrl } from '../../services/issue-mr-url.js';
 import { resolveIssueHeadlineCost } from '../../services/issue-cost-resolver.js';
 import { getCachedRunningAgents } from '../../services/running-agents-cache.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { getWorkspacePathForIssue } from '../../workspace-paths.js';
 import { criticalPath, actionableDoc } from '../../../../lib/xbrief/dag.js';
-import { findXBriefByIssue, readXBriefDocument } from '../../../../lib/xbrief/xbrief-index.js';
+import { readIssuePlan } from '../../../../lib/overdeck/issue-documents.js';
 import { subItemsOf, XBRIEF_INSPECTION_POLICIES } from '../../../../lib/xbrief/types.js';
 import type { XBriefDocument, XBriefInspectionPolicy } from '../../../../lib/xbrief/types.js';
 import { getChangedFiles, getDiffBase, getDiffStat } from '../../../../lib/cloister/review-context.js';
@@ -78,27 +79,6 @@ function getWorkspaceLocation(issueId: string): 'local' | 'remote' | undefined {
   } catch { /* non-fatal */ }
   return undefined;
 }
-async function getMrUrlAsync(issueId: string, workspacePath: string): Promise<string | null> {
-  try {
-    const issueLower = issueId.toLowerCase();
-    const branchName = `feature/${issueLower}`;
-    const { stdout } = await runGh(['pr', 'view', branchName, '--json', 'url', '--jq', '.url'], { caller: 'ui', cwd: workspacePath, timeout: 0, env: await hostGitEnv(workspacePath) });
-    const url = stdout.trim();
-    if (url) return url;
-  } catch {
-    // fall through to the derived read below
-  }
-  // `gh pr view` needs a real GitHub-backed remote and a workspace checkout to
-  // shell in. When there is neither, ask the derived read door, which resolves
-  // the project itself and caches one `gh pr list` per repo (PAN-3917 FR-6).
-  try {
-    const { getDerivedIssueState } = await import('../../services/derived-issue-state.js');
-    return (await getDerivedIssueState(issueId)).pr?.url ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * PAN-6174: every process-backed read of the workspace detail route, each one
  * cached or shared (workspace-status-reader.ts, the 2 s tmux snapshot). The
@@ -128,7 +108,7 @@ export async function readWorkspaceDetailFacts(input: {
     readWorkspaceGitStatus(input.workspacePath),
     readWorkspaceAheadBehind(input.workspacePath),
     containersRead,
-    readMrUrlCached(input.issueId, () => getMrUrlAsync(input.issueId, input.workspacePath)),
+    readMrUrlCached(input.issueId, () => readIssueMrUrl(input.issueId, input.workspacePath)),
     tmuxSessionNameSnapshot(),
   ]);
   const hasTmuxSession = tmuxSessions.has(agentSession);
@@ -175,33 +155,15 @@ export async function getPersistedBranchFallbackAsync(issueId: string): Promise<
   const issueAgents = cachedAgents.filter((a) => a.issueId.toUpperCase() === issueId.toUpperCase());
   return getPersistedBranchFallback(issueAgents);
 }
-function resolvePlanLocation(projectPath: string, issueId: string): Effect.Effect<{ path: string; lifecycleDir: string; doc: XBriefDocument } | null, unknown> {
-  return Effect.gen(function* () {
-    // PAN-2401: every doc this route returns gets the per-issue record's
-    // continue-file item statuses applied — merged tasks must read 'completed', not the
-    // spec's immutable 'pending'.
-    const issueLower = issueId.toLowerCase();
-    const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
-
-    const found = yield* findXBriefByIssue(projectPath, issueId);
-    if (found) {
-      const doc = yield* readXBriefDocument(found.path);
-      return {
-        path: found.path,
-        lifecycleDir: found.lifecycleDir,
-        doc: mergeContinueItemStatuses(doc, workspacePath),
-      };
+/** PAN-7198: the status of every item and sub-item of a plan, by ID. */
+export function planStatuses(doc: XBriefDocument): Record<string, string> {
+  const statuses: Record<string, string> = {};
+  for (const item of doc.plan.items ?? []) {
+    for (const entry of [item, ...subItemsOf(item)]) {
+      if (entry.id) statuses[entry.id] = entry.status;
     }
-
-    const planPath = yield* findPlan(workspacePath);
-    if (!planPath) return null;
-    const doc = yield* readPlan(planPath);
-    return {
-      path: planPath,
-      lifecycleDir: 'workspace',
-      doc: mergeContinueItemStatuses(doc, workspacePath),
-    };
-  });
+  }
+  return statuses;
 }
 
 export interface UatContextAcceptanceCriterion {
@@ -347,6 +309,102 @@ async function readWorkspaceUatChangedFiles(workspacePath: string): Promise<UatC
 }
 // ─── Route: GET /api/workspace-stack-health ──────────────────────────────────
 
+export interface WorkspaceStacksRead {
+  /** By upper-case issue id; without `stackHealth` when the workspace is on another machine or does not exist. */
+  workspaces: Record<string, { exists: boolean; issueId: string; stackHealth?: WorkspaceStackHealth }>;
+  containers: DockerContainerLifecycle[] | undefined;
+}
+
+/** The stack health of each workspace, from one listing of the containers, which it also gives: absent when no project here has a stack. An id that is not an issue id is left out. */
+export async function readWorkspaceStackHealth(issueIds: readonly string[]): Promise<WorkspaceStacksRead> {
+  const workspaceRequests = issueIds.flatMap((issueId) => parseIssueId(issueId) ?? []).map((parsed) => {
+    const normalizedIssueId = parsed.raw.toUpperCase();
+    const workspaceMetadata = (() => {
+      try {
+        return loadWorkspaceMetadata(normalizedIssueId);
+      } catch {
+        return null;
+      }
+    })();
+    if (workspaceMetadata?.location === 'remote') {
+      return {
+        kind: 'response' as const,
+        normalizedIssueId,
+        response: { exists: true, issueId: normalizedIssueId, location: 'remote', isRemote: true },
+      };
+    }
+
+    const resolved = resolveProjectFromIssueSync(normalizedIssueId);
+    if (!resolved) {
+      return {
+        kind: 'response' as const,
+        normalizedIssueId,
+        response: { exists: false, issueId: normalizedIssueId },
+      };
+    }
+
+    const projectConfig = getProjectSync(resolved.projectKey);
+    if (!projectConfig) {
+      return {
+        kind: 'response' as const,
+        normalizedIssueId,
+        response: { exists: false, issueId: normalizedIssueId },
+      };
+    }
+    const workspacePath = join(
+      resolved.projectPath,
+      projectConfig.workspace?.workspaces_dir ?? 'workspaces',
+      `feature-${parsed.normalized}`,
+    );
+    if (!existsSync(workspacePath)) {
+      return {
+        kind: 'response' as const,
+        normalizedIssueId,
+        response: { exists: false, issueId: normalizedIssueId },
+      };
+    }
+
+    return {
+      kind: 'local' as const,
+      normalizedIssueId,
+      projectConfig,
+      projectPath: resolved.projectPath,
+      workspacePath,
+    };
+  });
+
+  const containers = workspaceRequests.some((request) =>
+    request.kind === 'local' && Boolean(request.projectConfig.workspace?.docker?.compose_template)
+  )
+    ? await Effect.runPromise(
+        collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
+      )
+    : undefined;
+
+  const entries = await Promise.all(workspaceRequests.map(async (request) => {
+    if (request.kind === 'response') {
+      return [request.normalizedIssueId, request.response] as const;
+    }
+
+    const stackHealth = await Effect.runPromise(getWorkspaceStackHealth(request.normalizedIssueId, {
+      projectConfig: { ...request.projectConfig, path: request.projectPath },
+      workspacePath: request.workspacePath,
+      containers,
+      reclaimAware: true,
+    }));
+
+    return [request.normalizedIssueId, {
+      exists: true,
+      issueId: request.normalizedIssueId,
+      path: request.workspacePath,
+      stackHealth,
+      hasDocker: Boolean(request.projectConfig.workspace?.docker?.compose_template),
+      location: 'local',
+    }] as const;
+  }));
+  return { workspaces: Object.fromEntries(entries), containers };
+}
+
 const getWorkspaceStackHealthBatchRoute = HttpRouter.add(
   'GET',
   '/api/workspace-stack-health',
@@ -359,101 +417,13 @@ const getWorkspaceStackHealthBatchRoute = HttpRouter.add(
       .filter(Boolean)))
       .slice(0, 100);
 
-    const parsedIds = issueIds.map((issueId) => ({ issueId, parsed: parseIssueId(issueId) }));
-    const invalid = parsedIds.find(({ parsed }) => !parsed);
-    if (invalid) {
-      return jsonResponse({ error: `Invalid issue ID: ${invalid.issueId}` }, { status: 400 });
+    const invalid = issueIds.find((issueId) => !parseIssueId(issueId));
+    if (invalid !== undefined) {
+      return jsonResponse({ error: `Invalid issue ID: ${invalid}` }, { status: 400 });
     }
 
-    const workspaceRequests = parsedIds.map(({ parsed }) => {
-      const normalizedIssueId = parsed!.raw.toUpperCase();
-      const workspaceMetadata = (() => {
-        try {
-          return loadWorkspaceMetadata(normalizedIssueId);
-        } catch {
-          return null;
-        }
-      })();
-      if (workspaceMetadata?.location === 'remote') {
-        return {
-          kind: 'response' as const,
-          normalizedIssueId,
-          response: { exists: true, issueId: normalizedIssueId, location: 'remote', isRemote: true },
-        };
-      }
-
-      const resolved = resolveProjectFromIssueSync(normalizedIssueId);
-      if (!resolved) {
-        return {
-          kind: 'response' as const,
-          normalizedIssueId,
-          response: { exists: false, issueId: normalizedIssueId },
-        };
-      }
-
-      const projectConfig = getProjectSync(resolved.projectKey);
-      if (!projectConfig) {
-        return {
-          kind: 'response' as const,
-          normalizedIssueId,
-          response: { exists: false, issueId: normalizedIssueId },
-        };
-      }
-      const workspacePath = join(
-        resolved.projectPath,
-        projectConfig.workspace?.workspaces_dir ?? 'workspaces',
-        `feature-${parsed!.normalized}`,
-      );
-      if (!existsSync(workspacePath)) {
-        return {
-          kind: 'response' as const,
-          normalizedIssueId,
-          response: { exists: false, issueId: normalizedIssueId },
-        };
-      }
-
-      return {
-        kind: 'local' as const,
-        normalizedIssueId,
-        projectConfig,
-        projectPath: resolved.projectPath,
-        workspacePath,
-      };
-    });
-
-    const entries = yield* Effect.promise(async () => {
-      const containers = workspaceRequests.some((request) =>
-        request.kind === 'local' && Boolean(request.projectConfig.workspace?.docker?.compose_template)
-      )
-        ? await Effect.runPromise(
-            collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
-          )
-        : undefined;
-
-      return Promise.all(workspaceRequests.map(async (request) => {
-        if (request.kind === 'response') {
-          return [request.normalizedIssueId, request.response] as const;
-        }
-
-        const stackHealth = await Effect.runPromise(getWorkspaceStackHealth(request.normalizedIssueId, {
-          projectConfig: { ...request.projectConfig, path: request.projectPath },
-          workspacePath: request.workspacePath,
-          containers,
-          reclaimAware: true,
-        }));
-
-        return [request.normalizedIssueId, {
-          exists: true,
-          issueId: request.normalizedIssueId,
-          path: request.workspacePath,
-          stackHealth,
-          hasDocker: Boolean(request.projectConfig.workspace?.docker?.compose_template),
-          location: 'local',
-        }] as const;
-      }));
-    });
-
-    return jsonResponse({ workspaces: Object.fromEntries(entries) });
+    const { workspaces } = yield* Effect.promise(() => readWorkspaceStackHealth(issueIds));
+    return jsonResponse({ workspaces });
   })),
 );
 // ─── Route: GET /api/workspaces/:issueId ─────────────────────────────────────
@@ -785,16 +755,23 @@ const getWorkspacePlanRoute = HttpRouter.add(
     const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
     const projectPath = getProjectPath(undefined, issuePrefix);
 
-    const location = yield* resolvePlanLocation(projectPath, issueId);
-    if (!location) {
+    const plan = yield* Effect.tryPromise(() => readIssuePlan(projectPath, issueId));
+    if (!plan) {
       return jsonResponse(
         { error: 'No xBRIEF plan found for this workspace' },
         { status: 404 }
       );
     }
 
-    const cp = criticalPath(actionableDoc(location.doc));
-    return jsonResponse({ ...location.doc, criticalPath: cp, lifecycleDir: location.lifecycleDir });
+    const cp = criticalPath(actionableDoc(plan.doc));
+    // The plan viewer takes the file's own text, and the live statuses beside it (PAN-7198).
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (new URL(request.url, 'http://localhost').searchParams.get('source') === 'file') {
+      const source = yield* Effect.tryPromise(plan.readText);
+      return jsonResponse({ source, statuses: planStatuses(plan.doc), criticalPath: cp, readFrom: plan.readFrom });
+    }
+
+    return jsonResponse({ ...plan.doc, criticalPath: cp, readFrom: plan.readFrom });
   }))
 );
 const getWorkspaceUatContextRoute = HttpRouter.add(
@@ -812,10 +789,8 @@ const getWorkspaceUatContextRoute = HttpRouter.add(
     const projectPath = getProjectPath(undefined, issuePrefix);
     const { parsedIssueId, workspacePath } = getWorkspacePathForIssue(projectPath, issueId);
 
-    const location = yield* Effect.promise(() =>
-      Effect.runPromise(resolvePlanLocation(projectPath, parsedIssueId)).catch(() => null)
-    );
-    const planFields = assembleUatContextPlanFields(location?.doc ?? null);
+    const plan = yield* Effect.promise(() => readIssuePlan(projectPath, parsedIssueId).catch(() => null));
+    const planFields = assembleUatContextPlanFields(plan?.doc ?? null);
     const gitFields = yield* Effect.promise(() => readWorkspaceUatChangedFiles(workspacePath));
 
     return jsonResponse({
@@ -826,7 +801,8 @@ const getWorkspaceUatContextRoute = HttpRouter.add(
       changedFilesOmitted: gitFields.changedFilesOmitted,
       diffStat: gitFields.diffStat,
       source: {
-        plan: location ? 'vbrief' : 'none',
+        plan: plan ? 'vbrief' : 'none',
+        ...(plan ? { planReadFrom: plan.readFrom } : {}),
         files: gitFields.source.files,
       },
     });
@@ -854,8 +830,9 @@ const patchWorkspacePlanInspectionPolicyRoute = HttpRouter.add(
 
     const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
     const projectPath = getProjectPath(undefined, issuePrefix);
-    const location = yield* resolvePlanLocation(projectPath, issueId);
-    if (!location) {
+    const plan = yield* Effect.tryPromise(() => readIssuePlan(projectPath, issueId));
+    // A plan that is only on the remote default branch cannot be written.
+    if (!plan || plan.readFrom === 'origin') {
       return jsonResponse(
         { error: 'No xBRIEF plan found for this workspace' },
         { status: 404 }
@@ -863,22 +840,21 @@ const patchWorkspacePlanInspectionPolicyRoute = HttpRouter.add(
     }
 
     const now = new Date().toISOString();
-    const updated: XBriefDocument = {
-      ...location.doc,
-      xBRIEFInfo: {
-        ...location.doc.xBRIEFInfo,
-        inspectionPolicy: policy as XBriefInspectionPolicy,
-        updated: now,
-      },
-      plan: {
-        ...location.doc.plan,
-        updated: now,
-      },
-    };
+    const withPolicy = (doc: XBriefDocument): XBriefDocument => ({
+      ...doc,
+      xBRIEFInfo: { ...doc.xBRIEFInfo, inspectionPolicy: policy as XBriefInspectionPolicy, updated: now },
+      plan: { ...doc.plan, updated: now },
+    });
 
-    yield* Effect.promise(() => writeFile(location.path, `${serializeXBriefDocument(updated)}\n`, 'utf-8'));
+    // PAN-7198: write the file's own document. `plan.doc` carries live statuses, which
+    // do not belong in a spec, and `in_progress` makes the file an invalid plan.
+    yield* Effect.promise(async () => {
+      const saved = parseXBriefDocument(await readFile(plan.path, 'utf8'), plan.path);
+      await writeFile(plan.path, `${serializeXBriefDocument(withPolicy(saved))}\n`, 'utf-8');
+    });
+    const updated = withPolicy(plan.doc);
     const cp = criticalPath(updated);
-    return jsonResponse({ ...updated, criticalPath: cp, lifecycleDir: location.lifecycleDir });
+    return jsonResponse({ ...updated, criticalPath: cp, readFrom: plan.readFrom });
   }))
 );
 // PAN-3917: `PATCH /api/workspaces/:issueId/tiered-execution` is deleted. The

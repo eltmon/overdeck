@@ -17,7 +17,7 @@
 # any flagged line of its file fails too, so the list only shrinks.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 # --- allowlist ---
 ALLOWLIST=$(cat <<'ALLOW'

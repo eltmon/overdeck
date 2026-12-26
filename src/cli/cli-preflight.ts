@@ -5,9 +5,11 @@
  * registration. In an isolated agent, verb forwarding runs here too, so a
  * forwarded verb never pays for building the command tree. This module imports
  * only `node:fs` and `./exit.js` (no heavy imports of its own); `isolated-forward.js`
- * loads only when forwarding can apply.
+ * loads only when forwarding can apply, and `dashboard-copy-reexec.js` only for
+ * a dashboard launch verb (PAN-7119).
  */
 import { readFileSync } from 'node:fs';
+import type { DashboardLaunchVerb } from './dashboard-copy-reexec.js';
 import { exitCli } from './exit.js';
 
 /**
@@ -77,4 +79,35 @@ export async function maybeForwardIsolatedVerbEarly(
   if ((env.OVERDECK_AGENT_TOKEN_FILE ?? '') === '' || argv.length < 3 || argv[2]!.startsWith('-')) return;
   const code = await (await load()).maybeForwardIsolatedVerb(argv.slice(2), { env });
   if (code !== null) await exit(code);
+}
+
+
+const RESTART_SIDECAR_FLAGS = new Set(['--cliproxy', '--traefik']);
+const RESTART_SUBCOMMANDS = new Set(['approve', 'hold', 'release']);
+
+/**
+ * PAN-7119 D-4: the verb when argv starts the dashboard, else null. `argv[2]`
+ * is the verb (`preparseYoloFlag` already removed `--yolo`). Help, a sidecar
+ * restart and a restart subcommand start no dashboard.
+ */
+export function dashboardLaunchVerb(argv: readonly string[] = process.argv): DashboardLaunchVerb | null {
+  const verb = argv[2];
+  if (verb !== 'serve' && verb !== 'up' && verb !== 'restart' && verb !== 'connect' && verb !== 'join') return null;
+  const rest = argv.slice(3);
+  if (rest.some((arg) => arg === '--help' || arg === '-h')) return null;
+  if (verb === 'restart' && (rest.some((arg) => RESTART_SIDECAR_FLAGS.has(arg)) || RESTART_SUBCOMMANDS.has(rest[0] ?? ''))) {
+    return null;
+  }
+  return verb;
+}
+
+/**
+ * The steps `index.ts` runs before building the program: forward an isolated
+ * agent's verb, then run a dashboard launch verb from a dashboard copy
+ * (PAN-7119). `dashboard-copy-reexec.js` loads only for launch verbs.
+ */
+export async function runEarlyCliSteps(argv: string[] = process.argv): Promise<void> {
+  await maybeForwardIsolatedVerbEarly(argv);
+  const verb = dashboardLaunchVerb(argv);
+  if (verb !== null) await (await import('./dashboard-copy-reexec.js')).runFromDashboardCopy(verb, argv);
 }

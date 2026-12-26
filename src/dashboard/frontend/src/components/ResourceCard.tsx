@@ -50,7 +50,7 @@ const AGENT_STATUS_DOT: Record<Agent['status'], string> = {
   dead: 'bg-destructive',
   stopped: 'bg-popover',
   starting: 'bg-signal-review',
-  running: 'bg-primary',
+  running: 'bg-activity',
   failed: 'bg-destructive',
   error: 'bg-destructive',
   unknown: 'bg-warning',

@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { createCommand } from './workspace-create.js';
 import { destroyCommand, listCommand } from './workspace-list.js';
-import { addRepoCommand, updateCommand, useConfigCommand } from './workspace-maintenance.js';
+import { addRepoCommand, removeRepoCommand, updateCommand, useConfigCommand } from './workspace-maintenance.js';
 import {
   migrateCommand,
   sshCommand,
@@ -27,6 +27,11 @@ export function registerWorkspaceCommands(program: Command): void {
     .option('--docker', 'Start Docker containers after workspace creation')
     .option('--remote', 'Create workspace on remote VM (Fly.io)')
     .option('--local', 'Create workspace locally (explicit override)')
+    .option(
+      '--member-project <key>',
+      'Attach a registered project as a member worktree of this issue (repeatable)',
+      (key: string, keys: string[] = []) => [...keys, key],
+    )
     .action(createCommand);
 
   workspace
@@ -193,7 +198,7 @@ export function registerWorkspaceCommands(program: Command): void {
     .command('reap')
     .description('List or remove orphaned unhealthy workspace Docker stacks and orphaned workspace networks')
     .option('--days <days>', 'Minimum age in days', '7')
-    .option('--apply', 'Run docker compose down -v --remove-orphans for stack candidates and remove orphaned workspace networks')
+    .option('--apply', 'Remove the containers, networks and caches of stack candidates (a database stays for 7 days) and orphaned workspace networks')
     .option('--yes', 'Skip confirmation when using --apply')
     .action(async (opts: { days?: string; apply?: boolean; yes?: boolean }) => {
       const { workspaceReapCommand } = await import('./workspace-reap.js');
@@ -218,6 +223,12 @@ export function registerWorkspaceCommands(program: Command): void {
     .option('--dry-run', 'Show what would be added')
     .option('--group <groupName>', 'Add all repos from a named group (from groups_file)')
     .option('--new <gitUrl>', 'Register a repository that was created during this issue')
-    .option('--project <key>', 'Explicit project key from projects.yaml (overrides registry)')
+    .option('--project <key>', 'Project key: with repo names, --group or --new, overrides the home project; alone, attaches that registered project as a member worktree')
     .action(addRepoCommand);
+
+  workspace
+    .command('remove-repo <workspaceId>')
+    .description('Remove a clean, unused member project worktree from an issue (operator only)')
+    .requiredOption('--project <key>', 'The member project to remove; never the issue\'s home')
+    .action(removeRepoCommand);
 }

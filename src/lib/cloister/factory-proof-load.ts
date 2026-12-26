@@ -34,6 +34,7 @@ import { hostGitEnv } from '../git/folder-git.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { defaultBranchForRepo, resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import { layoutOfRoot } from '../workspace-root-layout.js';
 import { findProjectByPath, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import {
   collectScenarioRefs,
@@ -177,7 +178,8 @@ async function loadPolicyFor(
     const primary = roots[0];
     if (
       !primary ||
-      roots.some((root) => root.isPolyrepo || root.degradedPolyrepo) ||
+      // PAN-6944: a members workspace, like a wrapper, has no single repo to hold a receipt.
+      roots.some((root) => layoutOfRoot(root) !== 'single' || root.degradedPolyrepo) ||
       (await canonicalPath(d, planHome)) !== (await canonicalPath(d, primary.dir))
     ) {
       return {

@@ -29,13 +29,18 @@ import {
   surfaceIssueFeedbackNeedsYou,
   type IssueFeedbackTarget,
 } from './feedback-target.js';
+import { decisionRead } from '../github-state/decision-read.js';
+import { isNoAnswer } from '../github-quota/no-answer.js';
 import { evaluateConflictRepairGate, type ConflictRepairGateResult } from './merge-gate.js';
+import { getPrFacts } from './pr-facts.js';
+import { localPrFacts, locateIssuePr, perPrChange, unknownPrFacts } from './pr-facts-preview.js';
 import {
   appendPipelineEntry,
   readPipelineJournal,
   type PipelineJournalEntry,
 } from './pipeline-journal.js';
 import { getGuardedReviewRequester, type GuardedReviewRequestOutcome } from './request-review-pipeline.js';
+import { issuePushPolicy } from '../projects/push-policy.js';
 
 export const CONFLICT_REPAIR_INTERVAL_MS = 60_000;
 /** How long one repair may take before a head that still conflicts escalates. */
@@ -51,6 +56,8 @@ export interface ConflictRepairDeps {
   appendEntry?: (workspacePath: string, entry: Omit<PipelineJournalEntry, 'at'>) => unknown;
   getIssuePause?: (issueId: string) => IssuePause;
   evaluateGate?: (issueId: string) => Promise<ConflictRepairGateResult>;
+  /** PAN-7396: GitHub's own answer, right before an action. `evaluateGate` when only that is given. */
+  confirmGate?: (issueId: string) => Promise<ConflictRepairGateResult>;
   resolveTarget?: (issueId: string) => Promise<IssueFeedbackTarget>;
   deliver?: (agentId: string, prompt: string, dedupKey: string) => Promise<MessageDeliveryOutcome>;
   surfaceNeedsYou?: (issueId: string, reason: string, details: Record<string, unknown>) => Promise<void>;
@@ -71,13 +78,14 @@ const refusalsSurfaced = new Set<string>();
 /** `<issue>:<head>` pairs whose declined conflicting head was already logged. */
 const declinesLogged = new Set<string>();
 /** Guarded-door answers that need the operator: the review will not start on its own. */
-const OPERATOR_REFUSALS = new Set<GuardedReviewRequestOutcome['kind']>(['circuit-breaker', 'no-project', 'dirty-workspace']);
+const OPERATOR_REFUSALS = new Set<GuardedReviewRequestOutcome['kind']>(['circuit-breaker', 'no-project', 'dirty-workspace', 'external-worktree', 'awaiting-push']);
 
 export function __resetConflictRepairStateForTests(): void {
   inFlight.clear();
   lastBackstopAt.clear();
   refusalsSurfaced.clear();
   declinesLogged.clear();
+  gates.clear();
 }
 
 /**
@@ -118,7 +126,9 @@ export function buildConflictRepairPrompt(input: {
     '   - Slash-command manifest: run `npm run generate:slash-commands`.',
     '   - .pan/continues and .pan/specs: pan sync-main already prefers main.',
     '4. Run `npm run typecheck`, `npm run lint`, and `npx vitest run` on the test files the conflict touched.',
-    `5. Commit, push the branch, then run \`pan review request ${issueId}\`. The merged head needs a fresh approval before it can merge.`,
+    issuePushPolicy(issueId) === 'operator' // PAN-7128: only the operator pushes this branch.
+      ? `5. Commit locally, then run \`pan done ${issueId}\`; the operator pushes the merged head, which needs a fresh approval before it can merge.`
+      : `5. Commit, push the branch, then run \`pan review request ${issueId}\`. The merged head needs a fresh approval before it can merge.`,
     "If the conflict cannot be resolved without changing either feature's intent, stop and say so; the pipeline escalates to the operator.",
   ].join('\n');
 }
@@ -151,12 +161,43 @@ async function defaultProbeConflictPaths(workspacePath: string, issueId: string)
   return (await probeBranchConflictPaths(issueId, workspacePath, 'main')).paths;
 }
 
+const gates = perPrChange<ConflictRepairGateResult>((gate) => gate.facts.error !== undefined);
+const freshGate = (issueId: string): Promise<ConflictRepairGateResult> =>
+  evaluateConflictRepairGate(issueId, { getFacts: (id) => getPrFacts(id, {}, { fresh: true }) });
+
+/**
+ * PAN-7396: the gate for a look. Only a PR that the local state shows as
+ * conflicting is asked about, once per change of it.
+ */
+async function previewGate(issueId: string): Promise<ConflictRepairGateResult> {
+  const located = locateIssuePr(issueId);
+  if (!located) return evaluateConflictRepairGate(issueId);
+  if (located.kind === 'unknown') return { conflicting: false, reason: 'the pull request is not known yet', facts: unknownPrFacts(issueId) };
+  if (located.kind === 'found' && (located.pr.state !== 'open' || located.pr.mergeable !== false)) {
+    return { conflicting: false, reason: 'PR is not conflicting', facts: localPrFacts(issueId, located) };
+  }
+  if (located.kind === 'not-listed') return { conflicting: false, reason: 'no open PR', facts: unknownPrFacts(issueId) };
+  return gates.get(issueId, located, () => freshGate(issueId));
+}
+
+/** GitHub's answer now, or null: then nothing is done, and the next tick looks again. */
+async function confirmed(d: Resolved, issueId: string, holds: (gate: ConflictRepairGateResult) => boolean): Promise<ConflictRepairGateResult | null> {
+  try {
+    const gate = await d.confirmGate(issueId);
+    return !gate.facts.error && holds(gate) ? gate : null;
+  } catch (error) {
+    if (!isNoAnswer(error)) throw error;
+    return null;
+  }
+}
+
 interface Resolved {
   listWorkspaces: NonNullable<ConflictRepairDeps['listWorkspaces']>;
   readJournal: NonNullable<ConflictRepairDeps['readJournal']>;
   appendEntry: NonNullable<ConflictRepairDeps['appendEntry']>;
   getIssuePause: NonNullable<ConflictRepairDeps['getIssuePause']>;
   evaluateGate: NonNullable<ConflictRepairDeps['evaluateGate']>;
+  confirmGate: NonNullable<ConflictRepairDeps['confirmGate']>;
   resolveTarget: NonNullable<ConflictRepairDeps['resolveTarget']>;
   deliver: NonNullable<ConflictRepairDeps['deliver']>;
   surfaceNeedsYou: NonNullable<ConflictRepairDeps['surfaceNeedsYou']>;
@@ -172,7 +213,8 @@ function resolveDeps(deps: ConflictRepairDeps): Resolved {
     readJournal: deps.readJournal ?? ((path) => readPipelineJournal(path)),
     appendEntry: deps.appendEntry ?? appendPipelineEntry,
     getIssuePause: deps.getIssuePause ?? getIssuePause,
-    evaluateGate: deps.evaluateGate ?? ((issueId) => evaluateConflictRepairGate(issueId)),
+    evaluateGate: deps.evaluateGate ?? previewGate,
+    confirmGate: deps.confirmGate ?? deps.evaluateGate ?? ((issueId) => decisionRead(() => freshGate(issueId))),
     resolveTarget: deps.resolveTarget ?? ((issueId) => resolveIssueFeedbackTarget(issueId)),
     deliver: deps.deliver ?? defaultDeliver,
     surfaceNeedsYou: deps.surfaceNeedsYou ?? surfaceIssueFeedbackNeedsYou,
@@ -301,6 +343,7 @@ async function reviewBackstop(
   if (repairs.length > 0 || escalations.length > 0) return null;
   const last = lastBackstopAt.get(issueId);
   if (last !== undefined && now - last < CONFLICT_REPAIR_REVIEW_BACKSTOP_MS) return null;
+  if (!await confirmed(d, issueId, (fresh) => fresh.facts.open && fresh.facts.mergeable === true && fresh.facts.headSha === facts.headSha)) return null;
   lastBackstopAt.set(issueId, now);
   d.log(`[conflict-repair] ${issueId}: repaired head ${head} has no review request; requesting review`);
   const outcome = await d.requestReview(issueId);
@@ -337,11 +380,12 @@ async function tickIssue(d: Resolved, issueId: string, workspacePath: string): P
   const head = gate.facts.headSha.slice(0, 8);
   const { repairs, escalations } = entriesForHead(entries, head);
   if (escalations.length > 0) return null;
-  if (repairs.length === 0) return dispatchRepair(d, workspacePath, issueId, gate, head);
-
-  const repairedAt = Date.parse(repairs[repairs.length - 1].at);
-  if (d.now() - repairedAt >= CONFLICT_REPAIR_GRACE_MS) {
-    await escalate(d, workspacePath, issueId, gate, head, 'conflict survived one repair attempt');
+  const repairedAt = repairs.length === 0 ? null : Date.parse(repairs[repairs.length - 1].at);
+  if (repairedAt === null || d.now() - repairedAt >= CONFLICT_REPAIR_GRACE_MS) {
+    const now = await confirmed(d, issueId, (fresh) => fresh.conflicting && fresh.facts.headSha === gate.facts.headSha);
+    if (!now) return null;
+    if (repairedAt === null) return dispatchRepair(d, workspacePath, issueId, now, head);
+    await escalate(d, workspacePath, issueId, now, head, 'conflict survived one repair attempt');
     return 'escalated';
   }
   return null;

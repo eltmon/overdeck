@@ -60,6 +60,28 @@ describe('validation', () => {
   });
 
   describe('runQualityGates', () => {
+    it('does not queue an install gate when the caller just installed the dependencies (PAN-6115)', async () => {
+      const queued = async (options: { dependenciesInstalled?: boolean }) => {
+        admissionMocks.acquire.mockClear();
+        const phases: string[] = [];
+        const results = await runQualityGates(
+          { install: { command: 'true' }, typecheck: { command: 'true' } },
+          testDir,
+          'pre_push',
+          { ...options, onAdmissionPhase: ({ phase, gateName }) => phases.push(`${gateName}:${phase}`) },
+        );
+        expect(results.map(({ name, passed }) => [name, passed])).toEqual([['install', true], ['typecheck', true]]);
+        return { gates: admissionMocks.acquire.mock.calls.map(([request]) => request.gateName), phases };
+      };
+
+      expect(await queued({ dependenciesInstalled: true })).toEqual({
+        gates: ['typecheck'],
+        phases: ['install:running', 'typecheck:queued', 'typecheck:running'],
+      });
+      expect((await queued({ dependenciesInstalled: false })).gates).toEqual(['install', 'typecheck']);
+      expect((await queued({})).gates).toEqual(['install', 'typecheck']);
+    });
+
     it('preserves the complete failed gate output', async () => {
       const scriptPath = join(testDir, 'failing-gate.sh');
       writeFileSync(

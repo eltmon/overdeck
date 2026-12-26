@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 
 import { resolveEffectivePullRequest, type HarnessTranscriptKind } from '@overdeck/contracts';
 
-import { scanPendingInputs, type PendingAskUserQuestionSnapshot, type PendingInputKind } from '../agent-enrichment.js';
+import { scanPendingInputs, type PendingAskUserQuestionSnapshot, type PendingInputKind, type PendingInputsScan } from '../agent-enrichment.js';
 import { getAgentRuntimeStateSync } from '../agents.js';
 import { getReadySignalPath } from '../agents/identity.js';
 import { getNativeCodexAuthPath } from '../codex-auth.js';
@@ -12,6 +12,7 @@ import { laneFieldsByRun } from '../lanes/lane-list-fields.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { conversationHarnessAlive, listLiveConversationSessions } from './conversation-liveness.js';
 import { resolveConversationGitInfo } from '../../dashboard/server/services/git-info.js';
+import { countRunningBackgroundTasks } from '../../dashboard/server/services/conversation/background-task-count.js';
 import { isCompacting } from '../../dashboard/server/services/conversation-compaction.js';
 import { summarizeConversationActivity } from '../../dashboard/server/services/conversation-service.js';
 import { getConversationLedgerCostsSnapshot } from '../../dashboard/server/services/dashboard-poll-snapshots.js';
@@ -20,12 +21,14 @@ import {
   conversationSessionAliveFromState,
 } from './conversation-runtime.js';
 import { isSupersededConversation } from './conversation-clear-chain.js';
+import { withApprovalWaits } from './conversation-approval-waits.js';
 import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
 import { readCodexConversationProviderError } from './codex-provider-error.js';
 import { readAcpConversationProviderError } from './acp-usage-limit.js';
 import { readConversationProviderError, type ConversationProviderError } from './conversation-provider-error.js';
 import { listPullRequestLinksForConversations } from './conversation-pull-requests.js';
+import { canBeUnread, listReadMarks, newestAfter, READ_FIELDS, transcriptNewsAt, unreadFields } from './conversation-read-state.js';
 import { transcriptEndsOnUsageLimit } from './conversation-usage-limit.js';
 import { EMPTY_SCHEDULE_SUMMARY, listScheduleSummariesForConversations } from './conversation-schedules.js';
 import { EMPTY_CONVERSATION_TRIAGE, listConversationTriage } from './conversation-triage-store.js';
@@ -43,13 +46,14 @@ import {
   conversationTranscriptMissing,
   resolveSessionFile,
 } from './conversation-reads.js';
+import { conversationFirstMessageUnsent } from './conversation-first-message-delivery.js';
 
 const CONVERSATION_LIST_ENRICHMENT_CONCURRENCY = 8;
 
 const FAVORITES_CACHE_TTL_MS = 5000;
 let favoritesCache: { timestamp: number; ids: Set<string> } | null = null;
 
-function getCachedFavoritedIds(): Set<string> {
+export function getCachedFavoritedIds(): Set<string> {
   const now = Date.now();
   if (favoritesCache && now - favoritesCache.timestamp < FAVORITES_CACHE_TTL_MS) {
     return favoritesCache.ids;
@@ -99,10 +103,18 @@ export interface EnrichedConversationListOptions {
   allowStale?: boolean;
 }
 
-export function getEnrichedConversationList(
+export async function getEnrichedConversationList(
   limit: number,
   offset: number,
   options: EnrichedConversationListOptions = {},
+): Promise<readonly unknown[]> {
+  return withApprovalWaits(await enrichedListSnapshot(limit, offset, options));
+}
+
+function enrichedListSnapshot(
+  limit: number,
+  offset: number,
+  options: EnrichedConversationListOptions,
 ): Promise<readonly unknown[]> {
   const key = `${limit}:${offset}`;
   if (options.allowStale) {
@@ -173,36 +185,45 @@ export async function getConversationListWithVaultCopies(limit: number, offset: 
     lastActivityAt: conv.endedAt, branch: null, isWorktree: false,
     pullRequest: null, pullRequestCount: 0, pendingInputCount: 0, pendingInputKinds: [],
     transcriptMissing: false, needsTerminal: false, providerError: null, vaultContinuity: null,
+    ...READ_FIELDS,
     ...EMPTY_CONVERSATION_TRIAGE,
     ...EMPTY_SCHEDULE_SUMMARY,
   }));
   return [...enriched, ...copies];
 }
 
-type EnrichedListRow = Record<string, unknown> & ConversationContinuityInput & { name: string };
+export type EnrichedListRow = Record<string, unknown> & ConversationContinuityInput & { name: string };
 
 /**
  * PAN-5805: the page's rows as the DB has them now, each with its enrichment from
  * `enrichedRows` (which may be a stale-while-revalidate snapshot). A row created
  * since that build shows at once with empty enrichment; an archived row drops at
  * once; a row that has ended since never reads as live; a starting row whose
- * SessionStart hook has written `ready.json` reads as live at once. One
- * synchronous query, plus one parallel stat per starting row.
+ * SessionStart hook has written `ready.json` reads as live at once. PAN-7135:
+ * `unread` compares the build's news with the read time of now, so a mark that was
+ * just written shows at once. Two synchronous queries, plus one parallel stat per
+ * starting row.
  */
 export async function withCurrentRows(enrichedRows: readonly unknown[], limit: number, offset: number): Promise<EnrichedListRow[]> {
   const enrichedByName = new Map((enrichedRows as readonly EnrichedListRow[]).map((row) => [row.name, row]));
   const favorites = getCachedFavoritedIds();
-  const rows = listConversations({ limit, offset }).map((conv): EnrichedListRow => {
+  const current = listConversations({ limit, offset });
+  const readMarks = listReadMarks(current.map((conv) => conv.name));
+  const rows = current.map((conv): EnrichedListRow => {
     const enriched = enrichedByName.get(conv.name);
-    if (!enriched) return unenrichedListRow(conv, favorites.has(conv.name));
+    if (!enriched) return { ...unenrichedListRow(conv, favorites.has(conv.name)), ...unreadFields(conv, readMarks.get(conv.name), null) };
+    const { newsAtMs, ...built } = enriched as EnrichedListRow & { newsAtMs?: number | null; approvalWaitingSince?: string };
     const ended = conv.status !== 'active' || conv.endedAt !== null;
     return {
-      ...enriched,
+      ...built,
       ...conv,
       totalCost: enriched.totalCost,
       totalTokens: enriched.totalTokens,
       isFavorited: favorites.has(conv.name),
-      ...(ended ? { sessionAlive: false, isWorking: false, currentTool: null } : {}),
+      ...unreadFields(conv, readMarks.get(conv.name), newestAfter(0, [newsAtMs, ended ? null : built.approvalWaitingSince])),
+      ...(ended
+        ? { sessionAlive: false, isWorking: false, currentTool: null, firstMessageUnsent: false, runningBackgroundTaskCount: 0 }
+        : {}),
     } as EnrichedListRow;
   });
   const started = await startedSinceBuild(rows);
@@ -233,13 +254,14 @@ async function startedSinceBuild(rows: readonly EnrichedListRow[], nowMs = Date.
   return new Set(names.filter((name): name is string => name !== null));
 }
 
-function unenrichedListRow(conv: ReturnType<typeof listConversations>[number], isFavorited: boolean): EnrichedListRow {
+export function unenrichedListRow(conv: ReturnType<typeof listConversations>[number], isFavorited: boolean): EnrichedListRow {
   return {
     ...conv,
     sessionAlive: false, isWorking: false, currentTool: null, isFavorited, compacting: false, contextUsage: null,
     lastActivityAt: null, branch: null, isWorktree: false,
     pullRequest: null, pullRequestCount: 0, pendingInputCount: 0, pendingInputKinds: [],
     transcriptMissing: false, needsTerminal: false, providerError: null,
+    ...READ_FIELDS,
     ...EMPTY_CONVERSATION_TRIAGE,
     ...EMPTY_SCHEDULE_SUMMARY,
   } as EnrichedListRow;
@@ -256,6 +278,8 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
   const pullRequestLinks = listPullRequestLinksForConversations(conversations.map((conv) => conv.name));
   // PAN-4639: one query for the whole page's triage state, never one per row.
   const triage = listConversationTriage(conversations.map((conv) => conv.name));
+  // PAN-7135: one query for the whole page's read times, never one per row.
+  const readMarks = listReadMarks(conversations.map((conv) => conv.name));
   // PAN-4657: one query for the whole page's schedule summaries, never one per row.
   const schedules = listScheduleSummariesForConversations(conversations.map((conv) => conv.name));
   // PAN-5005: lane fields over local and remote lanes of the page's runs.
@@ -331,9 +355,11 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
       let pendingInputKinds: PendingInputKind[] = [];
       let pendingAskUserQuestion: PendingAskUserQuestionSnapshot | undefined;
       let lastRecordAt: string | undefined;
+      let pendingScan: PendingInputsScan | null = null;
       if (sessionAlive && convSf && existsSync(convSf)) {
         try {
           const scan = await scanPendingInputs(convSf);
+          pendingScan = scan;
           lastRecordAt = scan.lastRecordAt;
           const kinds: PendingInputKind[] = [];
           const auqSnapshot = askUserQuestionSnapshotFromScan(scan);
@@ -349,6 +375,11 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
           // JSONL scan failure — leave as zero/empty; non-fatal
         }
       }
+      // PAN-7020: running background Bash tasks, so an idle row can say it is waiting.
+      const runningBackgroundTaskCount = sessionAlive && convSf && existsSync(convSf)
+        && getHarnessBehavior(row.harness).capabilities.supportsBackgroundTasks
+        ? await countRunningBackgroundTasks(convSf).catch(() => 0)
+        : 0;
       const compacting = convSf ? isCompacting(convSf) : false;
       const gitInfo = await resolveConversationGitInfo(row.cwd);
       // PAN-4515: a live row is dated by its last turn record. Claude Code touches a
@@ -379,6 +410,11 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
         const readProviderError = providerErrorReaders[getHarnessBehavior(row.harness).transcriptKind];
         if (readProviderError) providerError = await readProviderError(convSf);
       }
+      // PAN-7135: also for a row that is not live, because a session can end right after its last turn.
+      const readMark = canBeUnread(row) ? readMarks.get(row.name) : undefined;
+      const newsAtMs = readMark
+        ? await transcriptNewsAt({ file: convSf, harness: row.harness, sinceMs: readMark.readAtMs, pending: pendingScan })
+        : null;
       const ledger = ledgerCosts.get(String(row.id));
       return {
         ...row,
@@ -402,6 +438,9 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
         pendingAskUserQuestion,
         transcriptMissing: conversationTranscriptMissing(row, sessionAlive, convSf),
         needsTerminal: await conversationNeedsTerminal(row, sessionAlive, convSf),
+        firstMessageUnsent: await conversationFirstMessageUnsent(row, sessionAlive, convSf), // PAN-7006
+        runningBackgroundTaskCount,
+        newsAtMs, // PAN-7135: withCurrentRows turns it into `unread` and drops it.
         ...(triage.get(row.name) ?? EMPTY_CONVERSATION_TRIAGE),
         ...(schedules.get(row.name) ?? EMPTY_SCHEDULE_SUMMARY),
         ...(row.laneKey ? lanes.get(row.name) ?? {} : {}),

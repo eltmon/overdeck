@@ -3,15 +3,18 @@
  * the dashboard's stored deck, presence through the pane-window lock, and the
  * messages it sends back to the dashboard.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspacePane } from '../../lib/panesStore';
 
 const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const readFileAtPath = vi.hoisted(() => vi.fn());
 const inboxSpy = vi.hoisted(() => vi.fn(() => null));
 
 vi.mock('sonner', () => ({ toast: toastMock, Toaster: () => null }));
+vi.mock('../../lib/fileAtPath', () => ({ readFileAtPath, writeFileAtPath: vi.fn() }));
 vi.mock('../../hooks/useCodexAutoRetry', () => ({ useCodexAutoRetry: () => undefined }));
 vi.mock('../../components/EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('../../components/NewBuildBanner', () => ({ NewBuildBanner: () => null }));
@@ -35,6 +38,10 @@ import { takePendingPreviewScroll } from '../../components/explorer/code/preview
 import { registerCodeEditor, resetViewStateRegistryForTests } from '../../components/explorer/code/view-state-registry';
 import { setPaneWindowLinkForTests } from '../../components/Stage/paneWindows/link';
 import { createFakePaneWindowLink, type FakePaneWindowLink } from '../../components/Stage/paneWindows/__tests__/fakeLink';
+import { usePlanDrafts } from '../../components/xbrief/planDrafts';
+
+// Load the lazy chunk up front, so the first test does not wait for it on a busy machine.
+await import('../../components/xbrief/PlanWindowPage');
 
 const HOME = { paneId: 'h', paneType: 'home', label: 'Home', createdAt: 1 };
 const CODE = {
@@ -74,6 +81,7 @@ beforeEach(() => {
   localStorage.clear();
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
   useCodeDrafts.setState({ drafts: {} });
+  usePlanDrafts.setState({ drafts: {} });
   window.history.pushState({}, '', '/popout/pane?deck=proj&pane=p1');
   localStorage.setItem('pan-panes:proj', SEEDED);
   link = createFakePaneWindowLink();
@@ -211,6 +219,18 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     expect(closeSpy).not.toHaveBeenCalled();
     expect(toastMock.error).toHaveBeenCalledTimes(2);
     expect(toastMock.error).toHaveBeenCalledWith(expect.stringMatching(/^Save overview\.md/));
+  });
+
+  it('with an edited copy, Return to dashboard keeps the window open and shows the copy message', async () => {
+    await renderRoute();
+    const key = draftKey('project:proj', 'wiki/overview.md');
+    usePlanDrafts.setState({ drafts: { [key]: { doc: {}, base: {}, text: '', signature: '', copy: { name: 'other.xbrief.json', base: {} } } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    act(() => link.deliver({ kind: 'dock', deckKey: 'proj', paneId: 'p1' }));
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(toastMock.error).toHaveBeenCalledWith(
+      'overview.md holds edits to the copy other.xbrief.json. Export the copy to keep them, then choose Review edits and Reset draft before returning it to the dashboard.',
+    );
   });
 
   it('with unsaved text, beforeunload is prevented', async () => {
@@ -405,5 +425,109 @@ describe('StandalonePaneRoute restore from the URL (PAN-6404 D9, D10)', () => {
     await renderRoute();
     act(() => usePanesStore.getState().updatePane('popout:p1', 'p1', { label: 'Docs 2' }));
     expect(new Set(link.posted.map((m) => m.kind))).toEqual(new Set(['hello', 'spec']));
+  });
+});
+
+describe('a plan window (PAN-7200)', () => {
+  const show = (plan: unknown, place?: unknown) => {
+    const params = new URLSearchParams({ plan: JSON.stringify(plan) });
+    if (place) params.set('place', JSON.stringify(place));
+    window.history.pushState({}, '', `/popout/pane?${params.toString()}`);
+    return renderRoute();
+  };
+
+  it('shows a plan file at the given item, without a close or window button', async () => {
+    const items = ['a', 'b'].map((id) => ({ id, title: `Title ${id}`, status: 'pending' }));
+    const text = JSON.stringify({ xBRIEFInfo: { version: '0.8' }, plan: { title: 'Plan', status: 'draft', items } });
+    readFileAtPath.mockResolvedValue({ text, mtimeMs: 1, writable: true, lang: 'json', totalLines: 1 });
+    await show({ file: '/home/me/two.json' }, { page: 'item', path: ['plan', 'items', '1'], zoom: 'fit' });
+    const host = await screen.findByRole('region', { name: 'two.json xBRIEF viewer' });
+    await waitFor(() => expect(host.shadowRoot?.querySelector('h1')).toBeTruthy());
+    const viewer = within(host.shadowRoot as unknown as HTMLElement);
+    expect(viewer.getByRole('heading', { level: 1 })).toHaveTextContent('Title b');
+    expect(viewer.queryByRole('button', { name: 'Close document' })).toBeNull();
+    expect(viewer.queryByRole('button', { name: 'Open in its own window' })).toBeNull();
+    expect(readFileAtPath).toHaveBeenCalledWith('/home/me/two.json');
+    expect(document.title).toBe('two.json — Overdeck');
+    expect(link.posted).toEqual([]);
+    expect(link.holds).toEqual([]);
+  });
+
+  describe('of an issue', () => {
+    const live = { issue: 'PAN-1', view: 'live' };
+    const planWith = (live: string, status = 'pending') => ({
+      source: JSON.stringify({
+        xBRIEFInfo: { version: '0.8' },
+        plan: { title: 'Plan', status: 'running', items: [{ id: 'a', title: 'Title a', status }] },
+      }),
+      statuses: { a: live },
+      criticalPath: [],
+    });
+    let client: QueryClient;
+    const showIssue = (plan: unknown) => {
+      window.history.pushState({}, '', `/popout/pane?${new URLSearchParams({ plan: JSON.stringify(plan) }).toString()}`);
+      client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={client}>
+          <StandalonePaneRoute />
+        </QueryClientProvider>,
+      );
+    };
+    const viewerNamed = async (name: string) => {
+      const host = await screen.findByRole('region', { name });
+      await waitFor(() => expect(host.shadowRoot?.querySelector('h1')).toBeTruthy());
+      return host.shadowRoot!;
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('shows the live plan read only and follows a refetch', async () => {
+      let answer = planWith('pending');
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(answer)));
+      showIssue(live);
+      const root = await viewerNamed('PAN-1 plan');
+      const viewer = within(root as unknown as HTMLElement);
+      fireEvent.click(root.querySelector('nav .item')!);
+      expect(root.querySelector('.state')).toHaveTextContent('Pending');
+      expect(viewer.getByText('Plan of PAN-1')).toBeInTheDocument();
+      expect(viewer.queryAllByRole('button', { name: /^(Edit|Add|Manage|Organize)/ })).toHaveLength(0);
+      expect(viewer.queryByRole('button', { name: 'Open in its own window' })).toBeNull();
+      answer = planWith('in_progress');
+      await act(() => client.refetchQueries());
+      await waitFor(() => expect(root.querySelector('.state')).toHaveTextContent('In progress'));
+    });
+
+    it('says why there is nothing to show', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+      showIssue(live);
+      expect(await screen.findByText('This issue has no plan.')).toBeInTheDocument();
+      cleanup();
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(planWith('pending', 'someday'))));
+      showIssue(live);
+      expect(await screen.findByText(/isn’t a valid xBRIEF plan: .*must be one of/)).toBeInTheDocument();
+      cleanup();
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+      showIssue(live);
+      expect(await screen.findByText('Failed to load the plan.')).toBeInTheDocument();
+    });
+
+    it('edits a copy without a close or window button', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(planWith('pending'))));
+      showIssue({ issue: 'PAN-1', view: 'copy' });
+      const viewer = within((await viewerNamed('PAN-1 xBRIEF editor')) as unknown as HTMLElement);
+      expect(viewer.getByText(/^Editing a copy/)).toBeInTheDocument();
+      expect(viewer.getByRole('button', { name: 'Add work item' })).toBeInTheDocument();
+      expect(viewer.queryByRole('button', { name: 'Close document' })).toBeNull();
+      expect(viewer.queryByRole('button', { name: 'Open in its own window' })).toBeNull();
+    });
+  });
+
+  it('refuses an address that names no plan', async () => {
+    readFileAtPath.mockClear();
+    for (const plan of [{}, { file: '../two.json' }, { issue: 'PAN-1/x', view: 'live' }]) {
+      const view = await show(plan);
+      expect(screen.getByText('This plan link is not valid.')).toBeInTheDocument();
+      view.unmount();
+    }
+    expect(readFileAtPath).not.toHaveBeenCalled();
   });
 });

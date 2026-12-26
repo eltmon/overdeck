@@ -57,17 +57,13 @@ function clampBytes(text: string, maxBytes: number): string {
   return result + (trailingNewline ? '\n' : '');
 }
 
-/**
- * Read at most the last `TAIL_MAX_BYTES` of `filePath` (never the whole
- * file), drop a leading partial line when the read did not start at offset
- * 0, then clamp to the last `TAIL_MAX_LINES` lines and `ENTRY_MAX_BYTES`.
- */
-async function tailLogFile(filePath: string): Promise<string> {
+/** Read at most the last `maxBytes` of `filePath`, without a leading partial line. */
+async function readTail(filePath: string, maxBytes: number): Promise<string> {
   const handle = await open(filePath, 'r');
   try {
     const stats = await handle.stat();
     const size = stats.size;
-    const start = Math.max(0, size - TAIL_MAX_BYTES);
+    const start = Math.max(0, size - maxBytes);
     const length = size - start;
     const buffer = Buffer.alloc(length);
     if (length > 0) {
@@ -78,10 +74,25 @@ async function tailLogFile(filePath: string): Promise<string> {
       const firstNewline = text.indexOf('\n');
       text = firstNewline === -1 ? '' : text.slice(firstNewline + 1);
     }
-    return clampBytes(clampLines(text, TAIL_MAX_LINES), ENTRY_MAX_BYTES);
+    return text;
   } finally {
     await handle.close();
   }
+}
+
+/**
+ * Read the end of a log (never the whole file), clamped to the last
+ * `TAIL_MAX_LINES` lines and `ENTRY_MAX_BYTES`. A log that was just rotated is
+ * nearly empty, so a short one continues in its `.1` copy (PAN-7193).
+ */
+async function tailLogFile(filePath: string): Promise<string> {
+  let text = await readTail(filePath, TAIL_MAX_BYTES);
+  const missingBytes = TAIL_MAX_BYTES - Buffer.byteLength(text, 'utf-8');
+  if (missingBytes > 0 && text.split('\n').length <= TAIL_MAX_LINES) {
+    const previous = await lstat(`${filePath}.1`).catch(() => null);
+    if (previous?.isFile()) text = await readTail(`${filePath}.1`, missingBytes) + text;
+  }
+  return clampBytes(clampLines(text, TAIL_MAX_LINES), ENTRY_MAX_BYTES);
 }
 
 interface SelectedLog {

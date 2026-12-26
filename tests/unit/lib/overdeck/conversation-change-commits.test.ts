@@ -21,7 +21,6 @@ import {
   listConversationCommits,
   listLocalShas,
   toolOutputCommitCandidates,
-  turnIdAt,
 } from '../../../../src/lib/overdeck/conversation-change-commits.js';
 import type { ConversationDiffParseResult } from '../../../../src/lib/overdeck/conversation-diffs.js';
 
@@ -245,29 +244,5 @@ describe('toolOutputCommitCandidates', () => {
       { shortSha: 'abc1234', at: 't1' },
       { shortSha: '1234abcd', at: 't1' },
     ]);
-  });
-});
-
-describe('turnIdAt', () => {
-  const messages: ConversationDiffParseResult['messages'] = [
-    { role: 'user', id: 'u1', createdAt: '2026-11-14T11:00:00Z' },
-    { role: 'assistant', id: 'a1', createdAt: '2026-11-14T11:01:00Z' },
-    { role: 'user', id: 'u2', createdAt: '2026-11-14T11:10:00Z' },
-    { role: 'assistant', id: 'a2', createdAt: '2026-11-14T11:11:00Z' },
-    { role: 'assistant', id: 'a3', createdAt: '2026-11-14T11:12:00Z' },
-    { role: 'user', id: 'u3', createdAt: '2026-11-14T11:20:00Z' },
-    { role: 'assistant', id: 'a4', createdAt: '2026-11-14T11:21:00Z' },
-  ];
-
-  it("returns turn two's last assistant id for a time inside turn two", () => {
-    expect(turnIdAt(messages, '2026-11-14T11:11:30Z')).toBe('a3');
-  });
-
-  it('returns the last candidate in editTurnIds when one is present', () => {
-    expect(turnIdAt(messages, '2026-11-14T11:11:30Z', new Set(['a2', 'a4']))).toBe('a2');
-  });
-
-  it('returns undefined for a time before any assistant message', () => {
-    expect(turnIdAt(messages, '2026-11-14T10:00:00Z')).toBeUndefined();
   });
 });

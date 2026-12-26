@@ -27,10 +27,20 @@ Start an issue with `pan start <id>`. When the issue has no plan yet, `pan start
 ```bash
 pan start <id> --plan interactive   # Full interview before work starts
 pan start <id> --plan auto          # Non-interactive planning, no questions
+pan start <id> --plan inline        # One session writes a short plan and builds it
 pan start <id> --plan skip          # Skip planning; synthesize a minimal xBRIEF
 ```
 
-Which mode runs when you omit `--plan` follows a fixed order: the `--plan` flag, then the deprecated `--auto` flag (treated as `skip`), then the `planning.default_mode` config key, then the shipped default, `auto`.
+Which mode runs when you omit `--plan` follows a fixed order: the `--plan` flag, then the deprecated `--auto` flag (treated as `skip`), then the `planning.default_mode` config key, then the shipped default, `auto`. `planning.default_mode` accepts `interactive`, `auto` and `skip`, not `inline`.
+
+When the result is `auto` and you gave no flag, `pan start` picks `inline` for an issue whose [backlog](/features/flywheel) size is `XS` and whose backlog planning is `auto`. This is the small path: the work agent starts at once, writes and finalizes its own plan, then builds it in the same session. `pan start` prints which way it took and why:
+
+```text
+Small path for PAN-123: one session plans and builds (backlog size XS).
+A planner plans PAN-124 first: its backlog size is M, not XS.
+```
+
+Pass `--plan auto` to use a planner for any issue. The small path never runs for an issue with the label `architecture`, `substrate-improvement` or `security`, an issue whose labels cannot be read, a remote start, an active swarm, a Deft issue, an issue that spans projects, or a project with `push_policy: operator`. There `--plan inline` exits 1 and names the reason. See [Plan a small issue in the work session](/features/planning#plan-a-small-issue-in-the-work-session).
 
 Planning runs only when the issue has no plan yet. Once a plan exists, `--plan` is ignored and the work agent starts directly. With `auto` or `interactive`, `pan start` never stops at Planned: the work agent starts on its own as soon as planning finalizes.
 
@@ -47,17 +57,19 @@ Planning writes a PRD, an xBRIEF plan and a continue file, then finalizes the pl
 
 The work agent works through the xBRIEF plan one item at a time: `pan task next` finds the next unblocked item, `pan task claim` claims it, the agent implements and commits with an `Item: <id>` trailer, pushes, then `pan task done` marks it done. The agent runs only the tests the item touched; it never runs the full suite itself.
 
-When every item is done, the agent runs `pan done`, which refuses to proceed on four preflight checks: open plan items or acceptance criteria, uncommitted changes in the workspace, code changes with no covering tests, or a repo-wide contract check (from `scripts/contract-gates.json`) that the branch's changes can break. `--test-waived <reason>` skips only the test-requirement check, and `--force` skips all of them.
+When every item is done, the agent runs `pan done`. It first looks for a merge conflict with the target branch and, if there is one, names the files and stops before any check runs. It then refuses to proceed on open plan items or acceptance criteria, uncommitted changes in the workspace, or code changes with no covering tests. `--test-waived <reason>` skips only the test-requirement check, and `--force` skips the conflict check and all the others.
 
-Once preflight passes, `pan done` rebases the branch onto the target branch and pushes, opens or updates the pull request and marks it ready, moves the tracker issue to In Review, and starts verification and review. A new pull request is titled `<issue id>: <issue title>` (for example `PAN-1: Fix the board`), falling back to the bare issue id when the plan carries no title.
+Once these pass, `pan done` merges the target branch into the branch in the workspace and runs the repo-wide contract checks (from `scripts/contract-gates.json`) that the branch's changes can break. If one fails, nothing is pushed: the agent commits a fix and runs `pan done` again. Otherwise it pushes exactly the commit it checked, opens or updates the pull request and marks it ready, moves the tracker issue to In Review, and starts verification and review. A new pull request is titled `<issue id>: <issue title>` (for example `PAN-1: Fix the board`), falling back to the bare issue id when the plan carries no title.
+
+In a project with `push_policy: operator` the agent commits locally and never pushes; `pan task done` closes each item on its local commit. `pan done` runs the same checks on the branch as committed and then stops at "ready, waiting for your push": you push the branch (often as one squashed commit) and open the pull request, and Overdeck starts verification and review on what you pushed. See [When you do the pushing](/configuration/projects#when-you-do-the-pushing). An item whose kind is `research` or `decision` makes no commit; the agent closes it with `pan task done --evidence <path>` or `--result "<text>"`.
 
 ## Verification
 
-Once `pan done` pushes, the dashboard runs the project's quality gates against the PR head before review starts. Gates come from `quality_gates` in `projects.yaml` (see [Projects](/configuration/projects)), or default to typecheck, lint and test.
+Once `pan done` pushes, the dashboard runs the project's quality gates against the PR head. Gates come from `quality_gates` in `projects.yaml` (see [Projects](/configuration/projects)), or default to typecheck, lint and test.
 
 The per-project `verification.tests` setting in `projects.yaml` picks `ci` or `local` test mode, and when it is unset Overdeck detects it: `ci` when a GitHub Actions workflow runs a recognizable test job on pull requests, otherwise `local`. In CI mode the host skips its own test gate, because the CI test job on the PR head is the test gate.
 
-A failed gate sends the work agent a message naming the failed check and asking it to fix, push and request review again. Review never starts until verification passes. Overdeck allows up to 3 attempts per PR head; on the last attempt, or when the same check fails twice in a row, it pauses the work agent with a Needs-you signal instead of retrying further.
+A failed gate sends the work agent a message naming the failed check and asking it to fix, push and request review again. Review starts beside the slow gates, as soon as the target branch is synced and the quick checks have passed. Its verdict counts only when verification passes on the same commit; a failed gate stops the review. Overdeck allows up to 3 attempts per PR head; on the last attempt, or when the same check fails twice in a row, it pauses the work agent with a Needs-you signal instead of retrying further.
 
 A test-skip gate runs alongside the others: an added `.skip`, `.only` or `xit` always fails it, and removing tests fails it too unless the whole diff balances or the tested subject was deleted. An operator can let one net test removal through with `pan review waive-test-removal`.
 
@@ -217,7 +229,7 @@ The verdict is a pull request review: approve, or request changes. Approval coun
 
 Re-request review after fixing feedback with `pan review request`, re-dispatch reviewer lanes that never reported with `pan review restart`, or stop running reviewers with `pan review abort`. See [Review commands](/cli/review-commands) for the full set. Automatic re-requests are capped at 25 per issue.
 
-There is no hard limit on review rounds, but after at least 3 rounds where the blocker count rose or stalled, automatic re-review stops and Needs you shows `Review loop not converging`. The count resets once a round is approved.
+There is no hard limit on review rounds. When the same blocker comes back after the author was told about it, the author still gets the verdict, with a note to say so on the pull request if they disagree. Overdeck then starts no further round by itself; `pan review request` does. Different blockers count as progress, and an approval starts the count again.
 
 ## Tests and UAT
 
@@ -247,6 +259,10 @@ Needs you is the one list of things a person must act on, shown as the top bar's
 
 An agent asks you a blocking decision with `pan ask`: `--option <label>` offers 2 to 4 choices, `--context <text>` carries what it already tried or knows, and `--withdraw` closes a request that is no longer needed. The question appears in the dashboard as a Decision dialog; whatever you pick or type arrives back in the agent's own session as a message, and the agent resumes from there.
 
+An agent that can carry on without the answer asks with `pan ask --title` instead, and the Flywheel asks all its questions this way. The question is a card in every Needs you list, on the Flywheel page, in the dock, on the page of the issue it names and on the phone. Click it to see the choices, the recommended one first, and click a choice to send it. The card says **Sent** until the agent has read the answer, and you can dismiss it earlier. If sending fails, the card stays and says why. When more than one question is open and each has a recommendation, a button such as **Accept 2 recommendations** lists the answers and then sends them together. Questions about deleting, publishing or money are never part of that: their cards say **Answer this one yourself**, and a choice needs a second click. A question whose conversation has ended says so and can be dismissed.
+
+An operator-push issue whose work is done shows as **Waiting for your push**, with each repository's branch, its commits and a button that copies the push command. The row leaves once Overdeck sees the push and the pull request.
+
 Two related commands cover other kinds of pending input: `pan answer` shows a pending pane choice, or answers its numbered option; `pan parked` lists every issue parked in a stall orbit, oldest first, with why and how to release it.
 
 ## Merge
@@ -255,7 +271,7 @@ Every merge path, whether it is Awaiting Merge, the Merge button, auto-merge, th
 
 Clicking Merge asks the gate first. A PR that is already clean merges directly; otherwise the server rebases onto main for you, and if that rebase itself fails, it falls back to asking the work agent to rebase and push. Either way the merge itself is a squash merge. [Awaiting Merge](/features/dashboard-views#awaiting-merge) is where ready issues wait for this click.
 
-By default a ready PR waits for you: the per-issue `auto-merge` or `hold-for-uat` label (set by the Awaiting Merge row's `Auto` / `Hold` toggle) wins if set, otherwise the project's own default, otherwise the global Require UAT switch on the [Flywheel](/features/flywheel) page (app setting `flywheel.require_uat_before_merge`), which defaults to on. With the hold off for an issue, its ready PR is scheduled and merges itself after a 5-minute cooldown; `pan merge cancel <id>` stops one during that window. See [Auto-merge](/configuration/auto-merge) for the full policy, and [Merge batches](/features/merge-batches) for the merge train, which is off by default.
+By default a ready PR waits for you: the per-issue `auto-merge` or `hold-for-uat` label (set by the Awaiting Merge row's `Auto` / `Hold` toggle) wins if set, otherwise the project's own default, otherwise the global Require UAT switch on the [Flywheel](/features/flywheel) page (app setting `flywheel.require_uat_before_merge`), which defaults to on. With the hold off for an issue, its PR is scheduled at the approval, while CI may still run, and merges itself once every check is green, at the earliest 5 minutes after the approval; `pan merge cancel <id>` stops it before that. See [Auto-merge](/configuration/auto-merge) for the full policy, and [Merge batches](/features/merge-batches) for the merge train, which is off by default.
 
 Awaiting Merge also has a Pipeline Override section for PRs that are not yet ready: `Force Approve` and `Force Merge` both bypass the pipeline, behind a confirmation step, for the rare case where you need to move a PR on without waiting for the gate.
 

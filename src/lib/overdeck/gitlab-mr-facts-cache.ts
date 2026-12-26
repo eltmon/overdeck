@@ -29,6 +29,7 @@ import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
 import type { PrFacts } from '../cloister/pr-facts.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { withoutGitLabWait } from '../gitlab-quota/gate.js';
+import { settleWithin } from '../time-limit.js';
 import { costOf, mergeStatusPending, type MrReadNeed, readNeed } from './gitlab-mr-facts-schedule.js';
 import { type GlabMrRow, lastOpenMergeRequest } from './gitlab-mr-rows.js';
 
@@ -46,6 +47,8 @@ const MAX_FAILED_READ_RETRY_MS = 60_000;
 /** A queued MR that nobody asked for in this time is dropped. */
 const ASKED_WITHIN_MS = 5 * 60_000;
 const FORGET_AFTER_MS = 60 * 60_000;
+/** PAN-7164: one read is given up after this. The detail and the approvals, each direct and then through glab, stop after 100 s. */
+export const FACTS_READ_LIMIT_MS = 2 * 60_000;
 
 /** A read of one part of the MR; the other part stays as it was. */
 export interface PartialMrRead {
@@ -213,8 +216,12 @@ async function start(entry: Entry, need: MrReadNeed, now: number): Promise<void>
   const { issueId, row, read, facts: previous } = entry;
   let facts: PrFacts;
   try {
-    facts = await withGitHubCaller('pr-cache', () => withoutGitLabWait(async () => (
+    const reading = withGitHubCaller('pr-cache', () => withoutGitLabWait(async () => (
       parts === 'all' || !previous ? read(issueId, row) : read(issueId, row, { parts, previous }))));
+    facts = await settleWithin(reading, FACTS_READ_LIMIT_MS, () => {
+      console.warn(`[shared-read] facts of ${row.web_url ?? `MR !${row.iid}`} did not answer within ${FACTS_READ_LIMIT_MS / 1000} s; they are read again later`);
+      return new Error(`no answer within ${FACTS_READ_LIMIT_MS / 1000} s`);
+    });
   } catch (cause) {
     facts = unreadFacts(issueId, row, `GitLab MR !${row.iid} could not be read: ${cause instanceof Error ? cause.message : String(cause)}`);
   }

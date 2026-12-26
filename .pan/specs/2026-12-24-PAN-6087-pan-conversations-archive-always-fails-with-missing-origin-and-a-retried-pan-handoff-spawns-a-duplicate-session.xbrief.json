@@ -1,0 +1,486 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T04:03:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6087: archive from the CLI, and no duplicate session from a retried handoff",
+    "updated": "2026-12-24T04:15:24.449Z"
+  },
+  "plan": {
+    "id": "pan-6087",
+    "title": "pan conversations archive always fails with 'Missing origin', and a retried pan handoff spawns a duplicate session",
+    "status": "running",
+    "uid": "6add9a9f-393d-4ed4-9dba-9f186a52e262",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T04:03:00Z",
+    "updated": "2026-12-24T04:15:24.449Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6087",
+        "label": "PAN-6087",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6024",
+        "label": "PAN-6024",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "handoff",
+      "cli",
+      "origin-validation"
+    ],
+    "narratives": {
+      "Problem": "pan conversations archive, unarchive and pan answer's permission path send the internal token without an Origin, and validateOrigin refuses them with 403 'Missing origin'. Separately, pan handoff polls for up to 4 minutes without printing the conversation it created, so a caller concludes that it died and retries, and the server starts a second session in the same worktree.",
+      "Proposal": "Accept the valid internal token in validateOriginHeaders when a write has no Origin or Referer, as the odk_ bearer already is. Refuse a handoff with the same source, directory and focus as one whose fork pipeline is still running. Print the conversation id and link as soon as the server answers.",
+      "NonGoals": "- Cancelling a fork pipeline when its conversation is stopped or archived\n- Duplicate checks for pan fork, summary forks, exact copies or Session Vault continues\n- A warning or refusal for a second handoff with a different focus in the same directory\n- Changing pan handoff's 4-minute wait or its exit codes\n- Removing the hand-set Origin headers in move.ts, heal.ts, schedule.ts and fork-client.ts\n- Any change to authentication, scopes, the remote request gate or the isolated-agent rules\n- New routes, database columns, settings or CLI flags"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the origin check in validateOriginHeaders for every validateOrigin route, not on the archive route alone.",
+        "rationale": "PAN-6024 asks for exactly this rule and PAN-6087 asks to check the other routes. Four CLI callers are broken today, and this is the fifth report of one cause. The odk_ bearer already has the same exemption, and a present Origin is still checked."
+      },
+      {
+        "summary": "Key the duplicate check on source, working directory and focus, where the issue names only source and directory.",
+        "rationale": "Of the handoffs created within 5 minutes from one source into one directory, all 18 same-focus pairs were retries, while the 14 different-focus pairs include five critics launched on purpose within 8 seconds. The issue's key would refuse those."
+      },
+      {
+        "summary": "Refuse the retry with 409 instead of returning the running conversation.",
+        "rationale": "The issue allows either. Returning it would silently drop a changed model or title."
+      },
+      {
+        "summary": "Count a stopped or archived row as in progress until its pipeline ends.",
+        "rationale": "Stopping a conversation does not cancel its fork pipeline, which still starts the session, so stop-then-retry would otherwise still make two sessions."
+      },
+      {
+        "summary": "Include --fresh handoffs; leave summary forks and exact copies unchanged.",
+        "rationale": "--fresh is a pan handoff and starts a session in the same directory. The issue names only pan handoff."
+      },
+      {
+        "summary": "Print the conversation id when the server answers; keep the 4-minute wait and exit code 1.",
+        "rationale": "The incident log shows that the first command was alive and silent, not dead. Existing PAN-3860 tests require a non-zero exit while a handoff is in progress."
+      }
+    ],
+    "items": [
+      {
+        "id": "origin-internal-token",
+        "title": "Let a write with the internal token and no Origin pass the origin check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T04:03:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6087",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/origin-validation.ts",
+            "src/dashboard/server/routes/__tests__/origin-validation.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/origin-validation.test.ts src/dashboard/server/routes/__tests__/merge-train-lanes.test.ts src/dashboard/server/routes/__tests__/destructive-routes-guard.test.ts src/dashboard/server/routes/__tests__/discovered-sessions.test.ts src/dashboard/server/routes/__tests__/flywheel.test.ts src/dashboard/server/routes/__tests__/conversation-companion-terminal.test.ts src/dashboard/server/routes/__tests__/self-or-internal.test.ts src/dashboard/server/routes/__tests__/agents-pane-choice-auth.test.ts src/dashboard/server/routes/__tests__/conversations-resume-route.test.ts src/dashboard/server/__tests__/ws-auth.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "All ten named test files pass, including the new internal-token cases in origin-validation.test.ts",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "cli-route-tests",
+            "docs-origin"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 in .pan/drafts/PAN-6087.md. In validateOriginHeaders, inside the branch for a request with no Origin and no Referer, return ok when hasInternalToken(headers) is true, directly after the odk_ bearer check. Change nothing else in the function. Add the test block the PRD lists."
+        },
+        "items": [
+          {
+            "id": "origin-internal-token.ac1",
+            "title": "Given the valid internal token header and no Origin or Referer, when validateOriginHeaders checks a POST, PATCH or DELETE, then it returns { ok: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-internal-token.ac2",
+            "title": "Given a wrong internal token, or none, and no Origin or Referer, when it checks a POST, then it returns the error 'Missing origin'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-internal-token.ac3",
+            "title": "Given the valid internal token and an untrusted Origin, when it checks a POST, then it returns the error 'Invalid origin'; with an untrusted Referer and no Origin it returns 'Invalid referer'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-route-tests",
+        "title": "Test the CLI's real dashboard call against the archive, unarchive and pane-choice routes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T04:03:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6087",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/conversations/__tests__/internal-token-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/internal-token-routes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "internal-token-routes.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Stub global fetch so the real callDashboard reaches conversationsRouteLayer and postAgentPaneChoiceRoute; do not inject deps.call. Blank OVERDECK_AGENT_TOKEN_FILE and OVERDECK_DASHBOARD_SOCKET. Revert the origin fix locally once to see the success cases fail, then restore it."
+        },
+        "items": [
+          {
+            "id": "cli-route-tests.ac1",
+            "title": "Given an unarchived conversation, when setConversationArchived(name, true) runs through the real callDashboard, then it returns 0 and the row has an archivedAt value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-route-tests.ac2",
+            "title": "Given an archived conversation, when setConversationArchived(name, false) runs the same way, then it returns 0 and the row's archivedAt is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-route-tests.ac3",
+            "title": "Given an unknown id, when callDashboard POSTs a valid body to /api/conversations/:id/pane-choice and to /api/agents/:id/pane-choice, then each handler returns 404 and neither answers 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-route-tests.ac4",
+            "title": "Given no internal token, or a wrong one, and no Origin, when a POST reaches the archive route, then it returns 403 'Missing origin' and the row stays unarchived",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refuse-duplicate-handoff",
+        "title": "Refuse a handoff identical to one still in progress",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T04:03:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6087",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/handoff-in-progress.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/__tests__/handoff-in-progress.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/handoff-in-progress.test.ts src/lib/overdeck/__tests__/conversation-forks-fresh.test.ts src/lib/overdeck/__tests__/conversation-forks-hold.test.ts src/lib/overdeck/__tests__/conversation-forks-handoff-placement.test.ts src/lib/overdeck/__tests__/conversation-forks-author-model.test.ts src/lib/overdeck/__tests__/handoff-discard.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "All six named test files pass",
+            "lint:changed exits 0, including the file-size guard"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "docs-handoff"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Add findHandoffInProgress and handoffInProgressBody in the new module, filtering getStuckForks() by fork_request source, canonical directory and focus. Check directly before createConversation for forkMode 'handoff', write the pane role before the row is created, then check again, so no await separates the deciding check from setForkRequest. Do not touch conversations.ts."
+        },
+        "items": [
+          {
+            "id": "refuse-duplicate-handoff.ac1",
+            "title": "Given a handoff in progress, when the same source, directory (also through a symlink or a trailing slash) and focus are posted again, even with another model or title, then the route returns 409 with code 'handoff-in-progress', the error contains the running conversation's id and name, and no row is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-duplicate-handoff.ac2",
+            "title": "Given a handoff in progress, when a request with a different focus or a different directory is posted, then the route returns 200 and creates a second conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-duplicate-handoff.ac3",
+            "title": "Given the running row's fork_status is cleared or set to 'failed', when the identical request is posted, then the route returns 200; given the row was only marked ended while its fork_status is still set, then the route returns 409",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-duplicate-handoff.ac4",
+            "title": "Given two identical requests sent with Promise.all, when both settle, then one returns 200, the other returns 409, and one new row exists; the accepted row's pane-role file exists when its fork request is stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-duplicate-handoff.ac5",
+            "title": "Given a --fresh handoff in progress, when it is repeated, then the route returns 409; a forkMode 'summary' request posted twice returns 200 both times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "print-conversation-id",
+        "title": "Print the new conversation's id before pan handoff starts polling",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T04:03:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6087",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/fork-client.ts",
+            "src/cli/commands/handoff.ts",
+            "src/cli/commands/__tests__/fork-client.test.ts",
+            "src/cli/commands/__tests__/handoff.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/fork-client.test.ts src/cli/commands/__tests__/handoff.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "fork-client.test.ts and handoff.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Add an onCreated callback to ForkViaServerOptions, call it once after the POST answers and before waitForForkPipeline, and pass it from handoffCommand to print the id, the link and the still-in-progress line. Keep it in the options object and out of the POST body. Do not print 'Conv ID:' in the new lines."
+        },
+        "items": [
+          {
+            "id": "print-conversation-id.ac1",
+            "title": "Given the server accepted the fork, when forkConversationViaServer runs, then onCreated receives the created conversation once, before the first poll request, and the POST body contains no onCreated key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "print-conversation-id.ac2",
+            "title": "Given a fork that never finishes, when pan handoff is waiting, then its output already contains the conversation id, its /conv/<id> link and 'Still in progress'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "print-conversation-id.ac3",
+            "title": "Given the server refuses the fork, when forkConversationViaServer throws ForkServerError, then onCreated was not called, and pan handoff prints the server's error text and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-origin",
+        "title": "Document that validateOrigin routes accept the internal token",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:03:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6087",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-AUTH.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Replace the DASHBOARD-AUTH.md paragraph that starts \"A route that calls validateOrigin(request) directly\" and extend the FR-9 paragraph before it. Replace the matching concerns.md bullet and leave its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-origin.ac1",
+            "title": "Given docs/DASHBOARD-AUTH.md, when a reader opens the Origin rule, then it shows that a write with the valid internal token and no Origin or Referer passes, and that an untrusted Origin, or an untrusted Referer with no Origin, returns 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-origin.ac2",
+            "title": "Given concerns.md, when it is searched for 'does not exempt the internal', then the search returns nothing, and the bullet in that place shows the new rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-handoff",
+        "title": "Document the repeated-handoff refusal and the early conversation id",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:03:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6087",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FORKS.md",
+            "features/conversations.mdx",
+            "sync-sources/skills/pan-handoff/SKILL.md",
+            "changelog.d/pan-6087.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Add the 'Repeated handoffs (PAN-6087)' block to docs/FORKS.md, the user-facing rule to features/conversations.mdx and the pan-handoff skill, and a changelog entry with one bullet for each of the two bugs."
+        },
+        "items": [
+          {
+            "id": "docs-handoff.ac1",
+            "title": "Given docs/FORKS.md, when a reader opens 'Repeated handoffs (PAN-6087)', then it shows the key (source, directory, focus), the 409 code 'handoff-in-progress', why a stopped row still counts, and the no-await rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-handoff.ac2",
+            "title": "Given features/conversations.mdx and the pan-handoff SKILL.md, when a reader opens the CLI output text, then each shows that the id prints at once, that a repeat of a running handoff is refused, and that a different focus is accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-handoff.ac3",
+            "title": "Given the pan-handoff SKILL.md, when an agent wants to know whether a handoff is running, then the text shows that pgrep -f \"pan handoff\" cannot match and points to the printed conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-handoff.ac4",
+            "title": "Given changelog.d/pan-6087.md, when npm run lint:docs runs, then it exits 0 and the file contains a Fixed heading with two bullets that link #6087",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "origin-internal-token",
+        "to": "cli-route-tests",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The code change is small: four source files in src/lib, src/cli and src/dashboard. The remaining areas are tests and the six documentation files that describe the changed behaviour. The issue pairs the two bugs, and they share the changelog entry.",
+      "canonicalFilename": "2026-12-24-PAN-6087-pan-conversations-archive-always-fails-with-missing-origin-and-a-retried-pan-handoff-spawns-a-duplicate-session.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

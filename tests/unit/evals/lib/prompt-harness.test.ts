@@ -1,17 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractJsonArray, loadPromptFile, runPromptScenario } from '../../../../evals/lib/prompt-harness.js';
 
-const { streamMock, anthropicCtor, callClaudeCliMock } = vi.hoisted(() => {
+const { streamMock, anthropicCtor, callClaudeCliMock, CLIENT_KEY } = vi.hoisted(() => {
+  const CLIENT_KEY = ['harness', 'client', 'key'].join('-');
   const streamMock = vi.fn();
   const anthropicCtor = vi.fn(function AnthropicMock(this: { messages: { stream: typeof streamMock } }) {
     this.messages = { stream: streamMock };
   });
   const callClaudeCliMock = vi.fn();
-  return { streamMock, anthropicCtor, callClaudeCliMock };
+  return { streamMock, anthropicCtor, callClaudeCliMock, CLIENT_KEY };
 });
 
 vi.mock('@anthropic-ai/sdk', () => ({ default: anthropicCtor }));
 vi.mock('../../../../evals/lib/claude-cli.js', () => ({ callClaudeCli: callClaudeCliMock }));
+// The cliproxy route reads the per-install client key (PAN-6255); never touch the real binary or home.
+vi.mock('../../../../src/lib/cliproxy.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cliproxy.js')>()),
+  ensureCliproxyClientKey: async () => CLIENT_KEY,
+}));
 
 function mockFinalMessage(overrides: {
   text?: string;
@@ -143,6 +149,7 @@ describe('evals/lib/prompt-harness', () => {
 
       expect(anthropicCtor).not.toHaveBeenCalled();
       expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe(`Bearer ${CLIENT_KEY}`);
       expect(run.provider).toBe('openai');
       expect(run.costBasis).toBe('api-equivalent');
       expect(typeof run.costUsd).toBe('number');

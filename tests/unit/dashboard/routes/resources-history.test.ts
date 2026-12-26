@@ -10,11 +10,14 @@ import {
   buildResourceHistoryResponse,
   flushResourceHistoryForTests,
   getResourceHistoryEffect,
+  recordHostMemorySample,
   recordResourceHistorySample,
   resetResourceHistorySamples,
   resolveAnnotationTarget,
   startResourceHistory,
 } from '../../../../src/dashboard/server/routes/resources/history.js';
+import { unavailableHostSample } from '../../../../src/lib/system-health/collector.js';
+import { available, unavailable, type HostMetricSample } from '../../../../src/lib/system-health/types.js';
 import { EventStoreService } from '../../../../src/dashboard/server/services/domain-services.js';
 
 function activityEvent(
@@ -176,7 +179,7 @@ describe('PAN-5847 resources history ranges', () => {
     }
   }
 
-  it('7d answers range, hourly resolution and the eight-key series', () => {
+  it('7d answers range, hourly resolution and the ten-key series', () => {
     recordEveryMinute(NOW - 3 * 24 * HOUR, NOW);
 
     const response = buildResourceHistoryResponse('7d', [], NOW);
@@ -184,7 +187,7 @@ describe('PAN-5847 resources history ranges', () => {
     expect(response.range).toBe('7d');
     expect(response.resolutionMs).toBe(3_600_000);
     expect(Object.keys(response.series).sort()).toEqual(
-      ['agents', 'containers', 'cost', 'cpu', 'cpuPsi', 'disk', 'mem', 'swap'],
+      ['agents', 'containers', 'cost', 'cpu', 'cpuPsi', 'disk', 'mem', 'memAvailable', 'swap', 'swapUsed'],
     );
     expect(response.series.cpu.length).toBeLessThanOrEqual(168);
     expect(response.series.cpu.length).toBeGreaterThan(70);
@@ -345,6 +348,66 @@ describe('PAN-5847 annotation targets', () => {
   });
 });
 
+const GIB = 1024 ** 3;
+
+/** A 48 GiB Mac with `free` bytes available, or null when vm_stat did not answer. */
+function darwinSample(free: number | null): HostMetricSample {
+  return {
+    ...unavailableHostSample('darwin', 0, 'not in this test'),
+    totalMemoryBytes: available(48 * GIB),
+    availableMemoryBytes: free === null ? unavailable('vm_stat timed out') : available(free),
+    memoryPressureFreePercent: available(88),
+    swapTotalBytes: available(8 * GIB),
+    swapUsedBytes: available(6 * GIB),
+  };
+}
+
+describe('PAN-7055 host memory samples', () => {
+  const NOW = Date.UTC(2026, 11, 23, 16, 0);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    resetResourceHistorySamples();
+  });
+  afterEach(() => {
+    resetResourceHistorySamples();
+    vi.useRealTimers();
+  });
+  const series = () => buildResourceHistoryResponse('1h', [], NOW).series;
+
+  it('on macOS records the same available memory as the header, not the memory_pressure figure', () => {
+    recordHostMemorySample(darwinSample(12 * GIB));
+    expect(series().mem[0]?.value).toBe(75);
+    expect(series().memAvailable[0]).toMatchObject({ value: 12, min: 12 });
+    expect(series().swapUsed[0]?.value).toBe(6);
+  });
+
+  it('on macOS leaves memory out when vm_stat did not answer, and keeps swap', () => {
+    recordHostMemorySample(darwinSample(null));
+    expect(series().mem).toEqual([]);
+    expect(series().memAvailable).toEqual([]);
+    expect(series().swap[0]?.value).toBe(75);
+  });
+
+  it('on Linux reads MemAvailable, and a host without swap has no swap percentage', () => {
+    recordHostMemorySample({
+      ...unavailableHostSample('linux', 0, 'not in this test'),
+      totalMemoryBytes: available(64 * GIB),
+      availableMemoryBytes: available(16 * GIB),
+      swapTotalBytes: available(0),
+      swapUsedBytes: available(0),
+    });
+    expect(series().mem[0]?.value).toBe(75);
+    expect(series().memAvailable[0]?.value).toBe(16);
+    expect(series().swap).toEqual([]);
+  });
+
+  it('records nothing when nothing could be read', () => {
+    recordHostMemorySample(unavailableHostSample('darwin', 0, 'timed out'));
+    expect(buildResourceHistoryResponse('1h', [], NOW).bootedAt).toBeNull();
+  });
+});
+
 describe('PAN-5847 resources history persistence', () => {
   let home: string;
   let originalHome: string | undefined;
@@ -395,6 +458,31 @@ describe('PAN-5847 resources history persistence', () => {
     const lines = (await readFile(filePath, 'utf8')).split('\n').filter(Boolean);
     expect(lines).toHaveLength(3);
     expect(JSON.parse(lines[2]!)).toEqual({ v: 1, t: liveSlot, n: 1, avg: { cpu: 30, mem: 60 }, max: { cpu: 30, mem: 60 } });
+  });
+
+  it('writes host memory to disk before its slot closes (PAN-7055)', async () => {
+    await startResourceHistory();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const slot = Date.UTC(2026, 11, 23, 16, 50);
+      vi.setSystemTime(slot);
+      recordHostMemorySample(darwinSample(8 * GIB));
+      vi.setSystemTime(slot + 60_000);
+      recordHostMemorySample(darwinSample(0.7 * GIB));
+      await flushResourceHistoryForTests();
+
+      const lines = (await readFile(join(home, 'metrics', 'resources-history.jsonl'), 'utf8')).split('\n').filter(Boolean);
+      expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([{
+        v: 1,
+        t: slot,
+        n: 2,
+        avg: { mem: 90.94, swap: 75, memAvailable: 4.35, swapUsed: 6 },
+        max: { mem: 98.54, swap: 75, memAvailable: 8, swapUsed: 6 },
+        min: { memAvailable: 0.7 },
+      }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('compacts at load only when the load dropped or deduped lines', async () => {

@@ -1,0 +1,4414 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T02:57:52.004Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6944: Issues that span registered projects: member repos from other projects, per-repo PRs, and release ordering",
+    "updated": "2026-12-21T02:58:19.595Z"
+  },
+  "plan": {
+    "id": "pan-6944",
+    "title": "Issues that span registered projects: member repos from other projects, per-repo PRs, and release ordering",
+    "status": "proposed",
+    "uid": "3b3cd032-741f-4f98-af65-a87419cb00f6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-21T02:57:52.004Z",
+    "updated": "2026-12-21T02:58:19.595Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6944",
+        "label": "PAN-6944",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6944/.pan/drafts/pan-6944.md",
+        "label": "PRD draft (.pan/drafts/pan-6944.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "workspaces",
+      "polyrepo",
+      "order-books",
+      "merge",
+      "release-ordering",
+      "git-guard",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "The PRD (Implementation intro and Planning notes) keeps this one issue because start, merge, close-out and derived state must share one completion rule for spanning issues; a partial rule would let an issue close on one PR. All new writes stay behind OVERDECK_REGISTERED_MEMBERS=1 until the end-to-end item passes, so each item lands safely, and the work is decomposed into small items with explicit blocks edges.",
+      "canonicalFilename": "2026-12-21-PAN-6944-issues-that-span-registered-projects-member-repos-from-other-projects-per-repo-prs-and-release-ordering.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "One tracker ticket often needs changes in several repos that are each registered as their own Overdeck project. Today an issue workspace lives in one project, polyrepo needs a duplicate umbrella registration, order books cannot see a PRD in another project or wait for another project release, and every merge and closure path assumes one PR.",
+      "Proposal": "An issue keeps a home project (PRD, xBRIEF, book, conversation) and attaches member worktrees from other registered projects, recorded once in a host membership record. Layout becomes explicit (single, wrapper, members) across roots and merge sets. Each xBRIEF item names its repo; the git guard, task evidence and harness directories follow it. Book items and xBRIEF items can wait for a verified release tag. pan done opens one PR per member, verification runs per member, and every merge and closure path requires every member PR to land. The dashboard shows members side by side. Everything is gated by OVERDECK_REGISTERED_MEMBERS=1.",
+      "NonGoals": "- Nested polyrepos as members, saved repo groups, remote or container (Docker/devcontainer) member workspaces, parallel swarm slots and strike worktrees for spanning issues.\n- Publishing packages, creating tags, or atomic merges across forges; a failed second merge is retried, never rolled back.\n- Changing the existing umbrella polyrepo workflow, progressive polyrepo commands or single-project plans and books (no user migration step).\n- Inferring membership, paths or authorization from plan text, a project query or a tag.\n- Harnesses other than claude-code, codex and kimi-code for spanning issues; they are refused before setup.\n- The rest of issue 6303 (general order-book read scope) beyond bounded summaries for foreign items.\n- Raising any row in scripts/file-size-allowlist.txt.\n- Release dependencies inside the same issue, cherry-picked releases without ancestry, and version ranges or tag globs."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep PAN-6944 as one issue with plan.metadata.sizeJustification instead of splitting into sibling issues per PRD work item.",
+        "rationale": "The PRD Implementation section decides this explicitly (one completion rule across all entry points) and gates writes behind OVERDECK_REGISTERED_MEMBERS=1; auto mode takes the documented option."
+      },
+      {
+        "summary": "Plan extractions for files with little line headroom (merge-ops.ts, verification-runner.ts, deacon-swarm.ts, spawn.ts) and put new logic in new modules.",
+        "rationale": "scripts/lint-file-size.sh fails god-file growth and agents cannot raise allowlist caps; extraction keeps each item mergeable."
+      },
+      {
+        "summary": "Attach book memberProjects inside createWorkspace rather than at each start door.",
+        "rationale": "Every start path already creates the workspace, and spawn-issue.ts has only 2 lines of headroom."
+      },
+      {
+        "summary": "First-version harnesses for spanning issues are claude-code, codex and kimi-code.",
+        "rationale": "They are the only harnesses with a known extra-directory mechanism (Claude Code --add-dir, Codex --add-dir, kimiCodeAddDirs); the PRD refuses all others before setup."
+      },
+      {
+        "summary": "Implement only the part of issue 6303 FR-4 needs (bounded summaries for foreign items, query as selector).",
+        "rationale": "The PRD cites 6303 for caller scope; absorbing the whole issue would widen scope beyond this change."
+      },
+      {
+        "summary": "OVERDECK_REGISTERED_MEMBERS stays an operator opt-in, default off, after this issue ships; removing the flag is a follow-up after real use.",
+        "rationale": "The PRD gates attachments, member selections and release declarations behind the flag until item 9 passes but names no removal; leaving it opt-in is the reversible choice."
+      },
+      {
+        "summary": "Spanning issues are refused when agent isolation is enabled for the agent (first version).",
+        "rationale": "The PRD forbids relaxing sandbox permissions and requires refusing incompatible isolation before setup; isolation is off by default on this machine per operator memory."
+      },
+      {
+        "summary": "Dashboard multi-selection happens in the Add repository picker on an existing home workspace; creation-time members come from the CLI --member-project or the book item.",
+        "rationale": "WorkspaceSection renders only when a workspace exists, and every start path creates the home workspace first."
+      },
+      {
+        "summary": "Use separate new test files per item instead of sharing tests/unit/lib/member-task.test.ts and issue-members.test.ts across items.",
+        "rationale": "Shared test files force serialization edges between otherwise independent items."
+      }
+    ],
+    "items": [
+      {
+        "id": "members-record",
+        "title": "Add the host membership record and the registered-members flag",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/workspace-manager/issue-members.ts",
+            "tests/unit/lib/issue-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/issue-members.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "issue-members.test.ts passes",
+            "npm run lint:changed exits 0",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "members-layout",
+            "attach-core",
+            "orders-home-prd",
+            "planning-home",
+            "xbrief-member-lint",
+            "layout-exclude",
+            "merge-proof"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Create src/lib/workspace-manager/issue-members.ts per PRD item 1 and Appendix B: the IssueMembers v1 record at join(getOverdeckHome(), \"issue-members\", issueLower + \".json\"), a per-issue lock, atomic replace, resolveIssueMembers, requireMemberConfig, hasRegisteredMembers (throws on read failure) and registeredMembersEnabled() reading OVERDECK_REGISTERED_MEMBERS=1. Pin the home from resolveProjectFromIssueSync/getProjectSync, record home first then attachments in request order, store project key, normalized forge repository, default branch, base SHA, PR target and state preparing|ready. Write a module header stating ownership and fail-closed behavior."
+        },
+        "items": [
+          {
+            "id": "members-record.ac1",
+            "title": "Given a record written with home service and member deploy, when the module is reloaded, then resolveIssueMembers returns service first and deploy second (\"keeps home first across restart\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-record.ac2",
+            "title": "resolveIssueMembers rejects a key containing \"/\" or \"..\", an alias of another key, a duplicate checkout and a changed origin before any git call runs (\"rejects alias, traversal, symlink and changed origin\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-record.ac3",
+            "title": "Given a plan with memberProjects but no host record, hasRegisteredMembers throws an incomplete-membership error instead of returning false (\"fails closed on incomplete membership\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-record.ac4",
+            "title": "When OVERDECK_REGISTERED_MEMBERS is unset, write helpers refuse with an error naming the flag while resolveIssueMembers still returns an existing record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "members-layout",
+        "title": "Make workspace layout explicit (single, wrapper, members) in roots and merge sets",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "refactor",
+          "issueLabel": "pan-6944",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/project-repos.ts",
+            "src/lib/git/trusted-git-env.ts",
+            "src/lib/merge-set.ts",
+            "src/lib/overdeck/merge-sync.ts",
+            "tests/unit/lib/workspace-member-layout.test.ts",
+            "tests/unit/lib/merge-set.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace-member-layout.test.ts tests/unit/lib/merge-set.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "workspace-member-layout.test.ts passes",
+            "merge-set.test.ts passes",
+            "npm run lint:changed exits 0",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "layout-roots-heads",
+            "layout-roots-workspace",
+            "layout-roots-start",
+            "merge-set-members",
+            "merge-door-members",
+            "review-context-members"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Per PRD item 1: add layout: \"single\" | \"wrapper\" | \"members\" to WorkspaceRepoRoot, resolved repos and MergeSet. In resolveProjectReposFromResolvedIssue return one entry per member when hasRegisteredMembers is true (home first, mergeOrder in record order). In computeWorkspaceRepoRoots handle members before the repos.length check: home at its workspace path, members at <home-workspace-parent>/.members/<key>/feature-<issue-lower>. In trusted-git-env.ts registeredCheckout must match the key exactly for member layout and never fall back to repos[0]. Keep isPolyrepo meaning wrapper only. In merge-set.ts and merge-sync.ts persist layout and decode older rows from the host record first, then the stored type."
+        },
+        "items": [
+          {
+            "id": "members-layout.ac1",
+            "title": "Given fixtures for a single, a wrapper and a members issue, computeWorkspaceRepoRoots returns roots with layout single, wrapper and members, and the member root dir ends in .members/deploy/feature-svc-42 (\"single, wrapper and member layouts map to distinct roots\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-layout.ac2",
+            "title": "For a members-layout issue whose key has no registered checkout, registeredCheckout throws instead of returning the first clone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-layout.ac3",
+            "title": "A merge-set row stored before this change decodes with layout wrapper for a polyrepo project and single otherwise, and tests/unit/lib/merge-set.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-layout.ac4",
+            "title": "Given a members issue, computeWorkspaceRepoRoots returns isPolyrepo false on every root while layout is members",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout-roots-heads",
+        "title": "Apply the Roots rule to head, sync and gate sites in cloister",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "refactor",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/review-run-head.ts",
+            "src/lib/cloister/verified-head.ts",
+            "src/lib/git-utils.ts",
+            "src/lib/cloister/workspace-pr-head-sync.ts",
+            "src/lib/cloister/workspace-worktree-check.ts",
+            "src/lib/cloister/sync-main-workspace.ts",
+            "src/lib/cloister/pre-sync-bookkeeping.ts",
+            "src/lib/cloister/factory-proof-load.ts",
+            "src/lib/cloister/factory-verification.ts",
+            "src/lib/cloister/test-skip-run.ts",
+            "src/lib/cloister/sast-run.ts",
+            "src/lib/work/contract-gates.ts",
+            "src/lib/sageox/merge-guard.ts",
+            "tests/unit/lib/workspace-member-layout-heads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace-member-layout-heads.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workspace-member-layout-heads.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "For each Appendix A row marked Roots in these thirteen files, replace the root.isPolyrepo or repos.length test with the explicit layout: use layout !== \"single\" where the code builds a composite head map or loops per repo, and layout === \"wrapper\" only where it joins a nested directory. Use the trusted roots for paths. Never repair a drifted branch. Keep behavior identical for single and wrapper layouts."
+        },
+        "items": [
+          {
+            "id": "layout-roots-heads.ac1",
+            "title": "Given a members-layout fixture with two roots, snapshotWorkspaceHeads returns a two-entry head map keyed service and deploy instead of a single head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-roots-heads.ac2",
+            "title": "Given a wrapper-layout fixture, every touched function returns the same result as before the change (the existing polyrepo tests in the named test file pass)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-roots-heads.ac3",
+            "title": "Given a members-layout fixture, sync-main-workspace merges each member against its own target branch and refuses a member on the wrong branch without switching branches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout-roots-workspace",
+        "title": "Apply the Roots rule to workspace listing, removal and discovery sites",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/workspace-list.ts",
+            "src/lib/workspaces/closed-issue-workspaces.ts",
+            "src/lib/workspaces/uncommitted-work.ts",
+            "src/lib/cloister/deacon-workspaces.ts",
+            "src/lib/disk-breakdown/measure.ts",
+            "tests/unit/lib/workspace-member-layout-discovery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace-member-layout-discovery.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workspace-member-layout-discovery.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply the Appendix A Roots rule in workspace-list.ts, closed-issue-workspaces.ts and uncommitted-work.ts using the trusted ordered roots. Then make deacon-workspaces.ts line 26 and disk-breakdown/measure.ts line 258 skip the .members directory (resource-discovery.ts line 641 already filters on the feature- prefix and has 1 line of headroom: leave it unchanged) as an issue workspace and count its storage once under the home issue."
+        },
+        "items": [
+          {
+            "id": "layout-roots-workspace.ac1",
+            "title": "Given a workspaces directory containing feature-svc-42 and .members/deploy/feature-svc-42, the deacon workspace listing returns one issue SVC-42 and never an issue named .members",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-roots-workspace.ac2",
+            "title": "Given the same fixture, the disk breakdown attributes the member worktree bytes to SVC-42 exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-roots-workspace.ac3",
+            "title": "Given a member worktree with an uncommitted file, the uncommitted-work check reports the file under key deploy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout-roots-start",
+        "title": "Apply the Roots rule to pan start, the spawn route and sync-main",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/start.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "src/cli/commands/sync-main.ts",
+            "tests/unit/cli/start-member-roots.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/start-member-roots.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "start-member-roots.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply the Appendix A Roots rule to start.ts lines 822, 876, 885 and 905, spawn-issue.ts line 739 (keep that edit line-neutral; the file has 2 lines of headroom reserved for release-start-door) and resolve member invocations of sync-main.ts workspacePathForSyncMain (lines 56-73) to the home workspace before synchronizing each member against its own target branch."
+        },
+        "items": [
+          {
+            "id": "layout-roots-start.ac1",
+            "title": "Given a members-layout issue, pan start resolves the home workspace path and lists both member roots in its preflight output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-roots-start.ac2",
+            "title": "Running pan sync-main from inside .members/deploy/feature-svc-42 resolves the home workspace and syncs deploy against origin/main and service against origin/development",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-roots-start.ac3",
+            "title": "spawn-issue.ts stays at or below 998 lines after this item (wc -l prints 998 or less)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout-exclude",
+        "title": "Refuse spanning issues on train, batch, strike, slot and adoption paths",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/merge-train.ts",
+            "src/dashboard/server/services/merge-train-batching.ts",
+            "src/dashboard/server/services/merge-train-board.ts",
+            "src/dashboard/server/services/strike-review.ts",
+            "src/dashboard/server/services/uat-departure-evidence.ts",
+            "src/dashboard/server/services/uat-promote-members.ts",
+            "src/dashboard/server/services/uat-train.ts",
+            "src/lib/agents/registered-slot-spawn.ts",
+            "src/lib/agents/slot-merge.ts",
+            "src/lib/cloister/pr-workspace-adoption.ts",
+            "src/lib/cloister/review-records-legacy-import.ts",
+            "src/lib/cloister/merge-train.ts",
+            "src/lib/cloister/uat-promote.ts",
+            "tests/unit/lib/spanning-exclusions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/spanning-exclusions.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "spanning-exclusions.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "At every Appendix A row marked Exclude, plus runMergeTrainReconcile in src/lib/cloister/merge-train.ts line 31 and both promotion builders in src/lib/cloister/uat-promote.ts lines 821 and 941, call hasRegisteredMembers(issueId) before any mutation and skip or refuse the spanning issue with the reason \"Issues with attached member projects cannot use <path>\". uat-promote.ts has 29 lines of headroom; keep each guard to two lines."
+        },
+        "items": [
+          {
+            "id": "layout-exclude.ac1",
+            "title": "Given a spanning issue SVC-42, the merge-train reconcile and both batch-promotion builders exclude SVC-42 and leave its PRs unmerged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-exclude.ac2",
+            "title": "Given a spanning issue, a strike review or swarm slot spawn for it refuses with a message naming attached member projects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-exclude.ac3",
+            "title": "Given an ordinary issue, every touched path produces the same result as before (existing merge-train and uat-promote tests pass)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spawn-admission",
+        "title": "Add spawn-admission.ts and swap it into spawnRun with zero net lines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/spawn-admission.ts",
+            "src/lib/agents/spawn.ts",
+            "tests/unit/lib/agents/spawn-admission.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/spawn-admission.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "spawn-admission.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ],
+          "acJustification": "Line-neutral seam; two ACs cover equivalence and size."
+        },
+        "narrative": {
+          "Action": "Create src/lib/agents/spawn-admission.ts exporting assertSpawnAdmitted(issueId: string, role: Role): Promise<void>, which for now only calls assertRoleRunsOnPipeline(issueId, role). In spawnRun (spawn.ts line 115) replace the assertRoleRunsOnPipeline import and call with assertSpawnAdmitted so spawn.ts gains no lines; spawn.ts has one line of headroom. Later items (book-start-members, release-start-door) add their launch checks inside spawn-admission.ts, never in spawn.ts."
+        },
+        "items": [
+          {
+            "id": "spawn-admission.ac1",
+            "title": "Given a role the pipeline refuses, spawnRun still throws the same assertRoleRunsOnPipeline error through assertSpawnAdmitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-admission.ac2",
+            "title": "After this item, wc -l returns at most 1088 for src/lib/agents/spawn.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attach-core",
+        "title": "Create and attach member worktrees from each project default branch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/member-attach.ts",
+            "src/lib/workspace-manager/worktree-ops.ts",
+            "src/lib/workspace-manager/create.ts",
+            "tests/integration/registered-member-worktrees.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/registered-member-worktrees.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "registered-member-worktrees.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Create src/lib/workspace-manager/member-attach.ts with attachIssueMember(issueId, key, { dryRun }) per PRD item 2: resolve the default branch from workspace.default_branch or the remote HEAD symref (fail if unknown), the PR target from workspace.pr_target or that default, reserve the full set as preparing, add each worktree at the members path on feature/<issue> from a strict fetch (new strict option on createWorktree that requires the remote branch and returns its SHA, never the offline fallback), then mark ready. Reuse only matching recorded worktrees. Extend createWorkspace to accept memberProjects and attach them after the home exists. Dry run lists keys, paths, branches and targets with no writes or fetches. Apply the Appendix A Roots rule at create.ts lines 224, 288, 439 and 470 (layout === \"wrapper\" only for nested joins)."
+        },
+        "items": [
+          {
+            "id": "attach-core.ac1",
+            "title": "Given bare remotes whose defaults are development and main, attaching deploy to SVC-42 creates two feature/svc-42 worktrees whose HEADs equal the fetched origin/development and origin/main SHAs (\"branches from two remote defaults\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-core.ac2",
+            "title": "Given deploy with workspace.pr_target release, the record stores targetBranch release while the branch starts from main (\"honors a separate PR target\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-core.ac3",
+            "title": "When the second fetch fails, the record keeps deploy in preparing and a rerun completes only deploy without touching the home (\"retry after second fetch fails\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-core.ac4",
+            "title": "Two concurrent attach calls for the same key produce exactly one worktree and one record entry (\"racing attach creates one worktree\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-core.ac5",
+            "title": "A dry run prints keys, paths, branches and targets and leaves the filesystem and remotes unchanged (\"dry run and old overrides preserve behavior\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attach-preflight",
+        "title": "Refuse unsupported member projects before any worktree is created",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/member-attach.ts",
+            "tests/unit/lib/member-attach-preflight.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/member-attach-preflight.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-attach-preflight.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In member-attach.ts preflight every requested key before the first worktree: reject a remote request, startDocker, a required container runtime, workspace.docker.compose_template, a project whose policy mandates the merge train or batch promotion, a missing permission on either project, and insufficient disk (reserveDiskFloor for every worktree before the first). Freeze the set on the first task claim or first member PR, whichever comes first; an attach after planning finished marks the plan status draft so it needs re-finalization. Each refusal names the key and the reason and creates nothing."
+        },
+        "items": [
+          {
+            "id": "attach-preflight.ac1",
+            "title": "Given deploy configured with workspace.docker.compose_template, attach refuses with a message naming deploy and compose_template and creates no worktree and no record entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-preflight.ac2",
+            "title": "Given a member project with the merge train enabled, attach refuses before any git call with a message naming the merge train",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-preflight.ac3",
+            "title": "Given a disk floor that cannot hold both worktrees, attach refuses before adding the first worktree",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-preflight.ac4",
+            "title": "Given SVC-42 with a claimed task or an open member PR, attach refuses because the member set is frozen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-preflight.ac5",
+            "title": "Given SVC-42 whose spec status is proposed or approved and no claim, attach succeeds and marks the plan status draft so pan plan finalize must run again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attach-provision",
+        "title": "Provision each member worktree with its own env file and install step",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/member-attach.ts",
+            "src/lib/workspace-manager/dependency-install.ts",
+            "tests/unit/lib/member-attach-provision.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/member-attach-provision.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-attach-provision.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Before marking a member ready, write its env file with writeWorkspaceEnvFile using only that member project environment, and run its configured install step in the member worktree: hasPackageJson/installCommandFor for JS projects, the project configured install command otherwise. Never install from a parent directory. A failed install leaves the member in preparing and a rerun retries only unfinished setup."
+        },
+        "items": [
+          {
+            "id": "attach-provision.ac1",
+            "title": "Given a member worktree with a package.json, attach runs the install command with cwd equal to the member worktree and never its parent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-provision.ac2",
+            "title": "Given an install that fails once, the member stays preparing and the next attach run retries only the install and then marks it ready",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-provision.ac3",
+            "title": "The env file written in the member worktree contains the member project values and none of the home project values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "members-route",
+        "title": "Add authenticated GET and POST /api/issues/:id/members routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/issue-members.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/routes/__tests__/issue-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issue-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/routes/issue-members.ts (do not grow issues.ts) with GET and POST /api/issues/:id/members per PRD item 8: POST accepts only registered keys, dryRun and create|attach intent and calls attachIssueMember; GET returns public member data (key, branch, base, head, target, PR URL from the merge set) plus capability: { registeredMembers: registeredMembersEnabled() } so the dashboard can hide attach controls. Scopes: read:state for GET, operate for POST in route-scopes.ts. Only the operator or a project-bound conversation for the home may mutate; isolated agent tokens are refused; the Flywheel may materialize only operator-approved book members. Register the layer in server.ts beside issueWorkspaceRouteLayer, add the no-loss-matrix row, the telemetry route entry and docs/TELEMETRY.md row."
+        },
+        "items": [
+          {
+            "id": "members-route.ac1",
+            "title": "POST with an unregistered key returns 400, with a denied project returns 403 and with a conflicting attachment returns 409, and none of the three creates a worktree (\"unauthorized key rejected\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-route.ac2",
+            "title": "POST from an isolated agent token returns 403 and GET from the same token for its own issue returns 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-route.ac3",
+            "title": "When OVERDECK_REGISTERED_MEMBERS is unset, POST refuses with a message naming the flag while GET still returns existing members and capability.registeredMembers false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-route.ac4",
+            "title": "The http-route-lists contract checks in scripts/contract-gates.json pass with the new routes listed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attach-cli",
+        "title": "Add --member-project to workspace create and project-only add-repo attach",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/workspace.ts",
+            "src/cli/commands/workspace-maintenance.ts",
+            "src/cli/commands/workspace-create.ts",
+            "tests/unit/cli/workspace-member-project.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/workspace-member-project.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workspace-member-project.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add repeatable --member-project <key> to pan workspace create (workspace.ts lines 21-30 and 216-222, workspace-create.ts createCommand sending member requests through the local path before the remote fallback). In addRepoCommand resolve homeKey first; when options.project differs from homeKey and no repo names, --group or --new are given, call attachRegisteredProject(workspaceId, key, dryRun), which posts to /api/issues/:id/members and prints the chosen paths. Keep every other add-repo form on the existing polyrepo path."
+        },
+        "items": [
+          {
+            "id": "attach-cli.ac1",
+            "title": "pan workspace add-repo SVC-42 --project deploy sends one POST attach request and prints the deploy worktree path, branch and target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-cli.ac2",
+            "title": "pan workspace add-repo on a polyrepo home with --project equal to the home key keeps the existing polyrepo behavior and sends no attach request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attach-cli.ac3",
+            "title": "pan workspace create SVC-42 --local --member-project deploy --dry-run prints both planned worktrees and creates nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "detach-member",
+        "title": "Add operator-only remove-repo --project for a clean unused member",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/member-attach.ts",
+            "src/dashboard/server/routes/issue-members.ts",
+            "src/cli/commands/workspace-maintenance.ts",
+            "tests/unit/lib/member-detach.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/member-detach.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-detach.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Add pan workspace remove-repo <ws> --project <key> and the POST remove intent. Under the issue lock, refuse unless the caller is the operator, the key is not home, the member worktree is clean with no commits since creation, there is no active claim, no PR and no landed member. On success unregister only that worktree through its own clone, drop it from the record, mark the plan status draft so it needs re-finalization and clear the book item memberProjects entry."
+        },
+        "items": [
+          {
+            "id": "detach-member.ac1",
+            "title": "Given a clean deploy member with no commits, remove-repo deletes only the deploy worktree, drops it from the record and marks the plan status draft",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-member.ac2",
+            "title": "Given a deploy member with one commit or an open PR, remove-repo refuses and leaves the worktree and record unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-member.ac3",
+            "title": "A remove request from a conversation token returns 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "book-start-members",
+        "title": "Attach an active book item memberProjects during workspace creation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/create.ts",
+            "src/lib/orders/book-members.ts",
+            "src/lib/agents/spawn-admission.ts",
+            "tests/unit/lib/orders/book-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/book-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "book-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/orders/book-members.ts with bookMemberProjects(issueId) returning the memberProjects of the single active book item for that qualified issue (throw on duplicate active ownership). In createWorkspace union options.memberProjects with that list and attach each through attachIssueMember after the home exists, revalidating membership and access. In assertSpawnAdmitted (spawn-admission.ts) refuse plan and work launches while any member is preparing."
+        },
+        "items": [
+          {
+            "id": "book-start-members.ac1",
+            "title": "Given an active library book item SVC-42 with memberProjects [\"deploy\"], creating the SVC-42 workspace attaches deploy without any explicit option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-start-members.ac2",
+            "title": "Given SVC-42 active in two books, workspace creation refuses with a duplicate-ownership error and creates nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-start-members.ac3",
+            "title": "Given a member left in preparing, pan start refuses to launch work with a message naming the unfinished member",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-home-prd",
+        "title": "Resolve order-book PRD checks against the pinned home project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/validate.ts",
+            "src/lib/orders/issue-sources.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "tests/unit/lib/orders/issue-home.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/issue-home.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-home.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Extend createOrderPrdLookup(stateRoot, sources, pinnedHomes) from the PAN-6943 fix (3afe324d81f): for a spanning issue search only the pinned home plan home (feature draft first via findDraftPrd, then the primary checkout), for ordinary issues keep the existing book plus work-project search. In issue-sources.ts separate the tracker owner from the work project. Build one index per authorized home per read in buildOrdersReadSnapshot and validateBookForStart. Return a distinct resolution error for an inaccessible home. Never scan unrelated drafts."
+        },
+        "items": [
+          {
+            "id": "orders-home-prd.ac1",
+            "title": "Given SVC-42 homed in service with its only draft at service/.pan/drafts/svc-42.md, the library book validation accepts SVC-42 for list, start and plan (\"foreign draft passes list, start and plan\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-home-prd.ac2",
+            "title": "Given a matching filename only in library or deploy, or an empty service draft, validation reports missing-prd for SVC-42 (\"wrong home or empty draft fails\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-home-prd.ac3",
+            "title": "Given an inaccessible home, the snapshot returns a resolution error distinct from missing-prd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-home-prd.ac4",
+            "title": "Given an ordinary issue, validation returns the same findings as before this change (existing order-book validation tests pass unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "planning-home",
+        "title": "Give the planner the home PRD path and the ready member keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/cli/commands/plan-finalize.ts",
+            "tests/unit/lib/planning/planning-home-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/planning/planning-home-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "planning-home-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In spawn-planning-session.ts (prdPath lines 295-303, spawnClaimedPlanningSession line 430, Appendix A row 243) resolve the PRD path and conversation in the pinned home and add the ordered ready member keys plus the rule \"split work touching two repos into two items joined by a blocks edge\" to the planner prompt. In plan-finalize.ts readPrdDraftText and promotePlanning read and promote in the home plan home."
+        },
+        "items": [
+          {
+            "id": "planning-home.ac1",
+            "title": "Given SVC-42 with members service and deploy, the planning prompt lists service then deploy as the allowed repo keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-home.ac2",
+            "title": "Given SVC-42 homed in service, finalize reads service/.pan/drafts/svc-42.md and promotes the spec into the service plan home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-home.ac3",
+            "title": "Given an ordinary issue, the planning prompt contains no member section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contracts-order-fields",
+        "title": "Add memberProjects and releasePrereqs to the order-book item contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/orders.ts",
+            "src/lib/orders/writer.ts",
+            "src/lib/orders/brief.ts",
+            "tests/unit/lib/orders/order-item-fields.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/order-item-fields.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "order-item-fields.test.ts passes",
+            "npm run lint:changed exits 0",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In packages/contracts/src/orders.ts add optional memberProjects: string[] and releasePrereqs: ReleasePrereq[] ({ project, issue, tag }) to both the OrderBookItem interface and its Effect schema, exporting the ReleasePrereq type for xBRIEF reuse. Carry both fields through writer.ts addItems and setItemRequirements (replace supplied arrays, keep omitted fields, accept an explicit empty array to clear, deduplicate exact triples) and render them in brief.ts next to item.prereqs."
+        },
+        "items": [
+          {
+            "id": "contracts-order-fields.ac1",
+            "title": "Given a book item JSON without the new fields, decoding and re-encoding returns byte-identical JSON",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-order-fields.ac2",
+            "title": "setItemRequirements with releasePrereqs [] clears the field and with the field omitted preserves it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-order-fields.ac3",
+            "title": "Adding the same release triple twice persists one entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-pickup-index",
+        "title": "Index active books by qualified issue across book owners for dispatch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/flywheel.ts",
+            "src/lib/cloister/autonomous-work-dispatch.ts",
+            "tests/unit/lib/cloister/autonomous-dispatch-foreign-home.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/autonomous-dispatch-foreign-home.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "autonomous-dispatch-foreign-home.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "In flywheel.ts activeOrderBookIssues and autonomous-work-dispatch.ts gatherAutonomousWorkDispatchInput/decideAutonomousWorkDispatch, index active books by qualified issue across every permitted book owner. Reject duplicate active ownership. Evaluate prerequisites and capacity against the owning book, start in the home project and charge the owning book once. Preserve label, pause and budget checks."
+        },
+        "items": [
+          {
+            "id": "orders-pickup-index.ac1",
+            "title": "Given SVC-42 (home service) in a library book, the dispatch decision starts SVC-42 in project service and charges the library book lane once (\"foreign prerequisite holds its lane consumer\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-pickup-index.ac2",
+            "title": "Given SVC-42 active in two books, the dispatch decision refuses pickup with a duplicate-ownership reason (\"scope and duplicate ownership block pickup\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-pickup-index.ac3",
+            "title": "Given a shared tracker prefix, the dispatch decision routes the issue to the same project as the PRD lookup (\"shared tracker routes consistently\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-mcp-fields",
+        "title": "Forward the new book fields through MCP tools and scope foreign reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-orders.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "tests/unit/lib/mcp/tools-orders-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-orders-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tools-orders-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In tools-orders.ts add_order_book_issues and update_order_book_issue (lines 243-310) accept, validate and forward memberProjects and releasePrereqs. Treat withProject (line 32) as a selector only. In routes/orders.ts return only bounded summaries (ID, status, waiting reason) for items whose home the caller cannot read, regardless of the ?project= query. Leave the rest of issue 6303 to that issue."
+        },
+        "items": [
+          {
+            "id": "orders-mcp-fields.ac1",
+            "title": "add_order_book_issues with releasePrereqs [{project:\"library\",issue:\"LIB-7\",tag:\"v2.4.0\"}] persists the triple on the book item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-mcp-fields.ac2",
+            "title": "A caller without access to project service reading the library book receives SVC-42 with ID, status and waiting reason only and no PRD or diff fields",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-mcp-fields.ac3",
+            "title": "Changing the ?project= query never returns items the caller token cannot read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-mcp-fields.ac4",
+            "title": "When OVERDECK_REGISTERED_MEMBERS is unset, add_order_book_issues with memberProjects or releasePrereqs returns an error naming the flag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "xbrief-member-fields",
+        "title": "Add repo, memberProjects and releasePrereqs to the xBRIEF types and digest",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/types.ts",
+            "src/lib/xbrief/io.ts",
+            "src/lib/xbrief/plan-digest.ts",
+            "tests/unit/lib/member-task.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/member-task.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "member-task.test.ts passes",
+            "npm run lint:changed exits 0",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add optional repo?: string and releasePrereqs?: ReleasePrereq[] to XBriefItem and memberProjects?: string[] to XBriefPlan in src/lib/xbrief/types.ts. Preserve them in serializeXBriefDocument/parseXBriefDocument (io.ts lines 265-271) and include them in planDigest (plan-digest.ts line 13). Child acceptance criteria inherit the parent repo when read."
+        },
+        "items": [
+          {
+            "id": "xbrief-member-fields.ac1",
+            "title": "A plan with memberProjects [\"service\",\"deploy\"] and an item repo \"deploy\" round-trips through parse and serialize unchanged (\"round trips member keys\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xbrief-member-fields.ac2",
+            "title": "Given an item repo changed from service to deploy, planDigest returns a different value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xbrief-member-fields.ac3",
+            "title": "A plan without the new fields produces the same digest as before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "xbrief-member-lint",
+        "title": "Lint spanning plans for member keys and release placement at finalize",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/quality-lint.ts",
+            "src/cli/commands/plan-finalize.ts",
+            "tests/unit/lib/xbrief/quality-lint-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/xbrief/quality-lint-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "quality-lint-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In lintPlanQuality (quality-lint.ts line 389) and finalize: for a spanning issue require plan.memberProjects to equal the ready keys of the host record in order, at least one actionable item per member, and a registered member key on every actionable item; reject a releasePrereq whose issue is the plan own issue. Resolve an absent repo to the home for single-repo plans. Never attach a project from plan text."
+        },
+        "items": [
+          {
+            "id": "xbrief-member-lint.ac1",
+            "title": "Given a spanning plan with an item repo \"billing\" that is not a ready member, finalize fails with an error naming billing (\"rejects foreign or missing repo\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xbrief-member-lint.ac2",
+            "title": "Given a spanning plan with no actionable item for deploy, finalize fails naming deploy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xbrief-member-lint.ac3",
+            "title": "Given a plan whose releasePrereq names its own issue, finalize fails with a same-issue release error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xbrief-member-lint.ac4",
+            "title": "Given an ordinary single-repo plan without repo fields, the lint result matches the result before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xbrief-member-lint.ac5",
+            "title": "When OVERDECK_REGISTERED_MEMBERS is unset, finalize rejects a new plan that adds item releasePrereqs or plan memberProjects not already backed by a host record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-member-roots",
+        "title": "Route task claim and done evidence to each item assigned repo",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/task.ts",
+            "src/lib/xbrief/continue-state.ts",
+            "src/lib/xbrief/claim-check.ts",
+            "tests/unit/lib/member-task-evidence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/member-task-evidence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-task-evidence.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "In task.ts replace the fixed workspaces path in resolveTaskContext (lines 63-71) with the registered home workspace, make runTaskClaim return the item checkout directory and make issueRepoRoots (line 167) return an ID-to-root map passed to markItemsDone (continue-state.ts lines 448-479). For each ID search the Item: trailer only in its assigned root and verify all pushed commits before the single progress write; reject the whole batch if one is wrong. In claim-check.ts compare file scopes only between items of the same repo."
+        },
+        "items": [
+          {
+            "id": "task-member-roots.ac1",
+            "title": "Given item enable assigned to deploy with its Item: trailer commit pushed in deploy, pan task done enable marks it completed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-member-roots.ac2",
+            "title": "Given the trailer commit only in the service repo, pan task done enable rejects and marks nothing (\"uses the selected repo for evidence\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-member-roots.ac3",
+            "title": "Given a batch of two IDs where one lacks its trailer, the batch is rejected and neither ID is marked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-member-roots.ac4",
+            "title": "Given two items in different repos that both list src/index.ts, sharedPathsBetween returns no overlap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-prompt-members",
+        "title": "Show the member key-to-worktree table and each task checkout in the work prompt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/work-agent-prompt.ts",
+            "tests/unit/lib/cloister/work-agent-prompt-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/work-agent-prompt-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "work-agent-prompt-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In buildWorkAgentPrompt (line 33) and buildActiveSliceContext (line 113) add, for spanning issues only, a table of member key, worktree path, branch and target, and print each task checkout next to the task. State that task state stays in the home and that commits for an item go in its assigned repo."
+        },
+        "items": [
+          {
+            "id": "work-prompt-members.ac1",
+            "title": "Given SVC-42 with members service and deploy, the prompt contains both keys with their worktree paths and branches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-prompt-members.ac2",
+            "title": "Given an item with repo deploy, the active slice context prints the deploy worktree path next to that item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-prompt-members.ac3",
+            "title": "Given an ordinary issue, the prompt output matches the output before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "harness-add-dirs",
+        "title": "Grant member directories to claude-code, codex and kimi-code and refuse other harnesses",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/launcher-codex-command.ts",
+            "src/lib/launcher-generator.ts",
+            "src/lib/agents/member-harness.ts",
+            "tests/unit/lib/member-harness.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/member-harness.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-harness.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Create src/lib/agents/member-harness.ts with assertHarnessSupportsMembers(harness) allowing claude-code, codex and kimi-code and refusing every other harness with \"Harness <name> cannot be given extra member directories\". For codex add repeatable --add-dir tokens in computeCodexCommandTokens (line 67); for claude-code add --add-dir in the launcher near launchCommandKind (line 463); for kimi-code fill kimiCodeAddDirs (lines 128, 899). Pass canonical member directories only. Call assertHarnessSupportsMembers in launcher generation before the launch script is written. Refuse a spanning issue when agent isolation is enabled for the agent (first version). Never relax sandbox permissions or change the model."
+        },
+        "items": [
+          {
+            "id": "harness-add-dirs.ac1",
+            "title": "Given a spanning issue and harness codex, computeCodexCommandTokens returns one --add-dir token per non-home member canonical path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-add-dirs.ac2",
+            "title": "Given a spanning issue and harness pi, launcher generation refuses before the agent process starts with a message naming pi",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-add-dirs.ac3",
+            "title": "Given a spanning issue with agent isolation enabled, launcher generation refuses with a message naming isolation and never widens the sandbox write paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-add-dirs.ac4",
+            "title": "Given an ordinary issue, the generated launch command for each harness matches the command before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-guard-multi-root",
+        "title": "Guard every member worktree and member clone in the agent git shim",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/launcher-git-guard-members.ts",
+            "src/lib/launcher-git-guard.ts",
+            "src/lib/launcher-generator.ts",
+            "tests/unit/lib/launcher-git-guard-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/launcher-git-guard-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "launcher-git-guard-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "harness-add-dirs",
+            "e2e-registered-project"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Per PRD item 4: buildGitGuardLines accepts guardedRoots (worktree, common git dir, expected branch triples, home included), passed from launcher-generator.ts line 403 as config.guardedRoots. Generate shell-quoted _overdeck_select_root, _overdeck_common_dir and _overdeck_check_expected_branch functions that run before the outside-root pass-through (lines 686-696): assigned roots get the existing read-only, destructive, protected-push and branch checks (lines 260-307); other checkouts of a guarded clone and unresolved identities are refused on mutation; only repositories outside every assigned path and common dir pass through. Keep the single-root path for ordinary issues. launcher-git-guard.ts has 106 lines of headroom: generate the multi-root shell functions in new src/lib/launcher-git-guard-members.ts and import them, keeping launcher-git-guard.ts at or below 1000 lines."
+        },
+        "items": [
+          {
+            "id": "git-guard-multi-root.ac1",
+            "title": "Given a fixture shim, git -C <deploy member> commit on feature/svc-42 exits 0 and on another branch exits non-zero with the branch error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-guard-multi-root.ac2",
+            "title": "git -C <deploy primary clone> commit and a push from the deploy member to main are both refused (\"refuses primary, wrong branch and detached member via -C\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-guard-multi-root.ac3",
+            "title": "A detached HEAD in a member worktree refuses commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-guard-multi-root.ac4",
+            "title": "git -C <unrelated repo outside every root> commit passes through, and the shim for an ordinary issue is byte-identical to the shim before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-release-cli",
+        "title": "Add --wait-for-release and --member-project to orders add and edit with validation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders.ts",
+            "src/cli/commands/orders-edit.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/lib/orders/validate.ts",
+            "tests/unit/lib/orders/release-validate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/release-validate.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-validate.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Add repeatable --wait-for-release <project>:<issue>:<tag> and --member-project <key> to runOrdersAdd (orders.ts lines 233, 258-267, 407) and the requirements edit (orders-edit.ts lines 151-161). Carry both through parseItems (routes/orders.ts line 384). In validate.ts check producer access, issue identity, member registration and exact git tag syntax; reject globs, refs/ prefixes, version ranges and self-dependencies; extend findCycle (line 90) across ordinary and release edges in active books. A missing tag is a valid waiting state."
+        },
+        "items": [
+          {
+            "id": "orders-release-cli.ac1",
+            "title": "pan orders add ... SVC-42 --wait-for-release library:LIB-7:v2.4.0 --member-project deploy persists both fields on the item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-release-cli.ac2",
+            "title": "Given a tag value of v2.*, refs/tags/v2.4.0 or ^2.4, pan orders add rejects it with an exact-tag error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-release-cli.ac3",
+            "title": "A release edge SVC-42 -> LIB-7 combined with an ordinary prerequisite LIB-7 -> SVC-42 is rejected as a cycle (\"mixed cycle refused\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-release-cli.ac4",
+            "title": "When OVERDECK_REGISTERED_MEMBERS is unset, pan orders add with --wait-for-release or --member-project refuses with a message naming the flag, while existing fields stay readable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-evidence",
+        "title": "Verify release tags against the producer merged commit and pin a receipt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/orders/release-prereqs.ts",
+            "tests/unit/lib/orders/release-prereqs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/release-prereqs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-prereqs.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "release-eligibility",
+            "release-start-door",
+            "release-reconcile",
+            "release-consume",
+            "members-route-blockers"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Create src/lib/orders/release-prereqs.ts with readReleaseEvidence per PRD item 5 step 2: find the producer merge commit from the forge merged PR for the exact repository, source branch, target and issue; resolve only refs/tags/<tag> on the registered origin with async argv git, fetch that exact ref without updating local tags, dereference annotated or lightweight tags, match the remote advertisement and require the merge commit to be an ancestor of or equal to the tag commit. Append the accepted ReleaseReceipt (Appendix B) to the consumer pipeline journal and stop for re-verification if the tag later moves. Write a module header with ownership and failure behavior."
+        },
+        "items": [
+          {
+            "id": "release-evidence.ac1",
+            "title": "Given LIB-7 merged and no v2.4.0 tag on the remote, readReleaseEvidence returns waiting (\"merge alone waits\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-evidence.ac2",
+            "title": "Given a local-only tag, a tag not containing the merge commit, or a tag moved after acceptance, readReleaseEvidence refuses and the message for the second case says \"Tag does not contain the merged commit\" with the expected commit (\"local, wrong and moved tags block\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-evidence.ac3",
+            "title": "Given an annotated tag and separately a lightweight tag containing the merge commit, readReleaseEvidence returns the tag object and commit IDs and records one receipt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-evidence.ac4",
+            "title": "An unreachable remote returns a retryable read error distinct from an absent tag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-eligibility",
+        "title": "Add the release condition to book eligibility and the xBRIEF dispatch filter",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/eligibility.ts",
+            "src/lib/xbrief/dag.ts",
+            "tests/unit/lib/orders/release-eligibility.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/release-eligibility.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-eligibility.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "In eligibility.ts add releasesSatisfied(required, evidence) (every triple must match; empty passes) and a separate release condition in evaluateOrderDispatchEligibility with detail \"Waiting for <project> tag <tag>\" or \"Cannot read <project> tags: <error>\". In dag.ts getDispatchableItems add a third evidence argument defaulting to none and filter waiting items while keeping them in the blocker graph."
+        },
+        "items": [
+          {
+            "id": "release-eligibility.ac1",
+            "title": "Given SVC-42 with an unmet release triple, evaluateOrderDispatchEligibility returns not eligible with detail \"Waiting for library tag v2.4.0\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-eligibility.ac2",
+            "title": "Given an item with releasePrereqs and no evidence argument, getDispatchableItems excludes it and still returns an independent item (\"independent task runs\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-eligibility.ac3",
+            "title": "Given evidence matching every release triple and terminal ordinary prerequisites, evaluateOrderDispatchEligibility returns eligible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-snapshot-release",
+        "title": "Feed cached release evidence into the orders read snapshot and book item status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/release-evidence-cache.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/dashboard/frontend/src/components/orders/itemStatus.ts",
+            "tests/unit/lib/orders/release-evidence-cache.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/release-evidence-cache.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-evidence-cache.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/orders/release-evidence-cache.ts wrapping readReleaseEvidence with a 60-second in-memory cache, at most four concurrent remote reads and a 15-second timeout, grouping identical triples. In enrichBook (routes/orders.ts line 329) attach each item release evidence state (satisfied, waiting, read-error with message) from the cache so a read never blocks on git. In itemStatus.ts line 113 pass that evidence to evaluateOrderDispatchEligibility and render the release reason on the book."
+        },
+        "items": [
+          {
+            "id": "orders-snapshot-release.ac1",
+            "title": "Given fake timers, two orders reads within 60 seconds for the same triple produce one remote read and a read after 60 seconds produces a second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-snapshot-release.ac2",
+            "title": "Given an unmet triple, the book item status renders \"Waiting for library tag v2.4.0\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-snapshot-release.ac3",
+            "title": "Given a remote read error, the book item status renders \"Cannot read library tags\" instead of the waiting text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-start-door",
+        "title": "Refuse unmet book prerequisites at every start door",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/release-prereqs.ts",
+            "src/lib/agents/spawn-admission.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "src/cli/commands/start.ts",
+            "src/lib/cloister/service-reactive.ts",
+            "src/lib/cloister/autonomous-work-dispatch.ts",
+            "tests/unit/lib/orders/book-start-door.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/book-start-door.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "book-start-door.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Add assertBookStartAllowed(issueId) to release-prereqs.ts: for an active book member load fresh progress and evidence, call evaluateOrderDispatchEligibility and refuse unmet ordinary and release prerequisites even with offBook or force; an unreadable eligibility read refuses. In assertSpawnAdmitted (spawn-admission.ts, created by spawn-admission) call assertBookStartAllowed for plan and work after assertRoleRunsOnPipeline; do not edit spawn.ts. Call it from spawnIssueAgentForRoute (at most one import and one call line, returning 409), issueCommand in start.ts (exit 1), the reactive spawns in service-reactive.ts, and before the released-label shortcut in autonomous-work-dispatch.ts lines 168-169. A task-level wait still permits planning."
+        },
+        "items": [
+          {
+            "id": "release-start-door.ac1",
+            "title": "Given SVC-42 waiting for v2.4.0, pan start SVC-42 exits 1, POST /api/agents returns 409 and a reactive spawn refuses, each with \"Waiting for library tag v2.4.0\" (\"CLI, HTTP and reactive starts enforce the same wait\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-start-door.ac2",
+            "title": "Given a paused book, the start door refuses SVC-42 even after the tag exists (\"paused book stays paused\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-start-door.ac3",
+            "title": "After this item, wc -l returns at most 1000 for spawn-issue.ts and spawn.ts has no diff from this item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-task-gates",
+        "title": "Refuse premature claims and pan done while task release waits remain",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/claim-check.ts",
+            "src/cli/commands/task.ts",
+            "src/cli/commands/done.ts",
+            "tests/unit/lib/orders/release-task-gates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/release-task-gates.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-task-gates.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In claimItemChecked (claim-check.ts line 241) and runTaskClaim/runTaskDone (task.ts) refuse claiming or completing an item whose release prerequisites lack verified evidence, without marking it failed or completed. In doneCommand (done.ts line 357) refuse pan done while any item waits directly or transitively on a release, naming the waiting item and tag."
+        },
+        "items": [
+          {
+            "id": "release-task-gates.ac1",
+            "title": "Given item bump waiting for library v2.4.0, pan task claim bump refuses and the item status stays pending (\"claim cannot bypass wait\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-task-gates.ac2",
+            "title": "Given a remaining waiting item, pan done refuses with a message naming the item and the tag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-task-gates.ac3",
+            "title": "Given the evidence present, pan task claim bump succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-dispatch-evidence",
+        "title": "Pass release evidence to swarm and restart dispatch after extracting the slot cooldown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/slot-merge-cooldown.ts",
+            "src/lib/cloister/deacon-swarm.ts",
+            "src/dashboard/server/routes/agents/lifecycle-restart.ts",
+            "tests/unit/lib/cloister/slot-merge-cooldown.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/slot-merge-cooldown.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "slot-merge-cooldown.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Move recentSlotMergeFires, recordSlotMergeFire and isSlotMergeCoolingDown (deacon-swarm.ts lines 84 and 756-766, plus the clear() in resetSwarmLoopSafetyForTests) into new src/lib/cloister/slot-merge-cooldown.ts with an exported reset helper, with no behavior change. Then pass verified release evidence as the third argument to getDispatchableItems at deacon-swarm.ts line 820 and lifecycle-restart.ts line 886."
+        },
+        "items": [
+          {
+            "id": "release-dispatch-evidence.ac1",
+            "title": "The slot merge cooldown returns true within the cooldown window and false after it, using fake timers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-dispatch-evidence.ac2",
+            "title": "Given a waiting item, dispatchNextWave and the restart path skip it and choose the next dispatchable item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-dispatch-evidence.ac3",
+            "title": "wc -l prints at most 1063 for deacon-swarm.ts and at most 1018 for lifecycle-restart.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-reconcile",
+        "title": "Reconcile task release waits every 60 seconds and resume the consumer once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/release-reconcile.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "tests/unit/lib/orders/release-reconcile.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/release-reconcile.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-reconcile.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Create src/lib/orders/release-reconcile.ts: rebuild waits from pending tasks on startup, group identical lookups, run at most four concurrent remote reads with a 15-second timeout and no overlapping passes. Under the issue lock check plan digest, claims, pause, permissions and budget, then deliver the verified version to an idle authorized session via messageAgent or call resumeAgent once for an interrupted one; never restart an operator-stopped session; suppress duplicate delivery until the item is claimed. In deacon-lite.ts call the pass from runDeaconLite (60 s) and skip the stuck nudge in checkStuckWorkAgents while every remaining task is waiting."
+        },
+        "items": [
+          {
+            "id": "release-reconcile.ac1",
+            "title": "With fake timers, a tag appearing between two 60-second passes produces exactly one messageAgent delivery, and a simulated restart produces no second delivery (\"annotated and lightweight tags resume once across restart\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-reconcile.ac2",
+            "title": "An operator-stopped session receives no delivery and no resume",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-reconcile.ac3",
+            "title": "A work agent whose only remaining tasks are waiting receives no stuck nudge after 20 idle minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-reconcile.ac4",
+            "title": "After this item, wc -l returns at most 1000 for src/lib/cloister/deacon-lite.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-consume",
+        "title": "Give the consumer the verified tag and the package retry rule in its prompt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/work-agent-prompt.ts",
+            "tests/unit/lib/cloister/work-agent-prompt-release.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/work-agent-prompt-release.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "work-agent-prompt-release.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "acJustification": "Prompt content item; two ACs cover presence and absence."
+        },
+        "narrative": {
+          "Action": "In buildWorkAgentPrompt add a release section for items whose waits are satisfied: the project, tag, tag object and commit from the receipt; the instruction to update the dependency named in the PRD in the target manifest and lockfile and run the named verification command; and the package retry rule (rerun install and the dependency test after 1, 2 and 4 minutes, then block with the registry error; other install errors block immediately)."
+        },
+        "items": [
+          {
+            "id": "release-consume.ac1",
+            "title": "Given a receipt for library v2.4.0, the prompt contains the tag, the commit ID and the retry rule text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-consume.ac2",
+            "title": "Given an item without release prerequisites, the prompt contains no release section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-set-members",
+        "title": "Derive merge-set rows from membership and record member PR artifacts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/merge-set.ts",
+            "src/lib/rebase-helper.ts",
+            "src/lib/review-artifacts.ts",
+            "src/lib/cloister/review-branch-push.ts",
+            "tests/unit/lib/merge-set-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/merge-set-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "merge-set-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "In merge-set.ts (buildMergeSetForIssue line 52, withConfiguredRepos line 90, ensureMergeSetForIssue line 109) derive required rows from the membership record, preserve matching artifacts and refuse mismatched identities; add recordMemberArtifact and requiresMergeSet per Appendix B. Replace join(workspacePath, repo.repoKey) for members in rebase-helper.ts lines 65-75 and review-artifacts.ts lines 70-74 with an exact trusted-root lookup, and use the same roots in pushLocalReviewBranches."
+        },
+        "items": [
+          {
+            "id": "merge-set-members.ac1",
+            "title": "Given SVC-42 with members service and deploy, ensureMergeSetForIssue returns two required rows in record order with layout members",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-set-members.ac2",
+            "title": "recordMemberArtifact for a repository that does not match the member forge identity throws and records nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-set-members.ac3",
+            "title": "requiresMergeSet returns true for a spanning issue whose home is a single-repo project and throws when the membership read fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-member-prs",
+        "title": "Open or reuse one PR per member in pan done",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/done.ts",
+            "tests/integration/member-review.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/member-review.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-review.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "In done.ts buildPrBody (line 213) link the canonical tracker URL with no closing keyword, preflight all members before opening any PR, treat a required member with no diff as an incomplete task and a git error as an error, discover an existing PR by forge, repository, source and target before creating, and call recordMemberArtifact immediately after each creation (openOrUpdatePullRequests lines 439-469)."
+        },
+        "items": [
+          {
+            "id": "done-member-prs.ac1",
+            "title": "When the deploy PR creation fails after the service PR was created, a rerun reuses the service PR and creates only the deploy PR (\"second PR failure reuses first\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-member-prs.ac2",
+            "title": "Each PR body contains the canonical tracker URL and no Closes/Fixes keyword",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-member-prs.ac3",
+            "title": "Given a required member with no diff, pan done refuses with a message naming the member",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verify-extract",
+        "title": "Extract per-root verification evaluation into verification-member.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/verification-runner.ts",
+            "src/lib/cloister/verification-member.ts",
+            "tests/unit/lib/cloister/verification-runner-polyrepo.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/verification-runner-polyrepo.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "verification-runner-polyrepo.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ],
+          "acJustification": "Pure extraction with no behavior change; two ACs cover equivalence and size."
+        },
+        "narrative": {
+          "Action": "Move the per-root evaluation blocks of runVerificationForIssueInProcess (verification-runner.ts lines 268-287 and 386-434: target sync, config selection, path expansion, install checks, test mode, local gates, test-skip, contract checks and CI head lookup) into new src/lib/cloister/verification-member.ts with no behavior change, so the member loop can live there."
+        },
+        "items": [
+          {
+            "id": "verify-extract.ac1",
+            "title": "Given no behavior change, tests/unit/lib/cloister/verification-runner-polyrepo.test.ts and the existing verification-runner tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-extract.ac2",
+            "title": "After this item, wc -l returns fewer than 980 lines for src/lib/cloister/verification-runner.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verify-per-member",
+        "title": "Run each member project checks against its own head and publish one aggregate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/verification-member.ts",
+            "src/lib/cloister/verification-tests-mode.ts",
+            "src/lib/cloister/verification-runner.ts",
+            "tests/integration/member-verification.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/member-verification.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-verification.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "In verification-member.ts add verifyMember(root, config, base) per Appendix B and loop over the trusted roots with requireMemberConfig(root.repoKey): each member uses its own quality gates, test mode (resolveVerificationTestsModeDecision, selectLocalVerificationGates), environment, cwd and base origin/<targetBranch>. Key results by issue, project, check and head, store them in the merge-set repo gates, increment the cycle once and emit one summary and one feedback file per issue with each failure prefixed by member key and head. One member waiver or green CI never covers another."
+        },
+        "items": [
+          {
+            "id": "verify-per-member.ac1",
+            "title": "Given service and deploy with different test commands and deploy CI red, verification runs both commands in their own worktrees and fails with a feedback line prefixed \"deploy@\" (\"two check configurations and one red CI\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-per-member.ac2",
+            "title": "Given a missing deploy root, verification fails and records no pass (\"missing root cannot pass\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-per-member.ac3",
+            "title": "Given one verification run over two members, the cycle counter records exactly one increment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-context-members",
+        "title": "Review all member diffs with project-prefixed paths and a complete head map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/review-context.ts",
+            "src/lib/git-utils.ts",
+            "tests/unit/lib/cloister/review-context-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/review-context-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "review-context-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In buildReviewContext (review-context.ts line 533) include every member diff with paths prefixed by the project key. In snapshotWorkspaceHeads (git-utils.ts line 404) require the complete ordered key-to-head map for a spanning review; a missing root produces no approval and a changed head invalidates the aggregate approval."
+        },
+        "items": [
+          {
+            "id": "review-context-members.ac1",
+            "title": "Given src/index.ts changed in both service and deploy, the review context lists service/src/index.ts and deploy/src/index.ts separately (\"same filenames remain distinct\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-context-members.ac2",
+            "title": "Given an approval recorded at heads {service:A, deploy:B}, a new deploy head C invalidates the approval (\"second head change invalidates approval\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-context-members.ac3",
+            "title": "Given a missing deploy root, snapshotWorkspaceHeads throws and no approval is recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-ops-extract",
+        "title": "Extract the polyrepo branch of runMerge into merge-ops-polyrepo.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops-polyrepo.ts",
+            "src/dashboard/server/services/__tests__/merge-set-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-set-gate.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "merge-set-gate.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ],
+          "acJustification": "Pure extraction with no behavior change; two ACs cover equivalence and size."
+        },
+        "narrative": {
+          "Action": "Move the polyrepo branch of runMerge in merge-ops.ts, from \"if (isPolyrepo && projectConfig?.workspace?.repos) {\" at line 418 up to the \"// Monorepo / single-repo merge: PR-based flow\" comment at line 718, into an exported function in new src/dashboard/server/routes/workspaces/merge-ops-polyrepo.ts with no behavior change. merge-ops.ts calls it in one place."
+        },
+        "items": [
+          {
+            "id": "merge-ops-extract.ac1",
+            "title": "Given no behavior change, the existing merge-ops and merge-set-gate tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-ops-extract.ac2",
+            "title": "After this item, wc -l returns at most 1575 lines for merge-ops.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-door-members",
+        "title": "Route spanning issues through the full merge-set path with member roots and configs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops-polyrepo.ts",
+            "src/dashboard/server/services/merge-set-gate.ts",
+            "src/lib/cloister/auto-merge-policy.ts",
+            "tests/integration/member-merge-door.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/member-merge-door.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-merge-door.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Replace the isPolyrepo predicate at merge-ops.ts lines 265 and 410 and merge-set-gate.ts line 122 with requiresMergeSet(issueId, projectConfig); drop the workspace.repos requirement at line 418. In merge-ops-polyrepo.ts and merge-set-gate.ts line 231 replace join(workspacePath, repo.repoKey) with verified member-root lookups and replace home-only reads of workspace.repos, quality_gates and strictPipeline with each member own settings. Automatic merges require every project normal policy plus the polyrepo auto-merge opt-in. Merge in record order pinned to approved heads; stop on failure and retry only outstanding PRs."
+        },
+        "items": [
+          {
+            "id": "merge-door-members.ac1",
+            "title": "Given SVC-42 homed in a single-repo project with a deploy member, the merge door takes the merge-set path and never reaches the single-repo merge branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-door-members.ac2",
+            "title": "Given a spanning merge, the merge door applies the deploy quality_gates with cwd .members/deploy/feature-svc-42 for the deploy post-rebase gates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-door-members.ac3",
+            "title": "When the deploy merge fails after service merged, a retry merges only deploy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-door-members.ac4",
+            "title": "Given an umbrella polyrepo project, the merge door result matches the result before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-queue-slots",
+        "title": "Reserve every member project merge slot in one transaction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/merge.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "tests/unit/lib/overdeck/merge-queue-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/merge-queue-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "merge-queue-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Extend the persistent merge queue (src/lib/overdeck/merge.ts enqueueMerge line 261, getCurrentMerge line 288) with a reservation of every member project key in sorted order in one SQLite transaction; if any slot is busy, queue once under the home, hold none and retry when the blocking slot clears. Release all slots together on exit and recover abandoned reservations on restart against active merge runs. Call it from merge-ops.ts lines 282-296 for spanning issues."
+        },
+        "items": [
+          {
+            "id": "merge-queue-slots.ac1",
+            "title": "Given deploy busy merging DEP-3, the SVC-42 merge queues under service, holds no slot and starts after DEP-3 clears (\"competing project waits for its slot\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-queue-slots.ac2",
+            "title": "Given a simulated restart with an abandoned SVC-42 reservation and no active run, recovery deletes the reservation and frees every slot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-queue-slots.ac3",
+            "title": "Given an ordinary issue, the queue behavior matches the behavior before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-proof",
+        "title": "Require a merged PR for every member before any closure path succeeds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merge-verification.ts",
+            "src/lib/cloister/merge-completeness.ts",
+            "src/dashboard/server/routes/workspaces/polyrepo-merge-members.ts",
+            "src/lib/cloister/out-of-band-merge-sweep.ts",
+            "src/lib/lifecycle/verify-merged.ts",
+            "tests/integration/member-close.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/member-close.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-close.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "In verifyMergedBeforeLifecycle (merge-verification.ts line 148) return the spanning verdict before verifiedMergedRepos, verifiedMergedRef and allowVerifiedNoPrMerge: hasRegisteredMembers(issueId) => verifyEveryMemberPr(issueId), which reads each member merged PR from its forge against its actual target. In resolveMergeSetMembers and assessRepoMergeCompleteness/assessMergeCompleteness require a matching merged artifact per member and never count no-changes, a closed PR, a deleted branch or a missing set as landed. Apply the same proof in tickOutOfBandMerges and verifyBranchMergedImpl. Serialize closure under the issue lock and read tracker state again before a retry."
+        },
+        "items": [
+          {
+            "id": "merge-proof.ac1",
+            "title": "Given only service merged, verifyMergedBeforeLifecycle with verifiedMergedRepos [service] or a verifiedMergedRef returns not merged (\"verified ref or batch evidence for one member cannot close\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-proof.ac2",
+            "title": "Given both PRs squash-merged with deleted source branches, the proof returns merged (\"squash and deleted source verified\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-proof.ac3",
+            "title": "Given a spanning record and no merge set, the proof returns an error instead of single-repo success (\"missing merge set cannot downgrade\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-proof.ac4",
+            "title": "A failed membership lookup returns an error and no closure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "derived-state-members",
+        "title": "Derive merged only when every member PR landed and expose landed counts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/derived-member-state.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "tests/unit/lib/overdeck/derived-state-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/derived-state-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "derived-state-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "In derived-issue-state.ts (deriveState lines 209-212, readPrWithGh lines 440-446, githubMembers line 819) derive prMerged from the complete member set in single and batched reads, expose landedCount and requiredCount, keep partial issues in a retryable non-merged state and use the remaining PR as the primary link. Make the Already merged refusal in merge-ops.ts lines 246 and 278 consult the aggregate. Never claim completion on unknown evidence. derived-issue-state.ts has 70 lines of headroom and merge-ops.ts very little: put the aggregate computation in new src/lib/overdeck/derived-member-state.ts and keep the edits in both files to call sites."
+        },
+        "items": [
+          {
+            "id": "derived-state-members.ac1",
+            "title": "Given service merged and deploy open, the derived state is not merged and reports 1 of 2 PRs merged (\"one merge leaves issue open\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derived-state-members.ac2",
+            "title": "Given the same state, a merge request for SVC-42 is accepted instead of refused with Already merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derived-state-members.ac3",
+            "title": "Given both merged, the derived state is merged with landedCount 2 and requiredCount 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-scheduler-members",
+        "title": "Emit one home candidate for spanning issues in schedulers and merge policy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/lib/overdeck/ready-set.ts",
+            "src/lib/cloister/manual-merge-reason.ts",
+            "src/dashboard/server/services/delivery-attempts.ts",
+            "src/dashboard/server/services/merge-path-owner.ts",
+            "src/dashboard/server/services/pr-webhook-freshness.ts",
+            "src/lib/cloister/factory-release-checks.ts",
+            "src/lib/lifecycle/dod-closing-pr.ts",
+            "tests/unit/lib/merge-scheduler-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/merge-scheduler-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "merge-scheduler-members.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "In listScheduleCandidates (auto-merge-scheduler.ts lines 183-209, 354-360) and the ready set (ready-set.ts issueIdForBranch lines 243-247, listReadyIssuesForProject line 299) suppress per-member candidates of a spanning issue and emit one home candidate evaluated over all outstanding PRs. Apply requiresMergeSet at the Appendix A Set rows in delivery-attempts.ts, merge-path-owner.ts, pr-webhook-freshness.ts, factory-release-checks.ts, dod-closing-pr.ts and manual-merge-reason.ts."
+        },
+        "items": [
+          {
+            "id": "merge-scheduler-members.ac1",
+            "title": "Given the deploy project lists an open feature/svc-42 PR, the deploy scheduler emits no candidate for it and the service scheduler emits one SVC-42 candidate (\"member scheduler cannot merge alone\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-scheduler-members.ac2",
+            "title": "manual-merge-reason returns the merge-set reason for a spanning issue whose home is single-repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-scheduler-members.ac3",
+            "title": "Given an ordinary project, scheduler candidates match the candidates before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "teardown-members",
+        "title": "Tear down member worktrees only after every member proof and cleanliness check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/reap-issue-residue.ts",
+            "src/lib/lifecycle/teardown-workspace.ts",
+            "src/lib/workspace-manager/remove.ts",
+            "tests/integration/member-teardown.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/member-teardown.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-teardown.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Before teardown in reap-issue-residue.ts (lines 83-109), teardown-workspace.ts removeWorktreeImpl (line 297) and removeWorkspace (remove.ts line 23, including the polyrepo branch at line 53), check each member worktree for local changes, untracked files, in-progress operations and commits outside the reviewed change. If any proof fails preserve every remaining worktree. Remove clean worktrees through their own registered clones, home last, recording each success for retry. Never remove the parent recursively or delete shared clones. Keep member identities and PR links after teardown."
+        },
+        "items": [
+          {
+            "id": "teardown-members.ac1",
+            "title": "Given an early external tracker close with an untracked file in deploy, teardown preserves both worktrees (\"early tracker close preserves dirty sibling\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teardown-members.ac2",
+            "title": "Given both clean and merged, teardown removes deploy then service and git worktree list in each clone shows no stale entry (\"clean teardown leaves no stale worktree entries\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teardown-members.ac3",
+            "title": "After teardown, resolveIssueMembers still returns the membership record and the merge set still returns both PR links",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-progress-spanning",
+        "title": "Count a spanning issue as landed in book progress only after full proof",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/resolver.ts",
+            "tests/unit/lib/orders/progress-spanning.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/progress-spanning.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "progress-spanning.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "In computeBookProgress (resolver.ts lines 305-325) keep ordinary terminal semantics for legacy issues; for a spanning issue require verified complete merge proof as well as tracker closure before counting it landed, and return an explicit incomplete status for an early closure. Apply the same rule to external prerequisite lookup. A parked producer never satisfies a release wait."
+        },
+        "items": [
+          {
+            "id": "orders-progress-spanning.ac1",
+            "title": "Given SVC-42 closed in the tracker with deploy unmerged, book progress reports SVC-42 as incomplete and a dependent item stays blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-progress-spanning.ac2",
+            "title": "Given both PRs merged and the issue closed, book progress counts SVC-42 as landed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-progress-spanning.ac3",
+            "title": "Given an ordinary closed issue, book progress matches the result before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "members-route-blockers",
+        "title": "Return comparison counts, PR checks, merge state and blockers from GET members",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/issue-members.ts",
+            "src/dashboard/server/routes/diff-compare.ts",
+            "src/dashboard/server/routes/__tests__/issue-members-blockers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issue-members-blockers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-members-blockers.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Extend GET /api/issues/:id/members with per-member comparison counts (three-dot fetched target vs member head through the allowed-repository comparison in diff-compare.ts handleCompare lines 48-66, never an arbitrary local path), PR URL, check summary, merge state and blockers including release waits and remote read failures read through release-evidence-cache.ts. Refresh on attachment, PR updates and release transitions."
+        },
+        "items": [
+          {
+            "id": "members-route-blockers.ac1",
+            "title": "Given service with 3 changed files and deploy with 1, GET returns files 3 and 1 with additions and deletions per member (\"target-specific diffs\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-route-blockers.ac2",
+            "title": "Given a release wait, GET returns a blocker \"Waiting for library tag v2.4.0\" and, for a remote read failure, a different blocker kind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-route-blockers.ac3",
+            "title": "Given a request naming a local path outside the registered member roots, GET returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-changes-ui",
+        "title": "Render member branches, diffs, checks and PRs side by side on the issue page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/MemberChanges.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/MemberChanges.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/issue-detail/MemberChanges.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MemberChanges.test.tsx passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Create MemberChanges.tsx ((props: { issueId }) => ReactElement) showing one column per member, home first: source to target, changed files, additions and deletions, an expandable diff, checks, PR link (branchReviewPath for full review) and merge result, stacked on narrow screens, keyboard accessible, with text next to every status color. In IssueChangesBody (IssueDetailTabBodies.tsx lines 54-66) render MemberChanges for spanning issues and ChangedFilesView otherwise. Follow the pan-style-guide skill. Verify with Playwright in an isolated browser profile at 1440 and 390 pixels and inspect both screenshots. Append the new test path to scripts/frontend-test-subset.txt so CI runs it."
+        },
+        "items": [
+          {
+            "id": "member-changes-ui.ac1",
+            "title": "Given two members, the component renders two columns, service first, each with its own PR link pointing at its own repository (\"both PR links open the correct repository\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-changes-ui.ac2",
+            "title": "Given one merged and one waiting member, the component renders \"1 of 2 PRs merged\" and \"Waiting for library tag v2.4.0\" as text (\"partial merge and tag wait\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-changes-ui.ac3",
+            "title": "Given an ordinary issue, IssueChangesBody renders ChangedFilesView",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-changes-ui.ac4",
+            "title": "Given Playwright screenshots at 1440 and 390 pixels, the page renders both member columns side by side at 1440 and stacked at 390",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-repo-ui",
+        "title": "Add the Add repository picker to the issue workspace section",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/AddMemberRepository.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/AddMemberRepository.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/issue-detail/AddMemberRepository.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AddMemberRepository.test.tsx passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Create AddMemberRepository.tsx and render it from WorkspaceSection (IssueDetailSections.tsx line 55): an authorized project picker, a default-branch preview from a dry-run POST, and an explicit confirm that posts the attach; refresh the member list on success. Hide the control when the server capability reports the flag off. Follow the pan-style-guide skill. Append the new test path to scripts/frontend-test-subset.txt so CI runs it."
+        },
+        "items": [
+          {
+            "id": "add-repo-ui.ac1",
+            "title": "Selecting deploy and billing in one picker sends a dry-run POST per key and renders each previewed branch and target before any attach request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-repo-ui.ac2",
+            "title": "Confirming sends one attach POST and the member list then contains deploy (\"attach and refresh\" passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-repo-ui.ac3",
+            "title": "When GET members returns capability.registeredMembers false, the component renders no Add repository control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-workspaces",
+        "title": "Document registered member projects in workspace docs and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/progressive-polyrepo.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-6944.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm run lint:changed exits 0",
+            "configuration/progressive-polyrepo.mdx, docs/WORKSPACES-AND-PROJECTS.md, changelog.d/pan-6944.md contain the content named in the acceptance criteria"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add a registered-project example beside \"When to use progressive mode\" (configuration/progressive-polyrepo.mdx line 8) and a section in docs/WORKSPACES-AND-PROJECTS.md covering the members layout, the .members path, the two meanings of --project, the OVERDECK_REGISTERED_MEMBERS flag, supported modes and remove-repo --project. Add changelog.d/pan-6944.md in the changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs-workspaces.ac1",
+            "title": "configuration/progressive-polyrepo.mdx contains a pan workspace add-repo SVC-42 --project deploy example and states when to use it instead of an umbrella project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-workspaces.ac2",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains both meanings of --project and the OVERDECK_REGISTERED_MEMBERS flag name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-workspaces.ac3",
+            "title": "changelog.d/pan-6944.md contains an entry in the format changelog.d/README.md defines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-orders-release",
+        "title": "Document foreign-home book items, release waits and the xBRIEF member fields",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/order-books.mdx",
+            "docs/XBRIEF.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm run lint:changed exits 0",
+            "configuration/order-books.mdx, docs/XBRIEF.md contain the content named in the acceptance criteria"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-3"
+          ],
+          "acJustification": "Two doc files, one AC each."
+        },
+        "narrative": {
+          "Action": "In configuration/order-books.mdx after \"When to plan an issue\" (line 56) add a foreign-home and release-wait example using --wait-for-release library:LIB-7:v2.4.0 and --member-project deploy, and explain the difference between a tag and an available package. In docs/XBRIEF.md near \"Task state and concurrency\" (lines 5-13) document item repo, plan memberProjects, item releasePrereqs, the evidence rule and the claim refusal."
+        },
+        "items": [
+          {
+            "id": "docs-orders-release.ac1",
+            "title": "configuration/order-books.mdx contains the --wait-for-release library:LIB-7:v2.4.0 example and a sentence distinguishing a tag from a published package",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-orders-release.ac2",
+            "title": "docs/XBRIEF.md contains the repo, memberProjects and releasePrereqs fields and the rule that a waiting item cannot be claimed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-merge-gates",
+        "title": "Document per-member verification, partial merges and release checks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm run lint:changed exits 0",
+            "docs/MERGE-WORKFLOW.md, docs/PIPELINE-GATES.md contain the content named in the acceptance criteria"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ],
+          "acJustification": "Two doc files, one AC each."
+        },
+        "narrative": {
+          "Action": "In docs/MERGE-WORKFLOW.md describe the spanning merge path: one PR per member, record-order merges, multi-slot queue reservation, \"1 of 2 PRs merged\" partial state, retry of only outstanding PRs, and teardown home last. In docs/PIPELINE-GATES.md describe per-member verification keyed by project and head, the single aggregate result, and the release-wait start-door refusal."
+        },
+        "items": [
+          {
+            "id": "docs-merge-gates.ac1",
+            "title": "docs/MERGE-WORKFLOW.md states that a spanning issue closes only after every member PR merged and that a retry merges only outstanding PRs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-merge-gates.ac2",
+            "title": "docs/PIPELINE-GATES.md states that each member runs its own project checks and that one member waiver never covers another",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-skills",
+        "title": "Teach the workspace, orders and xBRIEF skills about member projects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/workspace-add-repo/SKILL.md",
+            "sync-sources/skills/pan-workspace/SKILL.md",
+            "sync-sources/skills/pan-orders/SKILL.md",
+            "sync-sources/skills/write-xbrief/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm run lint:changed exits 0",
+            "sync-sources/skills/workspace-add-repo/SKILL.md, sync-sources/skills/pan-workspace/SKILL.md, sync-sources/skills/pan-orders/SKILL.md, sync-sources/skills/write-xbrief/SKILL.md contain the content named in the acceptance criteria"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Add the --project attach form and remove-repo --project to workspace-add-repo and pan-workspace skills, --wait-for-release and --member-project to the pan-orders skill, and the item repo, plan memberProjects and releasePrereqs fields with the split-per-repo rule to the write-xbrief skill."
+        },
+        "items": [
+          {
+            "id": "docs-skills.ac1",
+            "title": "sync-sources/skills/workspace-add-repo/SKILL.md contains pan workspace add-repo <ws> --project <key> and explains the home-key exception",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skills.ac2",
+            "title": "sync-sources/skills/pan-orders/SKILL.md contains the --wait-for-release <project>:<issue>:<tag> syntax",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skills.ac3",
+            "title": "sync-sources/skills/write-xbrief/SKILL.md contains the rule that every actionable item in a spanning plan names one repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flywheel-skill-release",
+        "title": "Make the Flywheel skill read server eligibility for release waits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-flywheel/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm run lint:changed exits 0",
+            "sync-sources/skills/pan-flywheel/SKILL.md contain the content named in the acceptance criteria"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ],
+          "acJustification": "Single skill edit; two ACs cover content and the trailer rule."
+        },
+        "narrative": {
+          "Action": "Replace \"prereqs are terminal\" at sync-sources/skills/pan-flywheel/SKILL.md line 190 with the rule to use current server eligibility (ordinary and release prerequisites), keep a book running while waiting items remain, never start an agent only because a tag appeared, and leave paused or drained books alone. Commit with a Prompt-Change: trailer."
+        },
+        "items": [
+          {
+            "id": "flywheel-skill-release.ac1",
+            "title": "SKILL.md no longer contains \"prereqs are terminal\" and contains an instruction to use the server eligibility result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-skill-release.ac2",
+            "title": "The commit touching SKILL.md carries a Prompt-Change: trailer and npm run lint:prompt-trailer passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-registered-project",
+        "title": "Prove LIB-7 releases and SVC-42 changes service and deploy end to end",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:57:52.004Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "test",
+          "issueLabel": "pan-6944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/registered-project-issue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/registered-project-issue.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "registered-project-issue.test.ts passes",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its files_scope is disjoint from every item it has no blocks edge with; shared files are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Write tests/integration/registered-project-issue.test.ts with \"LIB-7 releases, SVC-42 changes service and deploy\": three local bare remotes and temporary clones, stub forge and tracker adapters, two different test commands, fake timers for every delay, async git. Drive the PRD Outcome steps 1-4 through public commands and routes. Then run npm run build and the implementation checkpoint: the real local worktree fixture and the signed-in browser flow in an isolated Playwright profile; any harness or forge that cannot isolate writes or prove landings stays refused with an actionable reason."
+        },
+        "items": [
+          {
+            "id": "e2e-registered-project.ac1",
+            "title": "The scenario records zero SVC-42 starts before tag v2.4.0 exists and exactly one start after it, including across a simulated restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-registered-project.ac2",
+            "title": "The scenario records two PR creations, verification in two distinct directories and one dependency bump to exact 2.4.0 in the service manifest and lockfile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-registered-project.ac3",
+            "title": "The scenario records zero tracker closes after the service merge and exactly one close after the deploy merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-registered-project.ac4",
+            "title": "npm run build exits 0, and tests/unit/lib/merge-set.test.ts, tests/unit/lib/cloister/verification-runner-polyrepo.test.ts and src/dashboard/server/services/__tests__/merge-set-gate.test.ts pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "members-record",
+        "to": "members-layout",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "layout-roots-heads",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "layout-roots-workspace",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "layout-roots-start",
+        "type": "blocks"
+      },
+      {
+        "from": "members-record",
+        "to": "layout-exclude",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "attach-core",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-core",
+        "to": "attach-preflight",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-preflight",
+        "to": "attach-provision",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-provision",
+        "to": "members-route",
+        "type": "blocks"
+      },
+      {
+        "from": "members-route",
+        "to": "attach-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-cli",
+        "to": "detach-member",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-provision",
+        "to": "book-start-members",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-order-fields",
+        "to": "book-start-members",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-pickup-index",
+        "to": "book-start-members",
+        "type": "blocks"
+      },
+      {
+        "from": "spawn-admission",
+        "to": "book-start-members",
+        "type": "blocks"
+      },
+      {
+        "from": "members-record",
+        "to": "orders-home-prd",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "planning-home",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-home-prd",
+        "to": "orders-pickup-index",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-order-fields",
+        "to": "orders-mcp-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-release-cli",
+        "to": "orders-mcp-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-order-fields",
+        "to": "xbrief-member-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "xbrief-member-fields",
+        "to": "xbrief-member-lint",
+        "type": "blocks"
+      },
+      {
+        "from": "planning-home",
+        "to": "xbrief-member-lint",
+        "type": "blocks"
+      },
+      {
+        "from": "members-record",
+        "to": "xbrief-member-lint",
+        "type": "blocks"
+      },
+      {
+        "from": "xbrief-member-fields",
+        "to": "task-member-roots",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "task-member-roots",
+        "type": "blocks"
+      },
+      {
+        "from": "xbrief-member-fields",
+        "to": "work-prompt-members",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "work-prompt-members",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "harness-add-dirs",
+        "type": "blocks"
+      },
+      {
+        "from": "git-guard-multi-root",
+        "to": "harness-add-dirs",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "git-guard-multi-root",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-order-fields",
+        "to": "orders-release-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-home-prd",
+        "to": "orders-release-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-order-fields",
+        "to": "release-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "release-evidence",
+        "to": "release-eligibility",
+        "type": "blocks"
+      },
+      {
+        "from": "xbrief-member-fields",
+        "to": "release-eligibility",
+        "type": "blocks"
+      },
+      {
+        "from": "release-eligibility",
+        "to": "orders-snapshot-release",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-mcp-fields",
+        "to": "orders-snapshot-release",
+        "type": "blocks"
+      },
+      {
+        "from": "release-eligibility",
+        "to": "release-start-door",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-pickup-index",
+        "to": "release-start-door",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-roots-start",
+        "to": "release-start-door",
+        "type": "blocks"
+      },
+      {
+        "from": "spawn-admission",
+        "to": "release-start-door",
+        "type": "blocks"
+      },
+      {
+        "from": "release-eligibility",
+        "to": "release-task-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "task-member-roots",
+        "to": "release-task-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "done-member-prs",
+        "to": "release-task-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "release-eligibility",
+        "to": "release-dispatch-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "release-evidence",
+        "to": "release-reconcile",
+        "type": "blocks"
+      },
+      {
+        "from": "release-task-gates",
+        "to": "release-reconcile",
+        "type": "blocks"
+      },
+      {
+        "from": "release-evidence",
+        "to": "release-consume",
+        "type": "blocks"
+      },
+      {
+        "from": "work-prompt-members",
+        "to": "release-consume",
+        "type": "blocks"
+      },
+      {
+        "from": "members-layout",
+        "to": "merge-set-members",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-set-members",
+        "to": "done-member-prs",
+        "type": "blocks"
+      },
+      {
+        "from": "verify-extract",
+        "to": "verify-per-member",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-set-members",
+        "to": "verify-per-member",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-set-members",
+        "to": "review-context-members",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-roots-heads",
+        "to": "review-context-members",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-ops-extract",
+        "to": "merge-door-members",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-set-members",
+        "to": "merge-door-members",
+        "type": "blocks"
+      },
+      {
+        "from": "verify-per-member",
+        "to": "merge-door-members",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-door-members",
+        "to": "merge-queue-slots",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-set-members",
+        "to": "merge-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "members-record",
+        "to": "merge-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-proof",
+        "to": "derived-state-members",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-queue-slots",
+        "to": "derived-state-members",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-proof",
+        "to": "merge-scheduler-members",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-proof",
+        "to": "teardown-members",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-roots-workspace",
+        "to": "teardown-members",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-proof",
+        "to": "orders-progress-spanning",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-pickup-index",
+        "to": "orders-progress-spanning",
+        "type": "blocks"
+      },
+      {
+        "from": "members-route",
+        "to": "members-route-blockers",
+        "type": "blocks"
+      },
+      {
+        "from": "derived-state-members",
+        "to": "members-route-blockers",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-snapshot-release",
+        "to": "members-route-blockers",
+        "type": "blocks"
+      },
+      {
+        "from": "members-route-blockers",
+        "to": "member-changes-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "members-route",
+        "to": "add-repo-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-cli",
+        "to": "docs-workspaces",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-release-cli",
+        "to": "docs-orders-release",
+        "type": "blocks"
+      },
+      {
+        "from": "xbrief-member-lint",
+        "to": "docs-orders-release",
+        "type": "blocks"
+      },
+      {
+        "from": "derived-state-members",
+        "to": "docs-merge-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "verify-per-member",
+        "to": "docs-merge-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-cli",
+        "to": "docs-skills",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-release-cli",
+        "to": "docs-skills",
+        "type": "blocks"
+      },
+      {
+        "from": "xbrief-member-lint",
+        "to": "docs-skills",
+        "type": "blocks"
+      },
+      {
+        "from": "release-start-door",
+        "to": "flywheel-skill-release",
+        "type": "blocks"
+      },
+      {
+        "from": "teardown-members",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "release-reconcile",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "release-consume",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "release-start-door",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "done-member-prs",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "derived-state-members",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "member-changes-ui",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "harness-add-dirs",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "git-guard-multi-root",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "book-start-members",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-progress-spanning",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-scheduler-members",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "review-context-members",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "task-member-roots",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-exclude",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "xbrief-member-lint",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "add-repo-ui",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "release-dispatch-evidence",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "planning-home",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-roots-heads",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-roots-workspace",
+        "to": "e2e-registered-project",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-ops-extract",
+        "to": "merge-queue-slots",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-ops-extract",
+        "to": "derived-state-members",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-home-prd",
+        "to": "orders-mcp-fields",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-home-prd",
+        "to": "orders-snapshot-release",
+        "type": "blocks"
+      },
+      {
+        "from": "release-evidence",
+        "to": "release-start-door",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-core",
+        "to": "attach-provision",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-core",
+        "to": "book-start-members",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-core",
+        "to": "detach-member",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-release-cli",
+        "to": "orders-snapshot-release",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-preflight",
+        "to": "detach-member",
+        "type": "blocks"
+      },
+      {
+        "from": "release-start-door",
+        "to": "book-start-members",
+        "type": "blocks"
+      },
+      {
+        "from": "attach-provision",
+        "to": "detach-member",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-door-members",
+        "to": "derived-state-members",
+        "type": "blocks"
+      },
+      {
+        "from": "members-route",
+        "to": "detach-member",
+        "type": "blocks"
+      },
+      {
+        "from": "add-repo-ui",
+        "to": "member-changes-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "detach-member",
+        "to": "members-route-blockers",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

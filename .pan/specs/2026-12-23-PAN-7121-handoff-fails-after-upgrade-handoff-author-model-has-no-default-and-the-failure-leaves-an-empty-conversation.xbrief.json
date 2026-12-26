@@ -1,0 +1,595 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T20:41:09Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7121: Handoff fails after upgrade: handoff_author_model has no default, and the failure leaves an empty conversation",
+    "updated": "2026-12-23T20:42:03.420Z"
+  },
+  "plan": {
+    "id": "pan-7121",
+    "title": "Handoff fails after upgrade: handoff_author_model has no default, and the failure leaves an empty conversation",
+    "status": "running",
+    "uid": "2cf37e21-8006-4937-8881-62a5eafa5b53",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T20:41:09Z",
+    "updated": "2026-12-23T20:42:03.420Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7121",
+        "label": "PAN-7121",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "handoff",
+      "conversations",
+      "cli",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "The operator put both fixes in one issue for the next release, and asked to correct every caller of the rule (CLI, dashboard, MCP) in it. About half of the files are tests, docs and the changelog. Splitting would ship a server that removes rows while the CLI still polls a dead id for four minutes, or a dialog that follows a different author rule.",
+      "canonicalFilename": "2026-12-23-PAN-7121-handoff-fails-after-upgrade-handoff-author-model-has-no-default-and-the-failure-leaves-an-empty-conversation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pan handoff fails when neither --author-model nor conversations.handoff_author_model is set (required since v0.51.0), and the failure leaves an empty conversation in the list because the author is resolved after the row is created. The dashboard dialog ignores the setting and always sends the compaction model.",
+      "Proposal": "Resolve the author on the server before the row exists: the requested model, else the setting, else the source conversation's own model after a check that it can run, which starts and probes nothing. Report the choice to every caller. When a later step of a handoff fails, remove the row if it has no session, transcript, held kickoff or links, and keep the reason readable so the CLI and the dashboard can show it.",
+      "NonGoals": "- No literal default model\n- No new config key, feature flag or HTTP route\n- No writing of the setting during upgrade\n- No removal or sweep of conversations this request did not create, and none by restart recovery\n- No deletion of transcripts or handoff documents\n- No check of a requested or configured author model\n- No change to --author source, to the summary fallback, or to failed summary forks, exact copies and Session Vault rows\n- No change to conversation ids"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The author order is request, setting, source conversation model",
+        "rationale": "Decided in the issue comment by the Flywheel; it keeps the rule against literal model fallbacks."
+      },
+      {
+        "summary": "Only the source-model fallback is checked before use; a requested or configured model that fails still falls back to a summary",
+        "rationale": "The comment asks for a refusal only for the source model. Refusing configured models would turn handoffs that work today, in degraded form, into failures."
+      },
+      {
+        "summary": "A provider is off when Settings shows it off (not in enabledProviders)",
+        "rationale": "This is the repo's existing meaning (tier-fitness.ts providerIsDisabled). An explicit \"off\" and \"never enabled\" cannot be told apart after a Settings save."
+      },
+      {
+        "summary": "A source row with no model uses the model its transcript records, else the handoff is refused",
+        "rationale": "Some rows have no model. The transcript names what really ran, which is still the source conversation's own model."
+      },
+      {
+        "summary": "The dashboard dialog defaults to the setting or the source model instead of the compaction model",
+        "rationale": "The comment asks to correct every caller of the rule. It can cost more per handoff than Haiku, and a source model that cannot author (opencode/*, kimi-code/*, a provider that is off) is now refused where the compaction model worked. The refusal says to pick a model under Advanced options or set the setting."
+      },
+      {
+        "summary": "Removal covers handoffs only, fresh starts included, not summary forks or exact copies",
+        "rationale": "The issue and the comment speak of a failed handoff and the row this command created."
+      },
+      {
+        "summary": "Restart recovery keeps failed rows",
+        "rationale": "It also sees rows from older versions, and the comment forbids deleting conversations this command did not create."
+      },
+      {
+        "summary": "The CLI and the dashboard wait on the name, not the numeric id",
+        "rationale": "The id is a rowid without AUTOINCREMENT, so it is reused after the newest row is deleted."
+      },
+      {
+        "summary": "Nothing in this rule changed between 0.99.0 and 0.100.0; the PRD records that it dates from v0.51.0",
+        "rationale": "Checked with git log and git show on both tags. No regression item is needed."
+      }
+    ],
+    "items": [
+      {
+        "id": "author-rule",
+        "title": "Resolve the handoff author on the server before the conversation row exists",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:41:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7121",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/conversations/handoff-author-model.ts",
+            "src/lib/conversations/summary-fork.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/config-yaml/defaults.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/conversations/__tests__/handoff-author-model.test.ts",
+            "src/lib/conversations/__tests__/summary-fork-handoff.test.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-author-model.test.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-parent-link.test.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-hold.test.ts",
+            "tests/unit/dashboard/server/routes/conversations-fork-pipeline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/handoff-author-model.test.ts src/lib/conversations/__tests__/summary-fork-handoff.test.ts src/lib/overdeck/__tests__/conversation-forks-author-model.test.ts src/lib/overdeck/__tests__/conversation-forks-parent-link.test.ts src/lib/overdeck/__tests__/conversation-forks-hold.test.ts src/lib/overdeck/__tests__/conversation-forks-fresh.test.ts src/lib/overdeck/__tests__/conversation-forks-handoff-placement.test.ts src/lib/overdeck/__tests__/conversation-forks-skill-flags.test.ts tests/unit/lib/overdeck/conversation-forks-through.test.ts tests/unit/dashboard/server/routes/conversations-fork-pipeline.test.ts",
+            "test \"$(wc -l < src/lib/overdeck/conversation-forks.ts)\" -le 1000",
+            "npm run lint:circular",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The ten named test files pass",
+            "conversation-forks.ts has at most 1000 lines",
+            "lint:circular, typecheck and lint:changed exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-8",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "cli-author-output",
+            "discard-failed-handoff",
+            "dialog-author-model"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Create handoff-author-model.ts as written there. In summary-fork.ts delete HandoffAuthorModelNotConfiguredError and call the resolver only when no model was passed. In handleConversationSummaryFork resolve the author directly before reserveSummaryForkSession, pass and persist the resolved model, return it as handoffAuthorModel, and answer 400 on HandoffAuthorModelError. Export extractModelFromSessionFile without adding a line. Fix the two config comments and the four existing test files in the PRD table. Never call getProviderEnvForModel or applyFallback in the check."
+        },
+        "items": [
+          {
+            "id": "author-rule.ac1",
+            "title": "Given no requested model and no setting, when a handoff is requested from a claude-opus-5-5 conversation, then the answer returns handoffAuthorModel { model: claude-opus-5-5, from: source-conversation } and the stored fork request contains that model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "author-rule.ac2",
+            "title": "Given a requested model or a configured setting, when a handoff is requested, then that model wins in the order request, setting, source, and no sign-in check runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "author-rule.ac3",
+            "title": "Given a source model on opencode/*, a provider that is off, a missing sign-in or a missing key, when a handoff is requested, then the route returns 400 naming the model, the reason, --author-model and conversations.handoff_author_model, and creates no conversation row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "author-rule.ac4",
+            "title": "Given a row with no model, when its transcript records one, then the handoff resolves to that model; when none is recorded, then the route returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "author-rule.ac5",
+            "title": "Given --fresh or handoffAuthor \"source\", when the handoff is requested, then no author is resolved and the answer contains no handoffAuthorModel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-author-output",
+        "title": "Print which model writes the handoff document",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:41:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7121",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/handoff.ts",
+            "src/cli/commands/fork-client.ts",
+            "src/cli/index.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/cli/commands/__tests__/handoff.test.ts",
+            "tests/unit/cli/fork-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/handoff.test.ts src/cli/commands/__tests__/fork-client.test.ts src/cli/commands/__tests__/handoff-start.test.ts tests/unit/cli/fork-client.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "The slash-command check and lint:changed exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Carry handoffAuthorModel from the POST answer through forkConversationViaServer, adding it after the poll because poll answers lack it. In handoff.ts print the Author model line right after the server call returns, before the failed check. Change the first Author line and the --author-model help text, then regenerate the slash-command manifest if it changed."
+        },
+        "items": [
+          {
+            "id": "cli-author-output.ac1",
+            "title": "Given the server answers from: source-conversation, when pan handoff finishes, then it prints \"Author model: <model>\" with the text that it is the source conversation's model and how to change it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-author-output.ac2",
+            "title": "Given from: request or from: setting, when pan handoff finishes, then it prints the model with --author-model or conversations.handoff_author_model as the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-author-output.ac3",
+            "title": "Given a handoff that failed after it was accepted, when pan handoff exits 1, then it still prints the Author model line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-author-output.ac4",
+            "title": "Given pan handoff --fresh, when it finishes, then it prints no Author model line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "discard-failed-handoff",
+        "title": "Remove the row a failed handoff created and keep its reason readable",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:41:09Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7121",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/handoff-discard.ts",
+            "src/lib/overdeck/removed-handoffs.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/cli/commands/fork-client.ts",
+            "src/cli/commands/handoff.ts",
+            "src/lib/overdeck/__tests__/handoff-discard.test.ts",
+            "src/cli/commands/__tests__/handoff.test.ts",
+            "tests/unit/cli/fork-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/handoff-discard.test.ts src/lib/overdeck/__tests__/conversation-forks-hold.test.ts src/lib/overdeck/__tests__/conversation-forks-fresh.test.ts src/cli/commands/__tests__/handoff.test.ts tests/unit/cli/fork-client.test.ts tests/unit/dashboard/server/routes/conversations-fork-failure.test.ts src/dashboard/server/routes/__tests__/conversations-fork-recovery.test.ts",
+            "test \"$(wc -l < src/lib/overdeck/conversation-forks.ts)\" -le 1000",
+            "test \"$(wc -l < src/lib/overdeck/conversation-reads.ts)\" -le 1000",
+            "npm run lint:circular",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The seven named test files pass",
+            "conversation-forks.ts and conversation-reads.ts have at most 1000 lines each",
+            "lint:circular and lint:changed exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "dashboard-failed-handoff"
+          ],
+          "parallelSafeReason": "Blocked behind author-rule and cli-author-output, which share its files; after that no other open item touches them."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 step by step, in the order given. Put the removal in handoff-discard.ts and the in-memory reasons in the import-free leaf removed-handoffs.ts. Call it only from handleConversationSummaryFork for forkMode handoff; leave handleForkPipelineFailure and recoverStuckForks alone. Answer 410 with the reason from getConversationRead. Make the CLI poll by name, stop on 410 and print that no conversation was kept. Delete no files."
+        },
+        "items": [
+          {
+            "id": "discard-failed-handoff.ac1",
+            "title": "Given a handoff whose session spawn fails with no session and no transcript, when the pipeline rejects, then its row is gone, the source keeps the handoff link it had before, and the handoff document file survives on disk",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discard-failed-handoff.ac2",
+            "title": "Given a live session, a non-empty transcript, a held kickoff, a scheduled message, a linked conversation or a liveness check that throws, when a handoff fails, then the row survives and is marked failed with the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discard-failed-handoff.ac3",
+            "title": "Given a removed handoff, when GET /api/conversations/<name> is read, then it returns 410 with the reason; when its numeric id was reused, then GET by that id returns the new conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discard-failed-handoff.ac4",
+            "title": "Given a removed handoff, when pan handoff polls next, then it prints the reason and \"No conversation was kept.\" and exits 1; when the read returns 404, then it stops the same way with a generic reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discard-failed-handoff.ac5",
+            "title": "Given a failed summary fork, a failed exact copy or a handoff that restart recovery gives up on, when it fails, then its row survives and is marked failed as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-author-model",
+        "title": "Make the dashboard handoff dialog follow the same author rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:41:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7121",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ForkModal.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ConversationSettingsSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ForkModal.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/ForkModal.test.tsx src/components/shared/ModelPicker/ModelPicker.test.ts src/components/shared/ModelPicker/ModelPicker.render.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "The React Compiler check and lint:changed exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Give the Authoring model picker its own state in ForkModal, separate from the summary model. Show the picked model, else the setting, else the conversation's model, with one line that says which. Send a model only when the operator picked one. Read handoff_author_model in useAvailableModels. Change the two Settings strings."
+        },
+        "items": [
+          {
+            "id": "dialog-author-model.ac1",
+            "title": "Given an untouched dialog in Agent handoff mode, when Continue is clicked, then it sends no handoffAuthorModel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-author-model.ac2",
+            "title": "Given a model picked in the Authoring model picker, when Continue is clicked, then it sends that model as handoffAuthorModel and the summary model stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-author-model.ac3",
+            "title": "Given a configured setting, when Advanced options opens, then the picker shows the setting; without one, then it shows the conversation's own model and says so",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-author-model.ac4",
+            "title": "When Settings renders the Handoff author model row, then its empty option shows \"Source conversation's model\" and the text no longer says the setting is required",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-failed-handoff",
+        "title": "Show the reason in the dashboard when a failed handoff was removed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:41:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7121",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/handoffOutcome.ts",
+            "src/dashboard/frontend/src/lib/__tests__/handoffOutcome.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/usePriorityConversation.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/useConversationMutations.handoff.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/handoffOutcome.test.ts src/components/CommandDeck/__tests__/useConversationMutations.handoff.test.tsx src/components/CommandDeck/__tests__/useConversationMutations.archive.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "The React Compiler check and lint:changed exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Add watchHandoffOutcome, which reads the new conversation by name every 3 s for at most 15 minutes and reports a 410 once. Start it from the fork mutation after a handoff was accepted, show an error toast and refresh the list. Make usePriorityConversation show the server's reason on 410 without retrying. Use fake timers in the tests."
+        },
+        "items": [
+          {
+            "id": "dashboard-failed-handoff.ac1",
+            "title": "Given a handoff started from the dialog, when the server later answers 410, then the dashboard shows an error toast that contains the reason and \"No conversation was kept.\"; when the server refuses the author with 400, then it shows that text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-failed-handoff.ac2",
+            "title": "Given the handoff conversation finishes or stays as a failed row, when the watcher reads it, then the watcher stops and shows no toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-failed-handoff.ac3",
+            "title": "Given the removed conversation is open, when its read returns 410, then the page shows \"Handoff failed:\" with the reason and sends no retry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-failed-handoff.ac4",
+            "title": "Given a failed read that is neither 410 nor 404, when the watcher runs, then it reads again after 3 s and stops after 15 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the author rule and what a failed handoff leaves",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:41:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7121",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/FORKS.md",
+            "docs/MODEL-CALLS.md",
+            "sync-sources/skills/pan-handoff/SKILL.md",
+            "changelog.d/pan-7121.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed",
+            "! grep -n \"so set one of the two or the handoff fails\" features/conversations.mdx",
+            "! grep -n \"None — required\\|none — required\" docs/MODEL-CALLS.md"
+          ],
+          "expected_outputs": [
+            "lint:docs and lint:changed exit 0",
+            "Neither old sentence is found"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Make the named replacements in features/conversations.mdx, add the two blocks to docs/FORKS.md, correct both handoff author rows in docs/MODEL-CALLS.md, correct the Authoring modes and Output sections of the pan-handoff skill, and create changelog.d/pan-7121.md with the text in the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "When features/conversations.mdx is read, then its --author-model row shows the order flag, setting, source conversation's own model, and no page says the setting is required",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "When docs/FORKS.md is read, then it contains an Author model block naming handoff-author-model.ts and a Failed handoffs block that covers when the row is removed, when it is kept and the 410 answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "When the pan-handoff skill is read, then it shows the default author order and no longer says --author-harness chooses a harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "When npm run lint:docs runs, then it accepts changelog.d/pan-7121.md with one Improved and two Fixed bullets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "author-rule",
+        "to": "cli-author-output",
+        "type": "blocks"
+      },
+      {
+        "from": "author-rule",
+        "to": "discard-failed-handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "author-rule",
+        "to": "dialog-author-model",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-author-output",
+        "to": "discard-failed-handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "discard-failed-handoff",
+        "to": "dashboard-failed-handoff",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

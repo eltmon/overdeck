@@ -83,7 +83,7 @@ export function IssueMetricStrip({ issueId }: { issueId: string }) {
       {
         label: 'Pull request',
         value: pr ? <span className="text-[15px]">#{pr.number}</span> : '—',
-        sub: pr ? `${pr.isDraft ? 'draft' : pr.state.toLowerCase()}` : 'no PR',
+        sub: pr ? `${pr.isDraft ? 'draft' : pr.state.toLowerCase()}` : prQuery.isSuccess ? 'no PR' : prQuery.isError ? 'not known' : undefined,
       },
       {
         label: 'Sessions',
@@ -97,7 +97,7 @@ export function IssueMetricStrip({ issueId }: { issueId: string }) {
       },
     ]
     return out
-  }, [prQuery.data, costsQuery.data, activityQuery.data])
+  }, [prQuery.data, prQuery.isSuccess, prQuery.isError, costsQuery.data, activityQuery.data])
 
   return (
     <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">

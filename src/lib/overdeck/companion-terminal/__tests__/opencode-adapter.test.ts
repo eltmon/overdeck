@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { createOpenCodeCompanionAdapter, OPENCODE_RESTART_REQUIRED_MESSAGE } from '../opencode-adapter.js';
+import { createOpenCodeCompanionAdapter, OPENCODE_RESTART_REQUIRED_MESSAGE, openCodeNativeCliUnsupportedMessage } from '../opencode-adapter.js';
 import type { CompanionOwner } from '../lifecycle.js';
 
 const OWNER: CompanionOwner = {
@@ -31,13 +32,17 @@ function adapterWith(files: Record<string, string>, options: {
   return { adapter, fetch, readText, resolveBinary };
 }
 
+const PASSWORD = randomBytes(32).toString('hex');
+const PASSWORD_FILE = '/home/op/.overdeck/agent-tokens/opencode-server/conv-20260923-0001';
+
+/** What a host launched before PAN-6256 recorded: no password. */
 const RECORDED = {
   [`${AGENT_DIR}/opencode-port`]: '41234\n',
   [`${AGENT_DIR}/acp-session-id`]: 'ses_f324d4305ffe8Kx7kiYS2XjnYy\n',
 };
 
 describe('OpenCode companion adapter', () => {
-  it('attaches the recorded server and exact session in the conversation cwd', async () => {
+  it('attaches a pre-PAN-6256 conversation, which has no recorded password, without credentials', async () => {
     const { adapter, fetch } = adapterWith(RECORDED);
 
     const target = await adapter.resolveTarget(OWNER);
@@ -58,8 +63,39 @@ describe('OpenCode companion adapter', () => {
     });
     expect(fetch).toHaveBeenCalledWith(
       'http://127.0.0.1:41234/session/ses_f324d4305ffe8Kx7kiYS2XjnYy',
-      expect.objectContaining({ signal: expect.any(AbortSignal), redirect: 'manual' }),
+      { signal: expect.any(AbortSignal), redirect: 'manual' },
     );
+  });
+
+  it('authenticates the probe and the client, and puts only the password file path in the argv (PAN-6256)', async () => {
+    const { adapter, fetch } = adapterWith({ ...RECORDED, [PASSWORD_FILE]: `${PASSWORD}\n` });
+
+    const target = await adapter.resolveTarget(OWNER);
+
+    if (!target.ok) throw new Error('expected target');
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:41234/session/ses_f324d4305ffe8Kx7kiYS2XjnYy',
+      expect.objectContaining({ headers: { authorization: `Basic ${Buffer.from(`opencode:${PASSWORD}`).toString('base64')}` } }),
+    );
+    expect(target.argv.slice(-8)).toEqual([
+      PASSWORD_FILE,
+      '/home/op/.opencode/bin/opencode',
+      'attach',
+      'http://127.0.0.1:41234',
+      '--session',
+      'ses_f324d4305ffe8Kx7kiYS2XjnYy',
+      '--dir',
+      '/work/repo',
+    ]);
+    expect(JSON.stringify(target)).not.toContain(PASSWORD);
+  });
+
+  it('asks for a restart when the recorded password is malformed or refused', async () => {
+    const malformed = adapterWith({ ...RECORDED, [PASSWORD_FILE]: 'x\n' });
+    expect(await malformed.adapter.resolveTarget(OWNER)).toMatchObject({ ok: false, reason: 'restart-required' });
+    expect(malformed.fetch).not.toHaveBeenCalled();
+    const refused = adapterWith({ ...RECORDED, [PASSWORD_FILE]: `${PASSWORD}\n` }, { status: 401 });
+    expect(await refused.adapter.resolveTarget(OWNER)).toMatchObject({ ok: false, reason: 'restart-required' });
   });
 
   it('never forks, continues, or starts a server', async () => {
@@ -81,6 +117,20 @@ describe('OpenCode companion adapter', () => {
       message: OPENCODE_RESTART_REQUIRED_MESSAGE,
     });
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('says that OpenCode 2.x has no native CLI to attach, instead of asking for a restart (PAN-7028)', async () => {
+    const { adapter, fetch, resolveBinary } = adapterWith({
+      [`${AGENT_DIR}/acp-session-id`]: 'ses_abc\n',
+      [`${AGENT_DIR}/opencode-version`]: '2.6.6\n',
+    });
+
+    const target = await adapter.resolveTarget(OWNER);
+
+    expect(target).toEqual({ ok: false, reason: 'cli-cannot-attach', message: openCodeNativeCliUnsupportedMessage('2.6.6') });
+    expect(openCodeNativeCliUnsupportedMessage('2.6.6')).toMatch(/^OpenCode 2\.6\.6 .*native CLI cannot attach.*Runtime log/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(resolveBinary).not.toHaveBeenCalled();
   });
 
   it('reports a starting owner while the session id is not recorded yet', async () => {
@@ -137,10 +187,11 @@ describe('OpenCode companion adapter', () => {
     expect(await adapter.resolveTarget(OWNER)).toMatchObject({ ok: false, reason: 'binary-missing' });
   });
 
-  it('reads only the owner agent directory', async () => {
+  it('reads only the owner\'s own records', async () => {
     const { adapter, readText } = adapterWith(RECORDED);
     await adapter.resolveTarget(OWNER);
     expect(readText.mock.calls.map(([path]) => path).sort()).toEqual([
+      PASSWORD_FILE,
       `${AGENT_DIR}/acp-session-id`,
       `${AGENT_DIR}/opencode-port`,
     ]);

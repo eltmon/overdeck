@@ -30,6 +30,13 @@ expected evidence, observed evidence, and `PASS`, `MISS`, `SKIP`, or
 `MISS-ACCEPTED`. An unaccepted `MISS` blocks every archive, teardown, and tracker
 mutation. `--force` skips the confirmation prompt; it never bypasses this gate.
 
+Before that it prints one `Warning:` line for each sign that the issue is not
+finished or that something would be lost: no merged pull request closes it ("Part
+of #n" does not), another pull request or a pushed branch of it is still open, its
+workspace has uncommitted or unpushed work, or a handoff conversation is still
+busy. Warnings do not stop the command, not even without `--force`: read them, and
+close only when each one is expected.
+
 Each overridable row has one explicit acceptance flag:
 
 ```text

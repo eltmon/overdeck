@@ -111,18 +111,20 @@ describe('model-fallback', () => {
       const models = getModelsByProvider('anthropic');
       expect(models).toContain('claude-fable-5-2');
       expect(models).toContain('claude-fable-5');
+      expect(models).toContain('claude-opus-5-6');
       expect(models).toContain('claude-opus-5-5');
       expect(models).toContain('claude-opus-5');
       expect(models).toContain('claude-opus-4-8');
       expect(models).toContain('claude-opus-4-7');
       expect(models).toContain('claude-opus-4-6');
+      expect(models).toContain('claude-sonnet-5-6');
       expect(models).toContain('claude-sonnet-5-5');
       expect(models).toContain('claude-sonnet-5');
       expect(models).toContain('claude-sonnet-4-6');
       expect(models).toContain('claude-sonnet-4-5');
       expect(models).toContain('claude-haiku-4-5');
       expect(models).toContain('claude-haiku-5-5');
-      expect(models).toHaveLength(14);
+      expect(models).toHaveLength(16);
     });
 
     it('should return all OpenAI models', () => {
@@ -394,25 +396,27 @@ describe('model-fallback', () => {
 
       expect(models).toContain('claude-fable-5-2');
       expect(models).toContain('claude-fable-5');
+      expect(models).toContain('claude-opus-5-6');
       expect(models).toContain('claude-opus-5-5');
       expect(models).toContain('claude-opus-5');
       expect(models).toContain('claude-opus-4-8');
       expect(models).toContain('claude-opus-4-7');
       expect(models).toContain('claude-opus-4-6');
+      expect(models).toContain('claude-sonnet-5-6');
       expect(models).toContain('claude-sonnet-5-5');
       expect(models).toContain('claude-sonnet-5');
       expect(models).toContain('claude-sonnet-4-6');
       expect(models).not.toContain('claude-sonnet-4-5');
       expect(models).toContain('claude-haiku-4-5');
       expect(models).toContain('claude-haiku-5-5');
-      expect(models).toHaveLength(13);
+      expect(models).toHaveLength(15);
     });
 
     it('should return all models when all providers enabled', () => {
       const enabled = new Set<ModelProvider>(['anthropic', 'openai', 'google', 'kimi']);
       const models = getAvailableModels(enabled);
 
-      expect(models.length).toBe(50); // 13 Anthropic + 16 OpenAI + 10 Google + 11 Kimi
+      expect(models.length).toBe(52); // 15 Anthropic + 16 OpenAI + 10 Google + 11 Kimi
     });
 
     it('should include OpenAI models when OpenAI enabled', () => {
@@ -435,7 +439,7 @@ describe('model-fallback', () => {
       expect(models).not.toContain('o3');
       expect(models).not.toContain('gpt-5.3-codex');
       expect(models).not.toContain('gpt-4o');
-      expect(models.length).toBe(29); // 13 Anthropic + 16 current OpenAI
+      expect(models.length).toBe(31); // 15 Anthropic + 16 current OpenAI
     });
 
     it('should include Google models when Google enabled', () => {
@@ -452,7 +456,7 @@ describe('model-fallback', () => {
       expect(models).toContain('gemini-3.1-flash-lite');
       expect(models).not.toContain('gemini-2.5-pro');
       expect(models).not.toContain('gemini-2.5-flash');
-      expect(models.length).toBe(23); // 13 Anthropic + 10 current Google
+      expect(models.length).toBe(25); // 15 Anthropic + 10 current Google
     });
   });
 

@@ -8,6 +8,7 @@
 import type { PrChecksState, PullRequestKey, PullRequestState } from '@overdeck/contracts';
 
 import type { CheckRow } from '../ci/checks-rule.js';
+import { isOwnRepository, type RepositoryRef } from '../pr-head-repository.js';
 
 export interface CheckRunRecord extends CheckRow {
   id: number;
@@ -31,6 +32,8 @@ export interface PrRecord {
   isDraft: boolean;
   title: string;
   headBranch: string | null;
+  /** The head branch is in a fork, so its name says nothing about an issue (PAN-6285). True until a payload names the head repository. */
+  fromFork: boolean;
   headSha: string | null;
   baseBranch: string | null;
   /** Null while GitHub computes it, or before it was read. */
@@ -44,6 +47,8 @@ export interface PrRecord {
   updatedAt: string | null;
   mergedAt: string | null;
   closedAt: string | null;
+  /** The commit a merge made; null while the PR is not merged, or when GitHub did not say. */
+  mergeCommitSha: string | null;
   /** Increases when a visible field changes. */
   version: number;
   /** When the store last accepted facts about this PR (ms). */
@@ -54,8 +59,8 @@ export interface PrRecord {
 
 /** What one payload or REST row says about a PR; an absent field says nothing. */
 export type PrFacts = { number: number } & Partial<Pick<PrRecord,
-  | 'state' | 'isDraft' | 'title' | 'headBranch' | 'headSha' | 'baseBranch' | 'mergeable' | 'reviewDecision'
-  | 'reviewRequested' | 'author' | 'updatedAt' | 'mergedAt' | 'closedAt'>>;
+  | 'state' | 'isDraft' | 'title' | 'headBranch' | 'fromFork' | 'headSha' | 'baseBranch' | 'mergeable' | 'reviewDecision'
+  | 'reviewRequested' | 'author' | 'updatedAt' | 'mergedAt' | 'closedAt' | 'mergeCommitSha'>>;
 
 /** A pull request as the REST API and the webhooks spell it. */
 export interface RestPullRequest {
@@ -65,11 +70,12 @@ export interface RestPullRequest {
   title?: string;
   merged?: boolean;
   merged_at?: string | null;
+  merge_commit_sha?: string | null;
   closed_at?: string | null;
   updated_at?: string | null;
   mergeable?: boolean | null;
-  head?: { ref?: string; sha?: string } | null;
-  base?: { ref?: string } | null;
+  head?: { ref?: string; sha?: string; repo?: RepositoryRef | null } | null;
+  base?: { ref?: string; repo?: RepositoryRef | null } | null;
   user?: { login?: string } | null;
   requested_reviewers?: unknown[] | null;
   requested_teams?: unknown[] | null;
@@ -93,13 +99,15 @@ export function factsFromRest(pr: RestPullRequest): PrFacts {
     ...(pr.state === undefined ? {} : { state: merged ? 'merged' as const : pr.state === 'closed' ? 'closed' as const : 'open' as const }),
     ...(pr.draft === undefined ? {} : { isDraft: pr.draft }),
     ...(pr.title === undefined ? {} : { title: pr.title }),
-    ...(pr.head?.ref === undefined ? {} : { headBranch: pr.head.ref }),
+    ...(pr.head?.ref === undefined ? {} : { headBranch: pr.head.ref, fromFork: !isOwnRepository(pr.head.repo, pr.base?.repo) }),
     ...(pr.head?.sha === undefined ? {} : { headSha: pr.head.sha }),
     ...(pr.base?.ref === undefined ? {} : { baseBranch: pr.base.ref }),
     ...(pr.user === undefined ? {} : { author: pr.user?.login ?? null }),
     ...(pr.updated_at === undefined ? {} : { updatedAt: pr.updated_at }),
     ...(pr.merged_at === undefined ? {} : { mergedAt: pr.merged_at }),
     ...(pr.closed_at === undefined ? {} : { closedAt: pr.closed_at }),
+    // On an open PR this is GitHub's trial merge.
+    ...(merged && pr.merge_commit_sha ? { mergeCommitSha: pr.merge_commit_sha } : {}),
     ...(pr.requested_reviewers === undefined && pr.requested_teams === undefined
       ? {} : { reviewRequested: (pr.requested_reviewers?.length ?? 0) + (pr.requested_teams?.length ?? 0) > 0 }),
   };

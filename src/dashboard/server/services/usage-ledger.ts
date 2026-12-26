@@ -10,6 +10,13 @@
  * rescans. A trailing partial line is carried until its newline arrives.
  * Concurrent callers share one in-flight read.
  *
+ * The rows are kept over a restart in `usage-ledger.json` beside the archive
+ * (PAN-7176): reading 1 GB takes 5 to 6 s of CPU, the kept rows 30 ms, and the
+ * archive only grows. They count only for the same file (inode), when it is not
+ * shorter than the kept offset, the bytes before that offset are the same, and
+ * the time zone and the days to keep are. Anything else means every line is
+ * read again, in the database worker (`rebuild`), never on the main thread.
+ *
  * Grain: one row per (UTC hour, provider, model, issueId, agentId, sessionId,
  * accountKey, storedPriced). `storedPriced` splits events whose stored cost
  * was above 0 from those recorded at 0: read-time pricing (`read-pricing.ts`)
@@ -20,7 +27,9 @@
  * the ledger does not remove duplicate request ids, and a line without a
  * parseable `ts` lands in hour -1, which every period counts.
  */
-import { open as openFile, stat as statFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { open as openFile, readFile, rename, rm, stat as statFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import { getEventsFilePath } from '../../../lib/costs/events.js';
 import { localDayStartIso } from '../../../lib/costs/request-digest.js';
@@ -61,12 +70,38 @@ export interface UsageLedgerDeps {
   retainDays?: number;
   open?: typeof openFile;
   stat?: typeof statFile;
+  /** Where the rows are kept over a restart; without it nothing is kept. */
+  keptFile?: string;
+  /** Reads every line elsewhere and leaves the rows in `keptFile`; for more unread bytes than `REBUILD_BYTES`. */
+  rebuild?: () => Promise<unknown>;
+}
+
+interface KeptLedger {
+  /** Raise it when `fold` changes what a row holds or how rows are told apart: kept rows outlive an update. */
+  version: 1;
+  inode: number;
+  /** Everything before it is in `rows`; it is the start of a line. */
+  offset: number;
+  /** Hash of the archive's last bytes before `offset`. */
+  before: string;
+  timeZone: string;
+  retainMs: number;
+  oldest: number | null;
+  rows: Array<[key: string, row: LedgerRow]>;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const READ_CHUNK_BYTES = 1024 * 1024;
 const KEY_SEPARATOR = '\u0000';
+export const REBUILD_BYTES = 16 * 1024 * 1024;
+/** Writing them takes about 60 ms on the main thread, and the archive grows by some MB a day. */
+const KEEP_EVERY_MS = 6 * HOUR_MS;
+const FINGERPRINT_BYTES = 4096;
+
+export function usageLedgerKeptFile(): string {
+  return join(dirname(getEventsFilePath()), 'usage-ledger.json');
+}
 
 function str(value: unknown, fallback: string): string {
   return typeof value === 'string' && value !== '' ? value : fallback;
@@ -90,6 +125,7 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
   let oldest: number | null = null;
   let scanningFromStart = false;
   let inflight: Promise<void> | null = null;
+  let keptAt = 0;
 
   const reset = () => {
     rowMap.clear();
@@ -198,6 +234,52 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
     }
   };
 
+  /** A hash of the bytes before `end`: an archive that was rewritten in place does not fit it. */
+  const hashBefore = async (path: string, end: number): Promise<string> => {
+    const handle = await open(path, 'r');
+    try {
+      const buffer = Buffer.alloc(Math.min(FINGERPRINT_BYTES, end));
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, end - buffer.length);
+      return createHash('sha256').update(buffer.subarray(0, bytesRead)).digest('hex');
+    } finally {
+      await handle.close();
+    }
+  };
+  const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  /** Take the kept rows over when they fit this archive. A missing or broken file only means a full read. */
+  const loadKept = async (path: string, info: { ino: number; size: number }): Promise<void> => {
+    if (!deps.keptFile) return;
+    try {
+      const kept = JSON.parse(await readFile(deps.keptFile, 'utf8')) as KeptLedger;
+      if (kept.version !== 1 || kept.inode !== info.ino || !(kept.offset > 0) || kept.offset > info.size
+        || kept.timeZone !== timeZone() || kept.retainMs !== retainMs || !Array.isArray(kept.rows)
+        || kept.before !== await hashBefore(path, kept.offset)) return;
+      for (const [key, row] of kept.rows) rowMap.set(key, row);
+      offset = kept.offset;
+      oldest = kept.oldest;
+      keptAt = now();
+    } catch {
+      reset();
+    }
+  };
+
+  const keepRows = async (path: string, ino: number): Promise<void> => {
+    if (!deps.keptFile) return;
+    keptAt = now();
+    const temporary = `${deps.keptFile}.${randomUUID()}.tmp`;
+    try {
+      const end = offset - carry.length;
+      const before = await hashBefore(path, end);
+      const kept: KeptLedger = { version: 1, inode: ino, offset: end, before, timeZone: timeZone(), retainMs, oldest, rows: [...rowMap] };
+      await writeFile(temporary, JSON.stringify(kept), { mode: 0o600 });
+      await rename(temporary, deps.keptFile);
+    } catch (error) {
+      await rm(temporary, { force: true }).catch(() => undefined);
+      console.warn('[usage-ledger] could not keep the rows:', error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const run = async () => {
     const path = file();
     let info;
@@ -209,7 +291,18 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       return;
     }
     if (inode !== null && (info.ino !== inode || info.size < offset)) reset();
+    if (offset === 0) {
+      await loadKept(path, info);
+      if (deps.rebuild && info.size - offset > REBUILD_BYTES) {
+        // When the worker fails, the lines are read here, as before.
+        await deps.rebuild().catch((error: unknown) => console.warn('[usage-ledger] rebuild failed:', error instanceof Error ? error.message : String(error)));
+        reset();
+        info = await stat(path);
+        await loadKept(path, info);
+      }
+    }
     inode = info.ino;
+    const readFrom = offset;
     if (info.size > offset) {
       scanningFromStart = offset === 0;
       try {
@@ -225,6 +318,8 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       }
     }
     prune();
+    // A long read is always kept: the worker leaves its rows to the main thread this way.
+    if (offset > 0 && (now() - keptAt >= KEEP_EVERY_MS || offset - readFrom > REBUILD_BYTES)) await keepRows(path, info.ino);
   };
 
   return {
@@ -246,12 +341,4 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       return oldest;
     },
   };
-}
-
-let singleton: UsageLedger | null = null;
-
-/** The dashboard process's ledger over the real archive. */
-export function getUsageLedger(): UsageLedger {
-  singleton ??= createUsageLedger();
-  return singleton;
 }

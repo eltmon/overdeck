@@ -1,6 +1,5 @@
 import { useRef, useState, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { useQuery } from '@tanstack/react-query'
 import { Bot, FolderGit2, GitBranch, Tag } from 'lucide-react'
 import { deriveProjectCi } from '@overdeck/contracts'
 import { selectProjectCi, useDashboardStore } from '../../../lib/store'
@@ -11,12 +10,14 @@ import { MenuOverlay, PopoverSurface } from '../../shared/ContextMenu'
 import { ProjectDeployChip } from '../../CommandDeck/ProjectDeployChip'
 import { findProjectIdentity, useGitHubIdentities } from '../../CommandDeck/ProjectTree/useGitHubIdentities'
 import { ProjectReleasePanel } from './ProjectReleasePanel'
+import { useReleaseStatus } from './useReleaseStatus'
 import styles from './home.module.css'
 
-/** The fields of `/api/projects/:key/release-status` this line reads. */
+/** The fields the release segment reads. */
 interface ReleaseStatus {
   available: boolean
   runs: Array<{ tag: string; status: string; conclusion: string | null; updatedAt: string }>
+  error?: string
 }
 
 export interface HomeMetaLineProps {
@@ -49,6 +50,7 @@ export function releaseWord(status: ReleaseStatus | undefined): ReleaseWord | nu
   if (!status.available) return { text: 'No releases' }
   // Read `runs` defensively: a malformed response must not crash Home.
   const latest = Array.isArray(status.runs) ? status.runs[0] : undefined
+  if (!latest && status.error) return { text: 'Releases not known', title: status.error }
   if (!latest) return { text: 'No release runs yet' }
   if (latest.status !== 'completed') return { text: `releasing ${latest.tag}…`, tone: 'live' }
   if (latest.conclusion === 'success') {
@@ -61,16 +63,7 @@ export function releaseWord(status: ReleaseStatus | undefined): ReleaseWord | nu
 function ReleaseSegment({ projectKey }: { projectKey: string }) {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
-  // Same key as ProjectReleasePanel, so the line and the popover share one cache entry.
-  const { data } = useQuery({
-    queryKey: ['projectReleaseStatus', projectKey],
-    queryFn: async (): Promise<ReleaseStatus> => {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/release-status`)
-      if (!res.ok) throw new Error('Failed to fetch release status')
-      return res.json()
-    },
-    refetchInterval: 60_000,
-  })
+  const { data } = useReleaseStatus(projectKey)
   const word = releaseWord(data)
   if (!word) return null
   const content = <><Tag aria-hidden />{word.text}</>
@@ -123,6 +116,7 @@ const CI_STYLE: Record<'success' | 'failure' | 'queued' | 'in_progress', { dot: 
 
 function CiSegment({ projectKey }: { projectKey: string }) {
   const record = useDashboardStore(selectProjectCi(projectKey))
+  const { data } = useReleaseStatus(projectKey)
   if (!record || Object.keys(record.suites).length === 0) {
     return (
       <span className={styles.metaItem} title="No CI results have been recorded for this project">
@@ -132,9 +126,12 @@ function CiSegment({ projectKey }: { projectKey: string }) {
     )
   }
 
-  const { state, completed, total, href } = deriveProjectCi(record)
-  const { dot, tone } = CI_STYLE[state]
-  const text = state === 'success' ? 'CI passing'
+  const { state, completed, total, href: ciHref } = deriveProjectCi(record)
+  const quiet = state === 'failure' ? data?.quietRedMain : null
+  const href = quiet?.url ?? ciHref
+  const { dot, tone } = quiet ? { dot: 'bg-state-waiting', tone: undefined } : CI_STYLE[state]
+  const text = quiet ? `${record.branch} red${quiet.since ? ` since ${new Date(quiet.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''} (${quiet.sha.slice(0, 7)})`
+    : state === 'success' ? 'CI passing'
     : state === 'failure' ? 'CI failing'
     : `CI running ${completed}/${total}`
   const open = (event: SyntheticEvent) => {
@@ -147,7 +144,9 @@ function CiSegment({ projectKey }: { projectKey: string }) {
       tabIndex={0}
       data-ci-state={state}
       className={cn(styles.metaItem, styles.metaButton, tone && TONE_CLASS[tone])}
-      title={`${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)`}
+      title={quiet
+        ? `${record.branch} @ ${quiet.sha.slice(0, 7)} failed. Nobody pushed or opened a pull request in the last week, so Overdeck leaves it alone.`
+        : `${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)`}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') open(event)

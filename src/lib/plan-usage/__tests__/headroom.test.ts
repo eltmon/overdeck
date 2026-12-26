@@ -1,8 +1,11 @@
 /** PAN-6057 WI-21: pre-flight headroom lines. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
-import { headroomWarnings } from '../headroom.js';
+import { cliHeadroomWarnings, fetchSnapshotForCli, headroomWarnings } from '../headroom.js';
+
+const mocks = vi.hoisted(() => ({ resolveRoutedSpawnModel: vi.fn(() => 'claude-opus-5-6') }));
+vi.mock('../../agents/recovery.js', () => ({ resolveRoutedSpawnModel: mocks.resolveRoutedSpawnModel }));
 
 function provider(id: 'claude' | 'codex', windows: Array<Partial<PlanUsageWindow>>) {
   const key = `${id}:native`;
@@ -47,5 +50,33 @@ describe('headroomWarnings (PAN-6057)', () => {
     ]));
     expect(headroomWarnings(snap, ['claude-opus-5-5'], 80)).toEqual([]);
     expect(headroomWarnings(snap, ['claude-fable-5-2'], 80)[0]).toContain('Weekly · Fable limit at 90%');
+  });
+});
+
+describe('fetchSnapshotForCli (PAN-7099)', () => {
+  it('returns null and sends no request under Vitest when no fetch is injected', async () => {
+    const globalFetch = vi.fn();
+    vi.stubGlobal('fetch', globalFetch);
+    try {
+      await expect(fetchSnapshotForCli()).resolves.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
+  it('reads /api/plan-usage through an injected fetch', async () => {
+    const snap = snapshot();
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(snap)));
+    await expect(fetchSnapshotForCli(fetchImpl)).resolves.toEqual(snap);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(String(fetchImpl.mock.calls[0]![0])).toMatch(/\/api\/plan-usage$/);
+  });
+});
+
+describe('cliHeadroomWarnings (PAN-7099)', () => {
+  it('resolves no model when there is no snapshot', async () => {
+    await expect(cliHeadroomWarnings('swarm', { issueId: 'PAN-1' })).resolves.toEqual([]);
+    expect(mocks.resolveRoutedSpawnModel).not.toHaveBeenCalled();
   });
 });

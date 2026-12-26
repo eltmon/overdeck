@@ -1,6 +1,8 @@
 /**
  * PAN-6141 WI-8 to WI-10: the Slack routes through `handle()`, with a real IntegrationAccountStore
  * (node:sqlite) behind the stub DIRECTORY namespace, a stub INSTALLS namespace and a stub Slack API.
+ * PAN-6957 WI-8: a stub ACCOUNT answers the owner check, and `newState` makes a state as /install and
+ * /owner leave it for the test browser, whose owner cookie `get` sends unless told not to.
  */
 import { createHmac } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,6 +11,7 @@ import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_PROVIDER } from '../../../../services/connect/src/env.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
 import { handleIntegrationInternal, INTEGRATION_STATE_TTL_MS, IntegrationAccountStore } from '../../../../services/connect/src/integrations/account-store.ts';
+import { ownerCookieName } from '../../../../services/connect/src/integrations/install-owner.ts';
 import { SLACK_API_BASE, SLACK_BOT_SCOPES } from '../../../../services/connect/src/integrations/slack-api.ts';
 import { handle } from '../../../../services/connect/src/routes.ts';
 
@@ -23,6 +26,11 @@ const SECRETS = {
   INTEGRATION_TOKEN_KEYS: `k1:${Buffer.alloc(32, 1).toString('base64')}`,
 };
 const CODE = 'slack-code-abc123';
+/** PAN-6957: the test browser's owner-cookie verifier. */
+const VERIFIER = '5a'.repeat(32);
+const OWNER_COOKIE = `${ownerCookieName('slack')}=${VERIFIER}`;
+const CLEARED_COOKIE = `${ownerCookieName('slack')}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+const ODCI = `odci_${'34'.repeat(32)}`;
 // Built at run time: GitHub push protection blocks a literal bot-token fixture.
 const BOT_TOKEN = ['xoxb', 'test', '1'].join('-');
 
@@ -74,6 +82,7 @@ function setup(options: {
       if (!/^[0-9a-f]{64}$/.test(hex)) throw new TypeError('Invalid Durable Object ID');
       return { hex };
     },
+    idFromName: (name: string) => ({ hex: name === 'u-slack' ? DO_ID : 'ef'.repeat(32), toString() { return this.hex; } }),
     get: (id: { hex: string }) => ({
       fetch: async (url: string, init?: RequestInit) => {
         if (id.hex !== DO_ID) return jsonAnswer({ error: 'unknown_state' }, 404);
@@ -122,18 +131,24 @@ function setup(options: {
   const INTEGRATION_LIMIT = options.limit
     ? { limit: async ({ key }: { key: string }) => { limitKeys.push(key); return { success: options.limit?.(key) ?? true }; } }
     : undefined;
-  const env = { PUBLIC_BASE_URL: BASE, DIRECTORY, INSTALLS, INTEGRATION_LIMIT, ...(options.slack === false ? {} : SECRETS) } as unknown as Env;
+  const owner = { userId: 'u-slack', githubLogin: 'ada' };
+  const ACCOUNT = { redeemConnectCode: async () => ({ ok: true, ...owner }) };
+  const env = {
+    PUBLIC_BASE_URL: BASE, ACCOUNT_BASE_URL: 'https://account.test', DIRECTORY, INSTALLS, ACCOUNT, INTEGRATION_LIMIT,
+    ...(options.slack === false ? {} : SECRETS),
+  } as unknown as Env;
   const deps: Deps = { ...deps0, fetch: fetchImpl };
   return {
     clock,
     store,
+    owner,
     installCalls,
     slackCalls,
     limitKeys,
     env,
     deps,
-    async get(path: string): Promise<{ status: number; location: string | null; text: string; headers: Headers }> {
-      const res = await handle(new Request(`${BASE}${path}`), env, deps);
+    async get(path: string, cookie: string | null = OWNER_COOKIE): Promise<{ status: number; location: string | null; text: string; headers: Headers }> {
+      const res = await handle(new Request(`${BASE}${path}`, { headers: cookie === null ? {} : { Cookie: cookie } }), env, deps);
       return { status: res.status, location: res.headers.get('Location'), text: await res.text(), headers: res.headers };
     },
     /** POSTs `body` signed with `secret` at `timestampS` (Unix seconds); `over` replaces headers. */
@@ -158,8 +173,17 @@ function setup(options: {
       const res = await handle(new Request(`${BASE}${path}`, { method: 'POST', headers, body }), env, deps);
       return { status: res.status, text: await res.text(), headers: res.headers };
     },
+    /** A state begun and verified by the test browser, as /install and /owner leave it. */
     async newState(provider: 'linear' | 'slack' = 'slack'): Promise<{ state: string; nonce: string }> {
       const { nonce } = await store.createState(provider, ENV_1);
+      const nonceHash = await sha256Hex(nonce);
+      store.beginOwner(nonceHash, await sha256Hex(VERIFIER), provider);
+      store.verifyOwner(nonceHash, await sha256Hex(VERIFIER), provider);
+      return { state: `${DO_ID}.${nonce}`, nonce };
+    },
+    /** A fresh state only machine-created, as `integration-install-start` leaves it. */
+    async rawState(): Promise<{ state: string; nonce: string }> {
+      const { nonce } = await store.createState('slack', ENV_1);
       return { state: `${DO_ID}.${nonce}`, nonce };
     },
   };
@@ -177,15 +201,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function callback(t: Setup, state: string, code = CODE): Promise<Awaited<ReturnType<Setup['get']>>> {
-  return t.get(`/i/slack/callback?code=${code}&state=${state}`);
+async function callback(t: Setup, state: string, code = CODE, cookie: string | null = OWNER_COOKIE): Promise<Awaited<ReturnType<Setup['get']>>> {
+  return t.get(`/i/slack/callback?code=${code}&state=${state}`, cookie);
+}
+
+/** /install then /owner in a fresh browser; returns its owner cookie and the /owner response. */
+async function ownerFlow(t: Setup, state: string): Promise<{ cookie: string; owner: Awaited<ReturnType<Setup['get']>> }> {
+  const install = await t.get(`/i/slack/install?state=${state}`, null);
+  const cookie = (install.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  return { cookie, owner: await t.get(`/i/slack/owner?code=${ODCI}&state=${state}`, cookie) };
 }
 
 describe('Slack install flow (PAN-6141 WI-8)', () => {
-  it('redirects a fresh state to Slack with the ten scopes, the callback URL and the state', async () => {
+  it('sends a fresh state to the account owner check with the same state (PAN-6957)', async () => {
     const t = setup();
-    const { state } = await t.newState();
-    const res = await t.get(`/i/slack/install?state=${state}`);
+    const { state } = await t.rawState();
+    const res = await t.get(`/i/slack/install?state=${state}`, null);
+    expect(res.status).toBe(302);
+    const target = new URL(res.location ?? '');
+    expect(`${target.origin}${target.pathname}`).toBe('https://account.test/auth/connect-install');
+    expect(target.searchParams.get('state')).toBe(state);
+    expect(target.searchParams.get('redirect_uri')).toBe(`${BASE}/i/slack/owner`);
+    expect(res.headers.get('set-cookie')).toMatch(/^__Host-od_install_slack=[0-9a-f]{64}; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=900$/);
+    expect(t.slackCalls).toEqual([]);
+  });
+
+  it('after the owner check, redirects to Slack with the ten scopes, the callback URL and the state', async () => {
+    const t = setup();
+    const { state } = await t.rawState();
+    const res = (await ownerFlow(t, state)).owner;
     expect(res.status).toBe(302);
     expect(res.headers.get('cache-control')).toBe('no-store');
     const target = new URL(res.location ?? '');
@@ -219,6 +263,7 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain('Overdeck is installed in Acme &lt;b&gt;. Mention @Overdeck in a channel, or send it a direct message, to start.');
     expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'");
+    expect(res.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
     expect(t.installCalls).toEqual([{
       name: 'slack:T1',
       path: '/install',
@@ -256,7 +301,7 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
     expect(res.status).toBe(400);
     expect(res.text).toContain('This install link has expired.');
     // The Linear state is left for the Linear routes.
-    expect(t.store.peekState(linearHash, 'new')).toBe(true);
+    expect(t.store.peekState(linearHash, await sha256Hex(VERIFIER), 'new')).toBe('ok');
 
     const old = await t.newState();
     t.clock.now = NOW + INTEGRATION_STATE_TTL_MS;
@@ -272,7 +317,7 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
     const res = await t.get(`/i/slack/callback?error=access_denied&state=${state}`);
     expect(res.status).toBe(200);
     expect(res.text).toContain('Install cancelled. Nothing was stored.');
-    expect(t.store.peekState(await sha256Hex(nonce), 'new', 'slack')).toBe(false);
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'new', 'slack')).toBe('unknown');
     expect(t.slackCalls).toEqual([]);
   });
 
@@ -314,6 +359,70 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
     expect(t.installCalls[0]?.body['installer']).toEqual({ id: 'U1', name: 'Slack user' });
   });
 
+  it('a callback without the owner cookie answers 403, asks Slack nothing and spends the state (PAN-6957)', async () => {
+    const t = setup();
+    const { state, nonce } = await t.newState();
+    for (const query of [`code=${CODE}`, 'error=access_denied']) {
+      const again = query.startsWith('code') ? state : (await t.newState()).state;
+      const res = await t.get(`/i/slack/callback?${query}&state=${again}`, null);
+      expect(res.status, query).toBe(403);
+      expect(res.text).toContain('Finish this sign-in in the browser where you opened the link.');
+      expect(res.headers.get('set-cookie')).toBeNull();
+    }
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'new', 'slack')).toBe('unknown');
+    expect((await callback(t, state)).text).toContain('This install link has expired.');
+    expect(t.slackCalls).toEqual([]);
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it("an older install's callback keeps a newer install's owner cookie, and the newer install finishes (PAN-6972)", async () => {
+    const t = setup();
+    const older = (await t.newState()).state;
+    const newer = (await t.rawState()).state;
+    const { cookie, owner } = await ownerFlow(t, newer);
+    expect(owner.status).toBe(302);
+    // 403: the older state refuses the newer cookie and is spent. Then the same callback again, now unknown.
+    for (const [query, status] of [[`code=${CODE}`, 403], [`code=${CODE}`, 400], ['error=access_denied', 200]] as const) {
+      const res = await t.get(`/i/slack/callback?${query}&state=${older}`, cookie);
+      expect(res.status, query).toBe(status);
+      expect(res.headers.get('set-cookie'), query).toBeNull();
+    }
+    const done = await callback(t, newer, CODE, cookie);
+    expect(done.status).toBe(200);
+    expect(done.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
+    expect(t.installCalls).toHaveLength(1);
+  });
+
+  it('a callback from another browser answers 403 and spends the state', async () => {
+    const t = setup();
+    const { state } = await t.newState();
+    expect((await callback(t, state, CODE, `${ownerCookieName('slack')}=${'6b'.repeat(32)}`)).status).toBe(403);
+    expect((await callback(t, state)).status).toBe(400);
+    expect(t.slackCalls).toEqual([]);
+  });
+
+  it('a different overdeck.ai account at /owner gets 403 and the later callback asks Slack nothing', async () => {
+    const t = setup();
+    t.owner.userId = 'u-someone-else';
+    const { state } = await t.rawState();
+    const { cookie, owner } = await ownerFlow(t, state);
+    expect(owner.status).toBe(403);
+    expect(owner.text).toContain('This sign-in link belongs to a different overdeck.ai account');
+    expect((await callback(t, state, CODE, cookie)).status).toBe(400);
+    expect(t.slackCalls).toEqual([]);
+  });
+
+  it('the full flow install -> owner -> callback installs in one browser', async () => {
+    const t = setup();
+    const { state } = await t.rawState();
+    const { cookie, owner } = await ownerFlow(t, state);
+    expect(owner.status).toBe(302);
+    const done = await callback(t, state, CODE, cookie);
+    expect(done.status).toBe(200);
+    expect(done.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
+    expect(t.installCalls).toHaveLength(1);
+  });
+
   it('answers 503 slack_not_configured without the Slack secrets', async () => {
     const t = setup({ slack: false });
     for (const path of ['/i/slack/install?state=x', '/i/slack/callback?state=x&code=y']) {
@@ -326,12 +435,18 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
   it('puts no code, nonce, client secret or token in any page or log line', async () => {
     const t = setup();
     const pages: string[] = [];
-    const a = await t.newState();
-    pages.push((await t.get(`/i/slack/install?state=${a.state}`)).text, (await callback(t, a.state)).text, (await callback(t, a.state)).text);
+    const a = await t.rawState();
+    const { cookie, owner } = await ownerFlow(t, a.state);
+    const verifier = cookie.split('=')[1] ?? '';
+    expect(verifier).toMatch(/^[0-9a-f]{64}$/);
+    const done = await callback(t, a.state, CODE, cookie);
+    expect(done.status).toBe(200);
+    expect(t.installCalls).toHaveLength(1);
+    pages.push(owner.text, done.text, (await callback(t, a.state, CODE, cookie)).text);
     const b = await t.newState();
     pages.push((await t.get(`/i/slack/callback?error=access_denied&state=${b.state}`)).text);
     for (const text of [...pages, ...logs]) {
-      for (const secret of [CODE, a.nonce, b.nonce, SECRETS.SLACK_CLIENT_SECRET, BOT_TOKEN]) expect(text).not.toContain(secret);
+      for (const secret of [CODE, a.nonce, b.nonce, SECRETS.SLACK_CLIENT_SECRET, BOT_TOKEN, VERIFIER, verifier, ODCI]) expect(text).not.toContain(secret);
     }
     expect(logs.length).toBeGreaterThan(0);
   });

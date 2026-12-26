@@ -94,8 +94,8 @@ async function post(t: Setup, path: string, body: unknown, accountDoId?: string)
 }
 
 const grant = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
-  accountDoId: ACCOUNT_A, environmentId: ENV_1, workspaceId: GRANT, site: SITE, cloudId: CLOUD_ID, accountId: PERSON,
-  displayName: 'Ada', accessToken: 'access-token-1', refreshToken: 'refresh-token-1', expiresIn: 3600, ...over,
+  accountDoId: ACCOUNT_A, environmentId: ENV_1, workspaceId: GRANT, site: SITE, cloudId: CLOUD_ID,
+  accessToken: 'access-token-1', refreshToken: 'refresh-token-1', expiresIn: 3600, ...over,
 });
 
 interface Row { status: string; installed_at: number; access_ct: string | null; refresh_ct: string | null; access_expires_at: number | null; installer_id: string; app_user_id: string }
@@ -123,12 +123,36 @@ describe('JiraInstallHost install and uninstall (PAN-6924 WI-3)', () => {
     }
     expect(await plain(row(t)?.access_ct, 'access')).toBe('access-token-1');
     expect(await plain(row(t)?.refresh_ct, 'refresh')).toBe('refresh-token-1');
-    expect(row(t)).toMatchObject({ access_expires_at: NOW + 3_600_000, app_user_id: PERSON, installer_id: await sha256Hex(PERSON) });
+    expect(row(t)).toMatchObject({ access_expires_at: NOW + 3_600_000, app_user_id: '', installer_id: GRANT });
     expect(await post(t, INSTALL_PATHS.status, {}, ACCOUNT_A)).toEqual({ status: 200, body: {
       provider: 'jira', workspaceId: GRANT, workspaceName: SITE, environmentId: ENV_1, status: 'active', installedAt: NOW,
-      installer: { id: await sha256Hex(PERSON), name: 'Ada' }, allowlist: [], jira: { site: SITE, cloudId: CLOUD_ID },
+      installer: { id: GRANT, name: 'Jira user' }, allowlist: [], jira: { site: SITE, cloudId: CLOUD_ID },
     } });
     expect(t.accountCalls).toEqual([{ doId: ACCOUNT_A, path: INTERNAL.integrationInstalled, body: { provider: 'jira', workspaceId: GRANT, workspaceName: SITE, environmentId: ENV_1, installedAt: NOW } }]);
+  });
+
+  it('keeps no name, account id or account id hash in any table', async () => {
+    const t = setup();
+    const noPerson = async (): Promise<void> => {
+      const hash = await sha256Hex(PERSON);
+      for (const { name } of t.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>) {
+        const text = JSON.stringify(t.db.prepare(`SELECT * FROM ${name}`).all());
+        expect(text, name).not.toMatch(/Ada/);
+        expect(text, name).not.toContain(PERSON);
+        expect(text, name).not.toContain(hash);
+      }
+    };
+    expect((await post(t, INSTALL_PATHS.install, grant({ accountId: PERSON, displayName: 'Ada' }))).status).toBe(200);
+    await noPerson();
+    expect((await post(t, INSTALL_PATHS.install, grant({
+      accountId: PERSON, displayName: 'Ada', accessToken: 'access-token-2', refreshToken: 'refresh-token-2',
+    }))).status).toBe(200);
+    await noPerson();
+    t.atlassian.push(pair(2));
+    expect((await token(t, true)).status).toBe(200);
+    await noPerson();
+    expect((await post(t, INSTALL_PATHS.status, {}, ACCOUNT_A)).body).toMatchObject({ installer: { id: GRANT, name: 'Jira user' } });
+    expect((await token(t)).body['appUserId']).toBe('');
   });
 
   it('wipes a first-time grant that could not be published', async () => {
@@ -161,10 +185,10 @@ describe('JiraInstallHost install and uninstall (PAN-6924 WI-3)', () => {
     expect(row(t)?.installed_at).toBe(NOW + 60_000);
   });
 
-  it('refuses another account, machine, person or site on an existing key', async () => {
+  it('refuses another account, machine or site on an existing key', async () => {
     const t = await installed();
     const before = row(t);
-    for (const over of [{ accountDoId: ACCOUNT_B }, { environmentId: ENV_2 }, { accountId: '557058:other' }, { cloudId: 'other-cloud' }]) {
+    for (const over of [{ accountDoId: ACCOUNT_B }, { environmentId: ENV_2 }, { cloudId: 'other-cloud' }]) {
       expect(await post(t, INSTALL_PATHS.install, grant({ ...over, accessToken: 'stolen-1' })), JSON.stringify(over)).toEqual({ status: 409, body: { error: 'conflict' } });
     }
     expect(row(t)).toEqual(before);
@@ -175,7 +199,7 @@ describe('JiraInstallHost install and uninstall (PAN-6924 WI-3)', () => {
   it('refuses a malformed install and stores nothing', async () => {
     const t = setup();
     for (const over of [
-      { workspaceId: 'short' }, { site: `${SITE}/` }, { site: 'http://acme.atlassian.net' }, { cloudId: '../x' }, { accountId: 'a/b' }, { displayName: '' },
+      { workspaceId: 'short' }, { site: `${SITE}/` }, { site: 'http://acme.atlassian.net' }, { cloudId: '../x' },
       { accessToken: '' }, { refreshToken: 'x'.repeat(16_385) }, { expiresIn: 0 }, { expiresIn: '3600' },
     ]) expect((await post(t, INSTALL_PATHS.install, grant(over))).status, JSON.stringify(over).slice(0, 60)).toBe(400);
     expect(row(t)).toBeUndefined();
@@ -239,7 +263,7 @@ function held(t: Setup): (res: () => Response) => void {
 describe('JiraInstallHost tokens (PAN-6924 WI-3, D-4)', () => {
   it('hands out a token that is not near its expiry without a refresh', async () => {
     const t = await installed();
-    expect(await token(t)).toEqual({ status: 200, body: { accessToken: 'access-token-1', expiresAt: NOW + 3_600_000, appUserId: PERSON } });
+    expect(await token(t)).toEqual({ status: 200, body: { accessToken: 'access-token-1', expiresAt: NOW + 3_600_000, appUserId: '' } });
     t.clock.now = NOW + 3_600_000 - 300_001;
     expect((await token(t)).body['accessToken']).toBe('access-token-1');
     expect(t.refreshes).toEqual([]);
@@ -253,7 +277,7 @@ describe('JiraInstallHost tokens (PAN-6924 WI-3, D-4)', () => {
     await eventually(() => expect(t.refreshes).toHaveLength(1));
     send(pair(2));
     for (const answer of await Promise.all(callers)) {
-      expect(answer).toEqual({ status: 200, body: { accessToken: 'access-token-2', expiresAt: t.clock.now + 3_600_000, appUserId: PERSON } });
+      expect(answer).toEqual({ status: 200, body: { accessToken: 'access-token-2', expiresAt: t.clock.now + 3_600_000, appUserId: '' } });
     }
     expect(t.refreshes).toEqual(['refresh-token-1']);
     expect(await plain(row(t)?.refresh_ct, 'refresh')).toBe('refresh-token-2');

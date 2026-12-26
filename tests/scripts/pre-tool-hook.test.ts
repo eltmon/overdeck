@@ -154,6 +154,37 @@ describe('hooks emit toolDescription with activity events (PAN-4222)', () => {
     expect(body.hookName).toBe('PostToolUse')
     expect(body.toolDescription).toBe('Commit WI-7')
   })
+
+  it.each([
+    ['a call without a description', JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' } }), 'Bash'],
+    ['a call without input', JSON.stringify({ tool_name: 'TaskList' }), 'TaskList'],
+    ['text input', JSON.stringify({ tool_name: 'apply_patch', tool_input: 'text' }), 'apply_patch'],
+    ['a payload that is not JSON', '{oops', 'unknown'],
+  ])('both tool hooks still send one event line for %s (PAN-7178)', async (_name, input, tool) => {
+    for (const [script, hookName] of [['pre-tool-hook', 'PreToolUse'], ['heartbeat-hook', 'PostToolUse']] as const) {
+      rmSync(eventLog, { force: true })
+      const { code } = await runHook(tempDir, script, input, {
+        OVERDECK_AGENT_ID: 'agent-pan-4222',
+        OVERDECK_HOME: overdeckHome,
+      })
+      expect(code).toBe(0)
+      expect(readFileSync(eventLog, 'utf-8').trimEnd().split('\n')).toHaveLength(1)
+      const body = readEmittedBody(eventLog) as { tool: string; toolDescription: string; hookName: string; timestamp: string }
+      expect(body).toMatchObject({ tool, toolDescription: '', hookName })
+      expect(body.timestamp).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/)
+    }
+  })
+
+  it('heartbeat-hook logs one JSON line per call in activity.jsonl (PAN-7178)', async () => {
+    for (const command of ['one', 'two']) {
+      await runHook(tempDir, 'heartbeat-hook', JSON.stringify({ tool_name: 'Bash', tool_input: { command } }), {
+        OVERDECK_AGENT_ID: 'agent-pan-4222',
+        OVERDECK_HOME: overdeckHome,
+      })
+    }
+    const lines = readFileSync(join(overdeckHome, 'agents', 'agent-pan-4222', 'activity.jsonl'), 'utf-8').trimEnd().split('\n')
+    expect(lines.map((line) => (JSON.parse(line) as { action: string }).action)).toEqual(['{"command":"one"}', '{"command":"two"}'])
+  })
 })
 
 /**

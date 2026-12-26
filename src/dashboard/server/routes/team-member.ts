@@ -45,6 +45,7 @@ import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { teamMembership, type TeamMembership } from '../services/team-membership.js';
 import { authorizeWorkspace, type Principal, type TeamAccessDeps, type TeamAction, type TeamDecision, type TeamResource } from '../team-access.js';
 import { liveTeamAccessDeps } from '../team-access-live.js';
+import { type MessageCaller, messageCallerFromCredential } from '../message-caller.js';
 import { handleAgentMessage } from './agents/messaging.js';
 import { operatorStopAgentProgram } from './agents/lifecycle-stop.js';
 import { spawnIssueAgentForRoute } from './agents/spawn-issue.js';
@@ -71,7 +72,7 @@ export interface TeamMemberRouteDeps {
   /** The spawn door (`spawnIssueAgentForRoute`). */
   spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;
   /** The message door (`handleAgentMessage`) with every composer command refused. */
-  message(agentId: string, message: string): Promise<HttpServerResponse.HttpServerResponse>;
+  message(agentId: string, message: string, from: MessageCaller): Promise<HttpServerResponse.HttpServerResponse>;
   /** The operator stop door. */
   stop(agentId: string): ReturnType<typeof operatorStopAgentProgram>;
   appendTeamAudit(entry: TeamAuditEntry): Promise<void>;
@@ -95,7 +96,7 @@ function liveDeps(): TeamMemberRouteDeps {
     issueProject: (issueId, labels) => resolveProjectFromIssueSync(issueId, labels ?? [])?.projectKey ?? null,
     listAgents: listAgentStatesSync,
     spawn: (input) => spawnIssueAgentForRoute(input),
-    message: (agentId, message) => handleAgentMessage(agentId, message, undefined, { authorizeComposerCommand: () => false }),
+    message: (agentId, message, from) => handleAgentMessage(agentId, message, undefined, { from, authorizeComposerCommand: () => false }),
     stop: (agentId) => operatorStopAgentProgram(agentId, { lifecycleEvent: 'agent.stop_requested', stopDocker: true }),
     appendTeamAudit,
   };
@@ -373,7 +374,9 @@ const messageRoute = HttpRouter.add(
         if (typeof message !== 'string' || message.trim() === '') return answer({ error: 'body must be { message: string }' }, 400);
         // D-10: plain text only; a slash command never reaches the composer router.
         if (message.trim().startsWith('/')) return refuse('composer-command');
-        return yield* act(() => Effect.promise(() => deps.message(params['agentId'] ?? '', message)));
+        const from = messageCallerFromCredential(deps.credential(request));
+        if (!from.ok) return answer(from.body, from.status);
+        return yield* act(() => Effect.promise(() => deps.message(params['agentId'] ?? '', message, from.caller)));
       }),
   }),
 );

@@ -1282,12 +1282,14 @@ describe('ConversationLifecycleService — pollConversations on a Herdr host (PA
   });
 
   it('keeps an active conversation whose Herdr agent is idle, and resurrects an ended one', async () => {
+    // One timestamp for every read of the row: resurrection compares `endedAt` between two reads.
+    const endedAt = secondsAgo(200);
     mockListConversations.mockReturnValue([
       { name: 'live', tmuxSession: 'conv-live', status: 'active', cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },
-      { name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt: secondsAgo(200), cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },
+      { name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt, cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },
     ]);
     mockGetConversationByName.mockImplementation((name: string) => (name === 'latched'
-      ? { name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt: secondsAgo(200), clearedToConvId: null }
+      ? { name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt, clearedToConvId: null }
       : undefined));
     mockListHerdrAgents.mockResolvedValue([
       { agentId: 'conv-live', state: 'idle' },
@@ -1611,6 +1613,21 @@ describe('ConversationLifecycleService — poll tick order (PAN-5804)', () => {
     await pollConversations();
 
     expect(mockPollAgentConversationRows).toHaveBeenCalledWith(expect.objectContaining({ legacyKnown: true }));
+  });
+
+  it('names the Herdr error first when Herdr is the backend that did not answer (PAN-7053)', async () => {
+    goneRow();
+    mockHostBackend.mockResolvedValue('herdr');
+    mockListHerdrAgents.mockRejectedValue(new Error('connect ECONNREFUSED herdr.sock'));
+    mockGetRuntimeCensusSnapshot.mockReturnValue({ error: 'spawn tmux ENOENT' });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+
+    expect(log).toHaveBeenCalledWith(
+      '[conversation-lifecycle] skipped tick: backend did not answer (herdr error=connect ECONNREFUSED herdr.sock; census error=spawn tmux ENOENT)',
+    );
   });
 
   it('logs a skipped tick at most once per five minutes', async () => {

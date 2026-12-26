@@ -88,7 +88,7 @@ describe('workspace reap: composeDown includes the ui profile (PAN-6449)', () =>
     expect(downCall).toBeDefined();
     const args = downCall![1] as string[];
     expect(args).toEqual([
-      'compose', '-f', composeFile, '-p', 'overdeck-feature-pan-9999', '--profile', 'ui', 'down', '-v', '--remove-orphans',
+      'compose', '-f', composeFile, '-p', 'overdeck-feature-pan-9999', '--profile', 'ui', 'down', '--remove-orphans',
     ]);
   });
 
@@ -125,6 +125,6 @@ describe('workspace reap: composeDown includes the ui profile (PAN-6449)', () =>
     );
     expect(downCall).toBeDefined();
     const args = downCall![1] as string[];
-    expect(args).toEqual(['compose', '-p', 'overdeck-feature-pan-9998', 'down', '-v', '--remove-orphans']);
+    expect(args).toEqual(['compose', '-p', 'overdeck-feature-pan-9998', 'down', '--remove-orphans']);
   });
 });

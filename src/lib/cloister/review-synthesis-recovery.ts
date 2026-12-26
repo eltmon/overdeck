@@ -15,6 +15,7 @@ import { removeAgentStateDir } from '../agents/state-dir-removal.js';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { AGENTS_DIR } from '../paths.js';
 import { withReviewLifecycleGuard } from '../review-lifecycle-guard.js';
+import { reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { readPipelineJournal } from './pipeline-journal.js';
 import { buildReviewRolePrompt, deriveReviewRunHead8, PARENT_REVIEW_TIMEOUT_MS } from './review-agent.js';
 import { REVIEW_SUB_ROLES } from './review-monitor.js';
@@ -133,7 +134,7 @@ export async function redispatchReviewSynthesis(
       const prompt = buildReviewRolePrompt({
         issueId: normalized,
         workspace: opts.workspace,
-        branch: `feature/${normalized.toLowerCase()}`,
+        branch: reviewBranchFor(normalized),
         runId: opts.runId,
         reviewDir,
         ...(existsSync(manifestPath) ? { contextManifestPath: manifestPath } : {}),

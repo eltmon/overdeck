@@ -11,6 +11,7 @@ const TABLES = [
   'billing_unresolved',
   'blocked_accounts',
   'checkouts',
+  'connect_codes',
   'deletion_jobs',
   'device_grants',
   'devices',
@@ -53,7 +54,7 @@ function deviceInsert(db: ReturnType<typeof createTestD1>, id: string, user: str
 describe('account service schema (PAN-4293 account-schema)', () => {
   it('applies the migrations on an empty database', () => {
     const { files } = migrated();
-    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql', '0007_open_signup.sql', '0008_device_grant_machine.sql', '0009_mcp_hostnames.sql', '0010_device_grant_removal_confirmed.sql', '0011_gateway_codes.sql', '0012_sign_in_confirmation.sql', '0013_orgs.sql']);
+    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql', '0007_open_signup.sql', '0008_device_grant_machine.sql', '0009_mcp_hostnames.sql', '0010_device_grant_removal_confirmed.sql', '0011_gateway_codes.sql', '0012_sign_in_confirmation.sql', '0013_orgs.sql', '0014_connect_codes.sql']);
   });
 
   it('0006 keeps every existing device holding its environment, and its index refuses a second active holder', async () => {
@@ -119,6 +120,29 @@ describe('account service schema (PAN-4293 account-schema)', () => {
     await insert('h-gateway', 'mcp-gateway');
     await expect(insert('h-other', 'other')).rejects.toThrow(/CHECK constraint failed/);
     expect(await db.prepare('SELECT COUNT(*) AS n FROM auth_requests').first<number>('n')).toBe(2);
+  });
+
+  it('0014 keeps auth_requests rows and accepts the connect-install purpose (PAN-6957)', async () => {
+    const db = createTestD1();
+    const exec = (file: string) => db.raw.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+    for (const file of readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql') && f < '0014').sort()) exec(file);
+    const insert = (hash: string, purpose: string) =>
+      db.prepare('INSERT INTO auth_requests (state_hash, purpose, payload, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').bind(hash, purpose, '{"a":1}', 1, 2).run();
+    await insert('h-gateway', 'mcp-gateway');
+
+    exec('0014_connect_codes.sql');
+
+    expect(await db.prepare('SELECT * FROM auth_requests WHERE state_hash = ?').bind('h-gateway').first()).toEqual({
+      state_hash: 'h-gateway',
+      purpose: 'mcp-gateway',
+      payload: '{"a":1}',
+      created_at: 1,
+      expires_at: 2,
+    });
+    for (const purpose of ['pkce', 'device', 'admin', 'account', 'connect-install']) await insert(`h-${purpose}`, purpose);
+    await expect(insert('h-other', 'other')).rejects.toThrow(/CHECK constraint failed/);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM auth_requests').first<number>('n')).toBe(6);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM connect_codes').first<number>('n')).toBe(0);
   });
 
   it('device_grants rows inserted without client_name/target_name read both as null (PAN-5071)', async () => {

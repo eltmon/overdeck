@@ -14,10 +14,21 @@ import { join } from 'node:path';
 import { Effect, Layer, Sink, Stream } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/unstable/process';
 import { systemError } from 'effect/PlatformError';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../tests/helpers/eventually.js';
+
+import { DOCKER_PS_SNAPSHOT_MAX_AGE_MS } from '../../dashboard/server/services/workspace-status-reader.js';
 import { resetHostToolsForTests, setHostToolFinderForTests } from '../host-tools.js';
-import { DockerStatsCollector, parseDockerLabels } from '../docker-stats.js';
+import {
+  DOCKER_POLL_INTERVAL_MS,
+  DockerStatsCollector,
+  getCachedDockerContainerLifecycleObservedAt,
+  getCachedDockerContainerLifecycleSnapshot,
+  parseDockerLabels,
+  recordDockerContainerLifecycleSnapshot,
+  resetCachedDockerContainerLifecycleSnapshotForTests,
+} from '../docker-stats.js';
 
 describe('DockerStatsCollector', () => {
   // Test parsing logic by testing the exported class through mock exec calls
@@ -461,5 +472,88 @@ describe('collector rows follow Docker (PAN-5839)', () => {
 
     expect(collector.getStats().map((row) => row.id)).toEqual(['a']);
     expect(collector.isStale()).toBe(true);
+  });
+});
+
+describe('container snapshot freshness (PAN-7059)', () => {
+  const T0 = Date.parse('2026-12-23T02:28:00.000Z');
+  const row = (name: string) => ({ id: name, name, status: 'Up 1 second', state: 'running' });
+  const names = () => getCachedDockerContainerLifecycleSnapshot().map((container) => container.name);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    resetCachedDockerContainerLifecycleSnapshotForTests();
+    setHostToolFinderForTests(() => '/fake/bin/docker');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    resetCachedDockerContainerLifecycleSnapshotForTests();
+    resetHostToolsForTests();
+  });
+
+  /** One collector tick whose `docker ps` answers at once and whose `docker stats` answers when `finishStats` is called. */
+  function tickWithSlowStats(psOut: string) {
+    let finishStats!: () => void;
+    const statsDone = new Promise<void>((resolve) => { finishStats = resolve; });
+    const spawned: string[] = [];
+    const layer = Layer.succeed(
+      ChildProcessSpawner.ChildProcessSpawner,
+      ChildProcessSpawner.make((command) => {
+        const isPs = command._tag === 'StandardCommand' && command.args[0] === 'ps';
+        spawned.push(isPs ? 'ps' : 'stats');
+        return Effect.succeed(ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(1),
+          exitCode: (isPs ? Effect.void : Effect.promise(() => statsDone)).pipe(Effect.as(ChildProcessSpawner.ExitCode(0))),
+          isRunning: Effect.succeed(false),
+          kill: () => Effect.void,
+          stdin: Sink.drain,
+          stdout: isPs ? Stream.make(new TextEncoder().encode(psOut)) : Stream.empty,
+          stderr: Stream.empty,
+          all: Stream.empty,
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+          unref: Effect.succeed(Effect.void),
+        }));
+      }),
+    );
+    const done = Effect.runPromise(Effect.provide(new DockerStatsCollector().collect(), layer));
+    return { spawned, done, finishStats };
+  }
+
+  it('stamps a poll with the time its docker ps began, not when docker stats let it be recorded', async () => {
+    const tick = tickWithSlowStats(`${JSON.stringify({ ID: 'a', Names: 'old-stack', Status: 'Up 1 hour' })}\n`);
+    await eventually(() => expect(tick.spawned).toHaveLength(2), { advanceFakeTimers: false });
+    vi.setSystemTime(T0 + 2_000);
+    tick.finishStats();
+    await tick.done;
+
+    expect(names()).toEqual(['old-stack']);
+    expect(getCachedDockerContainerLifecycleObservedAt()).toBe(new Date(T0).toISOString());
+  });
+
+  it('keeps a newer listing when a poll whose docker ps began earlier is recorded after it', async () => {
+    const tick = tickWithSlowStats('');
+    await eventually(() => expect(tick.spawned).toHaveLength(2), { advanceFakeTimers: false });
+    recordDockerContainerLifecycleSnapshot([row('rebuilt-stack')], new Date(T0 + 1_000).toISOString());
+    vi.setSystemTime(T0 + 2_000);
+    tick.finishStats();
+    await tick.done;
+
+    expect(names()).toEqual(['rebuilt-stack']);
+    expect(getCachedDockerContainerLifecycleObservedAt()).toBe(new Date(T0 + 1_000).toISOString());
+  });
+
+  it('replaces a listing stamped in the future, so a clock set back cannot freeze the snapshot', () => {
+    recordDockerContainerLifecycleSnapshot([row('before-clock-change')], new Date(T0 + 3_600_000).toISOString());
+    recordDockerContainerLifecycleSnapshot([row('after-clock-change')], new Date(T0).toISOString());
+    expect(names()).toEqual(['after-clock-change']);
+  });
+});
+
+describe('DOCKER_POLL_INTERVAL_MS (PAN-5972)', () => {
+  it('keeps a listing young enough that no reader starts its own `docker ps`', () => {
+    const recordedAfterMs = 2_000; // the collector records it once `docker stats` answered
+    expect(DOCKER_POLL_INTERVAL_MS + recordedAfterMs).toBeLessThan(DOCKER_PS_SNAPSHOT_MAX_AGE_MS);
   });
 });

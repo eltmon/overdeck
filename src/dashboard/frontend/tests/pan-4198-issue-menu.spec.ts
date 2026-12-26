@@ -28,6 +28,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { test, expect, type Page } from '@playwright/test';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const BASE_URL = process.env.PAN_4198_BASE_URL ?? 'http://127.0.0.1:3910';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -159,10 +160,10 @@ async function routeDashboardApis(page: Page) {
   await page.route('**/api/costs/stream**', route => route.fulfill({ json: { events: [], eventsByIssue: {}, totalCost: 0 } }));
   await page.route('**/api/registered-projects', route => route.fulfill({ json: [] }));
   await page.route('**/api/conversations', route => route.fulfill({ json: [] }));
-  await page.route('**/api/confirmations', route => route.fulfill({ json: [] }));
   await page.route('**/api/specialists', route => route.fulfill({ json: { projects: [] } }));
   await page.route('**/api/costs/by-issue', route => route.fulfill({ json: { issues: [] } }));
   await page.route('**/api/version', route => route.fulfill({ json: { version: 'test' } }));
+  await pollStatusRoutes(page);
   await page.route('**/api/tracker-status', route => route.fulfill({ json: { primary: 'github', configured: [] } }));
   await page.route('**/api/settings', route => route.fulfill({ json: { tts: { enabled: false, mutedIssues: [] } } }));
   await page.route('**/api/settings/available-models', route => route.fulfill({ json: {} }));

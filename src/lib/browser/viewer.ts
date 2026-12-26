@@ -10,7 +10,8 @@
  * Ported from t3code's `ServerBrowser.attachViewer` (lines 3649–3922) without the desktop view,
  * recording (`capturing`, `captureLock`), `pointer`, `clipboard`, `download` and `probe`
  * branches. The first operating viewer of an unclaimed tab takes control on attach and a
- * leaving controller hands it back (tab-control.ts); input goes to viewer-input.ts.
+ * leaving controller hands it back (tab-control.ts), and the sole remaining operating viewer
+ * then gets it after a delay (PAN-6951); input goes to viewer-input.ts.
  * server-browser.ts keeps P1's viewer count around this and wires it into the service.
  *
  * PAN-6039 (P3): after the attach outputs the chrome features' `onAttach` hooks run

@@ -10,7 +10,7 @@ const { defaultExecAsync, mockExecAsync } = vi.hoisted(() => {
     if (cmd.includes('git rev-parse --verify')) return { stdout: 'deadbeef\n', stderr: '' };
     if (cmd.includes('git merge-base --is-ancestor')) return { stdout: '', stderr: '' };
     if (cmd.includes('git diff origin/main...')) return { stdout: '', stderr: '' };
-    if (cmd.includes('gh pr list')) return { stdout: '[{"number":2468,"state":"closed","mergedAt":"2026-07-07T00:00:00Z"}]', stderr: '' };
+    if (cmd.includes('gh pr list')) return { stdout: '[{"number":2468,"state":"closed","mergedAt":"2026-07-07T00:00:00Z","isCrossRepository":false}]', stderr: '' };
     return { stdout: '', stderr: '' };
   };
   return {

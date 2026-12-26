@@ -1,0 +1,213 @@
+/**
+ * PAN-7396: what an order book with 300 unknown issues costs, counted at the
+ * `gh` door with the real issue service, batcher and `lookUpOrderIssues`.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ runGh: vi.fn() }));
+
+vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
+vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/tracker-utils.js')>()),
+  resolveTrackerType: () => 'github',
+  // Two repositories, so a request has to hold issues of both.
+  resolveGitHubIssue: (id: string) => ({ isGitHub: true, owner: 'o', repo: id.startsWith('AAA') ? 'a' : 'b', prefix: id.slice(0, 3), number: Number(id.slice(4)) }),
+}));
+
+import { GitHubQuotaPausedError } from '../../../../lib/github-quota/pause-gate.js';
+import { NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { lookUpOrderIssues, type OrderIssueBackfillService } from '../../../../lib/orders/resolver.js';
+import { IssueDataService } from '../issue-data-service.js';
+import { _resetIssueLookupsForTests, missingIssueFailureKind } from '../issue-title-fallback.js';
+
+const ids = Array.from({ length: 300 }, (_, index) => `${index % 2 ? 'AAA' : 'BBB'}-${index + 1}`);
+const START = Date.UTC(2026, 11, 25, 12, 0);
+
+/** GitHub's answer to a batch query. A number over 9000 does not exist. */
+function answer(query: string): string {
+  const data: Record<string, Record<string, unknown>> = {};
+  const errors: unknown[] = [];
+  for (const [, repository, fields] of query.matchAll(/(r\d+): repository\([^)]*\) \{ ((?:i\d+: issue\(number: \d+\) \{ \.\.\.IssueRow \} ?)+)\}/g)) {
+    data[repository!] = {};
+    for (const [, alias, number] of fields!.matchAll(/(i\d+): issue\(number: (\d+)\)/g)) {
+      const missing = Number(number) > 9000;
+      if (missing) errors.push({ type: 'NOT_FOUND', path: [repository, alias] });
+      data[repository!]![alias!] = missing ? null : {
+        databaseId: Number(number), number: Number(number), title: `Issue ${number}`, state: 'CLOSED', stateReason: 'COMPLETED',
+        url: `https://github.com/o/r/issues/${number}`, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z',
+        author: { login: 'x' }, assignees: { nodes: [] }, labels: { nodes: [] },
+      };
+    }
+  }
+  const stdout = JSON.stringify({ data, ...(errors.length ? { errors } : {}) });
+  if (errors.length) throw Object.assign(new Error('gh failed'), { code: 1, stdout, stderr: 'gh: Could not resolve to an Issue' });
+  return stdout;
+}
+
+describe('order-book lookups (PAN-7396)', () => {
+  let service: IssueDataService;
+  let endPoll: () => void;
+  let inFlight: number;
+  let mostInFlight: number;
+
+  const lookUp = (issueIds: readonly string[], lane?: 'foreground') => lookUpOrderIssues(issueIds, {
+    timeoutMs: 800,
+    ...(lane ? { lane } : {}),
+    service: {
+      isStarted: () => true,
+      issueIds: () => new Set(),
+      hasPolledOnce: () => service.hasPolledOnce(),
+      backfillIssues: (wanted, options) => service.backfillIssues(wanted, options),
+    } satisfies OrderIssueBackfillService,
+  });
+  const rows = () => service.getIssues({ cycle: 'all', includeCompleted: true });
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    _resetIssueLookupsForTests();
+    inFlight = 0;
+    mostInFlight = 0;
+    mocks.runGh.mockReset().mockImplementation(async (args: string[]) => {
+      inFlight += 1;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      return new Promise<{ stdout: string }>((resolve, reject) => setTimeout(() => {
+        inFlight -= 1;
+        try { resolve({ stdout: answer(args.at(-1)!) }); } catch (error) { reject(error); }
+      }, 100));
+    });
+    service = new IssueDataService({ getBackoffMs: () => 0, getSuspensionMs: () => 0, getStale: () => null } as never);
+    const inner = service as unknown as Record<string, () => unknown>;
+    vi.spyOn(inner, 'ensureShadowStateLoaded').mockResolvedValue(undefined);
+    vi.spyOn(inner, 'schedulePlanningRefreshForIssues').mockReturnValue(undefined);
+    vi.spyOn(inner, 'scheduleDerivedStateRefreshForIssues').mockReturnValue(undefined);
+    const poll = new Promise<void>((resolve) => { endPoll = resolve; });
+    vi.spyOn(inner, 'pollGitHub').mockReturnValue(poll);
+    for (const name of ['pollLinear', 'pollRally', 'pollJira']) vi.spyOn(inner, name).mockResolvedValue(undefined);
+    await service.start();
+  });
+
+  afterEach(() => {
+    service.stop();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('asks nothing before the first poll is over, and does not make the reader wait for it', async () => {
+    await lookUp(ids);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.runGh).not.toHaveBeenCalled();
+
+    endPoll();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.runGh).toHaveBeenCalledTimes(3);
+    expect(rows()).toHaveLength(300);
+  });
+
+  it('asks for 300 issues of two repositories in 3 requests, one after the other', async () => {
+    endPoll();
+    await vi.advanceTimersByTimeAsync(0);
+    const readers = [lookUp(ids), lookUp(ids), lookUp(ids.slice(0, 150))];
+    await vi.advanceTimersByTimeAsync(1_000);
+    await Promise.all(readers);
+
+    expect(mocks.runGh).toHaveBeenCalledTimes(3);
+    expect(mostInFlight).toBe(1);
+    expect(rows()[0]).toMatchObject({ canonicalStatus: 'done' });
+
+    // Closed issues stay known.
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    await lookUp(ids);
+    expect(mocks.runGh).toHaveBeenCalledTimes(3);
+  });
+
+  it('answers the state of issues at once, and reads the unknown ones in one batch for the next question', async () => {
+    endPoll();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(new Set(service.issueStates(ids.slice(0, 80)).values())).toEqual(new Set(['unknown']));
+    service.issueStates(ids.slice(0, 80));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.runGh).toHaveBeenCalledTimes(1);
+    expect(new Set(service.issueStates(ids.slice(0, 80).map((id) => id.toLowerCase())).values())).toEqual(new Set(['closed']));
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    service.issueStates(ids.slice(0, 80));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.runGh).toHaveBeenCalledTimes(1);
+  });
+
+  it('remembers for a day that an issue does not exist', async () => {
+    endPoll();
+    await vi.advanceTimersByTimeAsync(0);
+    const first = lookUp(['AAA-9001', 'AAA-1']);
+    await vi.advanceTimersByTimeAsync(200);
+    await first;
+    expect(rows().map((row) => row.identifier)).toEqual(['AAA-1']);
+    expect(missingIssueFailureKind('AAA-9001')).toBe('not-found');
+
+    await vi.advanceTimersByTimeAsync(23 * 3_600_000);
+    await lookUp(['AAA-9001']);
+    expect(mocks.runGh).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+    const again = lookUp(['AAA-9001']);
+    await vi.advanceTimersByTimeAsync(200);
+    await again;
+    expect(mocks.runGh).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['the door is closed', () => new NetworkPausedError('api.github.com', 'offline', START + 600_000)],
+    ['GitHub calls are paused', () => new GitHubQuotaPausedError({ pool: 'user', bucket: 'graphql', kind: 'primary', until: new Date(START + 600_000).toISOString() } as never)],
+  ])('asks once and then waits when %s', async (_name, error) => {
+    mocks.runGh.mockImplementation(async () => { throw error(); });
+    endPoll();
+    await vi.advanceTimersByTimeAsync(0);
+    for (let minute = 0; minute < 9; minute += 1) {
+      await lookUp(ids);
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+    expect(mocks.runGh).toHaveBeenCalledTimes(1);
+    expect(rows()).toHaveLength(0);
+    // Unknown, and never "does not exist".
+    expect(missingIssueFailureKind('AAA-2')).toBe('unavailable');
+  });
+
+  it('asks a silent GitHub ever more rarely, once per wait, and all again when it answers', async () => {
+    const working = mocks.runGh.getMockImplementation()!;
+    mocks.runGh.mockImplementation(async () => { throw Object.assign(new Error('Command failed: gh api'), { code: 1, stderr: 'error connecting to api.github.com' }); });
+    endPoll();
+    await vi.advanceTimersByTimeAsync(0);
+    for (let second = 0; second < 3_600; second += 10) {
+      await lookUp(ids);
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    expect(mocks.runGh.mock.calls.length).toBeLessThanOrEqual(20);
+
+    mocks.runGh.mockReset().mockImplementation(working);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    const reader = lookUp(ids);
+    await vi.advanceTimersByTimeAsync(800);
+    await reader;
+    expect(mocks.runGh).toHaveBeenCalledTimes(3);
+    expect(rows()).toHaveLength(300);
+  });
+
+  it('asks for a person also while GitHub counts as silent', async () => {
+    mocks.runGh.mockImplementation(async () => { throw new NetworkPausedError('api.github.com', 'low-data', START + 600_000); });
+    endPoll();
+    await vi.advanceTimersByTimeAsync(0);
+    await lookUp(ids);
+    await lookUp(['AAA-2', 'AAA-4'], 'foreground');
+    expect(mocks.runGh).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops waiting at the limit of the reader when GitHub is slow', async () => {
+    mocks.runGh.mockImplementation(() => new Promise(() => {}));
+    endPoll();
+    await vi.advanceTimersByTimeAsync(0);
+    let done = false;
+    void lookUp(ids).then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(800);
+    expect(done).toBe(true);
+  });
+});

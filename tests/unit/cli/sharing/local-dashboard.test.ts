@@ -119,6 +119,7 @@ describe('ensureLocalDashboard', () => {
     expect(env.API_PORT).toBe('4567');
     expect(env.OVERDECK_MODE).toBe('production');
     expect(env.OVERDECK_NO_RESUME).toBe('1');
+    expect(env.MALLOC_MMAP_THRESHOLD_).toBe('131072'); // PAN-7253
     expect('DASHBOARD_URL' in env).toBe(false);
     expect('OVERDECK_DASHBOARD_URL' in env).toBe(false);
     expect(waitForHealth).toHaveBeenCalledWith(4567, PID);

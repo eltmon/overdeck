@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
-import type { PickupFacts } from './pickupStatus';
+import type { PickupConstraint, PickupFacts } from './pickupStatus';
 
 // PAN-6327: the pickup state of ONE issue and its mutations, in one hook.
 // It fetches GET /api/backlog/issue-state (query key ['backlog-issue-state', id],
@@ -21,9 +21,11 @@ interface IssueStateFacts {
 export interface IssueStateResponse {
   issueId: string; state: IssueStateFacts; gate: string; planning: string | null; inSequence: boolean;
   rank: number | null; autoPickupBacklog: boolean; activeBookMember: boolean;
+  /** PAN-6395: the dependency or zone wait; null when none, or from a server that sends none. */
+  constraint: PickupConstraint | null;
 }
 
-function isIssueStateBody(value: unknown): value is Omit<IssueStateResponse, 'rank' | 'autoPickupBacklog' | 'activeBookMember'> & Partial<IssueStateResponse> {
+function isIssueStateBody(value: unknown): value is Omit<IssueStateResponse, 'rank' | 'autoPickupBacklog' | 'activeBookMember' | 'constraint'> & Partial<IssueStateResponse> {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<IssueStateResponse>;
   return (
@@ -42,9 +44,19 @@ function isIssueStateBody(value: unknown): value is Omit<IssueStateResponse, 'ra
   );
 }
 
+/** PAN-6395: keep a constraint only when it has a kind this client knows. */
+function parseConstraint(value: unknown): PickupConstraint | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Partial<PickupConstraint> & { kind?: unknown };
+  if (candidate.kind === 'blocked-by' && Array.isArray((candidate as { blockers?: unknown }).blockers)) return candidate as PickupConstraint;
+  if (candidate.kind === 'zone-busy' && typeof (candidate as { holder?: unknown }).holder === 'string') return candidate as PickupConstraint;
+  return null;
+}
+
 /**
  * Validates the response. A server older than PAN-6327 (seen during a rolling
  * restart) lacks rank, autoPickupBacklog and activeBookMember: default them.
+ * One older than PAN-6395 sends no constraint: null.
  */
 export function parseIssueStateResponse(value: unknown): IssueStateResponse | null {
   if (!isIssueStateBody(value)) return null;
@@ -53,6 +65,7 @@ export function parseIssueStateResponse(value: unknown): IssueStateResponse | nu
     rank: typeof value.rank === 'number' ? value.rank : null,
     autoPickupBacklog: value.autoPickupBacklog === true,
     activeBookMember: value.activeBookMember === true,
+    constraint: parseConstraint(value.constraint),
   };
 }
 
@@ -67,6 +80,8 @@ export interface PickupStateHook {
   isLoading: boolean; error: unknown; loaded: boolean;
   facts: PickupFacts;
   inSequence: boolean; rank: number | null; autoPickupBacklog: boolean; activeBookMember: boolean;
+  /** PAN-6395: why pickup holds the issue back, or null. */
+  constraint: PickupConstraint | null;
   busy: boolean;
   toggleLabel(field: PickupLabelField, value: boolean): Promise<void>;
   startPlanning(mode: 'auto' | 'interactive'): Promise<void>;
@@ -176,6 +191,7 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
     rank: data?.rank ?? null,
     autoPickupBacklog: data?.autoPickupBacklog === true,
     activeBookMember: data?.activeBookMember === true,
+    constraint: data?.constraint ?? null,
     busy,
     toggleLabel,
     startPlanning,

@@ -1,0 +1,240 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T19:35:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7320: Agent rows never show what an agent cost: the per-issue cost answer has no sessions",
+    "updated": "2026-12-26T19:40:00.601Z"
+  },
+  "plan": {
+    "id": "pan-7320",
+    "title": "Agent rows never show what an agent cost: the per-issue cost answer has no sessions",
+    "status": "running",
+    "uid": "bbff8eb7-f5e0-40fc-981c-bd3b7145a387",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-26T19:35:56Z",
+    "updated": "2026-12-26T19:40:00.601Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7320",
+        "label": "PAN-7320",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "costs",
+      "sidebar"
+    ],
+    "narratives": {
+      "Problem": "The per-issue cost answer never lists a session, so no agent row shows its cost and the Costs tab always says 0 sessions.",
+      "Proposal": "Fill the sessions of the per-issue answer from the ledger, and carry each agent's cost to the sidebar inside the by-issue answer that the page already reads once a minute.",
+      "NonGoals": "- No new request, poll or route, and no per-issue request from a sidebar row.\n- No cost in the session trees, and no change to what page-status announces.\n- No new rollup table, trigger or database migration, and no GROUP BY over all of cost_events on the by-issue path.\n- No token count and no second number (cost and time together) in a sidebar row.\n- No change to the 30 s read of an open issue view, or to the total, By stage and By model figures.\n- No change to how cost events are recorded or attributed to agents.\n- No feature flag or setting."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The sidebar's agent costs travel in GET /api/costs/by-issue, not in the session trees.",
+        "rationale": "PRD D-1 and D-2; the issue allows either."
+      },
+      {
+        "summary": "A sidebar row shows the cost in place of the running time, which moves to the tooltip.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The Costs tab counts distinct session ids; memory extraction and background calls are not sessions.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Without the agent rollup the rows show the time; there is no full scan.",
+        "rationale": "PRD D-4."
+      }
+    ],
+    "items": [
+      {
+        "id": "issue-cost-sessions",
+        "title": "The per-issue cost answer lists its sessions, and the Costs tab counts them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T19:35:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7320",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-sync.ts",
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/server/routes/__tests__/issue-costs-sessions.test.ts",
+            "tests/lib/overdeck/cost-sync.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/queries.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/CostsTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/CostsTab.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issue-costs-sessions.test.ts tests/lib/overdeck/cost-sync.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/ZoneCOverviewTabs/CostsTab.test.tsx src/components/issue-view/useIssueView.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx"
+          ],
+          "expected_outputs": [
+            "issue-costs-sessions.test.ts and cost-sync.test.ts pass",
+            "CostsTab.test.tsx, useIssueView.test.tsx and IssueDrawerDetails.test.tsx pass"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7320.md: read the issue's sessions from the ledger, return them from the route without the cast, count them in the Costs tab, and sum them per agent in the issue view."
+        },
+        "items": [
+          {
+            "id": "issue-cost-sessions.ac1",
+            "title": "Given ledger events of two sessions of agent-pan-1 and one of planning-pan-1, when GET /api/issues/PAN-1/costs is called on the real route layer, then it returns one `sessions` row per session with the UUID in sessionId, the agent id in agentId, and that session's summed cost and tokenCount.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-cost-sessions.ac2",
+            "title": "Given memory-extraction events whose agent_id equals their session_id and an event with no session_id, when the same route is called, then `sessions` contains no row for them while totalCost still contains their cost.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-cost-sessions.ac3",
+            "title": "Given four `sessions` rows with three distinct sessionIds, the Costs tab shows '3 sessions'; given one row, it shows '1 session'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-cost-sessions.ac4",
+            "title": "Given two `sessions` rows of agent-pan-1 (UUID session ids, costs 1 and 0.5), the pipeline table of the issue view shows $1.50 for the work phase (drawer-details-cost-work), and useIssueView returns the same $1.50 for that agent, not the cost of the first row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-cost-sessions.ac5",
+            "title": "Given an issue without ledger events, the route returns `sessions: []`; routes/issues.ts contains no `as unknown as { sessions` cast.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sidebar-agent-cost",
+        "title": "A sidebar agent row shows its cost from the one by-issue answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T19:35:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7320",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-agent-stats.ts",
+            "src/dashboard/server/services/dashboard-cost-snapshot.ts",
+            "src/dashboard/server/services/__tests__/dashboard-cost-snapshot.test.ts",
+            "tests/lib/overdeck/cost-agent-rollup.test.ts",
+            "tests/lib/overdeck/cost-agent-stats-fallback.test.ts",
+            "src/dashboard/frontend/src/components/frame/deck/issueCostRows.ts",
+            "src/dashboard/frontend/src/components/frame/deck/useIssueCosts.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/queries.ts",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/SessionNode.test.tsx",
+            "src/dashboard/frontend/src/App/AppHealthHosts.requests.test.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/costs.mdx",
+            "changelog.d/pan-7320.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/dashboard-cost-snapshot.test.ts tests/lib/overdeck/cost-agent-rollup.test.ts tests/lib/overdeck/cost-agent-stats-fallback.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/AgentStepRow.test.tsx src/components/CommandDeck/ProjectTree/SessionNode.test.tsx src/App/AppHealthHosts.requests.test.tsx src/components/KanbanBoard.test.tsx",
+            "npm run lint:circular",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three root test files pass",
+            "the four frontend test files pass, with the QUIET request map unchanged",
+            "lint:circular reports no new cycle",
+            "lint:docs passes"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7320.md: put each agent's cost inside its issue's row of GET /api/costs/by-issue, read it in the sidebar row without a request, and document it."
+        },
+        "items": [
+          {
+            "id": "sidebar-agent-cost.ac1",
+            "title": "Given rollup rows for agent-pan-1, planning-pan-1 and conv-x, the by-issue snapshot returns `agentCosts` inside the PAN-1 row with the first two ids and their dollars, and no row contains conv-x; when the rollup is not installed, the rows have no `agentCosts`, keep their totals, and cost_events is not scanned for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sidebar-agent-cost.ac2",
+            "title": "Given a by-issue row with a cost for the agent, its live sidebar row shows that cost in place of the running time, and the tooltip of the cost contains 'Running for' with the time; given no cost, the row shows the running time as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sidebar-agent-cost.ac3",
+            "title": "Given the idle Command Deck of AppHealthHosts.requests.test.tsx with an expanded issue whose agent row shows its cost, one minute sends exactly the QUIET request map: /api/costs/by-issue once and no /api/issues/<id>/costs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sidebar-agent-cost.ac4",
+            "title": "The board and the sidebar read /api/costs/by-issue through one `fetchCostsByIssue` in issueCostRows.ts, AgentStepRow.tsx does not import useIssueCosts.ts, and lint:circular passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sidebar-agent-cost.ac5",
+            "title": "features/costs.mdx contains what a sidebar row shows, how late it can be and what the Costs tab counts; docs/DASHBOARD-ARCHITECTURE.md no longer contains 'it shows the cost that an open issue view has loaded'; changelog.d/pan-7320.md contains a Fixed entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "issue-cost-sessions",
+        "to": "sidebar-agent-cost",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-26-PAN-7320-agent-rows-never-show-what-an-agent-cost-the-per-issue-cost-answer-has-no-sessions.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

@@ -56,6 +56,11 @@
  * ❯ Go Back). Overdeck never answers either screen automatically.
  */
 
+import { parsePermissionPrompt } from './agents/permission-prompt.js'
+import { looksLikeHarnessFooterHint } from './pane-footer-hint.js'
+
+export { looksLikeHarnessFooterHint }
+
 const ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
 
 const CURSOR_CHARS = ['❯', '›']
@@ -107,20 +112,6 @@ function cleanLine(line: string): string {
     .replace(ANSI_PATTERN, '')
     .replace(/[\x00-\x1f\x7f]/g, '')
     .replace(/\s+$/g, '')
-}
-
-/**
- * PAN-3068 shape — key/action pairs separated by "·". Every segment must open
- * with a key name, so real post-answer output never qualifies.
- */
-export function looksLikeHarnessFooterHint(line: string): boolean {
-  const segments = line.split('·').map((s) => s.trim()).filter(Boolean)
-  if (segments.length === 0) return false
-  return segments.every(
-    (segment) =>
-      /^(?:esc(?:ape)?|tab|enter|return|space|backspace|shift\+\S+|ctrl\+\S+|alt\+\S+|\?)\b/i.test(segment)
-      || /^press\s+\S+/i.test(segment),
-  )
 }
 
 /** "1. Yes / 2. Yes, and allow… / 3. No" — owned by the permission-menu path. */
@@ -416,9 +407,13 @@ function parseClaudeAccountDialog(lines: string[], end: number): PaneChoiceMenu 
  * highlighted row, which answers a question nobody asked. The session-resume
  * gate defaults to "Resume from summary", so a stray Enter there discards the
  * operator's full session (PAN-3212).
+ *
+ * PAN-7057: a permission prompt whose "always allow" row is long or wrapped is
+ * not a numbered menu to `parsePaneChoiceMenu`, and its highlighted row is
+ * "Yes", so the permission parser is asked too.
  */
 export function paneHasBlockingChoiceMenu(paneText: string): boolean {
-  return parsePaneChoiceMenu(paneText, { mode: 'guard' }) !== null
+  return parsePaneChoiceMenu(paneText, { mode: 'guard' }) !== null || parsePermissionPrompt(paneText) !== null
 }
 
 /** PAN-5681: what a Claude Code usage-limit menu says. */

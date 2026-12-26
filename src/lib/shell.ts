@@ -4,9 +4,7 @@ import { join } from 'path';
 
 export type Shell = 'bash' | 'zsh' | 'fish' | 'unknown';
 
-export function detectShell(): Shell {
-  const shell = process.env.SHELL || '';
-
+export function detectShell(shell: string = process.env.SHELL || ''): Shell {
   if (shell.includes('zsh')) return 'zsh';
   if (shell.includes('bash')) return 'bash';
   if (shell.includes('fish')) return 'fish';

@@ -5,6 +5,7 @@
  */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import { TrainCarRow } from '../TrainCarRow';
 import { callsTo, car, mockFetch, renderWithClient } from './fixtures';
 
@@ -46,6 +47,46 @@ describe('TrainCarRow', () => {
     await waitFor(() => expect(callsTo(fetchImpl, 'DELETE', '/api/merge-train/auto-merge/PAN-1')).toHaveLength(1));
   });
 
+  // PAN-7238: a merge that waits holds no slot and makes no progress, and can still be cancelled.
+  it('says what a waiting merge waits for, and cancels it', async () => {
+    const fetchImpl = mockFetch({ 'DELETE /api/merge-train/auto-merge/PAN-1': { queued: true } });
+    renderWithClient(
+      <TrainCarRow car={car({ state: 'merging', step: 'queued' })} order={1} projectKey="overdeck" projectName="overdeck"
+        run={{ step: 'queued', notes: 'waits for 20 checks of #7227', failed: false, waiting: true }} />,
+    );
+    expect(screen.getByTestId('car-pill-PAN-1').textContent).toBe('Waits for 20 checks of #7227');
+    fireEvent.click(screen.getByTestId('car-cancel-PAN-1'));
+    await waitFor(() => expect(callsTo(fetchImpl, 'DELETE', '/api/merge-train/auto-merge/PAN-1')).toHaveLength(1));
+  });
+
+  // PAN-7352: a cancelled PR waits for a person, so the closed row says who stopped it.
+  it('names who cancelled the auto-merge, and schedules it again', async () => {
+    const fetchImpl = mockFetch({ 'POST /api/merge-train/auto-merge/schedule': { status: 'pending' } });
+    renderRow({ state: 'ready', autoMergeCancelled: { by: 'conv-flywheel', at: null } });
+    expect(screen.getByTestId('auto-merge-cancelled-PAN-1').textContent).toContain('Auto-merge cancelled by conv-flywheel');
+    expect(screen.getByTestId('car-merge-PAN-1')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('auto-merge-reschedule-PAN-1'));
+    await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/api/merge-train/auto-merge/schedule')).toHaveLength(1));
+    const [, init] = callsTo(fetchImpl, 'POST', '/api/merge-train/auto-merge/schedule')[0]!;
+    expect(JSON.parse(String(init?.body))).toEqual({ issueId: 'PAN-1', kind: 'feature' });
+  });
+
+  it('says "the operator" for a cancel from the dashboard', () => {
+    mockFetch({});
+    renderRow({ autoMergeCancelled: { by: 'operator', at: null } });
+    expect(screen.getByTestId('auto-merge-cancelled-PAN-1').textContent).toContain('Auto-merge cancelled by the operator');
+  });
+
+  it.each([
+    ['a batch-routed car', { state: 'held', route: 'batch' }],
+    ['a blocked car', { state: 'blocked' }],
+  ] as const)('offers no schedule button the server would refuse: %s', (_label, over) => {
+    mockFetch({});
+    renderRow({ ...over, autoMergeCancelled: { by: 'operator', at: null } });
+    expect(screen.getByTestId('auto-merge-cancelled-PAN-1')).toBeTruthy();
+    expect(screen.queryByTestId('auto-merge-reschedule-PAN-1')).toBeNull();
+  });
+
   it('Retry after a failure posts the issue merge after a confirm', async () => {
     const fetchImpl = mockFetch({ 'POST /api/issues/PAN-1/merge': { success: true } });
     renderRow({ state: 'failed' });
@@ -61,6 +102,13 @@ describe('TrainCarRow', () => {
     await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/api/merge-train/merge-next')).toHaveLength(1));
     const [, init] = callsTo(fetchImpl, 'POST', '/api/merge-train/merge-next')[0]!;
     expect(JSON.parse(String(init?.body))).toEqual({ n: 1, project: 'overdeck', issueId: 'PAN-1' });
+  });
+
+  it('says that a merge was queued, not that it merged (PAN-7238)', async () => {
+    mockFetch({ 'POST /api/merge-train/merge-next': { outcomes: [{ issueId: 'PAN-1', result: 'queued', reason: 'Queued for merge: waits for the checks of #7' }] } });
+    renderRow({ state: 'ready' });
+    fireEvent.click(screen.getByTestId('car-merge-PAN-1'));
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('PAN-1: Queued for merge: waits for the checks of #7'));
   });
 
   it('Merge on a live-batch member asks first, naming the batch it voids', async () => {

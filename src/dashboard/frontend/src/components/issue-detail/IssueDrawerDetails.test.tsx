@@ -165,12 +165,14 @@ describe('IssueDrawerDetails', () => {
   });
 
   it('the Status section shows the next step as text', () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'backlog' } } } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetails();
     const next = within(screen.getByTestId('drawer-details-status')).getByTestId('status-narrative-next');
     expect(next.textContent?.trim()).not.toBe('');
   });
 
   it('StatusNarrative without showNext renders only the headline', () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'backlog' } } } as Parameters<typeof useDashboardStore.setState>[0]);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
@@ -182,12 +184,24 @@ describe('IssueDrawerDetails', () => {
   });
 
   it('the Status section reads as running for a pane-only work phase (no work agent)', () => {
+    // PAN-7130: "working" needs a live agent (agentLive) to read as running.
     useDashboardStore.setState({
-      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } },
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true } },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetails();
     expect(screen.getByTestId('drawer-details-status')).not.toHaveTextContent('Waiting to start');
     expect(screen.getByTestId('drawer-details-status')).not.toHaveTextContent('Planning what to build');
+  });
+
+  // PAN-7130 ac4: unmerged commits with no live agent and no work agent
+  // record is not "running" — workRunning resolves false.
+  it('does not read as running for "working" with no live agent and no work agent record', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    const status = screen.getByTestId('drawer-details-status');
+    expect(status).toHaveTextContent('work begins when it’s picked up');
   });
 
   it('renders the six pipeline rows in order', () => {
@@ -264,9 +278,9 @@ describe('IssueDrawerDetails', () => {
         resolvedTotalCost: 2,
         totalTokens: 0,
         sessions: [
-          { sessionId: 's1', agentId: 'agent-pan-1', startedAt: '', endedAt: null, type: 'work', model: 'claude-sonnet-4-6', cost: 1 },
-          { sessionId: 's2', agentId: 'agent-pan-1', startedAt: '', endedAt: null, type: 'work', model: 'claude-sonnet-4-6', cost: 0.5 },
-          { sessionId: 's3', agentId: 'agent-pan-1-review-security', startedAt: '', endedAt: null, type: 'review', model: 'claude-sonnet-4-6', cost: 0.5 },
+          { sessionId: '0f4c1a52-1d7e-4a52-9a1c-6f2b7d9e0a11', agentId: 'agent-pan-1', cost: 1, tokenCount: 400 },
+          { sessionId: '7b9d2c30-5e6f-4b0a-8c3d-2a1f9e8d7c22', agentId: 'agent-pan-1', cost: 0.5, tokenCount: 200 },
+          { sessionId: 'c3a1e8f4-9b2d-4e7a-a5c6-1d8f3b4a6e33', agentId: 'agent-pan-1-review-security', cost: 0.5, tokenCount: 100 },
         ],
       },
     });
@@ -545,6 +559,9 @@ describe('IssueDrawerDetails', () => {
     stubWorkspace(null, false);
     renderDetails();
     expect(await screen.findByTestId('drawer-details-no-workspace')).toHaveTextContent('No workspace yet.');
+    // PAN-7144: gathering a ticket's PRs starts here, also before it has a workspace.
+    fireEvent.click(screen.getByRole('button', { name: 'Gather PRs from other projects' }));
+    expect(decodeURIComponent(window.location.pathname)).toBe('/workspace/ticket:PAN-1');
   });
 
   it('hides the no-workspace line when the workspace exists', async () => {

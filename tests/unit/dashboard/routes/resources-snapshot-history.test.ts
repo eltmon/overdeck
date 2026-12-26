@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * PAN-4311 FR-13, PAN-5847 FR-3: every resources snapshot refresh records one
- * history sample with CPU, memory, swap, disk, agents, containers, CPU PSI and
- * cost per hour. An unreadable metric is recorded as null, never 0.
+ * history sample with CPU, disk, agents, containers, CPU PSI and cost per hour;
+ * memory and swap come from the host health readings (PAN-7055). An unreadable metric is recorded as null, never 0.
  */
 
 const recordResourceHistorySample = vi.hoisted(() => vi.fn());
@@ -102,8 +102,6 @@ describe('resources snapshot history wiring (PAN-4311, PAN-5847)', () => {
     expect(recordResourceHistorySample).toHaveBeenCalledTimes(1);
     expect(recordResourceHistorySample).toHaveBeenCalledWith({
       cpuPercent: 37,
-      memoryPercent: 25,
-      swapPercent: 12.5,
       diskPercent: 30,
       runningAgents: 4,
       dockerContainers: 6,
@@ -113,17 +111,14 @@ describe('resources snapshot history wiring (PAN-4311, PAN-5847)', () => {
     });
   });
 
-  it('records unknown disk and memory as null, never 0', async () => {
+  it('records unknown disk as null, never 0', async () => {
     vitalsOverride.value = {
       disk: { usedBytes: 0, freeBytes: 0 },
-      mem: { usedBytes: null, availableBytes: null, swapUsedBytes: null, swapTotalBytes: null },
     };
 
     await refreshResourcesSnapshot();
 
     expect(recordResourceHistorySample).toHaveBeenCalledWith(expect.objectContaining({
-      memoryPercent: null,
-      swapPercent: null,
       diskPercent: null,
     }));
   });

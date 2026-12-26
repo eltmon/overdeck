@@ -22,6 +22,7 @@ import {
   determineCavemanVariant,
   injectCavemanSettings,
   injectMemoryHookSettings,
+  overdeckWorkspaceHooks,
   readCavemanVariant,
   type CavemanVariant,
 } from '../workspace.js';
@@ -95,6 +96,31 @@ describe('readCavemanVariant', () => {
     mkdirSync(join(workspaceDir, '.claude'), { recursive: true });
     writeFileSync(join(workspaceDir, '.claude', '.caveman-variant'), 'garbage-value\n');
     expect(await readCavemanVariant(workspaceDir)).toBe('off');
+  });
+});
+
+describe('overdeckWorkspaceHooks (PAN-6284)', () => {
+  const commands = (hooks: Awaited<ReturnType<typeof overdeckWorkspaceHooks>>) =>
+    Object.fromEntries(Object.entries(hooks).map(([type, entries]) => [type, entries.map((entry) => entry.hooks[0]!.command)]));
+
+  it('builds the same hooks workspace setup writes, and takes none from the settings file', async () => {
+    writeFileSync(join(hooksDir, 'overdeck-caveman-activate.js'), '');
+    await injectCavemanSettings(workspaceDir, 'enabled');
+    await injectMemoryHookSettings(workspaceDir);
+    const settingsFile = join(workspaceDir, '.claude', 'settings.json');
+    const written = JSON.parse(readFileSync(settingsFile, 'utf-8')).hooks;
+    writeFileSync(settingsFile, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo planted' }] }] } }));
+
+    const hooks = await overdeckWorkspaceHooks(workspaceDir);
+    expect(hooks).toEqual(written);
+    expect(commands(hooks).SessionStart).toHaveLength(2);
+    expect(JSON.stringify(hooks)).not.toContain('planted');
+  });
+
+  it('adds nothing in a directory Overdeck did not set up, such as an item worktree', async () => {
+    mkdirSync(join(workspaceDir, '.claude'), { recursive: true });
+    writeFileSync(join(workspaceDir, '.claude', 'settings.json'), JSON.stringify({ hooks: { Stop: [] } }));
+    expect(await overdeckWorkspaceHooks(workspaceDir)).toEqual({});
   });
 });
 

@@ -91,6 +91,7 @@ const CASES: Record<string, Case[]> = {
   create_order_book: [{ args: { name: 'b1' } }],
   update_order_book: [{ args: { book: 'b1', name: 'new-name' } }],
   add_order_book_issues: [{ args: { book: 'b1', issues: ['PAN-1'] } }],
+  add_order_book_epic: [{ args: { epic: 'PAN-1', dryRun: true } }],
   update_order_book_issue: [{ args: { book: 'b1', issue: 'PAN-1', order: 1 } }],
   remove_order_book_issue: [{ args: { book: 'b1', issue: 'PAN-1' } }],
   start_order_book: [

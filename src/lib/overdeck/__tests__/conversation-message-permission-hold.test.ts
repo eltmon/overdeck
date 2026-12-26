@@ -135,7 +135,7 @@ describe('handleConversationMessage permission hold', () => {
     const { response, ensure, deliver } = await send();
     expect(response.status).toBe(200);
     expect(ensure).toHaveBeenCalledTimes(1);
-    expect(deliver).toHaveBeenCalledWith('conv-hold', 'Look like a lot of stuff has been merged?', 'conversation-message', expect.anything());
+    expect(deliver).toHaveBeenCalledWith('conv-hold', 'Look like a lot of stuff has been merged?', 'conversation-message', expect.anything(), { origin: 'system' });
   });
 
   it('PAN-5169: the permission hold keeps the default tmux fallback, never legacyTmuxFallback: false', async () => {

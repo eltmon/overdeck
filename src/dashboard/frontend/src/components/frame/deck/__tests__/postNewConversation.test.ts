@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { planNewConversation, postNewConversation } from '../postNewConversation';
 import { useNewConversationDefaults } from '../newConversationDefaults';
 import { useDashboardStore } from '../../../../lib/store';
+import { readFirstMessage, resetFirstMessages } from '../../../../lib/firstMessage';
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), info: vi.fn() }) }));
 
@@ -20,6 +21,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  localStorage.clear();
+  resetFirstMessages();
   useDashboardStore.setState({ planUsage: null } as Parameters<typeof useDashboardStore.setState>[0]);
 });
 
@@ -67,5 +70,34 @@ describe('postNewConversation', () => {
   it('rejects with the server error text', async () => {
     response = { ok: false, status: 500, body: { error: 'boom' } };
     await expect(postNewConversation(client, { projectKey: 'proj' })).rejects.toThrow('boom');
+  });
+
+  // PAN-7143: the first message is kept in the browser until the transcript has it.
+  function firstMessageKeys(): string[] {
+    return Object.keys(localStorage).filter((key) => key.startsWith('overdeck:first-message:'));
+  }
+
+  it('stores the trimmed multiline first message under the created name before it resolves', async () => {
+    const conv = await postNewConversation(client, { projectKey: 'proj', message: '  line one\nline two\nline three \n' });
+    expect(conv.name).toBe('new-conv');
+    expect(readFirstMessage('new-conv')?.body).toBe('line one\nline two\nline three');
+    expect(firstMessageKeys()).toEqual(['overdeck:first-message:new-conv']);
+  });
+
+  it('stores the moved attachment paths from the create response', async () => {
+    response = { ok: true, status: 200, body: { id: 42, name: 'new-conv', attachments: ['/conv/new-conv/shot.png'] } };
+    await postNewConversation(client, { message: 'see /drafts/d1/shot.png', extras: { attachments: ['/drafts/d1/shot.png'], draftId: 'd1' } });
+    expect(readFirstMessage('new-conv')).toMatchObject({ body: 'see /conv/new-conv/shot.png', attachments: ['/conv/new-conv/shot.png'] });
+  });
+
+  it('stores nothing without a message', async () => {
+    await postNewConversation(client, { projectKey: 'proj' });
+    expect(firstMessageKeys()).toEqual([]);
+  });
+
+  it('stores nothing when the server refuses the create', async () => {
+    response = { ok: false, status: 400, body: { error: 'too long' } };
+    await expect(postNewConversation(client, { projectKey: 'proj', message: 'hello' })).rejects.toThrow('too long');
+    expect(firstMessageKeys()).toEqual([]);
   });
 });

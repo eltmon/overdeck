@@ -120,15 +120,22 @@ export function resolveWorkspaceRef(ref: string): WorkspaceRefResolution {
   return { workspace: null, ambiguous: false };
 }
 
+type OverdeckDatabase = ReturnType<typeof getOverdeckDatabase>;
+/** PAN-7177: prepared once per database. Issue lists ask per issue, and preparing cost more than the lookup. */
+const workspaceForIssueStatements = new WeakMap<OverdeckDatabase, ReturnType<OverdeckDatabase['prepare']>>();
+
 /** The non-archived kind='issue' workspace row for an issue, or null. */
 export function getWorkspaceForIssue(issueId: string): WorkspaceRow | null {
   const db = getOverdeckDatabase();
-  const row = db
-    .prepare(
+  let statement = workspaceForIssueStatements.get(db);
+  if (!statement) {
+    statement = db.prepare(
       `SELECT ${WORKSPACE_COLUMNS} FROM workspaces
        WHERE kind = 'issue' AND issue_id = ? AND is_archived = 0`,
-    )
-    .get(issueId) as Record<string, unknown> | undefined;
+    );
+    workspaceForIssueStatements.set(db, statement);
+  }
+  const row = statement.get(issueId) as Record<string, unknown> | undefined;
   return row ? rowToWorkspace(row) : null;
 }
 

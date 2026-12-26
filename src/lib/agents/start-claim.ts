@@ -211,6 +211,20 @@ export async function claimAgentStart(agentId: string, options: StartClaimOption
   throw new AgentAlreadyRunningError(agentId, 'starting', raw ? describeHolder(raw) : undefined);
 }
 
+/**
+ * PAN-6982: run a launch under the start claim for `agentId`, released when it
+ * settles. `spawnRun` wraps every role run in it, so a role run whose launcher
+ * a reload SIGKILLed is told apart from a slow one (`isAgentStartInFlight`).
+ */
+export async function withAgentStartClaim<T>(agentId: string, launch: () => Promise<T>): Promise<T> {
+  const claim = await claimAgentStart(agentId);
+  try {
+    return await launch();
+  } finally {
+    await claim.release();
+  }
+}
+
 function ownedClaim(agentId: string, path: string, holder: StartClaimHolder): StartClaim {
   let released = false;
   const isOurs = async (): Promise<boolean> => {

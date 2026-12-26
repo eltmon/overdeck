@@ -46,6 +46,20 @@ no code updates `agent_id`, `source_file` or `cost` of an existing
 `getAgentCostStats` reads lifetime totals from it and scans `cost_events` only
 for the 30-minute burn window over `idx_cost_agent_id`.
 
+`cost_issue_day_rollup` and its three `_v1` triggers
+(`src/lib/overdeck/cost-issue-day-rollup.ts`, PAN-7371) hold one row per UTC
+day (`ts / 86400000`), upper-case issue id and account key (`''` for NULL) with
+`cost`, `unpriced`, `first_ts` and `last_ts`, only for issue ids with a digit.
+The same watermark install and the same `_v1`/`_v2` rule apply, outside
+`OVERDECK_TABLE_COUNT`. Update and delete group the affected day again. Unlike
+the other rollups it is not installed from `ensureRuntimeIndexesSync`, which
+runs on every writable open, also in hooks and on the main thread, because the
+fill reads the whole cost history: the dashboard fills it on demand on the
+`long` lane of its database worker before the first delivery metrics read.
+`listDeliveryCostRowsJob` reads the first day of a window from `cost_events`
+and the later days from the rollup, and all of it from `cost_events` until the
+rollup exists.
+
 The five PAN-6436 hot-query indexes (`conversations_tmux_session_idx`,
 `idx_workspace_issue_active`, `events_timestamp_idx`, `events_type_seq_idx`,
 `event_idempotency_created_at_idx`) live in both `0000_overdeck_init.sql` and

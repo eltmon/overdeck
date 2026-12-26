@@ -227,6 +227,53 @@ describe('runContractGateCheck', () => {
     expect(lines).toEqual([]);
   });
 
+  describe('rows that already passed on this tree (PAN-7390)', () => {
+    const log = vi.fn();
+
+    /** Run the check with the rows in `red` failing and those in `skipped` checking nothing; returns the rows that started. */
+    async function started({ red = [], skipped = [] }: { red?: string[]; skipped?: string[] } = {}): Promise<string[]> {
+      const runGates = vi.fn<typeof runQualityGates>(async (gates) => Object.keys(gates).map((name) => ({
+        name, passed: !red.includes(name), required: false, output: '', durationMs: 1, ...(skipped.includes(name) ? { skipped: true } : {}),
+      })));
+      await runContractGateCheck(roots(), 'PAN-7390', { runGates, exit: vi.fn() as never, warn: vi.fn(), log });
+      return runGates.mock.calls.flatMap(([gates]) => Object.keys(gates));
+    }
+
+    beforeEach(async () => {
+      log.mockClear();
+      mkdirSync(join(repoDir, 'a'));
+      mkdirSync(join(repoDir, '.overdeck'));
+      await commitContractGatesAnd(() => {
+        writeTable([{ id: 'r1', paths: ['a/**'] }, { id: 'r2', paths: ['a/**'] }]);
+        writeFileSync(join(repoDir, 'a', 'x.ts'), 'export const x = 1;\n');
+      });
+    });
+
+    it('do not start, and are named with their time', async () => {
+      expect(await started()).toEqual(['r1', 'r2']);
+      expect(await started()).toEqual([]);
+      expect(log.mock.calls.flat().join('\n')).toMatch(/Already passed for this tree, not run again: r1 \(\d{4}-/);
+    });
+
+    it('do not start when another row failed, which starts again until it passes', async () => {
+      expect(await started({ red: ['r2'] })).toEqual(['r1', 'r2']);
+      expect(await started({ red: ['r2'] })).toEqual(['r2']);
+      expect(await started()).toEqual(['r2']);
+      expect(await started()).toEqual([]);
+    });
+
+    it('do not count when the row checked nothing', async () => {
+      await started({ skipped: ['r1'] });
+      expect(await started()).toEqual(['r1']);
+    });
+
+    it('start again in a dirty tree', async () => {
+      await started();
+      writeFileSync(join(repoDir, 'README.md'), 'edited\n');
+      expect(await started()).toEqual(['r1', 'r2']);
+    });
+  });
+
   it("includes the error in a failed result block with empty output (ac2)", async () => {
     mkdirSync(join(repoDir, 'a'), { recursive: true });
     await commitContractGatesAnd(() => {

@@ -5,13 +5,15 @@
 import { dirname, join } from 'node:path';
 
 import { shellQuote } from '../shell-quote.js';
-import { OVERDECK_AGENT_TOKEN_FILE } from './paths.js';
+import { OVERDECK_AGENT_TOKEN_FILE, OVERDECK_ISOLATED } from './paths.js';
 import { pathFilterLines } from './prerequisites.js';
 
 /** What `prepareAgentIsolation` hands the launcher generator for one isolated launch. */
 export interface LaunchIsolation {
   /** The Claude Code `--settings` file (claude-code launches only). */
   settingsFile?: string;
+  /** Overdeck's copy of the project's `CLAUDE.md` files, appended to the system prompt (claude-code launches only). */
+  projectInstructionsFile?: string;
   /** Exported before the harness starts. */
   env: Record<string, string>;
   /** Unset before the harness starts (a long-lived terminal server may carry a stale value). */
@@ -32,6 +34,11 @@ export interface LaunchIsolation {
   touchFiles?: Array<{ path: string; content: string }>;
   /** `<home>/isolation/roots/<agentId>.json`: the launcher records its pid and start time there (D-10). */
   rootFile: string;
+}
+
+/** True for the text of an isolated launch's launcher: `isolationLauncherLines` writes this export into every one. */
+export function launcherIsIsolated(script: string): boolean {
+  return script.split('\n').includes(`export ${OVERDECK_ISOLATED}=${shellQuote('1')}`);
 }
 
 /**
@@ -94,9 +101,17 @@ export function isolationLauncherLines(isolation: LaunchIsolation): string[] {
   return lines;
 }
 
-/** ` --settings "$PAN_ISO_SETTINGS"` for a claude-code command (set by `isolationLauncherLines`), or `''`. */
+/**
+ * ` --settings "$PAN_ISO_SETTINGS" --setting-sources user` for a claude-code command (the variable is
+ * set by `isolationLauncherLines`), or `''`.
+ *
+ * PAN-6284: project settings, `.mcp.json`, skills and agents come from files the agent can commit, and
+ * Claude Code runs their commands outside the Bash sandbox. So an isolated launch loads user settings
+ * only, however a project file reached the directory. What Overdeck keeps in project settings is in
+ * the `--settings` file (`overdeck-settings.ts`).
+ */
 export function isolationSettingsArg(isolation: LaunchIsolation | undefined): string {
-  return isolation?.settingsFile ? ' --settings "$PAN_ISO_SETTINGS"' : '';
+  return isolation?.settingsFile ? ' --settings "$PAN_ISO_SETTINGS" --setting-sources user' : '';
 }
 
 /** D-15: the launcher's own post-exit `pan` calls keep the operator credential. */

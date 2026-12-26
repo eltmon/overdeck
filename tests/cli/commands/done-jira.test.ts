@@ -52,6 +52,17 @@ describe('updateJiraToInReview (PAN-5152)', () => {
     mocks.transitionJiraIssue.mockResolvedValue({ kind: 'error', message: 'Jira rejected the credentials (HTTP 401).' });
     await expect(updateJiraToInReview('PROJ-3', ['https://github.com/o/r/pull/9'], 'note')).resolves.toBe(false);
   });
+
+  // PAN-7108 (WI-7, done-gate.ac1): a kept ticket still links the PR and posts the comment.
+  it('still links and comments, sends no transition, and returns false for a kept ticket', async () => {
+    mocks.transitionJiraIssue.mockResolvedValue({ kind: 'kept', message: 'PROJ-3: status left to Jira' });
+    const prUrl = 'https://github.com/o/r/pull/9';
+
+    await expect(updateJiraToInReview('PROJ-3', [prUrl], 'note')).resolves.toBe(false);
+
+    expect(mocks.linkJiraPullRequest).toHaveBeenCalledWith('PROJ-3', prUrl);
+    expect(mocks.commentOnJiraIssue).toHaveBeenCalledWith('PROJ-3', '🤖 **Agent completed work:**\n\nnote');
+  });
 });
 
 describe('refuseIfJiraIssueClosed (PAN-5152)', () => {

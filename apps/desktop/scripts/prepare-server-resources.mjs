@@ -74,6 +74,13 @@ if (!existsSync(join(distDashboard, "server.js"))) {
   console.error("  Run 'npm run build' at the repo root first.");
   process.exit(1);
 }
+// PAN-7253: a plain script beside the bundle, which the server runs as its own process.
+const SPAWN_HELPER = "spawn-helper.mjs";
+if (!existsSync(join(distDashboard, SPAWN_HELPER))) {
+  console.error(`[prepare-server] Spawn helper not found: ${join(distDashboard, SPAWN_HELPER)}`);
+  console.error("  Run 'npm run build' at the repo root first.");
+  process.exit(1);
+}
 if (!existsSync(join(distDashboard, "public/index.html"))) {
   console.error(`[prepare-server] Frontend assets not found: ${join(distDashboard, "public")}`);
   console.error("  Run 'npm run build' at the repo root first.");
@@ -94,7 +101,8 @@ const jsFiles = readdirSync(distDashboard, { withFileTypes: true }).filter(
 for (const entry of jsFiles) {
   cpSync(join(distDashboard, entry.name), join(serverDir, entry.name));
 }
-console.log(`[prepare-server] Copied ${jsFiles.length} server chunks → server/`);
+cpSync(join(distDashboard, SPAWN_HELPER), join(serverDir, SPAWN_HELPER));
+console.log(`[prepare-server] Copied ${jsFiles.length} server chunks and the spawn helper → server/`);
 
 cpSync(join(distDashboard, "public"), join(serverDir, "public"), { recursive: true });
 console.log("[prepare-server] Copied frontend assets → server/public/");
@@ -385,6 +393,20 @@ try {
   // PAN-5702: since Electron 42, require("electron") downloads the binary on first use, so a
   // throw here is a failed download, not a missing optional tool. Never ship without the check.
   console.error(`[prepare-server] could not get the Electron binary for the ABI load check: ${error?.message ?? error}`);
+  process.exit(1);
+}
+
+// PAN-7253: the packaged server starts its helper with Electron as Node. One request through the staged script
+// proves that this Electron takes the helper's flags and runs it.
+try {
+  execFileSync(desktopRequire("electron"), [join(__dirname, "check-spawn-helper.mjs"), join(serverDir, SPAWN_HELPER)], {
+    stdio: "inherit",
+    timeout: 30_000,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+  });
+  console.log("[prepare-server] Verified: the spawn helper answers under Electron");
+} catch (error) {
+  console.error(`[prepare-server] the spawn helper does not answer under Electron: ${error?.message ?? error}`);
   process.exit(1);
 }
 

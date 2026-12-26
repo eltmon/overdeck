@@ -1,0 +1,29 @@
+/* The thin line from an epic's row to the tickets under it (PAN-7139): an elbow per row, and a line on to the next one. */
+.kid {
+  position: relative;
+}
+
+.kid::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  top: 0;
+  width: 14px;
+  height: 17px;
+  border: solid color-mix(in srgb, var(--foreground) 36%, var(--card));
+  border-width: 0 0 1.5px 1.5px;
+  border-bottom-left-radius: 7px;
+  pointer-events: none;
+}
+
+.kid:not(.last)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px solid color-mix(in srgb, var(--foreground) 36%, var(--card));
+  pointer-events: none;
+}

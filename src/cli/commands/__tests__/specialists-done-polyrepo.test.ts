@@ -55,7 +55,7 @@ vi.mock('../../../lib/agents/agent-state-read.js', () => ({ getAgentState: vi.fn
 vi.mock('../../../dashboard/server/services/pr-tab-cache.js', () => ({ bumpIssuePrTabCacheGeneration: vi.fn() }));
 vi.mock('../../../lib/cloister/pipeline-journal.js', () => ({ appendPipelineEntry: mocks.appendPipelineEntry }));
 vi.mock('../../../lib/overdeck/issue-projects.js', () => ({
-  getIssueWorkspacePath: vi.fn(() => '/projects/myn/workspaces/feature-min-1144'),
+  getReviewWorkspacePath: vi.fn(() => '/projects/myn/workspaces/feature-min-1144'),
 }));
 vi.mock('../../../lib/activity-logger.js', () => ({
   emitActivityEntry: vi.fn(),

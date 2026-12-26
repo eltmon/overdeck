@@ -61,28 +61,46 @@ Flags: `--harness <claude-code|codex>`, `--describe <text>`, `--bundle-only`, `-
 ### "pan: command not found"
 
 ```bash
+# Adds it to your shell PATH, then open a new terminal
+npx @overdeck/core install
+
 # Check if installed
-npm list -g overdeck
+npm list -g @overdeck/core
 
-# Install globally
-npm install -g overdeck
+# Or install globally
+npm install -g @overdeck/core
 
-# Or use npx
-npx overdeck doctor
+# pan doctor
+npx @overdeck/core doctor
+```
 
-# Check PATH
-echo $PATH | tr ':' '\n' | grep npm
+### "The dashboard's files were replaced on disk after it started"
+
+Running a command with `npx @overdeck/core <cmd>` is safe while the dashboard runs: `serve`,
+`up`, `restart`, `connect` and `join` run the dashboard from its own copy under
+`~/.overdeck/dashboard-copies`, and `npx @overdeck/core` commands leave a running dashboard
+alone (`up` and `serve` of another version only print the command that moves it). A dashboard
+from pnpm, yarn, bun or a project-local install still runs in place, and so does one whose
+launch printed "Overdeck could not make its own copy of the dashboard": that warning means the
+running dashboard is not protected. When such a dashboard loses its files to a later npm run,
+every failed request answers this error with code `dashboard-files-changed` (a dashboard
+started before PAN-7119 answers a bare HTTP 500 instead). The fix is a restart:
+
+```bash
+pan restart
+# or, when the CLI is not on your PATH:
+npx --yes @overdeck/core@latest restart
 ```
 
 ### "Cannot find module" errors
 
 ```bash
 # Reinstall dependencies
-npm install -g overdeck --force
+npm install -g @overdeck/core --force
 
 # Clear npm cache if needed
 npm cache clean --force
-npm install -g overdeck
+npm install -g @overdeck/core
 ```
 
 ### Node.js version issues
@@ -183,6 +201,10 @@ pan tell ISSUE-123 "What is your current status?"
 
 ### OpenCode conversation stuck after a permission ask
 
+This applies to OpenCode 1.x. If `~/.overdeck/agents/<conversation>/opencode-version` says
+2.x, there is no port or watchdog: every permission request arrives over ACP, and
+`acp-session.jsonl` shows it as `permission_request` followed by `permission_outcome`.
+
 An OpenCode Task subagent can block its parent turn if its permission request
 does not reach ACP. First check whether the host watchdog already recovered it:
 
@@ -197,12 +219,16 @@ then reply to the relevant permission id:
 
 ```bash
 OPENCODE_PORT=$(cat "$HOME/.overdeck/agents/$CONVERSATION/opencode-port")
-curl -sS "http://127.0.0.1:$OPENCODE_PORT/permission"
-curl -sS -X POST \
+opencode_auth() { printf 'user = "opencode:%s"\n' "$(cat "$HOME/.overdeck/agent-tokens/opencode-server/$CONVERSATION")"; }
+curl -sS -K <(opencode_auth) "http://127.0.0.1:$OPENCODE_PORT/permission"
+curl -sS -K <(opencode_auth) -X POST \
   "http://127.0.0.1:$OPENCODE_PORT/permission/<permission-id>/reply" \
   -H 'content-type: application/json' \
   -d '{"reply":"always"}'
 ```
+
+If the password file under `agent-tokens/opencode-server/` is absent, the conversation
+started before Overdeck set one: leave out `-K <(opencode_auth)`.
 
 If `opencode-port` is absent, the conversation predates the watchdog. Use
 `ss -ltnp` to find the loopback port owned by its `opencode acp` process.

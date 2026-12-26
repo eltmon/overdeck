@@ -12,6 +12,9 @@
  *
  * A Jira sign-in (PAN-6924) is listed too, but managed under Tracker Keys: disconnecting it must also
  * change which account this machine uses for the site.
+ *
+ * PAN-7000: the root element carries `data-state` (`loading`, `ready`, `error` or `idle`), and e2e
+ * specs wait on it before reading the panel's text.
  */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -104,7 +107,7 @@ function JiraInstallRow({ install }: { install: IntegrationInstallRow }) {
         <div className="min-w-0">
           <InstallTitle install={install} />
           <p className="text-xs text-muted-foreground mt-0.5 break-words">
-            Jira sign-in of {install.installer.name} on {machine}
+            {install.jiraPerson === undefined ? `Jira sign-in on ${machine}` : `Jira sign-in of ${install.jiraPerson} on ${machine}`}
             {' · '}Connected {relativeTime(install.installedAt)}
           </p>
         </div>
@@ -222,6 +225,8 @@ function IntegrationsBody({ data, actions }: { data: IntegrationsResponse; actio
 export function IntegrationsPanel() {
   const queryClient = useQueryClient();
   const { data, error, isLoading } = useQuery({ queryKey: INTEGRATIONS_QUERY_KEY, queryFn: loadIntegrations });
+  /** PAN-7000: the panel's observable load state, in the same order as the render branches below. */
+  const panelState = isLoading ? 'loading' : error ? 'error' : data ? 'ready' : 'idle';
   const confirm = useConfirm();
   const [refreshing, setRefreshing] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -306,7 +311,7 @@ export function IntegrationsPanel() {
   };
 
   return (
-    <div data-component="anywhere-integrations-panel">
+    <div data-component="anywhere-integrations-panel" data-state={panelState}>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <h3 className="text-sm font-medium text-foreground">Integrations</h3>
         <div className="flex flex-wrap gap-2">

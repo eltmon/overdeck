@@ -38,7 +38,7 @@ import type { RuntimeName } from './runtimes/types.js';
 import { getBuiltInDefaultHarness } from './providers.js';
 import { defaultBackgroundAiFeatures, type BackgroundAiFeature } from './background-ai/registry.js';
 import { hasModelCapability, MODEL_DEPRECATIONS, resolveModelId } from './model-capabilities.js';
-import { isEffortLevel, KNOWN_HARNESSES, restoreMaskedSecrets } from '@overdeck/contracts';
+import { DESIGN_LANGUAGE_RULE, isDesignLanguage, isEffortLevel, KNOWN_HARNESSES, restoreMaskedSecrets } from '@overdeck/contracts';
 import { effortConfigErrors } from './agents/effort-support.js';
 import { synchronizeAnalyticsServices } from './telemetry/service.js';
 import { ensureOperatorHash } from './telemetry/operator-hash.js';
@@ -48,6 +48,8 @@ import { API_TTS_KEYS, validateApiTtsConfigFields, toApiTtsConfig, type ApiTtsCo
 export type { ApiTtsConfig } from './settings-api-tts.js';
 import { displaySettingsFromConfig, validateDisplaySettings, type ApiDisplayConfig } from './settings-api-display.js';
 import { invalidateDisplayConfig } from './currency/display-config.js';
+import { networkConfigForSave, networkSettingsFromConfig, validateNetworkSettings, type ApiNetworkConfig } from './settings-api-network.js';
+import { applyDataModeSetting } from './network/data-mode-setting.js';
 import { usageSettingsFromConfig, validateUsageSettings, type ApiUsageConfig } from './settings-api-usage.js';
 import { invalidatePlanUsageConfig } from './plan-usage/config.js';
 
@@ -164,7 +166,7 @@ export interface ApiSettingsConfig {
   };
   /** Overdeck Theme design language (PAN-3410). open_in_editor_command is config.yaml-only, not surfaced here. */
   ui?: {
-    theme?: 'ledger' | 'broadsheet';
+    theme?: DesignLanguage;
   };
   tracker_keys?: {
     linear?: string;
@@ -231,6 +233,7 @@ export interface ApiSettingsConfig {
   dashboard?: { require_token_mint?: boolean };
   harnesses?: ApiHarnessesConfig; // PAN-5108, global config only
   display?: ApiDisplayConfig; // PAN-6010
+  network?: ApiNetworkConfig; // PAN-7396
   usage?: ApiUsageConfig; // PAN-6054
   tiered_execution?: ApiTieredExecutionConfig;
 }
@@ -711,6 +714,7 @@ export function loadSettingsApi(): ApiSettingsConfig {
     dashboard: { require_token_mint: readRemoteAccessConfig().requireTokenMint },
     harnesses: { auto_update: config.harnesses?.autoUpdate ?? true },
     display: displaySettingsFromConfig(),
+    network: networkSettingsFromConfig(config.network),
     usage: usageSettingsFromConfig(),
     tiered_execution: config.tieredExecution,
   };
@@ -817,6 +821,7 @@ async function writeYamlConfigPreservingComments(yamlConfig: YamlConfig): Promis
   if (isRecord(config.harnesses)) setBlockMergePreserving(doc, ['harnesses'], config.harnesses as Record<string, unknown>);
   // PAN-6010: never delete the block when a PUT omits it.
   if (isRecord(config.display)) setBlockMergePreserving(doc, ['display'], config.display as Record<string, unknown>);
+  if (isRecord(config.network)) setBlockMergePreserving(doc, ['network'], config.network as Record<string, unknown>);
   if (isRecord(config.usage)) setBlockMergePreserving(doc, ['usage'], config.usage as Record<string, unknown>);
 
   // config.yaml holds provider API keys (PAN-6367): never world-readable. writeFile's mode
@@ -1020,6 +1025,7 @@ async function saveSettingsApiPromiseUnlocked(
     dashboard: settings.dashboard,
     harnesses: settings.harnesses,
     display: settings.display ? { currency: settings.display.currency?.toUpperCase(), locale: settings.display.locale } : undefined,
+    network: networkConfigForSave(settings.network, currentConfig.network),
     usage: settings.usage,
     tiered_execution: tieredExecutionConfigForSave(settings.tiered_execution, {
       providerAuth: currentConfig.providerAuth,
@@ -1034,6 +1040,7 @@ async function saveSettingsApiPromiseUnlocked(
   invalidateRemoteAccessConfig();
   invalidateDisplayConfig();
   invalidatePlanUsageConfig();
+  await applyDataModeSetting();
   await synchronizeAnalyticsServices();
   // PAN-4264: turning operator grouping on derives the hash (one gh call).
   if (settings.telemetry?.operatorGrouping === true) void ensureOperatorHash();
@@ -1137,6 +1144,7 @@ async function updateSettingsApi(updates: Partial<ApiSettingsConfig>): Promise<A
     dashboard: { ...current.dashboard, ...updates.dashboard },
     harnesses: { ...current.harnesses, ...updates.harnesses },
     display: { ...current.display, ...updates.display },
+    network: { ...current.network, ...updates.network },
     usage: { ...current.usage, ...updates.usage },
   };
 
@@ -1315,6 +1323,7 @@ export function validateSettingsApi(settings: ApiSettingsConfig): ValidationResu
   }
   validateHarnessesSettings(settings.harnesses, errors);
   validateDisplaySettings(settings.display, errors);
+  validateNetworkSettings(settings.network, errors);
   validateUsageSettings(settings.usage, errors);
 
   if (settings.tiered_execution !== undefined) {
@@ -1327,12 +1336,8 @@ export function validateSettingsApi(settings: ApiSettingsConfig): ValidationResu
     if (tieredExecutionError) errors.push(tieredExecutionError);
   }
 
-  if (
-    settings.ui?.theme !== undefined &&
-    settings.ui.theme !== 'ledger' &&
-    settings.ui.theme !== 'broadsheet'
-  ) {
-    errors.push('ui.theme must be ledger or broadsheet');
+  if (settings.ui?.theme !== undefined && !isDesignLanguage(settings.ui.theme)) {
+    errors.push(`ui.theme ${DESIGN_LANGUAGE_RULE}`);
   } else if (
     // PAN-3410 review finding (cycle 9): PUT /api/settings validated an
     // explicit theme change, then silently discarded it and reported success

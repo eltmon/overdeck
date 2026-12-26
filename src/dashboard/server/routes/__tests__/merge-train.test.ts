@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReadySetUnavailableError } from '../../../../lib/overdeck/ready-set.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 
 const projectsMocks = vi.hoisted(() => ({
@@ -672,6 +673,16 @@ describe('PAN-1696 merge-train-routes', () => {
       );
 
       expect(result).toEqual({ status: 409, body: { error: expect.stringContaining('MIN-831 is not merge-eligible:') } });
+      expect(mergeBatchMocks.shipMergeBatch).not.toHaveBeenCalled();
+    });
+
+    it('merges nothing and says so when the ready set is not known (PAN-7396)', async () => {
+      const result = await postMergeTrainMergeNextPayload(
+        { n: 1, project: 'myn' },
+        { getOrderedIssueIds: async () => { throw new ReadySetUnavailableError('/myn', 'the GitHub PR listing could not be read'); } },
+      );
+
+      expect(result).toEqual({ status: 503, body: { error: expect.stringContaining('Nothing was merged') } });
       expect(mergeBatchMocks.shipMergeBatch).not.toHaveBeenCalled();
     });
 

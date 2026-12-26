@@ -12,8 +12,9 @@ import {
   type RuntimeCensus,
 } from '../../../lib/runtime-census.js';
 import { isHarnessProcessAlive } from '../../../lib/tmux.js';
-import { hostTerminalBackendName } from '../../../lib/terminal-backends/select.js';
+import { herdrSessionName, herdrSocketPath, hostTerminalBackendName } from '../../../lib/terminal-backends/select.js';
 import { listHerdrAgents } from '../../../lib/terminal-backends/herdr.js';
+import { probeHerdrServer } from '../../../lib/herdr-setup/server-probe.js';
 import { conversationHarnessAlive } from '../../../lib/overdeck/conversation-liveness.js';
 import type { TerminalBackendName } from '../../../lib/terminal-backends/types.js';
 
@@ -35,6 +36,8 @@ export interface ConversationLivenessView {
   readonly sampledAt: number;
   readonly census: RuntimeCensus;
   readonly graceMs: number;
+  /** Every live session this tick's inventories list: the configured backend's, plus legacy tmux ones on Herdr. */
+  readonly liveSessions: ReadonlySet<string>;
   /** The session/pane is gone entirely. */
   sessionGone(tmuxSession: string): boolean;
   /** The session/pane is there but its harness has exited. */
@@ -58,17 +61,38 @@ interface HerdrConversationInventory {
   readonly exited: ReadonlySet<string>;
 }
 
+/** Why Herdr, as the configured backend, did not answer the last view; null when it did, and on a tmux host. */
+let herdrReadError: string | null = null;
+
+/** The configured backend's own last error, for the skipped-tick log (PAN-7053). */
+export function lastHerdrReadError(): string | null {
+  return herdrReadError;
+}
+
 /** Herdr's live and exited agents by name, or null when the socket did not answer. */
-async function readHerdrConversationInventory(): Promise<HerdrConversationInventory | null> {
+async function readHerdrConversationInventory(
+  onError: (reason: string) => void = () => {},
+): Promise<HerdrConversationInventory | null> {
   try {
     const agents = await listHerdrAgents();
     return {
       alive: new Set(agents.filter((agent) => agent.state !== 'exited').map((agent) => agent.agentId)),
       exited: new Set(agents.filter((agent) => agent.state === 'exited').map((agent) => agent.agentId)),
     };
-  } catch {
+  } catch (error) {
+    onError(error instanceof Error ? error.message : String(error));
     return null;
   }
+}
+
+/**
+ * Every Herdr pane dies with its server, so a server proven dead holds no agent
+ * (PAN-7053). Only the boot repair asks: mid-run, a crashed server is back in
+ * seconds, and the poll must leave the rows alone for the restart offer.
+ */
+async function emptyInventoryWhenServerIsDead(): Promise<HerdrConversationInventory | null> {
+  const server = await probeHerdrServer({ session: herdrSessionName(), socket: herdrSocketPath() });
+  return server.state === 'dead' ? { alive: new Set(), exited: new Set() } : null;
 }
 
 function tmuxView(census: RuntimeCensus, herdr: HerdrConversationInventory | null): ConversationLivenessView {
@@ -77,6 +101,7 @@ function tmuxView(census: RuntimeCensus, herdr: HerdrConversationInventory | nul
     sampledAt: census.sampledAt,
     census,
     graceMs: SPAWN_GRACE_PERIOD_MS,
+    liveSessions: census.sessionNames,
     sessionGone: (name) => !census.sessionNames.has(name) && !onHerdr(name),
     harnessGone: async (name) => !onHerdr(name) && census.sessionNames.has(name)
       && !(await runtimeCensusHasHarnessProcess(census, name)),
@@ -115,6 +140,7 @@ function herdrView(inventory: HerdrConversationInventory, census: RuntimeCensus,
     sampledAt,
     census,
     graceMs: HERDR_SPAWN_GRACE_PERIOD_MS,
+    liveSessions: new Set([...inventory.alive, ...(census.available ? census.sessionNames : [])]),
     sessionGone: (name) => !unknown(name) && !inventory.alive.has(name) && !inventory.exited.has(name) && !legacySession(name),
     harnessGone: async (name) => {
       if (inventory.alive.has(name)) return false;
@@ -131,13 +157,22 @@ function herdrView(inventory: HerdrConversationInventory, census: RuntimeCensus,
   };
 }
 
-/** The tick's liveness view, or null when the backend could not be read (mark nothing). */
-export async function readConversationLivenessView(fresh: boolean): Promise<ConversationLivenessView | null> {
+/**
+ * The tick's liveness view, or null when the backend could not be read (mark
+ * nothing). `deadServerIsEmpty` reads a Herdr server proven dead as one that
+ * holds no agents, instead of as unanswered.
+ */
+export async function readConversationLivenessView(
+  fresh: boolean,
+  options: { deadServerIsEmpty?: boolean } = {},
+): Promise<ConversationLivenessView | null> {
+  herdrReadError = null;
   const census = fresh ? await refreshRuntimeCensus() : await getRuntimeCensus();
   if ((await hostTerminalBackendName()) !== 'herdr') {
     return census.available ? tmuxView(census, await readHerdrConversationInventory()) : null;
   }
   const sampledAt = Date.now();
-  const inventory = await readHerdrConversationInventory();
+  const inventory = await readHerdrConversationInventory((reason) => { herdrReadError = reason; })
+    ?? (options.deadServerIsEmpty ? await emptyInventoryWhenServerIsDead() : null);
   return inventory ? herdrView(inventory, census, sampledAt) : null;
 }
