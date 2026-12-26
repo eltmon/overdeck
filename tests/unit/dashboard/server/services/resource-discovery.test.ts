@@ -714,7 +714,7 @@ describe('resource-discovery membership-aware state labels', () => {
       expect.objectContaining({
         issueId: 'PAN-3341',
         hasPrd: true,
-        stateLabel: 'Merged — Needs Close-Out',
+        stateLabel: 'Merged — Close-Out Pending',
       }),
     ]);
   });

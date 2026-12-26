@@ -8,7 +8,9 @@ import {
   setPatrolRunObserver,
 } from '../../lib/cloister/deacon-lite.js';
 import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '../../lib/cloister/agent-status-events.js';
+import { onCloseOutOutlookChanged } from '../../lib/cloister/close-out-outlook.js';
 import { createDeaconEventClient } from '../../lib/cloister/deacon-event-client.js';
+import { startDeaconGitHubBudget } from '../../lib/github-quota/budget-link.js';
 import { startRemoteGitHubLocalState } from '../../lib/github-state/remote-local-state.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
 import { startDataModeWatch } from '../../lib/network/data-mode.js';
@@ -21,6 +23,7 @@ import { startAgentStateFullLook } from './services/agent-state-full-look.js';
 
 // PAN-7396: before anything reads the environment to start a process.
 adoptStartHoldFromParent();
+startDeaconGitHubBudget(); // PAN-7438: before anything can ask GitHub
 const dataMode = startDataModeWatch(readDataModeSetting);
 
 function internalDashboardUrl(): string {
@@ -70,6 +73,11 @@ setAgentStatusChangedNotifier((state, previousStatus, hasLiveTmuxSession) => {
 // dashboard process (which never runs deacon-lite itself) can report status.
 setPatrolRunObserver((report) => {
   process.send?.({ type: 'patrol-done', at: report.at, error: report.error, held: heldStart()?.items ?? [] });
+});
+
+// PAN-7452: only this process knows when a merged issue closes by itself, and the dashboard shows it.
+onCloseOutOutlookChanged((issueId, outlook) => {
+  process.send?.({ type: 'close-out-outlook', issueId, outlook });
 });
 
 process.on('message', (message) => {

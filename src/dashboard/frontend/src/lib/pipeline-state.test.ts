@@ -83,14 +83,14 @@ describe('derived state → lane (PAN-3917 FR-6)', () => {
 describe('shipRowStatus (PAN-6349)', () => {
   it('reads ready, merged and closed derived states into their row statuses', () => {
     expect(shipRowStatus(derived('ready'))).toBe('ready-to-merge');
-    expect(shipRowStatus(derived('merged'))).toBe('needs-close-out');
+    expect(shipRowStatus(derived('merged'))).toBe('merged');
     expect(shipRowStatus(derived('closed'))).toBe('closed');
   });
 
-  it('post_merge_limbo membership forces needs-close-out regardless of derived state', () => {
+  it('post_merge_limbo membership forces merged regardless of derived state', () => {
     const limbo = { available: true as const, inPipeline: true, bucket: 'post_merge_limbo' as const, labelDrift: null };
-    expect(shipRowStatus(derived('working'), { pipelineMembership: limbo })).toBe('needs-close-out');
-    expect(shipRowStatus(derived('ready'), { pipelineMembership: limbo })).toBe('needs-close-out');
+    expect(shipRowStatus(derived('working'), { pipelineMembership: limbo })).toBe('merged');
+    expect(shipRowStatus(derived('ready'), { pipelineMembership: limbo })).toBe('merged');
   });
 
   it('non-limbo membership falls through to the derived state', () => {
