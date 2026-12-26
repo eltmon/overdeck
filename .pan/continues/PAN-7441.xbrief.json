@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7441",
   "created": "2026-12-26T21:46:40.281Z",
-  "updated": "2026-12-26T21:54:57.792Z",
+  "updated": "2026-12-26T21:54:58.304Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "deacon-waits.ac4": {
       "status": "completed",
       "doneAt": "2026-12-26T21:54:57.791Z"
+    },
+    "kept-lists": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7441",
+      "claimedAt": "2026-12-26T21:54:58.303Z"
     }
   }
 }
