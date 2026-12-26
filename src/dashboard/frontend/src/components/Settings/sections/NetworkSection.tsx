@@ -5,9 +5,9 @@ import { type SettingsConfig } from '../types';
 type DataMode = NonNullable<NonNullable<SettingsConfig['network']>['data_mode']>;
 
 const MODES: ReadonlyArray<{ value: DataMode; label: string; does: string }> = [
-  { value: 'auto', label: 'Automatic', does: 'Saves data on an iPhone hotspot, and on any connection this computer marks as metered.' },
-  { value: 'normal', label: 'Never save data', does: 'Uses the network normally on every connection.' },
-  { value: 'low', label: 'Always save data', does: 'Saves data on every connection.' },
+  { value: 'normal', label: 'Never', does: 'Full speed on every connection, hotspots too.' },
+  { value: 'auto', label: 'On hotspots', does: 'Saves data on an iPhone hotspot, and on any connection this computer marks as metered.' },
+  { value: 'low', label: 'Always', does: 'Saves data on every connection.' },
 ];
 
 interface NetworkSectionProps {

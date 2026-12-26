@@ -31,10 +31,10 @@ afterEach(() => { vi.useRealTimers(); });
 afterAll(() => { rmSync(home, { recursive: true, force: true }); });
 
 describe('network.data_mode', () => {
-  it('is auto by default, and an unknown value keeps the default', () => {
-    expect(DEFAULT_CONFIG.network).toEqual({ dataMode: 'auto' });
+  it('is normal by default, and an unknown value keeps the default', () => {
+    expect(DEFAULT_CONFIG.network).toEqual({ dataMode: 'normal' });
     expect(mergeConfigs({ network: { data_mode: 'low' } }).config.network.dataMode).toBe('low');
-    expect(mergeConfigs({ network: { data_mode: 'lwo' } }).config.network.dataMode).toBe('auto');
+    expect(mergeConfigs({ network: { data_mode: 'lwo' } }).config.network.dataMode).toBe('normal');
   });
 
   it('is never taken from a project file', () => {
@@ -49,7 +49,7 @@ describe('network.data_mode', () => {
   });
 
   it('is saved, applies at once, and keeps the rest of the file', async () => {
-    expect(loadSettingsApi().network).toEqual({ data_mode: 'auto' });
+    expect(loadSettingsApi().network).toEqual({ data_mode: 'normal' });
     await saveSettingsApi({ ...loadSettingsApi(), network: { data_mode: 'low' } });
     expect(readFileSync(file, 'utf8')).toMatch(/network:\s*\n\s*data_mode: low/);
     expect(readFileSync(file, 'utf8')).toContain('# keep this');

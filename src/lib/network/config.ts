@@ -10,7 +10,8 @@ export interface NormalizedNetworkConfig {
 }
 
 export const DATA_MODE_SETTINGS: readonly DataModeSetting[] = ['auto', 'normal', 'low'];
-export const DEFAULT_NORMALIZED_NETWORK: NormalizedNetworkConfig = { dataMode: 'auto' };
+/** Full speed on every connection, hotspots too. Saving data is the operator's choice. */
+export const DEFAULT_NORMALIZED_NETWORK: NormalizedNetworkConfig = { dataMode: 'normal' };
 
 export function isDataModeSetting(value: unknown): value is DataModeSetting {
   return DATA_MODE_SETTINGS.includes(value as DataModeSetting);

@@ -1,7 +1,7 @@
 /**
  * PAN-7396: whether this machine should spare its network link.
  *
- * `network.data_mode` is `auto`, `normal` or `low` (global config only). It is
+ * `network.data_mode` is `normal` (default), `auto` or `low` (global config only). It is
  * read again at every check, so a change applies without a restart. `auto`
  * asks two sources that cost no traffic: the default gateway, and
  * NetworkManager's metered flag. Both are needed: NetworkManager reports an
@@ -26,7 +26,7 @@ export interface DataModeState {
   reason: string | null;
 }
 
-let state: DataModeState = { setting: 'auto', low: false, reason: null };
+let state: DataModeState = { setting: 'normal', low: false, reason: null };
 const listeners = new Set<(state: DataModeState) => void>();
 
 /** The last known answer. Cheap: every background call reads it. */
@@ -139,7 +139,7 @@ export function startDataModeWatch(readSetting: () => Promise<DataModeSetting>, 
 }
 
 export function resetDataModeForTests(): void {
-  state = { setting: 'auto', low: false, reason: null };
+  state = { setting: 'normal', low: false, reason: null };
   firstCheck = null;
   listeners.clear();
 }

@@ -16,7 +16,7 @@ beforeEach(() => {
 
 describe('GET /api/network/status', () => {
   it('says nothing is wrong on a normal link', () => {
-    expect(networkStatus()).toEqual({ dataMode: { setting: 'auto', low: false, reason: null }, outages: [], gitHub: null, held: null });
+    expect(networkStatus()).toEqual({ dataMode: { setting: 'normal', low: false, reason: null }, outages: [], gitHub: null, held: null });
   });
 
   it('names the hosts that do not answer, and why data is spared', () => {

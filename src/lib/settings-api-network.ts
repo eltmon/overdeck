@@ -18,11 +18,11 @@ export function validateNetworkSettings(value: unknown, errors: string[]): void 
 
 /** Older test mocks of the config have no `network`. */
 export function networkSettingsFromConfig(config: NormalizedNetworkConfig | undefined): ApiNetworkConfig {
-  return { data_mode: config?.dataMode ?? 'auto' };
+  return { data_mode: config?.dataMode ?? 'normal' };
 }
 
 /** Written only when it is or was changed, so other saves do not add the key everywhere. */
 export function networkConfigForSave(settings: ApiNetworkConfig | undefined, current: NormalizedNetworkConfig | undefined): YamlNetworkConfig | undefined {
   const mode = settings?.data_mode;
-  return mode === undefined || mode === (current?.dataMode ?? 'auto') ? undefined : { data_mode: mode };
+  return mode === undefined || mode === (current?.dataMode ?? 'normal') ? undefined : { data_mode: mode };
 }

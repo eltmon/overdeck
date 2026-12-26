@@ -11,9 +11,11 @@ afterEach(() => { status.current = undefined; });
 const settings = (network?: SettingsConfig['network']) => ({ api_keys: {}, ...(network ? { network } : {}) }) as unknown as SettingsConfig;
 
 describe('NetworkSection (PAN-7396)', () => {
-  it('shows Automatic until something else is chosen, and says what each choice does', () => {
+  it('shows full speed until something else is chosen, and says what each choice does', () => {
     const view = render(<NetworkSection formData={settings()} onSettingsChange={vi.fn()} />);
-    expect(screen.getByRole('combobox', { name: 'Save data' })).toHaveValue('auto');
+    expect(screen.getByRole('combobox', { name: 'Save data' })).toHaveValue('normal');
+    expect(screen.getByText('Full speed on every connection, hotspots too.')).toBeInTheDocument();
+    view.rerender(<NetworkSection formData={settings({ data_mode: 'auto' })} onSettingsChange={vi.fn()} />);
     expect(screen.getByText(/Saves data on an iPhone hotspot/)).toBeInTheDocument();
     view.rerender(<NetworkSection formData={settings({ data_mode: 'low' })} onSettingsChange={vi.fn()} />);
     expect(screen.getByRole('combobox')).toHaveValue('low');
@@ -23,8 +25,8 @@ describe('NetworkSection (PAN-7396)', () => {
   it('saves the choice and keeps the other settings', () => {
     const save = vi.fn();
     render(<NetworkSection formData={settings()} onSettingsChange={save} />);
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'normal' } });
-    expect(save).toHaveBeenCalledWith({ api_keys: {}, network: { data_mode: 'normal' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'auto' } });
+    expect(save).toHaveBeenCalledWith({ api_keys: {}, network: { data_mode: 'auto' } });
   });
 
   it('says whether data is saved now, and nothing while that is not known', () => {

@@ -31,7 +31,7 @@ One breaker per host and process (`breaker.ts`). After 3 connection failures in 
 
 ## Low-data mode
 
-`network.data_mode` in `~/.overdeck/config.yaml`, or **Settings → Network**: `auto` (default), `normal` or `low`. A project's config cannot set it. It is read again every 30 seconds, and at once after a save in Settings, so it needs no restart. `auto` is low when a default gateway is an iPhone hotspot's (`172.20.10.1`) or NetworkManager calls the link metered. Both checks are local. User documentation: [configuration/network.mdx](../configuration/network.mdx).
+`network.data_mode` in `~/.overdeck/config.yaml`, or **Settings → Network**: `normal` (default: full speed on every link), `auto` or `low`. A project's config cannot set it. It is read again every 30 seconds, and at once after a save in Settings, so it needs no restart. `auto` is low when a default gateway is an iPhone hotspot's (`172.20.10.1`) or NetworkManager calls the link metered. Both checks are local. User documentation: [configuration/network.mdx](../configuration/network.mdx).
 
 A dashboard that starts in low-data mode resumes no agents and rebuilds no workspace stacks by itself (`start-hold.ts`). It is decided once, at the start: leaving low-data mode launches nothing. `GET /api/network/status` lists what was held, and `POST /api/network/resume-held` lets it go. What the operator starts by hand is never held.
 

@@ -3,7 +3,7 @@ title: Network and data use
 description: "How Overdeck behaves on a phone hotspot or without a connection, and the settings for it."
 ---
 
-Overdeck asks GitHub what changed with one small request every few minutes, and shows what it last knew when it cannot ask. On a metered link it asks less.
+Overdeck asks GitHub what changed with one small request every few minutes, and shows what it last knew when it cannot ask. It runs at full speed on every connection, phone hotspots too, unless you tell it to save data.
 
 ## Save data
 
@@ -11,16 +11,16 @@ Overdeck asks GitHub what changed with one small request every few minutes, and 
 
 ```yaml
 network:
-  data_mode: auto   # auto | normal | low
+  data_mode: auto   # normal (default) | auto | low
 ```
 
 | In Settings | Value | What it does |
 |---|---|---|
-| Automatic (default) | `auto` | Saves data on an iPhone hotspot, and on a connection that Linux (NetworkManager) reports as metered |
-| Never save data | `normal` | Treats every connection as unlimited |
-| Always save data | `low` | Always saves data |
+| Never (default) | `normal` | Full speed on every connection |
+| On hotspots | `auto` | Saves data on an iPhone hotspot, and on a connection that Linux (NetworkManager) reports as metered |
+| Always | `low` | Always saves data |
 
-A change applies without a restart. The setting is for the whole machine; a project's config cannot change it. On a metered link that Overdeck does not recognize, such as an Android hotspot on a Mac, choose **Always save data**.
+A change applies without a restart. The setting is for the whole machine; a project's config cannot change it. On a metered link that Overdeck does not recognize, such as an Android hotspot on a Mac, choose **Always**.
 
 While Overdeck saves data:
 
@@ -29,7 +29,7 @@ While Overdeck saves data:
 - if Overdeck starts in this mode, it does not resume agents or rebuild workspace stacks by itself. A notice lists what waits, with a **Resume now** button;
 - the automatic backlog sequencer waits until the connection is normal.
 
-If Overdeck starts without any network, the same things wait. They start by themselves when a normal connection appears. If it is a metered one, they wait for **Resume now**.
+If Overdeck starts without any network, the same things wait. They start by themselves when there is a connection. Only if Overdeck saves data on that connection do they wait for **Resume now**.
 
 What you do yourself works as always: opening an issue, merging, starting an agent. Agents and their models use the network as they need it; this setting does not limit them.
 
