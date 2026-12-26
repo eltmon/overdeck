@@ -313,6 +313,86 @@ describe('pushPlanArtifacts', () => {
       expect(book.items.map((entry) => entry.issue)).toEqual(['PAN-1', 'PAN-2']);
     });
 
+    describe('when origin received earlier local commits under another sha', () => {
+      const issues = (cwd: string): string[] => (JSON.parse(at(cwd, 'show', `main:${BOOK}`)) as { items: Array<{ issue: string }> }).items.map((entry) => entry.issue);
+      /** What a squash merge of a branch that started from local main does. */
+      const squashIntoOrigin = (): void => {
+        at(other, 'fetch', '-q', home, 'main');
+        at(other, 'checkout', '-q', 'FETCH_HEAD', '--', '.');
+        at(other, 'commit', '-q', '-m', 'PAN-9: something else (#9)');
+        pushOther();
+      };
+      const start = (): void => {
+        commitBook(home, '2026-12-20T01:00:00.000Z', [item('PAN-1', 1)]);
+        at(home, 'push', '-q', 'origin', 'main');
+        at(other, 'pull', '-q', '--ff-only');
+      };
+      const addTwo = (): void => {
+        commitBook(home, '2026-12-20T02:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2)]);
+        commitBook(home, '2026-12-20T03:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2), item('PAN-4', 3)]);
+      };
+
+      it('keeps an entry removed that came to origin in a squash merge', async () => {
+        start();
+        addTwo();
+        squashIntoOrigin();
+        commitBook(home, '2026-12-20T04:00:00.000Z', [item('PAN-1', 1), item('PAN-4', 2)]);
+
+        expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+        expect(issues(origin)).toEqual(['PAN-1', 'PAN-4']);
+        expect(issues(home)).toEqual(['PAN-1', 'PAN-4']);
+      });
+
+      it('keeps it removed also when origin added another entry since', async () => {
+        start();
+        addTwo();
+        squashIntoOrigin();
+        commitBook(other, '2026-12-20T05:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2), item('PAN-4', 3), item('PAN-5', 4)]);
+        pushOther();
+        commitBook(home, '2026-12-20T04:00:00.000Z', [item('PAN-1', 1), item('PAN-4', 2)]);
+
+        expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+        expect(issues(origin)).toEqual(['PAN-1', 'PAN-4', 'PAN-5']);
+      });
+
+      it('keeps it removed after a clean replay that the branch could not follow', async () => {
+        commitFile(home, 'notes.txt', 'one\n', 'chore: note');
+        start();
+        commitFile(other, 'notes.txt', 'two\n', 'chore: note');
+        pushOther();
+        writeFileSync(join(home, 'notes.txt'), 'uncommitted\n', 'utf8');
+        commitBook(home, '2026-12-20T02:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2)]);
+        const first = await pushPlanArtifacts(home);
+        expect(first.pushed && first.warning).toContain('could not move main');
+        expect(backups()).toEqual([]);
+        at(other, 'pull', '-q', '--ff-only');
+        commitBook(other, '2026-12-20T03:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2), item('PAN-5', 3)]);
+        pushOther();
+        commitBook(home, '2026-12-20T04:00:00.000Z', [item('PAN-1', 1)]);
+
+        expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+        expect(issues(origin)).toEqual(['PAN-1', 'PAN-5']);
+      });
+
+      it('keeps a withdrawn planning value, and a deleted order book', async () => {
+        shareStart();
+        commitFile(home, SEQUENCE, sequence(1, 'interactive'), 'chore(workspace): backlog sequence');
+        commitBook(home, '2026-12-20T02:00:00.000Z', [item('PAN-1', 1)]);
+        squashIntoOrigin();
+        commitFile(other, SEQUENCE, sequence(2, 'interactive'), 'chore(workspace): backlog sequence');
+        pushOther();
+        commitFile(home, SEQUENCE, sequence(3), 'chore(workspace): backlog sequence');
+        at(home, 'rm', '-q', BOOK);
+        writeFileSync(join(home, INDEX), '[]\n');
+        at(home, 'commit', '-qam', 'chore(orders): delete');
+
+        expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+        expect(onOrigin(SEQUENCE)).toBe(sequence(3).trim());
+        expect(at(origin, 'ls-tree', '--name-only', 'main', BOOK)).toBe('');
+        expect(JSON.parse(onOrigin(INDEX))).toEqual([]);
+      });
+    });
+
     it('keeps the entries that both sides added to one order book', async () => {
       commitBook(home, '2026-12-20T01:00:00.000Z', [item('PAN-1', 1)]);
       await pushPlanArtifacts(home);

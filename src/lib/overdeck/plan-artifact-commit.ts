@@ -27,6 +27,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { hostGitEnv } from '../git/folder-git.js';
 import { gitEnvForWorkspaceDir } from '../git/trusted-git-env.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
+import type { Side } from './combine-values.js';
 import { combineOrderIndex, combinePlanFile, ORDERS_DIR, ORDERS_INDEX_PATH } from './plan-files-combine.js';
 
 const execFileAsync = promisify(execFile);
@@ -292,17 +293,20 @@ type CombineResult =
   | { readonly combined: true; readonly tip: string; readonly warnings: readonly string[] }
   | { readonly combined: false; readonly reason: string };
 
+/** Where the two sides had the same planning files last. Without a combined push in between, one commit. */
+type CombineBase = Readonly<Record<Side, string>>;
+
 /**
- * What both sides had in common last. After a combined push that the branch
- * could not follow, that is the local tip of that push: git's own merge base is
- * older, and an entry removed since would look like one that upstream added.
+ * Git's merge base, or, after a combined push that the branch could not follow,
+ * the local tip of that push and the commit that was pushed for it.
  */
-async function combineBase(cwd: string, branch: string, head: string, onto: string): Promise<string> {
+async function combineBase(cwd: string, branch: string, head: string, onto: string): Promise<CombineBase> {
   const isIn = (commit: string, of: string) => git(cwd, ['merge-base', '--is-ancestor', commit, of]).then(() => true, () => false);
   const parents = await git(cwd, ['log', '-1', '--format=%P', `${COMBINED_REFS}${branch}`, '--']).catch(() => '');
   const [local, pushed] = parents.split(' ');
-  if (local && pushed && (await isIn(local, head)) && (await isIn(pushed, onto))) return local;
-  return git(cwd, ['merge-base', onto, head]);
+  if (local && pushed && (await isIn(local, head)) && (await isIn(pushed, onto))) return { local, upstream: pushed };
+  const base = await git(cwd, ['merge-base', onto, head]);
+  return { local: base, upstream: base };
 }
 
 /**
@@ -311,29 +315,43 @@ async function combineBase(cwd: string, branch: string, head: string, onto: stri
  * backlog sequence can conflict, and only the newest one matters. Writes
  * objects only: no branch moves and no working tree changes.
  */
-async function combineOnto(cwd: string, base: string, head: string, onto: string, commits: number): Promise<CombineResult> {
+async function combineOnto(cwd: string, base: CombineBase, head: string, onto: string, commits: number): Promise<CombineResult> {
   const listed = async (args: readonly string[]) => (await git(cwd, args)).split('\0').filter(Boolean);
-  const changed = await listed(['diff', '--name-only', '--no-renames', '-z', base, head]);
+  // Every file a local commit touched, also when the last one put it back.
+  const changed = [...new Set(await listed(['log', '--format=', '--name-only', '--no-renames', '-z', `${base.local}..${head}`]))];
   const other = changed.find((path) => !path.startsWith('.pan/backlog/') && !path.startsWith(ORDERS_DIR));
   if (other) return { combined: false, reason: `the local commits also change ${other}, which is no backlog or order book file` };
 
-  const read = async (commit: string, path: string): Promise<string | null> => {
-    if ((await listed(['ls-tree', '--name-only', '-z', commit, '--', path])).length === 0) return null;
-    const { stdout } = await execFileAsync('git', ['cat-file', 'blob', `${commit}:${path}`], {
+  const readBlob = async (blob: string): Promise<string> => {
+    const { stdout } = await execFileAsync('git', ['cat-file', 'blob', blob], {
       cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: PUSH_TIMEOUT_MS,
     });
     return stdout;
   };
+  const read = async (commit: string, path: string): Promise<string | null> =>
+    ((await listed(['ls-tree', '--name-only', '-z', commit, '--', path])).length === 0 ? null : readBlob(`${commit}:${path}`));
+  /** The blobs a side gave the file since the base, oldest first; null where it deleted the file. */
+  const blobsOf = async (side: Side, path: string): Promise<Array<string | null>> => {
+    const range = side === 'local' ? `${base.local}..${head}` : `${base.upstream}..${onto}`;
+    const raw = await git(cwd, ['log', '--reverse', '--first-parent', '-m', '--raw', '--no-abbrev', '--no-renames', '--format=', range, '--', path]);
+    return raw.split('\n').filter((line) => line.startsWith(':')).map((line) => line.split(' ')[3]!).map((blob) => (/^0+$/.test(blob) ? null : blob));
+  };
   const versions = async (path: string) => {
-    const [was, local, upstream] = await Promise.all([read(base, path), read(head, path), read(onto, path)]);
-    return { base: was, local, upstream };
+    const [was, local, upstream] = await Promise.all([read(base.local, path), read(head, path), read(onto, path)]);
+    const history = async <T>(side: Side, value: (text: string | null) => T): Promise<T[]> => {
+      const values: T[] = [];
+      // One at a time: a backlog sequence has 700 KB, and a large drift has hundreds of them.
+      for (const blob of await blobsOf(side, path)) values.push(value(blob === null ? null : await readBlob(blob)));
+      return values;
+    };
+    return { base: was, local, upstream, history };
   };
 
   const files = new Map<string, string | null>();
   const warnings: string[] = [];
   for (const path of changed) {
     if (path === ORDERS_INDEX_PATH) continue;
-    const result = combinePlanFile(path, await versions(path));
+    const result = await combinePlanFile(path, await versions(path));
     if (!result.ok) return { combined: false, reason: result.reason };
     files.set(path, result.value.text);
     if (result.value.warning) warnings.push(result.value.warning);

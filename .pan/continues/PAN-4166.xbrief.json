@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4166",
   "created": "2026-12-26T21:37:41.000Z",
-  "updated": "2026-12-26T21:52:55.000Z",
+  "updated": "2026-12-26T22:11:05.000Z",
   "gitState": {},
   "decisions": [
     {
@@ -44,6 +44,16 @@
       "id": "D8",
       "summary": "The repair of the operator's main on 2026-12-26 took the local sequence as a whole. Compared afterwards: all operator settings of the other version (1 dependency, 4 gates, 98 planning values) are in it unchanged.",
       "recordedAt": "2026-12-26T21:52:55.000Z"
+    },
+    {
+      "id": "D9",
+      "summary": "Git's merge base is not enough: local commits reach upstream under another sha (squash merge, a replay that the branch could not follow). Each value is therefore compared with the values that both sides had since the base. This is decided per entry and setting, not per file as the review suggested, so it also holds when upstream edited the file after it received it.",
+      "recordedAt": "2026-12-26T22:11:05.000Z"
+    },
+    {
+      "id": "D10",
+      "summary": "If both sides rank an issue for the first time with different gate or planning values, the newer ranking counts and a warning names it, because the sequencer sets these values too.",
+      "recordedAt": "2026-12-26T22:11:05.000Z"
     }
   ],
   "hazards": [],

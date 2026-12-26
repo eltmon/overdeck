@@ -1,7 +1,7 @@
 /**
  * PAN-4166: combines two versions of the project's planning files when the
  * local commits conflict with upstream. No git runs here: the caller reads the
- * three versions of each file and writes the result.
+ * versions of each file and writes the result.
  *
  * - Of two backlog sequences the newer ranking wins, and what the operator set
  *   is merged on its own (`sequence-combine.ts`).
@@ -19,7 +19,7 @@ import type { OrderBook, OrderBookIndexEntry } from '@overdeck/contracts';
 import { orderBookIndexEntry } from '../orders/io.js';
 import { parseOrderBookJson } from '../orders/types.js';
 import { normalizeLaneOrder } from '../orders/writer.js';
-import { pick, refused, taken, type Combined, type PlanFileVersions } from './combine-values.js';
+import { decide, refused, taken, type Combined, type PlanFileVersions, type Side } from './combine-values.js';
 import { combineSequence } from './sequence-combine.js';
 
 export const SEQUENCE_PATH = '.pan/backlog/sequence.md';
@@ -36,14 +36,18 @@ function request({ addedAt: _at, addedBy: _by, order: _order, ...rest }: Item): 
 const byIssue = (book: OrderBook | null): Map<string, Item> =>
   new Map((book?.items ?? []).map((item) => [item.issue.toUpperCase(), item]));
 
-function combineBooks(id: string, base: OrderBook | null, local: OrderBook, upstream: OrderBook): Combined<OrderBook> {
-  const [baseItems, localItems, upstreamItems] = [byIssue(base), byIssue(local), byIssue(upstream)];
+type Earlier<T> = Readonly<Record<Side, readonly T[]>>;
+const valuesAt = <T, V>(earlier: Earlier<T>, value: (version: T) => V): Earlier<V> =>
+  ({ local: earlier.local.map(value), upstream: earlier.upstream.map(value) });
+
+function combineBooks(id: string, base: OrderBook | null, local: OrderBook, upstream: OrderBook, earlier: Earlier<OrderBook | null>): Combined<OrderBook> {
+  const [baseItems, localItems, upstreamItems, earlierItems] = [byIssue(base), byIssue(local), byIssue(upstream), valuesAt(earlier, byIssue)];
   const items: Item[] = [];
   // Local order first; what only upstream added goes to the end.
   for (const issue of new Set([...localItems.keys(), ...upstreamItems.keys()])) {
     const [was, mine, theirs] = [baseItems.get(issue), localItems.get(issue), upstreamItems.get(issue)];
     const addedTwice = !was && mine && theirs && isDeepStrictEqual(request(mine), request(theirs));
-    const picked = addedTwice ? { value: theirs } : pick(was, mine, theirs);
+    const picked = addedTwice ? { value: theirs } : decide({ base: was, local: mine, upstream: theirs, earlier: valuesAt(earlierItems, (book) => book.get(issue)) });
     if (!picked) return refused(`${issue} in order book ${id} was changed on both sides`);
     if (picked.value) items.push(picked.value);
   }
@@ -52,13 +56,14 @@ function combineBooks(id: string, base: OrderBook | null, local: OrderBook, upst
   const numbered = new Set(items.map((item) => `${item.lane}${item.order}`)).size === items.length ? items : normalizeLaneOrder(items);
 
   const fields: Record<string, unknown> = {};
-  const [was, mine, theirs] = [base ?? {}, local, upstream] as unknown as Array<Record<string, unknown>>;
+  const asFields = (book: OrderBook | null) => (book ?? {}) as unknown as Record<string, unknown>;
+  const [was, mine, theirs, earlierFields] = [asFields(base), asFields(local), asFields(upstream), valuesAt(earlier, asFields)];
   for (const field of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
     if (field === 'items' || field === 'updatedAt') {
       fields[field] = field === 'items' ? numbered : [local.updatedAt, upstream.updatedAt].sort().at(-1);
       continue;
     }
-    const picked = pick(was[field], mine[field], theirs[field]);
+    const picked = decide({ base: was[field], local: mine[field], upstream: theirs[field], earlier: valuesAt(earlierFields, (book) => book[field]) });
     if (!picked) return refused(`"${field}" of order book ${id} was changed on both sides`);
     if (picked.value !== undefined) fields[field] = picked.value;
   }
@@ -86,23 +91,29 @@ export interface CombinedFile {
 }
 
 /** The combined version of one file. Not for `index.json`. */
-export function combinePlanFile(path: string, versions: PlanFileVersions): Combined<CombinedFile> {
-  const picked = pick(versions.base, versions.local, versions.upstream);
-  if (picked) return taken({ text: picked.value });
-  const { local, upstream } = versions;
-  if (local === null || upstream === null) return refused(`${path} was deleted on one side and changed on the other`);
+export async function combinePlanFile(path: string, versions: PlanFileVersions): Promise<Combined<CombinedFile>> {
+  const { base, local, upstream, history } = versions;
+  if (local === upstream || upstream === base) return taken({ text: local });
+  const historyOf = async <T>(read: (text: string | null) => T): Promise<Earlier<T>> =>
+    ({ local: await history('local', read), upstream: await history('upstream', read) });
 
-  if (path === SEQUENCE_PATH) return combineSequence(path, { ...versions, local, upstream });
-
-  if (path.startsWith(ORDERS_DIR) && path.endsWith('.json')) {
-    const [was, mine, theirs] = [parseBook(path, versions.base), parseBook(path, local), parseBook(path, upstream)];
-    if (!was.ok) return was;
-    if (!mine.ok) return mine;
-    if (!theirs.ok) return theirs;
-    const book = combineBooks(theirs.value!.id, was.value, mine.value!, theirs.value!);
-    return book.ok ? taken({ text: asFile(book.value) }) : book;
+  if (local !== null && upstream !== null) {
+    if (path === SEQUENCE_PATH) return combineSequence(path, { ...versions, local, upstream });
+    if (path.startsWith(ORDERS_DIR) && path.endsWith('.json')) {
+      const [was, mine, theirs] = [parseBook(path, base), parseBook(path, local), parseBook(path, upstream)];
+      if (!was.ok) return was;
+      if (!mine.ok) return mine;
+      if (!theirs.ok) return theirs;
+      const earlier = await historyOf((text) => { const book = parseBook(path, text); return book.ok ? book.value : null; });
+      const book = combineBooks(theirs.value!.id, was.value, mine.value!, theirs.value!, earlier);
+      return book.ok ? taken({ text: asFile(book.value) }) : book;
+    }
   }
-  return refused(`${path} was changed on both sides`);
+  const picked = decide({ base, local, upstream, earlier: await historyOf((text) => text) });
+  if (picked) return taken({ text: picked.value });
+  return refused(local === null || upstream === null
+    ? `${path} was deleted on one side and changed on the other`
+    : `${path} was changed on both sides`);
 }
 
 function indexIds(text: string | null): string[] {
