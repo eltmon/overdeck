@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7441",
   "created": "2026-12-26T21:46:40.281Z",
-  "updated": "2026-12-26T21:56:47.362Z",
+  "updated": "2026-12-26T21:57:57.178Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,26 @@
       "doneAt": "2026-12-26T21:56:46.258Z"
     },
     "reaper-remembers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7441",
-      "claimedAt": "2026-12-26T21:56:47.362Z"
+      "claimedAt": "2026-12-26T21:56:47.362Z",
+      "doneAt": "2026-12-26T21:57:57.177Z"
+    },
+    "reaper-remembers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:57.177Z"
+    },
+    "reaper-remembers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:57.177Z"
+    },
+    "reaper-remembers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:57.177Z"
+    },
+    "reaper-remembers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:57.177Z"
     }
   }
 }
