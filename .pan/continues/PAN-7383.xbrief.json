@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7383",
   "created": "2026-12-24T19:04:09.094Z",
-  "updated": "2026-12-26T17:51:32.074Z",
+  "updated": "2026-12-26T18:19:24.355Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,16 @@
       "reason": "resume",
       "agentModel": "claude-sonnet-5-6",
       "timestamp": "2026-12-26T17:51:18.889Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T18:19Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-26T18:19:18.183Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T18:19Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-26T18:19:24.355Z"
     }
   ],
   "items": {
@@ -65,5 +75,21 @@
       "doneAt": "2026-12-26T17:51:32.073Z"
     }
   },
-  "agentModel": "claude-sonnet-5-6"
+  "agentModel": "claude-sonnet-5-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T18:19:18Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7383\n\nPull request: https://github.com/eltmon/overdeck/pull/7401 (head `f39008a5`)\n\nSource: check_run:test-e2e-shard (3/4)\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160741800813/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51987840422/job/160741800813  \n```\n2026-12-26T18:19:11.5309042Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {dd592837-7c47-479b-b9cf-fe387adb0666}\nRegion: centralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T18:19:24Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7383\n\nPull request: https://github.com/eltmon/overdeck/pull/7401 (head `f39008a5`)\n\nSource: check_run:test-shard (1/4)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160741906385/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51987840422/job/160741906385  \n```\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run jq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\n\u001b[36;1mjq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\u001b[0m\n\u001b[36;1mjq -e --arg event \"$EVENT\" '\u001b[0m\n\u001b[36;1m  (.integrations.result == \"success\" and .integrations.outputs.mobile == \"false\" and $event == \"pull_request\") as $untouched\u001b[0m\n\u001b[36;1m  | length > 0 and (to_entries | all(.value.result == \"success\" or (.key == \"mobile-android\" and .value.result == \"skipped\" and $untouched)))\u001b[0m\n\u001b[36;1m' <<< \"$RESULTS\" > /dev/null || { echo \"::error::not every test job passed\"; exit 1; }\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"skipped\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"install\": \"false\",\n      \"macos\": \"true\",\n      \"smoke\": \"false\",\n      \"mobile\": \"false\"\n    }\n  }\n}\n  EVENT: pull_request\n##[endgroup]\ntest-shard: cancelled\ntest-frontend: cancelled\ntest-e2e-shard: cancelled\ntest-browser: cancelled\nmobile-android: skipped\nintegrations: success\n##[error]not every test job passed\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
