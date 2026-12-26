@@ -4,17 +4,17 @@
     "created": "2026-12-26T23:33:36Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7461: The memory hook runs twice, repeats itself, and its facts are cut off before the agent sees them",
-    "updated": "2026-12-26T23:33:44.840Z"
+    "updated": "2026-12-26T23:34:02.497Z"
   },
   "plan": {
     "id": "pan-7461",
     "title": "The memory hook runs twice, repeats itself, and its facts are cut off before the agent sees them",
-    "status": "proposed",
+    "status": "running",
     "uid": "a3a98284-7848-4309-bfb5-b8668fc4b83c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-26T23:33:36Z",
-    "updated": "2026-12-26T23:33:44.840Z",
+    "updated": "2026-12-26T23:34:02.497Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7461",
@@ -391,5 +391,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
