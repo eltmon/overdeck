@@ -20,9 +20,19 @@ it('keeps the mark for the same rows, and changes it for a changed row, a new or
   expect(new Set(marks).size).toBe(marks.length);
 });
 
-it('gives the mark that a page got with the same list', async () => {
-  const mark = await markOf(rows());
-  expect(conversationListSince(rows(), mark)).toEqual({ mark, delta: { changed: [] } });
+it('keeps the mark while a linked machine only sends heartbeats, and changes it when the machine goes offline', async () => {
+  const linked = (machineState: string, machineLastSeenAt: string) => [...rows(), { name: 'l', machineState, machineLastSeenAt }];
+  const online = await markOf(linked('online', 't1'));
+  expect(await markOf(linked('online', 't2'))).toBe(online);
+  expect(await markOf(linked('offline', 't2'))).not.toBe(online);
+});
+
+it('leaves the marks that pages hold alone, so a page still gets the new time', async () => {
+  const held = [{ name: 'l', machineLastSeenAt: 't1' }];
+  const { mark } = conversationListSince(held, 'new');
+  await markOf(rows());
+  const next = [{ name: 'l', machineLastSeenAt: 't2' }];
+  expect(conversationListSince(next, mark!).delta).toEqual({ changed: next });
 });
 
 it('fails when a name repeats, so that the pages poll', async () => {

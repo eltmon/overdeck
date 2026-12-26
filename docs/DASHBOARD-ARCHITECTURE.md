@@ -1617,7 +1617,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 
   | Name | Own route | Checked every | What counts as a change |
   | --- | --- | --- | --- |
-  | `conversations` | `/api/conversations` | 10 s | The list's mark: any row, or the order (`services/conversation-list-mark.ts`) |
+  | `conversations` | `/api/conversations` | 10 s | Any row, or the order; not when a linked machine was last seen (`services/conversation-list-mark.ts`) |
   | `scheduledMessages` | `/api/conversations/:name/scheduled-messages` | 10 s | For each conversation, the count and the last update of the rows its page shows |
   | `systemHealth` | `/api/system/health` | 15 s, and after `system.health_severity_changed` | The state and the reasons; for the file-watcher reasons also the whole percent |
   | `machines` | `/api/machines` | 30 s | This machine without its load; each link's id, label, state and whether it is hidden; the inbound links |
