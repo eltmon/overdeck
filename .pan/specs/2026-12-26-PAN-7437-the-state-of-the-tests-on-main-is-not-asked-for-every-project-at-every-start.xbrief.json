@@ -4,17 +4,17 @@
     "created": "2026-12-26T21:46:35Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7437: The state of the tests on main is not asked for every project at every start",
-    "updated": "2026-12-26T21:54:16.662Z"
+    "updated": "2026-12-26T21:54:40.074Z"
   },
   "plan": {
     "id": "pan-7437",
     "title": "The state of the tests on main is not asked for every project at every start",
-    "status": "proposed",
+    "status": "running",
     "uid": "338366e0-1937-4dac-b847-b0500866a623",
     "author": "agent:claude-opus-5-6",
-    "sequence": 4,
+    "sequence": 7,
     "created": "2026-12-26T21:46:35Z",
-    "updated": "2026-12-26T21:54:16.662Z",
+    "updated": "2026-12-26T21:54:40.074Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7437",
@@ -355,5 +355,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
