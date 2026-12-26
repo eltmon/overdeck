@@ -38,6 +38,8 @@ vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivi
 vi.mock('../../agents.js', () => ({ listAgentStates: mocks.listAgentStates }));
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../flywheel-watchdog.js', () => ({ watchFlywheelLoop: async () => [] }));
+// PAN-7409: this routine asks the dashboard over HTTP, which the faked clock does not wait for; its own tests cover it.
+vi.mock('../flywheel-startable-watch.js', () => ({ watchStartableOrderItems: async () => [] }));
 // PAN-4547: the automatic close-out pass reads GitHub; its own tests cover it.
 vi.mock('../auto-close-out-patrol.js', () => ({ runAutoCloseOutPass: async () => {} }));
 
