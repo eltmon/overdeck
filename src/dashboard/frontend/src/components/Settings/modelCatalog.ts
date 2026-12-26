@@ -1,4 +1,5 @@
 import { type LucideIcon, Gem, Sparkles, Zap, FlaskConical, Layers, Network } from 'lucide-react';
+import { isAntigravityModel } from '../../../../../lib/antigravity-models.js';
 import type { ModelId } from './types';
 
 export type Capability = 'reasoning' | 'code' | 'vision' | 'fast' | 'cost-efficient' | 'large-context' | 'complex-math' | 'efficiency' | 'agentic';
@@ -196,6 +197,18 @@ export const MODELS_BY_PROVIDER: Record<string, ProviderDef> = {
     ],
   },
 };
+
+/**
+ * PAN-7431: a provider's models that can run a session. Google lists only the ids
+ * Antigravity serves; MODELS_BY_PROVIDER keeps the others, because saved values need a label.
+ */
+export function sessionModels(providerId: string): ModelDef[] {
+  const models = MODELS_BY_PROVIDER[providerId]?.models ?? [];
+  return providerId === 'google' ? models.filter((model) => isAntigravityModel(model.id)) : models;
+}
+
+/** PAN-7431: providers whose models the Claude Code harness never runs; the one-shot model selects hide them. */
+export const CLAUDE_CODE_HIDDEN_PROVIDERS: ReadonlySet<string> = new Set(['google']);
 
 /** Look up a model definition by id across all providers. */
 export function findModelDef(modelId: string): ModelDef | undefined {

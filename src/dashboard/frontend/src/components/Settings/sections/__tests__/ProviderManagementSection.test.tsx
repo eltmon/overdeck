@@ -48,6 +48,8 @@ describe('ProviderManagementSection Grok Build row (PAN-5078)', () => {
 });
 
 describe('ProviderManagementSection Google default harness (PAN-5587)', () => {
+  const REASON = 'Gemini models run only through Antigravity. Select the Antigravity harness.';
+
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })));
   });
@@ -56,11 +58,15 @@ describe('ProviderManagementSection Google default harness (PAN-5587)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('offers Antigravity as a default harness for Google and not for other providers', async () => {
+  async function renderGoogle(savedHarness?: string) {
     const user = userEvent.setup();
     const googleForm = {
       ...formData,
-      models: { providers: { anthropic: true, google: true }, provider_harnesses: {}, provider_default_harnesses: { google: 'pi' } },
+      models: {
+        providers: { anthropic: true, google: true },
+        provider_harnesses: savedHarness ? { google: savedHarness } : {},
+        provider_default_harnesses: { google: 'antigravity' },
+      },
     } as unknown as SettingsConfig;
     // The expanded Google row hosts the Antigravity panel, which reads its status with react-query (PAN-6434).
     render(
@@ -75,11 +81,23 @@ describe('ProviderManagementSection Google default harness (PAN-5587)', () => {
         />
       </QueryClientProvider>,
     );
-
     await user.click(screen.getByRole('button', { name: 'Expand Google details' }));
-    expect(screen.getByRole('option', { name: 'Antigravity' })).toBeInTheDocument();
+    return { user, select: within(document.getElementById('provider-google')!).getByLabelText<HTMLSelectElement>('Default harness') };
+  }
+
+  it('offers only Antigravity for Google and offers it for no other provider (PAN-7431)', async () => {
+    const { user, select } = await renderGoogle();
+    expect([...select.options].map((option) => option.text)).toEqual(['Default (Antigravity)', 'Antigravity (recommended)']);
+    expect(screen.queryByText(REASON)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Expand Anthropic details' }));
-    expect(screen.getAllByRole('option', { name: 'Antigravity' })).toHaveLength(1);
+    expect(screen.getAllByRole('option', { name: /^Antigravity/ })).toHaveLength(1);
+  });
+
+  it('shows a saved other harness as a disabled option with the reason (PAN-7431)', async () => {
+    const { select } = await renderGoogle('pi');
+    expect(select.value).toBe('pi');
+    expect([...select.options].filter((option) => option.disabled).map((option) => option.text)).toEqual([expect.stringMatching(/^pi \(not allowed\)$/i)]);
+    expect(screen.getByText(REASON)).toBeInTheDocument();
   });
 });
 
