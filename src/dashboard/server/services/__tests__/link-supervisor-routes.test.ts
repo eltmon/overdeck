@@ -207,6 +207,8 @@ describe('link supervisor routes (PAN-4645 WI-19)', () => {
 
 describe('the route that worked last goes first (PAN-7440)', () => {
   const at = '2026-11-01T00:00:00.000Z';
+  /** Every test starts at this time. */
+  const T0 = Date.parse('2026-11-01T12:00:00.000Z');
   const SSH = 'tcp://127.0.0.1:41234';
   const PUBLIC = 'wss://peer.example.com/ws/link';
   const RELAY = 'rtc+turn://00000000-0000-4000-8000-0000000000bb';
@@ -216,15 +218,14 @@ describe('the route that worked last goes first (PAN-7440)', () => {
 
   let remembered: string | null;
   let needed: number;
-  /** URL → how many ms after the start of the test it was dialled. */
+  /** Each dialled URL, and when (fake clock). */
   let dials: Array<[string, number]>;
   const start = (routes: LinkRoute[], reachable: string[], over: Partial<LinkSupervisorDeps> = {}) => {
     h = harness(routes, ENDPOINTS, reachable);
     const open = h.deps.openChannel;
-    const startedAt = Date.now();
     dials = [];
     Object.assign(h.deps, {
-      openChannel: (url: string, opts: Parameters<typeof open>[1]) => { dials.push([url, Date.now() - startedAt]); return open(url as never, opts); },
+      openChannel: (url: string, opts: Parameters<typeof open>[1]) => { dials.push([url, Date.now()]); return open(url as never, opts); },
       lastRoute: () => remembered,
       rememberRoute: (_link: MachineLink, url: string | null) => { remembered = url; },
       needForward: () => { needed += 1; },
@@ -244,7 +245,7 @@ describe('the route that worked last goes first (PAN-7440)', () => {
     start(THREE, [LAN, TAILNET, PUBLIC]);
     await vi.advanceTimersByTimeAsync(BETTER_ROUTE_INTERVAL_MS - 100);
     expect(status()).toMatchObject({ state: 'online', currentRoute: TAILNET });
-    expect(dials).toEqual([[TAILNET, 0]]);
+    expect(dials).toEqual([[TAILNET, T0]]);
     expect(needed).toBe(0);
 
     // The check for a better route goes on as before, and what it finds is remembered.
@@ -257,9 +258,9 @@ describe('the route that worked last goes first (PAN-7440)', () => {
     remembered = LAN;
     start(THREE, [TAILNET, PUBLIC]);
     await vi.advanceTimersByTimeAsync(ROUTE_HEAD_START_MS - 1);
-    expect(dials).toEqual([[LAN, 0]]);
+    expect(dials).toEqual([[LAN, T0]]);
     await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS - ROUTE_HEAD_START_MS + 1);
-    expect(dials).toEqual([[LAN, 0], [TAILNET, 1_000], [PUBLIC, 1_000]]);
+    expect(dials).toEqual([[LAN, T0], [TAILNET, T0 + 1_000], [PUBLIC, T0 + 1_000]]);
     expect(status()).toMatchObject({ state: 'online', currentRoute: TAILNET });
     expect(live(h.channels).map((channel) => channel.url)).toEqual([TAILNET]);
     expect(remembered).toBe(TAILNET);
@@ -276,7 +277,7 @@ describe('the route that worked last goes first (PAN-7440)', () => {
   it('dials the others at once when it refuses, and judges that refusal with theirs', async () => {
     remembered = LAN;
     const refuse = (code: 'unreachable' | 'unknown-peer') => async (url: string) => {
-      dials.push([url, Date.now() - Date.parse('2026-11-01T12:00:00.000Z')]);
+      dials.push([url, Date.now()]);
       if (url === LAN) throw new ChannelOpenError(code, 'refused');
       const channel = new FakeChannel(url);
       h.channels.push(channel);
@@ -284,12 +285,12 @@ describe('the route that worked last goes first (PAN-7440)', () => {
     };
     start(THREE, [], { openChannel: refuse('unreachable') as never });
     await vi.advanceTimersByTimeAsync(10);
-    expect(dials).toEqual([[LAN, 0], [TAILNET, 0], [PUBLIC, 0]]);
+    expect(dials).toEqual([[LAN, T0], [TAILNET, T0], [PUBLIC, T0]]);
     expect(status()).toMatchObject({ state: 'online', currentRoute: TAILNET });
     h.supervisor.stop();
 
     remembered = LAN;
-    vi.setSystemTime(new Date('2026-11-01T12:00:00.000Z'));
+    vi.setSystemTime(T0);
     start(THREE, [], { openChannel: refuse('unknown-peer') as never });
     await vi.advanceTimersByTimeAsync(10);
     expect(status().state).toBe('revoked');
