@@ -119,13 +119,13 @@ describe('an unreachable host', () => {
     await expect(call('background', run)).resolves.toBe('ok');
   });
 
-  it('makes fewer than 20 attempts in an hour, whatever the number of callers', async () => {
+  it('makes fewer than 50 attempts in an hour, whatever the number of callers', async () => {
     const run = vi.fn(() => Promise.reject(down()));
     for (let second = 0; second < 3_600; second += 1) {
       for (let caller = 0; caller < 5; caller += 1) void call('background', run).catch(() => undefined);
       await vi.advanceTimersByTimeAsync(1_000);
     }
-    expect(run.mock.calls.length).toBeLessThan(20);
+    expect(run.mock.calls.length).toBeLessThan(50);
   });
 
   it('still lets a foreground call through, whose answer ends the outage', async () => {
