@@ -4,10 +4,12 @@
  * workspace) read this via the same react-query key `command-deck-projects`,
  * so the network request is deduped and both surfaces agree on the list.
  */
+import type { QueryClient } from '@tanstack/react-query';
 import { compareIssueIds, projectDeckKey } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import { fetchRegisteredProjects } from '../../lib/registeredProjects';
 import type { ProjectScanGap } from './projectScan';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 
@@ -319,22 +321,23 @@ interface ResourceScanBody {
   projects: Record<string, { state: 'waiting' | 'failed' | 'ready'; keptAt?: string }>;
 }
 
-export async function fetchProjects(): Promise<ProjectData[]> {
+/** The `queryFn` of `['command-deck-projects']`; TanStack passes `client`. */
+export async function fetchProjects({ client }: { client: QueryClient }): Promise<ProjectData[]> {
   // PAN-3527: bounded like every other deck fetch. A request hung against a
   // restarting server would otherwise pin the query in its first load, and
   // every later poll or invalidation joins the hung promise.
-  const [issuesRes, registeredRes] = await Promise.all([
+  const [issuesRes, registered] = await Promise.all([
     fetchWithTimeout('/api/issues/resource-allocated?scan=1&kept=1'),
-    fetchWithTimeout('/api/registered-projects'),
+    // PAN-7369: joins the page's own read when it is under way. staleTime stays 0,
+    // so a project added since the last answer is never missing here.
+    client.fetchQuery<RegisteredProjectLite[]>({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 0 }),
   ]);
   if (!issuesRes.ok) throw new Error('Failed to fetch resource-allocated issues');
-  if (!registeredRes.ok) throw new Error('Failed to fetch registered projects');
 
   // PAN-7251: a server without the scan state answers the plain list.
   const body = await issuesRes.json() as ProjectFeature[] | { issues: ProjectFeature[]; scan?: ResourceScanBody };
   const issues = Array.isArray(body) ? body : body.issues;
   const scans = Array.isArray(body) ? undefined : body.scan?.projects;
-  const registered = await registeredRes.json() as RegisteredProjectLite[];
 
   // Start with projects that have qualifying issues
   const projectMap = new Map(groupProjects(issues).map(p => [p.name, p]));

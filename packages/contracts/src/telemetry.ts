@@ -380,6 +380,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/conversations/:name/switch-model",
   "/api/conversations/:name/thinking-level",
   "/api/conversations/:name/tool-body/:toolUseId",
+  "/api/conversations/:name/tool-body/:toolUseId/pictures/:index",
   "/api/conversations/:name/unarchive",
   "/api/conversations/:name/upload-image",
   "/api/conversations/archived",

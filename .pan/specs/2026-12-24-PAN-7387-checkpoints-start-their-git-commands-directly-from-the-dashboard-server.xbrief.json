@@ -1,0 +1,141 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T18:45:04.978Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7387: Checkpoints start their git commands directly from the dashboard server",
+    "updated": "2026-12-24T18:45:08.132Z"
+  },
+  "plan": {
+    "id": "pan-7387",
+    "title": "Checkpoints start their git commands directly from the dashboard server",
+    "status": "active",
+    "uid": "b00f4e3d-6c12-4685-9ddb-d6ed0c31f86e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T18:45:04.978Z",
+    "updated": "2026-12-24T18:45:08.132Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7387",
+        "label": "PAN-7387",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7380",
+        "label": "PAN-7380: moved from there",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7276",
+        "label": "PAN-7276: goes first",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard",
+      "git"
+    ],
+    "narratives": {
+      "Problem": "The dashboard server starts the git commands of a checkpoint itself: 19.5 a minute, half of all programs it still starts directly, 23 to 31 ms of main thread each. The spawn helper (PAN-7253) takes only programs that read, because it runs a command again when it dies, and two gits on one temporary index would disturb each other.",
+      "Proposal": "Checkpoint writes start in the helper through a second function that never runs a command again. When the helper dies, it rejects with its own error, and the whole checkpoint is taken again once with a new temporary index.",
+      "NonGoals": "- Never run a merge, push, fetch, commit of a branch, message, Docker stop or label edit in the helper\n- Never run one step of a checkpoint again on the same temporary index\n- No change to which files a checkpoint holds, to its refs or to its time limits\n- No change to the git environment of a caller, or to how it is trusted (PAN-6895)\n- No setting to switch between the ways"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The whole checkpoint is repeated, not the step.",
+        "rationale": "A git whose helper died can still run and hold the index lock. A new temporary index has no such rival."
+      },
+      {
+        "summary": "No PRD.",
+        "rationale": "One item; the issue holds the measurement and the cause."
+      }
+    ],
+    "items": [
+      {
+        "id": "checkpoint-writes",
+        "title": "Checkpoints start their git commands in the helper",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:45:04.978Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7387",
+          "files_scope": [
+            "src/lib/spawn-helper/client.ts",
+            "src/lib/checkpoint/checkpoint-manager.ts",
+            "src/lib/checkpoint/own-index.ts",
+            "src/lib/checkpoint/__tests__/helper-lost.test.ts",
+            "src/lib/background-exec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7387.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/spawn-helper/__tests__ src/lib/checkpoint/__tests__"
+          ],
+          "expected_outputs": [
+            "helper-lost.test.ts and the other tests of both folders pass"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readinessReason": "The only item of the plan. The work begins after PAN-7276 and pull request 7386 are merged."
+        },
+        "narrative": {
+          "Action": "Only after PAN-7276 and pull request 7386 are merged. client.ts gets execFileOnce: like execFileRead, but when the helper dies it rejects with SpawnHelperLostError and runs nothing again; without a helper it starts directly. The commands of a capture (read-tree, add, the removal of state files from the index, write-tree, commit-tree, update-ref to a new id) use it; update-ref -d stays direct. Every place of a capture that ignores an error passes this one on: the read-tree fallback, add -A to add -u, the removal of state files, the reuse of the last checkpoint and seedFromOwnIndex. The capture catches it once, checks its abort signal, and starts again with a new temporary folder; the helper is then gone for at least a second, so that try starts directly. A git that outlived the helper can only write its old temporary index, objects, or the same new ref with a commit of its own tree. The redo writes that ref last and checks that it holds its commit. Reword the rule \"only reads\" in client.ts, background-exec.ts and the docs. The input of git() for a command that writes goes to execFileOnce; the diff-tree --stdin of readCheckpointSummaries goes to execFileRead with input."
+        },
+        "items": [
+          {
+            "id": "checkpoint-writes.ac1",
+            "title": "Given a running helper, when a checkpoint is taken, then the test records no direct git start and the tree equals the tree without a helper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-writes.ac2",
+            "title": "Given the helper is killed during each step of a capture in turn, when the capture ends, then the ref holds the full tree with new files and without .pan/continue.json, and no step ran twice on one index",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-writes.ac3",
+            "title": "When the helper dies after the time limit of the caller passed, the capture is not repeated and no ref is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-writes.ac4",
+            "title": "When a checkpoint ref is deleted, the test records a direct start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-writes.ac5",
+            "title": "When the unchanged tests cached-reads-refuse, nested-repository and capture-disable run, the test output shows no failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7387-checkpoints-start-their-git-commands-directly-from-the-dashboard-server.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  },
+  "status": "active"
+}

@@ -31,6 +31,7 @@ import type { ChatMessage, CompactBoundary, WorkLogEntry } from '@overdeck/contr
 import { piSkillCommandText } from '../../../lib/transcript-slash-commands.js';
 import type { ParseResult } from './conversation-service.js';
 import { summarizeToolInputForWorkLog } from './format-tool-input.js';
+import { toolPictures } from './conversation/tool-pictures.js';
 import { boundToolResultText } from './conversation/tool-result-bounds.js';
 
 export function isPiSessionFile(sessionFile: string): boolean {
@@ -270,7 +271,8 @@ export async function parsePiConversationMessages(sessionFile: string, options: 
       if (toolCallId && pending) pendingToolCalls.delete(toolCallId);
       const resolvedName = toolName ?? pending?.name;
       const input = pending?.arguments;
-      if (text) {
+      const pictures = toolPictures(entry.message.content);
+      if (text || pictures) {
         sequence += 1;
         const isError = entry.message.isError === true;
         workLog.push({
@@ -284,6 +286,7 @@ export async function parsePiConversationMessages(sessionFile: string, options: 
           result: boundToolResultText(text).text,
           tone: isError ? 'error' : 'tool',
           sequence,
+          ...(pictures ? { pictures } : {}),
         });
       }
       continue;

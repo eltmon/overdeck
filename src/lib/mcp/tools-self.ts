@@ -130,7 +130,7 @@ const done: OverdeckTool = {
   name: 'done',
   title: 'Signal work complete',
   description:
-    'Signal that your issue\'s work is complete (runs pan done): commits pending plan files, rebases, pushes, opens or updates the PR, moves the tracker to In Review and starts review. It usually takes longer than 50 s, so expect status "running" and call next. A non-zero exitCode means a completion check failed; stderr says what to fix. Call task_done for every item first.',
+    'Signal that your issue\'s work is complete (runs pan done): looks for a merge conflict, commits pending plan files, merges the target branch in, runs the contract checks, pushes, opens or updates the PR, moves the tracker to In Review and starts review. It usually takes longer than 50 s, so expect status "running" and call next. A non-zero exitCode means a completion check failed; stderr says what to fix. Call task_done for every item first.',
   scope: 'operate',
   audience: 'agent',
   inputSchema: { type: 'object', properties: {} },

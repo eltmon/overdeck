@@ -1,26 +1,28 @@
 /**
- * Rebase-onto-target helper for `pan done`.
+ * Update-from-target and push helper for `pan done`.
  *
- * Before creating review artifacts (PRs), rebase each repo in the merge set
- * onto its target branch and push. This absorbs the rebase step into
- * `pan done` so work agents don't have to orchestrate rebase → push →
- * submit as a multi-step task that they sometimes drop partway.
+ * `probeTargetConflicts` says which repositories would conflict, and changes nothing. `updateBranches` merges each repository's target branch into its feature branch and pushes nothing.
+ * `pushBranches` pushes exactly the commits it returned. They are separate, so `pan done` can check the
+ * updated tree before anything reaches origin (PAN-7390).
  *
- * PAN-6983: an adopted member of a spanning issue is never rebased or pushed;
+ * The update is a merge, not a rebase: a plain push of the branch still works after it, also when a check
+ * fails and nothing was pushed, and the commit ids `pan task done` recorded stay valid.
+ *
+ * PAN-6983: an adopted member of a spanning issue is never updated or pushed;
  * its result is `blocked` with "adopted PR: Overdeck does not rebase it" and
  * the other members still run.
  *
  * Conflict handling:
  *   - `.pan/*` and legacy `.planning/*` files: auto-resolved to the feature
- *     commit's copy, so the branch's planning edits survive (PAN-6007).
+ *     branch's copy, so the branch's planning edits survive (PAN-6007).
  *   - Project-level `.pan/` paths (`PROJECT_LEVEL_PAN_PATHS`), which are
  *     committed on the target branch: auto-resolved to the target's copy.
- *   - Any other conflicts: abort rebase, surface error, agent resolves manually.
+ *   - Any other conflict: the workspace stays as it was, the result names the files, the agent resolves them.
  *
  * PAN-5754, PAN-6855: `pan done` runs outside the agent's sandbox, and the workspace is
- * agent-writable. So the rebase, its conflict resolution and the merge fallback run on commit ids in
- * a private tree (`private-worktree.ts`) no agent can write, and the workspace then moves to the
- * result. It refuses to start while a rebase is in progress in the workspace: HEAD sits mid-rebase.
+ * agent-writable. So the merge and its conflict resolution run on commit ids in a private tree
+ * (`private-worktree.ts`) no agent can write, and the workspace then moves to the result. It refuses to
+ * start while a rebase is in progress in the workspace: HEAD sits mid-rebase.
  *
  * PAN-6692: the workspace's `.git` file is agent-writable too: in a polyrepo workspace the agent
  * can rename its repository directory and leave a new `.git` there naming a git dir of its own,
@@ -31,14 +33,14 @@
  * that holds a nested repository the checkout does not have (PAN-6747), is refused.
  */
 
-import { exec, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { memberWorkspaceRoot, type MergeSet, type MergeSetRepoState } from './merge-set.js';
-import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree } from './git/private-worktree.js';
-import { trustedGitEnv, workspaceRootGitEnv } from './git/trusted-git-env.js';
+import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from './git/private-worktree.js';
+import { trustedGitEnv, workspaceRootGitEnv, type TrustedWorkspaceRepoRoot } from './git/trusted-git-env.js';
 import { PROJECT_LEVEL_PAN_PATHS } from './pan-dir/types.js';
 import { isAdoptedMember } from './workspace-manager/issue-members.js';
 import { operatorPushRefusal } from './projects/push-policy.js';
@@ -46,15 +48,25 @@ import { operatorPushRefusal } from './projects/push-policy.js';
 /** PAN-6983: why an adopted member is not rebased. */
 export const ADOPTED_REBASE_BLOCKED = 'adopted PR: Overdeck does not rebase it';
 
-const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile); // PAN-5702 (F-15): conflicted file names as argv, never through a shell
+
+const LOCKFILES = new Set(['bun.lock', 'bun.lockb', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock']);
 
 export interface RebaseResult {
   repoKey: string;
-  /** `blocked` (PAN-6983): an adopted member's PR, which Overdeck never rebases or pushes; the others still run. */
-  outcome: 'rebased' | 'already-current' | 'conflict' | 'error' | 'blocked';
+  /**
+   * `updated`: the target was merged in. `pushed`: origin got `head`. `already-current`: there was nothing to do.
+   * `blocked` (PAN-6983): an adopted member's PR, which Overdeck never updates or pushes; the others still run.
+   */
+  outcome: 'updated' | 'pushed' | 'already-current' | 'conflict' | 'error' | 'blocked';
   message?: string;
   conflictFiles?: string[];
+  /** The repository's directory in the workspace. */
+  dir?: string;
+  /** The commit to check and push. */
+  head?: string;
+  /** The update changed a lockfile, so the installed packages can be out of date. */
+  lockfileChanged?: boolean;
 }
 
 export interface RebaseAllResult {
@@ -68,19 +80,75 @@ export interface RebaseHelperDeps {
   resolveGitDir?: (dir: string, sourceRepoPath: string) => Promise<string>;
 }
 
+/** Overdeck resolves a conflict in these itself. The quote is git's, around an unusual name. */
+const isPlanningFile = (file: string): boolean => /^"?\.(?:pan|planning)\//.test(file);
+
+/** A repository whose branch conflicts with its target outside the planning files. */
+export interface TargetConflict {
+  repoKey: string;
+  dir: string;
+  targetBranch: string;
+  files: string[];
+}
+
 /**
- * Rebase every repo in the merge set onto its target and push. A failed repo is
- * reported in the result (`success: false`); it rejects only on an unexpected
- * exception.
+ * The repositories whose branch conflicts with its freshly fetched target. Changes no workspace. A
+ * repository it cannot tell for is left out: `updateBranches` stops on a conflict itself.
  */
-export async function rebaseAndPushRepos(
+export async function probeTargetConflicts(issueId: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<TargetConflict[]> {
+  const { probeBranchConflictPaths } = await import('./cloister/conflict-gate.js');
+  const conflicts: TargetConflict[] = [];
+  for (const { repoKey, dir, targetBranch, layout, gitEnv } of roots) {
+    if (layout === 'members' && isAdoptedMember(issueId, repoKey)) continue;
+    const { paths } = await probeBranchConflictPaths(issueId, dir, targetBranch, { resolveGitEnv: async () => gitEnv });
+    const files = paths.filter((file) => !isPlanningFile(file));
+    if (files.length > 0) conflicts.push({ repoKey, dir, targetBranch, files });
+  }
+  return conflicts;
+}
+
+/**
+ * Merge each repository's target branch into its feature branch in the workspace. Pushes nothing. A
+ * failed repository is reported in the result (`success: false`) and stops the run; an earlier one stays
+ * updated. It rejects only on an unexpected exception.
+ */
+export async function updateBranches(
   workspacePath: string,
   mergeSet: MergeSet,
   deps: RebaseHelperDeps = {},
 ): Promise<RebaseAllResult> {
+  return forEachRepo(workspacePath, mergeSet, deps, updateOneRepo);
+}
+
+/**
+ * Push the commits `updateBranches` returned in `updated`, and nothing else: a workspace that is at
+ * another commit by now is refused. Reports failures as `updateBranches` does.
+ */
+export async function pushBranches(
+  workspacePath: string,
+  mergeSet: MergeSet,
+  updated: readonly RebaseResult[],
+  deps: RebaseHelperDeps = {},
+): Promise<RebaseAllResult> {
+  return forEachRepo(workspacePath, mergeSet, deps, async (workspace, repo) => {
+    const head = updated.find((result) => result.repoKey === repo.repoKey)?.head;
+    if (!head) return { outcome: 'error', message: `${repo.repoKey} was not updated, so it was not pushed` };
+    return pushOneRepo(workspace, repo, head);
+  });
+}
+
+type RepoStep = (workspace: Required<WorkspaceRepository>, repo: MergeSetRepoState) => Promise<Omit<RebaseResult, 'repoKey' | 'dir'>>;
+
+/** Run `step` in each repository Overdeck may write, with its trusted git environment, until one fails. */
+async function forEachRepo(
+  workspacePath: string,
+  mergeSet: MergeSet,
+  deps: RebaseHelperDeps,
+  step: RepoStep,
+): Promise<RebaseAllResult> {
   const results: RebaseResult[] = [];
 
-  // PAN-7128: only the operator rebases and pushes an operator-push issue's branch.
+  // PAN-7128: only the operator updates and pushes an operator-push issue's branch.
   const policyRefusal = operatorPushRefusal(mergeSet.issueId);
   if (policyRefusal) {
     const blocked = mergeSet.repos.map((repo): RebaseResult => ({ repoKey: repo.repoKey, outcome: 'blocked', message: policyRefusal }));
@@ -118,7 +186,7 @@ export async function rebaseAndPushRepos(
       return { success: false, results, firstFailure: failure };
     }
 
-    const result = await rebaseOneRepo(repoPath, gitEnv, repo.sourceBranch, repo.targetBranch, repo.repoKey);
+    const result: RebaseResult = { repoKey: repo.repoKey, dir: repoPath, ...await step({ dir: repoPath, env: gitEnv }, repo) };
     results.push(result);
 
     if (result.outcome === 'conflict' || result.outcome === 'error') {
@@ -140,70 +208,83 @@ async function memberRepoGit(
   return { repoPath: root.dir, gitEnv: await workspaceRootGitEnv(issueId, root, deps.resolveGitDir) };
 }
 
-async function rebaseOneRepo(
-  repoPath: string,
-  gitEnv: NodeJS.ProcessEnv,
-  sourceBranch: string,
-  targetBranch: string,
-  repoKey: string
-): Promise<RebaseResult> {
-  const workspace = { dir: repoPath, env: gitEnv };
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err)).trim();
+
+/** Run git in the private tree and return its output. */
+type TreeGit = (args: string[], timeout?: number) => Promise<string>;
+
+function treeGit(tree: PrivateWorktree): TreeGit {
+  return async (args, timeout = 10_000) =>
+    (await execFileAsync('git', args, { cwd: tree.dir, encoding: 'utf-8', timeout, maxBuffer: 64 * 1024 * 1024, env: tree.env })).stdout;
+}
+
+const updateOneRepo: RepoStep = async (workspace, { sourceBranch, targetBranch }) => {
   let head: string;
   try {
     // PAN-5754: never act on rebase state this call did not create (HEAD sits mid-rebase too).
-    if (await rebaseInProgress(repoPath, gitEnv)) return { repoKey, outcome: 'error', message: REBASE_IN_PROGRESS };
+    if (await rebaseInProgress(workspace.dir, workspace.env)) return { outcome: 'error', message: REBASE_IN_PROGRESS };
     head = await readHead(workspace);
-  } catch (err: any) {
-    return { repoKey, outcome: 'error', message: `Failed to read rebase state: ${err.message?.trim() || err.message}` };
+  } catch (err) {
+    return { outcome: 'error', message: `Failed to read rebase state: ${errorText(err)}` };
   }
   try {
     return await withPrivateWorktree(workspace, head, async (tree) => {
-      const git = (args: string[], timeout = 10000) => execFileAsync('git', args, { cwd: tree.dir, encoding: 'utf-8', timeout, env: tree.env });
       let target: string;
       try {
         target = await tree.fetch(targetBranch);
-      } catch (err: any) {
-        return { repoKey, outcome: 'error', message: `Failed to fetch origin/${targetBranch}: ${err.message?.trim() || err.message}` };
+      } catch (err) {
+        return { outcome: 'error', message: `Failed to fetch origin/${targetBranch}: ${errorText(err)}` };
       }
+      const git = treeGit(tree);
+      const message = `Merge remote-tracking branch 'origin/${targetBranch}' into ${sourceBranch}`;
+      const merge = await mergeInPrivateWorktree(tree, target, { message });
+      if (merge.kind === 'up-to-date') return { outcome: 'already-current', head };
+      if (merge.kind === 'failed') {
+        if (merge.files.length === 0) return { outcome: 'error', message: `Merge failed: ${merge.stderr.trim()}` };
+        const conflictFiles = merge.files.filter((file) => !isPlanningFile(file));
+        if (conflictFiles.length > 0) return { outcome: 'conflict', message: `Merge conflicts: ${conflictFiles.join(', ')}`, conflictFiles };
+        await resolvePlanningConflicts(git, merge.files, message);
+      }
+      const updated = merge.kind === 'merged' ? merge.head : await readHead(tree);
+      const changed = (await git(['diff', '--name-only', '--no-renames', '-z', head, updated], 60_000)).split('\0');
+      await moveWorkspace(workspace, head, updated);
+      return { outcome: 'updated', head: updated, lockfileChanged: changed.some((file) => LOCKFILES.has(basename(file))) };
+    });
+  } catch (err) {
+    return { outcome: 'error', message: `Update failed: ${errorText(err)}` };
+  }
+};
 
-      if (await isAncestor(git, target, head)) {
-        // A new branch has no remote ref yet; the plain push below creates it.
-        const remoteHead = await tree.fetch(sourceBranch).catch(() => '');
-        // A commit made in the workspace since `head` was read is not on origin, so this is not current.
-        const current = async (): Promise<RebaseResult> => (await readHead(workspace) === head
-          ? { repoKey, outcome: 'already-current' }
-          : { repoKey, outcome: 'error', message: 'The workspace got a new commit meanwhile, which was not pushed; run pan done again.' });
-        if (head === remoteHead) return current();
+async function pushOneRepo(
+  workspace: Required<WorkspaceRepository>,
+  { sourceBranch }: MergeSetRepoState,
+  head: string,
+): ReturnType<RepoStep> {
+  const moved = async () => await readHead(workspace) !== head;
+  const refused = { outcome: 'error', message: 'The workspace got a new commit meanwhile, which was not pushed; run pan done again.' } as const;
+  try {
+    if (await moved()) return refused;
+    return await withPrivateWorktree(workspace, head, async (tree) => {
+      const git = treeGit(tree);
+      // A new branch has no remote ref yet; the plain push below creates it.
+      const remoteHead = await tree.fetch(sourceBranch).catch(() => '');
+      if (remoteHead !== head) {
         const lease: string[] = [];
         if (remoteHead) {
           try {
             if (!await isAncestor(git, remoteHead, head)) lease.push(`--force-with-lease=refs/heads/${sourceBranch}:${remoteHead}`);
           } catch (err) {
-            return { repoKey, outcome: 'error', message: `Failed to compare feature history: ${err instanceof Error ? err.message : String(err)}` };
+            return { outcome: 'error', message: `Failed to compare feature history: ${errorText(err)}` };
           }
         }
-        try {
-          await git(['push', ...lease, 'origin', `${head}:refs/heads/${sourceBranch}`], 60000);
-          return current();
-        } catch (err: any) {
-          return { repoKey, outcome: 'error', message: `Push failed: ${err.message?.trim() || err.message}` };
-        }
+        await git(['push', ...lease, 'origin', `${head}:refs/heads/${sourceBranch}`], 60_000);
       }
-
-      await tree.checkout();
-      const failure = await rebaseTree(tree, target, sourceBranch, targetBranch);
-      if (failure) return { repoKey, ...failure };
-      const rebased = await readHead(tree);
-      await moveWorkspace(workspace, head, rebased);
-      try {
-        await git(['push', '--force-with-lease', 'origin', `${rebased}:refs/heads/${sourceBranch}`], 60000);
-      } catch (err: any) {
-        return { repoKey, outcome: 'error', message: `Push failed: ${err.message?.trim() || err.message}` };
-      }
-      return { repoKey, outcome: 'rebased' };
+      // A commit made in the workspace since the first check is not on origin.
+      if (await moved()) return refused;
+      return { outcome: remoteHead === head ? 'already-current' : 'pushed', head };
     });
-  } catch (err: any) {
-    return { repoKey, outcome: 'error', message: `Rebase failed: ${err.message?.trim() || err.message}` };
+  } catch (err) {
+    return { outcome: 'error', message: `Push failed: ${errorText(err)}` };
   }
 }
 
@@ -218,88 +299,25 @@ async function isAncestor(git: (args: string[]) => Promise<unknown>, ancestor: s
   }
 }
 
-/** Rebase the private tree's HEAD onto `target`, or merge `target` when a rebase conflicts. Null when done. */
-async function rebaseTree(tree: PrivateWorktree, target: string, sourceBranch: string, targetBranch: string): Promise<Pick<RebaseResult, 'outcome' | 'message' | 'conflictFiles'> | null> {
-  const options = { cwd: tree.dir, encoding: 'utf-8' as const, timeout: 120000, env: { ...tree.env, GIT_EDITOR: 'true' } };
-  try {
-    await execFileAsync('git', ['rebase', target], options);
-    return null;
-  } catch (rebaseErr: any) {
-    const resolution = await tryResolvePlanningConflicts(tree.dir, tree.env);
-    if (resolution.resolved) return null;
-    await execFileAsync('git', ['rebase', '--abort'], options).catch(() => {});
-    if (resolution.remainingConflicts.length === 0) {
-      return { outcome: 'error', message: `Rebase failed: ${rebaseErr.message?.trim() || rebaseErr.message}` };
-    }
-  }
-  // Fallback: try merge instead of rebase for non-planning conflicts.
-  // Rebasing large branches (many commits) across file conflicts is painful;
-  // a single merge commit is acceptable and far safer.
-  const merge = await mergeInPrivateWorktree(tree, target, { message: `Merge remote-tracking branch 'origin/${targetBranch}' into ${sourceBranch}` });
-  if (merge.kind !== 'failed') return null;
-  if (merge.files.length === 0) return { outcome: 'error', message: `Merge failed: ${merge.stderr.trim()}` };
-  return { outcome: 'conflict', message: `Merge conflicts: ${merge.files.join(', ')}`, conflictFiles: merge.files };
-}
-
 /**
- * Auto-resolve rebase conflicts if they are limited to planning artifacts in
- * `.pan/*` or legacy `.planning/*`, one whole side per file (line merging would
- * corrupt the JSON files).
- *
- * In a rebase git's sides are the reverse of a merge: `--ours` is the target
- * branch and `--theirs` is the feature commit being replayed (PAN-6007).
+ * Finish a merge that conflicts only in planning files (`.pan/`, legacy `.planning/`), one whole side per
+ * file: line merging would corrupt the JSON files. `--ours` is the feature branch, `--theirs` the target
+ * (PAN-6007). `message` is given again, because git's prepared one lists the conflicts.
  */
-async function tryResolvePlanningConflicts(
-  repoPath: string,
-  gitEnv: NodeJS.ProcessEnv,
-): Promise<{ resolved: boolean; remainingConflicts: string[] }> {
-  try {
-    const { stdout } = await execAsync('git status --porcelain', {
-      cwd: repoPath,
-      encoding: 'utf-8',
-      timeout: 10000,
-      env: gitEnv,
-    });
-
-    const conflicts = stdout
-      .split('\n')
-      .filter(l => l.startsWith('UU ') || l.startsWith('AA ') || l.startsWith('DU ') || l.startsWith('UD '))
-      .map(l => ({ status: l.substring(0, 2), file: l.substring(3).trim() }));
-    const conflictFiles = conflicts.map(({ file }) => file);
-
-    if (conflictFiles.length === 0) {
-      return { resolved: false, remainingConflicts: [] };
+async function resolvePlanningConflicts(git: TreeGit, files: readonly string[], message: string): Promise<void> {
+  // `<mode> <blob> <stage>\t<path>`: stage 2 is the feature branch's copy, stage 3 the target's.
+  const stages = new Set((await git(['ls-files', '--unmerged', '-z'])).split('\0').map((entry) => entry.replace(/^\S+ \S+ /, '')));
+  for (const file of files) {
+    const keepTarget = PROJECT_LEVEL_PAN_PATHS.some((path) => file.startsWith(path));
+    if (stages.has(`${keepTarget ? 3 : 2}\t${file}`)) {
+      await git(['checkout', keepTarget ? '--theirs' : '--ours', '--', file]);
+      await git(['add', '--', file]);
+    } else {
+      // The kept side deleted the file.
+      await git(['rm', '--quiet', '--', file]);
     }
-
-    const nonPlanningConflicts = conflictFiles.filter(
-      f => !f.startsWith('.pan/') && !f.startsWith('.planning/'),
-    );
-    if (nonPlanningConflicts.length > 0) {
-      return { resolved: false, remainingConflicts: nonPlanningConflicts };
-    }
-
-    for (const { status, file } of conflicts) {
-      const keepTarget = PROJECT_LEVEL_PAN_PATHS.some((path) => file.startsWith(path));
-      // DU: the target deleted the file; UD: the feature commit did. A deleted side has no copy to check out.
-      if (status === (keepTarget ? 'DU' : 'UD')) {
-        await execFileAsync('git', ['rm', '--quiet', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });
-        continue;
-      }
-      await execFileAsync('git', ['checkout', keepTarget ? '--ours' : '--theirs', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });
-      await execFileAsync('git', ['add', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });
-    }
-
-    await execAsync('git rebase --continue', {
-      cwd: repoPath,
-      encoding: 'utf-8',
-      timeout: 60000,
-      env: { ...gitEnv, GIT_EDITOR: 'true' },
-    });
-
-    return { resolved: true, remainingConflicts: [] };
-  } catch {
-    return { resolved: false, remainingConflicts: ['(error checking rebase status)'] };
   }
+  await git(['commit', '--quiet', '-m', message], 60_000);
 }
 
 const REBASE_IN_PROGRESS =

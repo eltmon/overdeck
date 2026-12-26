@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkspacesSection } from './frame/WorkspacesSection';
 import { isRailWorkspace, isUserFacingWorkspace, type WorkspaceRegistryRow } from './frame/workspaceRows';
-import { CommandPalette } from './CommandPalette';
+import { CommandPalette } from '../test-utils/paletteUnderTest';
 
 function workspaceRow(overrides: Partial<WorkspaceRegistryRow> = {}): WorkspaceRegistryRow {
   const kind = overrides.kind ?? 'issue';

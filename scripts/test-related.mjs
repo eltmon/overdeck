@@ -9,6 +9,9 @@
  * run them once. TEST_RELATED_BASE names the ref to compare with (default
  * origin/main); nothing is fetched. --list prints the selection and runs no test.
  *
+ * A green run against origin/main without arguments is recorded, so `pan done` does
+ * not repeat it on the same tree (PAN-7390, src/lib/work/passed-checks.ts).
+ *
  * Exit 0: all passed or nothing selected. Exit 1: a test run failed.
  * Exit 2: the selection could not be made.
  */
@@ -31,7 +34,8 @@ const KEPT_OVERDECK_VARIABLES = new Set(['OVERDECK_HOME', 'OVERDECK_GATE_ADMITTE
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = dirname(scriptDir);
-const base = process.env.TEST_RELATED_BASE || 'origin/main';
+const DEFAULT_BASE = 'origin/main';
+const base = process.env.TEST_RELATED_BASE || DEFAULT_BASE;
 const listOnly = process.argv.includes('--list');
 
 /** An agent shell's OVERDECK_* variables make some tests falsely red. */
@@ -181,11 +185,29 @@ function run(tempDir) {
   return 1;
 }
 
+/** Read the tree before the run; the returned function records that it passed. Null when this run does not count. */
+async function passRecorder() {
+  if (base !== DEFAULT_BASE || process.argv.length > 2) return null;
+  try {
+    const { register } = await import('tsx/esm/api');
+    register();
+    const { readCheckState, recordPassedChecks } = await import(new URL('../src/lib/work/passed-checks.ts', import.meta.url).href);
+    const before = await readCheckState(repoRoot, base);
+    // The exact command of the related-tests row in scripts/contract-gates.json.
+    return before && (() => recordPassedChecks(repoRoot, base, before, ['npm run test:related']));
+  } catch (error) {
+    process.stderr.write(`test-related: this run is not recorded: ${String(error.message).split('\n')[0]}\n`);
+    return null;
+  }
+}
+
 // Exit only after the temporary folder is gone: process.exit inside the try would skip `finally`.
 let tempDir;
 try {
   tempDir = mkdtempSync(join(tmpdir(), 'test-related-'));
+  const recordPass = await passRecorder();
   process.exitCode = run(tempDir);
+  if (process.exitCode === 0) await recordPass?.();
 } catch (error) {
   process.stderr.write(`test-related: ${error.message}\n`);
   process.exitCode = 2;

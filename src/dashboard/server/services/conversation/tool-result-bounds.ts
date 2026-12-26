@@ -184,6 +184,7 @@ export function estimateWorkLogEntryChars(entry: WorkLogEntry): number {
     + stringLength(entry.command)
     + stringLength(entry.toolTitle);
   if (entry.changedFiles) for (const file of entry.changedFiles) total += file.length;
+  if (entry.pictures) for (const picture of entry.pictures) total += picture.mediaType.length;
   if (entry.toolInput) total += estimateValueChars(entry.toolInput);
   return total;
 }

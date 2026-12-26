@@ -1,6 +1,7 @@
 import { DEFAULT_DESIGN_LANGUAGE, isDesignLanguage, type DesignLanguage } from '@overdeck/contracts';
 import { create } from 'zustand';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport.js';
+import { readSettings } from '../lib/settingsRead';
 
 export type { DesignLanguage };
 
@@ -63,9 +64,9 @@ export const useDesignLanguage = create<DesignLanguageState>((set) => ({
   // config.yaml. Best-effort: a failed fetch keeps the locally-stamped value.
   reconcileFromServer: async () => {
     try {
-      const res = await fetch('/api/settings');
-      if (!res.ok) return;
-      const serverDesignLanguage = parseResolvedDesignLanguage(await res.json());
+      const settings = await readSettings();
+      if (!settings) return;
+      const serverDesignLanguage = parseResolvedDesignLanguage(settings);
       applyDesignLanguage(serverDesignLanguage);
       storeDesignLanguage(serverDesignLanguage);
       set({ designLanguage: serverDesignLanguage });

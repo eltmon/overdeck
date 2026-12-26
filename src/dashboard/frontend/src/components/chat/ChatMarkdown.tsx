@@ -43,6 +43,7 @@ import { findHeadingBySlug, remarkHeadingSlugs } from '../../lib/remarkHeadingSl
 import { MarkdownFileLink } from './MarkdownFileLink';
 import { MarkdownDocLink } from './MarkdownDocLink';
 import { useFilePathExists } from '../../hooks/useFilePathExists';
+import { isPicturePath } from '../../lib/openImagePath';
 import { useTheme } from '../../hooks/useTheme';
 import { useColorTheme } from '../../hooks/useColorTheme';
 import { LRUCache } from '../../lib/lruCache';
@@ -352,6 +353,17 @@ function MaybeFileLinkChip({
   return <>{fallback}</>;
 }
 
+/**
+ * PAN-7375: the href of a code span that is nothing but the absolute path of a picture; agents write most
+ * paths as code. A command such as `/usr/bin/convert /tmp/a.png` is not one. A path that does not exist
+ * still shows as code, because MaybeFileLinkChip falls back to the span.
+ */
+function picturePathHref(code: string | undefined): string | null {
+  if (!code?.startsWith('/') || /\s\//.test(code) || !isPicturePath(code)) return null;
+  // In an href these would end the path or start an escape.
+  return code.replace(/[%?#]/g, encodeURIComponent);
+}
+
 function remarkBareFileTextLinks(options: { cwd?: string } = {}) {
   return (tree: MarkdownNode) => {
     const visit = (node: MarkdownNode) => {
@@ -359,6 +371,7 @@ function remarkBareFileTextLinks(options: { cwd?: string } = {}) {
 
       const children: MarkdownNode[] = [];
       for (const child of node.children) {
+        const pictureHref = child.type === 'inlineCode' ? picturePathHref(child.value) : null;
         if (child.type === 'text' && child.value !== undefined) {
           for (const segment of splitMarkdownTextFileLinks(child.value, options.cwd)) {
             children.push(segment.href
@@ -370,6 +383,8 @@ function remarkBareFileTextLinks(options: { cwd?: string } = {}) {
               }
               : { type: 'text', value: segment.text });
           }
+        } else if (pictureHref) {
+          children.push({ type: 'link', url: pictureHref, title: null, children: [child] });
         } else {
           visit(child);
           children.push(child);

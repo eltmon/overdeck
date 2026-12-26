@@ -1,0 +1,132 @@
+{
+  "version": "1",
+  "issueId": "PAN-7382",
+  "created": "2026-12-26T18:09:06.483Z",
+  "updated": "2026-12-26T18:09:36.570Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T18:09Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-26T18:09:06.483Z"
+    }
+  ],
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T18:09:06Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7382 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 21/21 AC incomplete:\n\n### One check always runs, also under CPU pressure (5/5 incomplete)\n  - [ ] Given lasting CPU pressure and no running check, when a check queues, then it is admitted on its first poll without a CPU sample\n  - [ ] Given lasting CPU pressure and three queued long checks, when each is released in turn, then each next one starts at the next poll and never two run at once before the bound\n  - [ ] Given lasting CPU pressure and a running check, when the head has waited for the bound, then it is admitted beside it with cpuBypassed true, and the next head waits the full bound again\n  - [ ] Given two checks that take a slot in the same settle time under pressure, when both check again, then the earlier one is admitted and the later one gives its slot back\n  - [ ] Given a running check and a CPU sample that turns high during the settle, when the second check looks again, then it gives its slot back\n\n### The queue knows how long the last runs of a key took (3/3 incomplete)\n  - [ ] Given a check that ran 7 s and records its peak, when the footprint file is read, then its newest entry has ranMs for these 7 s and the peaks are as before\n  - [ ] Given a key with 3 known run times under 30 s, then it is short; with 2, with one of 30 s or more among the last 5, or with no file, then it is not\n  - [ ] Given entries without ranMs from an older checkout, when the key is judged, then they neither make it short nor stop it from being short\n\n### A short check runs beside a long one under pressure (7/7 incomplete)\n  - [ ] Given pressure, a running long check, a long head and a short check behind it, when they poll, then the short one is admitted and the long head keeps its place\n  - [ ] Given a running long and a running short check under pressure, when another short check is queued, then it waits until the short one is released\n  - [ ] Given that short checks keep arriving, when the long check ends, then the long head starts at its next poll even if a short one runs\n  - [ ] Given a short check that does not fit above the soft reserve, when it could pass otherwise, then it waits for memory\n  - [ ] Given a head past its bound, a head due to run alone for memory, or a head from an older checkout, when a short check is behind it, then the short check does not pass\n  - [ ] Given no CPU pressure at the moment of its sample, when a short check stands behind a head that fits, then it keeps its place\n  - [ ] Given three or more waiters that follow the queue board, when a short one may pass, then the board tells the first short one to act and gives the others their wait reason\n\n### The gate log says why a check waited (4/4 incomplete)\n  - [ ] Given a check that waited behind another, then for CPU, then for memory, when it releases, then its line has waits with these three reasons and they add up to waitedMs\n  - [ ] Given a check that gives up waiting, when its line is written, then it carries waits too\n  - [ ] Given a check that starts at once, when it releases, then its line has no waits\n  - [ ] Given lines without key and waits from before, when the log is read, then they are returned as before\n\n### The documentation describes the new rule (2/2 incomplete)\n  - [ ] Given docs/PIPELINE-GATES.md, configuration/memory-governor.mdx and CLAUDE.md, when they are searched for cpu-blocked-since.json or a CPU bound that counts per queue, then nothing is found\n  - [ ] Given the changelog entry changelog.d/pan-7382.md, when npm run lint:docs runs, then it exits 0\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Commit each finished item with the trailer `Item: <item-id>` and push the feature branch\n4. Record each finished item and its criteria with `pan task done PAN-7382 <item-id> <item-id>.ac1 …` — it checks the pushed `Item:` trailer; never hand-edit spec or continue files\n5. ONLY THEN resubmit: pan review request PAN-7382 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
+    }
+  ],
+  "items": {
+    "one-check-runs": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "one-check-runs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "one-check-runs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "one-check-runs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "one-check-runs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "one-check-runs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "run-times": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "run-times.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "run-times.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "run-times.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "short-beside-long": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "short-beside-long.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "short-beside-long.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "short-beside-long.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "short-beside-long.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "short-beside-long.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "short-beside-long.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "short-beside-long.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "log-reasons": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "log-reasons.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "log-reasons.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "log-reasons.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "log-reasons.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:36.569Z"
+    }
+  }
+}

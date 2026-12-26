@@ -5,7 +5,7 @@
  * interface, so these cases are what notices a Vitest upgrade that drops it.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const SCRIPTS = ['scripts/test-related.mjs', 'scripts/lib/related-tests.mjs', 'scripts/lib/test-import-graph.mjs'];
+const SCRIPTS = ['scripts/test-related.mjs', 'scripts/lib/related-tests.mjs', 'scripts/lib/test-import-graph.mjs', 'src/lib/work/passed-checks.ts'];
 const CASE = { timeout: 30_000 };
 
 const FIXTURE_FILES: Record<string, string> = {
@@ -143,6 +143,54 @@ describe('npm run test:related (PAN-7337)', () => {
     expect(errorUnder('tests/uses-b.test.ts')).toContain('expected 8 to be 2');
     expect(errorUnder('tests/broken.test.ts')).toContain('../src/gone.js');
     expect(block.at(-1)).toMatch(/^Rerun: npx vitest run --configLoader runner .*tests\/a\.test\.ts/);
+  });
+
+  describe('the record of a green run (PAN-7390)', () => {
+    const record = () => join(root, '.overdeck', 'passed-checks.json');
+
+    /** A branch with one change to `src/a.ts`, committed, on top of `origin/main`. */
+    function commitChange(a: number): void {
+      mkdirSync(join(root, '.overdeck'));
+      git(root, 'update-ref', 'refs/remotes/origin/main', firstCommit);
+      write(root, { 'src/a.ts': `export const a = ${a}; // changed\n` });
+      git(root, 'commit', '-q', '-am', 'change');
+    }
+
+    it('names the command, the tree and the merge base', CASE, async () => {
+      commitChange(1);
+
+      expect(await runScript(root, 'origin/main')).toMatchObject({ exitCode: 0 });
+
+      expect(JSON.parse(readFileSync(record(), 'utf8'))).toEqual({
+        tree: git(root, 'rev-parse', 'HEAD^{tree}'),
+        base: firstCommit,
+        passed: { 'npm run test:related': expect.stringMatching(/^\d{4}-/) },
+      });
+    });
+
+    it('is not written for a red run', CASE, async () => {
+      commitChange(7);
+      expect(await runScript(root, 'origin/main')).toMatchObject({ exitCode: 1 });
+      expect(existsSync(record())).toBe(false);
+    });
+
+    it.each([['--list', 'origin/main', ['--list']], ['another base', 'main~1', []]] as const)(
+      'is not written with %s', CASE, async (_name, base, args) => {
+        commitChange(1);
+        expect(await runScript(root, base, ...args)).toMatchObject({ exitCode: 0 });
+        expect(existsSync(record())).toBe(false);
+      },
+    );
+
+    it('keeps the exit code when the module cannot load', CASE, async () => {
+      commitChange(1);
+      writeFileSync(join(root, 'src/lib/work/passed-checks.ts'), 'export const broken = ;\n');
+
+      const { exitCode, stderr } = await runScript(root, 'origin/main');
+
+      expect(exitCode).toBe(0);
+      expect(stderr).toContain('test-related: this run is not recorded:');
+    });
   });
 
   it('exits 2 when the base ref does not exist', CASE, async () => {

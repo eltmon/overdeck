@@ -707,6 +707,12 @@ failure ends the output with each red file, its first error and a `Rerun:` line,
 and exits 1. Exit 2 means the selection could not be made: an unknown base, a
 failed import read, or a suite for which Vitest reports no imports.
 
+**Record of a green run (PAN-7390).** A green run without arguments against
+`origin/main` is recorded in `.overdeck/passed-checks.json`, and `pan done` then does
+not run it again on the same tree. The work tree must be clean: with any uncommitted
+or untracked file the run is not recorded. See "Contract gates in `pan done`" in
+[PIPELINE-GATES.md](PIPELINE-GATES.md) for when a record counts.
+
 **What it cannot see:** Playwright specs, `*.slow.test.ts` files, tests outside the
 two suites, tests that read source files as text (also prompts, roles, skills,
 shell scripts and JSON tables), and a deleted file that was imported through an
@@ -751,6 +757,33 @@ run holding a slot for the whole thing. `--ui`, `--ui-host`, `--ui-port`,
 `--debug`, a `PWDEBUG` value other than `0` or `false`, and the editor
 extension's `test-server` are interactive: a person paces them, so none of
 the queue wait or the 10-minute stop applies to them.
+
+### Measuring the first page (PAN-7369)
+
+`scripts/measure-first-page.mjs` opens the Command Deck in its own headless browser with an empty
+profile and prints, per run: when the first rows show, how many script and style files the page
+loads in two waves (the files `index.html` names, then the files the page loads after them) and when
+each wave ends, how many API requests leave before the rows, when the issue list and the project list
+were asked for and answered, and each API path that was asked for more than once. It clicks nothing
+and drops every request of the page that would write, so it can run against the dashboard in use.
+
+```bash
+# a running dashboard, three page loads
+node scripts/measure-first-page.mjs
+# another dashboard or page
+node scripts/measure-first-page.mjs --url http://localhost:3021/command-deck/overdeck --runs 1
+# a start: run it first, then deploy; it opens the page when a new process owns the port
+node scripts/measure-first-page.mjs --after-restart --runs 1
+```
+
+Compare counts, not only times: the times change with the load of the machine.
+
+The server's side of the same start is in its log. 60 s after it listens, it prints one
+`[start-requests]` line with the number of requests (files, API, from a page, from others, still
+open), then one line for the files and one for each of the 15 API routes with the longest wait
+(`src/dashboard/server/start-request-log.ts`). A request that was not matched to a route, for example
+one that the request gate refused, counts as `other`. A wait starts when Node hands over the request,
+so time before that, while the main thread was blocked, shows only in the script's numbers.
 
 ### Smoke Tests (PAN-249)
 

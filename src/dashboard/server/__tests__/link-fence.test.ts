@@ -89,6 +89,7 @@ describe('agent fence (PAN-4650 D-4650-7)', () => {
     for (const [method, path] of [
       ['GET', '/api/conversations/x/attachments/shot.png'],
       ['GET', '/api/conversations/x/tool-body/toolu_1'],
+      ['GET', '/api/conversations/x/tool-body/toolu_1/pictures/0'],
       ['GET', '/api/conversations/x/diffs/full'],
       ['POST', '/api/conversations/x/switch-model'],
       ['POST', '/api/conversations/x/compact'],

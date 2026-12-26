@@ -15,6 +15,7 @@ import { startDataModeWatch } from '../../lib/network/data-mode.js';
 import { readDataModeSetting } from '../../lib/network/data-mode-setting.js';
 import { adoptStartHoldFromParent, heldStart, releaseStartHold } from '../../lib/network/start-hold.js';
 import type { DomainEvent } from '@overdeck/contracts';
+import { startAgentStateFullLook } from './services/agent-state-full-look.js';
 
 // PAN-7396: before anything reads the environment to start a process.
 adoptStartHoldFromParent();
@@ -44,7 +45,7 @@ function domainEvent(type: string, payload: unknown): Omit<DomainEvent, 'sequenc
 
 // PAN-7396: patrols read GitHub state from the dashboard, never from GitHub.
 const stopGitHubLocalState = startRemoteGitHubLocalState({ dashboardUrl: internalDashboardUrl(), token: ensureInternalToken() });
-
+startAgentStateFullLook({ ownsNotes: false }); // PAN-7379: this process keeps its own lists of agents
 setActivityEventStoreProvider(() => eventClient);
 setCloisterEventStoreProvider(() => eventClient);
 
