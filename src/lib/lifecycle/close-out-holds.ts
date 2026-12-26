@@ -37,10 +37,15 @@ import { listClosingPullRequests, type ClosingPullRequestRef } from './dod-closi
 import type { LifecycleContext } from './types.js';
 import { throughGitDoor } from '../network/git-network.js';
 
+/** A pushed branch, its tip, and the checkout whose `origin` has it. */
+export interface HeldBranch { name: string; sha: string; repoPath: string }
+
 export interface CloseOutHold {
   kind: 'partial' | 'open-pr' | 'open-branch' | 'unreadable';
   /** One sentence for the operator, naming the pull request or branch. */
   text: string;
+  /** Of an `open-branch` hold, for the message to its author (`leftover-branch-notice.ts`). */
+  branch?: HeldBranch;
 }
 
 export interface IssueRepository {
@@ -233,7 +238,7 @@ async function openBranchHolds(
       if (!sha || !branch || !branchNamesIssue(branch, ctx.issueId) || openBranches.has(branch)) continue;
       if (branch === `evidence/${ctx.issueId.toLowerCase()}` && await holdsOnlyPictures(slug, sha, deps.gh)) continue;
       if (await commitIsMerged(slug, sha, deps.gh) || await deps.contentIsMerged(path, sha, await mergedNumbers(slug))) continue;
-      holds.push({ kind: 'open-branch', text: `the pushed branch ${branch} has commits that are not merged` });
+      holds.push({ kind: 'open-branch', text: `the pushed branch ${branch} has commits that are not merged`, branch: { name: branch, sha, repoPath: path } });
     }
   }
   return holds;

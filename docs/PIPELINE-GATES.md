@@ -5171,7 +5171,27 @@ running is skipped and logged, never stacked.
         reference.
       - A pushed branch that names the issue has commits that neither a
         merged pull request nor the default branch holds. A squash-merged
-        branch that was kept does not count.
+        branch that was kept does not count. Two kinds of branch never hold
+        (PAN-7453):
+        - `evidence/<issue>` (lower case, nothing after it) with nothing but
+          pictures and recordings in its whole tree. This is where the pictures
+          that a pull request shows belong: one commit without a parent, made
+          of these files only. The branch must stay, or the pull request loses
+          its pictures, and no clean-up deletes it. With any other file on it,
+          it counts like every branch.
+        - A branch whose whole content came in with a merged pull request of
+          the issue, such as a second attempt or a work-in-progress copy
+          (`lifecycle/branch-content.ts`): merging it into the last commit of
+          that pull request changes nothing. Not compared by patch, because
+          GitHub merges a pull request as one new commit, and not with the
+          default branch, which goes on changing the same lines.
+
+        For any other branch, one running session is told once per tip
+        (`lifecycle/leftover-branch-notice.ts`): the conversation that signed
+        the branch's commits, else the issue's work agent, else the Flywheel.
+        Nothing is started for it. The message lists the commits and asks for a
+        pull request, or for word to the Flywheel that the branch can go.
+        `pan close` prints the same holds and tells nobody.
       - One of these reads failed.
 
       GitHub itself closes none of these issues: a merge by the App's bot

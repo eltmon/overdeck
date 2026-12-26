@@ -1545,7 +1545,9 @@ given and never materializes the rest of the config into the file. Four keys:
   issue with the `parked` label or an operator-paused work agent, and reads
   the pause again just before teardown (PAN-6809). It also leaves an issue open
   that a merged pull request did not finish: "Part of #n" alone, another open
-  pull request, or a pushed branch with unmerged commits (PAN-7259). `pan close`
+  pull request, or a pushed branch with unmerged commits (PAN-7259), except a
+  branch `evidence/<issue>` with only pictures and one whose content was merged
+  through another branch (PAN-7453). `pan close`
   prints the same reasons as warnings and goes on. A missed
   row leaves the issue open and posts one activity entry naming the row.
   PAN-3917 had removed automatic close-out; this restores it.
