@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7454",
   "created": "2026-12-26T22:50:46.038Z",
-  "updated": "2026-12-26T23:13:40.133Z",
+  "updated": "2026-12-26T23:13:40.707Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "terminal-says-why.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T23:13:40.132Z"
+    },
+    "session-row-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7454",
+      "claimedAt": "2026-12-26T23:13:40.706Z"
     }
   }
 }
