@@ -1,3 +1,4 @@
+import { useNetworkStatus } from '../../../lib/networkStatus';
 import { SettingsRow } from '../primitives';
 import { type SettingsConfig } from '../types';
 
@@ -17,6 +18,7 @@ interface NetworkSectionProps {
 /** PAN-7396: `network.data_mode`. It applies when it is saved; nothing restarts. */
 export function NetworkSection({ formData, onSettingsChange }: NetworkSectionProps) {
   const mode = MODES.find(({ value }) => value === formData.network?.data_mode) ?? MODES[0]!;
+  const now = useNetworkStatus()?.dataMode;
   return (
     <section id="network" className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">Network</h2>
@@ -30,6 +32,11 @@ export function NetworkSection({ formData, onSettingsChange }: NetworkSectionPro
           {MODES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
       </SettingsRow>
+      {now && (
+        <p data-testid="network-data-mode-now" className="text-xs text-muted-foreground px-4 mt-1">
+          {now.low ? `Saving data now: ${now.reason ?? 'on'}.` : 'Not saving data now.'}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground px-4 mt-1">
         While Overdeck saves data, it reads GitHub less often and sends no other background requests. If it starts that way, it also
         does not resume agents or rebuild workspaces until you say so. What you do yourself works as usual.

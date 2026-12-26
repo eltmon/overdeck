@@ -27,7 +27,7 @@ describe('page status (PAN-7177)', () => {
   /** Seconds between two polls of a page before PAN-7177, while all was well. The three dear ones are read less often now. */
   const PAGE_POLLED_EVERY: Record<(typeof PAGE_STATUS_NAMES)[number], number> = {
     diskAlert: 10, ttsControl: 10, notificationPause: 15, strandedSessions: 60, deaconPause: 30, linearMcpAuth: 30, codexAuth: 60, deftIssues: 30,
-    cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60,
+    cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60, network: 15,
   };
 
   it.each(PAGE_STATUS_NAMES)('checks %s no more often than its page polled', async (name) => {
@@ -51,6 +51,10 @@ describe('page status (PAN-7177)', () => {
     ['ttsControl', (n: number) => ({ enabled: true, muted: false, daemon: { phase: 'healthy', pid: 7, gpuMemoryUsedMb: 1000 + n } })],
     ['strandedSessions', (n: number) => ({ sessions: [], checkedAt: `t${n}` })],
     ['cliproxy', (n: number) => ({ running: true, pid: 7, checkedAt: `t${n}` })],
+    ['network', (n: number) => ({
+      dataMode: { setting: 'auto', low: false, reason: null }, held: null, outages: [{ host: 'api.github.com', since: 1, retryAt: n }],
+      gitHub: { lastPulseAt: 1, nextPulseAt: n, failure: null, repositories: { 'o/r': { confirmedAt: n, failure: null } } },
+    })],
   ] as const)('sends no event when only a moving number of %s changes', async (name, answer) => {
     let n = 0;
     const { read, emit } = watch(name, () => answer(n += 1));

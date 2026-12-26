@@ -17,7 +17,7 @@
  * read. A view that shows such a number keeps its own poll while it is open.
  */
 import { Effect } from 'effect';
-import type { DiskAlertSnapshot } from '@overdeck/contracts';
+import type { DiskAlertSnapshot, NetworkStatus } from '@overdeck/contracts';
 import { getEventStore } from '../event-store.js';
 import { setPageStatusWake } from './page-status-wake.js';
 import { createWatchedReads, type WatchedSource } from './watched-reads.js';
@@ -37,6 +37,7 @@ const PAGE_STATUS_ROUTES = {
   harnessAutoUpdate: '/api/harness-auto-update',
   deployStaleness: '/api/deploy/staleness',
   workspaceRegistry: '/api/workspace-registry',
+  network: '/api/network/status',
 } as const;
 
 export type PageStatusName = keyof typeof PAGE_STATUS_ROUTES;
@@ -58,6 +59,11 @@ export function ttsControlChangeKey({ daemon, ...rest }: { daemon: { gpuMemoryUs
   return { ...rest, daemon: shown };
 }
 
+/** These move with every read of GitHub, and the page shows none of them. */
+export function networkChangeKey({ outages, gitHub, ...rest }: NetworkStatus): unknown {
+  return { ...rest, outages: outages.map(({ host, since }) => ({ host, since })), gitHub: gitHub && { lastPulseAt: gitHub.lastPulseAt, failure: gitHub.failure } };
+}
+
 /** The routes are imported on first use: they import services that import this module's callers. */
 export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   diskAlert: { everyMs: 10_000, changeKey: diskAlertChangeKey, read: async () => (await import('./disk-alert-service.js')).getDiskAlertSnapshot() },
@@ -73,6 +79,7 @@ export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   trackerStatus: { everyMs: 60_000, read: async () => (await import('../routes/misc/trackers.js')).trackerStatus() },
   harnessAutoUpdate: { everyMs: 60_000, read: async () => (await import('./harness-auto-update-service.js')).getHarnessAutoUpdateSnapshot() },
   deployStaleness: { everyMs: 60_000, read: async () => (await import('./system-health-service.js')).getDeployStaleness() },
+  network: { everyMs: 15_000, changeKey: networkChangeKey, read: async () => (await import('../routes/network.js')).networkStatus() },
   workspaceRegistry: { everyMs: 60_000, large: true, read: async () => (await import('../routes/workspace-registry.js')).workspaceRegistryList() },
 };
 

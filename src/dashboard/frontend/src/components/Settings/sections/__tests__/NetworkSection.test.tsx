@@ -1,8 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsConfig } from '../../types';
 import { SETTINGS_NAV_ITEMS } from '../../settingsPageConstants';
 import { NetworkSection } from '../NetworkSection';
+
+const status = vi.hoisted(() => ({ current: undefined as { dataMode: { low: boolean; reason: string | null } } | undefined }));
+vi.mock('../../../../lib/networkStatus', () => ({ useNetworkStatus: () => status.current }));
+afterEach(() => { status.current = undefined; });
 
 const settings = (network?: SettingsConfig['network']) => ({ api_keys: {}, ...(network ? { network } : {}) }) as unknown as SettingsConfig;
 
@@ -21,6 +25,14 @@ describe('NetworkSection (PAN-7396)', () => {
     render(<NetworkSection formData={settings()} onSettingsChange={save} />);
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'normal' } });
     expect(save).toHaveBeenCalledWith({ api_keys: {}, network: { data_mode: 'normal' } });
+  });
+
+  it('says whether data is saved now, and nothing while that is not known', () => {
+    const view = render(<NetworkSection formData={settings()} onSettingsChange={vi.fn()} />);
+    expect(screen.queryByTestId('network-data-mode-now')).toBeNull();
+    status.current = { dataMode: { low: true, reason: 'iPhone hotspot' } };
+    view.rerender(<NetworkSection formData={settings()} onSettingsChange={vi.fn()} />);
+    expect(screen.getByTestId('network-data-mode-now')).toHaveTextContent('Saving data now: iPhone hotspot.');
   });
 
   it('has an entry in the navigation', () => {

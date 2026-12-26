@@ -21,6 +21,7 @@ import { useConnectionState } from '../lib/connectionState';
 import { DISK_ALERT_QUERY_KEY } from '../lib/diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../lib/harnessAutoUpdate';
 import { applyWatchedNotificationPause } from '../lib/notificationPause';
+import { NETWORK_STATUS_QUERY_KEY } from '../lib/networkStatus';
 import { usePageStatusPush } from '../lib/pageStatusPush';
 import { useTabVisible } from '../lib/tabVisible';
 import { useWatchedAnswers, type WatchedBody } from '../lib/useWatchedAnswers';
@@ -45,6 +46,7 @@ const QUERY_KEYS: Record<string, readonly string[]> = {
   harnessAutoUpdate: HARNESS_AUTO_UPDATE_QUERY_KEY,
   deployStaleness: ['deploy-staleness'],
   workspaceRegistry: ['workspace-registry'],
+  network: NETWORK_STATUS_QUERY_KEY,
 };
 
 function applyStatus(client: QueryClient, { feeds, ages = {} }: WatchedBody, askedAt: number): void {
