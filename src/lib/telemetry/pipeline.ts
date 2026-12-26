@@ -3,6 +3,7 @@ import type {
   PipelineStageChangedProperties,
   TelemetryModelFamily,
 } from '@overdeck/contracts';
+import { readKnownPipelineMembership } from '../cloister/issue-state-index.js';
 import {
   readPipelineTelemetryAgentState,
   type PipelineTelemetryAgentState,
@@ -33,16 +34,19 @@ export function toTelemetryModelFamily(model: string): TelemetryModelFamily {
 }
 
 /**
- * PAN-7462: harness and model from the state file of the issue's work agent, and
- * from nowhere else. A report must never cause a request; what is not known is
- * not reported. With telemetry off, not even that file is read.
+ * Harness and model come from the state file of the issue's work agent, and only
+ * after the dashboard confirmed that the issue is in the pipeline, so a leftover
+ * file cannot supply them. PAN-7462: the dashboard answers from what it holds; a
+ * report never causes a request to a tracker or a forge. What is not known is not
+ * reported. With telemetry off, nothing is read.
  */
 export async function resolvePipelineTelemetryContext(
   issueId: string,
   readAgent: (agentId: string) => PipelineTelemetryAgentState | null = readPipelineTelemetryAgentState,
   isOn: () => boolean = isTelemetryOn,
+  readMembership: (issueId: string) => Promise<boolean | null> = readKnownPipelineMembership,
 ): Promise<PipelineTelemetryContext | null> {
-  if (!isOn()) return null;
+  if (!isOn() || await readMembership(issueId) !== true) return null;
   const state = readAgent(`agent-${issueId.toLowerCase()}`);
   if (
     !state?.harness ||
@@ -82,7 +86,7 @@ export function capturePipelineStageForIssue(
     try {
       capturePipelineStage(stage, await resolvePipelineTelemetryContext(issueId));
     } catch {
-      // The agent context is best-effort and must not affect the transition.
+      // Membership and agent context are best-effort and must not affect the transition.
     }
   })());
 }

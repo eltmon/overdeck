@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7462",
   "created": "2026-12-26T23:35:04Z",
-  "updated": "2026-12-26T23:49:16Z",
+  "updated": "2026-12-26T23:51:20Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [
@@ -20,12 +20,12 @@
     },
     {
       "id": "D2",
-      "summary": "The check was added in July 2026 so that only issues in the pipeline are attributed. All three places that report have just moved such an issue, so it protects nothing there.",
+      "summary": "Withdrawn: the check of the membership stays (D3). The check was added in July 2026 so that only issues in the pipeline are attributed. All three places that report have just moved such an issue, so it protects nothing there.",
       "recordedAt": "2026-12-26T23:35:04Z"
     },
     {
       "id": "D3",
-      "summary": "docs/TELEMETRY.md promised a check of the pipeline membership before harness and model are sent. That promise is replaced by what is true now (review of 1fb14cb1).",
+      "summary": "Decided by the Flywheel after the review of 1fb14cb1: the promise in docs/TELEMETRY.md stays. Harness and model are sent only after a check that the issue is in the pipeline. The check asks the dashboard server for what it already holds, never GitHub. Not known, or not asked, means that nothing is reported.",
       "recordedAt": "2026-12-26T23:49:16Z"
     },
     {
@@ -34,13 +34,7 @@
       "recordedAt": "2026-12-26T23:49:16Z"
     }
   ],
-  "hazards": [
-    {
-      "id": "H1",
-      "summary": "An issue that is not in the pipeline could now be reported, for example a work agent that verifies a branch of its own.",
-      "mitigation": "The report still needs a work agent of that issue. It says stage, harness and model family only."
-    }
-  ],
+  "hazards": [],
   "items": {
     "no-gather": {
       "status": "completed",

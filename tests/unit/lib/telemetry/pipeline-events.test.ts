@@ -54,6 +54,7 @@ describe('pipeline telemetry events', () => {
       'PAN-2599',
       readAgent,
       () => true,
+      async () => true,
     )).resolves.toEqual({
       harness: 'codex',
       model: 'gpt',
@@ -62,13 +63,22 @@ describe('pipeline telemetry events', () => {
   });
 
   it('reports nothing for an issue without a work agent', async () => {
-    await expect(resolvePipelineTelemetryContext('PAN-2599', () => null, () => true)).resolves.toBeNull();
+    await expect(resolvePipelineTelemetryContext('PAN-2599', () => null, () => true, async () => true)).resolves.toBeNull();
+  });
+
+  // The promise of docs/TELEMETRY.md.
+  it.each([['is finished', false], ['is not known to the dashboard', null]])('does not read the leftover state file of an issue that %s', async (_, inPipeline) => {
+    const readAgent = vi.fn(() => ({ harness: 'claude-code', model: 'claude-opus-5-6' }) as const);
+    await expect(resolvePipelineTelemetryContext('PAN-2599', readAgent, () => true, async () => inPipeline)).resolves.toBeNull();
+    expect(readAgent).not.toHaveBeenCalled();
   });
 
   it('reads nothing, not even the state file, with telemetry off', async () => {
+    const readMembership = vi.fn(async () => true);
     const readAgent = vi.fn(() => ({ harness: 'claude-code', model: 'claude-opus-5-6' }) as const);
-    await expect(resolvePipelineTelemetryContext('PAN-2599', readAgent, () => false)).resolves.toBeNull();
+    await expect(resolvePipelineTelemetryContext('PAN-2599', readAgent, () => false, readMembership)).resolves.toBeNull();
     expect(readAgent).not.toHaveBeenCalled();
+    expect(readMembership).not.toHaveBeenCalled();
   });
 
   // PAN-7462: it gathered the pipeline lists of the whole project, about 30 requests for each report.
@@ -85,9 +95,12 @@ describe('pipeline telemetry events', () => {
       vi.resetModules();
       const { registerPipelineTelemetryAgentReader } = await import('../../../../src/lib/telemetry/pipeline-agent-reader.js');
       const pipeline = await import('../../../../src/lib/telemetry/pipeline.js');
-      registerPipelineTelemetryAgentReader((agentId) => (agentId === 'agent-pan-2599' ? { harness: 'claude-code', model: 'claude-opus-5-6' } : null));
+      const { setPipelineMembershipReader } = await import('../../../../src/lib/cloister/issue-state-index.js');
+      // PAN-2598 is finished, and its state file was left behind. PAN-1 has no work agent.
+      setPipelineMembershipReader((issueId) => ({ 'PAN-2599': true, 'PAN-2598': false, 'PAN-1': true })[issueId] ?? null);
+      registerPipelineTelemetryAgentReader((agentId) => (agentId !== 'agent-pan-1' ? { harness: 'claude-code', model: 'claude-opus-5-6' } : null));
       for (const stage of ['verification_passed', 'merged', 'closed_out'] as const) await pipeline.capturePipelineStageForIssue('PAN-2599', stage);
-      await pipeline.capturePipelineStageForIssue('PAN-1', 'merged');
+      for (const issueId of ['PAN-2598', 'PAN-1', 'PAN-2']) await pipeline.capturePipelineStageForIssue(issueId, 'merged');
       expect(capture.mock.calls).toEqual(['verification_passed', 'merged', 'closed_out'].map((stage) => ['pipeline_stage_changed', { stage, ...context }]));
       expect(asked).not.toHaveBeenCalled();
     } finally {
@@ -99,11 +112,11 @@ describe('pipeline telemetry events', () => {
   it('skips legacy agent rows without a usable model', async () => {
     await expect(resolvePipelineTelemetryContext('PAN-2599', () => ({
       harness: 'claude-code',
-    }), () => true)).resolves.toBeNull();
+    }), () => true, async () => true)).resolves.toBeNull();
     await expect(resolvePipelineTelemetryContext('PAN-2599', () => ({
       harness: 'claude-code',
       model: '   ',
-    }), () => true)).resolves.toBeNull();
+    }), () => true, async () => true)).resolves.toBeNull();
   });
 
   it('maps model names into the declared privacy-safe families', () => {

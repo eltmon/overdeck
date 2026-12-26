@@ -6,7 +6,7 @@ import { IssueDataService } from './issue-data-service.js';
 import { CacheService } from './cache-service.js';
 import { setKnownClosedStore } from '../../../lib/known-closed-issues.js';
 import { setOpenIssueListStore } from '../../../lib/open-issue-list.js';
-import { setIssueStatesReader } from '../../../lib/cloister/issue-state-index.js';
+import { setIssueStatesReader, setPipelineMembershipReader } from '../../../lib/cloister/issue-state-index.js';
 import { setKeptListStore } from './resource-kept-list.js';
 import { registerCachedIssueTitleResolver, issueTitleFromService } from './cached-issue-title.js';
 
@@ -28,6 +28,8 @@ export function startSharedIssueService(options?: { skipPolling?: boolean }): Pr
   if (_startPromise) return _startPromise;
   registerCachedIssueTitleResolver(issueTitleFromService(getSharedIssueService()));
   setIssueStatesReader((issueIds) => getSharedIssueService().issueStates(issueIds));
+  setPipelineMembershipReader(async (issueId) => (await import('./known-pipeline-membership.js'))
+    .knownPipelineMembership(issueId, getSharedIssueService().issueStates([issueId]).get(issueId)));
   _startPromise = getSharedIssueService().start(options).catch((err: unknown) => {
     console.error('[issue-service-singleton] start failed:', err);
   });
