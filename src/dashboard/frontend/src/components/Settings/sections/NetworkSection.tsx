@@ -70,28 +70,30 @@ function GitHubStart({ start }: { start: GitHubStartReport }) {
       {callers.length > 0 && (
         <details className="mt-1">
           <summary className="cursor-pointer hover:text-foreground">By part of Overdeck</summary>
-          <table className="mt-2 tabular-nums">
-            <thead>
-              <tr className="text-left">
-                <th className="pr-6 font-medium">Part</th>
-                <th className="pr-6 font-medium">Process</th>
-                <th className="pr-6 text-right font-medium">Automatic</th>
-                <th className="pr-6 text-right font-medium">You or an agent</th>
-                <th className="text-right font-medium">Connections</th>
-              </tr>
-            </thead>
-            <tbody>
-              {callers.map((row) => (
-                <tr key={`${row.from} ${row.caller}`}>
-                  <td className="pr-6 font-mono-ui text-foreground">{row.caller}</td>
-                  <td className="pr-6">{row.from === 'deacon' ? 'Deacon' : 'Server'}</td>
-                  <td className="pr-6 text-right">{row.automatic}</td>
-                  <td className="pr-6 text-right">{row.deliberate}</td>
-                  <td className="text-right">{row.connections}</td>
+          <div className="my-2 overflow-x-auto">
+            <table className="tabular-nums">
+              <thead>
+                <tr className="text-left">
+                  <th className="pr-6 font-medium">Part</th>
+                  <th className="pr-6 font-medium">Process</th>
+                  <th className="pr-6 text-right font-medium">Automatic</th>
+                  <th className="pr-6 text-right font-medium">You or an agent</th>
+                  <th className="text-right font-medium">Connections</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {callers.map((row) => (
+                  <tr key={`${row.from} ${row.caller}`}>
+                    <td className="pr-6 font-mono-ui text-foreground">{row.caller}</td>
+                    <td className="pr-6">{row.from === 'deacon' ? 'Deacon' : 'Server'}</td>
+                    <td className="pr-6 text-right">{row.automatic}</td>
+                    <td className="pr-6 text-right">{row.deliberate}</td>
+                    <td className="text-right">{row.connections}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </details>
       )}
     </div>
