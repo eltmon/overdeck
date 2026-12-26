@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7459",
   "created": "2026-12-26T23:28:15.357Z",
-  "updated": "2026-12-26T23:34:38.550Z",
+  "updated": "2026-12-26T23:37:32.289Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,30 @@
     "record-advisor-and-cache-duration.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T23:34:38.550Z"
+    },
+    "usage-and-issue-views": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:32.289Z"
+    },
+    "usage-and-issue-views.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:32.289Z"
+    },
+    "usage-and-issue-views.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:32.289Z"
+    },
+    "usage-and-issue-views.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:32.289Z"
+    },
+    "usage-and-issue-views.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:32.289Z"
+    },
+    "usage-and-issue-views.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:37:32.289Z"
     }
   }
 }
