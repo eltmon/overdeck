@@ -4,17 +4,17 @@
     "created": "2026-12-26T21:40:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7440: Fewer other requests and open connections at a start: providers, updates, git, links, browser tab",
-    "updated": "2026-12-26T21:46:45.424Z"
+    "updated": "2026-12-26T21:47:08.526Z"
   },
   "plan": {
     "id": "pan-7440",
     "title": "Fewer other requests and open connections at a start: providers, updates, git, links, browser tab",
-    "status": "proposed",
+    "status": "running",
     "uid": "8c62ab40-7823-43dc-b8d1-09b37c4d52ff",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-26T21:40:33Z",
-    "updated": "2026-12-26T21:46:45.424Z",
+    "updated": "2026-12-26T21:47:08.526Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7440",
@@ -524,5 +524,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
