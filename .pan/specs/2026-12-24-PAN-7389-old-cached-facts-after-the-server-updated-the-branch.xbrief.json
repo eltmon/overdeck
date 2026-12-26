@@ -1,0 +1,173 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T18:46:39Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7389: A scheduled merge can still be stopped by old cached facts after the server updated its branch"
+  },
+  "plan": {
+    "id": "pan-7389",
+    "title": "A scheduled merge can still be stopped by old cached facts after the server updated its branch",
+    "status": "running",
+    "uid": "aaaaba61-e12c-416e-b3ec-ece731290e53",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-24T18:46:39Z",
+    "updated": "2026-12-24T18:46:39Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7389",
+        "label": "PAN-7389",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7376",
+        "label": "The pull request whose review found both",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "merge",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "Two notes of the second review of pull request 7376. (1) When the merge door brings a branch up to date and takes longer than one tick of 30 s, the row is due while the 60 s cache of the PR facts still names the old head. The executor asks the eligibility first, which refuses the old head, and the row is blocked for no reason. (2) An approval time in the future, which GitHub has reported for verdicts on older commits, would make every new row older than its approval, so each would be blocked and announced again until that time has passed.",
+      "Proposal": "(1) Forget the cached PR facts of the issue where the pushed head is bound to the row, so that the eligibility and the gate both read the new head. (2) Ignore an approval time that is still in the future when it is compared with a row. To take it as now, as the review proposed, does not help: one tick later now is newer than the row too.",
+      "NonGoals": "- The merge gate, the approval rule and the 5-minute window do not change.\n- The order of the two questions in the executor does not change.\n- No new setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "forget-facts-at-push",
+        "title": "The pushed head is not judged on facts from before the push",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:46:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7389",
+          "files_scope": [
+            "src/lib/cloister/pr-facts.ts",
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-window.test.ts",
+            "src/lib/cloister/__tests__/pr-facts-single-flight.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7389.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-window.test.ts src/lib/cloister/__tests__/pr-facts-single-flight.test.ts"
+          ],
+          "expected_outputs": [
+            "auto-merge-window.test.ts passes",
+            "pr-facts-single-flight.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "inspectionDepth": "deep",
+          "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "Export forgetPrFacts(issueId) from src/lib/cloister/pr-facts.ts, the invalidation that getPrFacts does for a fresh read. The executor calls it when a deferred merge names a pushed head and the row was bound to it. Document it in docs/MERGE-WORKFLOW.md and changelog.d/pan-7389.md."
+        },
+        "items": [
+          {
+            "id": "forget-facts-at-push.ac1",
+            "title": "Given a due row whose merge door pushed a new head 42 s after the facts were read, when the next tick asks the real eligibility and the real gate, then the row stays pending at the new head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forget-facts-at-push.ac2",
+            "title": "Given that row, when every check of the new head is green, then it merges without a second window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forget-facts-at-push.ac3",
+            "title": "Given cached PR facts of two issues, when the facts of one are forgotten, then only that one is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forget-facts-at-push.ac4",
+            "title": "Given changelog.d/pan-7389.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "future-approval",
+        "title": "An approval time in the future does not stop a row again and again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:46:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7389",
+          "files_scope": [
+            "src/lib/cloister/auto-merge-config.ts",
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/lib/cloister/__tests__/auto-merge-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/auto-merge-config.test.ts src/dashboard/server/services/__tests__/auto-merge-window.test.ts"
+          ],
+          "expected_outputs": [
+            "auto-merge-config.test.ts passes",
+            "auto-merge-window.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "inspectionDepth": "deep",
+          "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "approvedAfterScheduling in src/lib/cloister/auto-merge-config.ts takes the current time and answers false for an approval that is later than now. Both callers, the executor and the scheduler, pass their clock."
+        },
+        "items": [
+          {
+            "id": "future-approval.ac1",
+            "title": "Given an approval whose time is 30 minutes ahead, when its row is judged after it was scheduled, then the row is not blocked more than once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "future-approval.ac2",
+            "title": "Given an approval that is withdrawn and given again after the row was scheduled, when the row is judged, then it is blocked as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "forget-facts-at-push",
+        "to": "future-approval",
+        "type": "blocks"
+      }
+    ]
+  }
+}
