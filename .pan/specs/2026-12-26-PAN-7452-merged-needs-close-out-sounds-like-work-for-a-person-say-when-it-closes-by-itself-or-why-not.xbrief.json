@@ -4,17 +4,17 @@
     "created": "2026-12-26T22:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7452: a merged issue says when it closes by itself, or why not",
-    "updated": "2026-12-26T22:44:54.609Z"
+    "updated": "2026-12-26T22:45:20.274Z"
   },
   "plan": {
     "id": "pan-7452",
     "title": "\"Merged · needs close-out\" sounds like work for a person: say when it closes by itself, or why not",
-    "status": "proposed",
+    "status": "running",
     "uid": "17031167-71c8-4ab0-9be8-10927c264372",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-26T22:45:00Z",
-    "updated": "2026-12-26T22:44:54.609Z",
+    "updated": "2026-12-26T22:45:20.274Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7452",
@@ -354,5 +354,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
