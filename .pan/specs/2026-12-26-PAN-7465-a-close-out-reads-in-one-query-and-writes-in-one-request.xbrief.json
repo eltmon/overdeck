@@ -1,0 +1,420 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T23:44:36Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7465: A close-out asks GitHub about 25 times"
+  },
+  "plan": {
+    "id": "pan-7465",
+    "title": "A close-out asks GitHub about 25 times",
+    "status": "running",
+    "uid": "eac9e984-e9b3-4c67-9b28-5bd696e721c8",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T23:44:36Z",
+    "updated": "2026-12-26T23:44:36Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7465",
+        "label": "PAN-7465",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "A close-out sends about 25 requests, measured at the start of 18:23:19 on 2026-12-26, plus about 27 for telemetry (PAN-7462). Every row of the Definition of Done, every hold and every step reads for itself, several of them the same issue and pull request.",
+      "Proposal": "One live GraphQL query reads all that a close-out judges by, and hands it to the rows and holds that exist. Right before anything is deleted, one more live read asks for the issue, its open pull requests and the heads of its pushed branches. One GraphQL mutation comments, closes and sets the labels. Tried on 2026-12-26 against a closed issue: the query answered in 1.45 s without an error, for 1 point.",
+      "NonGoals": "- What the rows and holds decide does not change, nor their texts.\n- Nothing kept or stored decides.\n- GitLab members, issues that span projects and trackers other than GitHub keep their own reads.\n- No setting, flag or environment variable.\n- Counting per event at the network door is PAN-7439."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "one-read",
+        "title": "One live query holds what a close-out judges by",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:44:36Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7465",
+          "files_scope": [
+            "src/lib/lifecycle/close-out-facts.ts",
+            "src/lib/lifecycle/__tests__/close-out-facts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/close-out-facts.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New close-out-facts.ts: the issue with its state, labels, label and reopen events and closing references; the pull requests on its branches with facts, reviews and comments in the shape of pull-request-batch.ts; the merge commit with its checks; the open pull requests; the pushed branches that name the issue with their pull requests; the default branch with its protection and the rolled-up state of its last 30 commits. A part with more than one page is read as today. When the merge commit lacks a required check, one second query reads the checks of the later commits that contain it."
+        },
+        "items": [
+          {
+            "id": "one-read.ac1",
+            "title": "Given the same issue, when it is read by the query and by the reads of today, then every part holds equal values, for merged, closed, reopened, strike and adopted pull requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-read.ac2",
+            "title": "Given a part that GitHub answered with an error, when the facts are read, then that part is not known and the others are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-read.ac3",
+            "title": "Given more than 100 open pull requests or comments, when the facts are read, then the part is complete",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-read.ac4",
+            "title": "Given a merge commit without a required check, when the facts are read, then one more query brings the later commits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rows-take-it",
+        "title": "The rows and holds judge the facts of that one read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:44:36Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7465",
+          "files_scope": [
+            "src/lib/lifecycle/dod-gate.ts",
+            "src/lib/lifecycle/dod-closing-pr.ts",
+            "src/lib/lifecycle/dod-post-merge-row.ts",
+            "src/lib/lifecycle/dod-main-provenance.ts",
+            "src/lib/lifecycle/verify-merged.ts",
+            "src/lib/lifecycle/auto-close-out-canonical-state.ts",
+            "src/lib/lifecycle/close-out-holds.ts",
+            "src/lib/lifecycle/workflows.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/lifecycle/__tests__/close-out-same-verdict.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/close-out-same-verdict.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "dod-gate.ts, dod-closing-pr.ts, dod-post-merge-row.ts, dod-main-provenance.ts, verify-merged.ts, auto-close-out-canonical-state.ts and close-out-holds.ts get the facts through their existing deps. closeOut in workflows.ts reads them once, and the patrol hands on those it read for the holds when they are younger than 30 seconds. A part that is not known makes its row a miss or its hold unreadable, as a failed read does today."
+        },
+        "items": [
+          {
+            "id": "rows-take-it.ac1",
+            "title": "Given each kind of issue of one-read.ac1, when the gate and the holds judge it both ways, then rows, texts and holds are equal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-take-it.ac2",
+            "title": "Given a part that is not known, when the gate judges, then the close-out stops before anything is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-take-it.ac3",
+            "title": "Given a red merge commit and a later green one, when the gate judges, then the row passes with the text of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "last-look",
+        "title": "Right before the clean-up the issue, its open pull requests and its branches are read live once more",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:44:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7465",
+          "files_scope": [
+            "src/lib/lifecycle/workflows.ts",
+            "src/lib/lifecycle/close-issue.ts",
+            "src/lib/lifecycle/__tests__/close-out-same-verdict.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/close-out-same-verdict.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The check of PAN-7304 in workflows.ts stays where it is and also asks for open pull requests on the issue's branches, and for the heads of its pushed branches. When a head moved since the first query, or a branch appeared, nothing is deleted and the issue is looked at again later. The local checks for unsaved and unpushed work stay where they are and run after this, directly before the deletion. closeGitHubPrImpl and closeGitHubDirectImpl use that answer in place of two more lists."
+        },
+        "items": [
+          {
+            "id": "last-look.ac1",
+            "title": "Given an issue that was reopened, or got a new open pull request, after the gate passed, when the close-out goes on, then it stops before anything is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-look.ac2",
+            "title": "Given a pushed branch of the issue whose head moved since the first query, or a new one, when the last look sees it, then nothing is deleted and the issue is looked at again later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-look.ac3",
+            "title": "Given no answer to the last look, when the close-out goes on, then it stops before anything is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "last-look.ac4",
+            "title": "Given unsaved or unpushed work that appears after the last look, when the clean-up would delete the workspace, then the local check stops it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-write",
+        "title": "One request comments, closes and sets the labels",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:44:36Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7465",
+          "files_scope": [
+            "src/lib/lifecycle/close-out-write.ts",
+            "src/lib/lifecycle/close-issue.ts",
+            "src/lib/github-quota/graphql-write.ts",
+            "src/lib/lifecycle/__tests__/close-out-write.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/close-out-write.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New close-out-write.ts: one mutation with closeIssue, addComment, addLabelsToLabelable and removeLabelsFromLabelable, in this order: comment, close, labels. The closed-out label comes from the first query; when the repository has none, one more request creates it. A new write door beside graphql-partial.ts passes the pause gate, the network door and the ledger as a write. When the connection is lost, the issue is read before the write is sent again."
+        },
+        "items": [
+          {
+            "id": "one-write.ac1",
+            "title": "Given an open issue, when it is closed out, then one request leaves a comment, a closed issue, the label closed-out and none of the workflow labels",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-write.ac2",
+            "title": "Given a close that GitHub refuses while the labels succeed, when the answer comes, then the step fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-write.ac3",
+            "title": "Given a label that GitHub refuses while the close succeeds, when the answer comes, then the step passes and says so",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-write.ac4",
+            "title": "Given a lost connection after the write arrived, when it is tried again, then there is one comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "count",
+        "title": "A close-out sends 3 to 5 requests, and those due together follow each other",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:44:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7465",
+          "files_scope": [
+            "tests/integration/close-out-calls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/close-out-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/close-out-calls.test.ts counts at the network door over a made-up GitHub. The patrol already closes one after the other; the test holds that. Pan close and the Close Out of the dashboard run the same path."
+        },
+        "items": [
+          {
+            "id": "count.ac1",
+            "title": "Given a merged issue with green main, when it is closed out, then 3 requests are sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac2",
+            "title": "Given one whose merge commit lacks a required check, when it is closed out, then 4 are sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac3",
+            "title": "Given three that are due at a start, when the patrol runs, then no request of the second is sent before the first is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say what a close-out reads and when",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:44:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7465",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-7465.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/MERGE-WORKFLOW.md and docs/PIPELINE-GATES.md, close-out: the one read, the last look, the one write. The comment on POST_MERGE_REOPEN_MS names a dozen removals; there is one edit now. changelog.d/pan-7465.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/MERGE-WORKFLOW.md, when a reader looks for the close-out, then the three requests and their order are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given changelog.d/pan-7465.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-read",
+        "to": "rows-take-it",
+        "type": "blocks"
+      },
+      {
+        "from": "rows-take-it",
+        "to": "last-look",
+        "type": "blocks"
+      },
+      {
+        "from": "last-look",
+        "to": "one-write",
+        "type": "blocks"
+      },
+      {
+        "from": "one-write",
+        "to": "count",
+        "type": "blocks"
+      },
+      {
+        "from": "count",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

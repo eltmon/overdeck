@@ -1,0 +1,133 @@
+{
+  "version": "1",
+  "issueId": "PAN-7465",
+  "created": "2026-12-26T23:44:36Z",
+  "updated": "2026-12-26T23:44:36Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The last look stays, so 3 requests are the least: read, look, write.",
+      "recordedAt": "2026-12-26T23:44:36Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The check for an open pull request moves from right before the close to right before the clean-up, about 15 seconds earlier. There it protects the workspace as well.",
+      "recordedAt": "2026-12-26T23:44:36Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A mutation is used, not one PATCH of the issue: a PATCH replaces all labels and could undo a label that someone sets meanwhile.",
+      "recordedAt": "2026-12-26T23:44:36Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The write goes out as the gh user, as today, so the author of the comment does not change.",
+      "recordedAt": "2026-12-26T23:44:36Z"
+    },
+    {
+      "id": "D5",
+      "summary": "Pushed branches and their heads come from the query, both times, so the last look compares like with like (addition of the Flywheel). A branch that left since then is no reason to stop.",
+      "recordedAt": "2026-12-26T23:44:36Z"
+    },
+    {
+      "id": "D6",
+      "summary": "Built after #7447 is in main, because both change auto-close-out-deps.ts and the patrol.",
+      "recordedAt": "2026-12-26T23:44:36Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Two readers of the same facts could judge differently, and a close-out would delete a workspace too early.",
+      "mitigation": "close-out-same-verdict.test.ts judges every kind both ways, as the test of PAN-7420 does for pull requests. The old reads stay as the fallback, so the test can always compare."
+    },
+    {
+      "id": "H2",
+      "summary": "A big query could fail as a whole.",
+      "mitigation": "It took 1.45 s for 1 point. When it fails, nothing is closed, and the patrol tries again later."
+    }
+  ],
+  "items": {
+    "one-read": {
+      "status": "pending"
+    },
+    "one-read.ac1": {
+      "status": "pending"
+    },
+    "one-read.ac2": {
+      "status": "pending"
+    },
+    "one-read.ac3": {
+      "status": "pending"
+    },
+    "one-read.ac4": {
+      "status": "pending"
+    },
+    "rows-take-it": {
+      "status": "pending"
+    },
+    "rows-take-it.ac1": {
+      "status": "pending"
+    },
+    "rows-take-it.ac2": {
+      "status": "pending"
+    },
+    "rows-take-it.ac3": {
+      "status": "pending"
+    },
+    "last-look": {
+      "status": "pending"
+    },
+    "last-look.ac1": {
+      "status": "pending"
+    },
+    "last-look.ac2": {
+      "status": "pending"
+    },
+    "last-look.ac3": {
+      "status": "pending"
+    },
+    "last-look.ac4": {
+      "status": "pending"
+    },
+    "one-write": {
+      "status": "pending"
+    },
+    "one-write.ac1": {
+      "status": "pending"
+    },
+    "one-write.ac2": {
+      "status": "pending"
+    },
+    "one-write.ac3": {
+      "status": "pending"
+    },
+    "one-write.ac4": {
+      "status": "pending"
+    },
+    "count": {
+      "status": "pending"
+    },
+    "count.ac1": {
+      "status": "pending"
+    },
+    "count.ac2": {
+      "status": "pending"
+    },
+    "count.ac3": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
