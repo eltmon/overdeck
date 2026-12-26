@@ -1,0 +1,435 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T18:08:37Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7379: the lists of agents ask the disk only about what changed",
+    "updated": "2026-12-26T18:09:50.352Z"
+  },
+  "plan": {
+    "id": "pan-7379",
+    "title": "The lists of agents ask the disk only about what changed",
+    "status": "proposed",
+    "uid": "d064bbab-dae9-49bf-95c4-93305608b655",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 4,
+    "created": "2026-12-24T18:08:37Z",
+    "updated": "2026-12-26T18:09:50.352Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7379",
+        "label": "PAN-7379",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7176",
+        "label": "PAN-7176",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "The dashboard asks the disk about every agent there ever was, about 4,290 state files, in each of some 17 lists a minute. 9 of these agents were living. This is the largest single item of its steady work.",
+      "Proposal": "The functions that write a state file leave a note in one shared file. The lists read only the notes since the last time, the folder's own time and the living agents, and keep the rest. A slow full look in the dashboard finds what left no note. The readers stay as they are.",
+      "NonGoals": "- No change to the readers of the lists, and none to code that starts, stops, resumes or deletes an agent\n- No file of an ended agent is moved, changed or deleted\n- No session ids at a start (PAN-7372)\n- Nothing is kept over a restart\n- No file watcher, no database table, no feature flag and no setting"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "change-notes",
+        "title": "Leave a note after every write of a state file",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:08:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7379",
+          "files_scope": [
+            "src/lib/agents/agent-state-changes.ts",
+            "src/lib/agents/__tests__/agent-state-changes.test.ts",
+            "src/lib/agents/agent-state.ts",
+            "src/lib/remote/remote-agents.ts",
+            "src/lib/agents/state-dir-removal.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/agent-state-changes.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-state-changes.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Add agent-state-changes.ts, a leaf module without imports from the agent modules. noteAgentStateChange(id) appends one line to agent-state-changes.log in the Overdeck home, synchronously and without ever throwing. createChangeReader() returns the ids noted since its last call, or 'all' for the first call and when the file is smaller than the last position or was replaced. Call noteAgentStateChange after the write in writeAgentStateJson, saveAgentState and saveRemoteAgentState, and after the deletion in removeAgentStateDir. Resolve the home with getOverdeckHome() at each call; remote-agents.ts does the same instead of its fixed path."
+        },
+        "items": [
+          {
+            "id": "change-notes.ac1",
+            "title": "Given each of the three writers and the removal, when it has written or deleted a state file, then a test shows the agent's id returned by a reader that was created before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "change-notes.ac2",
+            "title": "Given a note file that cannot be written, when a state is saved, then a test shows the state file written and no error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "change-notes.ac3",
+            "title": "Given a note file that was replaced or is smaller, also when new notes already exceed the reader's position, when the reader is asked, then a test shows the answer 'all'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "change-notes.ac4",
+            "title": "Given a line that is only half written, when the reader is asked twice, then a test shows its id returned once, after the line is complete",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "change-notes.ac5",
+            "title": "Given OVERDECK_HOME set to another folder, when a remote state is saved, then a test shows the file and the note in that folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-lists",
+        "title": "Ask again only for noted, new and living agents",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:08:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7379",
+          "files_scope": [
+            "src/lib/agents/agent-state-read.ts",
+            "tests/unit/lib/agents/agent-state-async-list.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/agent-state-async-list.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-state-async-list.test.ts passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "requiresInspection": false,
+          "acJustification": "The two last criteria come from the second round of the plan critique; each names one way in which a kept state could be wrong."
+        },
+        "narrative": {
+          "Action": "Keep the parsed states by folder name in one map that both lists share. A list asks the change reader, re-reads the names when the agents folder has a new time, and asks the disk only for noted, new and living agents. With the answer 'all' it asks for every file. Two lists at the same time must not lose a note: a noted id stays due until its file was read. Every returned state is a copy, as today. An id whose file is gone is dropped."
+        },
+        "items": [
+          {
+            "id": "agent-lists.ac1",
+            "title": "Given agents that this or another process started, stopped, resumed or removed, when each change is followed by a list, then a test shows the same answer as a list of a fresh process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-lists.ac2",
+            "title": "Given an agent whose folder keeps a transcript, when the agent is removed, then a test shows it missing from the next list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-lists.ac3",
+            "title": "Given 200 ended agents and nothing changed, when the list is read a second time, then a test shows no state file asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-lists.ac4",
+            "title": "Given two lists that run at the same time after a note, when both have ended, then a test shows the new state in both or in the next list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-lists.ac5",
+            "title": "Given the real folder, read-only, when nothing changed, then the measurement shows at most 20 ms of CPU for one list (today 397 ms), and the pull request shows both numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-lists.ac6",
+            "title": "Given a first list that skips an ended agent, when a list without that filter follows, then a test shows the agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-lists.ac7",
+            "title": "Given two Overdeck homes with the same ended agent, when the process changes from one to the other, then a test shows the state of the home in use",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote-list",
+        "title": "List remote agents without looking into every folder",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T18:08:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7379",
+          "files_scope": [
+            "src/lib/remote/remote-agents.ts",
+            "src/lib/remote/__tests__/remote-agent-list.test.ts",
+            "src/lib/agents/agent-state-changes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/remote/__tests__/remote-agent-list.test.ts"
+          ],
+          "expected_outputs": [
+            "remote-agent-list.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "listActiveRemoteAgentStates keeps the set of folders with a remote state file. It stays synchronous. It looks into the folders of that set, the noted ones and the new ones; the first call and the answer 'all' look into every folder."
+        },
+        "items": [
+          {
+            "id": "remote-list.ac1",
+            "title": "Given a remote agent that starts, ends and starts again in an old folder, when each change is followed by the list, then a test shows the same answer as a look into every folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remote-list.ac2",
+            "title": "Given 200 folders without a remote state file, when the list is read a second time, then a test shows that none of them is looked into",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remote-list.ac3",
+            "title": "Given the real folder, read-only, when nothing changed, then the measurement shows no block above 50 ms, and the pull request shows the number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remote-list.ac4",
+            "title": "Given an old folder that gains a remote state file with a note, when a list of agents has read that note first, then a test shows the agent in the list of remote agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "full-look",
+        "title": "Find changes that left no note",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T18:08:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7379",
+          "files_scope": [
+            "src/dashboard/server/services/agent-state-full-look.ts",
+            "src/dashboard/server/services/__tests__/agent-state-full-look.test.ts",
+            "src/lib/agents/agent-state-read.ts",
+            "src/dashboard/server/main.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/agent-state-full-look.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-state-full-look.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-5"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The dashboard goes through all agent folders, 200 every 5 s, and asks in each for both files: is it there, and are time and size the kept ones. A folder that differs is due for the next list. At its start the dashboard replaces a note file larger than 1 MB by an empty one. A peer dashboard runs the look too, because it only reads, but does not replace the file."
+        },
+        "items": [
+          {
+            "id": "full-look.ac1",
+            "title": "Given a change of an ended agent without a note, when the full look has gone round once, then a test with fake timers shows the new state in the next list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-look.ac2",
+            "title": "Given a remote state file that appears without a note in an old folder, when the full look has gone round once, then a test shows the agent in the next list of remote agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-look.ac3",
+            "title": "Given 8,300 folders, when the full look runs with fake timers, then a test shows every folder checked within 5 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-look.ac4",
+            "title": "Given the real folder, read-only, when one step of the full look runs, then the measurement shows no block above 50 ms, and the pull request shows the number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-look.ac5",
+            "title": "Given a note file above 1 MB, when the dashboard starts, then a test shows every agent still listed after the file was replaced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-docs",
+        "title": "Describe how the lists learn of a change",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T18:08:37Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7379",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7379.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:changed passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Write down the rule for writers (write the state, then leave the note), what the lists ask, what the full look catches, and that code which acts on one agent reads that agent's own file."
+        },
+        "items": [
+          {
+            "id": "list-docs.ac1",
+            "title": "When a reader opens docs/DASHBOARD-ARCHITECTURE.md, then a section shows the rule for writers, the full look and the rule for code that acts on one agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-docs.ac2",
+            "title": "changelog.d/pan-7379.md contains one entry with the measured numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "change-notes",
+        "to": "agent-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "change-notes",
+        "to": "remote-list",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-lists",
+        "to": "full-look",
+        "type": "blocks"
+      },
+      {
+        "from": "remote-list",
+        "to": "full-look",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7379-the-lists-of-agents-ask-the-disk-only-about-what-changed.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

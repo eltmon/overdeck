@@ -43,6 +43,7 @@ import {
   getAgentWorkspace,
 } from './shared.js';
 import { assertSafeAgentId } from '../../../../lib/agents/agent-state-read.js';
+import { getOverdeckHome } from '../../../../lib/paths.js';
 
 // ─── Route: GET /api/agents/:id/output ───────────────────────────────────────
 
@@ -63,7 +64,7 @@ function agentStateDir(agentId: string): string {
 }
 
 async function readRemoteStateDefault(agentId: string): Promise<{ location?: string; vmName?: string } | null> {
-  const remoteStateFile = join(agentStateDir(agentId), 'remote-state.json');
+  const remoteStateFile = join(getOverdeckHome(), 'agents', assertSafeAgentId(agentId), 'remote-state.json');
   if (!existsSync(remoteStateFile)) return null;
   try {
     return JSON.parse(await readFile(remoteStateFile, 'utf-8'));

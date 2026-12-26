@@ -1967,6 +1967,27 @@ beside a healthy dashboard only starts its health poll.
 
 There is no general queue for start jobs. Most of them cost 0 to 3 ms, and the first page asks for the expensive ones.
 
+### How the lists of agents learn of a change (PAN-7379)
+
+`~/.overdeck/agents/` holds thousands of folders, nearly all of ended agents, and the lists of agents run many times a minute.
+They do not ask the disk about every state file each time.
+
+- **Rule for writers:** write or delete the state file first, then call `noteAgentStateChange(id)`
+  (`src/lib/agents/agent-state-changes.ts`). It appends the id to `~/.overdeck/agent-state-changes.log`, so other processes
+  see it too. `writeAgentStateJson`, `saveAgentState`, `saveRemoteAgentState` and `removeAgentStateDir` do this. New code
+  that writes `state.json` or `remote-state.json` goes through them.
+- **What a list asks:** the files with a note, those it never asked about, and those of agents that are not stopped.
+  `listAgentStatesAsync` and `listAgentStatesSync` share what they keep. `listActiveRemoteAgentStates` keeps only which
+  folders have a remote state file and reads these files each time. Readers get the same answer as from a full read, also
+  about ended agents.
+- **The full look** (`agent-state-full-look.ts`) finds what left no note, for example a write by an older installation. It
+  goes through 200 folders every 5 s, so a change of an ended agent shows after 5 minutes at the latest. The dashboard and the
+  Deacon each run it, because each keeps its own lists. A new process that lists agents for a long time must start it too.
+- **Lists run at the same time.** Notes, questions and answers have their place in one order (`clock` in
+  `agent-state-read.ts`): an answer never replaces one whose question is newer, so a slow read cannot bring back an old state.
+- **Code that starts, stops, resumes or deletes one agent reads that agent's own file** (`getAgentState`), never a list: a list
+  can be behind by one full look.
+
 ### Supervisor watchdog restart policy (PAN-5974)
 
 The watchdog (`src/supervisor/watchdog.ts`) polls `/api/health` every 10 s

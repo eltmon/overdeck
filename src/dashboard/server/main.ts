@@ -15,6 +15,7 @@ import { ServerConfigLayer } from './config.js';
 import { runServer } from './server.js';
 import { startSharedIssueService, getSharedIssueService } from './services/issue-service-singleton.js';
 import { startAgentEnrichmentService, stopAgentEnrichmentService } from './services/agent-enrichment-service.js';
+import { startAgentStateFullLook } from './services/agent-state-full-look.js';
 import { startDiskAlertService, stopDiskAlertService } from './services/disk-alert-service.js';
 import { startGateStarvationService, stopGateStarvationService } from './services/gate-starvation-service.js';
 import { startHarnessAutoUpdateService, stopHarnessAutoUpdateService } from './services/harness-auto-update-service.js';
@@ -282,6 +283,7 @@ if (isPeerDashboard) {
 // Start background enrichment poller — emits agent.enrichment_changed events
 // for agentPhase, hasPendingQuestion, pendingQuestionCount, resolution, resolutionCount.
 // PAN-3931: in a peer dashboard those events stay in memory (emitOnly).
+startAgentStateFullLook({ ownsNotes: !isPeerDashboard }); // PAN-7379
 startAgentEnrichmentService();
 console.log(`[overdeck] AgentEnrichmentService started${isPeerDashboard ? ' (peer: in-memory events only)' : ''}`);
 // PAN-2354: needs-you push to phones (Web Push, optional ntfy). Primary only —
