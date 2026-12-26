@@ -8,7 +8,7 @@
  */
 
 import {
-  useQuery,
+  useQuery, useQueryClient,
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
@@ -409,12 +409,17 @@ export interface DiscussionsResponse {
 export function useDiscussionsQuery(
   issueId: string,
 ): UseQueryResult<DiscussionsResponse> {
+  const client = useQueryClient();
   const queryKey = ['issueDiscussions', issueId];
   useForgeRefresh(issueId, queryKey);
   return useQuery({
     queryKey,
     queryFn: () =>
-      fetchJson<DiscussionsResponse>(`/api/issues/${issueId}/discussions`),
+      fetchJson<DiscussionsResponse>(`/api/issues/${issueId}/discussions`).then((read) => {
+        // A source that did not answer is missing from `items`: what was known of it stays, with the error.
+        const known = client.getQueryData<DiscussionsResponse>(queryKey);
+        return read.errors?.length && known && known.items.length > read.items.length ? { ...known, errors: read.errors } : read;
+      }),
     staleTime: FORGE_READ_SPACING_MS,
   });
 }

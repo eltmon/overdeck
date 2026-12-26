@@ -168,7 +168,7 @@ export const GITHUB_APP_EVENTS: readonly EventRequirement[] = [
     permission: 'pull_requests',
     tier: 'optional',
     features: ['reviews'],
-    reason: 'The pull request tab shows a comment on a line of code at once instead of up to a minute later.',
+    reason: 'The pull request tab shows a comment on a line of code at once instead of when you next open or return to the page.',
   },
   {
     name: 'pull_request_review_thread',
@@ -176,7 +176,7 @@ export const GITHUB_APP_EVENTS: readonly EventRequirement[] = [
     permission: 'pull_requests',
     tier: 'optional',
     features: ['reviews'],
-    reason: 'The pull request tab shows at once that a review conversation was resolved, instead of up to a minute later.',
+    reason: 'The pull request tab shows at once that a review conversation was resolved, instead of when you next open or return to the page.',
   },
   {
     name: 'check_run',

@@ -53,7 +53,7 @@ export interface GitHubStatePayload {
   check_suite?: SuitePayload;
   workflow_run?: SuitePayload & { name?: string; path?: string; event?: string; check_suite_id?: number; html_url?: string };
   /** `issues` and `issue_comment` events. */
-  issue?: { updated_at?: string; pull_request?: unknown };
+  issue?: { number?: number; updated_at?: string; pull_request?: unknown };
   /** `status` event. */
   sha?: string;
   state?: string;

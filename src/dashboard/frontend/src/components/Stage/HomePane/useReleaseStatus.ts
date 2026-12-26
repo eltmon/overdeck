@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FORGE_READ_SPACING_MS, readForgeAnswer } from '../../../lib/forgeRead'
 
 export interface ReleaseWorkflowJob {
@@ -38,14 +38,20 @@ export interface ProjectReleaseStatus {
  * `GET /api/projects/:key/release-status`, which asks GitHub and npm for every
  * answer. So it is read when Home opens or is looked at again, at most every
  * 5 minutes, and once a minute only while a release runs (PAN-7396). A read
- * GitHub did not answer keeps the last one, and never says "no release runs yet".
+ * GitHub did not answer never replaces one it answered. Without one, its `error`
+ * is set and its empty `runs` says nothing.
  */
 export function useReleaseStatus(projectKey: string | undefined) {
+  const client = useQueryClient()
+  const queryKey = ['projectReleaseStatus', projectKey]
   return useQuery({
-    queryKey: ['projectReleaseStatus', projectKey],
-    queryFn: async () => readForgeAnswer<ProjectReleaseStatus>(await fetch(`/api/projects/${encodeURIComponent(projectKey!)}/release-status`)),
+    queryKey,
+    queryFn: async () => readForgeAnswer<ProjectReleaseStatus>(await fetch(`/api/projects/${encodeURIComponent(projectKey!)}/release-status`), () => {
+      const known = client.getQueryData<ProjectReleaseStatus>(queryKey)
+      return known === undefined || known.error !== undefined
+    }),
     enabled: !!projectKey,
-    staleTime: 5 * 60_000,
+    staleTime: ({ state }) => (state.data?.error ? FORGE_READ_SPACING_MS : 5 * 60_000),
     refetchInterval: ({ state }) => {
       const latest = Array.isArray(state.data?.runs) ? state.data.runs[0] : undefined
       return state.status === 'success' && latest && latest.status !== 'completed' ? FORGE_READ_SPACING_MS : false

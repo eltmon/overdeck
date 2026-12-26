@@ -14,7 +14,10 @@ export const OVERDUE_MS = 35 * 60_000;
 async function fetchNetworkStatus(): Promise<NetworkStatus> {
   const response = await fetch('/api/network/status');
   if (!response.ok) throw new Error(`The network status could not be read (HTTP ${response.status})`);
-  return response.json();
+  const status = (await response.json()) as Partial<NetworkStatus> | null;
+  // Every page shows this: an answer of another shape must not take the top bar down.
+  if (!status?.dataMode || !Array.isArray(status.outages)) throw new Error('The network status could not be read');
+  return status as NetworkStatus;
 }
 
 /** Pushed with the other page statuses; asked of the local server once a minute while they are not. */

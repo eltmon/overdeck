@@ -85,7 +85,7 @@ export function ProjectReleasePanel({ projectKey }: { projectKey?: string }) {
             )}
           </>
         ) : (
-          <span className="text-xs text-muted-foreground">no release runs yet</span>
+          <span className="text-xs text-muted-foreground">{data.error ? 'release runs could not be read' : 'no release runs yet'}</span>
         )}
 
         {data.githubRelease && (

@@ -150,6 +150,17 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(githubStateSource()).not.toBe(serving);
   });
 
+  it('a comment on a known pull request reaches the pages, with the same version', async () => {
+    await started();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    noteGitHubWebhook('pull_request', { action: 'opened', repository, pull_request: pullRequest });
+    const { version } = emitOnly.mock.calls.at(-1)![0].payload;
+    emitOnly.mockClear();
+    noteGitHubWebhook('issue_comment', { action: 'created', repository, issue: { number: 8, pull_request: {} } });
+    noteGitHubWebhook('issue_comment', { action: 'created', repository, issue: { number: 999, pull_request: {} } });
+    expect(emitOnly.mock.calls.map(([event]) => event)).toMatchObject([{ type: 'github.pr_state_changed', payload: { key: { number: 8 }, version } }]);
+  });
+
   it('webhooks for the active repository make the pulse rarer', async () => {
     await started();
     await vi.advanceTimersByTimeAsync(MINUTE);

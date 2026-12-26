@@ -17,6 +17,7 @@ import styles from './home.module.css'
 interface ReleaseStatus {
   available: boolean
   runs: Array<{ tag: string; status: string; conclusion: string | null; updatedAt: string }>
+  error?: string
 }
 
 export interface HomeMetaLineProps {
@@ -49,6 +50,7 @@ export function releaseWord(status: ReleaseStatus | undefined): ReleaseWord | nu
   if (!status.available) return { text: 'No releases' }
   // Read `runs` defensively: a malformed response must not crash Home.
   const latest = Array.isArray(status.runs) ? status.runs[0] : undefined
+  if (!latest && status.error) return { text: 'Releases not known', title: status.error }
   if (!latest) return { text: 'No release runs yet' }
   if (latest.status !== 'completed') return { text: `releasing ${latest.tag}…`, tone: 'live' }
   if (latest.conclusion === 'success') {

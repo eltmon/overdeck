@@ -17,11 +17,11 @@ export const PULL_REQUEST_UNKNOWN = 'The pull request could not be read, so its 
 
 export class ForgeUnknownError extends Error {}
 
-/** `error` in the body of a 200 answer says that the forge was not asked or did not answer. */
-export async function readForgeAnswer<T extends { error?: string }>(response: Response): Promise<T> {
+/** `error` in the body of a 200 answer says that the forge was not asked or did not answer. Then only a `usable` body counts as an answer. */
+export async function readForgeAnswer<T extends { error?: string }>(response: Response, usable: (body: T) => boolean = () => false): Promise<T> {
   if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText} — ${response.url}`);
   const body = (await response.json()) as T;
-  if (body.error) throw new ForgeUnknownError(body.error);
+  if (body.error && !usable(body)) throw new ForgeUnknownError(body.error);
   return body;
 }
 
@@ -32,7 +32,7 @@ const pullRequestSignature = (issueId: string) => (state: DashboardState): strin
   const [, repository] = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+/i.exec(pr.url) ?? [];
   const key = `github.com/${repository}#${pr.number}`.toLowerCase();
   const held = repository && Object.entries(state.githubPrs ?? {}).find(([id]) => id.toLowerCase() === key)?.[1];
-  return JSON.stringify([pr.number, pr.reviewState, pr.checks, pr.mergeable, pr.merged, held ? held.version : null]);
+  return JSON.stringify([pr.number, pr.reviewState, pr.checks, pr.mergeable, pr.merged, held ? [held.version, held.observedAt] : null]);
 };
 
 /** Read `queryKey` again after a pushed change of the issue's pull request. Several readers of one key make one request. */

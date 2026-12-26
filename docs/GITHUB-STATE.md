@@ -86,6 +86,7 @@ A pulse says which few things need a read of their own. These are REST requests 
 | `check_run`, `status` | the checks of that commit, kept per commit because they can arrive before the push that makes it a pull request's head |
 | `check_suite`, `workflow_run`, `push` | the CI suites of the project's branch, in the commit ring (`github-wait/commit-ring.ts`) |
 | `issues` | when an issue of the repository last changed |
+| `issue_comment` and the review events | nothing in the store; an open page reads the discussion again |
 
 Facts with an older `updated_at` than the store holds are dropped, because GitHub does not order deliveries. Checks are judged by the shared rule in `src/lib/ci/checks-rule.ts`; advisory checks (CodeRabbit) do not count. When a pull request merges, the store clears `mergeable` of the other open ones on the same base and asks again, because GitHub sends no event for that.
 
@@ -99,7 +100,7 @@ The top bar has one item (`NetworkStatusChip.tsx`, texts in `lib/networkStatus.t
 
 Page rules:
 
-- A page asks the server for something GitHub must answer when it is opened, when it is looked at again, and after a pushed change, at most once a minute (`lib/forgeRead.ts`). Never on a timer, except once a minute for one thing the operator is watching finish, such as a running release. One exception is left: an open epic makes the server read its tracker about once a minute (`services/epic-read.ts`).
+- A page asks the server for something GitHub must answer when it is opened, when it is looked at again, and after a pushed change, at most once a minute (`lib/forgeRead.ts`). Never on a timer, except once a minute for one thing the operator is watching finish, such as a running release. Known exceptions: an open epic makes the server read its tracker about once a minute (`services/epic-read.ts`), and an open issue or workspace page makes it ask for the pull request's URL at most every 30 seconds (`getMrUrlAsync` in `routes/workspaces/workspace-data.ts`).
 - An answer with `error` is a failed read. The page keeps the last answer, or says that it does not know.
 - The quota panel asks `GET /api/github-quota` once, when it is opened. That makes the server read limits that no response header has shown for an hour.
 

@@ -73,6 +73,9 @@ export interface GitHubStateServiceDeps {
 
 class NotModified extends Error {}
 
+/** They change what a page shows about a pull request, but nothing the store holds. */
+const DISCUSSION_EVENTS: ReadonlySet<string> = new Set(['issue_comment', 'pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread']);
+
 function emit(type: 'github.pr_state_changed' | 'github.ci_state_changed', payload: unknown): void {
   try {
     getEventStore().emitOnly({ type, timestamp: new Date().toISOString(), payload } as never);
@@ -228,6 +231,10 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
         if (repository) receipts.set(repository.toLowerCase(), Date.now());
         reduceGitHubWebhook(event, payload, sink);
         if (repository) reader.webhookApplied(repository);
+        const discussed = DISCUSSION_EVENTS.has(event) ? payload.pull_request?.number ?? payload.issue?.number : undefined;
+        const record = repository && discussed !== undefined ? store.getPrByNumber(repository, discussed) : null;
+        // The same version, newly observed: an open page then reads the discussion again.
+        if (record) emit('github.pr_state_changed', { ...prViewOf(store, record), observedAt: new Date().toISOString() });
       },
       headBranchOf: (repository, number) => {
         const record = store.getPrByNumber(repository, number);

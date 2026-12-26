@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDiscussionsQuery, useIssueCheckRunsQuery, usePrQuery } from '../components/CommandDeck/ZoneCOverviewTabs/queries';
 import { useDeftReviewCycle } from '../components/deft/queries';
+import { releaseWord } from '../components/Stage/HomePane/HomeMetaLine';
 import { useReleaseStatus } from '../components/Stage/HomePane/useReleaseStatus';
 import { FORGE_READ_SPACING_MS } from './forgeRead';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from './queryClientOptions';
@@ -118,5 +119,23 @@ describe('reads that the server answers by asking the forge', () => {
     const { result } = read(() => useDeftReviewCycle('PAN-1'));
     await pass(100);
     expect(result.current).toMatchObject({ isError: true, data: undefined, error: { message: cycle.errors[0] } });
+  });
+
+  it('shows the rest of a release status whose runs GitHub did not answer, when nothing better is known', async () => {
+    answer = () => Response.json({ available: true, runs: [], npmPackages: [{ name: 'p' }], error: 'HTTP 404' });
+    const { result } = read(() => useReleaseStatus('overdeck'));
+    await pass(100);
+    expect(result.current.data).toMatchObject({ npmPackages: [{ name: 'p' }], error: 'HTTP 404' });
+    expect(releaseWord(result.current.data)?.text).toBe('Releases not known');
+  });
+
+  it('keeps the known messages when a source of the discussions does not answer', async () => {
+    answer = () => Response.json({ issueId: 'PAN-1', prNumber: 7, items: [{ id: 'a' }, { id: 'b' }] });
+    const { result } = read(() => useDiscussionsQuery('PAN-1'));
+    await pass(100);
+    answer = () => Response.json({ issueId: 'PAN-1', prNumber: null, items: [], errors: ['gh pr list failed'] });
+    act(() => useDashboardStore.setState({ githubPrs: { 'github.com/o/r#7': { version: 1, observedAt: 'later' } } } as never));
+    await pass(FORGE_READ_SPACING_MS + 100);
+    expect(result.current.data).toMatchObject({ prNumber: 7, items: [{ id: 'a' }, { id: 'b' }], errors: ['gh pr list failed'] });
   });
 });
