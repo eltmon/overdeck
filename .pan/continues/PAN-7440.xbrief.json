@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7440",
+  "created": "2026-12-26T21:47:16.215Z",
+  "updated": "2026-12-26T21:47:16.215Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "due-times-survive": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7440",
+      "claimedAt": "2026-12-26T21:47:16.215Z"
+    }
+  }
+}
