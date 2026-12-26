@@ -3657,6 +3657,28 @@ useShortcut(useMemo((): ShortcutDef => ({
 }), [doTheThing]))
 ```
 
+**Ctrl+K before the app listens (PAN-7374).** Until `installShortcutListener()`
+runs, a script in `index.html` catches Ctrl+K and Ctrl+J (`⌘` on a Mac) and
+opens the *early box*, `#pan-early-search`: a small search field outside `#root`,
+so React's mount neither replaces it nor takes its focus. It lives in the first
+inline `<script>` of `<head>`: a script after the built stylesheets waits for
+them to load, and keys pressed meanwhile would be lost. It shares that script,
+because `pan-5759-desktop-csp.spec.ts` expects exactly three script hashes.
+Escape or a second Ctrl+K removes it, and Enter does nothing.
+`lib/earlySearch.ts` hands it to the app in this order:
+
+1. `useAppShortcuts`, in an effect after the one that registers the shortcuts,
+   calls `claimEarlySearch()`: the box stops listening, and with a box open the
+   palette opens in the box's scope. The box keeps the focus and the text.
+2. `CommandPaletteHost` calls `adoptEarlySearchText()` from the ref callback of
+   its input, which has the focus by then. It takes the text, sets it as the
+   query and removes the box. Reading the text while rendering would lose a key
+   pressed in between.
+3. `App` calls `discardUnclaimedEarlySearch()` in its mount effect. Effects of
+   children run first, so the desktop dashboard has claimed its box by then; a
+   route without a palette (the phone, a popout, a shared view) has not, and the
+   box is removed. `main.tsx` calls it for `/team`, which does not render `App`.
+
 The `?` sheet (`lib/shortcuts/ShortcutsSheet.tsx`) lists every registration
 that is not `hidden` and is bound on the current platform.
 

@@ -23,6 +23,7 @@ test.use({ serviceWorkers: 'block' });
 const NOW = Date.now();
 const ISSUE_ID = 'PAN-9131';
 const PALETTE_CHUNK = '**/assets/CommandPalette-*.js';
+const ENTRY_SCRIPT = '**/assets/index-*.js';
 const SEARCH_PLACEHOLDER = 'Search commands, issues, conversations, memory…';
 
 function buildSnapshot(): DashboardSnapshot {
@@ -176,3 +177,80 @@ test('Enter without a selected row does nothing', async ({ page }) => {
   await expect(composer(page)).toHaveText('');
   expect(started).toEqual([]);
 });
+
+/** A page whose app has not started: the entry script is held back. */
+async function openBooting(page: Page, path = '/'): Promise<() => void> {
+  const entry = await holdRequests(page, ENTRY_SCRIPT);
+  // 'commit': DOMContentLoaded waits for the held module script.
+  await page.goto(`${dashboard.baseUrl}${path}`, { waitUntil: 'commit' });
+  await expect(page.getByText('Connecting to the dashboard…')).toBeVisible();
+  await expect.poll(entry.held).toBeGreaterThan(0);
+  return entry.release;
+}
+
+test('Ctrl+K before the app starts opens the search with the typed text', async ({ page }) => {
+  const started = await installFixtures(page);
+  const release = await openBooting(page);
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('PAN-');
+  await page.keyboard.press('Enter');
+  release();
+  // The results have rendered, so the app's own input has taken over the box.
+  await expect(selectedRow(page)).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#pan-early-search')).toHaveCount(0);
+  await page.keyboard.type('9131');
+
+  await expect(searchInput(page)).toHaveValue(ISSUE_ID);
+  await expect(selectedRow(page)).toContainText(ISSUE_ID);
+  await expect(composer(page)).toHaveText('');
+  expect(started).toEqual([]);
+});
+
+test('Ctrl+K while the stylesheets still load keeps the text', async ({ page }) => {
+  const started = await installFixtures(page);
+  const styles = await holdRequests(page, '**/assets/*.css');
+  const release = await openBooting(page);
+  await expect.poll(styles.held).toBeGreaterThan(0);
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type(ISSUE_ID);
+  await expect(page.locator('#pan-early-search input')).toHaveValue(ISSUE_ID);
+  styles.release();
+  release();
+
+  await expect(selectedRow(page)).toContainText(ISSUE_ID, { timeout: 20_000 });
+  await expect(searchInput(page)).toHaveValue(ISSUE_ID);
+  await expect(composer(page)).toHaveText('');
+  expect(started).toEqual([]);
+});
+
+test('Ctrl+K before the app starts, text after it', async ({ page }) => {
+  const started = await installFixtures(page);
+  const release = await openBooting(page);
+
+  await page.keyboard.press('Control+k');
+  release();
+  await expect(composer(page)).toBeVisible({ timeout: 20_000 });
+  await expect(palette(page)).toBeVisible();
+  await page.keyboard.type(ISSUE_ID);
+
+  await expect(searchInput(page)).toHaveValue(ISSUE_ID);
+  await expect(composer(page)).toHaveText('');
+  expect(started).toEqual([]);
+});
+
+// The phone and the member page have no palette, so nothing takes the box over.
+for (const path of ['/m', '/team']) {
+  test(`the early box does not stay on ${path}`, async ({ page }) => {
+    await installFixtures(page);
+    const release = await openBooting(page, path);
+    await page.keyboard.press('Control+k');
+    await expect(page.locator('#pan-early-search')).toBeVisible();
+
+    release();
+
+    await expect(page.locator('#pan-early-search')).toHaveCount(0, { timeout: 20_000 });
+  });
+}
+

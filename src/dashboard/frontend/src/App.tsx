@@ -69,6 +69,7 @@ import {
 } from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { CommandPaletteHost } from './components/CommandPaletteHost';
+import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, type DeckNavigation } from './components/frame/deck/deckNavigation';
@@ -125,6 +126,8 @@ function showAutoStartNag(count: number, max: number): void {
 export default function App() {
   useVisualViewportVars();
   useEffect(() => {
+    // PAN-7374: a route without a palette leaves the early search box unclaimed; children's effects ran first.
+    discardUnclaimedEarlySearch();
     normalizeCurrentRoute();
     // PAN-4475: the shared-conversation route is chosen on load; a same-tab hash change into it reloads.
     const onHash = () => { if (sharedRouteCode(window.location.hash)) window.location.reload(); };

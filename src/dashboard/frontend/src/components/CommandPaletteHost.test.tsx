@@ -81,6 +81,20 @@ describe('CommandPaletteHost', () => {
     expect(selectRow).toHaveBeenCalledTimes(1);
   });
 
+  it('takes over the text of the early box', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="pan-early-search"><input value="PAN-9"></div>');
+    const user = userEvent.setup();
+
+    const { input } = renderHost();
+
+    expect(input).toHaveValue('PAN-9');
+    expect(input).toHaveFocus();
+    expect(document.getElementById('pan-early-search')).toBeNull();
+
+    await user.keyboard('131');
+    expect(input).toHaveValue('PAN-9131');
+  });
+
   it('Escape closes while the body loads', async () => {
     const user = userEvent.setup();
     const { onClose } = renderHost();
