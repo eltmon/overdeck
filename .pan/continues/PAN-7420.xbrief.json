@@ -2,33 +2,170 @@
   "version": "1",
   "issueId": "PAN-7420",
   "created": "2026-12-26T20:56:09Z",
-  "updated": "2026-12-26T20:56:09Z",
+  "updated": "2026-12-26T21:35:33Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
   "decisions": [
     {
       "id": "D1",
-      "summary": "The names of the failed checks stay in the fingerprint: the local rows have no link to a check, and the link is what a person needs then. That is one read per failure.",
-      "recordedAt": "2026-12-26T20:56:09Z"
+      "summary": "Facts are kept by pull request number, not by issue, so one query can answer all that changed, and the lookup by branch goes.",
+      "recordedAt": "2026-12-26T21:35:33Z"
     },
     {
       "id": "D2",
-      "summary": "Whether a pull request can merge stays in the fingerprint. It changes seldom, and the conflict repair acts on it.",
-      "recordedAt": "2026-12-26T20:56:09Z"
+      "summary": "Checks and mergeability are not in the mark. Main moving clears the mergeability of every open pull request; in the mark that would read all of them again.",
+      "recordedAt": "2026-12-26T21:35:33Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A complete list of open pull requests proves that one is not open. It never proves that one is missing or merged.",
+      "recordedAt": "2026-12-26T21:35:33Z"
+    },
+    {
+      "id": "D4",
+      "summary": "A stored merge is a reason to look, never the answer: the live read before the action decides.",
+      "recordedAt": "2026-12-26T21:35:33Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A blocker that is neither listed nor stored as merged is read live once, at the earliest 15 minutes after it was first seen. Without that its agent could wait forever.",
+      "recordedAt": "2026-12-26T21:35:33Z"
+    },
+    {
+      "id": "D6",
+      "summary": "Overdeck's own logins are kept for looks. A changed gh account shows wrong until the next read; decisions read them live.",
+      "recordedAt": "2026-12-26T21:35:33Z"
+    },
+    {
+      "id": "D7",
+      "summary": "Server and deacon each write a file, because one process writes a file. Joining them is PAN-7439.",
+      "recordedAt": "2026-12-26T21:35:33Z"
     }
   ],
   "hazards": [
     {
       "id": "H1",
-      "summary": "A look that says green from old rows could start something.",
-      "mitigation": "A look only picks candidates; every action reads GitHub first (decisionRead). A test covers the merge gate."
+      "summary": "A look and a decision could disagree if the batch answers in another shape than gh pr view, and a merge would stall.",
+      "mitigation": "The batch gives the same types to the same functions; a test compares both results."
     },
     {
       "id": "H2",
-      "summary": "This branch builds on pull request 7421, which is squash-merged.",
-      "mitigation": "Only its own commits are moved onto main before the push."
+      "summary": "A look that says green from old rows could start something.",
+      "mitigation": "A look only picks candidates; every action reads GitHub first (decisionRead). A test covers the merge gate."
     }
   ],
-  "items": {}
+  "items": {
+    "one-batch": {
+      "status": "pending"
+    },
+    "one-batch.ac1": {
+      "status": "pending"
+    },
+    "one-batch.ac2": {
+      "status": "pending"
+    },
+    "one-batch.ac3": {
+      "status": "pending"
+    },
+    "one-batch.ac4": {
+      "status": "pending"
+    },
+    "kept-per-pull-request": {
+      "status": "pending"
+    },
+    "kept-per-pull-request.ac1": {
+      "status": "pending"
+    },
+    "kept-per-pull-request.ac2": {
+      "status": "pending"
+    },
+    "kept-per-pull-request.ac3": {
+      "status": "pending"
+    },
+    "kept-per-pull-request.ac4": {
+      "status": "pending"
+    },
+    "laid-over": {
+      "status": "pending"
+    },
+    "laid-over.ac1": {
+      "status": "pending"
+    },
+    "laid-over.ac2": {
+      "status": "pending"
+    },
+    "laid-over.ac3": {
+      "status": "pending"
+    },
+    "laid-over.ac4": {
+      "status": "pending"
+    },
+    "unlisted-is-unknown": {
+      "status": "pending"
+    },
+    "unlisted-is-unknown.ac1": {
+      "status": "pending"
+    },
+    "unlisted-is-unknown.ac2": {
+      "status": "pending"
+    },
+    "unlisted-is-unknown.ac3": {
+      "status": "pending"
+    },
+    "unlisted-is-unknown.ac4": {
+      "status": "pending"
+    },
+    "unlisted-is-unknown.ac5": {
+      "status": "pending"
+    },
+    "followed-and-lists": {
+      "status": "pending"
+    },
+    "followed-and-lists.ac1": {
+      "status": "pending"
+    },
+    "followed-and-lists.ac2": {
+      "status": "pending"
+    },
+    "followed-and-lists.ac3": {
+      "status": "pending"
+    },
+    "followed-and-lists.ac4": {
+      "status": "pending"
+    },
+    "followed-and-lists.ac5": {
+      "status": "pending"
+    },
+    "open-page": {
+      "status": "pending"
+    },
+    "open-page.ac1": {
+      "status": "pending"
+    },
+    "open-page.ac2": {
+      "status": "pending"
+    },
+    "open-page.ac3": {
+      "status": "pending"
+    },
+    "close-out-open-left": {
+      "status": "pending"
+    },
+    "close-out-open-left.ac1": {
+      "status": "pending"
+    },
+    "close-out-open-left.ac2": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
 }

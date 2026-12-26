@@ -13,7 +13,7 @@
     "author": "agent:claude-opus-5-6",
     "sequence": 1,
     "created": "2026-12-26T20:56:09Z",
-    "updated": "2026-12-26T20:56:09Z",
+    "updated": "2026-12-26T21:35:33Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7420",
@@ -21,8 +21,8 @@
         "type": "issue"
       },
       {
-        "uri": "https://github.com/eltmon/overdeck/pull/7421",
-        "label": "PAN-7419, the kept answers this builds on",
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic: at most 20 calls at a start",
         "type": "reference"
       }
     ],
@@ -31,80 +31,67 @@
       "performance"
     ],
     "narratives": {
-      "Problem": "The remembered answer about a pull request is kept under a fingerprint that contains every check row. Proven by a test: while 17 checks finish one after the other, 18 looks read the pull request 18 times and its reviews 18 times, about 4 calls per look. After a start the memory is empty as well: 45 calls in the first minute with pull request 7397 live, about 5 a minute from the fifth on.",
-      "Proposal": "The local GitHub state knows the checks already, and a finished check says nothing about reviews or verdicts. So a look takes the checks from the local state and keeps the rest until the pull request itself changes, also over a restart.",
-      "NonGoals": "- The reads right before a merge, a message or a stop do not change.\n- When the local state reads checks does not change.\n- No new request, no polling, no setting, flag or environment variable.\n- The label writes at a merge are PAN-7381."
+      "Problem": "At the start of 15:59 on 2026-12-26 server and deacon sent 79 pull request calls in 5 minutes, 13 of the link sweep and 3 lists. 41 were lookups by branch for pull requests the pulse does not list. 11 groups of lookup, view and check runs came from open issue pages. 13 were followed pull requests that are closed and were read again. While CI runs, every finished check makes a look read the pull request and its reviews again, about 4 calls.",
+      "Proposal": "What a look knows of a pull request is kept by its number in the store of PAN-7419 under the mark of the pulse. Checks and mergeability come from the local state. What changed is asked for in one query. What the pulse does not list is not known and costs nothing; whoever needs it takes it from what is proven, and confirms live before acting.",
+      "NonGoals": "- Every read right before a merge, a close, a clean-up, a message, a stop or a review verdict stays as it is.\n- No second store, no polling, no setting, flag or environment variable.\n- The files of PAN-7437, PAN-7438, PAN-7441 and PAN-7442 are not touched, except the one condition in auto-close-out-patrol.ts.\n- One reader for server and deacon is PAN-7439: until then each of the two sends its own batch."
     },
     "autoDecisions": [],
     "items": [
       {
-        "id": "checks-from-local",
-        "title": "A look takes the checks from the local state",
+        "id": "one-batch",
+        "title": "One question answers facts and reviews of all changed pull requests",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T20:56:09Z",
+        "created": "2026-12-26T21:35:33Z",
         "metadata": {
-          "difficulty": "medium",
+          "difficulty": "complex",
           "kind": "backend",
           "issueLabel": "pan-7420",
           "files_scope": [
-            "src/lib/cloister/pr-facts-preview.ts",
-            "src/lib/cloister/pr-facts.ts",
-            "src/lib/cloister/preview-gate.ts",
-            "src/lib/cloister/conflict-repair.ts",
-            "src/lib/cloister/__tests__/pr-facts-per-check.test.ts"
+            "src/lib/cloister/pull-request-batch.ts",
+            "src/lib/cloister/__tests__/pull-request-batch.test.ts"
           ],
           "files_scope_confidence": "high",
           "verify_commands": [
-            "npx vitest run src/lib/cloister/__tests__/pr-facts-per-check.test.ts src/lib/__tests__/github-reads-on-change.test.ts"
+            "npx vitest run src/lib/cloister/__tests__/pull-request-batch.test.ts"
           ],
           "expected_outputs": [
-            "pr-facts-per-check.test.ts passes",
-            "github-reads-on-change.test.ts passes"
+            "all tests pass"
           ],
-          "readiness": "ready",
-          "traces": [],
+          "readiness": "sequential",
           "requiresInspection": false
         },
         "narrative": {
-          "Action": "fingerprintOf in pr-facts-preview.ts loses the check rows; it keeps repository, number, state, draft, head, updatedAt, mergeable and review decision, and gets the names of the failed checks, because only GitHub's answer has their links. previewPrFacts and previewMemberReadyFacts lay the check fields of the local rows (checks, pendingChecks, testChecks, checkFailures, testCheckFailures, testJobSucceeded) over the remembered answer when checksRead is true and the heads are the same. pr-facts.ts exports the one function that computes these fields, and gitHubFacts uses it too. The reviews in preview-gate.ts and the gates in conflict-repair.ts use the same fingerprint."
+          "Action": "New src/lib/cloister/pull-request-batch.ts: one GraphQL query through githubGraphqlPartial for up to 20 pull requests, in the shape gh pr view has (IssuePullRequestData and GitHubReviewsAtHead), with the account type of every author and the database id of every review. A pull request with more than 100 comments, reviews or checks, or one that GitHub did not answer in the query, is read as before with fetchPullRequestByNumber and defaultReadGitHubReviews. getPrFacts and every decision keep their own path."
         },
         "items": [
           {
-            "id": "checks-from-local.ac1",
-            "title": "Given a pull request whose 17 checks finish one after the other, when it is looked at after each, then its facts and its reviews are read once each",
+            "id": "one-batch.ac1",
+            "title": "Given the same pull request, when it is read by the batch and by gh pr view, then gitHubPrFacts and readForgeApprovalAtHead give equal results",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
           },
           {
-            "id": "checks-from-local.ac2",
-            "title": "Given that run, when it is looked at after each check, then checks, pendingChecks and testChecks are those of the local state at that moment",
+            "id": "one-batch.ac2",
+            "title": "Given 5 pull requests that changed, when one of them is looked at, then one request answers all 5",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
           },
           {
-            "id": "checks-from-local.ac3",
-            "title": "Given a check that fails, when it is looked at, then the pull request is read once more and the failure has its link",
+            "id": "one-batch.ac3",
+            "title": "Given a pull request with more than 100 comments, when the batch answers, then it is read in full the old way",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
           },
           {
-            "id": "checks-from-local.ac4",
-            "title": "Given a push, a review or a comment, when it is looked at, then the pull request is read again",
-            "status": "pending",
-            "metadata": {
-              "kind": "acceptance_criterion"
-            }
-          },
-          {
-            "id": "checks-from-local.ac5",
-            "title": "Given checks that the local state has not read, when it is looked at, then the checks of the last read stand",
+            "id": "one-batch.ac4",
+            "title": "Given a query that failed for one of them, when the batch answers, then only that one has an error and nothing of it is kept",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -113,11 +100,141 @@
         ]
       },
       {
-        "id": "kept-over-restart",
-        "title": "What a look knows of a pull request survives a restart",
+        "id": "kept-per-pull-request",
+        "title": "A look keeps what it knows by pull request, and takes what moves from the local state",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T20:56:09Z",
+        "created": "2026-12-26T21:35:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7420",
+          "files_scope": [
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/cloister/preview-gate.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/lib/cloister/github-member-pr-facts.ts",
+            "src/lib/kept-answers.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/dashboard/server/deacon-main.ts",
+            "src/lib/cloister/__tests__/pull-request-looks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pull-request-looks.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "pr-facts-preview.ts keeps facts and reviews under repository and number, with the mark: head, state, draft, updatedAt, review decision. Checks and mergeability are not in the mark; they are laid over the kept answer from the local state. The answers live in the store of PAN-7419: the dashboard writes kept-pull-requests, the deacon kept-pull-requests-deacon. preview-gate.ts and conflict-repair.ts take their facts and reviews from there; perPrChange goes. Overdeck's logins are kept beside them, for looks only."
+        },
+        "items": [
+          {
+            "id": "kept-per-pull-request.ac1",
+            "title": "Given 5 unchanged open pull requests, when Overdeck starts again, then no look sends a request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-per-pull-request.ac2",
+            "title": "Given one of them has a new head, when Overdeck starts again, then one request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-per-pull-request.ac3",
+            "title": "Given an answer that failed or is about an older head, when Overdeck starts again, then it is asked for again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-per-pull-request.ac4",
+            "title": "Given a kept answer that says approved and green, when a merge would start, then the gate reads the pull request and its reviews from GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "laid-over",
+        "title": "Checks and mergeability of a look come from the local state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:35:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7420",
+          "files_scope": [
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/cloister/__tests__/pull-request-looks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pull-request-looks.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "withLocalState in pr-facts-preview.ts lays the checks and the mergeability of the local state over the kept answer. A failed check the answer does not know is read once, for its link. A mergeability that stays unknown for 5 minutes is read once."
+        },
+        "items": [
+          {
+            "id": "laid-over.ac1",
+            "title": "Given a pull request whose 17 checks finish one after the other, when it is looked at after each, then one request is sent in all, and the checks are those of that moment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "laid-over.ac2",
+            "title": "Given main moves and GitHub works out again whether 5 can merge, when they are looked at, then no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "laid-over.ac3",
+            "title": "Given a red pull request, when Overdeck starts again before its checks are read, then no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "laid-over.ac4",
+            "title": "Given a check that fails, when it is looked at, then the pull request is read once and the failure has its link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unlisted-is-unknown",
+        "title": "A pull request the pulse does not list costs no call and counts as not known",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:35:33Z",
         "metadata": {
           "difficulty": "medium",
           "kind": "backend",
@@ -125,53 +242,235 @@
           "files_scope": [
             "src/lib/cloister/pr-facts-preview.ts",
             "src/lib/cloister/preview-gate.ts",
-            "src/lib/kept-answers.ts",
-            "src/dashboard/server/services/kept-answers-start.ts",
-            "src/dashboard/server/deacon-main.ts",
-            "src/lib/cloister/__tests__/pr-facts-kept.test.ts"
+            "src/lib/cloister/flywheel-startable-watch.ts",
+            "src/lib/cloister/blocker-wake.ts",
+            "src/lib/cloister/merged-docker-reconcile.ts",
+            "src/lib/cloister/stored-merge.ts",
+            "src/lib/cloister/__tests__/pull-request-looks.test.ts"
           ],
           "files_scope_confidence": "high",
           "verify_commands": [
-            "npx vitest run src/lib/cloister/__tests__/pr-facts-kept.test.ts"
+            "npx vitest run src/lib/cloister/__tests__/pull-request-looks.test.ts src/lib/cloister/__tests__/blocker-wake.test.ts tests/unit/lib/cloister/flywheel-startable-watch.test.ts"
           ],
           "expected_outputs": [
-            "pr-facts-kept.test.ts passes"
+            "all tests pass"
           ],
-          "readiness": "ready",
-          "traces": [],
+          "readiness": "sequential",
           "requiresInspection": false
         },
         "narrative": {
-          "Action": "perPrChange gets a name and keeps its answers through src/lib/kept-answers.ts under the same fingerprint: the dashboard in kept-pull-requests, the deacon in kept-pull-requests-deacon, one writer per file. An answer that failed, or that is older than what the local state shows, is not kept. The decisions (decisionRead, evaluateIssueMergeGate, getPrFacts with fresh) do not read it."
+          "Action": "previewPrFacts answers unknownPrFacts for one that is not listed, and previewReviews does not read. Whoever needs more takes it from what is proven: flywheel-startable-watch.ts asks whether an open one exists, which the complete open list answers. blocker-wake.ts and merged-docker-reconcile.ts take a stored merge (readStoredMergedPrs) as a reason to look; the live read before the action stays. A blocker without a stored merge is read live once, 15 minutes after it was first seen at the earliest."
         },
         "items": [
           {
-            "id": "kept-over-restart.ac1",
-            "title": "Given 5 open pull requests, when Overdeck starts again and none changed, then no look reads one",
+            "id": "unlisted-is-unknown.ac1",
+            "title": "Given 20 workspaces whose pull requests are not listed, when Overdeck starts again, then no look sends a request",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
           },
           {
-            "id": "kept-over-restart.ac2",
-            "title": "Given one of them was pushed to meanwhile, when Overdeck starts again, then only that one is read",
+            "id": "unlisted-is-unknown.ac2",
+            "title": "Given such a pull request, when it is looked at, then its facts have an error and are neither merged, closed nor open",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
           },
           {
-            "id": "kept-over-restart.ac3",
-            "title": "Given an answer that failed, when Overdeck starts again, then it is asked for again",
+            "id": "unlisted-is-unknown.ac3",
+            "title": "Given an issue without an open pull request in a complete list, when the startable watch asks, then the answer is no",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
           },
           {
-            "id": "kept-over-restart.ac4",
-            "title": "Given a kept answer that says approved and green, when a merge would start, then the gate reads the pull request and its reviews from GitHub",
+            "id": "unlisted-is-unknown.ac4",
+            "title": "Given a blocker that merged long ago and is stored as merged, when the wake looks, then GitHub confirms it live and the agent is woken",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unlisted-is-unknown.ac5",
+            "title": "Given a devnet of an issue that merged long ago, when the clean-up looks, then the issue is queued and the worker reads GitHub before it removes anything",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "followed-and-lists",
+        "title": "Followed pull requests and the lists of finished ones are not read again at a start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:35:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7420",
+          "files_scope": [
+            "src/dashboard/server/services/pr-sync-local.ts",
+            "src/lib/overdeck/pr-listing-local.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/lib/overdeck/__tests__/pr-listing-local.test.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/pr-listing-local.test.ts src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "pr-sync-local.ts: a stored closed pull request that is not in the complete open list is still closed, so it is not read. pr-listing-local.ts keeps the older finished pull requests in the same store with the time up to which they are complete. After a start they are read again only when more than 30 finished meanwhile, seen by the updatedAt of the 30th newest. The 30 are counted before forks are left out."
+        },
+        "items": [
+          {
+            "id": "followed-and-lists.ac1",
+            "title": "Given 16 linked closed pull requests that are not listed, when Overdeck starts again, then the sweep sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "followed-and-lists.ac2",
+            "title": "Given a closed one that was opened again, when the sweep runs, then it is open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "followed-and-lists.ac3",
+            "title": "Given 100 known finished pull requests, when Overdeck starts again and 5 finished meanwhile, then no list is read and all are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "followed-and-lists.ac4",
+            "title": "Given 40 finished meanwhile, when Overdeck starts again, then the list is read once and marked partial until then",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "followed-and-lists.ac5",
+            "title": "Given 30 finished ones of which one is from a fork, when they are listed, then the older ones are read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-page",
+        "title": "The checks card of an open page does not read an unchanged pull request again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:35:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7420",
+          "files_scope": [
+            "src/dashboard/server/routes/issues.ts",
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/cloister/__tests__/pull-request-looks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pull-request-looks.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "GET /api/issues/:id/check-runs answers an issue whose pull request the local state knows from the same store, under the mark plus the check rows. Without a kept answer, with a changed one or with one that is not listed it reads as today."
+        },
+        "items": [
+          {
+            "id": "open-page.ac1",
+            "title": "Given an open issue page, when Overdeck starts again and nothing changed, then its checks card sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-page.ac2",
+            "title": "Given a check that ended, when the page asks, then GitHub is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-page.ac3",
+            "title": "Given a failed read, when the page asks again, then GitHub is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "close-out-open-left",
+        "title": "A pull request that was open and is gone from the list is a change for the close-out",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:35:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7420",
+          "files_scope": [
+            "src/lib/cloister/auto-close-out-patrol.ts",
+            "src/lib/cloister/__tests__/close-out-kept.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/close-out-kept.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "auto-close-out-patrol.ts: a kept wait also ends when the entry it holds as open is no longer in the mark. Only this condition; the file belongs to PAN-7441."
+        },
+        "items": [
+          {
+            "id": "close-out-open-left.ac1",
+            "title": "Given an issue held by an open pull request, when that one is in no list after a long stop, then the issue is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-open-left.ac2",
+            "title": "Given a finished pull request that is in no list, when the patrol looks, then nothing is read",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -184,7 +483,7 @@
         "title": "The docs say what is kept, and that pan close ignores it",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T20:56:09Z",
+        "created": "2026-12-26T21:35:33Z",
         "metadata": {
           "difficulty": "simple",
           "kind": "docs",
@@ -196,17 +495,16 @@
           ],
           "files_scope_confidence": "high",
           "verify_commands": [
-            "npm run lint:changed"
+            "npm run lint:docs"
           ],
           "expected_outputs": [
-            "lint:docs passes"
+            "the docs lint passes"
           ],
-          "readiness": "ready",
-          "traces": [],
+          "readiness": "sequential",
           "requiresInspection": false
         },
         "narrative": {
-          "Action": "docs/GITHUB-STATE.md: the new files and the fingerprint. features/issue-pipeline.mdx: a held issue is examined again when it changes and after 6 hours at the latest, and pan close and the Close Out button look at once. changelog.d/pan-7420.md."
+          "Action": "docs/GITHUB-STATE.md: the files, the mark, what is laid over it, and what an unlisted pull request means. features/issue-pipeline.mdx: the 6 hours of a held issue, and that pan close and the dashboard's Close Out ignore them. changelog.d/pan-7420.md."
         },
         "items": [
           {
@@ -230,12 +528,37 @@
     ],
     "edges": [
       {
-        "from": "checks-from-local",
-        "to": "kept-over-restart",
+        "from": "one-batch",
+        "to": "kept-per-pull-request",
         "type": "blocks"
       },
       {
-        "from": "kept-over-restart",
+        "from": "kept-per-pull-request",
+        "to": "laid-over",
+        "type": "blocks"
+      },
+      {
+        "from": "laid-over",
+        "to": "unlisted-is-unknown",
+        "type": "blocks"
+      },
+      {
+        "from": "unlisted-is-unknown",
+        "to": "followed-and-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "followed-and-lists",
+        "to": "open-page",
+        "type": "blocks"
+      },
+      {
+        "from": "open-page",
+        "to": "close-out-open-left",
+        "type": "blocks"
+      },
+      {
+        "from": "close-out-open-left",
         "to": "docs",
         "type": "blocks"
       }
