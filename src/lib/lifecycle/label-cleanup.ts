@@ -71,8 +71,16 @@ async function cleanupLabelsGitHub(ctx: LifecycleContext, addMerged: boolean): P
   const { owner, repo, number } = ctx.github;
 
   try {
-    if (addMerged) {
-      // Ensure merged label exists
+    const edit = (args: string[]) => runGh(['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, ...args], { caller: 'lifecycle', timeout: 0 });
+    // Null when the labels could not be read. Then none is removed: an edit that names a missing label fails as a whole.
+    const current = await runGh(
+      ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels', '--jq', '.labels[].name'],
+      { caller: 'lifecycle', timeout: 0 },
+    ).then(({ stdout }) => stdout.trim().split('\n').filter(Boolean), () => null);
+    const labelsToRemove = LABELS_TO_REMOVE.filter((label) => current?.includes(label));
+    const addNow = addMerged && !current?.includes(MERGED_LABEL);
+
+    if (addNow) {
       try {
         await runGh(
           ['label', 'create', MERGED_LABEL, '--repo', `${owner}/${repo}`, '--color', MERGED_COLOR, '--description', 'Merged to main', '--force'],
@@ -81,39 +89,16 @@ async function cleanupLabelsGitHub(ctx: LifecycleContext, addMerged: boolean): P
       } catch {
         // The shell form ended in `|| true`: a failed label create never stopped the edit below.
       }
-
-      // Add merged label
-      await runGh(
-        ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', MERGED_LABEL],
-        { caller: 'lifecycle', timeout: 0 },
-      );
     }
+    // PAN-7381: one edit for everything that changes.
+    const changes = [...(addNow ? ['--add-label', MERGED_LABEL] : []), ...labelsToRemove.flatMap((label) => ['--remove-label', label])];
+    if (changes.length > 0) await edit(changes);
 
-    // Fetch current labels to avoid 404 spam from removing non-existent labels (PAN-925)
-    let currentLabels: string[] = [];
-    try {
-      const { stdout: labelJson } = await runGh(
-        ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels', '--jq', '.labels[].name'],
-        { caller: 'lifecycle', timeout: 0 },
-      );
-      currentLabels = labelJson.trim().split('\n').filter(Boolean);
-    } catch {
-      // If we can't fetch labels, fall back to removing all (best-effort)
-      currentLabels = [...LABELS_TO_REMOVE];
-    }
-
-    // Remove only labels that actually exist on the issue
-    const labelsToRemove = LABELS_TO_REMOVE.filter(l => currentLabels.includes(l));
-    for (const label of labelsToRemove) {
-      await runGh(
-        ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--remove-label', label],
-        { caller: 'lifecycle', timeout: 0 },
-      );
-    }
-
-    const removedDesc = labelsToRemove.length > 0
-      ? `Removed: ${labelsToRemove.join(', ')}`
-      : 'No workflow labels to remove';
+    const removedDesc = current === null
+      ? 'The labels could not be read, so no workflow label was removed'
+      : labelsToRemove.length > 0
+        ? `Removed: ${labelsToRemove.join(', ')}`
+        : 'No workflow labels to remove';
 
     return stepOk(step, [
       addMerged ? `Applied '${MERGED_LABEL}' label on GitHub #${number}` : `Left '${MERGED_LABEL}' off GitHub #${number} (open epic: a slice merged)`,
