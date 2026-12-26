@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7419",
   "created": "2026-12-26T20:44:07Z",
-  "updated": "2026-12-26T20:44:07Z",
+  "updated": "2026-12-26T20:54:18Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -26,6 +26,11 @@
       "id": "D4",
       "summary": "A red main is never kept: it holds merges, so it is read again after every start.",
       "recordedAt": "2026-12-26T20:44:07Z"
+    },
+    {
+      "id": "D5",
+      "summary": "The search for issues that another pull request closes is kept as well, in a file of its own (kept-close-out-searches): it cost one request per repository at every start, and the plan did not name it.",
+      "recordedAt": "2026-12-26T20:54:18Z"
     }
   ],
   "hazards": [
@@ -40,5 +45,106 @@
       "mitigation": "The simulated home gets the measured shape: 25 waiting issues, 11 held, 11 repositories. The real numbers are measured after the deploy."
     }
   ],
-  "items": {}
+  "items": {
+    "kept-file": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "kept-file.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "kept-file.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "kept-file.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "kept-file.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "close-out-keeps": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "close-out-keeps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "close-out-keeps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "close-out-keeps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "close-out-keeps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "close-out-keeps.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "membership-keeps": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "membership-keeps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "membership-keeps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "membership-keeps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "membership-keeps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "ci-keeps": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "ci-keeps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "ci-keeps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "ci-keeps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "ci-keeps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "second-start": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "second-start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "second-start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    },
+    "second-start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T20:54:18Z"
+    }
+  }
 }
