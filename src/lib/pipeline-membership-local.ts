@@ -2,8 +2,20 @@
  * PAN-7396: the pipeline gather's questions to GitHub, answered from the local
  * GitHub state where it knows, and else asked once per change instead of once
  * per gather. A process without that state asks as before.
+ *
+ * In the dashboard the answers survive a restart (PAN-7419), each under the mark
+ * it is compared by anyway, so a start asks only about what changed meanwhile.
  */
 import { gitHubLocalState, type GitHubLocalState } from './github-state/local-state.js';
+import type { KeptAnswers } from './kept-answers.js';
+import type { PhaseLabeledList } from './phase-labeled-list.js';
+
+let kept: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
+
+/** Only the dashboard calls this: one process writes the file. */
+export function keepMembershipAnswers(next: typeof kept): void {
+  kept = next;
+}
 
 export interface PullRequestRow {
   headRefName: string;
@@ -64,18 +76,27 @@ function issuesStamp(owner: string, repo: string): string | undefined {
 }
 
 interface Kept { stamp: string; value: unknown }
+/** For an answer that says more than its data, such as a list that was proven complete. */
+interface Shape<T> { pack: (value: T) => unknown; unpack: (data: unknown) => T }
 const keptLists = new Map<string, Kept>();
 
 /** `read`, once per change of the repository's issues. */
-export function perIssueChange<T>(kind: string, read: (owner: string, repo: string) => Promise<T>): (owner: string, repo: string) => Promise<T> {
+export function perIssueChange<T>(kind: string, read: (owner: string, repo: string) => Promise<T>, shape?: Shape<T>): (owner: string, repo: string) => Promise<T> {
   return async (owner, repo) => {
     const stamp = issuesStamp(owner, repo);
     if (stamp === undefined) return read(owner, repo);
     const key = `${kind}:${owner}/${repo}`.toLowerCase();
-    const kept = keptLists.get(key);
-    if (kept?.stamp === stamp) return kept.value as T;
+    const known = keptLists.get(key);
+    if (known?.stamp === stamp) return known.value as T;
+    const saved = kept?.get(key, stamp);
+    if (saved) {
+      const value = shape ? shape.unpack(saved.value) : saved.value as T;
+      keptLists.set(key, { stamp, value });
+      return value;
+    }
     const value = await read(owner, repo);
     keptLists.set(key, { stamp, value });
+    kept?.set(key, stamp, shape ? shape.pack(value) : value);
     return value;
   };
 }
@@ -91,13 +112,17 @@ export function issueStatesPerChange(
     const stamp = issuesStamp(owner, repo);
     if (stamp === undefined) return read(owner, repo, numbers);
     const key = `${owner}/${repo}`.toLowerCase();
-    let kept = keptStates.get(key);
-    if (kept?.stamp !== stamp) keptStates.set(key, kept = { stamp, states: new Map() });
-    const { states } = kept;
+    let known = keptStates.get(key);
+    if (known?.stamp !== stamp) {
+      const saved = kept?.get(`states:${key}`, stamp)?.value as Array<[number, 'open' | 'closed' | null]> | undefined;
+      keptStates.set(key, known = { stamp, states: new Map(saved) });
+    }
+    const { states } = known;
     const missing = numbers.filter((number) => !states.has(number));
     if (missing.length > 0) {
       const answered = new Map((await read(owner, repo, missing)).map((entry) => [entry.number, entry.state]));
       for (const number of missing) states.set(number, answered.get(number) ?? null);
+      kept?.set(`states:${key}`, stamp, [...states]);
     }
     return numbers.flatMap((number) => {
       const state = states.get(number);
@@ -107,6 +132,9 @@ export function issueStatesPerChange(
 }
 
 const keptHeads = new Map<string, Map<string, boolean>>();
+
+/** What is kept of the heads. `not` holds only while the default branch is where it was: nothing merged meanwhile. */
+interface SavedHeads { sha: string | null; merged: string[]; not: string[] }
 
 /**
  * `read` once per head branch. A merge after that read is among the local
@@ -125,8 +153,13 @@ export function mergedHeadsPerChange(
       throw new GitHubStateUnknownError(repository);
     }
     const key = repository.toLowerCase();
+    const sha = state.defaultBranch(repository)?.value.sha ?? null;
     let known = keptHeads.get(key);
-    if (!known) keptHeads.set(key, known = new Map());
+    if (!known) {
+      const saved = kept?.get(`heads:${key}`, 'heads')?.value as SavedHeads | undefined;
+      const not = saved && sha !== null && saved.sha === sha ? saved.not : [];
+      keptHeads.set(key, known = new Map([...not.map((head) => [head, false] as const), ...(saved?.merged ?? []).map((head) => [head, true] as const)]));
+    }
     for (const pr of finished.value) {
       if (pr.state === 'merged' && !pr.fromFork && pr.headBranch !== null) known.set(pr.headBranch, true);
     }
@@ -135,12 +168,27 @@ export function mergedHeadsPerChange(
     if (missing.length > 0) {
       const merged = new Set(await read(owner, repo, missing));
       for (const head of missing) if (asked.get(head) !== true) asked.set(head, merged.has(head));
+      const all = [...asked];
+      kept?.set(`heads:${key}`, 'heads', { sha, merged: all.filter(([, is]) => is).map(([head]) => head), not: all.filter(([, is]) => !is).map(([head]) => head) } satisfies SavedHeads);
     }
     return heads.filter((head) => asked.get(head) === true);
   };
 }
 
+const labelledLists = new Map<string, PhaseLabeledList>();
+
+/** Where `listPhaseLabeledKept` keeps its lists: always in memory, in the dashboard also over a restart. */
+export const phaseLabeledStore = {
+  load: (repository: string): PhaseLabeledList | null =>
+    labelledLists.get(repository) ?? (kept?.get(`phase:${repository}`, 'phase')?.value as PhaseLabeledList | undefined) ?? null,
+  save: (repository: string, list: PhaseLabeledList): void => {
+    labelledLists.set(repository, list);
+    kept?.set(`phase:${repository}`, 'phase', list);
+  },
+};
+
 export function resetMembershipLocalForTests(): void {
+  labelledLists.clear();
   keptLists.clear();
   keptStates.clear();
   keptHeads.clear();

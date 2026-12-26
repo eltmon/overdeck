@@ -59,6 +59,12 @@ export function isProvenComplete(issues: readonly OpenIssue[]): boolean {
   return provenLists.has(issues);
 }
 
+/** A list that was proven complete before a restart, and has not changed since (PAN-7419). */
+export function trustProvenList<T extends readonly OpenIssue[]>(issues: T): T {
+  provenLists.add(issues);
+  return issues;
+}
+
 function isOpenIssue(value: unknown): value is OpenIssue {
   const issue = value as Partial<OpenIssue> | null;
   return Number.isInteger(issue?.number) && Array.isArray(issue?.labels) && issue.labels.every((label) => typeof label === 'string');
