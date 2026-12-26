@@ -174,6 +174,7 @@ const CHECKS_FALLBACK_LABELS: Record<DerivedPrState['checks'], string> = {
   green: 'Checks passed',
   red: 'Checks failed',
   pending: 'Checks running',
+  unknown: 'Checks not known',
 };
 
 export interface ChecksDisplay {

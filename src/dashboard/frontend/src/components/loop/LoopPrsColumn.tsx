@@ -43,6 +43,7 @@ const CHECKS: Record<NonNullable<LoopPrRow['checks']>, { word: string; className
   passed: { word: 'checks passed', className: 'text-state-done' },
   failed: { word: 'checks failed', className: 'text-state-stuck' },
   running: { word: 'checks running', className: 'text-muted-foreground' },
+  unknown: { word: 'checks not known', className: 'text-muted-foreground' },
 };
 
 /** `#<n>` for a pull request, `!<n>` for a GitLab merge request. */

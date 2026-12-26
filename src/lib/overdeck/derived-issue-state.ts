@@ -458,7 +458,7 @@ export function prFromGhRow(row: GhPrRow): LoadedPr | null {
     url: row.url ?? '',
     number: row.number,
     reviewState: toReviewState(row.reviewDecision, (row.reviewRequests?.length ?? 0) > 0),
-    checks: checksFromGhRow(row),
+    checks: row.statusCheckRollup === undefined && !merged ? 'unknown' : checksFromGhRow(row),
     mergeable: row.mergeable === 'MERGEABLE' ? true : row.mergeable === 'CONFLICTING' ? false : null,
     merged,
     headSha: row.headRefOid ?? null,

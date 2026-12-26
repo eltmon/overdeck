@@ -32,6 +32,7 @@ function checksStep(issue: DerivedIssueState | undefined): { tone: CockpitTone; 
     case 'green': return { tone: 'success', label: 'Green' }
     case 'red': return { tone: 'destructive', label: 'Red' }
     case 'pending': return { tone: 'info', label: 'Running' }
+    case 'unknown': return { tone: 'muted', label: 'Not known' }
     default: return { tone: 'muted', label: 'No checks' }
   }
 }

@@ -54,12 +54,16 @@ export type PrReviewState = typeof PrReviewState.Type
 export const PrChecksState = Schema.Literals(["green", "red", "pending"])
 export type PrChecksState = typeof PrChecksState.Type
 
+/** An issue's PR checks. `unknown`: nobody has read them yet, so they are neither running nor passed (PAN-7396). */
+export const DerivedPrChecksState = Schema.Literals(["green", "red", "pending", "unknown"])
+export type DerivedPrChecksState = typeof DerivedPrChecksState.Type
+
 /** The pull request (or merge request) backing an issue. */
 export const DerivedPrState = Schema.Struct({
   url: Schema.String,
   number: Schema.Number,
   reviewState: PrReviewState,
-  checks: PrChecksState,
+  checks: DerivedPrChecksState,
   /** Forge mergeability. `null` when the forge has not computed it yet. */
   mergeable: Schema.NullOr(Schema.Boolean),
   /** Present only when true; survives state: closed (PAN-4290). */

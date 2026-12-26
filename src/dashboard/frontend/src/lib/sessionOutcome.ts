@@ -18,7 +18,7 @@ import type {
   AgentSnapshot,
   DerivedIssueState,
   IssueState,
-  PrChecksState,
+  DerivedPrChecksState,
   PrReviewState,
   SessionNode,
 } from '@overdeck/contracts';
@@ -82,7 +82,7 @@ export interface SessionOutcomeFacts {
   /** Per-session verdict (round artifact). */
   reviewerVerdict?: 'APPROVED' | 'CHANGES_REQUESTED';
   prReviewState?: PrReviewState;
-  prChecks?: PrChecksState;
+  prChecks?: DerivedPrChecksState;
   prMerged?: boolean;
   /** undefined = derived state not loaded / unknown. */
   issueState?: IssueState;

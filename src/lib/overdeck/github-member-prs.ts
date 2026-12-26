@@ -11,7 +11,7 @@
  * A leaf of `derived-issue-state.ts`, which owns the row-to-PR mapping and
  * passes it in as {@link GitHubRowReaders}; this module must not import it.
  */
-import type { PrChecksState } from '@overdeck/contracts';
+import type { DerivedPrChecksState } from '@overdeck/contracts';
 
 import { findProjectByPath } from '../projects.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
@@ -65,7 +65,7 @@ export function gitHubPrSources(
   }));
 }
 
-const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 2 };
+const CHECKS_RANK: Record<DerivedPrChecksState, number> = { green: 0, pending: 1, unknown: 2, red: 3 };
 
 /**
  * The issue's open member PRs as one PR: the first one's identity, the worst
@@ -79,7 +79,7 @@ const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 
  * a writable member's listing failed, so its PR's mergeability is unknown.
  */
 function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHeads'], unread: boolean): LoadedPr {
-  const checks = open.reduce<PrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
+  const checks = open.reduce<DerivedPrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
   const mergeable = open.some((next) => next.mergeable === false)
     ? false
     : unread || open.some((next) => next.mergeable === null) ? null : true;
