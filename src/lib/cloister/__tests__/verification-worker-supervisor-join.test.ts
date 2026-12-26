@@ -68,6 +68,7 @@ vi.mock('../verification-worker-launcher.js', () => ({
 
 import { verificationResultFor } from '../early-review-admission.js';
 import { createRequestReviewPipeline, registerRequestReviewStarter } from '../request-review-pipeline.js';
+import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } from '../../network/start-hold.js';
 import { adoptSurvivingVerificationWorkers } from '../verification-boot-adoption.js';
 import { confirmResumedDispatch } from '../verification-resume-dispatch.js';
 import { recordReviewSkippedAsMerged } from '../review-merged-skip.js';
@@ -472,6 +473,25 @@ describe('re-attaching on dashboard boot (PAN-4532)', () => {
     expect(pushBranch).toHaveBeenCalledTimes(1);
     expect(mocks.launches).toHaveLength(0);
     expect(signalled).toEqual([]);
+  });
+});
+
+describe('after a start in low-data mode (PAN-7396)', () => {
+  afterEach(() => resetStartHoldForTests());
+
+  it('adopts a surviving worker only when the operator releases it, once', async () => {
+    beginStartHold('iPhone hotspot');
+    registerLiveWorker(commit('a'), { logPrefix: 'request-review', options: {} });
+    const starter = vi.fn(async () => ({ started: true as const }));
+    registerRequestReviewStarter(starter);
+
+    expect(await adoptSurvivingVerificationWorkers()).toEqual([]);
+    expect(starter).not.toHaveBeenCalled();
+    expect(heldStart()?.items).toMatchObject([{ kind: 'review', id: 'PAN-1' }]);
+
+    releaseStartHold();
+    releaseStartHold();
+    await vi.waitFor(() => expect(starter).toHaveBeenCalledTimes(1));
   });
 });
 
