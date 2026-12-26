@@ -9,7 +9,7 @@
  *     refspec;
  *   - `--force-with-lease` unless every destination is the target worktree's
  *     current branch and that branch is not the default branch: `pan done`
- *     pushes a rebased feature branch that way (`rebase-helper.ts`) from the
+ *     pushes rewritten branch history that way (`rebase-helper.ts`) from the
  *     agent's own pane (`pan sync-main` pushes from the dashboard server);
  *   - a destination that is the remote's default branch, read locally from
  *     `refs/remotes/<remote>/HEAD` (then `origin/HEAD`); when neither is set,

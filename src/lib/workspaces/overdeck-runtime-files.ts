@@ -14,6 +14,7 @@
  * - setup-incomplete: `workspace-manager/setup-marker.ts`
  * - context.md, INFERENCE.md: `pan-dir/context.ts`, `planning/spawn-planning-session.ts`
  * - pipeline.jsonl: `cloister/pipeline-journal.ts`
+ * - passed-checks.json: `work/passed-checks.ts`
  * - verification-latest.json, verification/: `cloister/verification-artifact.ts`
  * - test-removal-waiver.json: `cloister/test-skip-waiver.ts`
  * - sast-latest.json: `cloister/sast-run.ts`
@@ -36,6 +37,7 @@ const RUNTIME_FILES = new Set([
   'context.md',
   'INFERENCE.md',
   'pipeline.jsonl',
+  'passed-checks.json',
   'verification-latest.json',
   'test-removal-waiver.json',
   'sast-latest.json',
@@ -52,6 +54,7 @@ const RUNTIME_FILES = new Set([
 /** Temp files the atomic writers above leave behind when interrupted. */
 const RUNTIME_TEMP_FILES = [
   /^pending-promotion\.json\.tmp$/,
+  /^passed-checks\.json\.\d+\.tmp$/,
   /^context\.md\.tmp$/,
   /^test-removal-waiver\.json\.tmp$/,
   /^deft-install\.json\.\d+\.tmp$/,

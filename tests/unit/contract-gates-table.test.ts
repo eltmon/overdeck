@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { QualityGateResult } from '../../src/lib/cloister/validation.js';
 import {
   matchContractGates,
@@ -11,6 +12,14 @@ import {
 
 const repoRoot = join(import.meta.dirname, '..', '..');
 const tablePath = join(repoRoot, 'scripts', 'contract-gates.json');
+
+/** A folder with a copy of the table. In this repository a mocked pass would be recorded as a real one (PAN-7390). */
+let gateRoot: string;
+beforeAll(() => {
+  gateRoot = mkdtempSync(join(tmpdir(), 'contract-gates-table-'));
+  cpSync(tablePath, join(gateRoot, 'scripts', 'contract-gates.json'));
+});
+afterAll(() => rmSync(gateRoot, { recursive: true, force: true }));
 
 /** PAN-7337: `related-tests` matches nearly every path; its own case covers it. */
 function idsFor(rows: ContractGateRow[], changedFiles: string[]): string[] {
@@ -177,7 +186,7 @@ describe('scripts/contract-gates.json', () => {
     });
 
     const failures = await runContractGateCheck(
-      [{ repoKey: 'overdeck', dir: repoRoot, targetBranch: 'main' }],
+      [{ repoKey: 'overdeck', dir: gateRoot, targetBranch: 'main' }],
       'PAN-6419',
       {
         changedFiles: async () => ['sync-sources/hooks/record-cost-event.ts'],
@@ -306,7 +315,7 @@ describe('scripts/contract-gates.json', () => {
     });
 
     const failures = await runContractGateCheck(
-      [{ repoKey: 'overdeck', dir: repoRoot, targetBranch: 'main' }],
+      [{ repoKey: 'overdeck', dir: gateRoot, targetBranch: 'main' }],
       'PAN-6341',
       {
         changedFiles: async () => ['src/dashboard/server/routes/misc/meta.ts'],

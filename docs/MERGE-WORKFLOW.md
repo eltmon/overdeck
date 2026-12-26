@@ -274,7 +274,7 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    gates (typecheck and lint on the host; the test suite runs once, on CI, for
    a `verification.tests: ci` project — see
    [PIPELINE-GATES.md](PIPELINE-GATES.md#one-full-suite-run-per-push-on-ci-pan-3965)),
-   rebases onto the target branch and pushes, opens or updates the PR
+   merges the target branch in and pushes, opens or updates the PR
    and marks it ready, moves the tracker to In Review, and finally POSTs
    `/api/review/<id>/request` — the same request `pan review request` makes,
    through the same helper
@@ -284,15 +284,17 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    `Review not started (dashboard unreachable): run pan review request <id>`
    and `pan done` still exits 0 — the PR and the tracker are already updated,
    so re-running `pan done` is never the fix.
-   The rebase runs in a private tree (PAN-6855), and the workspace then moves to
-   the result; on a conflict the workspace stays as it was.
-   When the rebase conflicts only in `.pan/` files, `pan done` resolves them
-   itself: the feature commit's edit or deletion wins, except under
+   The merge runs in a private tree (PAN-6855), and the workspace then moves to
+   the result; on a conflict the workspace stays as it was. It is a merge and not
+   a rebase, so a plain push (`pan task push`) of the branch still works when
+   `pan done` stops before its own push (PAN-7390). Only the commit the update
+   returned is pushed; a commit made in the workspace meanwhile is refused.
+   When the merge conflicts only in `.pan/` files, `pan done` resolves them
+   itself: the feature branch's edit or deletion wins, except under
    `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`,
    `.pan/skill-overrides/` and `.pan/parked.md`, which are committed on the
    target branch and keep its copy (PAN-6007). `pan sync-main` differs: it
-   takes the target's copy of `.pan/specs/` and `.pan/continues/`, and a later
-   `pan done` rebase that replays the same commit keeps the feature's copy.
+   takes the target's copy of `.pan/specs/` and `.pan/continues/`.
 2. **A PR opened or readied by hand gets the same pipeline.** The GitHub
    webhook handler starts it on `opened` and `ready_for_review` when the PR is
    not a draft, the repository is tracked and the head branch maps to an issue

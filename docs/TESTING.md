@@ -702,6 +702,12 @@ failure ends the output with each red file, its first error and a `Rerun:` line,
 and exits 1. Exit 2 means the selection could not be made: an unknown base, a
 failed import read, or a suite for which Vitest reports no imports.
 
+**Record of a green run (PAN-7390).** A green run without arguments against
+`origin/main` is recorded in `.overdeck/passed-checks.json`, and `pan done` then does
+not run it again on the same tree. The work tree must be clean: with any uncommitted
+or untracked file the run is not recorded. See "Contract gates in `pan done`" in
+[PIPELINE-GATES.md](PIPELINE-GATES.md) for when a record counts.
+
 **What it cannot see:** Playwright specs, `*.slow.test.ts` files, tests outside the
 two suites, tests that read source files as text (also prompts, roles, skills,
 shell scripts and JSON tables), and a deleted file that was imported through an

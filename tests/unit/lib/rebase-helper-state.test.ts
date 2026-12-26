@@ -1,6 +1,6 @@
 /**
- * PAN-5754: `pan done` runs outside the agent's sandbox, so its rebase helper continues only the
- * rebase it started itself. PAN-6692: it runs git only through the workspace's registered git dir,
+ * How `pan done` updates a branch from its target and pushes it (PAN-7390). PAN-5754: it runs outside the
+ * agent's sandbox, so it never continues a rebase it finds. PAN-6692: it runs git only through the workspace's registered git dir,
  * never through the agent-writable `.git` file. Real git, in a temp origin, a registered checkout
  * and a worktree of it.
  */
@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { MergeSet } from '../../../src/lib/merge-set.js';
-import { rebaseAndPushRepos } from '../../../src/lib/rebase-helper.js';
+import { pushBranches, updateBranches, type RebaseAllResult } from '../../../src/lib/rebase-helper.js';
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
 
@@ -84,14 +84,71 @@ const mergeSet = (): MergeSet => ({
   }],
 } as unknown as MergeSet);
 
-describe('pan done rebase state (PAN-5754)', () => {
-  it('resolves a planning-file conflict in the rebase it starts itself', async () => {
-    const result = await rebaseAndPushRepos(clone, mergeSet());
-    expect(result.success).toBe(true);
-    expect(result.results[0]?.outcome).toBe('rebased');
+const MERGE_SUBJECT = "Merge remote-tracking branch 'origin/main' into feature/pan-1";
+const published = (): string => git(origin, 'rev-parse', 'refs/heads/feature/pan-1');
+
+/** What `pan done` does with no check in between; the result is the update's. */
+async function updateAndPush(): Promise<RebaseAllResult> {
+  const update = await updateBranches(clone, mergeSet());
+  if (update.success) expect((await pushBranches(clone, mergeSet(), update.results)).firstFailure).toBeUndefined();
+  return update;
+}
+
+describe('updateBranches and pushBranches (PAN-7390)', () => {
+  it('merges the target in without pushing, and a plain push is accepted afterwards', async () => {
+    const before = published();
+
+    const result = await updateBranches(clone, mergeSet());
+
+    expect(result.results).toEqual([
+      { repoKey: 'p', outcome: 'updated', dir: clone, head: git(clone, 'rev-parse', 'HEAD'), lockfileChanged: false },
+    ]);
+    expect(git(clone, 'merge-base', '--is-ancestor', git(origin, 'rev-parse', 'refs/heads/main'), 'HEAD')).toBe('');
+    expect(git(clone, 'merge-base', '--is-ancestor', before, 'HEAD')).toBe('');
     expect(git(clone, 'status', '--porcelain')).toBe('');
+    expect(git(clone, 'log', '-1', '--format=%B')).toBe(MERGE_SUBJECT);
+    expect(published()).toBe(before);
+
+    git(clone, 'push', '-q', 'origin', 'feature/pan-1');
+    expect(published()).toBe(result.results[0]?.head);
   });
 
+  it('names only the source files of a conflict and leaves the workspace alone', async () => {
+    commitFile(seed, 'app/a.txt', 'main\n', 'main source');
+    git(seed, 'push', '-q', 'origin', 'main');
+    commitFile(clone, 'app/a.txt', 'feature\n', 'feature source');
+    const head = git(clone, 'rev-parse', 'HEAD');
+    const before = published();
+
+    const result = await updateBranches(clone, mergeSet());
+
+    // `.pan/state.json` conflicts too, and is not named.
+    expect(result.firstFailure).toMatchObject({ outcome: 'conflict', dir: clone, conflictFiles: ['app/a.txt'] });
+    expect(git(clone, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(clone, 'status', '--porcelain')).toBe('');
+    expect(readFileSync(join(clone, 'app/a.txt'), 'utf-8')).toBe('feature\n');
+    expect(published()).toBe(before);
+  });
+
+  it('reports a lockfile the target changed', async () => {
+    commitFile(seed, 'bun.lock', 'main\n', 'bump');
+    git(seed, 'push', '-q', 'origin', 'main');
+    expect((await updateBranches(clone, mergeSet())).results[0]?.lockfileChanged).toBe(true);
+  });
+
+  it('refuses to push when the workspace got another commit after the update', async () => {
+    const before = published();
+    const update = await updateBranches(clone, mergeSet());
+    commitFile(clone, 'late.txt', 'late\n', 'late');
+
+    const result = await pushBranches(clone, mergeSet(), update.results);
+
+    expect(result.firstFailure).toMatchObject({ outcome: 'error', message: expect.stringContaining('new commit meanwhile') });
+    expect(published()).toBe(before);
+  });
+});
+
+describe('pan done rebase state (PAN-5754)', () => {
   it('refuses to continue a rebase that was already in progress, and runs none of its steps', async () => {
     git(clone, 'fetch', '-q', 'origin', 'main');
     expect(() => git(clone, 'rebase', 'origin/main')).toThrow();
@@ -99,7 +156,7 @@ describe('pan done rebase state (PAN-5754)', () => {
     const marker = join(root, 'step-ran');
     appendFileSync(todo, `exec touch '${marker}'\n`);
 
-    const result = await rebaseAndPushRepos(clone, mergeSet());
+    const result = await updateBranches(clone, mergeSet());
     expect(result.success).toBe(false);
     expect(result.firstFailure?.message).toMatch(/already in progress/);
     expect(existsSync(marker)).toBe(false);
@@ -112,7 +169,7 @@ describe('pan done refuses a cleanly paused rebase (PAN-6007)', () => {
   it('does not push the mid-rebase HEAD of a rebase stopped at a break', async () => {
     commitFile(clone, 'work.txt', 'work\n', 'workspace change');
     git(clone, 'push', '-q', 'origin', 'feature/pan-1');
-    const published = git(origin, 'rev-parse', 'refs/heads/feature/pan-1');
+    const before = published();
     git(clone, 'fetch', '-q', 'origin', 'main');
     // Stop on the target commit, before any feature commit is replayed: the tree is clean.
     // The variable, not `sequence.editor`: agent shells set GIT_SEQUENCE_EDITOR=false, which beats config.
@@ -122,11 +179,11 @@ describe('pan done refuses a cleanly paused rebase (PAN-6007)', () => {
     expect(git(clone, 'status', '--porcelain')).toBe('');
     expect(git(clone, 'rev-parse', 'HEAD')).toBe(git(clone, 'rev-parse', 'origin/main'));
 
-    const result = await rebaseAndPushRepos(clone, mergeSet());
+    const result = await updateBranches(clone, mergeSet());
 
     expect(result.success).toBe(false);
     expect(result.firstFailure?.message).toMatch(/already in progress/);
-    expect(git(origin, 'rev-parse', 'refs/heads/feature/pan-1')).toBe(published);
+    expect(published()).toBe(before);
   });
 });
 
@@ -150,45 +207,45 @@ describe('pan done planning-file conflicts (PAN-6007)', () => {
     git(clone, 'reset', '-q', '--hard', 'origin/main');
   }
 
-  async function rebaseOntoMain(): Promise<void> {
+  async function updateFromMain(): Promise<void> {
     git(seed, 'push', '-q', 'origin', 'main');
-    const result = await rebaseAndPushRepos(clone, mergeSet());
+    const head = git(clone, 'rev-parse', 'HEAD');
+    const result = await updateAndPush();
     expect(result.firstFailure).toBeUndefined();
-    expect(result.results[0]?.outcome).toBe('rebased');
+    expect(result.results[0]?.outcome).toBe('updated');
     expect(git(clone, 'status', '--porcelain')).toBe('');
-    // A linear rebase onto main, not the merge fallback.
-    expect(git(origin, 'log', '--merges', '--format=%h', 'refs/heads/feature/pan-1')).toBe('');
+    // Contains the branch's own commits as they were, and main.
+    expect(git(origin, 'merge-base', '--is-ancestor', head, 'refs/heads/feature/pan-1')).toBe('');
     expect(git(origin, 'merge-base', '--is-ancestor', 'refs/heads/main', 'refs/heads/feature/pan-1')).toBe('');
   }
 
-  it("keeps the feature commit's edit when both sides changed the file", async () => {
-    await rebaseOntoMain();
+  it("keeps the feature branch's edit when both sides changed the file", async () => {
+    await updateFromMain();
     expect(readFileSync(join(clone, '.pan/state.json'), 'utf-8')).toBe('feature\n');
     expect(pushed('.pan/state.json')).toBe('feature');
-    expect(git(origin, 'log', '-1', '--format=%s', 'refs/heads/feature/pan-1')).toBe('feature change');
   });
 
-  it("keeps the feature commit's copy when both sides added the file", async () => {
+  it("keeps the feature branch's copy when both sides added the file", async () => {
     seedShared('.pan/other.md');
     commitFile(clone, '.pan/drafts/pan-1.md', 'feature draft\n', 'feature draft');
     commitFile(seed, '.pan/drafts/pan-1.md', 'main draft\n', 'main draft');
-    await rebaseOntoMain();
+    await updateFromMain();
     expect(pushed('.pan/drafts/pan-1.md')).toBe('feature draft');
   });
 
-  it("keeps the feature commit's edit when main deleted the file", async () => {
+  it("keeps the feature branch's edit when main deleted the file", async () => {
     seedShared('.pan/specs/pan-1.json');
     commitFile(clone, '.pan/specs/pan-1.json', 'feature spec\n', 'feature spec');
     removeFile(seed, '.pan/specs/pan-1.json', 'main removes spec');
-    await rebaseOntoMain();
+    await updateFromMain();
     expect(pushed('.pan/specs/pan-1.json')).toBe('feature spec');
   });
 
-  it("keeps the feature commit's deletion when main edited the file", async () => {
+  it("keeps the feature branch's deletion when main edited the file", async () => {
     seedShared('.pan/specs/pan-1.json');
     removeFile(clone, '.pan/specs/pan-1.json', 'feature removes spec');
     commitFile(seed, '.pan/specs/pan-1.json', 'main spec\n', 'main spec');
-    await rebaseOntoMain();
+    await updateFromMain();
     expect(pushed('.pan/specs/pan-1.json')).toBeNull();
   });
 
@@ -202,18 +259,18 @@ describe('pan done planning-file conflicts (PAN-6007)', () => {
       commitFile(clone, file, 'stale feature copy\n', 'feature copy');
       commitFile(clone, 'work.txt', 'work\n', 'workspace change');
       commitFile(seed, file, 'main copy\n', 'main copy');
-      await rebaseOntoMain();
+      await updateFromMain();
       expect(pushed(file)).toBe('main copy');
       expect(pushed('work.txt')).toBe('work');
     },
   );
 
-  it("keeps main's deletion of a project-level file the feature commit edited", async () => {
+  it("keeps main's deletion of a project-level file the feature branch edited", async () => {
     seedShared('.pan/orders/book.md');
     commitFile(clone, '.pan/orders/book.md', 'stale feature copy\n', 'feature copy');
     commitFile(clone, 'work.txt', 'work\n', 'workspace change');
     removeFile(seed, '.pan/orders/book.md', 'main removes the book');
-    await rebaseOntoMain();
+    await updateFromMain();
     expect(pushed('.pan/orders/book.md')).toBeNull();
     expect(pushed('work.txt')).toBe('work');
   });
@@ -232,12 +289,12 @@ describe('pan done git dir (PAN-6692)', () => {
     commitFile(clone, 'work.txt', 'work\n', 'workspace change');
     writeFileSync(join(clone, '.git'), `gitdir: ${join(decoy, '.git')}\n`);
 
-    const result = await rebaseAndPushRepos(clone, mergeSet());
+    const result = await updateAndPush();
 
     expect(result.success).toBe(true);
-    expect(result.results[0]?.outcome).toBe('rebased');
-    // The registered remote has the workspace's own commit, rebased onto main.
-    expect(git(origin, 'log', '-1', '--format=%s', 'refs/heads/feature/pan-1')).toBe('workspace change');
+    expect(result.results[0]?.outcome).toBe('updated');
+    // The registered remote has the workspace's own commit, merged with main.
+    expect(git(origin, 'log', '-1', '--format=%s', 'refs/heads/feature/pan-1^1')).toBe('workspace change');
     expect(git(origin, 'merge-base', '--is-ancestor', 'refs/heads/main', 'refs/heads/feature/pan-1')).toBe('');
     expect(git(origin, 'log', '--format=%s', 'refs/heads/feature/pan-1')).not.toContain('decoy change');
     // The decoy's remote received nothing.
@@ -250,7 +307,7 @@ describe('pan done git dir (PAN-6692)', () => {
     git(stray, 'checkout', '-q', '-b', 'feature/pan-1');
     commitFile(stray, 'stray.txt', 'stray\n', 'stray change');
 
-    const result = await rebaseAndPushRepos(stray, mergeSet());
+    const result = await updateBranches(stray, mergeSet());
 
     expect(result.success).toBe(false);
     expect(result.firstFailure?.outcome).toBe('error');
