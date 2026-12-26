@@ -252,7 +252,7 @@ export class GitHubStateReader {
   }
 
   repositories(): string[] {
-    return [...this.#repos.keys()];
+    return this.#listedAt === null ? Object.keys(this.#saved) : [...this.#repos.keys()];
   }
 
   tracks(repository: string): boolean {

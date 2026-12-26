@@ -255,7 +255,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps): RunningService {
       const status = reader.status();
       return {
         // The ages move with every pulse, whether or not an answer changed.
-        version: `${boot}.${revision}.${status.lastPulseAt ?? 0}`,
+        version: `${boot}.${revision}.${Math.max(0, ...Object.values(status.repositories).map((state) => state.confirmedAt ?? 0))}`,
         status,
         repositories: Object.fromEntries(reader.repositories().flatMap((repository) => {
           const view = reader.view(repository);

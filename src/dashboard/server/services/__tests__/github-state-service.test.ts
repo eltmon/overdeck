@@ -3,49 +3,47 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { emitOnly, observer, listWatches } = vi.hoisted(() => ({
-  emitOnly: vi.fn(),
-  observer: { current: null as ((listing: { projectPath: string; rows: unknown[]; startedAt: number }) => void) | null },
-  listWatches: vi.fn(async () => [] as unknown[]),
+const { emitOnly, listWatches, committed } = vi.hoisted(() => ({
+  emitOnly: vi.fn(), listWatches: vi.fn(async () => [] as unknown[]), committed: new Map<string, string>(),
 }));
-vi.mock('../../event-store.js', () => ({ getEventStore: () => ({ emitOnly }) }));
+vi.mock('../../event-store.js', () => ({ getEventStore: () => ({ emitOnly, subscribe: () => () => undefined }) }));
 vi.mock('../system-health-service.js', () => ({ isWebhookRelayRunningInLastSample: () => true }));
 vi.mock('../../../../lib/overdeck/pull-request-watches.js', () => ({ listPullRequestWatches: listWatches }));
 vi.mock('../../../../lib/ci/project-ci-observation.js', () => ({ resolveProjectForRepo: () => ({ projectKey: 'r', repo: 'o/r', branch: 'main' }) }));
-vi.mock('../../../../lib/overdeck/github-listing-repos.js', () => ({
-  gitHubRepoForListing: async () => 'O/R', gitHubListingPaths: () => [], polyrepoMemberPathsForRepo: async () => [],
-}));
-vi.mock('../../../../lib/overdeck/pr-listing.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../lib/overdeck/pr-listing.js')>()),
-  setOpenListingObserver: (next: typeof observer.current) => { observer.current = next; },
+vi.mock('../../../../lib/github-quota/github-rest.js', () => ({
+  githubRest: () => { throw new Error('the test injects it'); },
+  commitEtags: (entries: Array<{ etagKey: string; etag: string }>) => entries.forEach(({ etagKey, etag }) => committed.set(etagKey, etag)),
+  forgetEtags: (keys: string[]) => keys.forEach((key) => committed.delete(key)),
 }));
 
-import { flushLedgerWrites, readLedgerWindow } from '../../../../lib/github-quota/ledger.js';
+import { SimulatedGitHub } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import type { GitHubReaderMode } from '../../../../lib/github-state/config.js';
-import { pruneSoakLog, readSoakLog, type SoakHeartbeat } from '../../../../lib/github-state/soak-log.js';
-import { liveRing, resetCommitRingForTests, shadowRing } from '../github-wait/commit-ring.js';
+import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { FIRST_PULSE_DELAY_MS } from '../../../../lib/github-state/reader.js';
+import { readSavedState } from '../../../../lib/github-state/saved.js';
+import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { liveRing, resetCommitRingForTests } from '../github-wait/commit-ring.js';
 import { githubStateSource } from '../github-wait/sources.js';
-import { READER_START_DELAY_MS, startGitHubStateService, STORE_WEBHOOK_EVENTS, type GitHubStateServiceDeps } from '../github-state-service.js';
+import { gitHubLocalStateSnapshot, REMOTE_HOLD_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
 
+const MINUTE = 60_000;
 const SHA = 'a'.repeat(40);
 const repository = { full_name: 'O/R' };
-const pullRequest = { number: 7, state: 'open', head: { ref: 'feature/pan-7', sha: SHA, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } }, updated_at: '2026-12-19T12:00:00Z', mergeable: true };
+const pullRequest = { number: 8, state: 'open', head: { ref: 'feature/pan-8', sha: SHA, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } }, updated_at: '2026-12-19T12:00:00Z', mergeable: true };
 const checkSuite = { id: 5, status: 'completed', conclusion: 'success', head_branch: 'main', head_sha: SHA, app: { slug: 'github-actions' } };
 
 let home: string;
+let github: SimulatedGitHub;
 let stop: () => void = () => undefined;
 const previousHome = process.env.OVERDECK_HOME;
-const rest = vi.fn(async ({ path }: { path: string }) => {
-  if (path.includes('/actions/')) return { status: 200, body: { workflow_runs: [] }, nextPath: null };
-  return { status: 200, body: path.includes('pulls?') ? [] : {}, nextPath: null };
+const deps = (over: Partial<GitHubStateServiceDeps> = {}): GitHubStateServiceDeps => ({
+  graphql: github.graphql, rest: github.rest as unknown as NonNullable<GitHubStateServiceDeps['rest']>, readMode: async () => 'serve', readSaved: async () => ({}),
+  listRepositories: async () => ['O/R'], coversRepo: async () => true, attended: async () => true, relayRunning: () => true, ...over,
 });
-const deps = {
-  rest, readReviews: async () => new Map(), listRepositories: async () => ['O/R'], coversRepo: async () => true,
-  installationEvents: async () => ['pull_request', 'pull_request_review', 'check_run', 'check_suite', 'status'],
-} as unknown as GitHubStateServiceDeps;
-const started = async (mode: GitHubReaderMode, options = { isPeerDashboard: false }) => {
-  stop = startGitHubStateService(options, { ...deps, readMode: async () => mode });
+const started = async (over: Partial<GitHubStateServiceDeps> = {}, isPeerDashboard = false) => {
+  stop = startGitHubStateService({ isPeerDashboard }, deps(over));
   await vi.advanceTimersByTimeAsync(0);
 };
 
@@ -54,95 +52,107 @@ beforeEach(async () => {
   process.env.OVERDECK_HOME = home;
   vi.useFakeTimers({ now: Date.parse('2026-12-19T12:00:00Z') });
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  committed.clear();
+  resetBreakersForTests(() => 0.5);
+  resetNetworkCallsForTests();
   resetCommitRingForTests();
   emitOnly.mockClear();
-  rest.mockClear();
+  github = new SimulatedGitHub(committed);
+  github.add('o/r', { prs: [{ number: 7 }] });
 });
 afterEach(async () => {
   stop();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  await flushLedgerWrites();
+  // A save that the stop started must find its directory.
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
   if (previousHome === undefined) delete process.env.OVERDECK_HOME;
   else process.env.OVERDECK_HOME = previousHome;
   await rm(home, { recursive: true, force: true });
 });
 
-describe('STORE_WEBHOOK_EVENTS', () => {
-  it('is the eight events the store reads', () => {
-    expect(STORE_WEBHOOK_EVENTS).toEqual([
-      'pull_request', 'pull_request_review', 'check_run', 'check_suite', 'status', 'workflow_run', 'push', 'issues',
-    ]);
-  });
-});
-
-describe('startGitHubStateService (PAN-6698 WI-14)', () => {
-  it.each([['mode off', 'off', false], ['a peer dashboard', 'shadow', true]] as const)('%s: runs nothing and leaves no ledger line', async (_name, mode, isPeerDashboard) => {
-    await started(mode, { isPeerDashboard });
+describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
+  it.each([['mode off', 'off', false, 'off'], ['a peer dashboard', 'serve', true, null]] as const)('%s: runs nothing and provides nothing', async (_name, mode, peer, snapshot) => {
+    await started({ readMode: async () => mode as GitHubReaderMode }, peer);
     noteGitHubWebhook('pull_request', { action: 'opened', repository, pull_request: pullRequest });
-    await vi.advanceTimersByTimeAsync(60 * 60_000);
-    expect(rest).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(github.requests).toEqual([]);
     expect(emitOnly).not.toHaveBeenCalled();
-    expect(observer.current).toBeNull();
-    await flushLedgerWrites();
-    expect(readLedgerWindow(Date.now()).filter((entry) => entry.caller === 'github-state')).toEqual([]);
-    expect(readSoakLog()).toEqual([]);
+    expect(gitHubLocalState()).toBeNull();
+    if (!peer) expect(await gitHubLocalStateSnapshot()).toBe(snapshot);
   });
 
-  it('shadow: publishes webhook state, and changes nothing that waits read', async () => {
-    const before = githubStateSource();
-    await started('shadow');
-    noteGitHubWebhook('pull_request', { action: 'opened', repository, pull_request: pullRequest });
-    noteGitHubWebhook('check_suite', { action: 'completed', repository, check_suite: checkSuite });
-    expect(emitOnly.mock.calls.map(([event]) => event.type)).toEqual(['github.pr_state_changed', 'github.ci_state_changed']);
-    expect(emitOnly.mock.calls[0]![0].payload).toMatchObject({ key: { repository: 'o/r', number: 7 }, headSha: SHA, snapshot: { state: 'open', mergeable: true } });
-    expect([shadowRing.size, liveRing.size]).toEqual([1, 0]);
-    expect(githubStateSource()).toBe(before);
+  it('provides a state that knows nothing before the config is read, and none after the stop', async () => {
+    stop = startGitHubStateService({ isPeerDashboard: false }, deps());
+    expect(gitHubLocalState()!.openPullRequests('o/r')).toBeNull();
+    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    expect(gitHubLocalState()!.openPullRequests('O/R')?.value).toHaveLength(1);
+    stop();
+    expect(gitHubLocalState()).toBeNull();
   });
 
-  it('shadow: the reader starts after the boot traffic, and records heartbeats with the missing App events', async () => {
-    await started('shadow');
-    await vi.advanceTimersByTimeAsync(READER_START_DELAY_MS - 1);
-    expect(rest).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(101);
-    expect(rest).toHaveBeenCalled();
-    // Exactly to the first heartbeat.
-    await vi.advanceTimersByTimeAsync(10 * 60_000 - 100);
-    // Pruning waits for the writes queued before it.
-    await pruneSoakLog();
-    expect(readSoakLog()).toHaveLength(1);
-    const beat = readSoakLog()[0] as SoakHeartbeat;
-    expect(beat).toMatchObject({
-      mode: 'shadow', coversMs: 10 * 60_000, repositories: { tracked: 1, seeded: 1 }, missingEvents: { 'o/r': ['workflow_run', 'push', 'issues'] },
-    });
-    expect(beat.requests.app).toBe(rest.mock.calls.length);
+  it('serves when the config cannot be read', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await started({ readMode: async () => { throw new Error('bad yaml'); } });
+    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
   });
 
-  it('PAN-6900: an event the App starts to send leaves the heartbeat list within an hour', async () => {
-    const before = ['pull_request', 'pull_request_review', 'check_run', 'check_suite', 'status'];
-    const installationEvents = vi.fn(async () => before);
-    stop = startGitHubStateService({ isPeerDashboard: false }, { ...deps, installationEvents, readMode: async () => 'shadow' });
-    await vi.advanceTimersByTimeAsync(READER_START_DELAY_MS + 10 * 60_000);
-    installationEvents.mockResolvedValue([...before, 'workflow_run', 'push']);
-    await vi.advanceTimersByTimeAsync(60 * 60_000);
-    await pruneSoakLog();
-    const beats = readSoakLog() as SoakHeartbeat[];
-    expect(beats[0]!.missingEvents).toEqual({ 'o/r': ['workflow_run', 'push', 'issues'] });
-    expect(beats.at(-1)!.missingEvents).toEqual({ 'o/r': ['issues'] });
-  });
-
-  it('serve: waits read the store, and CI goes to the ring they read', async () => {
-    await started('serve');
-    noteGitHubWebhook('pull_request', { action: 'opened', repository, pull_request: pullRequest });
-    noteGitHubWebhook('check_suite', { action: 'completed', repository, check_suite: checkSuite });
-    expect([shadowRing.size, liveRing.size]).toEqual([0, 1]);
+  it('a webhook reaches waits, readers and events, and CI goes to the ring', async () => {
+    await started();
+    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    emitOnly.mockClear();
     const heard = vi.fn();
     const unsubscribe = githubStateSource().onChange('github:o/r', heard);
-    noteGitHubWebhook('pull_request', { action: 'closed', repository, pull_request: { ...pullRequest, state: 'closed', updated_at: '2026-12-19T12:01:00Z' } });
+    noteGitHubWebhook('pull_request', { action: 'opened', repository, pull_request: pullRequest });
+    noteGitHubWebhook('check_suite', { action: 'completed', repository, check_suite: checkSuite });
     unsubscribe();
     expect(heard).toHaveBeenCalled();
+    expect(emitOnly.mock.calls.map(([event]) => event.type)).toEqual(['github.pr_state_changed', 'github.ci_state_changed']);
+    expect(emitOnly.mock.calls[0]![0].payload).toMatchObject({ key: { repository: 'o/r', number: 8 }, headSha: SHA, snapshot: { state: 'open', mergeable: true } });
+    expect(liveRing.size).toBe(1);
+    expect(gitHubLocalState()!.pullRequest('o/r', 8)?.value.headBranch).toBe('feature/pan-8');
     const serving = githubStateSource();
     stop();
     expect(githubStateSource()).not.toBe(serving);
+  });
+
+  it('webhooks for the active repository make the pulse rarer', async () => {
+    await started();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    noteGitHubWebhook('issues', { action: 'edited', repository, issue: { updated_at: '2026-12-26T13:00:00Z' } } as never);
+    expect(gitHubLocalState()!.issuesChangedAt('o/r')?.value).toBe('2026-12-26T13:00:00Z');
+    await vi.advanceTimersByTimeAsync(4 * MINUTE + 10_000);
+    const from = Date.now();
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(github.count(from, Infinity, 'graphql')).toBe(4);
+  });
+
+  it('saves what it knows, and the next start shows it before GitHub answers', async () => {
+    await started();
+    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    vi.useRealTimers();
+    stop();
+    await vi.waitFor(async () => expect(Object.keys(await readSavedState())).toEqual(['o/r']));
+    const saved = await readSavedState();
+    vi.useFakeTimers({ now: Date.parse('2026-12-19T12:10:00Z') });
+    github.down = true;
+    await started({ readSaved: async () => saved });
+    const snapshot = await gitHubLocalStateSnapshot();
+    expect(snapshot).toMatchObject({ repositories: { 'o/r': { open: { restored: true, value: [{ key: { number: 7 } }] } } } });
+    expect(gitHubLocalState()!.openPullRequests('o/r')).toBeNull();
+  });
+
+  it('the snapshot changes its version with each pulse, and its hold ends unless renewed', async () => {
+    await started();
+    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    const first = await gitHubLocalStateSnapshot({ hold: ['O/R', 'o/unknown'] });
+    expect(await gitHubLocalStateSnapshot()).toEqual(first);
+    const from = Date.now();
+    await vi.advanceTimersByTimeAsync(REMOTE_HOLD_MS + 1_000);
+    expect(github.count(from, Infinity, 'graphql')).toBe(1);
+    expect(await gitHubLocalStateSnapshot()).not.toMatchObject({ version: (first as { version: string }).version });
+    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    expect(github.count(from, Infinity, 'graphql')).toBe(1);
   });
 });
