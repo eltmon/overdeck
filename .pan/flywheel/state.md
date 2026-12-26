@@ -1389,3 +1389,6 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 
 - 2026-12-25: on a phone hotspot Overdeck saturated the link with GitHub requests (262 at once after a start); the operator had to reboot and asked for a redesign: PAN-7396, #7397, built by hand in a conversation with them.
 - 2026-12-26 12:48: the operator is on a full connection and asked this loop to take over. #7397 goes through the Overdeck review first, by their wish. It is a draft until conv-20261224-41cb has read its merge path. Value before the change (pan doctor github-quota, last hour at 12:52): about 1,560 calls, tracker-client 422, pr-cache 314, pipeline-membership 237, close-out 203. Compare after its deploy, which comes alone.
+
+- 2026-12-26 13:14: main was red for 17 minutes. #7391 and #7386 were green alone on the 24th and failed together (a test mock lost execFile's promisified form); this loop merged #7391 with a two-day-old CI result. Repair: #7404, from cause to merge in 13 minutes. Learning: a CI result older than 90 minutes does not count when main has newer code; the branch merges main first.
+- The Overdeck review and the second reader found seven real faults in #7397 after 2 earlier reviews; a big change to the merge path needs a reader who knows that path.
