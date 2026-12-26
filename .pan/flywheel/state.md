@@ -1392,3 +1392,8 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 
 - 2026-12-26 13:14: main was red for 17 minutes. #7391 and #7386 were green alone on the 24th and failed together (a test mock lost execFile's promisified form); this loop merged #7391 with a two-day-old CI result. Repair: #7404, from cause to merge in 13 minutes. Learning: a CI result older than 90 minutes does not count when main has newer code; the branch merges main first.
 - The Overdeck review and the second reader found seven real faults in #7397 after 2 earlier reviews; a big change to the merge path needs a reader who knows that path.
+
+- 2026-12-26: live since 14:39: first page after a restart within 3.1 s of the server listening (goal 5), 102 requests instead of 418 (PAN-7369), agent lists 57 ms a minute instead of 1,797 (PAN-7379), pictures by click (PAN-7375). Live since 15:13: the network redesign (PAN-7396, #7397). Steady GitHub traffic 5 to 40 calls a minute instead of 60 to 170, but a start still makes about 800 calls in 5 minutes, as before; causes traced (close-out and membership forget everything at a restart, CI refill of 11 projects), next issue of conv-20261224-41cb.
+- Decided: no faster Enter after the paste (#7418): 0.5 s is not worth a lost message.
+- Learning: page checks on the live dashboard must refuse every request but GET, also the beacon at closing; four unread marks were lost that way. Two agents repaired the same red main twice: whoever starts such a repair must be named to the others at once.
+- The order book 2026-12-19 is complete: 241 of 244 closed, 3 merged.
