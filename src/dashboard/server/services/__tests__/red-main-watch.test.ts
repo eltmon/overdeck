@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MainCiState } from '../../../../lib/ci/red-main.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
-import { UNFINISHED_REREAD_MS, heldRedCi, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairBranches } from '../red-main-watch.js';
+import { UNFINISHED_REREAD_MS, heldRedCi, keepWatchedCi, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairBranches } from '../red-main-watch.js';
 
 const project = { key: 'overdeck', repo: 'o/r' };
 const green: MainCiState = { verdict: { kind: 'green', sha: 'a' }, recovered: [], settled: [], unfinished: false };
@@ -33,6 +33,48 @@ async function hour(read: () => Promise<{ state: MainCiState; error?: unknown }>
     await vi.advanceTimersByTimeAsync(60_000);
   }
 }
+
+describe('watchCi after a restart (PAN-7419)', () => {
+  const entries = new Map<string, { mark: string; value: unknown; at: number }>();
+  beforeEach(() => {
+    entries.clear();
+    keepWatchedCi({ get: (key, mark) => (entries.get(key)?.mark === mark ? entries.get(key)! : null), set: (key, mark, value) => void entries.set(key, { mark, value: JSON.parse(JSON.stringify(value)), at: Date.now() }) });
+  });
+  afterEach(() => keepWatchedCi(null));
+  /** How often a dashboard that starts after `first` was read asks GitHub in its first hour. */
+  async function readsAfterRestart(first: { state: MainCiState; error?: unknown }, meanwhile: () => void = () => {}): Promise<number> {
+    await watchCi(project, null, async () => first);
+    resetRedMainWatchForTests();
+    meanwhile();
+    const read = vi.fn(async () => first);
+    await hour(read);
+    return read.mock.calls.length;
+  }
+
+  it('does not read a settled branch that did not move, nor ask again for a workflow that is missing', async () => {
+    expect(await readsAfterRestart({ state: green })).toBe(0);
+    entries.clear();
+    resetRedMainWatchForTests();
+    expect(await readsAfterRestart({ state: { ...green, verdict: { kind: 'unknown' } }, error: new Error('gh: Not Found (HTTP 404)') })).toBe(0);
+  });
+
+  it('reads it when the branch moved meanwhile', async () => {
+    expect(await readsAfterRestart({ state: green }, () => { world.branch = { sha: 'b', checks: 'success' }; })).toBe(1);
+  });
+
+  it.each([
+    ['red', { state: red }], ['unfinished', { state: { ...green, unfinished: true } }],
+    ['recovered', { state: { ...green, recovered: [{ id: 1 }] } as unknown as MainCiState }],
+    ['refused', { state: { ...green, verdict: { kind: 'unknown' as const } }, error: new NetworkPausedError('api.github.com', 'offline', 0) }],
+  ])('reads one that was %s', async (_, first) => {
+    expect(await readsAfterRestart(first)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('never holds a merge, nor lets one through, by what was kept', async () => {
+    await readsAfterRestart({ state: green });
+    expect(heldRedCi(project, null)).toBeNull();
+  });
+});
 
 describe('watchCi (PAN-7396)', () => {
   it('reads a settled branch once in an hour, and again when its head or its checks move', async () => {

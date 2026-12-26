@@ -16,6 +16,7 @@ import { runServer } from './server.js';
 import { startSharedIssueService, getSharedIssueService } from './services/issue-service-singleton.js';
 import { startAgentEnrichmentService, stopAgentEnrichmentService } from './services/agent-enrichment-service.js';
 import { startAgentStateFullLook } from './services/agent-state-full-look.js';
+import { flushKeptAnswers, startKeptAnswers } from './services/kept-answers-start.js';
 import { startDiskAlertService, stopDiskAlertService } from './services/disk-alert-service.js';
 import { startGateStarvationService, stopGateStarvationService } from './services/gate-starvation-service.js';
 import { startHarnessAutoUpdateService, stopHarnessAutoUpdateService } from './services/harness-auto-update-service.js';
@@ -261,6 +262,7 @@ const isPeerDashboard = isPeerDashboardProcess();
 // and publish the quota snapshot to the read model every 30 s when it changes.
 // PAN-4264: hourly bucketed github_quota_sample, and a throttled github_rate_limited per refusal.
 // PAN-7396: before the issue service, whose first poll asks gitHubLocalState() what changed.
+startKeptAnswers({ isPeerDashboard }); // PAN-7419
 const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
 if (isPeerDashboard) {
   void startSharedIssueService({ skipPolling: true });
@@ -640,6 +642,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
+  await flushKeptAnswers(); // PAN-7419
   stopTeamMembershipService();
   stopSyncAutoService();
   stopOperatorMemorySyncService();
