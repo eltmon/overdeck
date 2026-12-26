@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7442",
   "created": "2026-12-26T21:55:30.306Z",
-  "updated": "2026-12-26T22:10:12.977Z",
+  "updated": "2026-12-26T22:10:13.693Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "warm-up.ac4": {
       "status": "completed",
       "doneAt": "2026-12-26T22:10:12.976Z"
+    },
+    "second-start-count": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7442",
+      "claimedAt": "2026-12-26T22:10:13.692Z"
     }
   }
 }
