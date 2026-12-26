@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7442",
   "created": "2026-12-26T21:55:30.306Z",
-  "updated": "2026-12-26T22:08:58.991Z",
+  "updated": "2026-12-26T22:08:59.840Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "states-and-heads.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T22:08:58.991Z"
+    },
+    "warm-up": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7442",
+      "claimedAt": "2026-12-26T22:08:59.840Z"
     }
   }
 }
