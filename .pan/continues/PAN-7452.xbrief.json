@@ -2,12 +2,23 @@
   "version": "1",
   "issueId": "PAN-7452",
   "created": "2026-12-26T22:45:25.252Z",
-  "updated": "2026-12-26T23:06:52.082Z",
+  "updated": "2026-12-26T23:26:33.071Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T23:25Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-26T23:25:42.092Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T23:26Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-26T23:26:33.071Z"
+    }
+  ],
   "items": {
     "server-outlook": {
       "status": "completed",
@@ -75,5 +86,21 @@
       "status": "completed",
       "doneAt": "2026-12-26T23:06:52.082Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T23:25:42Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7452\n\nPull request: https://github.com/eltmon/overdeck/pull/7456 (head `79c73b8b`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160853182695/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52023340309/job/160853182695  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/cloister/memory-governor.test.ts\u001b[2m [ tests/unit/lib/cloister/memory-governor.test.ts ]\u001b[22m\n\u001b[31m\u001b[1mError\u001b[22m: [vitest] No \"DEFAULT_CLOISTER_CONFIG\" export is defined on the \"../../../../src/lib/cloister/config.js\" mock. Did you forget to return it from \"vi.mock\"?\nIf you need to partially mock a module, you can use \"importOriginal\" helper inside:\n\u001b[39m\nvi.mock(import(\"../../../../src/lib/cloister/config.js\"), async (importOriginal) => {\n  const actual = await importOriginal()\n  return {\n    ...actual,\n    // your mocked methods\n  }\n})\n\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/cloister/close-out-settings.ts:\u001b[2m18:44\u001b[22m\u001b[39m\n    \u001b[90m 16|\u001b[39m import { DEFAULT_CLOISTER_CONFIG, type CloseOutConfig } from './config…\n    \u001b[90m 17|\u001b[39m\n    \u001b[90m 18|\u001b[39m const CLOSE_OUT_DEFAULTS: CloseOutConfig = DEFAULT_CLOISTER_CONFIG.clo…\n    \u001b[90m   |\u001b[39m                                            \u001b[31m^\u001b[39m\n    \u001b[90m 19|\u001b[39m\n    \u001b[90m 20|\u001b[39m \u001b[35mconst\u001b[39m \u001b[33mCLOISTER_CONFIG_FILE\u001b[39m \u001b[33m=\u001b[39m \u001b[34mjoin\u001b[39m(\u001b[33mOVERDECK_HOME\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'cloister.toml'\u001b[39m)\u001b[33m;\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m src/dashboard/server/services/close-out-state.ts:\u001b[2m11:1\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1151 passed\u001b[39m\u001b[22m\u001b[90m (1152)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-26T23:26:33Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7452 (PR #7456)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5063420841 · src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx:187 [Minor]: Freeze the clock for the scheduled-wording tests.\n  https://github.com/eltmon/overdeck/pull/7456#discussion_r5063420841\n- Thread 5063420845 · src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx:190 [Minor]: Update merged wording on the five-second tick.\n  https://github.com/eltmon/overdeck/pull/7456#discussion_r5063420845\n- Thread 5063420847 · src/dashboard/server/services/deacon-supervisor.ts:139 [Minor]: Clear relayed outlooks when the child exits.\n  https://github.com/eltmon/overdeck/pull/7456#discussion_r5063420847\n- Thread 5063420851 · src/lib/cloister/auto-close-out-patrol.ts:301 [Minor]: Do not mark a failed read as requiring a person.\n  https://github.com/eltmon/overdeck/pull/7456#discussion_r5063420851\n- Thread 5063420855 · src/lib/cloister/auto-close-out-patrol.ts:504 [Minor]: Do not treat every operator hold as a confirmed pause.\n  https://github.com/eltmon/overdeck/pull/7456#discussion_r5063420855\n\n## What to do\n\nPR #7456 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7456/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-7452 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
 }
