@@ -11,6 +11,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 /** What Vite's module runner keeps for a module it evaluated. */
 interface ModuleState { promise: unknown; exports: unknown; evaluated: boolean; importers: Set<string> }
+interface VitestWorker { evaluatedModules: Registry; resolvingModules: ReadonlySet<string> }
 interface Registry { idToModuleMap: Map<string, ModuleState>; ensureModule: (id: string, url: string) => ModuleState }
 
 const STATE = ['promise', 'exports', 'evaluated', 'importers'] as const;
@@ -33,9 +34,16 @@ export function currentProcess(): SimulatedProcess<string> | undefined {
   return running.getStore();
 }
 
+const vitestWorker = (): VitestWorker => (globalThis as unknown as { __vitest_worker__: VitestWorker }).__vitest_worker__;
+
+/** Modules that an `import()` waits for now. On a busy computer one takes longer than any fixed pause. */
+export function modulesOnTheirWay(): number {
+  return vitestWorker().resolvingModules.size;
+}
+
 /** Returns the undo. */
 export function separateModules(): () => void {
-  const registry = (globalThis as unknown as { __vitest_worker__: { evaluatedModules: Registry } }).__vitest_worker__.evaluatedModules;
+  const registry = vitestWorker().evaluatedModules;
   const split = new Map<ModuleState, ModuleState>();
   const separate = (id: string, node: ModuleState): void => {
     if (split.has(node) || SHARED.test(id)) return;

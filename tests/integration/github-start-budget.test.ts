@@ -119,7 +119,9 @@ describe('a start of the server and its Deacon', () => {
   it.each(['cold', 'quiet', 'changed'] as const)('records each request once, under the caller and the process that sent it: %s', (name) => {
     const { report, received } = lives[name];
     expect(report).toMatchObject({ outsideDoor: 0, deliberate: 0, estimated: false, enforced: false });
-    expect(received.filter(({ call, from }) => call === null || call.from !== from)).toEqual([]);
+    const misplaced = received.filter(({ call, from }) => call === null || call.from !== from)
+      .map(({ call, from, what }) => `${from} sent, ${call ? `${call.from} counted for ${call.caller}` : 'no door counted'}: ${what}`);
+    expect(misplaced, misplaced.join('\n')).toEqual([]);
     const count = (rows: Array<[key: string, count: number]>) => Object.fromEntries(rows.filter(([, sent]) => sent > 0).sort());
     const byGitHub = Map.groupBy(received, ({ call, from }) => `${from} ${call!.caller}`);
     expect(count(report.callers.map((row) => [`${row.from} ${row.caller}`, row.automatic])))
@@ -128,7 +130,7 @@ describe('a start of the server and its Deacon', () => {
   });
 
   it('asks only the made-up GitHub, and nothing that it cannot answer', () => {
-    expect(world.strays).toEqual([]);
-    expect(world.unknown).toEqual([]);
+    expect(world.strays, world.strays.join('\n')).toEqual([]);
+    expect(world.unknown, world.unknown.join('\n')).toEqual([]);
   });
 });

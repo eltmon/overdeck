@@ -25,7 +25,7 @@ import type { WireTally } from '../../src/lib/network/wire-count.js';
 import { SimulatedGh } from '../../src/lib/github-state/__tests__/simulated-gh.js';
 import { SimulatedGitHub, type SimulatedPr } from '../../src/lib/github-state/__tests__/simulated-github.js';
 import { answerQuery, type GraphqlObject } from './github-start-graphql.js';
-import { currentProcess, separateModules } from './github-start-modules.js';
+import { currentProcess, modulesOnTheirWay, separateModules } from './github-start-modules.js';
 
 type WireCount = typeof import('../../src/lib/network/wire-count.js');
 
@@ -61,6 +61,9 @@ export interface ReceivedRequest {
 }
 
 interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
+
+/** File, name and crypto requests that Node handed to its thread pool. */
+const pendingFileWork = () => process.getActiveResourcesInfo().filter((name) => /^FSReq|Req(?:uest|Wrap)$/.test(name)).length;
 
 const processName = () => (currentProcess()?.name ?? null) as ProcessName | null;
 
@@ -141,8 +144,8 @@ export class StartWorld {
   }
 
   /**
-   * Moves the clock second by second. After each, it waits until no request, no child process and no door is busy, and
-   * gives file work real time. So the order of things does not depend on how fast this computer is.
+   * Moves the clock second by second, and after each lets all work come to rest. So neither the order of things nor
+   * the count depends on how fast this computer is.
    */
   async pass(ms: number, load: () => number): Promise<void> {
     for (let spent = 0; spent < ms; spent += 1_000) {
@@ -151,6 +154,7 @@ export class StartWorld {
     }
   }
 
+  /** Waits until no request, door, child process, file read or `import()` is under way, and for a few turns nothing new began. */
   async settle(load: () => number): Promise<void> {
     let quiet = 0;
     const since = performance.now();
@@ -159,9 +163,9 @@ export class StartWorld {
       // A wait that never ends would only show as a timeout, so it says what it waits for.
       if (performance.now() - since > STUCK_AFTER_MS) { // wall-clock-ok: names what hangs; the verdict is the hang
         const children = [...this.#children.keys()].map((child) => child.spawnargs.join(' ').slice(0, 200));
-        throw new Error(`the start does not come to rest: ${this.#fetches} fetches, ${load()} calls in the door, children: ${children.join(' | ') || 'none'}`);
+        throw new Error(`the start does not come to rest: ${this.#fetches} fetches, ${load()} calls in the door, children: ${children.join(' | ') || 'none'}, ${modulesOnTheirWay()} modules, ${pendingFileWork()} file requests`);
       }
-      quiet = this.#fetches + this.#children.size + load() === 0 ? quiet + 1 : 0;
+      quiet = this.#fetches + this.#children.size + load() + modulesOnTheirWay() + pendingFileWork() === 0 ? quiet + 1 : 0;
     }
   }
 
@@ -587,7 +591,9 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
     vi.stubEnv('OVERDECK_HOME', this.home);
     vi.stubEnv('HOME', join(this.root, 'home'));
     // As on a computer where the dashboard runs, and not an agent in a workspace: a process in a workspace is no primary dashboard.
-    for (const name of ['OVERDECK_AGENT_ID', 'OVERDECK_ISSUE_ID', 'OVERDECK_SESSION_TYPE', 'OVERDECK_DISABLE_DEACON', 'GH_TOKEN', 'GITHUB_TOKEN']) vi.stubEnv(name, undefined);
+    for (const name of ['OVERDECK_AGENT_ID', 'OVERDECK_ISSUE_ID', 'OVERDECK_SESSION_TYPE', 'OVERDECK_DISABLE_DEACON']) vi.stubEnv(name, undefined);
+    // `pan` loads the person's keys from ~/.overdeck.env before it runs a gate. With a key the services would ask that tracker too.
+    for (const name of Object.keys(process.env)) if (/(?:KEY|TOKEN|SECRET|PASSWORD)$|^GITHUB_|^GITLAB_|_PROXY$/i.test(name)) vi.stubEnv(name, undefined);
     const before = process.cwd();
     process.chdir(this.root);
     this.#undo.push(() => { process.chdir(before); });
