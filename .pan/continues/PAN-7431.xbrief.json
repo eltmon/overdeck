@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7431",
   "created": "2026-12-26T21:29:29.479Z",
-  "updated": "2026-12-26T21:44:04.326Z",
+  "updated": "2026-12-26T21:44:04.750Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "start-doors.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "credential-order": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7431",
+      "claimedAt": "2026-12-26T21:44:04.750Z"
     }
   }
 }
