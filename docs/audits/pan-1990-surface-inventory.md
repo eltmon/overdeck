@@ -221,7 +221,7 @@ neither drops an affordance:
 | Surface | 9.7 said | Now |
 | --- | --- | --- |
 | `GET /api/workspace-registry` fields | all preserved plus additions | all preserved **except `runCommand`**, which is executable text and is served only over authenticated reads. Every other field, including the PAN-3286 `memoryPhase`, is unchanged and locked by the no-loss assertion in `workspace-registry-memory-phase.test.ts`. |
-| `GET /api/workspace-registry/:id` and `/:id/git` | unguarded like sibling reads | `rejectUnauthorizedDashboardRequest` — the detail read returns command text, and `?fetch=1` reaches the network and rewrites remote-tracking refs. Same-origin dashboard requests carry the session cookie, so no UI affordance is lost. |
+| `GET /api/workspace-registry/:id` and `/:id/git` | unguarded like sibling reads | `rejectUnauthorizedDashboardRequest` — the detail read returns command text, and the git read can reach the network (`?fetch=refresh`, or a head that moved) and rewrites remote-tracking refs. Same-origin dashboard requests carry the session cookie, so no UI affordance is lost. |
 
 ### 9.9 Review-cycle amendment (PAN-3331 cycle 2)
 
