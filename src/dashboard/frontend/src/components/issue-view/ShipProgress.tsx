@@ -83,7 +83,7 @@ export function ShipProgress({ ship, compact = false, onClick }: ShipProgressPro
         </div>
         <div className={cockpitStyles.step} data-step-key="checks" data-step-state={ship.checks ?? 'pending'}>
           <span className={cockpitStyles.stepLabel}>Checks</span>
-          <span className={cockpitStyles.stepLabel}>{ship.checks ?? '—'}</span>
+          <span className={cockpitStyles.stepLabel}>{ship.checks === 'unknown' ? 'not known' : ship.checks ?? '—'}</span>
         </div>
         <div className={cockpitStyles.step} data-step-key="mergeable">
           <span className={cockpitStyles.stepLabel}>Mergeable</span>

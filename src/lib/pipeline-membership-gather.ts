@@ -23,8 +23,10 @@ import { prListingActiveTtlMs } from './overdeck/pr-freshness.js';
 import { listOpenGitLabMergeRequests, listGitLabMergedMergeRequestHeads, type GitLabMergeRequestRow } from './gitlab-merge-requests.js';
 import { runGitHubGraphql } from './github-graphql-run.js';
 import { withGitHubCaller } from './github-quota/caller-context.js';
-import { GitHubQuotaPausedError, GitHubRateLimitedError } from './github-quota/pause-gate.js';
+import { isNoAnswer } from './github-quota/no-answer.js';
 import { runGh } from './github-quota/run-gh.js';
+import { withNetworkLane } from './network/network-call.js';
+import { GitHubStateUnknownError, issueStatesPerChange, localOpenPullRequests, mergedHeadsPerChange, perIssueChange, type PullRequestRow } from './pipeline-membership-local.js';
 import { hasEpicLabel } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
@@ -53,15 +55,7 @@ function chunksOf<T>(values: T[]): T[][] {
   return chunks;
 }
 
-export interface PullRequestRow {
-  headRefName: string;
-  number?: number;
-  title?: string;
-  url?: string;
-  state?: string;
-  isDraft?: boolean;
-  baseRefName?: string;
-}
+export type { PullRequestRow };
 
 interface GitHubPullRequestRow {
   number: number;
@@ -87,10 +81,22 @@ export function invalidateOpenPullRequestsSnapshot(owner: string, repo: string):
 }
 
 /**
- * Share one short-lived repository PR snapshot across dashboard consumers. A
- * fork's PR is left out: its branch name says nothing about an issue (PAN-6285).
+ * The repository's open PRs, without a fork's: its branch name says nothing
+ * about an issue (PAN-6285). From the local GitHub state (PAN-7396), or in a
+ * process without one from a short-lived listing its callers share. Rejects
+ * when the PRs are not known.
  */
-export function listOpenPullRequestsSnapshot(owner: string, repo: string): Promise<PullRequestRow[]> {
+export async function listOpenPullRequestsSnapshot(owner: string, repo: string): Promise<PullRequestRow[]> {
+  return localOpenPullRequests(owner, repo) ?? listOpenPullRequestsWithGh(owner, repo);
+}
+
+/** Asked from GitHub now, for a decision that cannot be taken back (PAN-7396). */
+export function listOpenPullRequestsNow(owner: string, repo: string): Promise<PullRequestRow[]> {
+  invalidateOpenPullRequestsSnapshot(owner, repo);
+  return withNetworkLane('foreground', () => listOpenPullRequestsWithGh(owner, repo));
+}
+
+function listOpenPullRequestsWithGh(owner: string, repo: string): Promise<PullRequestRow[]> {
   const key = `${owner}/${repo}`.toLowerCase();
   return cachedOpenPullRequests(key, () => runGh([
     'api', '--paginate', '--slurp', `repos/${owner}/${repo}/pulls?state=open&per_page=100`,
@@ -414,7 +420,7 @@ const TRANSIENT_FORGE_FAILURE_PATTERNS: readonly RegExp[] = [
 
 /** PAN-3527: did this forge failure mean "ask again later" rather than "no"? */
 export function isTransientForgeFailure(error: unknown): boolean {
-  if (error instanceof GitHubRateLimitedError || error instanceof GitHubQuotaPausedError) return true;
+  if (error instanceof GitHubStateUnknownError || isNoAnswer(error)) return true;
   if (error instanceof Error && error.name === 'GitHubRequestTimeoutError') return true;
   const cause = error instanceof Error && error.cause instanceof Error ? ` ${error.cause.message}` : '';
   const text = `${error instanceof Error ? error.message : String(error)}${cause}`;
@@ -464,15 +470,15 @@ const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd
   (await execFileRead(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
 
 const defaultDeps: PipelineMembershipGatherDeps = {
-  listOpenIssues: (owner, repo) => listOpenIssuesKept(owner, repo, {
+  listOpenIssues: perIssueChange('open', (owner, repo) => listOpenIssuesKept(owner, repo, {
     listAll: appFallbackListers.listOpenIssues, listChanged: appFallbackListers.listChangedIssues, count: countOpenIssues,
-  }),
-  listPhaseLabeledIssues: appFallbackListers.listPhaseLabeledIssues,
+  })),
+  listPhaseLabeledIssues: perIssueChange('labelled', appFallbackListers.listPhaseLabeledIssues),
   listOpenPullRequests: listOpenPullRequestsSnapshot,
   listOpenMergeRequests: listOpenGitLabMergeRequests,
-  listMergedPullRequestHeads: listMergedPullRequestHeadsBatched,
+  listMergedPullRequestHeads: mergedHeadsPerChange((owner, repo, heads) => listMergedPullRequestHeadsBatched(owner, repo, heads)),
   listMergedMergeRequestHeads: listGitLabMergedMergeRequestHeads,
-  listIssueStates: listIssueStatesBatched,
+  listIssueStates: issueStatesPerChange((owner, repo, numbers) => listIssueStatesBatched(owner, repo, numbers)),
   isOpenListComplete: isProvenComplete,
   listTrackerIssues: listProjectTrackerIssues,
   listSpecIssueIds: async (projectPath) =>

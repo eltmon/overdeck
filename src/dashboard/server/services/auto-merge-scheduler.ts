@@ -75,6 +75,8 @@ import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js'
 import type { GhPrRow } from '../../../lib/overdeck/derived-issue-state.js';
 import type { GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import type { ReadySetRepo } from '../../../lib/overdeck/ready-set.js';
+import { decisionRead } from '../../../lib/github-state/decision-read.js';
+import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import { recordAbandonedPass, recordSchedulerOutcomes } from './auto-merge-skip-reasons.js';
 import type { StaleApprovalFacts } from './stale-approval-rereview.js';
 
@@ -401,8 +403,9 @@ export { latestAutoMergeAllowsSchedule };
 
 /** PAN-6070: a polyrepo issue is judged by its merge-set gate; every other issue by the one-PR gate, unchanged. */
 async function defaultMergeGate(issueId: string, options?: { preferBranch?: string; whileChecksRun?: boolean }): Promise<GateAnswer> {
-  const { automaticMergeGate } = await import('./merge-set-gate.js');
-  return automaticMergeGate(issueId, options);
+  const [{ automaticMergeGate, evaluateMergeSetGate }, { previewIssueMergeGate }] = await Promise.all([import('./merge-set-gate.js'), import('../../../lib/cloister/preview-gate.js')]);
+  // PAN-7396: picks the candidate; the schedule door asks the forge itself.
+  return automaticMergeGate(issueId, options, { singlePrGate: previewIssueMergeGate, mergeSetGate: (id) => decisionRead(() => evaluateMergeSetGate(id)) });
 }
 
 async function defaultMergeSetPr(issueId: string): Promise<Pick<PrFacts, 'url'> | null> {
@@ -452,6 +455,14 @@ function cancelledSkip(row: PendingAutoMerge): string {
  */
 const notApproved = new Map<string, { state: string; since: number; settled: boolean; reason: string }>();
 const FACTS_SETTLED_MS = 90_000;
+
+/**
+ * PAN-7396: what a live read refused, asked again after this: a merge set's
+ * gate reads every member, and the schedule door reads the PR.
+ */
+const REFUSED_RETRY_MS = 5 * 60_000;
+const refusedLive = createLookAgain(REFUSED_RETRY_MS);
+const refusedReason = new Map<string, string>();
 
 /** GitLab and not-opted-in polyrepo projects already reported this process, so the skip logs once. */
 const gitlabSkipsLogged = new Set<string>();
@@ -567,6 +578,11 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           continue;
         }
 
+        const mergeSetKey = `${issueId}|merge-set`;
+        if (mergeSet && !refusedLive.due(mergeSetKey)) {
+          skip(refusedReason.get(mergeSetKey) ?? 'the merge set was not ready');
+          continue;
+        }
         // PAN-7368: while checks run, the forge is asked again only once something happened on the PR (a review, a push).
         const running = candidate.running;
         const seen = running && notApproved.get(candidateKey(candidate));
@@ -593,6 +609,10 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         notApproved.delete(candidateKey(candidate));
         if (!gate.ready && !waiting) {
           const reason = gate.reason ?? 'merge gate says not ready';
+          if (mergeSet) {
+            refusedLive.looked(mergeSetKey);
+            refusedReason.set(mergeSetKey, reason);
+          }
           let stale: string | null = null;
           // D8: the stale-approval re-review reads one GitHub PR; a merge set has several.
           if (isCurrent() && !strike && !mergeSet) {
@@ -618,6 +638,11 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           continue;
         }
         if (!isCurrent()) return outcomes;
+        const doorKey = `${candidateKey(candidate)}|door`;
+        if (!refusedLive.due(doorKey, head)) {
+          skip(refusedReason.get(doorKey) ?? 'the schedule door refused it');
+          continue;
+        }
 
         let refusedInInsert: PendingAutoMerge | null = null;
         const canSchedule: CanSchedule = (fresh) => {
@@ -628,6 +653,8 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         };
         const result = strike ? await schedule(issueId, canSchedule, 'strike') : await schedule(issueId, canSchedule);
         if (result.status !== 200) {
+          refusedLive.looked(doorKey, head);
+          refusedReason.set(doorKey, refusalReason(result));
           skip(refusalReason(result));
           continue;
         }

@@ -66,7 +66,7 @@ export interface StartableWatchDeps {
   /** Whether an agent of the issue (planner, worker, reviewer) is alive. */
   hasLiveAgent: (issueId: string) => Promise<boolean>;
   /** Whether the issue has an open pull request. Read only for an item the loop was told about. */
-  hasOpenPullRequest: (issueId: string) => Promise<boolean>;
+  hasOpenPullRequest: (issueId: string) => Promise<boolean | null>;
   /** The issues whose needs-you row is open in the feed. Null when the dashboard does not answer. */
   readOpenRows: () => Promise<readonly string[] | null>;
   /** Delivers the message to the Flywheel loop; throws when it is not delivered. */
@@ -144,9 +144,10 @@ async function defaultHasLiveAgent(issueId: string): Promise<boolean> {
   return (await listLiveAgentPanes())?.some((pane) => own.test(pane.agentId.toLowerCase())) ?? false;
 }
 
-async function defaultHasOpenPullRequest(issueId: string): Promise<boolean> {
-  const { getPrFacts } = await import('./pr-facts.js');
-  return (await getPrFacts(issueId)).open;
+async function defaultHasOpenPullRequest(issueId: string): Promise<boolean | null> {
+  const { previewPrFacts } = await import('./pr-facts-preview.js');
+  const facts = await previewPrFacts(issueId);
+  return facts.open || (facts.error && !facts.verdictUnknown ? null : false);
 }
 
 async function defaultHasActiveHandoff(issueId: string): Promise<boolean> {
@@ -183,6 +184,8 @@ interface TrackedItem {
   raised: boolean;
   /** The row was raised by an earlier process. */
   adopted?: true;
+  /** Nobody can say now whether the issue has an open PR, so nothing is raised about it. */
+  prUnknown?: boolean;
 }
 
 const tracked = new Map<string, TrackedItem>();
@@ -219,7 +222,11 @@ async function hasStarted(issueId: string, status: StartableStatusRead, deps: St
   if (status.onBoard.has(issueId)) return true;
   if (await deps.hasActiveHandoff(issueId).catch(() => true)) return true;
   if (await deps.hasLiveAgent(issueId).catch(() => false)) return true;
-  return tracked.get(issueId)?.toldAtTick !== undefined && deps.hasOpenPullRequest(issueId).catch(() => false);
+  const item = tracked.get(issueId);
+  if (item?.toldAtTick === undefined) return false;
+  const open = await deps.hasOpenPullRequest(issueId).catch(() => null);
+  item.prUnknown = open === null;
+  return open === true;
 }
 
 function forgetAll(deps: StartableWatchDeps, why: string): void {
@@ -277,7 +284,7 @@ export async function watchStartableOrderItems(overrides: Partial<StartableWatch
     // Second miss: the loop was told, ticked again, and still did not start it.
     for (const issueId of unlaunched) {
       const item = tracked.get(issueId)!;
-      if (item.raised || item.toldAtTick === undefined || !tickStartedAfter(status.lastTick, item.toldAtTick)) continue;
+      if (item.raised || item.prUnknown || item.toldAtTick === undefined || !tickStartedAfter(status.lastTick, item.toldAtTick)) continue;
       item.raised = true;
       const minutes = Math.floor((now - item.since) / 60_000);
       deps.log(

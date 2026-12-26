@@ -4,6 +4,8 @@
  */
 import { existsSync } from 'node:fs';
 
+import { decisionRead } from '../github-state/decision-read.js';
+import { createLookAgain } from '../github-state/look-again.js';
 import type { WorkspaceRow } from '../workspaces/types.js';
 import { advisoryCandidates, advisoryDeliveryData } from './advisory-followup-settlement.js';
 import { approvalAtHead, deliverCodeRabbitThreads, runActive, type CodeRabbitFeedbackDeps } from './coderabbit-feedback.js';
@@ -12,6 +14,7 @@ import {
 } from './pipeline-journal.js';
 
 export const HELD_RELEASE_SETTLE_MS = 2 * 60_000;
+const unknownApprovals = createLookAgain(5 * 60_000);
 type Workspace = Pick<WorkspaceRow, 'issueId' | 'path'>;
 interface ReleaseDeps extends CodeRabbitFeedbackDeps {
   listWorkspaces?: () => Workspace[];
@@ -39,7 +42,13 @@ export async function releaseHeldCodeRabbitReviews(
     && now - Date.parse(last.at) < HELD_RELEASE_SETTLE_MS) return 0;
 
   const before = entries.length;
-  const approved = await approvalAtHead(issueId, deps);
+  // PAN-7396: the patrol comes every minute, and an approval nobody can tell now is not asked for each time.
+  const patrol = now !== undefined;
+  if (patrol && !unknownApprovals.due(issueId)) return 0;
+  const approved = patrol
+    ? await decisionRead(() => approvalAtHead(issueId, deps)).catch(() => undefined)
+    : await approvalAtHead(issueId, deps);
+  if (patrol && approved === undefined) unknownApprovals.looked(issueId);
   if (approved === undefined || (stage === 'rework' && approved)) return 0;
   let released = 0;
   for (const entry of held) {

@@ -84,10 +84,13 @@ import { parsePullRequestRefText } from '../../../lib/epics/pull-request-ref.js'
 import { getRepoTargetBranch } from '../../../lib/project-repos.js';
 import { findProjectByPath, type ProjectConfig } from '../../../lib/projects.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
+import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { finishedEpicKeys } from './epic-finished.js';
 import { readRegisteredMergeRequest } from './registered-repositories.js';
 import { confirmChecks, type ConfirmChecks } from './pr-checks-confirm.js';
+import { readFollowedPullRequest, resetUnlistedPullRequests, type PullRequestRead } from './pr-sync-local.js';
 import { listWatchedPullRequestKeys, notifyPullRequestWatches } from './pull-request-watch-notifier.js';
 
 export const PR_SYNC_BOOT_DELAY_MS = 30_000;
@@ -133,7 +136,9 @@ export function githubPullRequestKeyFromUrl(url: string): (PullRequestKey & { ur
  * snapshot, carries the checks forward when `row` has no `statusCheckRollup`
  * (PAN-5042: the closed listing never fetches it) instead of letting
  * `checksFromGhRow`'s mergedAt/state fallback downgrade a known red or
- * pending state to a bare 'green'/'pending' guess.
+ * pending state to a bare 'green'/'pending' guess. PAN-7396: an open PR's row
+ * has none while nobody read its checks; `green` then stands only as long as
+ * the PR did not change, since a push would have made it another commit's.
  */
 export function snapshotFromGhRow(
   row: GhPrRow,
@@ -142,6 +147,8 @@ export function snapshotFromGhRow(
 ): PullRequestSnapshot {
   const upperState = (row.state ?? '').toUpperCase();
   const state = row.mergedAt || upperState === 'MERGED' ? 'merged' : upperState === 'CLOSED' ? 'closed' : 'open';
+  const unread = row.statusCheckRollup === undefined && previous ? previous : null;
+  const staleGreen = unread?.checks === 'green' && state === 'open' && (!row.updatedAt || row.updatedAt !== unread.updatedAt);
   return {
     state,
     isDraft: row.isDraft === true,
@@ -149,7 +156,7 @@ export function snapshotFromGhRow(
     headBranch: row.headRefName ?? null,
     baseBranch: row.baseRefName ?? null,
     reviewState: toReviewState(row.reviewDecision, (row.reviewRequests?.length ?? 0) > 0),
-    checks: row.statusCheckRollup === undefined && previous ? previous.checks : checksFromGhRow(row),
+    checks: staleGreen ? 'pending' : unread ? unread.checks : checksFromGhRow(row),
     mergeable: row.mergeable === 'MERGEABLE' ? true : row.mergeable === 'CONFLICTING' ? false : null,
     additions: null,
     deletions: null,
@@ -311,7 +318,8 @@ async function syncProject(
   // PAN-5791: a polyrepo project's root is not a repo; its listing is its GitHub member repos'.
   const rows = await readProjectGitHubRows(project.path, readRepoPullRequests);
   if (rows === null) {
-    if (!userGraphqlPaused()) recordRepoFailure(project.path, ctx.now);
+    // The local GitHub state does not know yet, which is no failure to back off from.
+    if (!userGraphqlPaused() && !gitHubLocalState()) recordRepoFailure(project.path, ctx.now);
     return skipLinks();
   }
   repoFailures.delete(project.path);
@@ -398,7 +406,7 @@ function recordRepoFailure(repo: string, now: number): void {
 async function refreshUnlistedLinks(
   conversations: readonly PullRequestSyncConversation[],
   ctx: SweepContext,
-  readPullRequest: (key: PullRequestKey) => Promise<GhPrRow | null>,
+  readPullRequest: (key: PullRequestKey) => Promise<PullRequestRead>,
 ): Promise<number> {
   const links = listPullRequestLinksForConversations(conversations.map((conversation) => conversation.name));
   let updated = 0;
@@ -410,6 +418,7 @@ async function refreshUnlistedLinks(
       const repo = `${link.host}/${link.repository}`;
       if (repoInBackoff(repo, ctx.now)) continue;
       const row = await readPullRequest(link);
+      if (row === 'unknown') continue;
       if (!row) {
         if (!userGraphqlPaused()) recordRepoFailure(repo, ctx.now);
         continue;
@@ -423,15 +432,24 @@ async function refreshUnlistedLinks(
 
 /** `gh pr view` for one PR by key; null when the read fails. */
 export async function readGithubPullRequest(key: PullRequestKey): Promise<GhPrRow | null> {
+  const row = await askGitHub(key);
+  return row === 'unknown' ? null : row;
+}
+
+/** As `readGithubPullRequest`; `unknown` when GitHub was not asked or did not answer. */
+async function askGitHub(key: PullRequestKey): Promise<PullRequestRead> {
   try {
     const { stdout } = await runGh([
       'pr', 'view', String(key.number), '--repo', `${key.host}/${key.repository}`, '--json', GH_PR_VIEW_FIELDS,
     ], { caller: 'pr-sync', timeout: 20_000 });
     return JSON.parse(stdout) as GhPrRow;
-  } catch {
-    return null;
+  } catch (error) {
+    return isNoAnswer(error) ? 'unknown' : null;
   }
 }
+
+/** The sweep's read: the local GitHub state, and `gh pr view` for what it cannot hold. */
+const readForSweep = (key: PullRequestKey): Promise<PullRequestRead> => readFollowedPullRequest(key, askGitHub);
 
 /** PAN-4943 WI-5: the watch store's keys and notifier, injected so tests can fake both. */
 export interface WatchPassDeps {
@@ -448,7 +466,7 @@ const defaultWatchPassDeps: WatchPassDeps = {
 /** PAN-4943 C-5: an uncovered watched key gets one `gh pr view`, under the same backoff as `refreshUnlistedLinks`. */
 async function runWatchPass(
   ctx: SweepContext,
-  readPullRequest: (key: PullRequestKey) => Promise<GhPrRow | null>,
+  readPullRequest: (key: PullRequestKey) => Promise<PullRequestRead>,
   watches: WatchPassDeps,
 ): Promise<void> {
   const keys = await watches.listKeys();
@@ -465,14 +483,25 @@ async function runWatchPass(
       continue;
     }
     const row = await readPullRequest(key);
-    if (!row) {
-      if (!userGraphqlPaused()) recordRepoFailure(repo, ctx.now);
+    if (!row || row === 'unknown') {
+      if (!row && !userGraphqlPaused()) recordRepoFailure(repo, ctx.now);
       if (ctx.unobserved.has(id)) ctx.snapshots.delete(id);
       continue;
     }
     repoFailures.delete(repo);
+    const snapshot = snapshotFromGhRow(row, ctx.syncedAt);
+    if (row.statusCheckRollup === undefined) {
+      // Nobody read the checks: that they passed, or run again, is no news to send.
+      if (snapshot.state === 'open') {
+        ctx.snapshots.delete(id);
+        continue;
+      }
+      ctx.snapshots.set(id, { ...snapshot, checks: 'pending' });
+      ctx.rows.set(id, row);
+      continue;
+    }
     lastReadAt.set(id, ctx.now);
-    ctx.snapshots.set(id, snapshotFromGhRow(row, ctx.syncedAt));
+    ctx.snapshots.set(id, snapshot);
     ctx.rows.set(id, row);
   }
   await confirmWatchedChecks(ctx, keys, watches.confirmChecks ?? confirmChecks);
@@ -523,7 +552,7 @@ const defaultEpicPassDeps: EpicPassDeps = {
  */
 async function runEpicItemPass(
   ctx: SweepContext,
-  readPullRequest: (key: PullRequestKey) => Promise<GhPrRow | null>,
+  readPullRequest: (key: PullRequestKey) => Promise<PullRequestRead>,
   epics: EpicPassDeps,
 ): Promise<void> {
   const finished = epics.finishedEpics();
@@ -547,7 +576,7 @@ async function runEpicItemPass(
     }
 
     // `ctx.rows`, not `ctx.snapshots`: the watch pass changes the checks of its snapshots.
-    let row = ctx.rows.get(keyString(key)) ?? null;
+    let row: PullRequestRead = ctx.rows.get(keyString(key)) ?? null;
     if (row && row.statusCheckRollup === undefined && snapshotFromGhRow(row, ctx.syncedAt).state === 'open') row = null;
     if (!row) {
       const repo = `${key.host}/${key.repository}`;
@@ -559,6 +588,7 @@ async function runEpicItemPass(
       }
       if (repoInBackoff(repo, ctx.now)) continue;
       row = await readPullRequest(key);
+      if (row === 'unknown') continue;
       if (!row) {
         if (userGraphqlPaused()) continue;
         recordRepoFailure(repo, ctx.now);
@@ -621,7 +651,7 @@ async function listLivePaneAgentIds(): Promise<ReadonlySet<string> | null> {
  */
 export async function runPullRequestSyncOnce(
   now: number = Date.now(),
-  readPullRequest: (key: PullRequestKey) => Promise<GhPrRow | null> = readGithubPullRequest,
+  readPullRequest: (key: PullRequestKey) => Promise<PullRequestRead> = readForSweep,
   listLivePanes: () => Promise<ReadonlySet<string> | null> = listLivePaneAgentIds,
   watches: WatchPassDeps = defaultWatchPassDeps,
   epics: EpicPassDeps = defaultEpicPassDeps,
@@ -638,7 +668,7 @@ export async function runPullRequestSyncOnce(
     unobserved: new Set(),
     failedReads: new Set(),
   };
-  const readOne = async (key: PullRequestKey): Promise<GhPrRow | null> => {
+  const readOne = async (key: PullRequestKey): Promise<PullRequestRead> => {
     const row = await readPullRequest(key);
     if (!row) ctx.failedReads.add(keyString(key));
     return row;
@@ -739,4 +769,5 @@ export function stopPullRequestSyncService(): void {
   stopped = true;
   lastReadAt.clear();
   repoFailures.clear();
+  resetUnlistedPullRequests();
 }

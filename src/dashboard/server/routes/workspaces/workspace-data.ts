@@ -23,7 +23,6 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { GitRefusedError, hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
-import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import {
   resolveProjectFromIssueSync,
   getProjectSync,
@@ -43,6 +42,7 @@ import { listStashesCached, isSalvageableStash } from '../../../../lib/stashes.j
 import { VcsError } from '../../../../lib/errors.js';
 import { findPlan, isPlanningComplete, parseXBriefDocument, serializeXBriefDocument } from '../../../../lib/xbrief/io.js';
 import { getCostsForIssue } from '../../../../lib/costs/index.js';
+import { readIssueMrUrl } from '../../services/issue-mr-url.js';
 import { resolveIssueHeadlineCost } from '../../services/issue-cost-resolver.js';
 import { getCachedRunningAgents } from '../../services/running-agents-cache.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
@@ -78,27 +78,6 @@ function getWorkspaceLocation(issueId: string): 'local' | 'remote' | undefined {
   } catch { /* non-fatal */ }
   return undefined;
 }
-async function getMrUrlAsync(issueId: string, workspacePath: string): Promise<string | null> {
-  try {
-    const issueLower = issueId.toLowerCase();
-    const branchName = `feature/${issueLower}`;
-    const { stdout } = await runGh(['pr', 'view', branchName, '--json', 'url', '--jq', '.url'], { caller: 'ui', cwd: workspacePath, timeout: 0, env: await hostGitEnv(workspacePath) });
-    const url = stdout.trim();
-    if (url) return url;
-  } catch {
-    // fall through to the derived read below
-  }
-  // `gh pr view` needs a real GitHub-backed remote and a workspace checkout to
-  // shell in. When there is neither, ask the derived read door, which resolves
-  // the project itself and caches one `gh pr list` per repo (PAN-3917 FR-6).
-  try {
-    const { getDerivedIssueState } = await import('../../services/derived-issue-state.js');
-    return (await getDerivedIssueState(issueId)).pr?.url ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * PAN-6174: every process-backed read of the workspace detail route, each one
  * cached or shared (workspace-status-reader.ts, the 2 s tmux snapshot). The
@@ -128,7 +107,7 @@ export async function readWorkspaceDetailFacts(input: {
     readWorkspaceGitStatus(input.workspacePath),
     readWorkspaceAheadBehind(input.workspacePath),
     containersRead,
-    readMrUrlCached(input.issueId, () => getMrUrlAsync(input.issueId, input.workspacePath)),
+    readMrUrlCached(input.issueId, () => readIssueMrUrl(input.issueId, input.workspacePath)),
     tmuxSessionNameSnapshot(),
   ]);
   const hasTmuxSession = tmuxSessions.has(agentSession);

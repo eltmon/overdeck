@@ -26,6 +26,7 @@ import { sendCloseOutMembershipRefresh } from './close-out-refresh.js';
 import { readCloseOutSettings } from './close-out-settings.js';
 import { emitOnceOutcome } from './deferred-verification-patrol.js';
 import { verifyEveryMemberPr } from './merge-completeness.js';
+import { locateIssuePr } from './pr-facts-preview.js';
 import { listVerifyingOnMainIssues } from './verifying-on-main-listing.js';
 
 const AUTO_CLOSE_OUT_ACTOR = 'deacon-lite:auto-close-out';
@@ -84,6 +85,9 @@ async function readMerge(issueId: string): Promise<AutoCloseOutMerge | AutoClose
     if (unknown.length > 0) return { waitingOn: `the forge gave no merge time for ${unknown.join(', ')}` };
     lastMergedAt = new Date(Math.max(...times)).toISOString();
   }
+  const known = lastMergedAt ? undefined : locateIssuePr(issueId);
+  // PAN-7396: an open pull request ends the look here; that one merged is read from GitHub.
+  if (known?.kind === 'found' && known.pr.state === 'open') return { waitingOn: `PR #${known.pr.key.number} is not merged` };
   const { pr, error } = await fetchIssuePullRequest(issueId);
   if (error) return { waitingOn: `the pull request could not be read: ${error}` };
   if (pr && !pr.mergedAt) return { waitingOn: `PR #${pr.number} is not merged` };

@@ -33,6 +33,7 @@ import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
+import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
 import { hasUnidentifiedSuite, readBranchRuns } from './github-wait/ci-reader.js';
 import { ciHeadOf, ciSuitesOf, commitRecord, readBranchRecord, recordCiCheck, recordCommitSuite } from './github-wait/commit-ring.js';
 import { ciViewOf, existingDataSource, serveGitHubStateFrom } from './github-wait/sources.js';
@@ -46,9 +47,15 @@ const WEBHOOK_RECEIPT_MS = 24 * 60 * 60_000;
 /** The deacon renews what it holds with each request; a hold it stops renewing ends after this. */
 export const REMOTE_HOLD_MS = 90_000;
 
-/** The repositories whose PRs the dashboard shows. Reads git config only. */
+/**
+ * The repositories whose PRs the dashboard shows. Reads git config only. Also
+ * each project's `github_repo`, which its merge gate and CI read, and the
+ * repositories of followed PRs (PAN-7396): without them those stay unknown.
+ */
 async function trackedRepositories(): Promise<string[]> {
-  const paths = (await listProjectsAsync()).flatMap(({ config }) => gitHubListingPaths(config.path, config));
+  const projects = await listProjectsAsync();
+  const configured = projects.flatMap(({ config }) => (config.github_repo ? [config.github_repo] : []));
+  const paths = projects.flatMap(({ config }) => gitHubListingPaths(config.path, config));
   const repositories = await Promise.all(paths.map(async (path) => {
     try {
       return await shouldListPullRequests(path) ? await gitHubRepoForListing(path) : null;
@@ -56,7 +63,24 @@ async function trackedRepositories(): Promise<string[]> {
       return null; // Git failed here; the next refresh asks again.
     }
   }));
-  return [...new Set(repositories.filter((repository): repository is string => repository !== null))];
+  const tracked = new Map<string, string>();
+  const add = (repository: string | null) => {
+    if (repository && !tracked.has(repository.toLowerCase())) tracked.set(repository.toLowerCase(), repository);
+  };
+  for (const repository of [...repositories, ...configured]) add(repository);
+  const watched = (await listPullRequestWatches().catch(() => [])).filter((watch) => watch.host === 'github.com');
+  const limit = tracked.size + MAX_FOLLOWED_REPOSITORIES;
+  for (const { repository } of [...watched, ...followedPullRequests()]) if (tracked.size < limit) add(repository);
+  return [...tracked.values()];
+}
+
+function followedPullRequests(): ReturnType<typeof followedOpenPullRequests> {
+  try {
+    return followedOpenPullRequests();
+  } catch (error) {
+    console.warn(`[github-state] the followed pull requests could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
+  }
 }
 
 export interface GitHubStateServiceDeps {
@@ -175,7 +199,8 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     interest: async (repository) => {
       const watches = (await watched()).filter((watch) => watch.repository.toLowerCase() === repository).map((watch) => watch.number);
       const pipeline = store.listOpenPrs(repository).filter((record) => !record.fromFork && isPipelineBranch(record.headBranch)).map((record) => record.key.number);
-      return new Set([...interest.heldNumbers(repository), ...watches, ...pipeline]);
+      const followed = followedPullRequests().filter((key) => key.repository.toLowerCase() === repository).map((key) => key.number);
+      return new Set([...interest.heldNumbers(repository), ...watches, ...pipeline, ...followed]);
     },
     heldPullRequests: (repository) => interest.heldNumbers(repository),
     heldRepositories: async () => [...interest.heldRepositories(), ...(await watched()).map((watch) => watch.repository)],

@@ -15,6 +15,7 @@ import {
 import { appCoversRepo } from './github-app-installations.js';
 import { retryTransientForgeOp } from './forge-transient.js';
 import { runGh } from './github-quota/run-gh.js';
+import { watchRepository } from './github-state/repository-watch.js';
 import { gitLabCall, GitLabRateLimitedError } from './gitlab-quota/gate.js';
 import { selectPullRequestForHead } from './github-pr-selection.js';
 import { ownProjectMergeRequests, ownRepositoryRows } from './pr-head-repository.js';
@@ -39,7 +40,6 @@ class ForgeError extends Data.TaggedError('ForgeError')<{
 }> {}
 
 const execAsync = promisify(exec);
-const GITHUB_MERGE_POLL_INTERVAL_MS = 5000;
 const FORGE_OBSERVATION_TIMEOUT_MS = 30000;
 export const GITHUB_MERGE_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -489,10 +489,6 @@ function glabIsCrossProject(mr: GlabMergedMr): boolean | undefined {
   return mr.source_project_id !== mr.target_project_id;
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function isTransientGitHubMergeState(state: GitHubPullRequestState): boolean {
   if (state.merged) return false;
   if (state.draft) return false;
@@ -555,57 +551,65 @@ const githubForgeAdapter: ForgeAdapter = {
     const deadline = Date.now() + GITHUB_MERGE_TIMEOUT_MS;
     console.log(`[forge] mergeReviewArtifact: GitHub App path for ${ref.owner}/${ref.repo}#${ref.number}, timeout=${GITHUB_MERGE_TIMEOUT_MS}ms`);
 
-    while (Date.now() < deadline) {
-      const state = await getPullRequestState(ref.owner, ref.repo, ref.number);
-      console.log(`[forge] mergeReviewArtifact: PR #${ref.number} state=${state.state} merged=${state.merged} draft=${state.draft} checksFailed=${state.checksFailed}`);
+    // PAN-7396: read when the repository changed, else once a minute, and once more at the end.
+    const watch = watchRepository(`${ref.owner}/${ref.repo}`);
+    try {
+      for (let last = false; ; last = Date.now() >= deadline) {
+        const state = await getPullRequestState(ref.owner, ref.repo, ref.number);
+        console.log(`[forge] mergeReviewArtifact: PR #${ref.number} state=${state.state} merged=${state.merged} draft=${state.draft} checksFailed=${state.checksFailed}`);
 
-      if (state.merged) return;
-      if (state.state !== 'OPEN') {
-        throw new Error(`GitHub PR #${ref.number} is closed but not merged`);
-      }
-      if (state.draft) {
-        throw new Error(`GitHub PR #${ref.number} is still marked as draft`);
-      }
-      if (state.checksFailed) {
-        throw new Error(`GitHub PR #${ref.number} has failing required checks`);
-      }
+        if (state.merged) return;
+        if (state.state !== 'OPEN') {
+          throw new Error(`GitHub PR #${ref.number} is closed but not merged`);
+        }
+        if (state.draft) {
+          throw new Error(`GitHub PR #${ref.number} is still marked as draft`);
+        }
+        if (state.checksFailed) {
+          throw new Error(`GitHub PR #${ref.number} has failing required checks`);
+        }
 
-      if (pin && state.headSha && !state.headSha.toLowerCase().startsWith(pin) && !pin.startsWith(state.headSha.toLowerCase())) {
-        throw new Error(`GitHub PR #${ref.number} head is ${state.headSha.slice(0, 12)}, not the pinned ${pin.slice(0, 12)}`);
-      }
+        if (pin && state.headSha && !state.headSha.toLowerCase().startsWith(pin) && !pin.startsWith(state.headSha.toLowerCase())) {
+          throw new Error(`GitHub PR #${ref.number} head is ${state.headSha.slice(0, 12)}, not the pinned ${pin.slice(0, 12)}`);
+        }
 
-      if (isTransientGitHubMergeState(state)) {
-        await delay(GITHUB_MERGE_POLL_INTERVAL_MS);
-        continue;
-      }
-
-      try {
-        const mergeResult = await mergePullRequestWithApp(
-          ref.owner,
-          ref.repo,
-          ref.number,
-          method,
-          pin ?? (state.headSha || undefined),
-        );
-        console.log(`[forge] mergePullRequestWithApp: result merged=${mergeResult.merged} for ${ref.owner}/${ref.repo}#${ref.number}`);
-        if (mergeResult.merged) return;
-      } catch (err: any) {
-        const message = String(err?.message || err);
-        console.error(`[forge] mergePullRequestWithApp: threw for ${ref.number}: ${message}`);
-        if (
-          message.includes('405') ||
-          message.includes('409') ||
-          message.includes('422') ||
-          message.includes('not mergeable') ||
-          message.includes('Base branch was modified') ||
-          message.includes('required status check') ||
-          message.includes('Head branch was modified')
-        ) {
-          await delay(GITHUB_MERGE_POLL_INTERVAL_MS);
+        if (isTransientGitHubMergeState(state)) {
+          if (last) break;
+          await watch.next(deadline);
           continue;
         }
-        throw err;
+
+        try {
+          const mergeResult = await mergePullRequestWithApp(
+            ref.owner,
+            ref.repo,
+            ref.number,
+            method,
+            pin ?? (state.headSha || undefined),
+          );
+          console.log(`[forge] mergePullRequestWithApp: result merged=${mergeResult.merged} for ${ref.owner}/${ref.repo}#${ref.number}`);
+          if (mergeResult.merged) return;
+        } catch (err: any) {
+          const message = String(err?.message || err);
+          console.error(`[forge] mergePullRequestWithApp: threw for ${ref.number}: ${message}`);
+          if (
+            message.includes('405') ||
+            message.includes('409') ||
+            message.includes('422') ||
+            message.includes('not mergeable') ||
+            message.includes('Base branch was modified') ||
+            message.includes('required status check') ||
+            message.includes('Head branch was modified')
+          ) {
+            if (last) break;
+            await watch.next(deadline);
+            continue;
+          }
+          throw err;
+        }
       }
+    } finally {
+      watch.stop();
     }
 
     throw new Error(`Timed out waiting for GitHub PR #${ref.number} to become mergeable`);

@@ -52,7 +52,7 @@
  * changes on `/ws/rpc`, and polls it every {@link MEMBERS_STATUS_POLL_MS}
  * (60 s) while any blocker is present or any member PR is `open` or `unknown`.
  */
-import type { OrderBook, PrReviewState, ReleasePrereq } from '@overdeck/contracts';
+import type { DerivedPrChecksState, OrderBook, PrReviewState, ReleasePrereq } from '@overdeck/contracts';
 
 import { resolveAllowedDiffRoots, type AllowedDiffRoots } from '../../../lib/diffs/compare.js';
 import type { MergeSet, MergeSetRepoMergeStatus } from '../../../lib/merge-set.js';
@@ -154,8 +154,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
   return Promise.race([promise.catch(() => fallback), late]).finally(() => clearTimeout(timer));
 }
 
-function checksView(checks: 'green' | 'red' | 'pending'): MemberPrView['checks'] {
-  return checks === 'green' ? 'passing' : checks === 'red' ? 'failing' : 'pending';
+function checksView(checks: DerivedPrChecksState): MemberPrView['checks'] {
+  return checks === 'green' ? 'passing' : checks === 'red' ? 'failing' : checks;
 }
 
 function prView(fact: MemberPrFact | undefined, setUrl: string | null): MemberPrView | null {

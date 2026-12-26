@@ -54,6 +54,7 @@ import { readDefaultBranchFailingTestChecks } from './ci-default-branch-tests.js
 import { collectCheckRunFailures, FAILED_CHECK_RUN_CONCLUSIONS, isSemgrepCheckName, listFailingCheckRunNames } from './ci-check-run-failures.js';
 import { isDaggerCloudUrl, resolveVerificationTestsMode, TEST_GATE_NAME } from './verification-tests-mode.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { gitHubLocalState } from '../github-state/local-state.js';
 
 export interface CiFailureFeedbackOptions {
   issueId: string;
@@ -531,6 +532,31 @@ async function listFailingRuns(
   }
 }
 
+const MAIN_NAMES_TTL_MS = 5 * 60_000;
+const mainNames = new Map<string, { of: string; at: number; names: Promise<Set<string>> }>();
+
+/** PAN-7396: read once for the failing checks of a head that arrive together, while main is where it was. */
+async function failingNamesOnMain(owner: string, repo: string): Promise<Set<string>> {
+  const read = async () => {
+    const mainRuns = await listFailingRuns(owner, repo, 'main');
+    // PAN-4534: check-run failures carry job names, workflow runs carry workflow
+    // names, so main's failing jobs are listed too.
+    return new Set([
+      ...mainRuns.map((r) => r.name || r.workflowName || `run-${r.databaseId}`),
+      ...await listFailingCheckRunNames(owner, repo, 'main'),
+    ]);
+  };
+  const branch = gitHubLocalState()?.defaultBranch(`${owner}/${repo}`)?.value;
+  if (!branch) return read();
+  const key = `${owner}/${repo}`.toLowerCase();
+  const of = `${branch.sha}:${branch.checks}`;
+  const last = mainNames.get(key);
+  if (last?.of === of && Date.now() - last.at < MAIN_NAMES_TTL_MS) return last.names;
+  const names = read();
+  mainNames.set(key, { of, at: Date.now(), names });
+  return names;
+}
+
 async function fetchRunFailedLogExcerpt(owner: string, repo: string, runId: number, maxChars = 2000): Promise<string> {
   try {
     const { stdout } = await runGh(
@@ -774,13 +800,7 @@ async function relayCiFailureFeedbackInQueue(
   const { owner, repo } = parseRepo(opts.repo);
 
   // Diff against main's current failing checks so agents do not chase inherited failures.
-  const mainRuns = await listFailingRuns(owner, repo, 'main');
-  // PAN-4534: check-run failures carry job names, workflow runs carry workflow
-  // names, so main's failing jobs are listed too.
-  const mainFailingNames = new Set([
-    ...mainRuns.map((r) => r.name || r.workflowName || `run-${r.databaseId}`),
-    ...await listFailingCheckRunNames(owner, repo, 'main'),
-  ]);
+  const mainFailingNames = await failingNamesOnMain(owner, repo);
 
   // Collect the concrete failures for this PR head.
   const failures = await collectFailures(owner, repo, opts.headRef, opts.headSha, mainFailingNames);

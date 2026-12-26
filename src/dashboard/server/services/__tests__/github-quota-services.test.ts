@@ -6,6 +6,7 @@ const stops = vi.hoisted(() => ({
   telemetry: vi.fn(),
   rateLimited: vi.fn(),
   state: vi.fn(),
+  stateFreshness: vi.fn(),
 }));
 const starts = vi.hoisted(() => ({
   freshness: vi.fn(),
@@ -13,6 +14,7 @@ const starts = vi.hoisted(() => ({
   telemetry: vi.fn(),
   rateLimited: vi.fn(),
   state: vi.fn(),
+  stateFreshness: vi.fn(),
 }));
 
 vi.mock('../pr-webhook-freshness.js', () => ({
@@ -29,6 +31,9 @@ vi.mock('../../../../lib/telemetry/github-quota-telemetry.js', () => ({
 vi.mock('../github-state-service.js', () => ({
   startGitHubStateService: starts.state.mockImplementation(() => stops.state),
 }));
+vi.mock('../pr-state-freshness.js', () => ({
+  startPrStateFreshness: starts.stateFreshness.mockImplementation(() => stops.stateFreshness),
+}));
 
 import { startGitHubQuotaServices } from '../github-quota-services.js';
 
@@ -37,7 +42,7 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     for (const fn of [...Object.values(stops), ...Object.values(starts)]) fn.mockClear();
   });
 
-  it('starts all five services and stops each once', () => {
+  it('starts all six services and stops each once', () => {
     const stop = startGitHubQuotaServices({ isPeerDashboard: false });
     for (const start of Object.values(starts)) expect(start).toHaveBeenCalledTimes(1);
     expect(starts.freshness).toHaveBeenCalledWith({ isPeerDashboard: false });

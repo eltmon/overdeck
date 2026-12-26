@@ -11,6 +11,7 @@ import { answerGhApiReadsInProcess } from '../../../lib/github-quota/run-gh.js';
 import { registerGitHubRateLimitedTelemetry, startGitHubQuotaTelemetry } from '../../../lib/telemetry/github-quota-telemetry.js';
 import { startGitHubQuotaPublisher } from './github-quota.js';
 import { startGitHubStateService } from './github-state-service.js';
+import { startPrStateFreshness } from './pr-state-freshness.js';
 import { startPrWebhookFreshness } from './pr-webhook-freshness.js';
 
 /** Starts the services; returns one stop for all of them. */
@@ -23,6 +24,7 @@ export function startGitHubQuotaServices(options: { readonly isPeerDashboard: bo
     isPeerDashboard ? () => undefined : startGitHubQuotaTelemetry(),
     registerGitHubRateLimitedTelemetry(),
     startGitHubStateService({ isPeerDashboard }),
+    startPrStateFreshness(),
   ];
   return () => {
     for (const stop of stops) stop();
