@@ -1,0 +1,533 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7438: Count every real GitHub request and connection, and set a budget at the network door",
+    "updated": "2026-12-26T21:45:44.083Z"
+  },
+  "plan": {
+    "id": "pan-7438",
+    "title": "Count every real GitHub request and connection, and set a budget at the network door",
+    "status": "proposed",
+    "uid": "be0e9c90-f059-427c-855d-21c2b624c643",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-26T21:45:00Z",
+    "updated": "2026-12-26T21:45:44.083Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7438",
+        "label": "PAN-7438",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github",
+      "network",
+      "startup",
+      "quota"
+    ],
+    "metadata": {
+      "sizeJustification": "One counter and one budget, shown where the operator looks. About ten of the files get a line or two of wiring (two processes, three routes, doctor, page status), and a counter without its budget, its start line or its test proves nothing by itself.",
+      "canonicalFilename": "2026-12-26-PAN-7438-count-every-real-github-request-and-connection-and-set-a-budget-at-the-network-door.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Nobody can say how many requests and connections Overdeck really sends to GitHub at a start, and nothing limits them.",
+      "Proposal": "Count at the transport, let the server own one budget that it shares with the Deacon, report what the budget would refuse, and hold the number with a start test that has a ceiling per caller.",
+      "NonGoals": "- The limit is not enforced: PAN-7439 switches it on\n- No config key, environment variable or Settings control for the limit\n- No GitHub reader, patrol or cache changes what or when it asks\n- No limit on agents, pan commands, verification workers or peer dashboards\n- git fetch and push, downloads and other hosts are not counted (PAN-7440)\n- The ledger lines and their cost keep their meaning\n- No new HTTP route\n- A restart of the server begins a new start; restarts are not added up"
+    },
+    "autoDecisions": [
+      {
+        "summary": "After the start: places come back at 12 a minute, at most 12 held, none at 5:00, 6 left for decisions and writes",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Automatic writes use the budget but are never refused",
+        "rationale": "PRD D-2; the issue says that a read over the budget gets unknown"
+      },
+      {
+        "summary": "The start line is in starts.jsonl beside the hourly ledger",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The Deacon asks the server over IPC",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Ceilings begin at what the fixture measures after main is merged",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The doctor row is ok while the limit only reports",
+        "rationale": "PRD WI-4: the user cannot change the number until the later parts are in"
+      },
+      {
+        "summary": "Only api.github.com counts; git transport to github.com does not",
+        "rationale": "The 20 calls of PAN-7436 are API calls, and PAN-7440 owns git fetch at a start"
+      },
+      {
+        "summary": "One plan with about 40 files instead of sibling issues",
+        "rationale": "PRD line 3: the parts prove nothing apart, and PAN-7436 is already split into parts"
+      }
+    ],
+    "items": [
+      {
+        "id": "count-real-requests",
+        "title": "Count every request and connection that leaves for GitHub",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7438",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/network/wire-count.ts",
+            "src/lib/network/__tests__/wire-count.test.ts",
+            "src/lib/github-quota/run-gh.ts",
+            "src/lib/github-quota/__tests__/gh-trace.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/network/__tests__/wire-count.test.ts src/lib/github-quota/__tests__/gh-trace.test.ts tests/unit/lib/github-quota/run-gh.test.ts"
+          ],
+          "expected_outputs": [
+            "wire-count.test.ts, gh-trace.test.ts and run-gh.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "github-budget",
+            "start-line",
+            "start-test"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7438.md: count fetch at the undici channels and gh from its own request trace, with the caller's tally."
+        },
+        "items": [
+          {
+            "id": "count-real-requests.ac1",
+            "title": "Given a local HTTP server and Node's real fetch, when a request is redirected, fails to connect, or reuses a connection, then the tally records 2 requests, 1 request with 1 connection, and no second connection respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-real-requests.ac2",
+            "title": "Given two callers that send at the same time, when both finish, then each tally contains only its own requests, and a request to another host is not counted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-real-requests.ac3",
+            "title": "Given a gh list that walks two pages, when it ends, then its tally records 2 requests and 1 connection; gh auth token records 0; a successful gh without a trace records 1 marked estimated",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-real-requests.ac4",
+            "title": "Given gh fails with a 404, a GraphQL error, a rate-limit refusal or no connection, when request tracing is on, then the error's stderr and message contains no trace line and the call is classified as it is without tracing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-real-requests.ac5",
+            "title": "When a subscriber of the counter throws, then the GitHub call still returns its answer unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github-budget",
+        "title": "Decide at the network door which automatic call is over the budget",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7438",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/network/network-call.ts",
+            "src/lib/github-quota/budget.ts",
+            "src/lib/github-quota/github-door.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts",
+            "src/dashboard/server/operator-lane-layer.ts",
+            "src/dashboard/server/__tests__/operator-lane-layer.test.ts",
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/server/routes/deft.ts",
+            "src/dashboard/server/routes/workspace-registry.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts src/lib/github-quota/__tests__/github-door.test.ts src/lib/network/__tests__/network-call.test.ts src/dashboard/server/__tests__/operator-lane-layer.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "budget.test.ts and the existing door, network-call and operator-lane tests pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "shared-budget",
+            "start-line",
+            "start-test"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7438.md: sort each call into the five classes of D-2 and apply the start limit and the refilling limit of D-4, in report mode."
+        },
+        "items": [
+          {
+            "id": "github-budget.ac1",
+            "title": "Given the first 5 minutes and an enforcing budget, when 10 automatic reads were sent, then the next read rejects with a NetworkPausedError of reason budget that isNoAnswer accepts, while live decisions are sent until 20 places are used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-budget.ac2",
+            "title": "Given a used-up budget, when an operator's action, an agent's call or any write arrives, then it is sent; deliberate calls are recorded beside the automatic ones and take no place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-budget.ac3",
+            "title": "Given a start that used all 20 places in its first minute and an enforcing budget, when the start window ends, then no place is left at 5:00 and at most 12 automatic calls, writes aside, are sent between 5:00 and 6:00",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-budget.ac4",
+            "title": "Given report mode, which is the shipped constant with no config key or environment variable, when a call is over the budget, then it is sent without delay and the log shows one line for the caller's first refusal and one summary per minute that names reads and decisions apart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-budget.ac5",
+            "title": "Given a call that sent 3 pages, a call that sent nothing, and a door call nested in another, when they settle, then the budget records 3, 0 and 1 places",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-budget",
+        "title": "Share one budget between server and Deacon",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-quota/budget-link.ts",
+            "src/lib/github-quota/__tests__/budget-link.test.ts",
+            "src/dashboard/server/services/deacon-supervisor.ts",
+            "src/dashboard/server/deacon-main.ts",
+            "src/dashboard/server/main.ts",
+            "tests/unit/dashboard/deacon-supervisor.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget-link.test.ts tests/unit/dashboard/deacon-supervisor.test.ts"
+          ],
+          "expected_outputs": [
+            "budget-link.test.ts and deacon-supervisor.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7438.md: the server owns the budget and the Deacon child asks and reports over the existing IPC channel."
+        },
+        "items": [
+          {
+            "id": "shared-budget.ac1",
+            "title": "Given a Deacon that used 6 places, when it exits and the supervisor spawns a new one, then the budget still contains those 6 and the new Deacon's calls are added to them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-budget.ac2",
+            "title": "Given report mode, when the Deacon makes a call, then it sends a message without waiting for a reply",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-budget.ac3",
+            "title": "Given an enforcing budget and a server that does not reply within 5 seconds, when the Deacon asks, then a read is refused with reason budget and a write or deliberate call is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-budget.ac4",
+            "title": "When a malformed budget message arrives, then the supervisor drops it and still records patrol-done messages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-budget.ac5",
+            "title": "Given a peer dashboard, when it starts, then no budget is created and its calls pass the door as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-line",
+        "title": "Write one line per start and show it in doctor and Settings",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/network-status.ts",
+            "src/lib/github-quota/start-record.ts",
+            "src/lib/github-quota/__tests__/start-record.test.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/routes/network.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/services/__tests__/page-status.test.ts",
+            "src/cli/commands/doctor-github-quota.ts",
+            "src/cli/commands/doctor.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/NetworkSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/NetworkSection.test.tsx",
+            "docs/GITHUB-STATE.md",
+            "docs/PIPELINE-GATES.md",
+            "configuration/network.mdx",
+            "changelog.d/pan-7438.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/start-record.test.ts src/dashboard/server/services/__tests__/page-status.test.ts src/dashboard/server/routes/__tests__/network.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/sections/__tests__/NetworkSection.test.tsx",
+            "npm run lint:docs",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "lint:docs and the file-size guard exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7438.md: persist the start report in starts.jsonl and render it in pan doctor, pan doctor github-quota and Settings, Network."
+        },
+        "items": [
+          {
+            "id": "start-line.ac1",
+            "title": "When a start is 5 minutes old, or the server shuts down earlier, then starts.jsonl contains one new line with the automatic, decision, write, deliberate, connection and per-caller counts, and only the newest 50 lines are kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-line.ac2",
+            "title": "When the operator runs pan doctor, then a row prints the automatic requests and connections of the last start; pan doctor github-quota prints them by caller and its --json output contains lastStart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-line.ac3",
+            "title": "When the operator opens Settings, Network, then it shows the last start's time, automatic requests, goal and connections with a list by part of Overdeck, and it renders nothing about a start when the server sends no report",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-line.ac4",
+            "title": "Given counters that change during the start, when the page status is checked, then no push is sent until the start is complete",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-line.ac5",
+            "title": "docs/GITHUB-STATE.md contains the section The budget with the five classes, both limits, report mode and starts.jsonl, and configuration/network.mdx shows a reader where to find the number of a start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-test",
+        "title": "Test a start of server and Deacon with a ceiling for each caller",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "test",
+          "issueLabel": "pan-7438",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/github-start-budget.test.ts",
+            "tests/integration/github-start-world.ts",
+            "scripts/github-start-ceilings.txt",
+            "scripts/lint-ratchet-audit.sh",
+            "tests/unit/scripts/lint-ratchet-audit.test.ts",
+            "src/lib/github-state/__tests__/simulated-gh.ts",
+            "src/lib/github-state/__tests__/simulated-github.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-budget.test.ts",
+            "npx vitest run tests/unit/scripts/lint-ratchet-audit.test.ts",
+            "npm run lint:test-turn-count",
+            "npm run lint:test-wall-clock"
+          ],
+          "expected_outputs": [
+            "github-start-budget.test.ts passes in 5 runs in a row",
+            "lint-ratchet-audit.test.ts passes",
+            "both test lints exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7438.md: run the real services and the Deacon patrol against a simulated GitHub for a cold, a quiet and a changed start."
+        },
+        "items": [
+          {
+            "id": "start-test.ac1",
+            "title": "Given the made-up GitHub, when the cold start runs for 5 simulated minutes, then close-out, pipeline-membership, pr-facts, ci-repair, pr-sync and github-state each show a count above zero",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-test.ac2",
+            "title": "When a caller sends more than its ceiling in the quiet or the changed start, or has no row and sends anything, then the test fails and prints the caller, the count, the ceiling and the requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-test.ac3",
+            "title": "When a start ends, then the report shows no request outside the door, and each request that the made-up GitHub received is recorded once, under the caller and the process that sent it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-test.ac4",
+            "title": "When a commit raises a ceiling or adds a row, then lint-ratchet-audit exits 1 even if the commit message names an issue; a lowered ceiling passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-test.ac5",
+            "title": "The test runs with fake timers and without network, and fails if anything tries to reach a real GitHub host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "count-real-requests",
+        "to": "github-budget",
+        "type": "blocks"
+      },
+      {
+        "from": "github-budget",
+        "to": "shared-budget",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-budget",
+        "to": "start-line",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-budget",
+        "to": "start-test",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
