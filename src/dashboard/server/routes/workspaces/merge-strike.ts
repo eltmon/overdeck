@@ -24,6 +24,7 @@ import { rebaseFeatureBranch } from '../../../../lib/cloister/merge-rebase.js';
 import type { GitEnvFor } from '../../../../lib/git/trusted-git-env.js';
 import type { MergeRunPatch, MergeRunPhase } from '../../services/merge-queue-service.js';
 import { agentPushRefusal } from './merge-agent-push.js';
+import { paceByRepositories } from '../../../../lib/github-state/repository-watch.js';
 import { POLYREPO_READY_POLL_MS } from './polyrepo-merge-readiness.js';
 import { sameKnownCommit, WORKSPACE_REMEDY, type GitRun } from './merge-target.js';
 import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
@@ -282,19 +283,25 @@ async function walkMergeQueue(
   completedIssueId?: string,
 ): Promise<void> {
   deps.dequeue(projectKey, completedIssueId);
-  for (;;) {
-    const waiting = await passMergeQueue(deps, projectKey);
-    if (waiting === 0) return;
-    // Each waiting entry costs a forge read, so more of them are read less often.
-    await new Promise<void>((resolve) => setTimeout(resolve, POLYREPO_READY_POLL_MS * waiting));
+  const pace = paceByRepositories();
+  try {
+    for (;;) {
+      const urls: Array<string | null | undefined> = [];
+      const waiting = await passMergeQueue(deps, projectKey, urls);
+      if (waiting === 0) return;
+      // Each waiting entry costs a forge read, so more of them are read less often.
+      await pace.wait(urls, POLYREPO_READY_POLL_MS * waiting);
+    }
+  } finally {
+    pace.stop();
   }
 }
 
 /** A held entry waits for another pull request, so it is read once a minute, not every 10 seconds. */
 const HELD_ENTRY_PACE = 6;
 
-/** One pass over the queue. Returns how many entries wait, or 0 when the walk is over. */
-async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): Promise<number> {
+/** One pass over the queue. Returns how many entries wait (their pull requests in `waitingUrls`), or 0 when the walk is over. */
+async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string, waitingUrls: Array<string | null | undefined>): Promise<number> {
   const checkMergeGate = deps.checkMergeGate ?? ((issueId, options) => evaluateIssueMergeGate(issueId, {}, options));
   // `seen` guarantees that a pass ends even if a dropped entry keeps coming back.
   const seen = new Set<string>();
@@ -339,6 +346,7 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): 
         queuedWaits.set(waitKey(issueId), { head, since, limit, reasonSince, verdict });
         deps.waiting?.(issueId, verdict);
         waiting += 1;
+        waitingUrls.push(verdict.facts?.url);
         continue;
       }
       // PAN-5876: a wait that ran out names its bound, so the journal says why it stopped.
@@ -353,6 +361,7 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): 
       queuedWaits.delete(waitKey(issueId));
       deps.held?.(issueId, hold);
       waiting += HELD_ENTRY_PACE;
+      waitingUrls.push(verdict?.facts?.url);
       continue;
     }
     if (!unstartable) {

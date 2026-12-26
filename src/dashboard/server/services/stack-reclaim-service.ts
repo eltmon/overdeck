@@ -39,7 +39,7 @@ import {
   starvationEpisodeCloseReason,
   type GateStarvationRecord,
 } from '../../../lib/cloister/gate-starvation.js';
-import { evaluateIssueMergeGate } from '../../../lib/cloister/merge-gate.js';
+import { previewIssueMergeGate } from '../../../lib/cloister/preview-gate.js';
 import {
   appendPipelineEntry,
   openStackReclaim,
@@ -164,7 +164,7 @@ function resolveDeps(deps: Partial<StackReclaimServiceDeps> = {}): StackReclaimS
     readJournal: deps.readJournal ?? ((workspacePath) => tryReadPipelineJournal(workspacePath)),
     mergeSlotHolders: deps.mergeSlotHolders ?? readMergeSlotHolders,
     readMemoryBytes: deps.readMemoryBytes ?? readContainerMemoryBytes,
-    mergeReady: deps.mergeReady ?? (async (issueId) => (await evaluateIssueMergeGate(issueId)).ready),
+    mergeReady: deps.mergeReady ?? (async (issueId) => (await previewIssueMergeGate(issueId)).ready),
     appendEntry: deps.appendEntry ?? appendPipelineEntry,
     stopContainer: deps.stopContainer ?? stopContainer,
     emitActivity: deps.emitActivity ?? emitActivityEntry,

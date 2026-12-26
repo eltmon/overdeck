@@ -26,6 +26,8 @@ import { promisify } from 'node:util';
 import { getIssuePause, type IssuePause } from '../agents/agent-state.js';
 import { getForgeAdapter } from '../forge.js';
 import { resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../git/trusted-git-env.js';
+import { gitHubLocalState } from '../github-state/local-state.js';
+import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { linkCreatedPullRequestToIssueConversations } from '../overdeck/conversation-pull-requests.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
@@ -77,11 +79,27 @@ async function defaultTrackingRefsMoved(issueId: string, workspacePath: string, 
   return false;
 }
 
+/** PAN-7396: the local GitHub state says whether the branch has an open pull request; GitHub is asked only about one that is there. */
+async function mayHaveOpenPullRequest(root: TrustedWorkspaceRepoRoot): Promise<boolean> {
+  const local = gitHubLocalState();
+  if (!local) return true;
+  const repository = await gitHubRepoForListing(root.dir).catch(() => null);
+  if (!repository) return true;
+  const open = local.openPullRequests(repository);
+  if (!open) {
+    void local.refresh({ repository });
+    return false; // Not known yet: the next tick looks again.
+  }
+  return open.value.some((pr) => !pr.fromFork && pr.headBranch === root.sourceBranch);
+}
+
 async function defaultFindPullRequest(issueId: string, workspacePath: string): Promise<OperatorPullRequest | null> {
   const forgeByKey = new Map((resolveProjectReposForIssue(issueId) ?? []).map((repo) => [repo.repoKey, repo.forge]));
   const roots: TrustedWorkspaceRepoRoot[] = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
   for (const root of roots) {
-    const adapter = getForgeAdapter(forgeByKey.get(root.repoKey) ?? 'github');
+    const forge = forgeByKey.get(root.repoKey) ?? 'github';
+    if (forge === 'github' && !(await mayHaveOpenPullRequest(root))) continue;
+    const adapter = getForgeAdapter(forge);
     const artifact = await adapter.discoverArtifact({ sourceBranch: root.sourceBranch, cwd: root.dir, env: root.gitEnv });
     if (!artifact?.url) continue;
     const readiness = await adapter.readMergeReadiness({ forge: adapter.forge, url: artifact.url, id: artifact.id, cwd: root.dir })
