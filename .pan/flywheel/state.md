@@ -1379,3 +1379,10 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - 2026-12-24 12:16: the operator keeps the restart notices in the top bar (PAN-7212): #7270 goes in, #7262 is closed.
 - Learning: a browser check on the live dashboard must open issues by link, never by typing into the search. At 12:15 two typed ids became real conversations (PAN-7374).
 - Rule since 11:30: every issue gets its xBRIEF plan before code, also in a conversation; one issue, one plan, one pull request.
+
+- 2026-12-24 13:50: 0.101.0 is published. All six packages are latest on npm (xbrief through its trusted publisher for the first time), the GitHub release is out, a clean install starts and prints 0.101.0. From the tag (12:30) it took 80 minutes.
+- Learning: the queue for local checks paused up to 10 minutes under outside CPU load; `quality_gate_cpu_bypass_minutes` is 2 on this machine since 13:16 (backup config.yaml.bak-20261224-cpu-bypass). Lasting fix: PAN-7382. PAN-7390: pan done looks for conflicts too late.
+
+- 2026-12-24 14:10: the operator shuts the computer down at about 14:25 (travel). All active agents and the other project's conversation were told to commit, push and stop. Nothing new was started, no deploy is running. Live build: 49deaa84f.
+- After the restart, in this order: (1) check that every agent resumed; reviews of #7391, #7392, #7393, #7394 and #7385 may need `pan review restart`. (2) Merge what is approved and green, then one deploy with #7376, #7386, #7393 and #7394. (3) PAN-7379 (list of agents, about 100 times cheaper) and PAN-7375 (click on pictures, the operator's wish) are built and need their pull requests. (4) Before the deploy tell conv-20261224-e393, it records the start.
+- Waiting for the operator: nothing.

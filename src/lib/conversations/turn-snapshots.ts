@@ -31,7 +31,7 @@ import { Duration, Effect } from 'effect';
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { captureTurnCheckpoint, isCheckpointTargetDisabled } from '../checkpoint/checkpoint-manager.js';
-import { findGitToplevelOnDisk, parseRewindSnapshotId } from './rewind-snapshots.js';
+import { findGitToplevelOnDisk, parseRewindSnapshotId, snapshotSkipReason } from './rewind-snapshots.js';
 
 export const TURN_SNAPSHOT_BUDGET_MS = 5_000;
 export const TURN_BEGIN_DEDUP_MS = 10_000;
@@ -135,7 +135,7 @@ async function runCapture(
     state.generation += 1;
     return id;
   } catch (error) {
-    console.warn(`[turn-snapshots] ${kind} snapshot of ${conv.cwd} for ${conv.tmuxSession} skipped: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`[turn-snapshots] ${kind} snapshot of ${conv.cwd} for ${conv.tmuxSession} skipped: ${snapshotSkipReason(error, budgetMs)}`);
     return null;
   }
 }
