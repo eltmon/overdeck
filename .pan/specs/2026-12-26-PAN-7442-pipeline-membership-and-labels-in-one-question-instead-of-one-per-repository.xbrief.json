@@ -1,0 +1,517 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:48:45Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7442: Pipeline membership and labels in one question instead of one per repository",
+    "updated": "2026-12-26T21:55:01.330Z"
+  },
+  "plan": {
+    "id": "pan-7442",
+    "title": "Pipeline membership and labels in one question instead of one per repository",
+    "status": "proposed",
+    "uid": "7363da4f-5a89-4dec-85d8-dcf37af6ac3b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-26T21:48:45Z",
+    "updated": "2026-12-26T21:55:01.330Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7442",
+        "label": "PAN-7442",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic with the goal, design and rules",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7419",
+        "label": "PAN-7419, the kept answers this builds on",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance",
+      "github"
+    ],
+    "narratives": {
+      "Problem": "Pipeline membership asks GitHub for each changed repository by itself, 2 to 4 times, often reads every page of open issues after an issue closes, and never notices a renamed label in a quiet repository.",
+      "Proposal": "One GraphQL question answers changed issues, labels, states, counts and new merges of all repositories that changed; unchanged ones ask nothing, and the first gathers follow the first pulse.",
+      "NonGoals": "- No change to reads right before a merge, a close, a clean-up or a review verdict.\n- No change to src/lib/github-state/reader.ts, pulse.ts or remote-local-state.ts; the pulse and its timing belong to PAN-7441.\n- No new store, setting, flag or environment variable, and no new timer that polls GitHub. cache.db \"open-issues\" and \"known-closed-issues\" stay.\n- No faster notice of a deleted or moved issue in a repository where nothing else changes (PRD D-8).\n- No change to projects on Linear, GitLab, Rally or Jira, except that they are gathered in the new order (PAN-7440 has everything that is not GitHub).\n- No budget at the network door (PAN-7438, PAN-7439) and no reads through the server for the CLI or agents (PAN-7439).\n- No reading on from the last page after a refused page of a full read.\n- No change to which issues are in the pipeline or in which bucket: resolvePipelineMembership stays as it is."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Every project is still gathered once after a start, although the issue says the rest only when something changed.",
+        "rationale": "PRD D-10: an ungathered project would show as loading; the calls the issue wants gone are gone."
+      },
+      {
+        "summary": "The slow full read covers the issues with a pipeline label, not all open issues.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "Deleted and moved issues are found by the count at the next change of the repository.",
+        "rationale": "PRD D-8: the earlier way needs files that PAN-7441 owns."
+      },
+      {
+        "summary": "GraphQL replaces the REST lists without a fallback to the GitHub App.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "The kept list stays in cache.db instead of moving to the kept-membership file.",
+        "rationale": "PRD D-9: no new store, and the first start after the update reads no pages."
+      },
+      {
+        "summary": "Visible projects means projects with live agents.",
+        "rationale": "The server does not know which project a page shows; liveProjectsFirst is the order that exists."
+      }
+    ],
+    "items": [
+      {
+        "id": "membership-question",
+        "title": "One GraphQL question about the issues of many repositories",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:48:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7442",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pipeline-membership-question.ts",
+            "src/lib/__tests__/pipeline-membership-question.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pipeline-membership-question.test.ts"
+          ],
+          "expected_outputs": [
+            "pipeline-membership-question.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "kept-issue-list",
+            "states-and-heads",
+            "second-start-count"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7442.md: build the module that asks for changed or open issues, labels, count and newest merges of many repositories in one request."
+        },
+        "items": [
+          {
+            "id": "membership-question.ac1",
+            "title": "Given 11 repositories to ask about, when the question is sent with one page each, then one request leaves and it returns an answer per repository with issues, labels, state, open count and newest merges",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-question.ac2",
+            "title": "Given 250 issues changed in a repository with more open issues than that, when it is asked, then it returns all 250, read by cursor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-question.ac3",
+            "title": "Given more than 100 issues changed and more changed than are open, when it is asked, then it returns all open issues and all issues with a pipeline label instead of the changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-question.ac4",
+            "title": "Given the second page of one repository fails, or one repository is unreadable, when the question is answered, then that repository returns an error and never a short list, and the others keep their answers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-question.ac5",
+            "title": "Given a merged pull request from a fork, when the answer is read, then its branch is absent from the merged heads that the module returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept-issue-list",
+        "title": "One kept issue list per repository, asked for together",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:48:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7442",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pipeline-membership-batch.ts",
+            "src/lib/open-issue-list.ts",
+            "src/lib/phase-labeled-list.ts",
+            "src/lib/pipeline-membership-local.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/lib/pipeline-membership-app-fallback.ts",
+            "src/lib/github-app.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/lib/__tests__/pipeline-membership-batch.test.ts",
+            "src/lib/__tests__/pipeline-membership-kept.test.ts",
+            "src/lib/__tests__/github-reads-on-change.test.ts",
+            "tests/unit/lib/open-issue-list.test.ts",
+            "tests/unit/lib/pipeline-membership-app-fallback.test.ts",
+            "tests/unit/lib/github-app.test.ts",
+            "scripts/test-wall-clock-baseline.txt",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pipeline-membership-batch.test.ts src/lib/__tests__/pipeline-membership-kept.test.ts src/lib/__tests__/github-reads-on-change.test.ts tests/unit/lib/open-issue-list.test.ts tests/unit/lib/pipeline-membership-gather.test.ts tests/unit/lib/github-app.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The six named test files pass",
+            "typecheck completes without errors",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "states-and-heads",
+            "second-start-count"
+          ],
+          "readinessReason": "Once membership-question is done, only this item edits its source files; the items that edit the same files later are behind it by blocks edges."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7442.md: add the batch, make open-issue-list.ts the one list with labels, wire the gather to it and delete the REST lists."
+        },
+        "items": [
+          {
+            "id": "kept-issue-list.ac1",
+            "title": "Given three registered repositories whose issues changed, when the first of them is gathered, then one question covers all three, and gathering the other two sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-issue-list.ac2",
+            "title": "Given an issue is relabelled a second time after a question left, when the next gather runs under the new mark, then it asks again and returns the second label; an answer older than the mark is asked for once more after 2 s and then the repository fails as unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-issue-list.ac3",
+            "title": "Given an issue just closed and the open count does not fit yet, when the repository is gathered, then no page of the full list is read and the list is not saved; when the count still differs 60 s later, then all pages are read and a deleted or moved issue is absent from the result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-issue-list.ac4",
+            "title": "Given a label is renamed in a repository where no issue changes, when the process has run for 10 minutes and the last label read is a day old, then the next gather returns the issues without the old label; in the first 10 minutes it sends nothing for that",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-issue-list.ac5",
+            "title": "Given a kept record from before this change and an unchanged or changed mark, when the first gather runs, then no page of all open issues is read, and a process without local state or store still returns the complete lists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "states-and-heads",
+        "title": "Issue states and unmerged branches come from the same answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:48:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/known-closed-issues.ts",
+            "src/lib/pipeline-membership-local.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/lib/__tests__/pipeline-membership-kept.test.ts",
+            "tests/unit/lib/pipeline-membership-issue-state-cache.test.ts",
+            "tests/unit/lib/pipeline-membership-gather.test.ts",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pipeline-membership-kept.test.ts tests/unit/lib/pipeline-membership-issue-state-cache.test.ts tests/unit/lib/pipeline-membership-gather.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7442.md: take closed issues, numbers that are no issue, and branches that were not merged from the answer instead of asking per number and per branch."
+        },
+        "items": [
+          {
+            "id": "states-and-heads.ac1",
+            "title": "Given an issue with a branch was closed, when its repository is gathered, then its state resolves to closed and no request by issue number is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "states-and-heads.ac2",
+            "title": "Given a branch number that GitHub answered with NOT_FOUND, when the process restarts and other issues change, then it is not asked for again; when an answer names an issue with that number, then it counts as that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "states-and-heads.ac3",
+            "title": "Given GitHub gave no state for a number for another reason than NOT_FOUND, when the next gather after a change runs, then the number is sent again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "states-and-heads.ac4",
+            "title": "Given the default branch moved while Overdeck was down, when the 100 newest merges reach back before the saved read, then the gather sends no request per branch, returns the newly merged branches as merged and preserves the others as not merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "states-and-heads.ac5",
+            "title": "Given those 100 merges do not reach back that far, when the repository is gathered, then the unmerged branches are sent to GitHub by name as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "warm-up",
+        "title": "The first gathers follow the first pulse",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:48:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/resource-warm-up.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "tests/unit/dashboard/server/services/resource-warm-up.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/resource-warm-up.test.ts tests/unit/dashboard/project-resource-refresh-queue.test.ts tests/unit/dashboard/project-resource-refresh-queue-stagger.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7442.md: move the boot warm-up out of main.ts, let it wait for the pulse, and gather live projects first and the others one by one."
+        },
+        "items": [
+          {
+            "id": "warm-up.ac1",
+            "title": "Given a start, when the first pulse has not been answered, then no project is gathered, while the list of live agents is loaded at once; after 10 s without an answer the gathers are enqueued anyway",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "warm-up.ac2",
+            "title": "Given projects with and without live agents, when the pulse was answered, then those with live agents are enqueued first and the others one at a time, each when the queue is idle, without a 60 s window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "warm-up.ac3",
+            "title": "Given a project that failed because its repository was not known, when the pulse confirms the repository, then the project is enqueued exactly once more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "warm-up.ac4",
+            "title": "Given github_reader.mode is off or the dashboard is a peer, when it starts, then every project is enqueued without waiting for a pulse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "second-start-count",
+        "title": "A simulated second start counts the calls",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:48:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7442",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-state/__tests__/simulated-github.ts",
+            "src/lib/github-state/__tests__/second-start.test.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "docs/GITHUB-STATE.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-7442.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/second-start.test.ts src/lib/github-state/__tests__/reader.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "second-start.test.ts and reader.test.ts pass",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7442.md: let the simulated GitHub answer issues and count what the real readers of the gather send at a second start."
+        },
+        "items": [
+          {
+            "id": "second-start-count.ac1",
+            "title": "Given 11 repositories that were gathered before a restart and did not change, when Overdeck starts again and gathers all of them, then the test records 0 requests of the pipeline membership",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "second-start-count.ac2",
+            "title": "Given one of them has an issue closed, one relabelled and one opened while Overdeck was down, when it starts again, then the test records at most 2 requests of the pipeline membership and the gather returns all three changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "second-start-count.ac3",
+            "title": "Given 150 issues of one repository changed while Overdeck was down, when it starts again, then the gather returns all 150 changes, or the project fails as unknown when the second page is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "second-start-count.ac4",
+            "title": "docs/GITHUB-STATE.md states which answers survive a restart and where, that changed repositories are asked together, and when the labels are read in full; npm run lint:docs exits 0 with changelog.d/pan-7442.md present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "membership-question",
+        "to": "kept-issue-list",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-issue-list",
+        "to": "states-and-heads",
+        "type": "blocks"
+      },
+      {
+        "from": "states-and-heads",
+        "to": "second-start-count",
+        "type": "blocks"
+      },
+      {
+        "from": "warm-up",
+        "to": "second-start-count",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Of the 30 files 17 are tests, docs, the changelog and a test baseline, and 2 of the other 13 are only deleted. The issue is already one part of the split epic PAN-7436. The list, the states and the branches share one answer from GitHub, so a part of it alone would keep the old requests beside the new one.",
+      "canonicalFilename": "2026-12-26-PAN-7442-pipeline-membership-and-labels-in-one-question-instead-of-one-per-repository.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
