@@ -34,7 +34,7 @@ import {
   type GhPrRow, invalidateRepoPullRequests, isPartialListing, listRepoPullRequests, peekPullRequestIssueIds, peekRepoPullRequests, readOpenRepoPullRequests,
   readOpenRepoPullRequestsNow, readRepoPullRequests, readRepoPullRequestsStaleOk,
 } from '../pr-listing.js';
-import { onOlderPullRequests, resetLocalListingForTests } from '../pr-listing-local.js';
+import { keepFinishedPullRequests, onOlderPullRequests, resetLocalListingForTests } from '../pr-listing-local.js';
 
 const REPO = 'O/Repo';
 const PATH = '/projects/repo';
@@ -213,6 +213,58 @@ describe('requests', () => {
     expect(arrived).toHaveBeenCalledTimes(1);
     expect(isPartialListing((await readRepoPullRequests(PATH))!)).toBe(false);
     off();
+  });
+
+  describe('after a restart (PAN-7420)', () => {
+    const finished = (from: number, to: number, hour: number) => Array.from({ length: to - from + 1 }, (_, index) => ({ number: from + index, state: 'merged' as const, updatedAt: new Date(Date.parse('2026-12-20T00:00:00Z') + hour * 3_600_000 + index * 1_000).toISOString() }));
+    const entries = new Map<string, unknown>();
+    const kept = { get: (key: string) => (entries.has(key) ? { value: JSON.parse(JSON.stringify(entries.get(key))), at: 0 } : null), set: (key: string, _: string, value: unknown) => void entries.set(key, value) } as Parameters<typeof keepFinishedPullRequests>[0];
+    const live = async () => {
+      resetLocalListingForTests();
+      invalidateRepoPullRequests(PATH);
+      world = startLocalReader(github);
+      await vi.advanceTimersByTimeAsync(SEEDED_MS);
+    };
+    const all = async () => (await readRepoPullRequests(PATH))!;
+    beforeEach(async () => {
+      entries.clear();
+      keepFinishedPullRequests(kept);
+      github.add(REPO, { prs: finished(1, 60, 0) });
+      await live();
+      await all();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await all()).toHaveLength(60);
+      expect(gh.count()).toBe(1);
+      world!.stop();
+    });
+    afterEach(() => keepFinishedPullRequests(null));
+
+    it('the older ones are there at once when a few finished meanwhile, without a request', async () => {
+      github.repositories.get(REPO.toLowerCase())!.prs.push(...finished(61, 65, 24 * 30));
+      await live();
+      const rows = await all();
+      expect(rows).toHaveLength(65);
+      expect(isPartialListing(rows)).toBe(false);
+      expect(gh.count()).toBe(1);
+    });
+
+    it('they are read again when more finished than the first pulse brings', async () => {
+      github.repositories.get(REPO.toLowerCase())!.prs.push(...finished(61, 100, 24 * 30));
+      await live();
+      expect(isPartialListing(await all())).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await all()).toHaveLength(100);
+      expect(gh.count()).toBe(2);
+    });
+  });
+
+  it('counts the one from a fork among the 30, so the older ones are read (PAN-7434)', async () => {
+    github.add(REPO, { prs: Array.from({ length: 60 }, (_, index) => ({ number: index + 1, state: 'merged' as const, updatedAt: T(index + 1), fork: index === 50 })) });
+    world = startLocalReader(github);
+    await vi.advanceTimersByTimeAsync(SEEDED_MS);
+    expect(isPartialListing((await readRepoPullRequests(PATH))!)).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gh.count()).toBe(1);
   });
 
   it('a repository with few finished pull requests is complete from the start', async () => {

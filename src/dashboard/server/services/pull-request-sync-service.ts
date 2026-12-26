@@ -90,7 +90,7 @@ import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { finishedEpicKeys } from './epic-finished.js';
 import { readRegisteredMergeRequest } from './registered-repositories.js';
 import { confirmChecks, type ConfirmChecks } from './pr-checks-confirm.js';
-import { readFollowedPullRequest, resetUnlistedPullRequests, type PullRequestRead } from './pr-sync-local.js';
+import { readFollowedPullRequest, resetUnlistedPullRequests, staysClosed, type PullRequestRead } from './pr-sync-local.js';
 import { listWatchedPullRequestKeys, notifyPullRequestWatches } from './pull-request-watch-notifier.js';
 
 export const PR_SYNC_BOOT_DELAY_MS = 30_000;
@@ -415,6 +415,7 @@ async function refreshUnlistedLinks(
       const id = keyString(link);
       if (ctx.handled.has(id) || !isDue(link, ctx.now) || !/\/pull\/\d+$/.test(link.url)) continue;
       ctx.handled.add(id);
+      if (staysClosed(link, link.snapshot)) continue;
       const repo = `${link.host}/${link.repository}`;
       if (repoInBackoff(repo, ctx.now)) continue;
       const row = await readPullRequest(link);
@@ -580,7 +581,7 @@ async function runEpicItemPass(
     if (row && row.statusCheckRollup === undefined && snapshotFromGhRow(row, ctx.syncedAt).state === 'open') row = null;
     if (!row) {
       const repo = `${key.host}/${key.repository}`;
-      if (!due) continue;
+      if (!due || staysClosed(key, previous)) continue;
       if (ctx.failedReads.has(keyString(key))) {
         // A link or a watch tried it this sweep, and counted the failure.
         if (!userGraphqlPaused()) epics.markStale(ref);

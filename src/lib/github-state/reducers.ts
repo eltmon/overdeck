@@ -58,6 +58,7 @@ export interface GitHubStatePayload {
   sha?: string;
   state?: string;
   context?: string;
+  target_url?: string | null;
   updated_at?: string;
   /** `push` event. */
   ref?: string;
@@ -165,7 +166,7 @@ export function reduceGitHubWebhook(event: string, payload: GitHubStatePayload, 
     case 'status':
       if (!payload.sha || !payload.context || !payload.state) return;
       sink.store.applyStatus(repository, payload.sha, {
-        context: payload.context, state: payload.state, at: Date.parse(payload.updated_at ?? '') || now,
+        context: payload.context, state: payload.state, targetUrl: payload.target_url ?? null, at: Date.parse(payload.updated_at ?? '') || now,
       }, now);
   }
 }
