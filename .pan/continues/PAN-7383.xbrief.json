@@ -2,12 +2,23 @@
   "version": "1",
   "issueId": "PAN-7383",
   "created": "2026-12-24T19:04:09.094Z",
-  "updated": "2026-12-24T19:08:35.017Z",
+  "updated": "2026-12-26T17:51:32.074Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-25T13:44:00.996Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-26T17:51:18.889Z"
+    }
+  ],
   "items": {
     "index-time": {
       "status": "completed",
@@ -28,9 +39,31 @@
       "doneAt": "2026-12-24T19:08:33.704Z"
     },
     "marked-files": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7383",
-      "claimedAt": "2026-12-24T19:08:35.017Z"
+      "claimedAt": "2026-12-24T19:08:35.017Z",
+      "doneAt": "2026-12-26T17:51:32.073Z"
+    },
+    "marked-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:51:32.073Z"
+    },
+    "marked-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:51:32.073Z"
+    },
+    "marked-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:51:32.073Z"
+    },
+    "marked-files.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:51:32.073Z"
+    },
+    "marked-files.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:51:32.073Z"
     }
-  }
+  },
+  "agentModel": "claude-sonnet-5-6"
 }
