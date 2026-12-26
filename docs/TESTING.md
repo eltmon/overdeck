@@ -171,6 +171,18 @@ rmSync(join(getOverdeckHome(), 'internal-token'), { force: true });
 _resetInternalTokenCacheForTests();
 ```
 
+### Requests to the live dashboard
+
+A test that forgets to replace a dashboard call would reach the Overdeck of the person who runs it,
+while on CI nothing listens there. `tests/setup/no-live-dashboard.ts` (logic in
+`live-dashboard-guard.ts`) refuses every connection of the test process to the ports 3011 and 3012 of
+this computer with `ECONNREFUSED`, so a test behaves the same with and without a running dashboard
+(PAN-7409). It does not cover child processes.
+
+The refusal is a net, not the way to test: a routine that asks the dashboard over HTTP must still be
+replaced in a test with a faked clock, because the clock does not wait for a real answer. A test that
+needs an answer starts its own server on a free port.
+
 ### Plan usage and the live dashboard
 
 A unit test never reads the machine's real Claude or Codex usage. The running dashboard answers

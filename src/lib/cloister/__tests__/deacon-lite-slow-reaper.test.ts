@@ -37,6 +37,8 @@ vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivi
 vi.mock('../../agents.js', () => ({ listAgentStates: mocks.listAgentStates }));
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../flywheel-watchdog.js', () => ({ watchFlywheelLoop: async () => [] }));
+// PAN-7409: this routine asks the dashboard over HTTP, which the faked clock does not wait for; its own tests cover it.
+vi.mock('../flywheel-startable-watch.js', () => ({ watchStartableOrderItems: async () => [] }));
 // PAN-4547: the automatic close-out pass reads GitHub; its own tests cover it.
 vi.mock('../auto-close-out-patrol.js', () => ({ runAutoCloseOutPass: async () => {} }));
 // PAN-6066: this test drives several patrol ticks to completion (unlike the
@@ -148,12 +150,18 @@ describe('deacon-lite: closed-issue reaper does not starve the patrol (PAN-6066)
     expect(mocks.reconcileClosedIssueAgents).toHaveBeenCalledTimes(2);
   });
 
-  it('never starts a reaper pass while the Deacon is frozen', async () => {
+  it('starts no reaper pass while the Deacon is frozen, and one once it is thawed', async () => {
     mocks.isDeaconGloballyPaused.mockReturnValue(true);
 
     startDeaconLite();
     await vi.advanceTimersByTimeAsync(3 * DEACON_LITE_INTERVAL_MS);
 
     expect(mocks.reconcileClosedIssueAgents).not.toHaveBeenCalled();
+
+    // Without this, a patrol that never gets to the reaper would pass too.
+    mocks.isDeaconGloballyPaused.mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(DEACON_LITE_INTERVAL_MS);
+
+    expect(mocks.reconcileClosedIssueAgents).toHaveBeenCalledTimes(1);
   });
 });
