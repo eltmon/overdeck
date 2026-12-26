@@ -159,19 +159,21 @@ describe('Antigravity auth routes (PAN-6434 D12)', () => {
     expect(response.body).toMatchObject({ keyringUnavailable: null, autoFallback: null });
   });
 
-  it('GET returns autoFallback not-signed-in for automatic mode with an API key and no marker (ac3)', async () => {
+  it('GET reports no credential for automatic mode with only an API key and no marker (PAN-7431)', async () => {
     fakes.signedIn = false;
     fakes.apiKeys = { google: 'test-gemini-key' };
     const response = await call('GET', '/api/settings/antigravity-auth');
-    expect(response.body).toMatchObject({ method: 'gemini-api-key', autoFallback: { reason: 'not-signed-in' } });
+    expect(response.body).toMatchObject({ method: null, ready: false, autoFallback: null });
+    expect(response.body.error).toContain('set Antigravity credential to Gemini API key');
   });
 
-  it('GET returns autoFallback keyring-unavailable for automatic mode with an API key and an active marker', async () => {
+  it('GET reports the keyring message for automatic mode with only an API key and an active marker (PAN-7431)', async () => {
     fakes.signedIn = false;
     fakes.apiKeys = { google: 'test-gemini-key' };
     fakes.readAgyKeyringMarker.mockResolvedValue({ path: '/x', recordedAt: '2026-01-01T09:00:00.000Z', retryAt: '2026-01-01T10:00:00.000Z' });
     const response = await call('GET', '/api/settings/antigravity-auth');
-    expect(response.body).toMatchObject({ method: 'gemini-api-key', autoFallback: { reason: 'keyring-unavailable' } });
+    expect(response.body).toMatchObject({ method: null, ready: false, autoFallback: null });
+    expect(response.body.error).toContain('agy could not reach the system keyring');
   });
 
   it('GET reports the resolver message when the explicit sign-in setting has no sign-in', async () => {

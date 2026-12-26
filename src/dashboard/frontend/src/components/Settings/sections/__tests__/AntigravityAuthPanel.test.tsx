@@ -152,11 +152,12 @@ describe('AntigravityAuthPanel (PAN-6434)', () => {
 
   it('shows the automatic-mode fallback wording on the Uses line (ac2)', async () => {
     status = {
-      installed: true, signedIn: false, setting: 'auto', method: 'gemini-api-key', ready: true, error: null,
+      installed: true, signedIn: false, setting: 'auto', method: 'agent-platform', ready: true, error: null,
       keyringUnavailable: null,
       autoFallback: { reason: 'not-signed-in' },
     };
     renderPanel();
-    expect(await screen.findByText('Uses: Gemini API key (automatic mode: agy is not signed in with Google)')).toBeInTheDocument();
+    expect(await screen.findByText('Uses: Agent Platform (automatic mode: agy is not signed in with Google)')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Automatic (Google sign-in, then Agent Platform)' })).toBeInTheDocument();
   });
 });

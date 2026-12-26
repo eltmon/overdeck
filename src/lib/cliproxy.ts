@@ -343,68 +343,17 @@ async function readBridgedGeminiApiKeyAsync(): Promise<string | null> {
   }
 }
 
-/**
- * Persist a Google Generative Language API key for CLIProxyAPI's Gemini backend.
- *
- * The key lands in the v8 config's `api-keys.gemini` provider group (the v6
- * `gemini-api-key` section is legacy). We also keep a small credential marker
- * in auth-dir so future config rewrites can preserve the bridged key without
- * re-reading Overdeck settings. The v8 config is written directly only when
- * the installed binary is the pin; otherwise `startCliproxy()` upgrades the
- * binary (stopping a stale proxy first) and then writes it. This path is used by getProviderEnvForModel(), which is reachable
- * from dashboard HTTP routes, so all credential/config persistence is async.
- */
-export async function bridgeGeminiAuthToCliproxy(apiKey: string): Promise<boolean> {
-  const normalized = apiKey.trim();
-  if (!normalized) return false;
-
-  try {
-    await ensureDirsAsync();
-  } catch {
-    return false;
-  }
-
-  const creds: CliproxyGeminiCredentials = {
-    api_key: normalized,
-    type: 'gemini',
-    disabled: false,
-  };
-  const serialized = JSON.stringify(creds, null, 2) + '\n';
-  const target = getCliproxyGeminiCredPath();
-
-  try {
-    let existing: string | null = null;
-    try {
-      existing = await readFile(target, 'utf8');
-    } catch {
-      existing = null;
-    }
-
-    if (existing !== serialized) {
-      await writeFile(target, serialized, { mode: 0o600 });
-    }
-    if (await isCliproxyUpToDate()) await ensureConfigFileAsync(normalized);
-    else await startCliproxy(); // installs the pin, then writes the config with the bridged key
-  } catch {
-    return false;
-  }
-
-  return true;
-}
-
 function getCliproxyConfigExtraPath(): string {
   return join(getCliproxyDir(), 'config.extra.yaml');
 }
 
 /**
  * Ensure `config.yaml` holds the generated v8 config (see the module header).
- * `geminiApiKey` undefined means "use the key bridged into auth-dir".
+ * It keeps a Gemini key that an earlier version bridged into auth-dir; nothing
+ * bridges one now, because Gemini runs only on Antigravity (PAN-7431).
  */
-async function ensureConfigFileAsync(geminiApiKey?: string | null): Promise<void> {
+async function ensureConfigFileAsync(): Promise<void> {
   await ensureDirsAsync();
-  const effectiveGeminiApiKey = geminiApiKey === undefined
-    ? await readBridgedGeminiApiKeyAsync()
-    : geminiApiKey;
   await writeCliproxyConfig({
     configPath: getCliproxyConfigPath(),
     extraPath: getCliproxyConfigExtraPath(),
@@ -413,7 +362,7 @@ async function ensureConfigFileAsync(geminiApiKey?: string | null): Promise<void
     port: CLIPROXY_PORT,
     clientKeyPath: getCliproxyClientKeyPath(),
     authDir: getCliproxyAuthDir(),
-    geminiApiKey: effectiveGeminiApiKey,
+    geminiApiKey: await readBridgedGeminiApiKeyAsync(),
   });
 }
 

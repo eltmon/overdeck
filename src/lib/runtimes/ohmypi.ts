@@ -333,7 +333,7 @@ export class OhmypiRuntimeSync implements AgentRuntimeSync {
       throw new Error(`${this.name} runtime spawnAgent requires piExtensionPath in config`)
     }
 
-    const harnessLaunch = await prepareHarnessLaunch(this.name)
+    const harnessLaunch = await prepareHarnessLaunch(this.name, { model: config.model })
     const agentId = config.agentId
     const dir = agentDirFor(agentId)
     const sessionDir = ohmypiSessionDirFor(agentId)

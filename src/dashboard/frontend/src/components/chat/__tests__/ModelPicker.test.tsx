@@ -12,7 +12,7 @@ vi.mock('sonner', () => ({
 
 type HarnessPolicyDecisionsMap = Record<string, Record<string, { allowed: boolean; reason?: string }>>;
 
-function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; showHarnessModelPermutations?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean; openCodeFirst?: boolean } = {}) {
+function installFetchMock(options: { grokModels?: boolean; antigravityModels?: boolean; antigravityArgonRowOnlyPlain?: boolean; antigravityRowsOnly?: boolean; showHarnessModelPermutations?: boolean; missingCatalogMetadata?: boolean; harnessPolicyDecisions?: HarnessPolicyDecisionsMap; defaultConversationModel?: string; availableModelsGate?: Promise<void>; failAvailableModels?: boolean; openCodeFirst?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
     const url = input.toString();
     if (url === '/api/settings/available-models') {
@@ -29,7 +29,9 @@ function installFetchMock(options: { grokModels?: boolean; antigravityModels?: b
         openai: [
           { id: 'gpt-5.5', name: 'GPT-5.5', costPer1MTokens: 0 },
         ],
-        google: [
+        google: options.antigravityRowsOnly ? [
+          { id: 'gemini-4-argon', name: 'Gemini 4 Argon (1M context) — Antigravity', baseName: 'Gemini 4 Argon (1M context)', costPer1MTokens: 10, harness: 'antigravity', effortLevels: ['low', 'medium', 'high'] },
+        ] : [
           { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash', costPer1MTokens: 0.4 },
           ...(options.antigravityModels ? [
             { id: 'gemini-4-argon', name: 'Gemini 4 Argon (1M context)', costPer1MTokens: 10, effortLevels: ['low', 'medium', 'high'] },
@@ -403,6 +405,32 @@ describe('chat ModelPicker Antigravity rows (PAN-5587)', () => {
     const chip = await screen.findByTitle('T');
     expect(chip).toHaveTextContent('Antigravity · API key');
     expect(within(chip).getByLabelText('keyring fallback')).toBeInTheDocument();
+  });
+
+  const geminiOnlyAntigravity = {
+    'gemini-4-argon': Object.fromEntries(HARNESS_OPTIONS.map(({ id }) => [id, { allowed: id === 'antigravity' }])),
+  };
+
+  it('moves a stored pi harness to Antigravity before launch (PAN-7431)', async () => {
+    installFetchMock({ antigravityRowsOnly: true, defaultConversationModel: 'gemini-4-argon', showHarnessModelPermutations: false, harnessPolicyDecisions: geminiOnlyAntigravity });
+    const onHarnessChange = vi.fn();
+    render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="pi" onHarnessChange={onHarnessChange} followProviderDefault />);
+
+    await waitFor(() => expect(onHarnessChange).toHaveBeenCalledWith('antigravity'));
+    expect(onHarnessChange).not.toHaveBeenCalledWith('ohmypi');
+    expect(localStorage.getItem('conv-composer-harness')).toBe('antigravity');
+    expect(screen.getByTitle('Antigravity harness active')).toBeInTheDocument();
+  });
+
+  it('shows the real harness of a started Gemini conversation on pi (PAN-7431)', async () => {
+    installFetchMock({ antigravityRowsOnly: true, showHarnessModelPermutations: false, harnessPolicyDecisions: geminiOnlyAntigravity });
+    const onHarnessChange = vi.fn();
+    render(<ModelPicker value="gemini-4-argon" onChange={vi.fn()} harness="pi" onHarnessChange={onHarnessChange} />);
+
+    const trigger = await screen.findByRole('button', { name: /Gemini 4 Argon/ });
+    expect(within(trigger).getByTitle('Pi harness active')).toBeInTheDocument();
+    expect(trigger).not.toHaveTextContent('Antigravity');
+    expect(onHarnessChange).not.toHaveBeenCalled();
   });
 
   it('offers Antigravity as a harness option', () => {

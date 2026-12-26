@@ -11,7 +11,7 @@ import {
 import styles from './styles/command-deck.module.css';
 import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
-import { ModelHarnessPicker, ModelSelect, useAvailableModels } from '../shared/ModelPicker';
+import { canUsePickerHarness, groupsForHarness, ModelHarnessPicker, ModelSelect, useAvailableModels } from '../shared/ModelPicker';
 import type { Harness } from '../shared/ModelPicker';
 import type { Conversation } from './ConversationList';
 import { NO_PROJECT_LABEL, resolveConversationProject, type RegisteredProjectLite } from './projectsData';
@@ -129,7 +129,10 @@ interface ForkModalProps {
 }
 
 export function ForkModal({ conversation, initialMode, initialFocus, initialLaunchModel, onConfirm, onClose, isPending }: ForkModalProps) {
-  const { groups, compactionModel, handoffAuthorModel } = useAvailableModels();
+  const { groups, compactionModel, handoffAuthorModel, harnessPolicy } = useAvailableModels();
+  // PAN-7431: the summary, the authored document and an exact copy all run on Claude Code.
+  const claudeCodeGroups = groupsForHarness(groups, 'claude-code', harnessPolicy);
+  const runsOnClaudeCode = (model: string) => canUsePickerHarness('claude-code', model, harnessPolicy).allowed;
   const defaultModel = getDefaultConversationModel() || FALLBACK_DEFAULT_CONVERSATION_MODEL;
   const { data: registeredProjects = [] } = useQuery({
     queryKey: ['registered-projects'],
@@ -160,10 +163,13 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
   const [fastSummary, setFastSummary] = useState(initialMode === 'fast-summary');
 
   const [launchModel, setLaunchModel] = useState(initialLaunchModel || conversation.model || defaultModel);
+  // A launch model picked for a summary or handoff may not run on Claude Code; an exact copy then keeps the source's model.
+  const plainLaunchModel = runsOnClaudeCode(launchModel) ? launchModel : conversation.model || launchModel;
   const [summaryModel, setSummaryModel] = useState(compactionModel);
   // PAN-7121: the server picks the author unless the operator does; this only shows its choice.
   const [pickedAuthorModel, setPickedAuthorModel] = useState<string | undefined>();
   const shownAuthorModel = pickedAuthorModel ?? handoffAuthorModel ?? conversation.model ?? '';
+  const authorCannotRun = shownAuthorModel !== '' && !runsOnClaudeCode(shownAuthorModel);
   const [includeThinkingInSummary, setIncludeThinkingInSummary] = useState(false);
   // PAN-4499 D13: --skill/--pack/--hold tokens are parsed out of the composer
   // text wherever they appear and never reach the Focus field.
@@ -284,7 +290,7 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
               });
               onConfirm(
                 conversation,
-                launchModel,
+                isPlainFork ? plainLaunchModel : launchModel,
                 summaryModel,
                 apiForkMode,
                 localSummaryOnly,
@@ -384,9 +390,9 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
         {isPlainFork ? (
           <div className={formStyles.field}>
             <ModelSelect
-              value={launchModel}
+              value={plainLaunchModel}
               onChange={setLaunchModel}
-              groups={groups}
+              groups={claudeCodeGroups}
               label="Launch model"
             />
             <p className={formStyles.hint}>
@@ -516,7 +522,7 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
                       <ModelHarnessPicker
                         model={summaryModel}
                         onModelChange={setSummaryModel}
-                        groups={groups}
+                        groups={claudeCodeGroups}
                         modelLabel="Summary model"
                       />
                       <p className={formStyles.hint}>
@@ -580,13 +586,15 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
                 {handoffAuthor === 'external' && (
                   <div className={formStyles.field}>
                     <ModelHarnessPicker
-                      model={shownAuthorModel}
+                      model={authorCannotRun ? 'Pick a model' : shownAuthorModel}
                       onModelChange={setPickedAuthorModel}
-                      groups={groups}
+                      groups={claudeCodeGroups}
                       modelLabel="Authoring model"
                     />
                     <p className={formStyles.hint}>
-                      {pickedAuthorModel
+                      {authorCannotRun
+                        ? `Claude Code writes the document and cannot run ${shownAuthorModel}. Pick another model.`
+                        : pickedAuthorModel
                         ? 'Picked for this handoff.'
                         : handoffAuthorModel
                           ? 'Your Handoff author model from Settings.'

@@ -1,6 +1,6 @@
 /**
  * Model picker catalog, including installed OpenCode Go and Zen models, signed-in Grok Build
- * models, and "— Antigravity" rows for Google models when agy is installed with a credential.
+ * models, and "— Antigravity" rows. Google models have no other rows: Gemini runs only there (PAN-7431).
  */
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { GROK_BUILD_MODELS, type ModelId } from './settings.js';
@@ -169,38 +169,35 @@ function toAntigravityRow(row: AvailableModel, served: AntigravityServedModels |
   };
 }
 
-/**
- * "— Antigravity" rows per credential (PAN-5587 D13, PAN-6434, PAN-6468 D1, D2, D4, D5, D7).
- * With a Google sign-in, offered rows are exactly the Overdeck ids whose agy value is a base
- * id `agy models` served (both Google and the two Claude ids); a discovery failure (`null`)
- * means no Antigravity rows anywhere. With a Gemini API key or Agent Platform, agy reflects
- * its own sign-in, not Overdeck's resolved credential, so rows are the static Google ids only
- * and `agy models` is never run. Plain rows stay.
- */
-async function antigravityRows(result: AvailableModelsApi): Promise<{ google: AvailableModel[]; anthropic: AvailableModel[] }> {
-  const none = { google: [], anthropic: [] };
-  let served: AntigravityServedModels | null = null;
+/** What `agy models` serves with a Google sign-in, or null: no agy, no sign-in, another credential, or a failed discovery. */
+async function signedInServedModels(): Promise<AntigravityServedModels | null> {
   try {
     const bin = await resolveHarnessBinary('antigravity');
-    if (!bin) return none;
-    const status = await readAntigravityAuthStatus({ binaryPath: bin });
-    if (!status.ready) return none;
-    if (status.method === 'google-sign-in') {
-      served = await readAntigravityServedModels({ binaryPath: bin });
-      if (!served) {
-        console.warn('[settings] Antigravity model discovery failed: agy models returned no models');
-        return none;
-      }
-    }
+    if (!bin) return null;
+    // With a Gemini API key or Agent Platform, agy reflects its own sign-in, not Overdeck's credential (PAN-6468 D1).
+    if ((await readAntigravityAuthStatus({ binaryPath: bin })).method !== 'google-sign-in') return null;
+    const served = await readAntigravityServedModels({ binaryPath: bin });
+    if (!served) console.warn('[settings] Antigravity model discovery failed: agy models returned no models');
+    return served;
   } catch (error) {
     console.warn('[settings] Antigravity availability check failed:', error instanceof Error ? error.message : String(error));
-    return none;
+    return null;
   }
-  // served === null here means the API-key / Agent Platform method: Google ids only (D1).
-  const pick = (rows: readonly AvailableModel[], googleGroup: boolean) => rows
-    .filter((row) => isAntigravityModel(row.id) && (served ? served.has(translateAntigravityModelId(row.id)) : googleGroup))
+}
+
+/**
+ * "— Antigravity" rows (PAN-5587 D13, PAN-6468 D1, D2, D4, D5, D7, PAN-7431 WI-4).
+ * With a Google sign-in and a served list, the rows are exactly the Overdeck ids whose agy
+ * value `agy models` served, for Google and the two Claude ids. Otherwise Google keeps all
+ * the ids Antigravity can serve, so the operator can pick one and the start names what is
+ * missing (agy or a sign-in), and Claude gets none.
+ */
+async function antigravityRows(result: AvailableModelsApi): Promise<{ google: AvailableModel[]; anthropic: AvailableModel[] }> {
+  const served = await signedInServedModels();
+  const pick = (rows: readonly AvailableModel[]) => rows
+    .filter((row) => isAntigravityModel(row.id) && (!served || served.has(translateAntigravityModelId(row.id))))
     .map((row) => toAntigravityRow(row, served));
-  return { google: pick(result.google, true), anthropic: pick(result.anthropic, false) };
+  return { google: pick(result.google), anthropic: served ? pick(result.anthropic) : [] };
 }
 
 export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableModelsApi> {
@@ -213,7 +210,7 @@ export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableMode
   ]);
   const result = getAvailableModelsApi(models, grokModels);
   const antigravity = await antigravityRows(result);
-  result.google.push(...antigravity.google);
+  result.google = antigravity.google;
   result.anthropic.push(...antigravity.anthropic);
   return result;
 }
