@@ -19,7 +19,15 @@ export interface LocalAnswer<T> {
   restored: boolean;
 }
 
-export type LocalPullRequest = PrRecord & { checkRows: Array<CheckRow & { completedAt?: string | null }> };
+export type LocalPullRequest = PrRecord & {
+  checkRows: Array<CheckRow & { completedAt?: string | null }>;
+  /**
+   * False while the head commit's checks were not read: `checks` is then
+   * `pending` and `checkRows` empty because nobody looked, not because none
+   * ran. Only pull requests somebody works on, watches or waits on are read.
+   */
+  checksRead: boolean;
+};
 
 export interface GitHubLocalState {
   /** The repository's open pull requests. */

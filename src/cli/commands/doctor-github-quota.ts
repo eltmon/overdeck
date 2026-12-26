@@ -41,7 +41,6 @@ import {
   unattributedByPool,
   unattributedPoints,
 } from '../../lib/github-quota/snapshot.js';
-import { readSoakLog, SOAK_HOURS, summarizeSoak, type SoakSummary } from '../../lib/github-state/soak-log.js';
 import { getOrCreateInstallId } from '../../lib/telemetry/install-id.js';
 import { getOperatorHashIfEnabled } from '../../lib/telemetry/operator-hash.js';
 import { listInstallsForOperator, resolvePostHogReadConfig, type RemoteInstall } from '../../lib/telemetry/posthog-read.js';
@@ -61,8 +60,6 @@ export interface GitHubQuotaReport {
   pause: GitHubQuotaPause[];
   skippedProjects: SkippedProjectRecord[];
   appMissingRepos: AppMissingRepo[];
-  /** PAN-6698: the GitHub state store's time in shadow mode; null before its first heartbeat. */
-  stateStore: SoakSummary | null;
 }
 
 export function collectGitHubQuotaReport(nowMs: number = Date.now()): GitHubQuotaReport {
@@ -79,7 +76,6 @@ export function collectGitHubQuotaReport(nowMs: number = Date.now()): GitHubQuot
     pause: readActivePause(nowMs),
     skippedProjects: readSkippedProjects(),
     appMissingRepos: readAppMissingRepos(nowMs),
-    stateStore: summarizeSoak(readSoakLog(), nowMs),
   };
 }
 
@@ -138,35 +134,6 @@ function printFamilySections(report: GitHubQuotaReport): void {
   }
 }
 
-/** What stands in for an event the GitHub App does not send. */
-const EVENT_FALLBACK: Record<string, string> = {
-  workflow_run: 'the CI head is read over REST',
-  push: 'the CI head is read over REST',
-  issues: 'issue states come from the issue poller',
-};
-
-/** PAN-6698 WI-15: the lines that say whether readers may switch to the store. */
-export function stateStoreLines(summary: SoakSummary | null): string[] {
-  if (summary === null) return ['no record yet (the dashboard writes one every 10 minutes unless github_reader.mode is off)'];
-  const hours = (value: number) => `${value.toFixed(1)} h`;
-  const uncovered = Object.entries(summary.uncovered).map(([field, count]) => `${field} ${count}`).join(', ');
-  const { app, user, graphql, notModified } = summary.requestsPerHour;
-  return [
-    `${summary.mode} mode, ${hours(summary.shadowHours)} observed in the last week${summary.running ? '' : `; not running since ${localTime(summary.lastHeartbeatAt)}`}`,
-    `${hours(summary.cleanHours)} of ${SOAK_HOURS} h without an unexplained divergence · ${summary.compared} comparisons, ${summary.late} settled late`,
-    summary.ready
-      ? 'ready: readers may switch to the store (PAN-6698 phase 5)'
-      : `not ready: ${summary.compared === 0 ? 'nothing was compared' : 'the clean hours are not complete'}`,
-    ...(uncovered ? [`not compared, the store had no value yet: ${uncovered}`] : []),
-    `repositories read: ${summary.repositories.seeded} of ${summary.repositories.tracked} · requests per hour: app ${app}, user ${user}, GraphQL ${graphql} (${notModified} answered 304)`,
-    `unexplained in the last hour: ${summary.unexplainedLastHour}`,
-    ...summary.divergences.map((entry) => `  ${new Date(entry.ts).toLocaleString()}  ${entry.subject} ${entry.field}: listing ${entry.listing}, store ${entry.store}`),
-    ...Object.entries(summary.missingEvents).map(([repository, events]) => (
-      `${repository}: the GitHub App does not send ${events.map((event) => `${event} (${EVENT_FALLBACK[event] ?? 'read over REST'})`).join(', ')}`
-    )),
-  ];
-}
-
 function printReport(report: GitHubQuotaReport): void {
   console.log(chalk.bold('\nGitHub API quota (this machine)\n'));
 
@@ -208,8 +175,6 @@ function printReport(report: GitHubQuotaReport): void {
     console.log(`  ${repo.repo} (Overdeck acts as the gh user there until ${localTime(repo.expiresAt)})`);
   }
 
-  console.log(chalk.bold('\nGitHub state store'));
-  for (const line of stateStoreLines(report.stateStore)) console.log(`  ${line}`);
   console.log('');
 }
 

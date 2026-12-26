@@ -13,7 +13,7 @@ import { MAIN_CI_WORKFLOW_FILE, projectCiGhApi, type ProjectCiGhApi } from '../.
 import { resolveProjectForRepo } from '../../../../lib/ci/project-ci-observation.js';
 import { appCoversRepo } from '../../../../lib/github-app-installations.js';
 import { webhooksHealthy } from '../../../../lib/overdeck/pr-freshness.js';
-import { type BranchRecord, ciSuitesOf, type CommitRing, liveRing, recordCiCheck, recordCommitSuite, readBranchRecord } from './commit-ring.js';
+import { type BranchRecord, ciSuitesOf, recordCiCheck, recordCommitSuite, readBranchRecord } from './commit-ring.js';
 
 /** With no webhook to rely on, with the CI suite waited on not identified yet, or after a failed read. */
 export const CI_POLL_MS = 60_000;
@@ -60,7 +60,7 @@ async function listRuns(ghApi: ProjectCiGhApi, path: string): Promise<WorkflowRu
   return ((await ghApi(path)) as { workflow_runs?: WorkflowRun[] }).workflow_runs ?? [];
 }
 
-function recordRuns(repository: string, branch: string, runs: readonly WorkflowRun[], ring: CommitRing = liveRing): void {
+function recordRuns(repository: string, branch: string, runs: readonly WorkflowRun[]): void {
   for (const run of runs) {
     if (!run.head_sha || run.check_suite_id == null) continue;
     recordCommitSuite(repository, branch, run.head_sha, {
@@ -72,7 +72,7 @@ function recordRuns(repository: string, branch: string, runs: readonly WorkflowR
       ...(run.html_url ? { htmlUrl: run.html_url } : {}),
       ...(run.created_at ? { createdAt: run.created_at } : {}),
       ...(run.updated_at ? { updatedAt: run.updated_at } : {}),
-    }, Date.now(), ring);
+    }, Date.now());
   }
 }
 
@@ -80,8 +80,8 @@ function isDefaultBranch(repository: string, branch: string): boolean {
   return resolveProjectForRepo(repository)?.branch === branch;
 }
 
-/** The branch's newest CI runs into `ring`. The GitHub state reader (PAN-6698 WI-14) calls it with a conditional `ghApi`. */
-export async function readBranchRuns(repository: string, branch: string, ghApi: ProjectCiGhApi, ring: CommitRing = liveRing): Promise<void> {
+/** The branch's newest CI runs into the ring. The GitHub state reader calls it with a conditional `ghApi`. */
+export async function readBranchRuns(repository: string, branch: string, ghApi: ProjectCiGhApi): Promise<void> {
   const at = Date.now();
   // The default branch's CI is its push runs; another branch's may be a PR's.
   const query = `branch=${encodeURIComponent(branch)}${isDefaultBranch(repository, branch) ? '&event=push' : ''}&per_page=20`;
@@ -94,12 +94,12 @@ export async function readBranchRuns(repository: string, branch: string, ghApi: 
     hasCiWorkflow = false;
     runs = await listRuns(ghApi, `repos/${repository}/actions/runs?${query}`);
   }
-  recordRuns(repository, branch, runs, ring);
+  recordRuns(repository, branch, runs);
   for (const sha of new Set(runs.map((run) => run.head_sha))) {
     // Without a CI workflow a busy commit's runs may continue past this page, so only a read by sha confirms it.
-    if (sha && hasCiWorkflow) recordCiCheck(repository, branch, { sha, at }, ring);
+    if (sha && hasCiWorkflow) recordCiCheck(repository, branch, { sha, at });
   }
-  recordCiCheck(repository, branch, { hasCiWorkflow, at }, ring);
+  recordCiCheck(repository, branch, { hasCiWorkflow, at });
 }
 
 async function readCommitRuns(repository: string, branch: string, sha: string, ghApi: ProjectCiGhApi): Promise<void> {
@@ -132,8 +132,8 @@ async function spaced(key: string, spacingMs: number, read: () => Promise<void>)
  * cancelled CI run (was it replaced by a newer commit's?), or, in a repository
  * without a CI workflow, suites that may not be all of them.
  */
-export function needsConfirmation(repository: string, branch: string, sha: string, ring: CommitRing = liveRing): boolean {
-  const record = readBranchRecord(repository, branch, ring);
+export function needsConfirmation(repository: string, branch: string, sha: string): boolean {
+  const record = readBranchRecord(repository, branch);
   const commit = record?.commits.get(sha);
   if (!record || !commit) return false;
   const suites = ciSuitesOf(record, commit);
