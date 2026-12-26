@@ -4,17 +4,17 @@
     "created": "2026-12-26T21:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7438: Count every real GitHub request and connection, and set a budget at the network door",
-    "updated": "2026-12-26T21:45:44.083Z"
+    "updated": "2026-12-26T21:46:10.600Z"
   },
   "plan": {
     "id": "pan-7438",
     "title": "Count every real GitHub request and connection, and set a budget at the network door",
-    "status": "proposed",
+    "status": "running",
     "uid": "be0e9c90-f059-427c-855d-21c2b624c643",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-26T21:45:00Z",
-    "updated": "2026-12-26T21:45:44.083Z",
+    "updated": "2026-12-26T21:46:10.600Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7438",
@@ -529,5 +529,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
