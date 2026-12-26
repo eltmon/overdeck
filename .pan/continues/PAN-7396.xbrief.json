@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7396",
   "created": "2026-12-26T17:54:50.357Z",
-  "updated": "2026-12-26T17:58:24Z",
+  "updated": "2026-12-26T18:15:33Z",
   "gitState": {},
   "decisions": [
     {
@@ -19,6 +19,11 @@
       "id": "D3",
       "summary": "A deletion needs a fresh answer, and silence means keep (lead conversation, 2026-12-26).",
       "recordedAt": "2026-12-26T17:58:24Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The merge queue and the merge door ask GitHub when the local state says merged; the previews of due merges go out in the pulse lane, once per change of the pull request, so that saving data adds no polling.",
+      "recordedAt": "2026-12-26T18:15:33Z"
     }
   ],
   "hazards": [
@@ -174,6 +179,62 @@
     "operator-view.ac3": {
       "status": "completed",
       "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "fix-red-main-silence": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-red-main-silence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-red-main-silence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-merge-same-pr": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-merge-same-pr.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-merge-same-pr.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-delete-fresh": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-delete-fresh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-delete-fresh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-delete-fresh.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-due-merge-lane": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-due-merge-lane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-due-merge-lane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
+    },
+    "fix-due-merge-lane.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:15:33Z"
     }
   }
 }
