@@ -115,16 +115,21 @@ What was known before the stop is still true until the pulse says that something
 | `kept-close-out` (deacon) | The merge of a waiting issue; why it waits | None, a merge stays; the issue's `updatedAt` and the pull requests that name it, for at most 6 hours |
 | `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch |
 | `kept-membership` (dashboard) | The issue lists, issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch |
-| `kept-ci` (dashboard) | Settled CI of a default branch, also "no such workflow" | Its head, its checks and the dashboard's CI record |
+| `kept-ci` (dashboard), CI record | The finished CI of a default branch, as the CI refill read it. It is written into the empty record after a start | Its head and its checks; a finished red also the UTC day |
+| `kept-ci` (dashboard), missing workflow | "This repository has no `ci.yml`" | The head of the default branch |
+| `kept-ci` (dashboard), red-main patrol | The settled verdict on a default branch | Its head, its checks and the dashboard's CI record |
 
 - A kept answer may make Overdeck wait or show something. Whatever closes, merges or deletes asks GitHub right before.
-- A red, an unfinished or a failed answer is never kept, and neither is a reason that could not be read.
+- An unfinished or a failed answer is never kept, and neither is a reason that could not be read.
+- The CI record is kept only when the pulse says the same about the same commit: a green under `success`, a finished red under `failure`, no runs at all under `success`, `failure` or `none`. A commit that is `pending` keeps nothing, and neither does a CI head behind the head of the branch. After a start the record stays empty until the pulse has confirmed the mark, so an old green is never shown first (PAN-7437).
+- A finished red of the CI record is kept until the UTC day ends. The pulse does not show a rerun that passes while another check keeps the commit red, so the red is read again once a day. The patrol keeps no red.
+- "No `ci.yml`" is remembered only after a real `HTTP 404`, for that one commit. A refusal, a pause or a lost connection says nothing.
 - Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
 - One read of changes answers both issue lists of a gather, only while it is on its way and only for the same state of the issues. An answer from before a change is never kept as the state after it.
 - While the pulse has not said yet what changed, the close-out waits, for at most 15 minutes. Then it asks as if nothing had been kept.
 - A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later.
 
-`second-start.test.ts` starts a simulated home twice and counts the reads.
+`second-start.test.ts` starts a simulated home twice and counts the reads. `main-ci-restart.test.ts` does it for the CI of 11 projects, with the CI record as the real event reducer builds it.
 
 Page rules:
 

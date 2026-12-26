@@ -20,6 +20,7 @@ vi.mock('../../workspace-manager/issue-members.js', async (original) => ({
 }));
 
 import { keepWatchedCi, resetRedMainWatchForTests, watchCi } from '../../../dashboard/server/services/red-main-watch.js';
+import { keepMissingWorkflows } from '../../ci/project-ci-github.js';
 import { readMainCiState } from '../../ci/red-main.js';
 import { closeOutChangeMark } from '../../cloister/auto-close-out-deps.js';
 import { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues, type AutoCloseOutDeps, type KeptCloseOut } from '../../cloister/auto-close-out-patrol.js';
@@ -55,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   keepMembershipAnswers(null);
   keepWatchedCi(null);
+  keepMissingWorkflows(null);
   vi.useRealTimers();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -72,6 +74,7 @@ async function live(minutes: number): Promise<string[]> {
   const from = reads.length;
   keepMembershipAnswers(file('membership'));
   keepWatchedCi(file('ci'));
+  keepMissingWorkflows(file('ci'));
   const world = startLocalReader(github);
 
   const mergedAt = new Date(Date.parse('2026-12-20T09:00:00Z')).toISOString();

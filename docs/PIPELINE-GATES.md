@@ -602,6 +602,11 @@ main's CI treat a commit without a decisive run as "keep looking," not
   branch head. It falls back to the branch head when the project has no such
   workflow. Both the REST fill (`overdeck/project-ci-fill.ts`) and the
   `check_suite` webhook (`webhook-handlers.ts`) verify against this CI head.
+  The fill asks once per commit whether the workflow is missing. After a
+  restart the record is empty until the first fill, 2 minutes after the start.
+  The fill puts back what was kept while the local GitHub state still names the
+  same commit and the same result, and reads only the projects where it does
+  not (PAN-7437, [GITHUB-STATE.md](GITHUB-STATE.md)).
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
   in-progress and `cancelled` runs), and the deploy rule is

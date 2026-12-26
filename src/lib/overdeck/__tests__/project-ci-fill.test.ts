@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { GitHubQuotaPausedError } from '../../github-quota/pause-gate.js';
+import { ciWorkflowMissingAt, keepMissingWorkflows } from '../../ci/project-ci-github.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../github-state/local-state.js';
 import type { ProjectConfig } from '../../projects.js';
 import {
@@ -312,6 +314,12 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
       delete: (key: string) => void entries.delete(key),
     };
     beforeEach(() => entries.clear());
+    it('fills nothing whose branch did not move', async () => {
+      expect(await callsAfterRestart({})).toBe(0);
+      entries.clear();
+      expect(await callsAfterRestart({}, { meanwhile: () => { branch.sha = 'sha-new'; } })).toBeGreaterThan(0);
+    });
+
     async function callsAfterRestart(runs: Parameters<typeof run>[1], options: { stored?: boolean; meanwhile?: () => void } = {}): Promise<number> {
       const fill = (ghApi: ReturnType<typeof ghApiWithRuns>, stored: boolean) =>
         fillAllProjectCi({ ghApi, append: async () => stored, projects: [project], state: createProjectCiFillState(kept) });
@@ -322,16 +330,83 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
       return ghApi.mock.calls.length;
     }
 
-    it('fills nothing whose branch did not move', async () => {
-      expect(await callsAfterRestart({})).toBe(0);
-      entries.clear();
-      expect(await callsAfterRestart({}, { meanwhile: () => { branch.sha = 'sha-new'; } })).toBeGreaterThan(0);
-    });
-
-    it('fills again what was red or unfinished, and what the dashboard could not store', async () => {
-      expect(await callsAfterRestart({ conclusion: 'failure' })).toBeGreaterThan(0);
+    it('fills again what was unfinished, and what the dashboard could not store', async () => {
       expect(await callsAfterRestart({ status: 'in_progress', conclusion: null })).toBeGreaterThan(0);
       expect(await callsAfterRestart({}, { stored: false })).toBeGreaterThan(0);
+    });
+
+    it('fills a red again only when the checks of the commit do not say failure too (PAN-7437)', async () => {
+      expect(await callsAfterRestart({ conclusion: 'failure' })).toBeGreaterThan(0);
+      branch.checks = 'failure';
+      expect(await callsAfterRestart({ conclusion: 'failure' })).toBe(0);
+    });
+
+    it('appends the kept observation until the dashboard has stored it (PAN-7437)', async () => {
+      await fillAllProjectCi({ ghApi: ghApiWithRuns([[run(101)]]), append: async () => true, projects: [project], state: createProjectCiFillState(kept) });
+      const ghApi = ghApiWithRuns([[run(101)]]);
+      const append = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+      const state = createProjectCiFillState(kept);
+      const look = () => fillAllProjectCi({ ghApi, append, projects: [project], state });
+      expect([await look(), await look(), await look()]).toEqual([0, 1, 0]);
+      expect(append).toHaveBeenCalledTimes(2);
+      expect(ghApi).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['repository', { github_repo: 'eltmon/other' }], ['default branch', { workspace: { default_branch: 'trunk' } }],
+    ])('ignores what was kept for another %s (PAN-7437)', async (_, config) => {
+      await fillAllProjectCi({ ghApi: ghApiWithRuns([[run(101)]]), append: async () => true, projects: [project], state: createProjectCiFillState(kept) });
+      const append = vi.fn(async () => true);
+      const ghApi = vi.fn(async () => { throw new Error('offline'); });
+      await fillAllProjectCi({ ghApi, append, projects: [{ ...project, config: { ...project.config, ...config } }], state: createProjectCiFillState(kept) });
+      expect(append).not.toHaveBeenCalled();
+      expect(ghApi).toHaveBeenCalled();
+    });
+
+    it.each(['the checks', 'the record'])('appends and keeps nothing when %s changed while it was read (PAN-7437)', async (what) => {
+      let record: { repo: string; branch: string; headSha: string; suites: Record<string, { status: string; conclusion: string | null }> } | null = null;
+      const answers = ghApiWithRuns([[run(101)]]);
+      const ghApi = vi.fn(async (path: string) => {
+        if (what === 'the checks') branch.checks = 'pending';
+        else record = { repo: 'eltmon/overdeck', branch: 'main', headSha: 'sha-next', suites: {} };
+        return answers(path);
+      });
+      const append = vi.fn(async () => true);
+      await fillAllProjectCi({ ghApi, append, projects: [project], state: createProjectCiFillState(kept), knownCi: () => record });
+      expect(ghApi).toHaveBeenCalledTimes(2);
+      expect(append).not.toHaveBeenCalled();
+      expect(entries.size).toBe(0);
+    });
+
+    it('keeps nothing without a local state, and looks up the CI head a second time (PAN-7437)', async () => {
+      unregister();
+      const ghApi = ghApiWithRuns([[run(101)]]);
+      const append = vi.fn(async () => true);
+      await fillAllProjectCi({ ghApi, append, projects: [project], state: createProjectCiFillState(kept) });
+      expect(ghApi.mock.calls.filter(([path]) => path === CI_HEAD_PATH)).toHaveLength(2);
+      expect(append).toHaveBeenCalledTimes(1);
+      expect(entries.size).toBe(0);
+    });
+
+    describe('a missing workflow (PAN-7437)', () => {
+      beforeEach(() => keepMissingWorkflows(kept));
+      afterEach(() => keepMissingWorkflows(null));
+      const failing = (error: Error) => fillAllProjectCi({ ghApi: async () => { throw error; }, append: async () => true, projects: [project] });
+
+      it('is remembered for the commit after a 404', async () => {
+        await failing(Object.assign(new Error('Command failed: gh api'), { stderr: 'gh: Not Found (HTTP 404)' }));
+        expect(ciWorkflowMissingAt('Eltmon/Overdeck', 'sha-current')).toBe(true);
+        expect(ciWorkflowMissingAt('eltmon/overdeck', 'sha-new')).toBe(false);
+      });
+
+      it.each([
+        ['HTTP 403', new Error('gh: Forbidden (HTTP 403)')],
+        ['a quota refusal', new GitHubQuotaPausedError({ pool: 'user', bucket: 'core', kind: 'primary', until: '2026-12-26T13:00:00Z' } as ConstructorParameters<typeof GitHubQuotaPausedError>[0])],
+        ['a lost connection', Object.assign(new Error('Command failed: gh'), { stderr: 'error connecting to api.github.com\ncheck your internet connection' })],
+      ])('is not remembered after %s', async (_, error) => {
+        await failing(error);
+        expect(entries.size).toBe(0);
+      });
     });
   });
 
@@ -339,7 +414,8 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
     const ghApi = ghApiWithRuns([[run(101, { status: 'in_progress', conclusion: null })]]);
     const state = createProjectCiFillState();
     for (let quarter = 0; quarter < 3; quarter += 1) await fillAllProjectCi({ ghApi, append: async () => true, projects: [project], state });
-    expect(ghApi.mock.calls.length).toBe(9);
+    // Two reads each: the local state says whether the CI head moved meanwhile (PAN-7437).
+    expect(ghApi.mock.calls.length).toBe(6);
   });
 
   it('asks for a pulse and reads nothing while the branch is not known', async () => {

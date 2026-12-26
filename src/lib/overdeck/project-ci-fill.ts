@@ -8,7 +8,7 @@ import {
   resolveCiHead,
   type ProjectCiGhApi,
 } from '../ci/project-ci-github.js';
-import { gitHubLocalState } from '../github-state/local-state.js';
+import { gitHubLocalState, type GitHubLocalState } from '../github-state/local-state.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
 
@@ -28,48 +28,99 @@ interface ProjectCiFillState {
   fingerprints: Map<string, string>;
   /** PAN-7396: what each project's local state said before its last fill. */
   filled: Map<string, Filled>;
-  /** PAN-7419: settled fills survive a restart, under what the local state said of the branch. */
+  /** PAN-7437: settled observations survive a restart, under what the local state said of the branch. */
   kept?: Pick<KeptAnswers<unknown>, 'get' | 'set' | 'delete'>;
 }
 
-interface KeptFill { record: string | null; fingerprint: string }
+interface KeptFill { observation: HeadObservation }
 
 interface Filled {
-  branch: string;
-  /** The CI record that others keep, as it was at the last look. */
+  /** The commit and the checks of the branch, as the local state named them. '' without a local state. */
+  mark: string;
+  /** The CI record that others keep, as it was when somebody last had one. */
   record: string | null;
   /** A suite had not finished, or the fill failed: the next look fills again. */
   open: boolean;
 }
 
 type KnownCi = (projectKey: string) => Pick<HeadObservation, 'repo' | 'branch' | 'headSha' | 'suites'> | null;
+type Branch = NonNullable<ReturnType<GitHubLocalState['defaultBranch']>>['value'];
+
+const DAY_MS = 24 * 60 * 60_000;
+const branchOf = (project: Project): string => project.config.workspace?.default_branch ?? 'main';
+const keptKey = (project: Project): string => `head:${project.key}`;
+const markOf = ({ sha, checks }: Branch): string => JSON.stringify([sha, checks]);
+/** A red is good for one UTC day: a rerun that passes does not show while another check keeps the commit red. */
+const redMarkOf = ({ sha, checks }: Branch): string => JSON.stringify([sha, checks, Math.floor(Date.now() / DAY_MS)]);
+const recordOf = (project: Project, knownCi: KnownCi | undefined): string | null => {
+  const record = knownCi?.(project.key);
+  return record ? projectionFingerprint(record) : null;
+};
+const isFinished = (suite: ProjectCiSuite): boolean => suite.status === 'completed';
+const hasFailed = (suite: ProjectCiSuite): boolean => isFinished(suite) && !['success', 'skipped', 'neutral'].includes(suite.conclusion ?? '');
+
+/**
+ * The mark under which an observation may come back after a restart, or null.
+ * Only one of the very commit that the local state names, and only while the
+ * local state says the same about it (PAN-7437).
+ */
+function keepMark({ headSha, suites }: HeadObservation, branch: Branch): string | null {
+  const all = Object.values(suites);
+  if (headSha !== branch.sha || branch.checks === 'pending' || !all.every(isFinished)) return null;
+  if (all.length === 0) return markOf(branch);
+  if (all.some(hasFailed)) return branch.checks === 'failure' ? redMarkOf(branch) : null;
+  return branch.checks === 'success' ? markOf(branch) : null;
+}
+
+function keptObservation(project: Project, branch: Branch, kept: ProjectCiFillState['kept']): HeadObservation | null {
+  const entry = kept?.get(keptKey(project), markOf(branch)) ?? kept?.get(keptKey(project), redMarkOf(branch));
+  const observation = (entry?.value as KeptFill | undefined)?.observation;
+  // The project may have moved to another repository or default branch meanwhile.
+  return observation?.repo === project.config.github_repo && observation?.branch === branchOf(project) ? observation : null;
+}
+
+type Look =
+  | { do: 'nothing' }
+  /** The record is gone since the start, and what was kept is still true. */
+  | { do: 'restore'; observation: HeadObservation; mark: string }
+  /** `branch` is null without a local state. */
+  | { do: 'fill'; branch: Branch | null; mark: string; record: string | null };
 
 /**
  * Whether anything about the project's CI moved since its last fill. Without a
  * local GitHub state nobody can tell, so it is filled. While the local state
  * does not know the branch, nothing is asked: a pulse is.
  */
-function needsFill(project: Project, state: ProjectCiFillState, knownCi: KnownCi | undefined): Omit<Filled, 'open'> | false {
+function lookAt(project: Project, state: ProjectCiFillState, knownCi: KnownCi | undefined): Look {
   const repo = project.config.github_repo!;
   const local = gitHubLocalState();
-  if (!local) return { branch: '', record: null };
-  const known = local.defaultBranch(repo);
-  if (!known) {
+  if (!local) return { do: 'fill', branch: null, mark: '', record: null };
+  const branch = local.defaultBranch(repo)?.value;
+  if (!branch) {
     void local.refresh({ repository: repo });
-    return false;
+    return { do: 'nothing' };
   }
-  const record = knownCi?.(project.key) ?? null;
-  const now = { branch: JSON.stringify(known.value), record: record && projectionFingerprint(record) };
-  let last = state.filled.get(project.key);
-  const saved = last ? null : state.kept?.get(`fill:${project.key}`, now.branch)?.value as KeptFill | undefined;
-  if (saved) {
-    state.filled.set(project.key, last = { branch: now.branch, record: saved.record, open: false });
-    state.fingerprints.set(project.key, saved.fingerprint);
+  const mark = markOf(branch);
+  const record = recordOf(project, knownCi);
+  const fill: Look = { do: 'fill', branch, mark, record };
+  const last = state.filled.get(project.key);
+  if (!last) {
+    const observation = keptObservation(project, branch, state.kept);
+    if (!observation) return fill;
+    if (record === null) return { do: 'restore', observation, mark };
+    // A webhook was faster than this look.
+    const fingerprint = projectionFingerprint(observation);
+    if (record !== fingerprint) return fill;
+    state.filled.set(project.key, { mark, record, open: false });
+    state.fingerprints.set(project.key, fingerprint);
+    return { do: 'nothing' };
   }
-  if (!last || last.open || last.branch !== now.branch) return now;
-  const recordMoved = now.record !== last.record && now.record !== state.fingerprints.get(project.key);
-  last.record = now.record;
-  return recordMoved ? now : false;
+  if (last.open || last.mark !== mark) return fill;
+  // No record says nothing: it is empty after a start until somebody writes it.
+  if (record === null || record === last.record) return { do: 'nothing' };
+  if (record !== state.fingerprints.get(project.key)) return fill;
+  last.record = record;
+  return { do: 'nothing' };
 }
 
 export function createProjectCiFillState(kept?: ProjectCiFillState['kept']): ProjectCiFillState {
@@ -96,19 +147,28 @@ function projectionFingerprint(observation: Pick<HeadObservation, 'repo' | 'bran
 /** Fetch a complete Actions projection for the independently-resolved CI head
  * (PAN-4618: the newest push run of the CI workflow, not necessarily the
  * branch head — a bookkeeping push advances the branch but starts no run).
- * The second CI-head lookup prevents publishing a projection when a CI run
- * started meanwhile would make it stale. */
+ *
+ * A projection that was replaced while it was read must not be published. The
+ * caller's `moved` tells that from the local state (PAN-7437). Without a local
+ * state there is no `moved`, and the CI head is looked up a second time. */
 export async function fillProjectCiObservation(
   project: Project,
-  deps: { ghApi?: ProjectCiGhApi; now?: () => string } = {},
+  deps: {
+    ghApi?: ProjectCiGhApi;
+    now?: () => string;
+    /** The commit the local state names, so that a missing workflow is asked about once. */
+    branchHead?: string;
+    /** Whether anything about the branch's CI changed since the read began. */
+    moved?: () => boolean;
+  } = {},
 ): Promise<HeadObservation | null> {
   const repo = project.config.github_repo;
   if (!repo) return null;
-  const branch = project.config.workspace?.default_branch ?? 'main';
+  const branch = branchOf(project);
   const ghApi = deps.ghApi ?? projectCiGhApi;
 
   try {
-    const headSha = await resolveCiHead(repo, branch, ghApi);
+    const headSha = await resolveCiHead(repo, branch, ghApi, deps.branchHead);
     if (!headSha) return null;
 
     const runs: WorkflowRun[] = [];
@@ -122,8 +182,7 @@ export async function fillProjectCiObservation(
       if (pageRuns.length < 100) break;
     }
 
-    const verifiedHeadSha = await resolveCiHead(repo, branch, ghApi);
-    if (verifiedHeadSha !== headSha) return null;
+    if (deps.moved ? deps.moved() : await resolveCiHead(repo, branch, ghApi) !== headSha) return null;
 
     const observedAt = deps.now?.() ?? new Date().toISOString();
     const suites: Record<string, ProjectCiSuite> = {};
@@ -173,35 +232,41 @@ export async function fillAllProjectCi(
 
   for (const project of projects) {
     if (!project.config.github_repo) continue;
-    const due = needsFill(project, state, deps.knownCi);
-    if (!due) continue;
+    const look = lookAt(project, state, deps.knownCi);
+    if (look.do === 'nothing') continue;
+    if (look.do === 'restore') {
+      // Its own `observedAt`, so whatever a webhook said since then wins in the reducer.
+      if (!await append({ type: 'project.ci_head_observed', timestamp: deps.now?.() ?? new Date().toISOString(), payload: look.observation })) continue;
+      const fingerprint = projectionFingerprint(look.observation);
+      state.filled.set(project.key, { mark: look.mark, record: fingerprint, open: false });
+      state.fingerprints.set(project.key, fingerprint);
+      appended += 1;
+      continue;
+    }
+    const { branch, mark, record } = look;
     const observation = await fillProjectCiObservation(project, {
       ghApi: deps.ghApi,
       now: deps.now,
+      ...(branch ? {
+        branchHead: branch.sha,
+        moved: () => {
+          const now = gitHubLocalState()?.defaultBranch(project.config.github_repo!)?.value;
+          return !now || markOf(now) !== mark || recordOf(project, deps.knownCi) !== record;
+        },
+      } : {}),
     });
-    const settled = observation !== null && Object.values(observation.suites).every((suite) => suite.status === 'completed');
-    state.filled.set(project.key, { ...due, open: !settled });
-    if (!observation) continue;
+    const settled = observation !== null && Object.values(observation.suites).every(isFinished);
+    state.filled.set(project.key, { mark, record, open: !settled });
 
-    const fingerprint = projectionFingerprint(observation);
-    // A red or unfinished CI is read again after a start. The next look compares the record with the
-    // fingerprint too, so the record as it was before this fill will do.
-    const green = Object.values(observation.suites).every((suite) => suite.status === 'completed' && ['success', 'skipped', 'neutral'].includes(suite.conclusion ?? ''));
-    const keep = (): void => {
-      if (green && due.branch !== '') state.kept?.set(`fill:${project.key}`, due.branch, { record: due.record, fingerprint } satisfies KeptFill);
-      else state.kept?.delete(`fill:${project.key}`);
-    };
-    if (state.fingerprints.get(project.key) === fingerprint) {
-      keep();
-      continue;
-    }
-    if (await append({
-      type: 'project.ci_head_observed',
-      timestamp: observation.observedAt,
-      payload: observation,
-    })) {
-      state.fingerprints.set(project.key, fingerprint);
-      keep();
+    const fingerprint = observation && projectionFingerprint(observation);
+    const stored = observation !== null && (state.fingerprints.get(project.key) === fingerprint
+      || await append({ type: 'project.ci_head_observed', timestamp: observation.observedAt, payload: observation }));
+    const keepAs = stored && branch ? keepMark(observation, branch) : null;
+    if (keepAs !== null) state.kept?.set(keptKey(project), keepAs, { observation: observation! } satisfies KeptFill);
+    // An older answer must not come back for the same commit.
+    else state.kept?.delete(keptKey(project));
+    if (stored && state.fingerprints.get(project.key) !== fingerprint) {
+      state.fingerprints.set(project.key, fingerprint!);
       appended += 1;
     }
   }
