@@ -228,17 +228,16 @@ async function loadAvailableModelsState(): Promise<AvailableModelsState> {
     const conversations = settingsRes.status === 'fulfilled' ? settingsRes.value?.conversations : undefined;
     const handoffAuthorModel = conversations?.handoff_author_model;
     const claudeAuth = claudeAuthRes.status === 'fulfilled' ? claudeAuthRes.value : null;
-    const state: AvailableModelsState = {
+    return {
       ...(catalogRes.status === 'fulfilled' ? catalogRes.value : { groups: FALLBACK_GROUPS, harnessPolicy: {} }),
       compactionModel: conversations?.compaction_model || FALLBACK_COMPACTION_MODEL,
       ...(handoffAuthorModel ? { handoffAuthorModel } : {}),
       authModes: claudeAuth ? { anthropic: claudeAuth.hasAnthropicApiKey ? 'api-key' : (claudeAuth.loggedIn ? 'subscription' : undefined) } : {},
     };
-    // A save meanwhile made this answer old: give it to who waits for it, but keep nothing.
-    if (availableModelsPromise === load) availableModelsCache = state;
-    return state;
   })();
   availableModelsPromise = load;
+  // A save meanwhile made this answer old: whoever waits for it gets it, but it is not kept.
+  void load.then((state) => { if (availableModelsPromise === load) availableModelsCache = state; });
   return load;
 }
 
