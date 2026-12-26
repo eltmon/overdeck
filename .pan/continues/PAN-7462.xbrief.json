@@ -2,10 +2,16 @@
   "version": "1",
   "issueId": "PAN-7462",
   "created": "2026-12-26T23:35:04Z",
-  "updated": "2026-12-26T23:36:51Z",
+  "updated": "2026-12-26T23:49:16Z",
   "gitState": {},
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T23:48Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-26T23:48:39.381Z"
+    }
+  ],
   "decisions": [
     {
       "id": "D1",
@@ -16,6 +22,16 @@
       "id": "D2",
       "summary": "The check was added in July 2026 so that only issues in the pipeline are attributed. All three places that report have just moved such an issue, so it protects nothing there.",
       "recordedAt": "2026-12-26T23:35:04Z"
+    },
+    {
+      "id": "D3",
+      "summary": "docs/TELEMETRY.md promised a check of the pipeline membership before harness and model are sent. That promise is replaced by what is true now (review of 1fb14cb1).",
+      "recordedAt": "2026-12-26T23:49:16Z"
+    },
+    {
+      "id": "D4",
+      "summary": "With telemetry off, the state file is not read either, as the issue asks.",
+      "recordedAt": "2026-12-26T23:49:16Z"
     }
   ],
   "hazards": [
@@ -54,5 +70,14 @@
       "status": "completed",
       "doneAt": "2026-12-26T23:36:51Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-26T23:48:39Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7462\n\n# Review — PAN-7462\n## Verdict: CHANGES REQUESTED — docs/TELEMETRY.md still promises the membership check this PR removes\n## Context\n- Run ID: agent-pan-7462-review-1fb14cb1\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7462/.pan/review/agent-pan-7462-review-1fb14cb1/context.json\n- Branch / workspace: feature/pan-7462, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7462 (PR #7467)\n- HEAD reviewed: 1fb14cb109fafc988c42e9144189a1cdfe7bf07d\n- Base / prior cycle SHA: 5181f5b98f86e8ce5060eb910ad78d53c67ce444 / none\n\n## Blocking Findings\n### [requirements] The telemetry disclosure states a guarantee that is no longer true — `docs/TELEMETRY.md:1034-1038`\n- Severity: !\n- Classification / requirement scope: implementation defect (incomplete docs item); in_pr_scope\n- Trigger and changed-code connection: the PR deletes `readCanonicalPipelineMembership` from `src/lib/telemetry/pipeline.ts` and edits the event row at line 177 of this file. It leaves this paragraph below the generated lists:\n  > Pipeline attribution is emitted only after the canonical pipeline-membership resolver confirms that the issue is in the pipeline, so a stale or orphaned agent's on-disk state cannot supply harness or model metadata for an issue that already left the pipeline.\n- Expected / observed / impact: this PR makes a privacy guarantee in the public telemetry contract false. The new row says the state file is the only source; the same file still says a resolver checks membership first. No resolver runs now, and a leftover state file of a work agent can supply harness and model for an issue that left the pipeline (the plan accepts this as hazard H1). A reader who decides on telemetry from this file gets a false promise. The plan's docs item, \"The docs say what a stage report reads\", is therefore incomplete, although the wording of the row itself meets criterion 4.\n- Evidence: static. Commit 1b3734d8702 added the check and this paragraph together; this PR removes only the check. `tests/unit/telemetry-docs.test.ts` (12 pass) and `npm run lint:docs` (pass) do not cover this prose. A search of tests, scripts and packages/contracts found nothing that pins the sentence, and configuration/telemetry.mdx and reference/posthog-agents.mdx do not repeat the promise, so only this paragraph has to change.\n- Fix: replace the sentence with the present behavior, for example: \"Pipeline attribution comes only from the state file of the issue's work agent. Nothing checks whether the issue is still in the pipeline; an issue without a work agent, or without a known harness and model, sends no event.\"\n\n## Non-blocking Findings\n### [requirements] With telemetry off, the state file is still read — `src/lib/telemetry/pipeline.ts:74-83`\n- Severity: ~ ; specification gap, in_pr_scope\n- The issue asks: \"With telemetry off, nothing is read for it.\" The plan has no criterion or decision for it. `capturePipelineStageForIssue` and `closeOut` resolve the context before the analytics service decides whether it is enabled, so one local `state.json` is still read. No request is sent, so the cost is negligible. Either check first or record the decision in the plan.\n\n### [correctness] Some reports that were dropped before may now be sent — plan decision D2, PR text \"when it is sent\"\n- Severity: ? ; unconfirmed hypothesis, in_pr_scope\n- The old rule returned \"not in the pipeline\" for a closed issue without an open PR (`src/lib/pipeline-membership.ts:140-157`). A PR with \"Closes #n\" can close its issue at merge. The handoff moves the issue to verifying_on_main before it reports `merged` (`src/lib/cloister/merge-agent.ts:445`), which may reopen it, so the old check may have passed there. For `closed_out` the context is read before the ceremony closes the issue, so an issue that was open then is unchanged; one already closed was dropped before.\n- Not established whether any real report was affected. Comparing `merged` and `closed_out` counts before and after the release would show it. The new behavior fits the event's meaning, so no code change is asked.\n\n### [correctness] The new test never sees an event being sent — `tests/unit/lib/telemetry/pipeline-events.test.ts:68-88`\n- Severity: ?\n- It calls `capturePipelineStageForIssue` for the three stages with telemetry disabled and asserts only that nothing was asked. The issue asks that each \"report their stage\". The resolved context and `capturePipelineStage` are asserted separately, and the code joining them is one line, so the gap is small. An enabled fake analytics service would close it.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| src/lib/telemetry/pipeline.ts | Reviewed. Removal is clean, no orphaned imports; the only production reader is `getAgentState`, a local file read. |\n| src/lib/lifecycle/workflows.ts | Reviewed. Comment only; context is still read before teardown. |\n| tests/unit/lib/telemetry/pipeline-events.test.ts | Reviewed. See the note above. |\n| docs/TELEMETRY.md | Reviewed. Blocking finding. |\n| changelog.d/pan-7462.md | Reviewed. Accurate, format passes. |\n| .pan/specs/2026-12-26-PAN-7462-…xbrief.json, .pan/continues/PAN-7462.xbrief.json | Reviewed. See the notes on the telemetry-off request and D2. |\n\n- Correctness: callers traced at `verification-runner.ts:888`, `merge-agent.ts:445`, `workflows.ts:381-501`. No defect in the code change.\n- Security: no new input or sink. The event still carries only enum values.\n- Performance: the whole-project gather is gone from this path; one local file read remains.\n- Requirements/UX: no UI. Docs blocker above.\n\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| 1. Event has stage, harness, model; no request | Met | Static trace of the three callers; focused tests. The joined send is not asserted by a test. |\n| 2. No agent or no model: nothing reported, no request | Met | Null context returns early; two tests. |\n| 3. Module imports nothing that gathers the pipeline | Met | The three dynamic imports are deleted; static imports are contracts, the reader and `service.ts`. |\n| 4. The row names the state file as the only source | Met for the row; docs item incomplete | Line 177 is right, lines 1034-1038 contradict it. |\n| 5. Changelog entry passes lint:docs | Met | `npm run lint:docs` passed. |\n\n## Verification\n- `npx vitest run` on pipeline-events, telemetry service, prime-agent-no-loss-audit and lifecycle workflows tests: 4 files, 225 passed, 1 skipped.\n- `npx vitest run tests/unit/telemetry-docs.test.ts`: 12 passed.\n- `npm run lint:docs`: passed.\n- CI at the last look: `integrations` passed, `dist` pending, no test job listed yet. The CI test job is unverified.\n- `npm run lint:effect-diagnostics`: passed on this HEAD, 217 known findings, none new.\n- Not run: typecheck (left to verification and CI; unverified here). The PR's claim that the test fails with the gather restored was not re-run.\n- CodeRabbit and Semgrep: no findings in the manifest.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7462/.pan/review/agent-pan-7462-review-1fb14cb1/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7462 -m \"Fixed review issues\"`"
+    }
+  ]
 }

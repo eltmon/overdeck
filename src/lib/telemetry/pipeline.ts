@@ -10,6 +10,7 @@ import {
 import {
   getAnalyticsClientTypeForProcess,
   getAnalyticsService,
+  isTelemetryOn,
   trackAnalyticsTask,
 } from './service.js';
 const HARNESSES = new Set<Harness>(['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity']);
@@ -34,12 +35,14 @@ export function toTelemetryModelFamily(model: string): TelemetryModelFamily {
 /**
  * PAN-7462: harness and model from the state file of the issue's work agent, and
  * from nowhere else. A report must never cause a request; what is not known is
- * not reported.
+ * not reported. With telemetry off, not even that file is read.
  */
 export async function resolvePipelineTelemetryContext(
   issueId: string,
   readAgent: (agentId: string) => PipelineTelemetryAgentState | null = readPipelineTelemetryAgentState,
+  isOn: () => boolean = isTelemetryOn,
 ): Promise<PipelineTelemetryContext | null> {
+  if (!isOn()) return null;
   const state = readAgent(`agent-${issueId.toLowerCase()}`);
   if (
     !state?.harness ||

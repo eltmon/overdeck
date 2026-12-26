@@ -1032,10 +1032,12 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 <!-- telemetry-lists:end -->
 
 Raw counts and timings are never sent; GitHub quota points and remaining
-values are sent only as the buckets above. Pipeline attribution is emitted only
-after the canonical pipeline-membership resolver confirms that the issue is in
-the pipeline, so a stale or orphaned agent's on-disk state cannot supply
-harness or model metadata for an issue that already left the pipeline.
+values are sent only as the buckets above. The harness and model family of
+`pipeline_stage_changed` come only from the state file of the issue's work
+agent. Overdeck reads it when a verification passed, a merge was completed or an
+issue is closed out, and does not check separately whether the issue is still in
+the pipeline. An issue without a work agent, or without a known harness and
+model, sends no event. With telemetry off, the file is not read for this.
 
 ## Overdeck Anywhere events
 
