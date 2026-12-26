@@ -30,12 +30,20 @@ vi.mock('../../../lib/cloister/pipeline-journal.js', async (original) => forbidA
 vi.mock('../event-store.js', async (original) => ({ ...await original<object>(), getEventStore: forbidden('getEventStore') }));
 vi.mock('node:child_process', async (original) => {
   const actual = await original<Record<string, unknown>>();
+  const { promisify } = await vi.importActual<typeof import('node:util')>('node:util');
   const starters = ['execFile', 'exec', 'spawn', 'fork', 'execFileSync', 'execSync', 'spawnSync'];
-  const recorded = Object.fromEntries(starters.map((name) => [name, (command: string, ...rest: unknown[]) => {
+  type Starter = (command: string, ...rest: unknown[]) => unknown;
+  const recording = (start: Starter): Starter => (command, ...rest) => {
     const args = Array.isArray(rest[0]) ? rest[0] : [];
     calls.push(`process: ${[command, ...args].join(' ')}`);
-    return (actual[name] as (...all: unknown[]) => unknown)(command, ...rest);
-  }]));
+    return start(command, ...rest);
+  };
+  const recorded = Object.fromEntries(starters.map((name) => {
+    const start = actual[name] as Starter & { [promisify.custom]?: Starter };
+    const custom = start[promisify.custom];
+    // Without it, `promisify(execFile)` resolves to the output alone instead of `{ stdout, stderr }`.
+    return [name, custom ? Object.assign(recording(start), { [promisify.custom]: recording(custom) }) : recording(start)];
+  }));
   return { ...actual, ...recorded, default: { ...actual, ...recorded } };
 });
 
