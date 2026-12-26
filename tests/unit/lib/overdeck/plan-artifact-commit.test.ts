@@ -258,7 +258,7 @@ describe('pushPlanArtifacts', () => {
       expect(at(home, 'rev-parse', 'HEAD')).toBe(originMain());
       expect(backups()).toEqual([head]);
       expect(at(home, 'show', `${head}:${SEQUENCE}`)).toBe(sequence(15).trim());
-      expect(readFileSync(join(home, 'src', 'app.ts'), 'utf8')).toBe('uncommitted\n');
+      expect(at(home, 'diff', '--name-only')).toBe('src/app.ts');
     });
 
     it('keeps the entries that both sides added to one order book', async () => {

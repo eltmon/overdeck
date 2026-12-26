@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-4166",
+  "created": "2026-12-26T21:37:41.000Z",
+  "updated": "2026-12-26T21:37:41.000Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Order books are merged by entry; the newest file wins only for the backlog sequence, because two writers can add entries to one book.",
+      "recordedAt": "2026-12-26T21:37:41.000Z"
+    },
+    {
+      "id": "D2",
+      "summary": "An issue that both sides added in the same way is no conflict: who added it, when, and its number in the lane may differ. The entry of upstream is taken.",
+      "recordedAt": "2026-12-26T21:37:41.000Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A held drift is filed in the feed once a day, because its message counts the commits and would otherwise be new at every write.",
+      "recordedAt": "2026-12-26T21:37:41.000Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Tried on the real drift of 188 commits against a local stand-in for the remote: a verb holds it, a person's repair pushes one commit that changes only the three expected files.",
+      "recordedAt": "2026-12-26T21:37:41.000Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "items": {
+    "plan-files-combine": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:41.000Z"
+    },
+    "plan-files-combine.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:41.000Z"
+    },
+    "plan-files-combine.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:41.000Z"
+    },
+    "plan-files-combine.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:41.000Z"
+    },
+    "plan-files-repair": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:41.000Z"
+    },
+    "plan-files-repair.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:41.000Z"
+    },
+    "plan-files-repair.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:41.000Z"
+    },
+    "plan-files-repair.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:41.000Z"
+    }
+  }
+}
