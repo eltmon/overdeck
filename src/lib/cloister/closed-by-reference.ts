@@ -17,7 +17,6 @@
 import { existsSync } from 'node:fs';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
-import { gitHubLocalState } from '../github-state/local-state.js';
 import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
@@ -25,6 +24,7 @@ import type { ClosingPullRequestRef } from '../lifecycle/dod-closing-pr.js';
 import { KeptAnswers } from '../kept-answers.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
+import { searchMark, type RepositoryMark } from './repository-mark.js';
 
 export interface AutoCloseOutCandidate {
   issueId: string;
@@ -70,7 +70,7 @@ export interface ClosedByReferenceDeps {
   gh: (args: string[]) => Promise<string>;
   hasWorkspace: (issueId: string) => boolean;
   /** Moves when an issue changes or a pull request merges. Null while that is not known yet; undefined when nobody will know. */
-  changeMark: (repository: string) => string | null | undefined;
+  changeMark: (repository: string) => RepositoryMark;
   /** The last answers, also over a restart (PAN-7419). */
   kept: Pick<KeptAnswers<AutoCloseOutCandidate[]>, 'get' | 'set'>;
 }
@@ -83,20 +83,12 @@ const defaultDeps: ClosedByReferenceDeps = {
     return path !== null && existsSync(path);
   },
   kept: new KeptAnswers<AutoCloseOutCandidate[]>('close-out-searches'),
-  changeMark: (repository) => {
-    const local = gitHubLocalState();
-    if (!local) return undefined;
-    const issues = local?.issuesChangedAt(repository);
-    const main = local?.defaultBranch(repository);
-    if (issues && main) return `${issues.value} ${main.value.sha}`;
-    void local.refresh({ repository });
-    return null;
-  },
+  changeMark: searchMark,
 };
 
 let lastScanAt: number | null = null;
 let firstScanAt: number | null = null;
-const searches = new Map<string, { at: number; mark: string | null | undefined; found: AutoCloseOutCandidate[] }>();
+const searches = new Map<string, { at: number; mark: RepositoryMark; found: AutoCloseOutCandidate[] }>();
 
 /** Test seam: forget when the issues were last listed. */
 export function resetClosedByReferenceForTests(): void {

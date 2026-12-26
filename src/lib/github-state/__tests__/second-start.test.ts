@@ -24,7 +24,7 @@ import { readMainCiState } from '../../ci/red-main.js';
 import { closeOutChangeMark } from '../../cloister/auto-close-out-deps.js';
 import { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues, type AutoCloseOutDeps, type KeptCloseOut } from '../../cloister/auto-close-out-patrol.js';
 import { listClosedByReferenceIssues, resetClosedByReferenceForTests, type AutoCloseOutCandidate } from '../../cloister/closed-by-reference.js';
-import { listVerifyingOnMainIssues, resetVerifyingListingForTests } from '../../cloister/verifying-on-main-listing.js';
+import { type ListedIssue, listVerifyingOnMainIssues, resetVerifyingListingForTests } from '../../cloister/verifying-on-main-listing.js';
 import { KeptAnswers, type KeptName } from '../../kept-answers.js';
 import { createProjectCiFillState, fillAllProjectCi } from '../../overdeck/project-ci-fill.js';
 import { listPhaseLabeledKept, shareChanges } from '../../phase-labeled-list.js';
@@ -80,7 +80,7 @@ async function live(minutes: number): Promise<string[]> {
     readSettings: async () => ({ auto: true, delayMinutes: 60 }),
     listCandidates: async () => [
       ...await listVerifyingOnMainIssues(Date.now(), {
-        repos,
+        repos, kept: file<ListedIssue[]>('close-out-listings'),
         run: async (query) => count('verifying', 'all', JSON.stringify({
           data: Object.fromEntries([...query.matchAll(/(r\d+): repository\(owner: "acme", name: "(r\d+)"\)/g)].map(([, alias, name]) => [alias, {
             issues: { nodes: name !== 'r1' ? [] : waiting.map(({ number, updatedAt }) => ({ number, updatedAt, labels: { nodes: [{ name: 'verifying-on-main' }] } })) },
