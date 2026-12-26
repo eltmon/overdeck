@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7438",
   "created": "2026-12-26T21:46:20.706Z",
-  "updated": "2026-12-26T21:49:49.971Z",
+  "updated": "2026-12-26T21:49:50.582Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "count-real-requests.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T21:49:49.971Z"
+    },
+    "github-budget": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7438",
+      "claimedAt": "2026-12-26T21:49:50.582Z"
     }
   }
 }
