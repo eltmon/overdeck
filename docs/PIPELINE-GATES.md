@@ -4014,7 +4014,8 @@ Lines from different processes interleave in arrival order. The pool is
 the identity spent: `user` (the `gh` CLI token), `pat` (`GITHUB_TOKEN`) or
 `app` (GitHub App installation tokens). Readers aggregate the last 60
 minutes from the current and previous hour files; files older than 3 hours
-are deleted on the hour rollover. The dashboard, the deacon child, CLI
+are deleted on the hour rollover. What each dashboard start sent
+is kept apart, in `starts.jsonl` beside them ([GITHUB-STATE.md](GITHUB-STATE.md#the-budget)). The dashboard, the deacon child, CLI
 processes and the agent
 `gh` shim (beside the agent git guard; conversations get it beside a trailer-only `git` shim, PAN-5281), which
 counts every call and, for agent panes and the Flywheel conversation, refuses

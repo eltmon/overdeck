@@ -17,9 +17,9 @@ Overdeck asks GitHub rarely, never in bursts, and not at all while it cannot be 
 | `pulse` | the few reads that keep the state current | sent | held back until the next probe |
 | `background` | everything else | refused | refused |
 
-The lane comes from the call, else from the nearest `withNetworkLane`, else from the GitHub caller (`laneForGitHubCaller`), else it is `background`. In the CLI everything is `foreground`. Wrap a route that answers a page the operator opened in `withNetworkLane('foreground', …)`, and make sure that page does not ask on a timer.
+The lane comes from the call, else from the nearest `withNetworkLane`, else from the GitHub caller (`laneForGitHubCaller`), else it is `background`. In the CLI everything is `foreground`. Wrap a route that answers a page the operator opened in `withDeliberateLane(…)`, and make sure that page does not ask on a timer.
 
-A call that was not sent throws `NetworkPausedError` with `reason` (`offline`, `low-data` or `busy`) and `until`. That is never a statement about the thing asked for. `isNoAnswer(error)` (`src/lib/github-quota/no-answer.ts`) is the one test for "GitHub did not answer". Such a call must not be tried again through another program.
+A call that was not sent throws `NetworkPausedError` with `reason` (`offline`, `low-data`, `busy` or `budget`) and `until`. That is never a statement about the thing asked for. `isNoAnswer(error)` (`src/lib/github-quota/no-answer.ts`) is the one test for "GitHub did not answer". Such a call must not be tried again through another program.
 
 ### Slots
 
@@ -28,6 +28,35 @@ At most 4 requests run at once per host and process, 2 of them for work nobody w
 ### The breaker
 
 One breaker per host and process (`breaker.ts`). After 3 connection failures in a row the host counts as not reachable. Then one call at a time goes out as a probe, after 15 seconds, then twice as long after each failure, at most 90 seconds, each ±20 %. Any answer closes the breaker, an HTTP error too. A quota refusal is an answer.
+
+## The budget
+
+The dashboard server and its Deacon share one budget for `api.github.com` (`src/lib/github-quota/budget.ts`, PAN-7438). **It only reports today**: it counts, decides, logs what it would refuse, and the door sends the call anyway. `GITHUB_BUDGET_ENFORCED` is a constant in the code, with no config key and no environment variable; PAN-7439 switches it on.
+
+A **request** is one HTTP attempt: each page, retry, redirect and token request counts. A **connection** is one connection opened to GitHub. `wire-count.ts` counts Node's `fetch` at the two undici channels, and `runGh` reads the requests of a `gh` process from its own trace (`GH_DEBUG=1`), which it removes from stderr before anything else reads that. A `gh` without a trace counts as one request, marked as estimated.
+
+The door sorts each call; the first match wins:
+
+| Class | When | Refused over the budget? | Takes a place? |
+|---|---|---|---|
+| `deliberate` | an operator's action or opened page (`withDeliberateLane`, for 10 minutes), or the caller is `agent` or `cli` | never | no, counted beside the others |
+| `write` | it changes something | never: the decision is already taken | yes |
+| `decision` | lane `foreground` | when no place is left | yes |
+| `pulse` | lane `pulse` | when the places for reads are used | yes |
+| `background` | everything else | one place earlier than `pulse` | yes |
+
+- **The start**, the first 5 minutes of the server's process: 20 places, at most 10 of them for reads.
+- **Afterwards**: places come back at 12 a minute, at most 12 are held, and none is there at 5:00. Reads leave 6 of them for decisions and writes, background reads 7.
+
+A call takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, also while the budget only reports. When it is enforced, a refused read gets `NetworkPausedError` with reason `budget`.
+
+The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, it waits up to 5 seconds, then refuses a read and lets a write or a deliberate call go. A peer dashboard, a `pan` command, a verification worker and an agent's `gh` have no budget.
+
+The log gets one line for the first refusal of each caller, then one line a minute: `[github-budget] minute 2: would have refused close-out 83 (80 reads, 3 decisions)`.
+
+Each start leaves one line in `~/.overdeck/github-quota/starts.jsonl`, the newest 50 (`start-record.ts`): at minute 5, or at the shutdown when that comes earlier. `pan doctor`, `pan doctor github-quota` and **Settings → Network** show the last one. `otherCommands` in it is the number of `gh` commands that other processes ran meanwhile, from the ledger.
+
+**The test of a start.** `tests/integration/github-start-budget.test.ts` runs the real services of the server and the real Deacon patrol for 5 simulated minutes against a made-up GitHub: cold, after a quiet restart, and after a restart with two changed repositories. `scripts/github-start-ceilings.txt` holds the most requests each caller may send in the last two; a caller without a row may send nothing. The file only goes down: `scripts/lint-ratchet-audit.sh` refuses a raise or a new row, also in a commit that names an issue. When your change asks less, lower the row to the highest of 5 runs. When the test does not know a question that your change asks, teach the made-up GitHub the answer in `github-start-world.ts`.
 
 ## Low-data mode
 
@@ -172,6 +201,8 @@ The store publishes `github.pr_state_changed` and `github.ci_state_changed` over
 | Part | File |
 |---|---|
 | Door, lanes, slots | `src/lib/network/network-call.ts` |
+| Count of requests and connections | `src/lib/network/wire-count.ts` |
+| Budget, its link to the Deacon, the line of a start | `src/lib/github-quota/budget.ts`, `budget-link.ts`, `start-record.ts` |
 | Breaker, what counts as a connection failure | `src/lib/network/breaker.ts`, `failure.ts` |
 | Data mode and its setting | `src/lib/network/data-mode.ts`, `data-mode-setting.ts`, `config.ts` |
 | What a low-data start held | `src/lib/network/start-hold.ts` |
