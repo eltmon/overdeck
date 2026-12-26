@@ -90,7 +90,9 @@ export function toSessionNode(section: ActivitySection): SessionNode {
     startedAt: section.startedAt,
     duration: section.duration,
     status: normalizeAgentStatus(section.status),
-    presence: normalizePresence(section.status),
+    presence: section.presence ?? normalizePresence(section.status),
+    planningComplete: section.planningComplete,
+    runningBackgroundTaskCount: section.runningBackgroundTaskCount,
     role: section.role,
     roundMetadata: section.roundMetadata ? {
       ...section.roundMetadata,

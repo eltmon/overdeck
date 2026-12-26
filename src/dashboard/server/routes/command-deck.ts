@@ -64,7 +64,7 @@ import { readProjectTree } from '../services/resource-discovery.js';
 import { httpHandler } from './http-handler.js';
 import { collectWorkspaceGitContext, containedChildPath, fail, invalidPlanningIssueId, statusReviewLogLine } from './command-deck-planning-guard.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
-import { treeRowAwaitingInput } from './session-tree-specialists.js';
+import { idleBackgroundTaskCount, paneHarness, treeRowAwaitingInput } from './session-tree-specialists.js';
 import { buildReviewerNodes, readSynthesisRounds, type ReviewerRoundMetadata } from './reviewer-tree.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
 import { isPlanningComplete } from '../../../lib/xbrief/io.js';
@@ -266,6 +266,7 @@ export async function fetchActivityDataWithContext(
     status: string;
     transcript?: string;
     presence: SessionNodePresence;
+    runningBackgroundTaskCount?: number;
     awaitingInput?: boolean;
     awaitingInputPrompt?: string;
     awaitingInputReason?: string;
@@ -380,6 +381,7 @@ export async function fetchActivityDataWithContext(
           : (state.status || 'completed'),
         transcript: jsonlPath ? undefined : transcript,
         presence,
+        runningBackgroundTaskCount: await idleBackgroundTaskCount(presence, state.harness, jsonlPath),
         awaitingInput: awaitingInput !== null,
         awaitingInputPrompt: awaitingInput?.prompt,
         awaitingInputReason: awaitingInput?.reason,
@@ -475,6 +477,7 @@ export async function fetchActivityDataWithContext(
         duration: null,
         status,
         presence,
+        runningBackgroundTaskCount: await idleBackgroundTaskCount(presence, paneHarness(reviewPane, getAgentState(orchestratorSessionName)?.harness), orchestratorJsonlPath),
         roundMetadata: synthesisRoundMetadata,
         awaitingInput: reviewPane?.state === 'blocked'
           || (orchestratorAwaitingInput !== undefined ? (orchestratorAwaitingInput !== null) : false),
@@ -534,6 +537,7 @@ export async function fetchActivityDataWithContext(
       status,
       transcript: jsonlPath ? undefined : transcriptParts.join('\n'),
       presence,
+      runningBackgroundTaskCount: await idleBackgroundTaskCount(presence, paneHarness(pane, getAgentState(sessionId)?.harness), jsonlPath),
       awaitingInput: pane?.state === 'blocked'
         || (awaitingInput !== undefined ? (awaitingInput !== null) : false),
       awaitingInputPrompt: awaitingInput?.prompt,

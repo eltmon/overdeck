@@ -31,6 +31,7 @@ import { IssueDetailShell } from './IssueDetailShell';
 import { openIssueOnTracker } from './IssueDetailSections';
 import { IssueDrawerDetails } from './IssueDrawerDetails';
 import { IssueSessionList } from './IssueSessionList';
+import { useActivityQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { SpecialistStrip } from './SpecialistStrip';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useIssueConversations } from './useIssueConversations';
@@ -207,6 +208,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   const { isDeft } = useDeftIssueSummary(issueId);
   // The current review run's sessions, as the server filters them (PAN-5939).
   const reviewSessions = useReviewSessions(issueId);
+  const activity = useActivityQuery(issueId);
   // PAN-6521: the issue's project, and whether it is shared with a team (from GET /api/team/me).
   const teamProject = useProjectResolver().issue(issueId) ?? null;
   const sharedProjects = useSharedProjects();
@@ -326,7 +328,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
       <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !sessionTab && 'overflow-auto px-[22px] py-[18px]')}>
         {entry === 'session' ? (
             <div data-section="Session tab" className="contents">
-              <IssueSessionList agents={agents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
+              <IssueSessionList issueId={issueId} sections={activity.data?.sections} agents={agents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
               {sessionPane(resolved?.view === 'terminal' ? 'terminal' : 'conversation', onSelectTab, true)}
             </div>
           )

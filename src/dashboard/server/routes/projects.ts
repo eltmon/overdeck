@@ -63,6 +63,7 @@ import type { ReviewerRoundMetadata } from './reviewer-tree.js';
 import {
   awaitingInputFromProjection,
   buildSpecialistSessionNodes,
+  idleBackgroundTaskCount,
   treeRowAwaitingInput,
 } from './session-tree-specialists.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME, WORKSPACE_RUNTIME_DIRNAME } from '../../../lib/pan-dir/index.js';
@@ -303,6 +304,7 @@ async function collectSessionTreeNodes(
               : (state.status || 'completed'),
         ),
         presence,
+        runningBackgroundTaskCount: await idleBackgroundTaskCount(presence, state.harness, jsonlPath),
         awaitingInput: awaitingInput !== null,
         awaitingInputPrompt: awaitingInput?.prompt,
         awaitingInputReason: awaitingInput?.reason,

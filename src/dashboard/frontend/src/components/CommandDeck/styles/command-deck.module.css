@@ -1056,6 +1056,64 @@
   background: var(--accent);
 }
 
+/* PAN-7454: an agent's row has two lines. Line 1: caret, verdict, icon, name,
+   marks and cost. Line 2, under the name: what the session does, when it was
+   last heard and its model. Conversation rows share .sessionNode and keep one. */
+.sessionNodeTwoLine {
+  grid-template-columns: 12px 12px 16px minmax(0, 1fr) auto;
+  row-gap: 1px;
+}
+
+.sessionNodeTwoLine > * {
+  grid-row: 1;
+}
+
+.sessionTrailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sessionNodeTwoLine > .sessionSecondLine {
+  grid-row: 2;
+  grid-column: 4 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* The words keep their full text; the model is cut off first. */
+.sessionWords {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  color: var(--muted-foreground);
+}
+
+.sessionWordsLive {
+  color: var(--info-foreground);
+}
+
+.sessionWordsWaiting {
+  color: var(--warning-foreground);
+}
+
+.sessionWordsAttention {
+  color: var(--destructive-foreground);
+}
+
+.sessionSecondLine .sessionModel {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sessionNodeSelected {
   background: var(--selection, var(--muted));
 }
