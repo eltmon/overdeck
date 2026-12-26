@@ -32,7 +32,7 @@ vi.mock('../jira-issue-poller.js', () => ({ fetchJiraDashboardIssues: async () =
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
-import { currentNetworkLane, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { currentNetworkLane, networkCall as throughTheDoor, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { IssueDataService } from '../issue-data-service.js';
 
@@ -257,6 +257,54 @@ describe('IssueDataService polling (PAN-7396)', () => {
       state.tell('o/a', Date.now());
       await vi.advanceTimersByTimeAsync(30 * MINUTE);
       expect(ids(service)).toEqual(['A-1', 'A-2']);
+    });
+
+    it('reads the changed repositories in low-data mode although an earlier one may not be read', async () => {
+      localState(new Map([['o/b', iso(START - HOUR)]]));
+      setDataModeState({ setting: 'low', low: true, reason: 'test' });
+      mocks.paginate.mockImplementation((...args: Parameters<FakeGitHub['paginate']>) => throughTheDoor({ host: 'api.github.com' }, () => github.paginate(...args)));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(ids(service)).toEqual(['B-2']);
+      expect(github.requests.every(({ repo }) => repo === 'b')).toBe(true);
+
+      setDataModeState({ setting: 'normal', low: false, reason: null });
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      expect(ids(service)).toEqual(['A-1', 'B-2']);
+    });
+
+    it('finds an issue opened between the two lists of a full read', async () => {
+      useRepos('a');
+      const local = localState(new Map([['o/a', iso(START - HOUR)]]));
+      mocks.paginate.mockImplementation(async (...args: Parameters<FakeGitHub['paginate']>) => {
+        const answer = await github.paginate(...args);
+        if (args[1].state === 'open') github.issues.get('a')!.push({ number: 3, state: 'open', updated_at: iso(START + 1_000) }, { number: 4, state: 'closed', updated_at: iso(START + 2_000) });
+        return answer;
+      });
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      local.tell('o/a', START + 2_000);
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      expect(ids(service)).toEqual(['A-1', 'A-3', 'A-4']);
+    });
+
+    it('drops a deleted issue within a day although nothing changed, also over a restart, and not on the word of the first page', async () => {
+      useRepos('a');
+      localState(new Map([['o/a', iso(START - HOUR)]]));
+      github.issues.get('a')!.push({ number: 3, state: 'open', updated_at: iso(START - 2 * HOUR) });
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(12 * HOUR);
+      expect(ids(first)).toEqual(['A-1', 'A-3']);
+      first.stop();
+
+      github.issues.get('a')!.pop();
+      github.requests = [];
+      const second = await start();
+      await vi.advanceTimersByTimeAsync(11 * HOUR);
+      expect(github.requests.filter(({ state }) => state === 'open')).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2 * HOUR);
+      expect(ids(second)).toEqual(['A-1']);
+      expect(github.requests.filter(({ state }) => state !== 'all').map(({ state, conditional }) => [state, conditional])).toEqual([['open', false], ['closed', false]]);
     });
 
     it('stops listening when it stops', async () => {

@@ -55,6 +55,7 @@ These ask for a pulse early, and share one: an opened page whose data is over 1 
 A pulse says which few things need a read of their own. These are REST requests with an ETag where they repeat, one at a time:
 
 - the check rows of a pull request in the **interest set**: on an issue branch (`feature/`, `strike/` or `bypass/` plus an issue id), watched, or waited on;
+- the checks of such a pull request while they are red, because an advisory failure hides a required rerun that passed: every 5 minutes when somebody waits, else ever more rarely, up to an hour apart;
 - a pull request that is no longer open, to learn whether it merged;
 - the list of a repository with more open pull requests than the pulse asks for;
 - the CI runs of the project's branch, for an hour after somebody asked for them.

@@ -98,7 +98,7 @@ bucket is paused (PAN-4264), the GitHub poll waits for the pause end.
 
 The local GitHub state ([GITHUB-STATE.md](GITHUB-STATE.md)) says when the issues of a repository last
 changed. `github-issue-schedule.ts` reads a repository only when that moment moved, at most once a
-minute, and in low-data mode at most every 15 minutes. An idle hour costs no request. A repository the
+minute, and in low-data mode at most every 15 minutes. An idle hour costs no request; once a day each repository is read in full, without an ETag. A repository the
 state does not know is read every 15 minutes with an ETag. An `issues` webhook, a refresh by the
 operator and an issue transition make their repository due.
 

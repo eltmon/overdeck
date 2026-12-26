@@ -7,6 +7,8 @@
  * breaker, another failure doubles the wait. An outage therefore costs one
  * small request per wait, not one per caller.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 export const OPEN_AFTER = 3;
 export const FIRST_WAIT_MS = 15_000;
 export const MAX_WAIT_MS = 90_000;
@@ -56,10 +58,14 @@ export function hostOutages(): Array<{ host: string; since: number; retryAt: num
   });
 }
 
-/** Called when a host's reachability changes. A listener must not throw. Returns the unsubscribe function. */
+/**
+ * Called when a host's reachability changes. A listener must not throw. It runs in the async context it
+ * was added in, not in that of the request that found out. Returns the unsubscribe function.
+ */
 export function onHostReachabilityChange(listener: (host: string, reachability: HostReachability) => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  const bound = AsyncLocalStorage.bind(listener);
+  listeners.add(bound);
+  return () => { listeners.delete(bound); };
 }
 
 function changing(host: string, change: () => void): void {

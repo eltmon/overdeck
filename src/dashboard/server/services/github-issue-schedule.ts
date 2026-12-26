@@ -4,10 +4,12 @@
  * The local GitHub state says when a repository's issues last changed. A
  * repository is read when that moment moved since its last good read. When the
  * local state does not know the repository, it is read every 15 minutes, with
- * ETags. Pure bookkeeping: no requests and no timers.
+ * ETags. Once a day it is due without a change, because GitHub announces no
+ * deleted issue. Pure bookkeeping: no requests and no timers.
  */
 import type { LocalAnswer } from '../../../lib/github-state/local-state.js';
 import { noAnswerBackoffMs } from '../../../lib/tracker/missing-answer.js';
+import { FULL_READ_MS } from './github-issue-changes.js';
 
 /** Reads of a repository whose changes nobody announces. Also the least time between reads in low-data mode. */
 export const UNANNOUNCED_POLL_MS = 15 * 60_000;
@@ -39,6 +41,9 @@ const keyOf = (repository: string) => repository.toLowerCase();
 
 export class GitHubIssueSchedule {
   private readonly polls = new Map<string, RepositoryPoll>();
+
+  /** `fullReadAt`: when a repository was last read in full, null when that is not known. */
+  constructor(private readonly fullReadAt: (repository: string) => number | null = () => null) {}
 
   private entry(repository: string): RepositoryPoll {
     const key = keyOf(repository);
@@ -75,14 +80,15 @@ export class GitHubIssueSchedule {
   }
 
   /** When the repository is to be read next (ms). Infinity: not until its issues change. */
-  private dueAt(entry: RepositoryPoll, answer: LocalAnswer<string> | null, lowData: boolean): number {
+  private dueAt(repository: string, entry: RepositoryPoll, answer: LocalAnswer<string> | null, lowData: boolean): number {
     if (entry.polledAt === null) return entry.notBefore;
     if (this.changed(entry, answer)) return Math.max(entry.notBefore, entry.polledAt + (lowData ? UNANNOUNCED_POLL_MS : MIN_REPOSITORY_GAP_MS));
-    return answer === null ? Math.max(entry.notBefore, entry.polledAt + UNANNOUNCED_POLL_MS) : Infinity;
+    if (answer === null) return Math.max(entry.notBefore, entry.polledAt + UNANNOUNCED_POLL_MS);
+    return lowData ? Infinity : Math.max(entry.notBefore, (this.fullReadAt(repository) ?? entry.polledAt) + FULL_READ_MS);
   }
 
   nextDueAt(repositories: readonly string[], answers: ChangeAnswer, lowData: boolean): number {
-    return Math.min(Infinity, ...repositories.map((repository) => this.dueAt(this.entry(repository), answers(repository), lowData)));
+    return Math.min(Infinity, ...repositories.map((repository) => this.dueAt(repository, this.entry(repository), answers(repository), lowData)));
   }
 
   due(repositories: readonly string[], answers: ChangeAnswer, options: { now: number; lowData: boolean; force?: ForceRead }): string[] {
@@ -91,18 +97,19 @@ export class GitHubIssueSchedule {
       const entry = this.entry(repository);
       const answer = answers(repository);
       if (options.force === 'unknown') return answer === null || this.changed(entry, answer);
-      return this.dueAt(entry, answer, options.lowData) <= options.now;
+      return this.dueAt(repository, entry, answer, options.lowData) <= options.now;
     });
   }
 
   /** `changedAt` is the local answer from before the read: a change during it is read again. */
-  beginRead(repository: string, answer: LocalAnswer<string> | null): { done: (now: number) => void; failed: (now: number) => void; unanswered: () => void } {
+  beginRead(repository: string, answer: LocalAnswer<string> | null): { done: (now: number) => void; failed: (now: number) => void; unanswered: () => void; postponed: (until: number) => void } {
     const entry = this.entry(repository);
     const noted = entry.noted;
     entry.noted = false;
     return {
       done: (now) => { Object.assign(entry, { polledAt: now, changedAt: answer?.value ?? null, failures: 0, notBefore: 0 }); },
       unanswered: () => { entry.noted ||= noted; },
+      postponed: (until) => { entry.noted ||= noted; entry.notBefore = until; },
       failed: (now) => {
         entry.failures += 1;
         entry.noted ||= noted;

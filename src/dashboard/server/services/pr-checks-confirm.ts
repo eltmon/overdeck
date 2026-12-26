@@ -11,6 +11,7 @@ import type { ChecksState } from '../../../lib/ci/checks-rule.js';
 import { confirmedChecksState, rowsWouldPass, type HeadChecksGhApi } from '../../../lib/ci/head-checks.js';
 import { createPromiseConcurrencyLimiter } from '../../../lib/concurrency.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { currentNetworkLane, withNetworkLane } from '../../../lib/network/network-call.js';
 import type { GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 
 export const CONFIRM_SPACING_MS = 10_000;
@@ -69,9 +70,11 @@ export function createChecksConfirmer(ghApiFor: (host: string) => HeadChecksGhAp
     const head = { repository: key.repository, number: key.number, sha: row.headRefOid, mergeable: snapshot.mergeable };
     // Built first: the limiter may start the read, which stamps `at`, before it returns.
     const current = { of, at: Date.now(), repeats: last?.of === of ? last.repeats + 1 : 0 } as Confirmation;
+    // PAN-7396: somebody waits for this answer, so low-data mode lets it through; the spacing above bounds it.
+    const lane = currentNetworkLane() === 'foreground' ? 'foreground' : 'pulse';
     current.result = limit(() => {
       current.at = Date.now();
-      return confirmedChecksState(rows, head, ghApiFor(key.host));
+      return withNetworkLane(lane, () => confirmedChecksState(rows, head, ghApiFor(key.host)));
     }).catch((error: unknown) => {
       console.warn(`[pr-checks] ${id}: could not confirm the checks: ${error instanceof Error ? error.message : String(error)}`);
       return 'unread' as const;

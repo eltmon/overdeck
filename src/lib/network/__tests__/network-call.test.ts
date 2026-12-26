@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hostReachability, onHostReachabilityChange, resetBreakersForTests } from '../breaker.js';
 import { defaultGatewaysFromProcRoute, detectLowDataLink, refreshDataMode, resetDataModeForTests, setDataModeState, startDataModeWatch } from '../data-mode.js';
 import { isConnectionFailure } from '../failure.js';
-import { networkCall, NetworkPausedError, networkLoad, resetNetworkCallsForTests, setDefaultNetworkLane, withNetworkLane, type NetworkLane } from '../network-call.js';
+import { currentNetworkLane, networkCall, NetworkPausedError, networkLoad, resetNetworkCallsForTests, setDefaultNetworkLane, withNetworkLane, type NetworkLane } from '../network-call.js';
 
 const HOST = 'api.github.com';
 const down = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
@@ -47,6 +47,38 @@ describe('slots', () => {
     for (let i = 0; i < 5; i += 1) void call('foreground', run(`f${i}`));
     await settle();
     expect(started).toEqual(['b0', 'b1', 'f0', 'f1']);
+  });
+});
+
+describe('a call inside another one', () => {
+  it('shares the slot while the outer call runs, and takes its own once that is over', async () => {
+    const { started, open, run } = gate();
+    let later: Promise<unknown> | undefined;
+    const nested = await call('foreground', async () => {
+      setTimeout(() => { later = call('background', run('later')); }, 1_000);
+      return call('background', async () => networkLoad(HOST).running);
+    });
+    expect(nested).toBe(1);
+
+    void call('background', run('a'));
+    void call('background', run('b'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(started).toEqual(['a', 'b']);
+    expect(networkLoad(HOST)).toEqual({ running: 2, waiting: 1 });
+    open[0]!();
+    await settle();
+    expect(started).toEqual(['a', 'b', 'later']);
+    open[2]!();
+    await later;
+  });
+
+  it('is not what a listener of the breaker runs in', async () => {
+    let lane: NetworkLane | undefined | 'unset' = 'unset';
+    const stop = onHostReachabilityChange((_host, reachability) => { if (reachability === 'online') lane = currentNetworkLane(); });
+    for (let i = 0; i < 3; i += 1) await call('foreground', async () => { throw down(); }).catch(() => undefined);
+    await withNetworkLane('foreground', () => networkCall({ host: HOST }, async () => 'ok'));
+    stop();
+    expect(lane).toBeUndefined();
   });
 });
 

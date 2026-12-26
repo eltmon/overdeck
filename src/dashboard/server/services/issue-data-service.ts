@@ -12,7 +12,6 @@
  */
 
 import { Effect } from 'effect';
-import { mapGitHubStateToCanonical } from '../../../core/state-mapping.js';
 import { CacheService, DEFAULT_TTLS, parseIntegerHeader } from './cache-service.js';
 import { formatBackfilledIssue } from './issue-backfill-row.js';
 import { getCachedPlanningState, planningStateRefreshInFlight, refreshPlanningState } from './issue-planning-state.js';
@@ -31,7 +30,7 @@ import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay } from '../../../lib/github-state/local-state.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
 import { networkCall, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
-import { askAgainAt, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
+import { askAgainAt, lowDataRefusalUntil, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 import { settleWithin, withRequestLimit } from '../../../lib/time-limit.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
@@ -41,6 +40,7 @@ export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningSta
 import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-rows.js';
 import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
 import { IssueCursors, mergeIssueChanges, type KnownIssues } from './github-issue-changes.js';
+import { gitHubIssueRow } from './github-issue-row.js';
 import { GitHubIssueSchedule, MIN_REPOSITORY_GAP_MS, type ForceRead } from './github-issue-schedule.js';
 
 // Linear full refresh interval (safety net)
@@ -114,6 +114,7 @@ function issuesChanged(newIssues: any[], oldIssues: any[]): boolean {
 }
 
 const GITHUB_POLLS_KEY = 'issue-polls';
+const GITHUB_CURSORS_KEY = 'issue-cursors';
 
 const issuePrefixOf = (repo: string, prefix?: string): string => prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
 
@@ -133,7 +134,7 @@ export class IssueDataService {
   private linearLastFullRefresh = 0;
   /** PAN-7396: the issues of a repository are read once in full, then by change. */
   private readonly issueCursors = new IssueCursors();
-  private readonly githubSchedule = new GitHubIssueSchedule();
+  private readonly githubSchedule = new GitHubIssueSchedule((repository) => this.issueCursors.fullReadAt(repository));
   private githubPolls: Promise<unknown> = Promise.resolve();
   private watchedGitHubState: object | null = null;
   private unwatchGitHubState: (() => void) | null = null;
@@ -780,6 +781,7 @@ export class IssueDataService {
     });
     this.githubSchedule.restore(readAt);
     this.githubSchedule.restore(this.cache.getStale('github', GITHUB_POLLS_KEY)?.data);
+    this.issueCursors.restore(this.cache.getStale('github', GITHUB_CURSORS_KEY)?.data);
     state.lastFetchedAt = this.gitHubIssuesAsOf() ?? state.lastFetchedAt;
   }
 
@@ -1117,35 +1119,46 @@ export class IssueDataService {
 
     const octokit = createMeteredOctokit({ auth: config.token }, null); // PAN-6698: no hooks; each page is metered below
     let failed = false;
+    let read = 0;
+    let postponed = 0;
     for (const repository of due) {
       const { owner, repo, prefix } = repos.get(repository)!;
       const answer = gitHubIssuesChangedAt(repository);
-      const read = this.githubSchedule.beginRead(repository, answer);
+      const attempt = this.githubSchedule.beginRead(repository, answer);
       // A known change is part of keeping the state current, so low-data mode lets it through.
       const lane = options.lane ?? (answer === null ? 'background' : 'pulse');
       try {
         const rows = await withNetworkLane(lane, () => this.readGitHubRepoIssues(octokit, owner, repo, issuePrefixOf(repo, prefix), options.fresh));
-        read.done(Date.now());
+        attempt.done(Date.now());
+        read += 1;
         const others = state.lastFetchedIssues.filter((row) => row.sourceRepo !== repository);
         const before = state.lastFetchedIssues.filter((row) => row.sourceRepo === repository);
         changed = issuesChanged(rows, before) || changed;
         state.lastFetchedIssues = [...others, ...rows];
       } catch (error: any) {
+        // Our own refusal of this one read says nothing about GitHub: the others may be read (PAN-7396).
+        const notWhileSavingData = lowDataRefusalUntil(error);
+        if (notWhileSavingData !== null) {
+          attempt.postponed(notWhileSavingData);
+          postponed += 1;
+          continue;
+        }
         console.error(`[IssueDataService] Error fetching GitHub issues for ${repository}:`, error.message);
         failed = true;
         // No answer, or a rate limit: the other repositories would fare no better.
         if (trackerGaveNoAnswer(error) || patRestPauseDelayMs() > 0) {
-          read.unanswered();
+          attempt.unanswered();
           this.notePollFailure('github', error);
           break;
         }
-        read.failed(Date.now());
+        attempt.failed(Date.now());
         state.lastError = error.message;
       }
     }
-    if (!failed) this.notePollSuccess('github');
+    if (!failed && (read > 0 || postponed === 0)) this.notePollSuccess('github');
     state.lastFetchedAt = this.gitHubIssuesAsOf() ?? state.lastFetchedAt;
     this.cache.set('github', GITHUB_POLLS_KEY, this.githubSchedule.save());
+    this.cache.set('github', GITHUB_CURSORS_KEY, this.issueCursors.save());
 
     if (changed) {
       this.cache.set('github', 'issues', state.lastFetchedIssues, { ttlSeconds: DEFAULT_TTLS.github });
@@ -1182,14 +1195,16 @@ export class IssueDataService {
     const closed = fresh ? null : saved('closed');
     const known = open && closed ? { open, closed } : null;
     const query = this.issueCursors.plan(repository, known, { windowStart, now: Date.now(), lowData: isLowData() });
-    if (known && query) {
+    if (known && !query.full) {
       const answer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'all', since: query.since }, query.etag);
       if (answer) this.issueCursors.readChanges(repository, query, answer.updated, answer.etag);
       // The ETags of the lists end here: `IssueCursors` keeps the one of the changes.
       return save(mergeIssueChanges(known, answer ?? { open: [], closed: [] }, windowStart), {});
     }
 
-    const etag = (state: 'open' | 'closed') => (fresh ? undefined : this.cache.getEtag('github', keys[state]));
+    const conditional = !fresh && query.full === true && query.conditional;
+    const etag = (state: 'open' | 'closed') => (conditional ? this.cache.getEtag('github', keys[state]) : undefined);
+    const startedAt = Date.now();
     const openAnswer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'open' }, etag('open'));
     // Kept at once: a failure of the second read must not cost the first one.
     if (openAnswer) this.cache.set('github', keys.open, openAnswer.open, { etag: openAnswer.etag, ttlSeconds: DEFAULT_TTLS.github });
@@ -1197,7 +1212,7 @@ export class IssueDataService {
     const rows = { open: openAnswer?.open ?? open ?? [], closed: closedAnswer?.closed ?? closed ?? [] };
     // Unchanged lists were not read again, so their rows say how far they reach.
     const reach = (answer: typeof openAnswer, list: any[]) => answer?.updated ?? list.map((row) => row.updatedAt);
-    this.issueCursors.readInFull(repository, [...reach(openAnswer, rows.open), ...reach(closedAnswer, rows.closed)], Date.now());
+    this.issueCursors.readInFull(repository, [...reach(openAnswer, rows.open), ...reach(closedAnswer, rows.closed)], startedAt);
     return save(rows, { open: openAnswer?.etag ?? etag('open'), closed: closedAnswer?.etag ?? etag('closed') });
   }
 
@@ -1244,52 +1259,7 @@ export class IssueDataService {
       // Filter out PRs (they have pull_request key)
       const issues = allData.filter((issue: any) => !issue.pull_request);
 
-      // Format issues to match dashboard schema
-      const formatted = issues.map((issue: any) => {
-        const labelNames = issue.labels?.map((l: any) => typeof l === 'string' ? l : l.name) || [];
-        const canonicalStatus = mapGitHubStateToCanonical(issue.state || '', labelNames);
-        const identifier = `${issuePrefix}-${issue.number}`;
-
-        const firstAssignee = issue.assignees?.[0] || issue.assignee;
-
-        return {
-          id: `github-${owner}-${repo}-${issue.number}`,
-          identifier,
-          title: issue.title,
-          description: issue.body || '',
-          author: issue.user?.login || '',
-          status: canonicalStatus === 'todo' ? 'Todo' :
-                  canonicalStatus === 'in_progress' ? 'In Progress' :
-                  canonicalStatus === 'in_review' ? 'In Review' :
-                  canonicalStatus === 'verifying_on_main' ? 'Verifying' :
-                  canonicalStatus === 'done' ? 'Done' :
-                  canonicalStatus === 'backlog' ? 'Backlog' : 'Todo',
-          canonicalStatus,
-          state: canonicalStatus,
-          priority: labelNames.some((l: string) => l.includes('priority') && l.includes('high')) ? 2 :
-                    labelNames.some((l: string) => l.includes('priority') && l.includes('urgent')) ? 1 :
-                    labelNames.some((l: string) => l.includes('priority') && l.includes('low')) ? 4 : 3,
-          assignee: firstAssignee ? {
-            name: firstAssignee.login,
-            email: `${firstAssignee.login}@github`,
-          } : undefined,
-          labels: labelNames,
-          ...(issue.sub_issues_summary?.total > 0 ? { subIssues: { total: issue.sub_issues_summary.total, completed: issue.sub_issues_summary.completed } } : {}),
-          url: issue.html_url,
-          createdAt: issue.created_at,
-          updatedAt: issue.updated_at,
-          completedAt: issue.closed_at,
-          project: {
-            id: `github-${owner}-${repo}`,
-            name: `${owner}/${repo}`,
-            color: '#333',
-            icon: 'github',
-          },
-          source: 'github',
-          sourceRepo: `${owner}/${repo}`,
-        };
-      });
-
+      const formatted = issues.map((issue: any) => gitHubIssueRow(issue, owner, repo, issuePrefix));
       const closedNumbers = new Set(issues.filter((issue: any) => issue.state === 'closed').map((issue: any) => `${issuePrefix}-${issue.number}`));
       return {
         open: formatted.filter((row: any) => !closedNumbers.has(row.identifier)),

@@ -35,7 +35,8 @@ export const LOW_DATA_UNATTENDED_SLOTS = 1;
 export const MAX_WAIT_FOR_SLOT_MS: Record<NetworkLane, number> = { foreground: 30_000, pulse: 60_000, background: 60_000 };
 
 const laneContext = new AsyncLocalStorage<NetworkLane>();
-const heldHosts = new AsyncLocalStorage<ReadonlySet<string>>();
+/** The slots held around the running code. A timer keeps this context after the slot is gone, so each says whether it still counts. */
+const heldHosts = new AsyncLocalStorage<ReadonlyMap<string, { live: boolean }>>();
 let defaultLane: NetworkLane = 'background';
 
 /** Run `fn` with `lane` for every network call it makes that names none itself. */
@@ -152,12 +153,13 @@ export interface NetworkCallOptions {
 export async function networkCall<T>(options: NetworkCallOptions, run: () => Promise<T>): Promise<T> {
   const { host, signal } = options;
   const held = heldHosts.getStore();
-  if (held?.has(host)) return run();
+  if (held?.get(host)?.live) return run();
   const lane = options.lane ?? laneContext.getStore() ?? defaultLane;
   const pendingMode = lane === 'foreground' ? null : pendingDataMode();
   if (pendingMode) await pendingMode;
   refuseWhenPaused(host, lane);
   const release = await acquire(host, lane, signal);
+  const lease = { live: true };
   try {
     // Asked after the wait for a slot: a queue built up before the outage must not go out call by call.
     refuseWhenPaused(host, lane);
@@ -168,7 +170,7 @@ export async function networkCall<T>(options: NetworkCallOptions, run: () => Pro
     // An abort by the caller says nothing about the host, unless it is a time limit the host had time to answer in.
     const callerLeft = () => signal?.aborted === true && !(isConnectionFailure(signal.reason) && Date.now() - sentAt >= SILENT_AFTER_MS);
     try {
-      const result = await heldHosts.run(new Set([...held ?? [], host]), run);
+      const result = await heldHosts.run(new Map([...held ?? [], [host, lease]]), run);
       noteAnswered(host);
       return result;
     } catch (error) {
@@ -179,6 +181,7 @@ export async function networkCall<T>(options: NetworkCallOptions, run: () => Pro
       throw error;
     }
   } finally {
+    lease.live = false;
     release();
   }
 }

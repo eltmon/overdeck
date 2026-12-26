@@ -8,22 +8,24 @@ const row = (identifier: string, updatedAt: string) => ({ identifier, updatedAt 
 const OLD = '2026-12-10T00:00:00Z';
 const NEW = '2026-12-20T00:00:00Z';
 const LAST = '2026-12-21T00:00:00Z';
+const T = Date.parse('2026-12-22T00:00:00Z');
 const known = { open: [row('R-1', NEW)], closed: [row('R-2', OLD)] };
 
 describe('IssueCursors', () => {
   it('reads in full first, then from the newest change, and in full again after a day', () => {
     const cursors = new IssueCursors();
-    expect(cursors.plan('o/r', null, at(0))).toBeNull();
+    expect(cursors.plan('o/r', null, at(0))).toEqual({ full: true, conditional: true });
     // The newest item was a pull request: the cursor passes it although no row shows it.
-    cursors.readInFull('o/r', [OLD, NEW, LAST], 0);
-    expect(cursors.plan('o/r', known, at(1))).toEqual({ since: LAST, etag: undefined });
-    expect(cursors.plan('o/r', known, at(FULL_READ_MS))).toBeNull();
-    expect(cursors.plan('o/r', known, at(FULL_READ_MS, true))).toEqual({ since: LAST, etag: undefined });
+    cursors.readInFull('o/r', [OLD, NEW, LAST], T);
+    expect(cursors.plan('o/r', known, at(T + 1))).toEqual({ since: LAST, etag: undefined });
+    // A repair does not trust an unchanged first page: what is gone may have been on a later one.
+    expect(cursors.plan('o/r', known, at(T + FULL_READ_MS))).toEqual({ full: true, conditional: false });
+    expect(cursors.plan('o/r', known, at(T + FULL_READ_MS, true))).toEqual({ since: LAST, etag: undefined });
   });
 
   it('starts from the older of the saved lists after a restart: the second read may have failed', () => {
     expect(new IssueCursors().plan('o/r', known, at(0))).toEqual({ since: OLD, etag: undefined });
-    expect(new IssueCursors().plan('o/r', { ...known, closed: [] }, at(0))).toBeNull();
+    expect(new IssueCursors().plan('o/r', { ...known, closed: [] }, at(0))).toEqual({ full: true, conditional: true });
   });
 
   it('sends an ETag only with the moment it belongs to', () => {
@@ -38,8 +40,26 @@ describe('IssueCursors', () => {
 
   it('reads in full after a pause longer than the window', () => {
     const cursors = new IssueCursors();
-    cursors.readInFull('o/r', ['2026-11-20T00:00:00Z'], 0);
-    expect(cursors.plan('o/r', known, at(1))).toBeNull();
+    cursors.readInFull('o/r', ['2026-11-20T00:00:00Z'], T);
+    expect(cursors.plan('o/r', known, at(T + 1))).toEqual({ full: true, conditional: false });
+  });
+
+  it('asks again from before a full read began for what changed during it', () => {
+    const cursors = new IssueCursors();
+    cursors.readInFull('o/r', [OLD, new Date(T + 5_000).toISOString()], T);
+    expect(cursors.plan('o/r', known, at(T + 6_000))).toEqual({ since: new Date(T - 120_000).toISOString(), etag: undefined });
+  });
+
+  it('keeps the cursor and the time of the full read over a restart', () => {
+    const before = new IssueCursors();
+    before.readInFull('o/r', [LAST], T);
+    const after = new IssueCursors();
+    after.restore(JSON.parse(JSON.stringify(before.save())));
+    after.restore({ 'o/broken': { since: 'x' } });
+    expect(after.fullReadAt('o/r')).toBe(T);
+    expect(after.fullReadAt('o/broken')).toBeNull();
+    expect(after.plan('o/r', known, at(T + 1))).toEqual({ since: LAST, etag: undefined });
+    expect(after.plan('o/r', known, at(T + FULL_READ_MS))).toEqual({ full: true, conditional: false });
   });
 });
 

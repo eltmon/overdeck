@@ -9,6 +9,7 @@
  */
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { isServerAnswer } from '../network/failure.js';
+import { NetworkPausedError } from '../network/network-call.js';
 
 const MAX_DEPTH = 6;
 
@@ -32,6 +33,12 @@ export function trackerGaveNoAnswer(error: unknown): boolean {
   if (chain.some((link) => askAgainAt(link) !== null && isNoAnswer(link))) return true;
   if (isServerAnswer(error)) return false;
   return chain.some((link) => isTimeLimit(link) || isNoAnswer(link));
+}
+
+/** When to ask again (ms) if low-data mode alone kept this call back, else null. It says nothing about the host. */
+export function lowDataRefusalUntil(error: unknown): number | null {
+  for (const link of causesOf(error)) if (link instanceof NetworkPausedError && link.reason === 'low-data') return Date.parse(link.until);
+  return null;
 }
 
 /** When the door that refused the call takes the next one (ms), or null when it did not say. */

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { currentGitHubCaller, withGitHubCaller } from '../../github-quota/caller-context.js';
 import { GitHubQuotaPausedError } from '../../github-quota/pause-gate.js';
 import { hostReachability, resetBreakersForTests } from '../../network/breaker.js';
 import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
-import { networkCall, resetNetworkCallsForTests } from '../../network/network-call.js';
+import { currentNetworkLane, networkCall, resetNetworkCallsForTests, withNetworkLane } from '../../network/network-call.js';
 import { localStateFrom } from '../local-view.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay, setGitHubLocalState } from '../local-state.js';
 import {
@@ -544,5 +545,47 @@ describe('what was saved', () => {
     await seed();
     expect(store.getPrByNumber(REPO, 7)?.checks).toBe('red');
     expect(reads('check-runs')).toBe(1);
+  });
+});
+
+describe('whoever wakes the reader (PAN-7396)', () => {
+  it('does not lend it a lane or a caller', async () => {
+    github.add(REPO, { prs: [{ number: 1 }] });
+    const seen: unknown[] = [];
+    start({ graphql: (async (...args: Parameters<GitHubStateReaderDeps['graphql']>) => {
+      seen.push([currentNetworkLane(), currentGitHubCaller()]);
+      return github.graphql(...args);
+    }) as GitHubStateReaderDeps['graphql'] });
+    void withGitHubCaller('issue-poller', () => withNetworkLane('background', () => reader.refresh()));
+    await seed();
+    expect(seen).toEqual([[undefined, undefined]]);
+  });
+});
+
+describe('a failure that stays rolled up (PAN-7396)', () => {
+  const red = () => [check(1, 'lint', 'completed', 'failure'), check(2, 'CodeRabbit', 'completed', 'failure')];
+
+  it('shows a required check that passed on a rerun within 10 minutes when somebody waits', async () => {
+    const repository = github.add(REPO, { prs: [{ number: 1 }], checks: { 'sha-1': red() } });
+    start({ heldPullRequests: () => [1], heldRepositories: async () => [REPO] });
+    await seed();
+    await pass(3 * HOUR);
+    expect(store.getPrByNumber(REPO, 1)?.checks).toBe('red');
+    const before = reads('check-runs');
+    expect(before).toBeLessThanOrEqual(3 * 13);
+    repository.checks['sha-1'] = [check(3, 'lint'), check(2, 'CodeRabbit', 'completed', 'failure')];
+    await pass(10 * MINUTE);
+    expect(store.getPrByNumber(REPO, 1)?.checks).toBe('green');
+  });
+
+  it('is read ever more rarely when nobody waits, and still found', async () => {
+    const repository = github.add(REPO, { prs: [{ number: 1 }], checks: { 'sha-1': red() } });
+    start();
+    await seed();
+    await pass(12 * HOUR);
+    expect(reads('check-runs')).toBeLessThanOrEqual(18);
+    repository.checks['sha-1'] = [check(3, 'lint'), check(2, 'CodeRabbit', 'completed', 'failure')];
+    await pass(70 * MINUTE);
+    expect(store.getPrByNumber(REPO, 1)?.checks).toBe('green');
   });
 });

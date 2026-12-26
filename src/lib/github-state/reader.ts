@@ -14,6 +14,7 @@
  * well, and make the pulse rarer. While GitHub is not reachable, or refuses,
  * nothing is sent until the time the door or the refusal names.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { GitHubQuotaPool } from '@overdeck/contracts';
 
 import { commitEtags, forgetEtags, type GitHubRestRequest, type GitHubRestResult } from '../github-quota/github-rest.js';
@@ -202,6 +203,8 @@ export class GitHubStateReader {
   #afterRun: Array<() => void> = [];
   #unsubscribe: Array<() => void> = [];
   #timer: NodeJS.Timeout | null = null;
+  /** The async context of `start`. A run is nobody's request, so it takes neither the lane nor the caller of whoever woke it. */
+  #inOwnContext: <R>(run: () => R) => R = (run) => run();
   #running = false;
   #runAgain = false;
   #stopped = true;
@@ -231,6 +234,7 @@ export class GitHubStateReader {
   }
 
   start(): void {
+    this.#inOwnContext = AsyncLocalStorage.snapshot();
     this.#stopped = false;
     this.#startedAt = Date.now();
     let wasOffline = hostOutage(GITHUB_HOST) !== null;
@@ -520,7 +524,7 @@ export class GitHubStateReader {
   #arm(at: number): void {
     if (this.#stopped) return;
     if (this.#timer) clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => void this.#run(), Math.max(0, Math.max(at, this.#notBefore()) - Date.now()));
+    this.#timer = setTimeout(() => void this.#inOwnContext(() => this.#run()), Math.max(0, Math.max(at, this.#notBefore()) - Date.now()));
     this.#timer.unref?.();
   }
 
@@ -782,6 +786,9 @@ export class GitHubStateReader {
    * the PR's `updatedAt`, and the rollup hides it while any other check runs,
    * an advisory one included. So as long as something may still run, the checks
    * are read again at each pulse, more and more rarely while nothing changes.
+   * A rolled-up failure hides it too: while an advisory check stays failed, a
+   * required one can pass on a rerun. So a failure is read again as well, for a
+   * pull request somebody waits on every 5 minutes.
    */
   #checksDue(state: RepoState, record: PrRecord): boolean {
     const { repository } = state;
@@ -812,9 +819,11 @@ export class GitHubStateReader {
       state.checks.set(number, { sha, rollup, at: known.readAt ?? now, quiet: 0 });
     }
     const running = store.checkRows(record).some(isRunning);
-    if (!running && (live || rollup === undefined || rollup === 'success' || rollup === 'none' || (rollup === 'failure' && agrees))) return false;
+    if (!running && (live || rollup === undefined || rollup === 'success' || rollup === 'none')) return false;
     if (live) return now - Math.max(known.readAt ?? 0, known.eventAt ?? 0, record.changedAt) >= QUIET_CHECKS_MS;
-    return this.#deps.heldPullRequests(repository).includes(number) || now - (last?.at ?? 0) >= quietWait(last?.quiet ?? 0);
+    const held = this.#deps.heldPullRequests(repository).includes(number);
+    if (held && (running || rollup !== 'failure' || !agrees)) return true;
+    return now - (last?.at ?? 0) >= quietWait(held ? 0 : last?.quiet ?? 0);
   }
 
   #ciWanted(state: RepoState): boolean {
