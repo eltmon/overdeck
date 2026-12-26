@@ -20,12 +20,14 @@
 
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { access, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { dirname, join, relative, resolve } from 'node:path';
 import { hostGitEnv } from '../git/folder-git.js';
 import { gitEnvForWorkspaceDir } from '../git/trusted-git-env.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
+import { combineOrderIndex, combinePlanFile, ORDERS_DIR, ORDERS_INDEX_PATH } from './plan-files-combine.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -153,12 +155,20 @@ export type PushPlanArtifactsResult =
       readonly pushed: false;
       /** True when there was nothing to push to (no upstream, nothing ahead). */
       readonly skipped: boolean;
+      /** PAN-4166: the drift is large, so a person starts the repair (`byPerson`). */
+      readonly held?: true;
       readonly reason: string;
       /** Untracked files moved aside before the move, whose bytes differed from what's now tracked. */
       readonly backedUp?: readonly PlanArtifactBackup[];
     };
 
 const PUSH_TIMEOUT_MS = 120_000;
+/** PAN-4166: a verb combines at most this many local commits, none older than a day. More waits for a person. */
+export const MAX_UNATTENDED_COMMITS = 20;
+export const MAX_UNATTENDED_AGE_MS = 24 * 60 * 60_000;
+/** The local tips from before a combined push, newest last. */
+const BACKUP_REFS = 'refs/overdeck/plan-backup/';
+const KEPT_BACKUPS = 10;
 /**
  * PAN-5698: the agent git shim refuses pushes to the default branch. These
  * pushes are pan's own (only `.pan/` commits, never forced), so they carry the
@@ -271,6 +281,91 @@ async function followTip(cwd: string, head: string, tip: string): Promise<Follow
   return backedUp.length > 0 ? { moved: true, backedUp } : { moved: true };
 }
 
+type CombineResult =
+  | { readonly combined: true; readonly tip: string }
+  | { readonly combined: false; readonly reason: string };
+
+/**
+ * PAN-4166: one commit on `onto` that holds what both sides changed since they
+ * split, by content (`plan-files-combine.ts`). Every superseded version of the
+ * backlog sequence can conflict, and only the newest one matters. Writes
+ * objects only: no branch moves and no working tree changes.
+ */
+async function combineOnto(cwd: string, head: string, onto: string, commits: number): Promise<CombineResult> {
+  const base = await git(cwd, ['merge-base', onto, head]);
+  const listed = async (args: readonly string[]) => (await git(cwd, args)).split('\0').filter(Boolean);
+  const changed = await listed(['diff', '--name-only', '--no-renames', '-z', base, head]);
+  const other = changed.find((path) => !path.startsWith('.pan/backlog/') && !path.startsWith(ORDERS_DIR));
+  if (other) return { combined: false, reason: `${other} is no backlog or order book file` };
+
+  const read = async (commit: string, path: string): Promise<string | null> => {
+    if ((await listed(['ls-tree', '--name-only', '-z', commit, '--', path])).length === 0) return null;
+    const { stdout } = await execFileAsync('git', ['cat-file', 'blob', `${commit}:${path}`], {
+      cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: PUSH_TIMEOUT_MS,
+    });
+    return stdout;
+  };
+  const versions = async (path: string) => {
+    const [was, local, upstream] = await Promise.all([read(base, path), read(head, path), read(onto, path)]);
+    return { base: was, local, upstream };
+  };
+
+  const files = new Map<string, string | null>();
+  for (const path of changed) {
+    if (path === ORDERS_INDEX_PATH) continue;
+    const result = combinePlanFile(path, await versions(path));
+    if (!result.ok) return { combined: false, reason: result.reason };
+    files.set(path, result.value);
+  }
+  if (changed.some((path) => path.startsWith(ORDERS_DIR))) {
+    const index = await versions(ORDERS_INDEX_PATH);
+    const books = new Map(files);
+    for (const path of await listed(['ls-tree', '--name-only', '-z', onto, '--', ORDERS_DIR])) {
+      if (!books.has(path)) books.set(path, await read(onto, path));
+    }
+    const result = combineOrderIndex(index, (id) => books.get(`${ORDERS_DIR}${id}.json`) ?? null);
+    if (!result.ok) return { combined: false, reason: result.reason };
+    files.set(ORDERS_INDEX_PATH, result.value);
+  }
+
+  const scratch = await mkdtemp(join(tmpdir(), 'overdeck-plan-combine-'));
+  try {
+    const env = { GIT_INDEX_FILE: join(scratch, 'index') };
+    const blobFile = join(scratch, 'blob');
+    await git(cwd, ['read-tree', onto], env);
+    for (const [path, text] of files) {
+      if (text === null) {
+        await git(cwd, ['update-index', '--force-remove', '--', path], env);
+        continue;
+      }
+      await writeFile(blobFile, text, 'utf8');
+      const blob = await git(cwd, ['hash-object', '-w', '--no-filters', '--', blobFile]);
+      await git(cwd, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], env);
+    }
+    const tree = await git(cwd, ['write-tree'], env);
+    if (tree === (await git(cwd, ['rev-parse', `${onto}^{tree}`]))) return { combined: true, tip: onto };
+    const message = `chore(workspace): planning files of ${commits} local commit${commits === 1 ? '' : 's'}`;
+    return { combined: true, tip: await git(cwd, ['commit-tree', tree, '-p', onto, '-m', message]) };
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+/** Keeps the local tip readable after the branch moves onto a combined commit. The newest ones stay. */
+async function backUpTip(cwd: string, head: string): Promise<void> {
+  const listed = await git(cwd, ['for-each-ref', '--sort=refname', '--format=%(objectname) %(refname)', BACKUP_REFS]);
+  const refs = listed.split('\n').filter(Boolean).map((line) => line.split(' '));
+  // A push that failed kept this tip already; a second copy would push out an older one.
+  if (refs.some(([sha]) => sha === head)) return;
+  await git(cwd, ['update-ref', `${BACKUP_REFS}${new Date().toISOString().replace(/[:.]/g, '-')}`, head]);
+  for (const [sha, ref] of refs.slice(0, Math.max(0, refs.length + 1 - KEPT_BACKUPS))) await git(cwd, ['update-ref', '-d', ref, sha]);
+}
+
+export interface PushPlanArtifactsOptions {
+  /** A person asked for it, so a large drift is combined too. */
+  readonly byPerson?: boolean;
+}
+
 /**
  * Push the plan-artifact commits a verb just made on the plan home's branch
  * (PAN-3923). Project-level artifacts such as the backlog sequence are
@@ -289,10 +384,12 @@ async function followTip(cwd: string, head: string, tip: string): Promise<Follow
  * moves the branch onto it with `reset --keep`, which carries uncommitted
  * work across. If every local commit already landed, or the replay turns out
  * to be a no-op, it self-heals by moving the branch onto upstream without
- * pushing. It never forces, never skips hooks, and reports a reason instead
- * of throwing.
+ * pushing. When a commit conflicts, both sides are combined by content instead
+ * (PAN-4166, `combineOnto`), and the old tip stays under a backup ref; a large
+ * drift is held for a person. It never forces, never skips hooks, and reports a
+ * reason instead of throwing.
  */
-export async function pushPlanArtifacts(cwdInput: string): Promise<PushPlanArtifactsResult> {
+export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtifactsOptions = {}): Promise<PushPlanArtifactsResult> {
   const cwd = resolve(cwdInput);
   let branch: string;
   let upstream: string;
@@ -385,11 +482,24 @@ export async function pushPlanArtifacts(cwdInput: string): Promise<PushPlanArtif
       try {
         tree = (await git(cwd, ['merge-tree', '--write-tree', `--merge-base=${commit}^`, tip, commit])).split('\n')[0];
       } catch {
-        return {
-          pushed: false,
-          skipped: false,
-          reason: `${commit.slice(0, 10)} conflicts with ${upstream}; rebase ${branch} onto it by hand`,
-        };
+        const conflict = `${commit.slice(0, 10)} conflicts with ${upstream}`;
+        const oldest = Date.parse(await git(cwd, ['log', '-1', '--format=%cI', pending[0]]));
+        if (!options.byPerson && (pending.length > MAX_UNATTENDED_COMMITS || Date.now() - oldest > MAX_UNATTENDED_AGE_MS)) {
+          return {
+            pushed: false,
+            skipped: false,
+            held: true,
+            reason: `${conflict}, and ${pending.length} commit(s) wait since ${new Date(oldest).toISOString().slice(0, 10)}; a person must start the repair of ${branch}`,
+          };
+        }
+        const result = await combineOnto(cwd, head, onto, pending.length);
+        if (!result.combined) {
+          return { pushed: false, skipped: false, reason: `${conflict}: ${result.reason}; merge ${upstream} into ${branch} by hand` };
+        }
+        await backUpTip(cwd, head);
+        tip = result.tip;
+        replayed = tip !== onto;
+        break;
       }
       // The patch already landed under a different sha (e.g. a squash merge):
       // replaying it here would produce an empty, duplicate commit.

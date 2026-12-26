@@ -5,7 +5,7 @@
  * surfacePlanArtifactPush must file exactly one dashboard warning per problem
  * and none otherwise.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { emitActivityEntryOncePortable } = vi.hoisted(() => ({
   emitActivityEntryOncePortable: vi.fn(async () => 'appended' as const),
@@ -87,6 +87,23 @@ describe('describePlanArtifactPush', () => {
 describe('surfacePlanArtifactPush', () => {
   beforeEach(() => {
     emitActivityEntryOncePortable.mockClear();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('files a held drift under one id a day, however many commits wait (PAN-4166)', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-26T10:00:00.000Z') });
+    const surface = (count: number) => surfacePlanArtifactPush(
+      { pushed: false, skipped: false, held: true, reason: `${count} commit(s) wait` },
+      { planHome: '/home/plan', command: 'pan backlog write-sequence' },
+    );
+    await surface(21);
+    await surface(22);
+    vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
+    await surface(23);
+
+    const ids = (emitActivityEntryOncePortable.mock.calls as unknown as Array<[{ id: string }]>).map(([entry]) => entry.id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it('emits exactly one activity entry with source plan-artifacts, level warn, and a sha1-based id for a problem result', async () => {

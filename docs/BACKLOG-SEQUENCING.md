@@ -248,6 +248,15 @@ The sequencer writes its JSON to `sequenceResultPath(projectRoot)` (`src/lib/bac
 
 The commit and push happen only when `decideProjectArtifactCommit` (`src/lib/overdeck/project-artifact-policy.ts`, PAN-6945) allows it; otherwise the command prints `Backlog sequence saved in …; not committed: …` to stderr and `sequence.md` stays as the only record of the write.
 
+**When both sides changed (PAN-4166).** The push replays the local commits onto the upstream tip. If one conflicts, `pushPlanArtifacts` combines both sides by content into one commit instead (`src/lib/overdeck/plan-files-combine.ts`):
+
+- `sequence.md` is written as a whole, so the version with the newer `Last sequenced` date wins.
+- An order book is merged by entry against the common base. Entries that either side added stay, and a removal on one side counts. If both sides changed the same entry or field differently, nothing is pushed and the message names it.
+- `index.json` is built from the merged books and keeps the local queue order.
+- Any other conflicting file stops the push.
+
+Before the push, the old local tip is kept under `refs/overdeck/plan-backup/<time>` (the newest 10 stay). To read one: `git show <ref>:.pan/backlog/sequence.md`. A verb combines at most 20 local commits, none older than a day. A larger drift is `held`: nothing is pushed or moved, and the Activity feed says so once a day. `pushPlanArtifacts(planHome, { byPerson: true })` combines it anyway; only code that acts for a person may pass that. Nothing is ever force-pushed.
+
 ## Gate mapping
 
 The sequence file keeps the legacy `NodeGate` spelling for backward compatibility; the pickup vocabulary is normalized on read (X-3):
