@@ -1,0 +1,244 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T20:56:09Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7420: Every finished check reads the whole pull request again"
+  },
+  "plan": {
+    "id": "pan-7420",
+    "title": "Every finished check reads the whole pull request again",
+    "status": "running",
+    "uid": "c9a2cc8e-364b-4321-8284-ff2c3c78851f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T20:56:09Z",
+    "updated": "2026-12-26T20:56:09Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7420",
+        "label": "PAN-7420",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7421",
+        "label": "PAN-7419, the kept answers this builds on",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The remembered answer about a pull request is kept under a fingerprint that contains every check row. Proven by a test: while 17 checks finish one after the other, 18 looks read the pull request 18 times and its reviews 18 times, about 4 calls per look. After a start the memory is empty as well: 45 calls in the first minute with pull request 7397 live, about 5 a minute from the fifth on.",
+      "Proposal": "The local GitHub state knows the checks already, and a finished check says nothing about reviews or verdicts. So a look takes the checks from the local state and keeps the rest until the pull request itself changes, also over a restart.",
+      "NonGoals": "- The reads right before a merge, a message or a stop do not change.\n- When the local state reads checks does not change.\n- No new request, no polling, no setting, flag or environment variable.\n- The label writes at a merge are PAN-7381."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "checks-from-local",
+        "title": "A look takes the checks from the local state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T20:56:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7420",
+          "files_scope": [
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/preview-gate.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/lib/cloister/__tests__/pr-facts-per-check.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pr-facts-per-check.test.ts src/lib/__tests__/github-reads-on-change.test.ts"
+          ],
+          "expected_outputs": [
+            "pr-facts-per-check.test.ts passes",
+            "github-reads-on-change.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "fingerprintOf in pr-facts-preview.ts loses the check rows; it keeps repository, number, state, draft, head, updatedAt, mergeable and review decision, and gets the names of the failed checks, because only GitHub's answer has their links. previewPrFacts and previewMemberReadyFacts lay the check fields of the local rows (checks, pendingChecks, testChecks, checkFailures, testCheckFailures, testJobSucceeded) over the remembered answer when checksRead is true and the heads are the same. pr-facts.ts exports the one function that computes these fields, and gitHubFacts uses it too. The reviews in preview-gate.ts and the gates in conflict-repair.ts use the same fingerprint."
+        },
+        "items": [
+          {
+            "id": "checks-from-local.ac1",
+            "title": "Given a pull request whose 17 checks finish one after the other, when it is looked at after each, then its facts and its reviews are read once each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks-from-local.ac2",
+            "title": "Given that run, when it is looked at after each check, then checks, pendingChecks and testChecks are those of the local state at that moment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks-from-local.ac3",
+            "title": "Given a check that fails, when it is looked at, then the pull request is read once more and the failure has its link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks-from-local.ac4",
+            "title": "Given a push, a review or a comment, when it is looked at, then the pull request is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks-from-local.ac5",
+            "title": "Given checks that the local state has not read, when it is looked at, then the checks of the last read stand",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept-over-restart",
+        "title": "What a look knows of a pull request survives a restart",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T20:56:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7420",
+          "files_scope": [
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/cloister/preview-gate.ts",
+            "src/lib/kept-answers.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/dashboard/server/deacon-main.ts",
+            "src/lib/cloister/__tests__/pr-facts-kept.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pr-facts-kept.test.ts"
+          ],
+          "expected_outputs": [
+            "pr-facts-kept.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "perPrChange gets a name and keeps its answers through src/lib/kept-answers.ts under the same fingerprint: the dashboard in kept-pull-requests, the deacon in kept-pull-requests-deacon, one writer per file. An answer that failed, or that is older than what the local state shows, is not kept. The decisions (decisionRead, evaluateIssueMergeGate, getPrFacts with fresh) do not read it."
+        },
+        "items": [
+          {
+            "id": "kept-over-restart.ac1",
+            "title": "Given 5 open pull requests, when Overdeck starts again and none changed, then no look reads one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-over-restart.ac2",
+            "title": "Given one of them was pushed to meanwhile, when Overdeck starts again, then only that one is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-over-restart.ac3",
+            "title": "Given an answer that failed, when Overdeck starts again, then it is asked for again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-over-restart.ac4",
+            "title": "Given a kept answer that says approved and green, when a merge would start, then the gate reads the pull request and its reviews from GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say what is kept, and that pan close ignores it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T20:56:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7420",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "features/issue-pipeline.mdx",
+            "changelog.d/pan-7420.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: the new files and the fingerprint. features/issue-pipeline.mdx: a held issue is examined again when it changes and after 6 hours at the latest, and pan close and the Close Out button look at once. changelog.d/pan-7420.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/issue-pipeline.mdx, when a reader looks for why a merged issue stays open, then the 6 hours and the way around them are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given changelog.d/pan-7420.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "checks-from-local",
+        "to": "kept-over-restart",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-over-restart",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

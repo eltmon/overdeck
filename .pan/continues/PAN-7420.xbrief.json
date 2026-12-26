@@ -1,0 +1,34 @@
+{
+  "version": "1",
+  "issueId": "PAN-7420",
+  "created": "2026-12-26T20:56:09Z",
+  "updated": "2026-12-26T20:56:09Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The names of the failed checks stay in the fingerprint: the local rows have no link to a check, and the link is what a person needs then. That is one read per failure.",
+      "recordedAt": "2026-12-26T20:56:09Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Whether a pull request can merge stays in the fingerprint. It changes seldom, and the conflict repair acts on it.",
+      "recordedAt": "2026-12-26T20:56:09Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A look that says green from old rows could start something.",
+      "mitigation": "A look only picks candidates; every action reads GitHub first (decisionRead). A test covers the merge gate."
+    },
+    {
+      "id": "H2",
+      "summary": "This branch builds on pull request 7421, which is squash-merged.",
+      "mitigation": "Only its own commits are moved onto main before the push."
+    }
+  ],
+  "items": {}
+}
