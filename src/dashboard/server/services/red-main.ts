@@ -175,7 +175,10 @@ export function holdSentence(red: RedMain, branch: string): string {
   return `waits because ${branch} is red since ${red.sha.slice(0, 9)}${red.rechecking ? ' and is being checked again' : red.newerRun ? ' and a newer run is checking it' : ''}; only a pull request that repairs it merges now (${red.url})`;
 }
 
-/** Why a merge of this pull request waits, or null. Never throws: an answer that cannot be read holds nothing, no answer at all holds it (PAN-7396). */
+/**
+ * Why a merge of this pull request waits, or null. Never throws. A CI state that cannot be read holds nothing, no
+ * answer at all holds it, and once main is known to be red, so does a text that cannot be read (PAN-7396).
+ */
 export async function redMainHold(issueId: string, prNumber: number | null | undefined, deps: RedMainHoldDeps = {}): Promise<string | null> {
   try {
     const project = acting((deps.project ?? projectOf)(issueId));
@@ -183,7 +186,11 @@ export async function redMainHold(issueId: string, prNumber: number | null | und
     const verdict = deps.state ? (await deps.state(project)).verdict : await verdictForMerge(project);
     if (!verdict) return noAnswerSentence(project.branch);
     if (verdict.kind !== 'red' || verdict.quiet) return null;
-    if (prNumber && repairsMain(await (deps.prText ?? defaultPrText)(project.repo, prNumber), verdict)) return null;
+    if (prNumber) {
+      const text = await (deps.prText ?? defaultPrText)(project.repo, prNumber).catch(() => null);
+      if (text === null) return `${holdSentence(verdict, project.branch)}, and GitHub does not say now whether this one does`;
+      if (repairsMain(text, verdict)) return null;
+    }
     return holdSentence(verdict, project.branch);
   } catch (err) {
     console.warn(`[red-main] ${issueId}: could not tell whether to hold: ${err instanceof Error ? err.message : String(err)}`);

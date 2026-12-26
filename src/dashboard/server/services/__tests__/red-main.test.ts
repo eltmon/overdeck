@@ -9,6 +9,7 @@ vi.mock('../../../../lib/projects.js', () => ({ getProjectSync: vi.fn(), listPro
 vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: vi.fn() }));
 const peer = vi.hoisted(() => ({ on: false }));
 
+import { NetworkPausedError } from '../../../../lib/network/network-call.js';
 import { _resetRedMainRepairsForTests, isRedMainRepair, redMainRepairsKnown } from '../../../../lib/ci/red-main-repairs.js';
 import type { MainCiState, MainMerge, MainRun, RedMain } from '../../../../lib/ci/red-main.js';
 import { _resetRedMainForTests, flakyIssueBody, quietRedMain, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
@@ -416,6 +417,15 @@ describe('redMainHold (PAN-7272)', () => {
 
   it.each(['PAN-1: x\n\nRepairs main', 'Fixes run 77'])('lets a repair through: %j', async (text) => {
     await expect(hold(red, text)).resolves.toBeNull();
+  });
+
+  it('holds a merge on a red main also while its text cannot be read (PAN-7396)', async () => {
+    const lost = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    for (const error of [new NetworkPausedError('api.github.com', 'offline', Date.now()), new Error('HTTP 502')]) {
+      await expect(redMainHold('PAN-1', 9, { project: () => project, state: async () => state(red), prText: async () => { throw error; } }))
+        .resolves.toContain('main is red since 9a780ad2f; only a pull request that repairs it merges now (https://github.com/o/r/actions/runs/77), and GitHub does not say now whether this one does');
+    }
+    lost.mockRestore();
   });
 
   it('holds nothing when main is green or its state is unknown, or when a read fails', async () => {
