@@ -17,6 +17,7 @@ import { startSharedIssueService, getSharedIssueService } from './services/issue
 import { startAgentEnrichmentService, stopAgentEnrichmentService } from './services/agent-enrichment-service.js';
 import { startAgentStateFullLook } from './services/agent-state-full-look.js';
 import { startKeptAnswers } from './services/kept-answers-start.js';
+import { gitHubLocalState } from '../../lib/github-state/local-state.js';
 import { flushKeptAnswers } from '../../lib/kept-answers.js';
 import { startDiskAlertService, stopDiskAlertService } from './services/disk-alert-service.js';
 import { startGateStarvationService, stopGateStarvationService } from './services/gate-starvation-service.js';
@@ -27,15 +28,14 @@ import { startTerminalBackendBoot } from './services/terminal-backend-boot.js';
 import { readConversationsPendingInputShared } from './services/needs-you-feed.js';
 import { startResourceRefreshTriggers } from './services/resource-refresh-triggers.js';
 import {
-  enqueueProjectsResourceRefreshStaggered,
+  enqueueProjectsResourceRefresh,
   getProjectResourceRefreshQueueState,
-  PROJECT_RESOURCE_BOOT_STAGGER_WINDOW_MS,
   startProjectResourceConvergence,
   stopProjectResourceRefreshQueue,
   whenProjectResourceRefreshIdle,
 } from './services/project-resource-refresh-queue.js';
 import { loadFirstResourceList } from './services/resource-discovery.js';
-import { liveProjectsFirst } from './services/resource-first-list.js';
+import { startResourceWarmUp } from './services/resource-warm-up.js';
 import { whenDashboardListening } from './dashboard-listening.js';
 import { startAgentOutputService, stopAgentOutputService } from './services/agent-output-service.js';
 import { startConversationLifecycleService, stopConversationLifecycleService } from './services/conversation-lifecycle.js';
@@ -512,7 +512,17 @@ void (async () => {
     const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
     // PAN-4311 D1: the runaway patrol lives here, beside the snapshot it feeds.
     startRunawayPatrol({ feedRows: async () => (await import('./services/activity-feed-projection.js')).activityFeedRows() });
+    // PAN-7442: after the first pulse, the projects with live agents before the others.
+    const warmUp = startResourceWarmUp({
+      loadFirstList: loadFirstResourceList,
+      listProjects: () => listProjectsSync().map((entry) => entry.config),
+      localState: gitHubLocalState,
+      enqueue: enqueueProjectsResourceRefresh,
+      whenIdle: whenProjectResourceRefreshIdle,
+      lastError: () => getProjectResourceRefreshQueueState().lastError,
+    });
     stopResourceRefreshServices = () => {
+      warmUp.stop();
       stopTriggers();
       stopConvergence();
       stopResourcesSnapshot();
@@ -520,27 +530,7 @@ void (async () => {
       stopProjectResourceRefreshQueue();
     };
     console.log('[overdeck] Project resource refresh queue and resources snapshot service started');
-
-    const warmStart = Date.now();
-    // PAN-4264: one project at a time over 60 s, not one burst of GitHub calls.
-    // PAN-7251: first the live agents, known at once; then their projects before the others.
-    const live = await loadFirstResourceList().catch((err: unknown) => {
-      console.warn('[overdeck] First issue list failed:', err instanceof Error ? err.message : String(err));
-      return new Set<string>();
-    });
-    console.log(`[boot-timing] first issue list (${live.size} projects with live agents) at +${Math.round(performance.now())}ms (since process start)`);
-    await enqueueProjectsResourceRefreshStaggered(
-      liveProjectsFirst(listProjectsSync().map((entry) => entry.config), live),
-      'boot-warm',
-      PROJECT_RESOURCE_BOOT_STAGGER_WINDOW_MS,
-    ).done;
-    await whenProjectResourceRefreshIdle();
-    const queueState = getProjectResourceRefreshQueueState();
-    if (queueState.lastError) {
-      console.warn('[overdeck] Boot cache warm completed with errors:', queueState.lastError);
-    } else {
-      console.log(`[overdeck] Boot cache warm complete in ${Math.round((Date.now() - warmStart) / 1000)}s`);
-    }
+    await warmUp.done;
   }).catch((err) => {
     console.warn('[overdeck] Resource refresh startup failed:', err instanceof Error ? err.message : String(err));
   });

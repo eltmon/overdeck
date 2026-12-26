@@ -174,7 +174,7 @@ export class StartWorld {
     const at = new Date().toISOString();
     Object.assign(this.github.pr(FIRST, OPEN_PRS[0]!), { state: 'merged', updatedAt: at });
     this.issues.get(FIRST)!.push({ number: 300, state: 'open', labels: ['planned'], updatedAt: at });
-    Object.assign(this.github.repositories.get(FIRST)!, { issuesAt: at, head: { sha: 'main-2', rollup: 'SUCCESS' } });
+    Object.assign(this.github.repositories.get(FIRST)!, { head: { sha: 'main-2', rollup: 'SUCCESS' } });
     Object.assign(this.github.repositories.get('acme/r2')!, { head: { sha: 'main-2', rollup: 'SUCCESS' } });
   }
 
@@ -183,7 +183,7 @@ export class StartWorld {
   #fillGitHub(now: number): void {
     const ago = (ms: number) => new Date(now - ms).toISOString();
     for (const name of REPOSITORIES) {
-      this.github.add(name, { issuesAt: ago(DAY), head: { sha: 'main-1', rollup: WITH_CI.has(name) ? 'SUCCESS' : null } });
+      this.github.add(name, { issues: this.issues.get(name)!, head: { sha: 'main-1', rollup: WITH_CI.has(name) ? 'SUCCESS' : null } });
       this.issues.get(name)!.push(
         { number: 1, state: 'open', labels: ['in-progress'], updatedAt: ago(2 * DAY) },
         { number: 2, state: 'open', labels: ['planned'], updatedAt: ago(3 * DAY) },
@@ -659,7 +659,14 @@ export async function startServer(world: StartWorld): Promise<Life & { report: (
   const { startResourceRefreshTriggers } = await import('../../src/dashboard/server/services/resource-refresh-triggers.js');
   stops.push(startResourceRefreshTriggers(), queue.startProjectResourceConvergence(), () => { queue.stopProjectResourceRefreshQueue(); });
   const { listProjectsSync } = await import('../../src/lib/projects.js');
-  void queue.enqueueProjectsResourceRefreshStaggered(listProjectsSync().map(({ config }) => config), 'boot-warm', queue.PROJECT_RESOURCE_BOOT_STAGGER_WINDOW_MS).done;
+  const { loadFirstResourceList } = await import('../../src/dashboard/server/services/resource-discovery.js');
+  const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
+  const { startResourceWarmUp } = await import('../../src/dashboard/server/services/resource-warm-up.js');
+  const warmUp = startResourceWarmUp({
+    loadFirstList: loadFirstResourceList, listProjects: () => listProjectsSync().map(({ config }) => config), localState: gitHubLocalState,
+    enqueue: queue.enqueueProjectsResourceRefresh, whenIdle: queue.whenProjectResourceRefreshIdle, lastError: () => queue.getProjectResourceRefreshQueueState().lastError,
+  });
+  stops.push(() => { warmUp.stop(); });
 
   const refill = await import('../../src/dashboard/server/services/project-ci-refill-startup.js');
   refill.markEventStoreProjectionReady();

@@ -6,8 +6,8 @@
  *
  * - Server and Deacon have their own modules, so their own caches, as in production (`github-start-modules.ts`).
  *   Shared are the counter (`wire-count.ts`), because the undici channels belong to the process, and the clock.
- * - Started: the quota services with the GitHub reader, the shared issue service, the staggered warm-up of the
- *   projects, pull request sync, the UAT reconciler with its ticks, the project CI refill, delivery timelines and the
+ * - Started: the quota services with the GitHub reader, the shared issue service, the warm-up of the
+ *   projects after the first pulse, pull request sync, the UAT reconciler with its ticks, the project CI refill, delivery timelines and the
  *   merge queue tick; in the Deacon its copy of the GitHub state and the patrol.
  * - Not started, because they need a live agent, an operator or a network: the network check at boot, conversation and
  *   transcript services, the automatic merges' executor, conflict repair and the other patrols of `main.ts`, and the

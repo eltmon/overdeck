@@ -13,6 +13,10 @@
  *   proves nothing, and all are asked.
  * A change the tracker reports drops the number (`forgetClosedIssue`).
  *
+ * The same holds for a number that is no issue (PAN-7442): a branch can be named
+ * after a pull request. GitHub said `NOT_FOUND` for it once, and the number is
+ * forgotten as soon as an answer names an issue that has it.
+ *
  * For showing and ordering issues only. What deletes, archives or closes asks
  * GitHub for its one issue (`cloister/issue-closed.ts`) and never reads this.
  */
@@ -38,8 +42,12 @@ export function setKnownClosedStore(next: KnownClosedStore | null): void {
   byRepo.clear();
 }
 
+/** Numbers that are no issue, in the same store. */
+const noneKey = (key: string): string => `${key}#none`;
+
 const repoKey = (owner: string, repo: string): string => `${owner}/${repo}`.toLowerCase();
 
+/** `key` is a `repoKey` or its `noneKey`. */
 function closedIn(key: string): Set<number> {
   const known = byRepo.get(key);
   if (known) return known;
@@ -63,7 +71,7 @@ function save(key: string, closed: ReadonlySet<number>): void {
   }
 }
 
-/** Take over GitHub's answers: a closed issue is remembered, an open one forgotten. */
+/** Take over GitHub's answers: a closed issue is remembered, an open one forgotten, and neither is "no issue". */
 export function noteIssueStates(owner: string, repo: string, answers: ReadonlyArray<{ number: number; state: 'open' | 'closed' }>): void {
   const key = repoKey(owner, repo);
   const closed = closedIn(key);
@@ -75,18 +83,50 @@ export function noteIssueStates(owner: string, repo: string, answers: ReadonlyAr
     }
   }
   if (changed) save(key, closed);
+  forgetNone(key, answers.map(({ number }) => number));
+}
+
+function forgetNone(key: string, numbers: readonly number[]): void {
+  const none = closedIn(noneKey(key));
+  const before = none.size;
+  if (before === 0) return;
+  for (const number of numbers) none.delete(number);
+  if (none.size !== before) save(noneKey(key), none);
+}
+
+/** GitHub said that these numbers are no issue. Not for a number it merely gave no state for. */
+export function noteNoIssues(owner: string, repo: string, numbers: readonly number[]): void {
+  const key = noneKey(repoKey(owner, repo));
+  const none = closedIn(key);
+  const before = none.size;
+  for (const number of numbers) none.add(number);
+  if (none.size !== before) save(key, none);
+}
+
+export function isKnownNoIssue(owner: string, repo: string, number: number): boolean {
+  return closedIn(noneKey(repoKey(owner, repo))).has(number);
 }
 
 export function forgetClosedIssue(owner: string, repo: string, number: number): void {
   const key = repoKey(owner, repo);
   const closed = closedIn(key);
   if (closed.delete(number)) save(key, closed);
+  forgetNone(key, [number]);
 }
 
 /** Those of `numbers` that need no question: named closed before, and missing from a complete list of open issues. */
 export function stillClosedIssues(owner: string, repo: string, numbers: readonly number[], open: OpenIssueListing | undefined): Set<number> {
   if (!open?.provenComplete) return new Set();
-  const closed = closedIn(repoKey(owner, repo));
+  return missingFrom(open, numbers, closedIn(repoKey(owner, repo)));
+}
+
+/** Those of `numbers` that need no question because they are no issue; under the same condition. */
+export function stillNoIssues(owner: string, repo: string, numbers: readonly number[], open: OpenIssueListing | undefined): Set<number> {
+  if (!open?.provenComplete) return new Set();
+  return missingFrom(open, numbers, closedIn(noneKey(repoKey(owner, repo))));
+}
+
+function missingFrom(open: OpenIssueListing, numbers: readonly number[], known: ReadonlySet<number>): Set<number> {
   const listed = new Set(open.numbers);
-  return new Set(numbers.filter((number) => closed.has(number) && !listed.has(number)));
+  return new Set(numbers.filter((number) => known.has(number) && !listed.has(number)));
 }
