@@ -11,6 +11,7 @@ import path from 'node:path';
 import type { NetworkStatus } from '@overdeck/contracts';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 import { seedTokenRate, steadyLayout } from './fixtures/token-rate.js';
 
 test.setTimeout(180_000);
@@ -54,6 +55,7 @@ async function open(browser: Browser, width: number, status: NetworkStatus, url 
   await context.route('**/api/network/status', (route) => route.fulfill({ json: status }));
   await context.route('**/api/conversations', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: WORKING }) : route.fallback()));
   const page = await context.newPage();
+  await pollStatusRoutes(page);
   await page.goto(`${dashboard.baseUrl}${url}`, { waitUntil: 'domcontentloaded' });
   return page;
 }
