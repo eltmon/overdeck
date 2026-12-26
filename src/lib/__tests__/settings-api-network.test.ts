@@ -15,7 +15,7 @@ const { home } = await vi.hoisted(async () => {
 import { DEFAULT_CONFIG } from '../config-yaml/defaults.js';
 import { clearConfigCache, stripProjectSecurity } from '../config-yaml/load.js';
 import { mergeConfigs } from '../config-yaml/merge.js';
-import { DATA_MODE_CHECK_MS, dataModeState, isLowData, resetDataModeForTests, startDataModeWatch } from '../network/data-mode.js';
+import { DATA_MODE_CHECK_MS, dataModeState, isLowData, onDataModeChange, resetDataModeForTests, startDataModeWatch } from '../network/data-mode.js';
 import { readDataModeSetting } from '../network/data-mode-setting.js';
 import { loadSettingsApi, saveSettingsApi, validateSettingsApi, type ApiSettingsConfig } from '../settings-api.js';
 
@@ -71,8 +71,10 @@ describe('network.data_mode', () => {
     await watch.ready;
     expect(isLowData()).toBe(false);
     writeFileSync(file, 'network:\n  data_mode: low\n# longer\n');
+    const applied = new Promise((resolve) => { onDataModeChange(resolve); });
     vi.advanceTimersByTime(DATA_MODE_CHECK_MS);
-    await vi.waitFor(() => expect(isLowData()).toBe(true));
+    await applied;
+    expect(isLowData()).toBe(true);
     watch.stop();
   });
 });

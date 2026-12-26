@@ -37,7 +37,7 @@ import { hasUnidentifiedSuite, readBranchRuns } from './github-wait/ci-reader.js
 import { ciHeadOf, ciSuitesOf, commitRecord, readBranchRecord, recordCiCheck, recordCommitSuite } from './github-wait/commit-ring.js';
 import { ciViewOf, existingDataSource, serveGitHubStateFrom } from './github-wait/sources.js';
 import { prViewOf, storeSource } from './github-wait/store-source.js';
-import { isPageOpen, onPageOpened } from './page-status.js';
+import { isPageOpen, onPageOpened } from './page-open.js';
 import { isWebhookRelayRunningInLastSample } from './system-health-service.js';
 
 const CALLER: GitHubQuotaCaller = 'github-state';
