@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedIssueState, IssueState } from '@overdeck/contracts';
 import type { GitHubPullRequestState } from '../../../../../lib/github-app.js';
 
@@ -988,6 +988,40 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
     expect(result).toEqual({ success: false, statusCode: 500, error });
     expect(lastRun()).toEqual(['PAN-3110', { phase: 'failed', notes: error }]);
     expect(mocks.completePendingOperation).toHaveBeenCalledWith('PAN-3110', error);
+  });
+
+  describe('an earlier merged pull request of the issue, and a new one that the local GitHub state does not know yet (PAN-7396)', () => {
+    const EARLIER = 'https://github.com/eltmon/overdeck/pull/11';
+    const derived = async () => vi.mocked((await import('../../../services/derived-issue-state.js')).getDerivedIssueState);
+    const knows = (state: 'merged' | 'ready', url: string) => ({ issueId: 'PAN-3110', state, pr: { url, number: 1, reviewState: 'approved', checks: 'green', mergeable: true } }) as DerivedIssueState;
+    let usual: Parameters<Awaited<ReturnType<typeof derived>>['mockImplementation']>[0];
+
+    beforeEach(async () => {
+      const read = await derived();
+      usual = read.getMockImplementation()!;
+      read.mockImplementation(async (_issueId, deps) => (deps?.readMemberPullRequests ? knows('ready', PR_URL) : knows('merged', EARLIER)));
+    });
+    afterEach(async () => { (await derived()).mockImplementation(usual); });
+
+    it('a merge whose connection was lost asks about its own pull request, and ends failed', async () => {
+      mocks.ciGreen = true;
+      mocks.mergeReviewArtifact.mockRejectedValue(new Error('read ECONNRESET'));
+      mocks.getPullRequestState.mockImplementation(async (_owner: string, _repo: string, number: number) => ({ ...pullRequestState(), merged: number === 11 }));
+
+      const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+
+      expect(result).toEqual({ success: false, statusCode: 500, error: 'github merge failed: read ECONNRESET' });
+      expect(mocks.getPullRequestState).not.toHaveBeenCalledWith('eltmon', 'overdeck', 11);
+      expect(lastRun()).toEqual(['PAN-3110', expect.objectContaining({ phase: 'failed' })]);
+    });
+
+    it('the merge queue is told what GitHub says now, so it does not drop the entry as merged', async () => {
+      mocks.ciGreen = true;
+      const result = await triggerMerge('PAN-3110');
+      expect(result).toMatchObject({ success: true });
+      const queue = mocks.advanceMergeQueue.mock.calls[0]?.[0] as { getDerivedState: (issueId: string) => Promise<DerivedIssueState> };
+      await expect(queue.getDerivedState('PAN-3110')).resolves.toMatchObject({ state: 'ready' });
+    });
   });
 
   const strike = {

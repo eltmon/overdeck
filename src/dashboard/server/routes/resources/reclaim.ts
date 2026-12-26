@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
 
-import { getDerivedIssueState, loadIssueStatesForIssues } from '../../services/derived-issue-state.js';
+import { loadIssueStatesForIssues } from '../../services/derived-issue-state.js';
+import { isIssueFinishedNow } from '../../services/issue-state-for-decision.js';
 import { getSharedIssueService } from '../../services/issue-service-singleton.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
@@ -150,8 +151,8 @@ export const deleteResourceVenvRoute = HttpRouter.add(
 export function deleteResourceVenvEffect(issue: string): Effect.Effect<ReturnType<typeof jsonResponse>, never, never> {
   return Effect.gen(function* () {
     const issueId = issue.toUpperCase();
-    // The authoritative single-issue read, never the cache-first batch answer.
-    const finished = yield* Effect.promise(() => (customIssueClosedReader ? customIssueClosedReader(issueId) : isIssueFinished(issueId)));
+    // Asked now, never the cache-first batch answer or the local GitHub state (PAN-7396).
+    const finished = yield* Effect.promise(() => (customIssueClosedReader ? customIssueClosedReader(issueId) : isIssueFinishedNow(issueId)));
     if (!finished) {
       return jsonResponse({ ok: false, error: `${issueId} is not closed; refusing to delete workspace venv.` }, { status: 409 });
     }
@@ -169,12 +170,6 @@ export function deleteResourceVenvEffect(issue: string): Effect.Effect<ReturnTyp
 /** A stack whose issue is finished: the PR merged, or the issue closed. */
 export function isClosedStack(stack: ResourceStack): boolean {
   return stack.state === 'merged' || stack.state === 'closed';
-}
-
-/** Derived (FR-6): the work is over when the PR merged or the issue closed. */
-async function isIssueFinished(issueId: string): Promise<boolean> {
-  const derived = await getDerivedIssueState(issueId);
-  return derived.state === 'merged' || derived.state === 'closed';
 }
 
 /** Issue ids of the cached venv candidates — what `loadClosedIssueIds` needs. */
