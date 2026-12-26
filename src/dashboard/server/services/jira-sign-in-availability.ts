@@ -12,6 +12,7 @@
  */
 import { readDirectoryUrl } from '../../../lib/anywhere/directory-config.js';
 import { withRequestLimit } from '../../../lib/time-limit.js';
+import { networkFetch } from '../../../lib/network/outbound.js';
 
 export type JiraSignInAvailability = 'available' | 'unavailable' | 'unknown';
 
@@ -50,7 +51,7 @@ export class JiraSignInAvailabilityCheck {
       const directory = await this.deps.directoryUrl();
       if ('error' in directory) return 'unknown';
       const body = await withRequestLimit('Jira sign-in health', HEALTH_TIMEOUT_MS, async (signal): Promise<unknown> => {
-        const response = await this.deps.fetch(`${directory.url}/healthz`, { redirect: 'error', signal });
+        const response = await networkFetch(`${directory.url}/healthz`, { redirect: 'error', signal }, { fetchImpl: this.deps.fetch });
         return response.ok ? await response.json() : null;
       });
       if (typeof body !== 'object' || body === null) return 'unknown';

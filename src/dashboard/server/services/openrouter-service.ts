@@ -6,6 +6,8 @@
  */
 
 import { Effect, Layer, Context } from 'effect';
+import { NetworkPausedError } from '../../../lib/network/network-call.js';
+import { networkFetch } from '../../../lib/network/outbound.js';
 
 // ─── Domain types ─────────────────────────────────────────────────────────────
 
@@ -190,7 +192,7 @@ export const OpenRouterServiceLive = Layer.effect(
     let cache: ModelCache | null = null;
 
     async function fetchModelsFromApi(): Promise<OpenRouterModel[]> {
-      const response = await fetch(OPENROUTER_MODELS_URL, {
+      const response = await networkFetch(OPENROUTER_MODELS_URL, {
         headers: { 'Accept': 'application/json' },
       });
 
@@ -227,7 +229,7 @@ export const OpenRouterServiceLive = Layer.effect(
             return models;
           },
           catch: (err) => {
-            console.error('[openrouter-service] Failed to fetch models:', err);
+            if (!(err instanceof NetworkPausedError)) console.error('[openrouter-service] Failed to fetch models:', err);
             // Return cached data if available, empty array otherwise
             return err; // This will be caught as error — we handle below
           },
@@ -241,12 +243,12 @@ export const OpenRouterServiceLive = Layer.effect(
         Effect.tryPromise({
           try: async (): Promise<ApiKeyValidationResult> => {
             // Use the generations endpoint to validate the key
-            const response = await fetch('https://openrouter.ai/api/v1/auth/key', {
+            const response = await networkFetch('https://openrouter.ai/api/v1/auth/key', {
               headers: {
                 'Authorization': `Bearer ${apiKey}`,
                 'Accept': 'application/json',
               },
-            });
+            }, { lane: 'foreground' });
 
             if (response.ok) {
               return { valid: true };

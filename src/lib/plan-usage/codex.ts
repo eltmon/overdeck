@@ -19,6 +19,7 @@ import type { PlanUsageCredits, PlanUsageWindow } from '@overdeck/contracts';
 import { decodeJwtPayload } from '../cliproxy.js';
 import { getNativeCodexAuthPath } from '../codex-auth.js';
 import { parseRetryAfter } from './claude.js';
+import { networkFetch } from '../network/outbound.js';
 
 export const CODEX_WHAM_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage';
 
@@ -283,7 +284,7 @@ export async function fetchCodexUsage(
     Accept: 'application/json',
   };
   if (accountId) headers['ChatGPT-Account-Id'] = accountId;
-  const response = await fetch(CODEX_WHAM_USAGE_URL, { headers, signal });
+  const response = await networkFetch(CODEX_WHAM_USAGE_URL, { headers, signal });
   const retryAfterSec = parseRetryAfter(response.headers.get('retry-after'), Date.now());
   let body: unknown = null;
   try {

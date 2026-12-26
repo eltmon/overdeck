@@ -23,6 +23,7 @@ import type {
 } from '@overdeck/contracts';
 import { windowsChanged } from './plan-usage-files.js';
 import { getCodexResetCreditsOverlay } from './plan-usage-reset-credits-state.js';
+import { RequestTimeLimitError } from '../../../lib/time-limit.js';
 
 export const PLAN_USAGE_REQUEST_TIMEOUT_MS = 10_000;
 export const PLAN_USAGE_BACKOFF_BASE_MS = 30_000;
@@ -180,7 +181,12 @@ export function nextAttempt(
 
 // ─── Upstream reads ──────────────────────────────────────────────────────────
 
-export class RequestTimeoutError extends Error {}
+/** PAN-7396: a `RequestTimeLimitError`, so the network door counts a silent provider as unreachable. */
+export class RequestTimeoutError extends RequestTimeLimitError {
+  constructor(limitMs: number) {
+    super('usage request', limitMs);
+  }
+}
 
 /** Run `fn` with an abort after `timeoutMs` (10 s by default; AbortController + setTimeout, so fake timers drive it). */
 export async function withTimeout<T>(
@@ -191,8 +197,9 @@ export async function withTimeout<T>(
   let handle: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     handle = setTimeout(() => {
-      controller.abort();
-      reject(new RequestTimeoutError('request timed out'));
+      const error = new RequestTimeoutError(timeoutMs);
+      controller.abort(error);
+      reject(error);
     }, timeoutMs);
   });
   try {
