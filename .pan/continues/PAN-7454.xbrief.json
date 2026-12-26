@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7454",
   "created": "2026-12-26T22:50:46.038Z",
-  "updated": "2026-12-26T23:19:16.086Z",
+  "updated": "2026-12-26T23:41:03.931Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,30 @@
       "doneAt": "2026-12-26T23:19:15.601Z"
     },
     "terminal-proof-on-herdr": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7454",
-      "claimedAt": "2026-12-26T23:19:16.086Z"
+      "claimedAt": "2026-12-26T23:19:16.086Z",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
+    },
+    "terminal-proof-on-herdr.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:41:03.931Z"
     }
   }
 }
