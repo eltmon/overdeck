@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-7381",
+  "created": "2026-12-26T21:01:14Z",
+  "updated": "2026-12-26T21:22:01Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The fix is in transitionTo, not only in the merge step that the issue names: every status change removes the same labels blindly.",
+      "recordedAt": "2026-12-26T21:01:14Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "close-out-holds.ts tells the reopen after a merge from one by a person by its distance to the label verifying-on-main, at most 5 minutes.",
+      "mitigation": "The order stays: label first, then reopen. It only gets faster."
+    }
+  ],
+  "items": {
+    "transition": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "transition.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "transition.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "transition.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "transition.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    }
+  }
+}
