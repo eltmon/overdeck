@@ -149,7 +149,8 @@ model's context:
 | Launch bundle: machine + bundled rules + project + workspace layers (`claudeSystemPromptFiles` → `--append-system-prompt-file`; Codex `developer_instructions`; Pi system context; Kimi launcher context) | composed and delivered | not composed; no compose or receipt step in the launcher |
 | Session briefing (`~/.overdeck/session-context.md`) | part of the bundle | skipped |
 | ACP `--context-file`, Muse developer-prompt file, Kimi first-message context envelope | delivered | skipped |
-| `session-start-hook`: memory briefing from `/api/memory/session/start`, post-compaction note | injected as `additionalContext` | hook stops after its observing half |
+| `session-start-hook`: memory briefing from `/api/memory/session/start`, post-compaction note and the lines that point at the session's records | injected as `additionalContext` | hook stops after its observing half |
+| `pre-compact-hook`: summary instructions ("Open work"), in managed sessions | printed as instructions for the compaction summary | not printed; the compacting event is still sent |
 | `user-prompt-submit-hook`: `/api/memory/inject` (`overdeck-memory-context`, `overdeck-briefing-update`) | printed into every prompt | skipped |
 | Codex app-server host: `/api/memory/inject` before each turn, wrapped in `<overdeck-turn-context>` | prepended to the turn | skipped (`OVERDECK_BARE_CONTEXT=1`) |
 | Resume contract (`CONVERSATION RESUME: …`) and Kimi resume context | typed on resume | not sent |
