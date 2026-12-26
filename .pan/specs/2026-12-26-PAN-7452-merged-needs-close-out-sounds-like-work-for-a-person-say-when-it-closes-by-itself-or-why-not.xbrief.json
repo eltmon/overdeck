@@ -1,0 +1,358 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T22:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7452: a merged issue says when it closes by itself, or why not",
+    "updated": "2026-12-26T22:44:54.609Z"
+  },
+  "plan": {
+    "id": "pan-7452",
+    "title": "\"Merged · needs close-out\" sounds like work for a person: say when it closes by itself, or why not",
+    "status": "proposed",
+    "uid": "17031167-71c8-4ab0-9be8-10927c264372",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-26T22:45:00Z",
+    "updated": "2026-12-26T22:44:54.609Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7452",
+        "label": "PAN-7452",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "close-out",
+      "wording"
+    ],
+    "metadata": {
+      "sizeJustification": "About 850 lines. 23 of the files are source, the rest are their tests, doc pages and four pictures. The words are wrong without the server's state, and the state is invisible without the words, so sibling issues would each ship nothing a user can see.",
+      "canonicalFilename": "2026-12-26-PAN-7452-merged-needs-close-out-sounds-like-work-for-a-person-say-when-it-closes-by-itself-or-why-not.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A merged issue reads \"needs close-out\", which sounds like work for the owner, although Overdeck closes it by itself.",
+      "Proposal": "The automatic close-out reports to the dashboard when each merged issue closes or why it waits, and the lists and the issue header say that in plain words.",
+      "NonGoals": "- No change to when or whether the automatic close-out closes an issue.\n- No new GitHub request, timer, poll, setting or feature flag.\n- No new row in the Needs-you list, and no DerivedIssueState.attention for a held close-out.\n- No outlook in `pan show` or other CLI output.\n- No stored outlook besides the one inside the kept reason to wait; no journal entry and no database table.\n- No change to the Kanban card, the phone pages, or the components that no page shows (OverviewTab.tsx, the narrative of useIssueView.ts).\n- No change to the tracker label needs-close-out or to the tooltips of the pipeline steps.\n- No close-out action inside the row's button."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The Deacon child reports the outlook over its IPC channel; it is kept in memory.",
+        "rationale": "PRD D-1 and D-2."
+      },
+      {
+        "summary": "Merged issues of other trackers say \"close it yourself\".",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "Parked, paused, reopened and open-pull-request holds do not look like something to do.",
+        "rationale": "PRD D-5: a person chose the first two, and work goes on in the others."
+      },
+      {
+        "summary": "The header hides its Close out button while the issue closes by itself, and keeps it when the state is unknown.",
+        "rationale": "PRD D-6: a merged issue without the label, or on a peer dashboard, would otherwise have no visible way to close."
+      },
+      {
+        "summary": "The Pipeline page gets the same words as the project tree.",
+        "rationale": "It is an issue list too and shows the same old text."
+      },
+      {
+        "summary": "A closing time more than 15 minutes in the past counts as unknown.",
+        "rationale": "The patrol looks every 5 minutes and closes at most 3 issues per pass, so a longer delay means that it is paused; an old time would be false."
+      },
+      {
+        "summary": "\"Both themes\" means light and dark of the default theme.",
+        "rationale": "The existing picture specs use these two; all themes share the same colour tokens."
+      },
+      {
+        "summary": "The time is shown with 24 hours.",
+        "rationale": "The issue writes 17:44, and the conversation rows use the same form."
+      }
+    ],
+    "items": [
+      {
+        "id": "server-outlook",
+        "title": "The server knows when a merged issue closes, or why it waits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T22:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7452",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/cloister/close-out-outlook.ts",
+            "src/lib/cloister/auto-close-out-patrol.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/cloister/close-out-settings.ts",
+            "src/lib/lifecycle/close-out-holds.ts",
+            "src/dashboard/server/deacon-main.ts",
+            "src/dashboard/server/read-model.ts",
+            "src/dashboard/server/routes/cloister.ts",
+            "src/dashboard/server/services/deacon-supervisor.ts",
+            "src/dashboard/server/services/close-out-state.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/issue-pr-refresh.ts",
+            "src/lib/cloister/__tests__/close-out-outlook.test.ts",
+            "src/lib/cloister/__tests__/auto-close-out-patrol.test.ts",
+            "src/lib/cloister/__tests__/close-out-kept.test.ts",
+            "src/lib/cloister/__tests__/close-out-settings.test.ts",
+            "tests/unit/lib/lifecycle/close-out-unfinished-issue.test.ts",
+            "src/dashboard/server/services/__tests__/close-out-state.test.ts",
+            "src/dashboard/server/routes/__tests__/cloister-close-out.test.ts",
+            "tests/unit/dashboard/deacon-supervisor.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/lib/cloister/__tests__/close-out-outlook.test.ts src/lib/cloister/__tests__/auto-close-out-patrol.test.ts src/lib/cloister/__tests__/close-out-kept.test.ts src/lib/cloister/__tests__/close-out-settings.test.ts tests/unit/lib/lifecycle/close-out-unfinished-issue.test.ts src/dashboard/server/services/__tests__/close-out-state.test.ts src/dashboard/server/routes/__tests__/cloister-close-out.test.ts tests/unit/dashboard/deacon-supervisor.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass",
+            "lint:circular reports no new cycle",
+            "typecheck completes without errors",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "merged-words",
+            "pictures"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7452.md: the patrol reports an outlook for each waiting issue, and the server turns it into DerivedIssueState.closeOut."
+        },
+        "items": [
+          {
+            "id": "server-outlook.ac1",
+            "title": "Given a merged GitHub issue labelled verifying-on-main, when the patrol finds that the live build lacks the merge, that the delay runs, or that a hold exists, then the server returns closeOut with status not-live, scheduled (closesAt = start of the delay + close_out.auto_delay_minutes) or held. A held issue that the patrol reads again never emits scheduled in between.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-outlook.ac2",
+            "title": "Given close_out.auto is false, the delay is not a valid number, or the issue is not on GitHub, then a merged open issue returns closeOut status manual, and saving auto or auto_delay_minutes in Settings updates merged issues on open pages without a reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-outlook.ac3",
+            "title": "A held closeOut contains the short reason and the full details, and needsYou only when no pull request of the issue is open, the issue was not reopened, no agent works on it, and it is neither parked nor paused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-outlook.ac4",
+            "title": "Given no report of the patrol, a failed read, a missing label or an unknown tracker row, then closeOut stays absent or keeps its last value; a restart shows a held issue again from the kept answer when that answer has an outlook.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-outlook.ac5",
+            "title": "The patrol sends the same GitHub requests as before: the call counts of the kept-answer tests stay the same when nothing changed, and no timer or poll is added.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merged-words",
+        "title": "The issue lists and the issue header say what happens next",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T22:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7452",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/mergedWords.ts",
+            "src/dashboard/frontend/src/lib/pipeline-state.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/primitives/VerbBadge.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/issue-view/issueNextSteps.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueNextStep.tsx",
+            "src/dashboard/server/services/resource-discovery.ts",
+            "src/dashboard/frontend/src/lib/mergedWords.test.ts",
+            "src/dashboard/frontend/src/lib/pipeline-state.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.render.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/issueNextSteps.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueNextStep.test.tsx",
+            "tests/unit/dashboard/server/services/resource-discovery.test.ts",
+            "src/dashboard/frontend/tests/pan-6349-ship-row-words.spec.ts",
+            "features/mission-control.mdx",
+            "features/dashboard-views.mdx",
+            "features/issue-pipeline.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7452.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/mergedWords.test.ts src/lib/pipeline-state.test.ts src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx src/components/Pipeline/PipelineView.test.tsx src/components/Stage/cockpit/StatusNarrative.test.ts src/components/Stage/cockpit/StatusNarrative.render.test.tsx src/components/issue-view/issueNextSteps.test.ts src/components/issue-view/IssueNextStep.test.tsx",
+            "npx vitest run tests/unit/dashboard/server/services/resource-discovery.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the nine named frontend test files pass",
+            "resource-discovery.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7452.md: one function makes the words, and the project tree, the Pipeline page and the issue header use it."
+        },
+        "items": [
+          {
+            "id": "merged-words.ac1",
+            "title": "The project tree row, the Pipeline page row and the issue header each show \"Merged · live after the next restart\", \"Merged · closes by itself at 17:44\", \"Merged · not closed: a branch still has unmerged commits\" and \"Merged · close it yourself\" for the four states, with one test per state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-words.ac2",
+            "title": "Given closeOut is absent, or closesAt is more than 15 minutes in the past, then all three places show only \"Merged\", with a test.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-words.ac3",
+            "title": "A held issue shows the full reason on hover in all three places and as text in the Status section of the Overview tab; only a hold with needsYou renders in the needs-you colour.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-words.ac4",
+            "title": "The issue header shows no Close out button while closeOut is not-live, scheduled or a hold without needsYou, and shows it for manual, for a hold with needsYou and when closeOut is absent; the Actions menu still contains Close out for every merged open issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-words.ac5",
+            "title": "The user pages name the four texts and what each means, and no page of the dashboard or the docs shows \"needs close-out\" for a merged issue any more (entries of past releases excepted).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pictures",
+        "title": "Pictures of the list and the header, light and dark",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T22:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7452",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7452-merged-words.spec.ts",
+            "docs/screenshots/pan-7452/tree-light.png",
+            "docs/screenshots/pan-7452/tree-dark.png",
+            "docs/screenshots/pan-7452/header-light.png",
+            "docs/screenshots/pan-7452/header-dark.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7452-merged-words.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "the spec passes and writes four pictures",
+            "run-playwright-ci.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7452.md: a Playwright spec with five seeded merged issues checks the words and saves the four pictures."
+        },
+        "items": [
+          {
+            "id": "pictures.ac1",
+            "title": "The spec, in its own browser with a fixed clock and time zone, shows the four texts and the plain \"Merged\" in the project tree, with the time as 17:44.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures.ac2",
+            "title": "The spec saves tree-light.png, tree-dark.png, header-light.png and header-dark.png in docs/screenshots/pan-7452/, and in each picture the whole text of every merged row is readable; the header picture shows the held issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "server-outlook",
+        "to": "merged-words",
+        "type": "blocks"
+      },
+      {
+        "from": "merged-words",
+        "to": "pictures",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
