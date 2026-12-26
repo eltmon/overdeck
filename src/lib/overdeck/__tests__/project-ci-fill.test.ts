@@ -341,6 +341,13 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
       expect(await callsAfterRestart({ conclusion: 'failure' })).toBe(0);
     });
 
+    it('reads again what the dashboard could not store, also without a restart (PAN-7437)', async () => {
+      const append = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+      const state = createProjectCiFillState(kept);
+      const look = () => fillAllProjectCi({ ghApi: ghApiWithRuns([[run(101)]]), append, projects: [project], state });
+      expect([await look(), await look(), await look()]).toEqual([0, 1, 0]);
+    });
+
     it('appends the kept observation until the dashboard has stored it (PAN-7437)', async () => {
       await fillAllProjectCi({ ghApi: ghApiWithRuns([[run(101)]]), append: async () => true, projects: [project], state: createProjectCiFillState(kept) });
       const ghApi = ghApiWithRuns([[run(101)]]);
@@ -401,7 +408,8 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
 
       it.each([
         ['HTTP 403', new Error('gh: Forbidden (HTTP 403)')],
-        ['a quota refusal', new GitHubQuotaPausedError({ pool: 'user', bucket: 'core', kind: 'primary', until: '2026-12-26T13:00:00Z' } as ConstructorParameters<typeof GitHubQuotaPausedError>[0])],
+        // Its text may name an earlier answer.
+        ['a quota refusal', Object.assign(new GitHubQuotaPausedError({ pool: 'user', bucket: 'core', kind: 'primary', until: '2026-12-26T13:00:00Z' } as ConstructorParameters<typeof GitHubQuotaPausedError>[0]), { stderr: 'gh: Not Found (HTTP 404)' })],
         ['a lost connection', Object.assign(new Error('Command failed: gh'), { stderr: 'error connecting to api.github.com\ncheck your internet connection' })],
       ])('is not remembered after %s', async (_, error) => {
         await failing(error);

@@ -174,9 +174,10 @@ describe('the CI record after a restart (PAN-7437)', () => {
   it('is read for a push whose webhook was lost', async () => {
     await live();
     await down(3);
-    const next = await live(35, { eachMinute: (minute) => { if (minute === 5) push('acme/r3', 'main-2', 'success'); } });
+    const next = await live(35, { eachMinute: (minute) => { if (minute === 5) push('acme/r3', 'main-2', 'failure'); } });
     expect(repositoriesOf(next.fill)).toEqual(['r3']);
     expect(next.record('r3')!.headSha).toBe('main-2');
+    expect(conclusions(next.record('r3'))).toEqual(['failure']);
   });
 
   it.each([
@@ -258,7 +259,7 @@ describe('the CI record after a restart (PAN-7437)', () => {
   it('asks once per commit for a workflow that is missing, also over a restart', async () => {
     const first = await live();
     expect(workflowReads(first.fill, 'acme/r6')).toHaveLength(1);
-    // An unsettled project is filled every 15 minutes, so only the memory of the workflow can keep the count down.
+    // `pending` keeps no observation, so each start fills the project, and only the memory of the workflow saves the read.
     github.repositories.get('acme/r6')!.head = { sha: 'main-2', rollup: 'PENDING' };
     const second = await live(50);
     expect(workflowReads(second.fill, 'acme/r6')).toHaveLength(1);

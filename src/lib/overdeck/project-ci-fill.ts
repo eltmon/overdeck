@@ -255,12 +255,10 @@ export async function fillAllProjectCi(
         },
       } : {}),
     });
-    const settled = observation !== null && Object.values(observation.suites).every(isFinished);
-    state.filled.set(project.key, { mark, record, open: !settled });
-
     const fingerprint = observation && projectionFingerprint(observation);
     const stored = observation !== null && (state.fingerprints.get(project.key) === fingerprint
       || await append({ type: 'project.ci_head_observed', timestamp: observation.observedAt, payload: observation }));
+    state.filled.set(project.key, { mark, record, open: !stored || !Object.values(observation!.suites).every(isFinished) });
     const keepAs = stored && branch ? keepMark(observation, branch) : null;
     if (keepAs !== null) state.kept?.set(keptKey(project), keepAs, { observation: observation! } satisfies KeptFill);
     // An older answer must not come back for the same commit.
