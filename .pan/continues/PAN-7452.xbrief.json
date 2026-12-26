@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7452",
   "created": "2026-12-26T22:45:25.252Z",
-  "updated": "2026-12-26T22:57:28.214Z",
+  "updated": "2026-12-26T22:57:28.926Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "merged-words.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T22:57:28.214Z"
+    },
+    "pictures": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7452",
+      "claimedAt": "2026-12-26T22:57:28.926Z"
     }
   }
 }
