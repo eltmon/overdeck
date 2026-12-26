@@ -155,7 +155,7 @@ function sendPage(request: GhApiRequest, url: string, token: string, limits: { t
 }
 
 /** The answer's text, or null when `gh` must ask. Both limits cover every page; the wait for a slot is not counted. */
-async function send(request: GhApiRequest, token: string, limits: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller }, fetchImpl: typeof fetch): Promise<string | null> {
+async function send(request: GhApiRequest, token: string, limits: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller; onHeaders?: (headers: Headers) => void }, fetchImpl: typeof fetch): Promise<string | null> {
   const pages: string[] = [];
   let bytesLeft = limits.maxBuffer;
   let timeLeft = limits.timeout;
@@ -170,6 +170,7 @@ async function send(request: GhApiRequest, token: string, limits: { timeout: num
     const page: Page | null = await sendPage(request, url, token, { ...limits, timeout: timeLeft, maxBuffer: bytesLeft }, timedFetch);
     if (page === null) return null;
     const { response, text } = page;
+    limits.onHeaders?.(response.headers);
     bytesLeft -= page.bytes;
     timeLeft -= Date.now() - startedAt;
     if (!response.ok) {
@@ -192,11 +193,11 @@ async function send(request: GhApiRequest, token: string, limits: { timeout: num
 
 /**
  * The stdout of `gh <args>` without starting it, or null when `gh` must run. `timeout` and `maxBuffer` as for `execFile`.
- * Each page takes its turn in `networkCall`, in the lane of `caller`.
+ * Each page takes its turn in `networkCall`, in the lane of `caller`. `onHeaders` gets what `gh` would not show: each answer's headers.
  */
 export async function fetchGhApi(
   args: readonly string[],
-  options: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller },
+  options: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller; onHeaders?: (headers: Headers) => void },
   deps: GhApiFetchDeps = {},
 ): Promise<string | null> {
   const request = parseGhApiRead(args);

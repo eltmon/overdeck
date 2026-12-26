@@ -9,7 +9,7 @@
  * apart from the callers so those files only gain call-site edits (NFR-6).
  */
 
-import type { GitHubQuotaCaller, GitHubQuotaFamily, GitHubQuotaPool } from '@overdeck/contracts';
+import type { GitHubQuotaBucket, GitHubQuotaCaller, GitHubQuotaFamily, GitHubQuotaPool } from '@overdeck/contracts';
 import { withRequestLimit } from '../time-limit.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal, type GitHubRefusal } from './classify.js';
@@ -21,6 +21,7 @@ import {
   assertGitHubCallAllowed,
   activeGitHubPause,
   GitHubRateLimitedError,
+  reconcileGitHubPauseWithSample,
   recordGitHubRefusal,
   type PauseRecord,
 } from './pause-gate.js';
@@ -39,34 +40,44 @@ function parseHeaderInt(headers: Headers | undefined, name: string): number | un
   return Number(raw.trim());
 }
 
-/** Ledger fields read from `x-ratelimit-*` response headers. */
+/** Ledger fields read from `x-ratelimit-*` response headers; `resource` names the limit they describe. */
 export function rateLimitHeaderFields(headers: Headers | undefined): Partial<LedgerEntry> {
   const remaining = parseHeaderInt(headers, 'x-ratelimit-remaining');
   const limit = parseHeaderInt(headers, 'x-ratelimit-limit');
   const resetSec = parseHeaderInt(headers, 'x-ratelimit-reset');
+  const resource = typeof headers?.get === 'function' ? headers.get('x-ratelimit-resource') : null;
   return {
     ...(remaining !== undefined ? { remaining } : {}),
     ...(limit !== undefined ? { limit } : {}),
     ...(resetSec !== undefined ? { resetAt: new Date(resetSec * 1000).toISOString() } : {}),
+    ...(resource ? { resource } : {}),
   };
 }
 
 /**
- * PAN-6698 FR-1: the family, op, status, 304 flag and `x-ratelimit-resource`
- * of one REST response. `path` is absent for callers that cannot name it.
+ * PAN-6698 FR-1: the family, op, status and 304 flag of one REST response. `path` is absent for callers that cannot name it.
  */
 function restCallFields(
   path: string | undefined,
   method: string | undefined,
   response: MeteredResponse,
 ): Partial<LedgerEntry> {
-  const resource = typeof response.headers?.get === 'function' ? response.headers.get('x-ratelimit-resource') : null;
   return {
     ...(path === undefined ? {} : { family: familyForRestPath(path), op: opForRestPath(method, path) }),
     status: response.status,
     ...(response.status === 304 ? { notModified: true } : {}),
-    ...(resource ? { resource } : {}),
   };
+}
+
+/**
+ * PAN-7396: an answer that shows what is left of its own limit ends or corrects
+ * a wrong pause, as the 5-minute sample did. Not for the App: its pool holds one
+ * budget per installation, and one with budget left says nothing about another.
+ */
+export async function liftPauseFromHeaders(pool: GitHubQuotaPool, bucket: GitHubQuotaBucket, fields: Partial<LedgerEntry>): Promise<void> {
+  const { remaining, resource, resetAt } = fields;
+  if (pool === 'app' || remaining === undefined || resource !== (bucket === 'rest' ? 'core' : 'graphql')) return;
+  await reconcileGitHubPauseWithSample({ pool, bucket, remaining, ...(resetAt ? { resetAt } : {}) });
 }
 
 /**
@@ -128,6 +139,7 @@ export async function recordRestResponse(input: {
     outcome: response.ok ? 'ok' : 'error',
     ...headerFields,
   });
+  await liftPauseFromHeaders(pool, 'rest', headerFields);
   return null;
 }
 

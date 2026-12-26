@@ -107,6 +107,7 @@ describe('GitHub quota ledger (PAN-4264)', () => {
       graphql: { points: 1, calls: 1 },
       rest: { points: 1, calls: 1 },
       estimated: true,
+      unreachable: 0,
     });
     expect(aggregate.byCaller['pipeline-membership']?.graphql).toEqual({ points: 1, calls: 1 });
     expect(aggregate.byCaller['pipeline-membership']?.rest).toEqual({ points: 1, calls: 1 });

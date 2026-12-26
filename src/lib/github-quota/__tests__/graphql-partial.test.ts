@@ -111,7 +111,7 @@ describe('githubGraphqlPartial (PAN-7396)', () => {
 describe('a time limit given to networkCall as its signal', () => {
   const callWithLimit = async (ms: number) => {
     const limit = new AbortController();
-    setTimeout(() => limit.abort(new DOMException('too slow', 'TimeoutError')), ms);
+    setTimeout(() => limit.abort(new DOMException('too slow', 'TimeoutError')), ms); // wall-clock-ok: fake timers
     const refused = expect(networkCall({ host: 'h', lane: 'foreground', signal: limit.signal }, () => new Promise((_, reject) => {
       limit.signal.addEventListener('abort', () => reject(limit.signal.reason as Error));
     }))).rejects.toThrow('too slow');

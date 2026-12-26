@@ -95,6 +95,8 @@ export const GitHubQuotaCallerUsage = Schema.Struct({
   rest: GitHubQuotaUsage,
   /** True when any counted call had an estimated (not GitHub-reported) cost. */
   estimated: Schema.Boolean,
+  /** PAN-7396: requests in the last hour that got no answer; absent when none. Not part of `calls`. */
+  unreachable: Schema.optional(Schema.Number),
 })
 export type GitHubQuotaCallerUsage = typeof GitHubQuotaCallerUsage.Type
 

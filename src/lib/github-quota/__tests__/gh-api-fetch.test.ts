@@ -120,7 +120,7 @@ describe('fetchGhApi', () => {
   it('counts the time in flight only, over all pages, not the wait for a slot', async () => {
     vi.useFakeTimers();
     const slow = (ms: number, body: string, next?: string) => async () => {
-      await new Promise((resolve) => { setTimeout(resolve, ms); });
+      await new Promise((resolve) => { setTimeout(resolve, ms); }); // wall-clock-ok: fake timers
       return answer(body, next ? { headers: { link: `<https://api.github.com/${next}>; rel="next"` } } : undefined);
     };
     fetchImpl.mockImplementationOnce(slow(600, '[1]', 'p2')).mockImplementationOnce(slow(600, '[2]'));

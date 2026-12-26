@@ -2,10 +2,12 @@
  * `pan doctor github-quota` (PAN-4264) — this machine's GitHub API quota use,
  * read from the local ledger under `~/.overdeck/github-quota/`:
  *
- *   1. callers in the last hour (GraphQL and REST points, calls, estimated?)
+ *   1. callers in the last hour (GraphQL and REST points, calls, requests
+ *      that got no answer, estimated?)
  *   2. calls by endpoint family, the top operations, the refusals with what
  *      GitHub said about each, and the unattributed gap per pool (PAN-6698)
- *   3. the latest `/rate_limit` sample per pool and bucket
+ *   3. the latest known limit per pool and bucket, from response headers or a
+ *      `/rate_limit` sample
  *   4. the active pause, if any
  *   5. projects membership refresh skips for having no tracker
  *   6. repos where the GitHub App is not installed
@@ -14,7 +16,8 @@
  *   8. other installs for this operator (PostHog read, opt-in; see
  *      src/lib/telemetry/posthog-read.ts)
  *
- * It makes no GitHub call. `--json` prints the same data. Exit code 0.
+ * It asks GitHub only for limits the last hour's calls did not show (PAN-7396).
+ * `--json` prints the same data. Exit code 0.
  */
 import chalk from 'chalk';
 import {
@@ -30,6 +33,7 @@ import {
 
 import { aggregateLedger, readLedgerWindow } from '../../lib/github-quota/ledger.js';
 import { readActivePause } from '../../lib/github-quota/pause-gate.js';
+import { refreshStaleRateLimits } from '../../lib/github-quota/sampler.js';
 import { readAppMissingRepos, type AppMissingRepo } from '../../lib/github-quota/repo-notes.js';
 import { readSkippedProjects, type SkippedProjectRecord } from '../../lib/github-quota/skipped-projects.js';
 import {
@@ -174,10 +178,10 @@ function printReport(report: GitHubQuotaReport): void {
   if (report.callers.length === 0) {
     console.log(chalk.dim('  (no metered GitHub calls in the last hour)'));
   } else {
-    console.log(chalk.dim(`  ${'caller'.padEnd(22)}${'GraphQL pts'.padStart(12)}${'REST pts'.padStart(10)}${'calls'.padStart(8)}  estimated?`));
+    console.log(chalk.dim(`  ${'caller'.padEnd(22)}${'GraphQL pts'.padStart(12)}${'REST pts'.padStart(10)}${'calls'.padStart(8)}${'no answer'.padStart(11)}  estimated?`));
     for (const usage of report.callers) {
       const calls = usage.graphql.calls + usage.rest.calls;
-      console.log(`  ${usage.caller.padEnd(22)}${String(usage.graphql.points).padStart(12)}${String(usage.rest.points).padStart(10)}${String(calls).padStart(8)}  ${usage.estimated ? 'yes' : 'no'}`);
+      console.log(`  ${usage.caller.padEnd(22)}${String(usage.graphql.points).padStart(12)}${String(usage.rest.points).padStart(10)}${String(calls).padStart(8)}${String(usage.unreachable ?? 0).padStart(11)}  ${usage.estimated ? 'yes' : 'no'}`);
     }
   }
   console.log(`  ${'unattributed'.padEnd(22)}${String(report.unattributed).padStart(12)}`);
@@ -185,7 +189,7 @@ function printReport(report: GitHubQuotaReport): void {
   printFamilySections(report);
 
   console.log(chalk.bold('\nLatest samples'));
-  if (report.samples.length === 0) console.log(chalk.dim('  (no /rate_limit sample in the last hour)'));
+  if (report.samples.length === 0) console.log(chalk.dim('  (GitHub did not say in the last hour)'));
   for (const sample of report.samples) {
     console.log(`  ${`${sample.pool} ${sample.bucket}`.padEnd(14)} ${sample.remaining}/${sample.limit} remaining · resets ${localTime(sample.resetAt)} · sampled ${localTime(sample.ts)}`);
   }
@@ -259,6 +263,7 @@ function printRemoteInstalls(remote: RemoteInstallsReport): void {
 }
 
 export async function doctorGithubQuotaCommand(options: { json?: boolean } = {}): Promise<void> {
+  await refreshStaleRateLimits();
   const report = collectGitHubQuotaReport();
   const otherInstalls = await collectRemoteInstalls();
   if (options.json) {
