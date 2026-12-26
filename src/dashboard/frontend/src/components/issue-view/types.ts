@@ -123,7 +123,7 @@ export interface IssueShipModel {
   status: 'pending' | 'ready' | 'merged' | 'closed';
   prUrl?: string;
   prNumber?: number;
-  checks?: 'green' | 'red' | 'pending';
+  checks?: 'green' | 'red' | 'pending' | 'unknown';
   /** `null` when the forge has not computed mergeability yet. */
   mergeable?: boolean | null;
   blockerReason?: string;

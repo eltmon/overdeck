@@ -8,6 +8,9 @@ import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { GitHubIssueApiError } from '../../../../lib/github-issue-comments.js';
 import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
 import { startGitHubMirror, TICK_MS, type GitHubMirror } from '../github-mirror-service.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
+import { networkCall } from '../../../../lib/network/network-call.js';
+import { MAX_WAIT_MS, resetBreakersForTests } from '../../../../lib/network/breaker.js';
 
 const key = '9001:acme/web#42';
 const issueId = 'WEB-42';
@@ -147,5 +150,45 @@ describe('GitHub mirror', () => {
     expect((await store.get(key))?.statusCommentId).toBeNull();
     await mirror.reconcileNow();
     expect(comments.get(1)).toContain('in review');
+  });
+});
+
+describe('GitHub mirror on a bad link (PAN-7396)', () => {
+  const offline = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
+  afterEach(() => { resetBreakersForTests(); resetDataModeForTests(); });
+
+  it('asks an unreachable GitHub once per pass, not once per run, and posts all when it is back', async () => {
+    const first = (await store.get(key))!;
+    for (const number of [43, 44]) {
+      const other = { ...first, key: `9001:acme/web#${number}`, number, runId: `run-${number}` };
+      await store.update(other.key, () => other, Date.now());
+    }
+    let sent = 0;
+    let online = false;
+    find.mockImplementation(async () => networkCall({ host: 'api.github.com' }, async () => {
+      sent += 1;
+      if (!online) throw offline();
+      return null;
+    }));
+    await mirror.reconcileNow();
+    expect(sent).toBe(1);
+    // Each pass also reads files, so every pass is awaited instead of only advancing the clock.
+    const pass = async () => { await vi.advanceTimersByTimeAsync(TICK_MS); await mirror.reconcileNow(); };
+    const hour = Math.ceil(60 * 60_000 / TICK_MS);
+    for (let i = 0; i < hour; i += 1) await pass();
+    expect(sent).toBeGreaterThan(5);
+    // One probe per wait of at most MAX_WAIT_MS less its jitter; without the stop it would be 3 per pass.
+    expect(sent).toBeLessThanOrEqual(60);
+    expect(create).not.toHaveBeenCalled();
+    online = true;
+    for (let i = 0; i < Math.ceil(MAX_WAIT_MS / TICK_MS) + 1; i += 1) await pass();
+    expect(create).toHaveBeenCalledTimes(3);
+  });
+
+  it('posts a status in low-data mode', async () => {
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    find.mockImplementation(async () => networkCall({ host: 'api.github.com' }, async () => null));
+    await mirror.reconcileNow();
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

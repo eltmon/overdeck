@@ -18,7 +18,7 @@
  * an open issue.
  *
  * Board reads through `loadIssueStatesForProject` take the repo's PR listing
- * stale-while-revalidate (`listRepoPullRequestsStaleOk`, PAN-3925): a listing
+ * stale-while-revalidate (`readRepoPullRequestsStaleOk`, PAN-3925): a listing
  * past its 30s TTL still answers while one refresh runs, so a request waits
  * on `gh pr list` only when no listing younger than two minutes exists. A
  * GitHub polyrepo project's member repos are read the same way
@@ -31,7 +31,6 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 
 import {
   getDerivedIssueState as libGetDerivedIssueState,
-  listRepoPullRequestsStaleOk,
   loadIssueStatesForProject as libLoadIssueStatesForProject,
   readRepoMergeRequestsStaleOk,
   readRepoPullRequestsStaleOk,
@@ -125,7 +124,7 @@ export async function loadIssueStatesForProject(
       return [issueId, cachedTrackerIssue(issueId)];
     }),
   );
-  const listPullRequests = deps.listPullRequests ?? listRepoPullRequestsStaleOk;
+  const listPullRequests = deps.listPullRequests ?? readRepoPullRequestsStaleOk;
   const readMergeRequests = deps.readMergeRequests ?? readRepoMergeRequestsStaleOk;
   const readMemberPullRequests = deps.readMemberPullRequests ?? readRepoPullRequestsStaleOk;
   return libLoadIssueStatesForProject(projectPath, issueIds, { ...deps, panes, issues, listPullRequests, readMergeRequests, readMemberPullRequests });

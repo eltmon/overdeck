@@ -14,7 +14,7 @@ import { readLiveTrackerIssueState, type LiveTrackerIssueState } from './issue-c
 import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
-import { listOpenPullRequestsSnapshot } from '../pipeline-membership-gather.js';
+import { listOpenPullRequestsNow, listOpenPullRequestsSnapshot } from '../pipeline-membership-gather.js';
 import { listOpenGitLabMergeRequests } from '../gitlab-merge-requests.js';
 
 export interface AgentGcResult { removed: string[]; preserved: string[] }
@@ -98,9 +98,10 @@ async function hasOpenChangeRequest(agent: AgentGcRow): Promise<boolean> {
     if (githubRepos.length !== 1 || !owner || !repo) {
       throw new Error(`Cannot safely resolve GitHub PR repository for ${agent.issueId}`);
     }
-    const openPullRequests = await listOpenPullRequestsSnapshot(owner, repo);
     const candidates = branchCandidates(agent, githubRepos[0].sourceBranch);
-    if (openPullRequests.some((pullRequest) => candidates.has(pullRequest.headRefName))) return true;
+    const open = (pullRequests: ReadonlyArray<{ headRefName: string }>) => pullRequests.some((pullRequest) => candidates.has(pullRequest.headRefName));
+    // What is known is enough to keep the agent. Removing it needs GitHub's own answer (PAN-7396).
+    if (open(await listOpenPullRequestsSnapshot(owner, repo)) || open(await listOpenPullRequestsNow(owner, repo))) return true;
   }
 
   for (const repo of repos.filter((candidate) => candidate.forge === 'gitlab')) {

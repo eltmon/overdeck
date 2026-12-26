@@ -23,6 +23,7 @@ import type {
   RemoteCommit,
   WorkspaceGitState,
 } from './types.js';
+import { throughGitDoor } from '../network/git-network.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -59,16 +60,17 @@ async function openCheckout(path: string): Promise<Checkout> {
   return hostGitEnv(path).then((env) => ({ path, env }), (error: Error) => ({ path, refused: error.message }));
 }
 
-async function git({ path: cwd, env, refused }: Checkout, args: string[], timeout = GIT_TIMEOUT_MS): Promise<GitResult> {
+async function git({ path: cwd, env, refused }: Checkout, args: string[], timeout = GIT_TIMEOUT_MS, network = false): Promise<GitResult> {
   if (refused !== undefined) return { ok: false, stdout: '', stderr: refused };
   try {
-    const { stdout, stderr } = await execFileAsync('git', args, {
+    const run = () => execFileAsync('git', args, {
       cwd,
       env,
       encoding: 'utf-8',
       timeout,
       maxBuffer: MAX_GIT_OUTPUT_BYTES,
     });
+    const { stdout, stderr } = await (network ? throughGitDoor(cwd, args, run) : run());
     return { ok: true, stdout: stdout.trim(), stderr: stderr.trim() };
   } catch (error) {
     const err = error as { stdout?: string; stderr?: string; message?: string };
@@ -235,7 +237,7 @@ export async function getWorkspaceGitState(
     const args = fetchUpstream
       ? ['fetch', fetchUpstream.remote, fetchUpstream.remoteBranch]
       : ['fetch', 'origin'];
-    const fetched = await git(checkout, args, FETCH_TIMEOUT_MS);
+    const fetched = await git(checkout, args, FETCH_TIMEOUT_MS, true);
     if (fetched.ok) fetchedAt = Date.now();
     // The counts below still come back, but from refs nobody just refreshed —
     // the card has to say so rather than imply they are current.

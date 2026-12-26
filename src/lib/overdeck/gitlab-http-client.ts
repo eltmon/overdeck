@@ -24,9 +24,10 @@
  *   remotes is left to glab, which may pick another one. A slug read needs the
  *   host from the MR's own URL. Repo targets are re-read every 5 minutes.
  * - 401 drops the cached config (glab refreshes an expired OAuth token when it
- *   runs) and falls back. A transport failure (connecting, reading the body, or no
- *   complete answer within 20 s)
- *   falls back and skips direct reads to that host for 60 s. Any other non-2xx throws `GitLab API <status> <text>`
+ *   runs) and falls back. A host that does not answer (connecting, reading the
+ *   body, or no complete answer within 20 s) is an error: `glab` would not reach
+ *   it either (PAN-7396 FR-2). A certificate or protocol failure falls back and
+ *   skips direct reads to that host for 60 s. Any other non-2xx throws `GitLab API <status> <text>`
  *   without the response body, so a token or body never reaches a log.
  * - Every request goes through the rate-limit gate (PAN-5824): a 429, or an active
  *   pause, throws `GitLabRateLimitedError` and never falls back to `glab`.
@@ -38,6 +39,8 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 import { gitLabCall, GitLabRateLimitedError, recordGitLabBudget, recordGitLabRefusal } from '../gitlab-quota/gate.js';
+import { isConnectionFailure } from '../network/failure.js';
+import { NetworkPausedError } from '../network/network-call.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { withRequestLimit } from '../time-limit.js';
 
@@ -250,7 +253,7 @@ async function requestDirect<T>(
     }));
   } catch (error) {
     // PAN-5824: asking again through glab would spend the same exhausted budget.
-    if (error instanceof GitLabRateLimitedError) throw error;
+    if (error instanceof GitLabRateLimitedError || error instanceof NetworkPausedError || isConnectionFailure(error)) throw error;
     transportBackoffUntil.set(boundHost, Date.now() + TRANSPORT_BACKOFF_MS);
     return { used: false };
   }

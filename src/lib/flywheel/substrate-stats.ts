@@ -10,7 +10,8 @@
  *
  * `trend` compares the window with the preceding window of equal length. The
  * default issue reader shells `gh issue list` once for both windows (`runGh`,
- * 20 s timeout) and caches the answer for 60 s per project. The merged-PR
+ * 20 s timeout) and keeps the answer for 1 h per project, and longer while GitHub
+ * does not answer (PAN-7396). The merged-PR
  * reader reads the listing of each of the project's GitHub repos
  * (`readProjectGitHubRows`, PAN-5791: a polyrepo project's member repos, never
  * its wrapper root), capped at 100 closed PRs per repo — a 90-day window on a
@@ -25,11 +26,14 @@ import type {
 } from '@overdeck/contracts';
 
 import { runGh } from '../github-quota/run-gh.js';
+import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 
 const SUBSTRATE_LABEL = 'substrate-improvement';
 const DEFAULT_STATS_WINDOW_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ISSUE_CACHE_TTL_MS = 60_000;
+const ISSUE_CACHE_TTL_MS = 60 * 60_000;
+/** After a failed read the kept answer is good for this long again. */
+const ISSUE_RETRY_MS = 5 * 60_000;
 /** Below this many merged PRs the rate is noise. */
 const MIN_DENOMINATOR = 5;
 
@@ -101,17 +105,24 @@ interface GhIssueRow {
   labels?: Array<{ name?: string }>;
 }
 
-async function listSubstrateIssuesWithGh(projectPath: string, since: Date): Promise<readonly SubstrateIssue[]> {
+export async function listSubstrateIssuesWithGh(projectPath: string, since: Date): Promise<readonly SubstrateIssue[]> {
   const cached = issueCache.get(projectPath);
   if (cached && Date.now() - cached.at < ISSUE_CACHE_TTL_MS && cached.since <= since.getTime()) return cached.rows;
-  const { stdout } = await runGh([
-    'issue', 'list',
-    '--label', SUBSTRATE_LABEL,
-    '--state', 'all',
-    '--search', `created:>=${since.toISOString().slice(0, 10)}`,
-    '--json', 'number,title,createdAt,closedAt,labels',
-    '--limit', '500',
-  ], { caller: 'ui', cwd: projectPath, timeout: 20_000 });
+  let stdout: string;
+  try {
+    ({ stdout } = await runGh([
+      'issue', 'list',
+      '--label', SUBSTRATE_LABEL,
+      '--state', 'all',
+      '--search', `created:>=${since.toISOString().slice(0, 10)}`,
+      '--json', 'number,title,createdAt,closedAt,labels',
+      '--limit', '500',
+    ], { caller: 'ui', cwd: projectPath, timeout: 20_000 }));
+  } catch (error) {
+    if (!cached || cached.since > since.getTime() || !trackerGaveNoAnswer(error)) throw error;
+    issueCache.set(projectPath, { ...cached, at: Date.now() - ISSUE_CACHE_TTL_MS + ISSUE_RETRY_MS });
+    return cached.rows;
+  }
   const rows = (JSON.parse(stdout || '[]') as GhIssueRow[]).flatMap((row): SubstrateIssue[] => (
     typeof row.number === 'number' && typeof row.createdAt === 'string'
       ? [{

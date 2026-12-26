@@ -25,7 +25,7 @@ import { keptVolumeRemoved, readVolumeUse, volumeInUse } from '../../../../lib/w
 import { listProtectedRoots } from '../../../../lib/disk-breakdown/sources.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { listProjectsAsync } from '../../../../lib/projects.js';
-import { getDerivedIssueState } from '../../services/derived-issue-state.js';
+import { isIssueFinishedNow } from '../../services/issue-state-for-decision.js';
 import {
   TargetNotShownError,
   type ResolvedActionItem,
@@ -80,10 +80,7 @@ const DEFAULT_DEPS: DiskActionDeps = {
   lstat: (path) => lstat(path),
   protectedRoots: defaultProtectedRoots,
   closedStateFresh: () => isDiskClosedStateFresh(),
-  isIssueFinished: async (issueId) => {
-    const derived = await getDerivedIssueState(issueId);
-    return derived.state === 'merged' || derived.state === 'closed';
-  },
+  isIssueFinished: isIssueFinishedNow,
   keptVolumeRemoved: (volume, how) => keptVolumeRemoved(volume, how),
 };
 

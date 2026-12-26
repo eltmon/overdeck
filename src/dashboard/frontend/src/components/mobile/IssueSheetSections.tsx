@@ -10,6 +10,7 @@ import { mobileBrowserPath, mobileTimelapsePath, navigateMobilePath } from './mo
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY, projectKeyForIssue } from './mobileProjects';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useMoneyFormat } from '../../lib/displayCurrency';
+import { FORGE_READ_SPACING_MS, useForgeRefresh } from '../../lib/forgeRead';
 import type { Agent } from '../../types';
 import type { IssueCheckRunsResponse, IssueCostData } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import {
@@ -36,11 +37,13 @@ async function fetchCheckRuns(issueId: string): Promise<IssueCheckRunsResponse> 
 }
 
 export function PrChecksSection({ issueId, derived }: { issueId: string; derived: DerivedIssueState | undefined }) {
+  const queryKey = ['mobile-issue-check-runs', issueId];
+  useForgeRefresh(issueId, queryKey);
   const query = useQuery({
-    queryKey: ['mobile-issue-check-runs', issueId],
+    queryKey,
     queryFn: () => fetchCheckRuns(issueId),
+    staleTime: FORGE_READ_SPACING_MS,
     retry: false,
-    refetchInterval: (q) => (q.state.status === 'error' ? false : 60_000),
   });
   const checkRuns = query.isSuccess ? query.data : null;
   const derivedPr = derived?.pr;
@@ -50,7 +53,7 @@ export function PrChecksSection({ issueId, derived }: { issueId: string; derived
     return (
       <div>
         <dt className="text-xs text-muted-foreground">Pull request</dt>
-        <dd className="break-words text-sm">No pull request</dd>
+        <dd className="break-words text-sm">{query.isSuccess ? 'No pull request' : query.isError ? 'Not known' : 'Loading…'}</dd>
       </div>
     );
   }

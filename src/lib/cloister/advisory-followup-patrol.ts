@@ -18,6 +18,9 @@
  */
 import { existsSync } from 'node:fs';
 
+import { isNoAnswer } from '../github-quota/no-answer.js';
+import { decisionRead } from '../github-state/decision-read.js';
+import { createLookAgain } from '../github-state/look-again.js';
 import type { WorkspaceRow } from '../workspaces/types.js';
 import { advisoryCandidates, advisoryDeliveryData, isAdvisoryCandidateClosed } from './advisory-followup-settlement.js';
 import { fileAdvisoryFollowups, isAdvisoryKeyResolvedInProcess, type AdvisoryFollowupOutcome } from './advisory-followup.js';
@@ -25,6 +28,8 @@ import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journ
 
 export const ADVISORY_PATROL_MERGE_AGE_MS = 10 * 60_000;
 export const ADVISORY_PATROL_CANDIDATE_AGE_MS = 2 * 60_000;
+
+const unsettled = createLookAgain(10 * 60_000);
 
 export interface AdvisoryPatrolDeps {
   listWorkspaces?: () => Pick<WorkspaceRow, 'issueId' | 'path'>[];
@@ -76,9 +81,13 @@ export async function recoverAdvisoryFollowups(now = Date.now(), deps: AdvisoryP
       if (!merged) continue;
       const due = pendingAdvisoryCandidates(entries).some((candidate) => ageMs(candidate.at, now) >= ADVISORY_PATROL_CANDIDATE_AGE_MS);
       if (!due) continue;
-      const outcomes = await file(issueId, workspace.path);
+      // PAN-7396: a candidate the last pass could not settle is not asked about each minute.
+      if (!unsettled.due(issueId)) continue;
+      unsettled.looked(issueId);
+      const outcomes = await decisionRead(() => file(issueId, workspace.path!));
       actions.push(`${issueId}: ${outcomes.length} follow-up outcome(s)`);
     } catch (err) {
+      if (isNoAnswer(err)) continue;
       log(`[advisory-followup] patrol failed for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }

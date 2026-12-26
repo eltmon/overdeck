@@ -82,6 +82,7 @@ import {
   loadIssueStatesForProject,
   type ReadyIssue,
 } from '../services/derived-issue-state.js';
+import { ReadySetUnavailableError } from '../../../lib/overdeck/ready-set.js';
 import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { automaticMergeEligibility, automaticMergeGate, type AutomaticMergeOptions } from '../services/merge-set-gate.js';
@@ -306,7 +307,13 @@ export async function postMergeTrainMergeNextPayload(
   }
   const requestedIssueId = typeof body.issueId === 'string' ? body.issueId.trim().toUpperCase() : null;
 
-  const ordered = await (deps.getOrderedIssueIds ?? defaultOrderedIssueIdsForProject)(resolve(config.path));
+  let ordered: string[];
+  try {
+    ordered = await (deps.getOrderedIssueIds ?? defaultOrderedIssueIdsForProject)(resolve(config.path));
+  } catch (err) {
+    if (!(err instanceof ReadySetUnavailableError)) throw err;
+    return { status: 503, body: { error: `Nothing was merged, because what is ready is not known: ${err.message}` } };
+  }
   let issueIds = ordered.slice(0, n);
   if (requestedIssueId !== null) {
     const match = ordered.find((id) => id.toUpperCase() === requestedIssueId);

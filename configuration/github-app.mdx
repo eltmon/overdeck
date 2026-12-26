@@ -49,7 +49,7 @@ A **required** row has no other path in the code: without it something stops wor
 | Issues | `issues` | read | required | Overdeck reads your issues, their labels and whether they are closed. |
 | Checks | `checks` | write | optional | Overdeck also shows its verification result on the pull request; without it you see the result only in Overdeck. |
 | Issues | `issues` | write | optional | Overdeck can file follow-up issues and answer an issue you delegate from GitHub; any process that can read the App's token can then also change issues and their labels as the App's bot. |
-| Actions | `actions` | read | optional | Overdeck can read the workflow runs of a private repository as the App; without it your gh login reads them. |
+| Actions | `actions` | read | optional | Overdeck reads the CI runs of a private repository as the App; without it, pan ci wait cannot say whether CI passed on its main branch. |
 | Workflows | `workflows` | write | optional | Agents can push commits that change files in .github/workflows. |
 | Deployments | `deployments` | read | optional | Overdeck can follow your deployments when you use pan rollout. |
 
@@ -61,8 +61,8 @@ The Permission column is the access [GitHub's webhook docs](https://docs.github.
 |---|---|---|---|---|
 | Pull request | `pull_request` | `pull_requests` | required | Overdeck reviews a pull request you open by hand and finishes the issue when you merge on GitHub. |
 | Pull request review | `pull_request_review` | `pull_requests` | required | Overdeck sees a review at once and sends the findings of CodeRabbit to the agent. |
-| Pull request review comment | `pull_request_review_comment` | `pull_requests` | optional | The pull request tab shows a comment on a line of code at once instead of up to a minute later. |
-| Pull request review thread | `pull_request_review_thread` | `pull_requests` | optional | The pull request tab shows at once that a review conversation was resolved, instead of up to a minute later. |
+| Pull request review comment | `pull_request_review_comment` | `pull_requests` | optional | The pull request tab shows a comment on a line of code at once instead of when you next open or return to the page. |
+| Pull request review thread | `pull_request_review_thread` | `pull_requests` | optional | The pull request tab shows at once that a review conversation was resolved, instead of when you next open or return to the page. |
 | Check run | `check_run` | `checks` | required | Overdeck sends a failed CI check to the agent that works on the pull request. |
 | Check suite | `check_suite` | `checks` | required | Overdeck sees when the checks of a commit have finished, and when a workflow fails before any check starts. |
 | Status | `status` | `statuses` | required | Overdeck sends a failure from a CI tool that posts commit statuses to the agent. |

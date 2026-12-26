@@ -18,6 +18,7 @@
  * (PAN-4589).
  */
 import { runGh } from '../github-quota/run-gh.js';
+import { gitHubLocalState } from '../github-state/local-state.js';
 import { isCiTestCheckName, isDaggerCloudTestCheck } from './verification-tests-mode.js';
 
 /** How many default-branch commits with a still-running test check to walk back past. */
@@ -99,6 +100,21 @@ export function defaultBranchCommitTestVerdict(runs: readonly CheckRun[]): Reado
  * it), or the forge could not be read.
  */
 export async function readDefaultBranchFailingTestChecks(repo: string): Promise<ReadonlySet<string> | null> {
+  // PAN-7396: several red heads ask this together, and nobody else changes the answer than the default branch.
+  const branch = gitHubLocalState()?.defaultBranch(repo)?.value;
+  if (!branch) return readFailingTestChecks(repo);
+  const of = `${branch.sha}:${branch.checks}`;
+  const last = verdicts.get(repo);
+  if (last?.of === of && Date.now() - last.at < VERDICT_TTL_MS) return last.verdict;
+  const verdict = await readFailingTestChecks(repo);
+  if (verdict) verdicts.set(repo, { of, at: Date.now(), verdict });
+  return verdict;
+}
+
+const VERDICT_TTL_MS = 10 * 60_000;
+const verdicts = new Map<string, { of: string; at: number; verdict: ReadonlySet<string> }>();
+
+async function readFailingTestChecks(repo: string): Promise<ReadonlySet<string> | null> {
   try {
     const shas = await ghJson<string[]>([
       'api', `repos/${repo}/commits?per_page=${DEFAULT_BRANCH_COMMIT_WINDOW}`, '--jq', '[.[].sha]',

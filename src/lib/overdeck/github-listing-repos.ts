@@ -55,6 +55,11 @@ export async function gitHubRepoForListing(checkout: string): Promise<string | n
   return readOriginRepo(checkout);
 }
 
+/** False when the checkout names no GitHub repository, so a listing that failed hides no pull request (PAN-7396). */
+export async function mayHoldGitHubPullRequests(checkout: string): Promise<boolean> {
+  return gitHubRepoForListing(checkout).then((repository) => repository !== null, () => true);
+}
+
 /**
  * The checkouts whose GitHub listings a project's PRs are read from, with the
  * project rooted at `projectPath`: a polyrepo project's GitHub member repos,

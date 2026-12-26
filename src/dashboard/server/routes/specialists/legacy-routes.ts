@@ -13,6 +13,7 @@ import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
+import { getIssueStateForDecision } from '../../services/issue-state-for-decision.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { validateAgentRuntimeEventAuth } from '../agents.js';
 import { refuseAgentAutoComplete } from '../self-or-internal.js';
@@ -191,10 +192,13 @@ const postSpecialistsDoneRoute = HttpRouter.add(
     // PAN-3917 FR-7: a review verdict is a PR review, not a status row. The
     // work agent and the dashboard both read the PR, so posting the verdict
     // there is the whole write. Nothing else is recorded.
-    const derived = yield* Effect.promise(() => getDerivedIssueState(normalizedIssueId));
+    const derived = yield* Effect.promise(() => getIssueStateForDecision(normalizedIssueId));
     const prUrl = derived.pr?.url;
 
     if (specialist === 'review') {
+      if (derived.prUnknown) {
+        return jsonResponse({ error: `GitHub did not say whether ${normalizedIssueId} has a pull request, so the verdict was not posted` }, { status: 503 });
+      }
       if (!prUrl) {
         return jsonResponse(
           { error: `No pull request for ${normalizedIssueId} — a review verdict needs one` },

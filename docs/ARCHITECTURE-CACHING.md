@@ -72,9 +72,12 @@ Central orchestrator that replaces the inline `/api/issues` handler. Responsibil
 
 | Tracker | Default | Min (backoff) | Max (backoff) |
 |---------|---------|---------------|---------------|
-| GitHub  | 30s     | 15s           | 300s          |
-| Linear  | 30s     | 15s           | 300s          |
-| Rally   | 120s    | 60s           | 600s          |
+| GitHub  | 15 min  | 60s           | 15 min        |
+| Linear  | 60s     | 15s           | 15 min        |
+| Rally, Jira | 120s | 60s          | 30 min        |
+
+GitHub's interval is only how often the schedule is looked at (see below). A poll that failed is
+followed by a wait that doubles from 1 to 30 minutes.
 
 #### Backoff Strategy
 
@@ -91,49 +94,27 @@ The result is clamped to the tracker's min/max. When the quota is exhausted, the
 suspended until the rate-limit reset (capped at 1 hour), past the max. While the PAT REST
 bucket is paused (PAN-4264), the GitHub poll waits for the pause end.
 
-#### Unchanged backoff (GitHub)
+#### GitHub: read after a change (PAN-7396)
 
-Each scheduled GitHub poll that returns unchanged data (every repo answered 304, so the issue
-count and newest `updatedAt` are the same) doubles the next interval, up to the max
-(PAN-4507, `src/dashboard/server/services/poll-cadence.ts`):
+The local GitHub state ([GITHUB-STATE.md](GITHUB-STATE.md)) says when the issues of a repository last
+changed. `github-issue-schedule.ts` reads a repository only when that moment moved, at most once a
+minute, and in low-data mode at most every 15 minutes. An idle hour costs no request; once a day each repository is read in full, without an ETag. A repository the
+state does not know is read every 15 minutes with an ETag. An `issues` webhook, a refresh by the
+operator and an issue transition make their repository due.
 
-| Consecutive unchanged polls | Next interval |
-|-----------------------------|---------------|
-| 0                           | 30 s          |
-| 1                           | 60 s          |
-| 2                           | 120 s         |
-| 3                           | 240 s         |
-| 4 or more                   | 300 s         |
+#### Unchanged backoff (the other trackers)
 
-The delay combines in this order:
+Each scheduled poll that returns unchanged data doubles the next interval, up to the max
+(`poll-cadence.ts`). `resetPollCadence(tracker)` ends that. The delay combines in this order:
 
-1. `max(unchanged backoff, rate-limit backoff)` — the longer delay wins; a tie is reported as rate-limit backoff.
+1. `max(unchanged backoff, rate-limit backoff)`; a tie is reported as rate-limit backoff.
 2. A rate-limit suspension replaces that delay.
-3. A PAT REST quota pause can only lengthen it.
-
-Only scheduled polls move the streak. The startup poll and the poll inside `invalidateTracker`
-do not, and a skipped poll (quota pause, no GitHub config) or a failed poll leaves it as it is.
-Linear and Rally keep a streak of 0, so their cadence is unchanged.
-
-These events return GitHub to the 30 s cadence:
-
-- A scheduled poll that returns changed data.
-- `POST /api/trackers/refresh` (the Kanban Refresh button) and every other `invalidateTracker` caller (issue transitions, close-out).
-- `POST /api/cache/clear` (`clearCacheAndRefresh()`).
-- `GET /api/issues`.
-- A verified GitHub `issues` webhook from a tracked repo.
-
-The last two use `IssueDataService.resetPollCadence(tracker)`. It zeroes the streak and re-arms
-the timer at the default interval only when the armed poll is further away than that, so
-repeated resets never postpone a poll that is already due. A cadence reset never polls and
-never deletes cache rows, so the stored ETags keep the next conditional request free. Under
-rate-limit pressure the re-armed delay is the rate-limit-adjusted interval, not 30 s.
+3. A quota pause, or the wait after a failed poll, can only lengthen it.
 
 > **GitHub App setup:** the webhook reset fires only if the GitHub App subscribes to the
 > **Issues** event, which is optional (PAN-6917): **Connect GitHub**'s picker offers it, but a
 > missing one never raises a Needs-you item. See [GitHub App](../configuration/github-app.mdx).
-> Without the subscription the poller still works, but an issue edited on GitHub can take up
-> to 300 s to appear while the poller is backed off.
+> Without the subscription an issue edited on GitHub appears after the next pulse of the local state.
 
 ### Tracker-Specific Strategies
 
@@ -141,10 +122,10 @@ rate-limit pressure the re-armed delay is the rate-limit-adjusted interval, not 
 
 Switched from `gh` CLI (GraphQL) to `@octokit/rest` (REST API). GitHub REST supports conditional requests via ETags:
 
-- First request returns data + `ETag` header
-- Subsequent requests send `If-None-Match: <etag>`
-- If nothing changed, GitHub returns `304 Not Modified` which is **FREE** (doesn't count against rate limit)
-- This means ~95% of polls cost zero rate limit points
+- The open issues and the recently closed ones are read in full once (`github-issue-changes.ts`)
+- After that, one request asks for everything that changed since the newest known issue, and the answer is merged into the saved rows
+- The `ETag` of that question makes a repeated one a free `304 Not Modified`
+- A full read once a day finds issues that were deleted or moved. In low-data mode it waits
 - `updateIssue` returns the update response; label existence is checked once per process (PAN-6442).
 
 #### Linear: Incremental `updatedAt`

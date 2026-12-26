@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react'
+import { PULL_REQUEST_UNKNOWN } from '../../../lib/forgeRead'
 import { usePrQuery } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { CockpitCard, CockpitPill, type CockpitTone } from './CockpitCard'
 import { LinkedConversations } from './LinkedConversations'
@@ -31,7 +32,7 @@ export function CodeCard({ issueId }: { issueId: string }) {
     return (
       <CockpitCard tone="info" title="Code">
         <div className="text-[12px] text-muted-foreground">
-          {prQuery.isLoading ? 'Loading…' : 'No pull request yet.'}
+          {prQuery.isLoading ? 'Loading…' : prQuery.isError ? PULL_REQUEST_UNKNOWN : 'No pull request yet.'}
         </div>
       </CockpitCard>
     )

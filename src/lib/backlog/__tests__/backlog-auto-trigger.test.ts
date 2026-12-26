@@ -43,6 +43,7 @@ import {
   triggerDebouncedIncrementalPass,
   triggerIncrementalPassesForIssues,
 } from '../backlog-auto-trigger.js';
+import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
 import { EmptyBacklogError, spawnSequencerAgent } from '../sequencer-agent.js';
 
 function writeSequence(key: string): void {
@@ -66,6 +67,16 @@ describe('backlog-auto-trigger', () => {
     for (const root of Object.values(ROOTS)) rmSync(root, { recursive: true, force: true });
     delete process.env.OVERDECK_NO_RESUME;
     delete process.env.OVERDECK_DISABLE_DEACON;
+  });
+
+  it('PAN-7396: waits while Overdeck saves data, and runs once afterwards', async () => {
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    triggerDebouncedIncrementalPass('overdeck');
+    await vi.advanceTimersByTimeAsync(3 * MIN_AUTO_PASS_INTERVAL_MS);
+    expect(spawnSequencerAgent).not.toHaveBeenCalled();
+    resetDataModeForTests();
+    await vi.advanceTimersByTimeAsync(2 * MIN_AUTO_PASS_INTERVAL_MS);
+    expect(spawnSequencerAgent).toHaveBeenCalledOnce();
   });
 
   it('calls spawnSequencerAgent after debounce', async () => {

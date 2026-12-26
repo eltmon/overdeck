@@ -48,9 +48,12 @@ import { listWorkspaces } from '../workspaces/resolver.js';
 import { getCloisterEventStore } from './event-store-provider.js';
 import { appendPipelineEntry, lastPipelineEntry, type PipelineJournalEntry } from './pipeline-journal.js';
 import { spawnWorkAgentThroughAgentsEndpoint, type SpawnWorkAgentResult } from './work-agent-start.js';
+import { heldAtStart } from '../network/start-hold.js';
 
 /** How long after the first refusal the retries keep going. */
 export const DEFERRED_HANDOFF_WINDOW_MS = 2 * 60 * 60_000;
+/** Issue → `deferredAt` of a hand-off a low-data start held: it gets one attempt after the release, whatever its window says. */
+const heldHandoffs = new Map<string, string>();
 const DEFERRED_HANDOFF_BASE_DELAY_MS = 2 * 60_000;
 const DEFERRED_HANDOFF_MAX_DELAY_MS = 20 * 60_000;
 
@@ -309,7 +312,7 @@ export async function retryDeferredHandoffs(
     // A first queued start older than the window is left to the read model's "not started"
     // (journals from before PAN-5529); a re-queued retry goes on to the give-up.
     if (queued && (queuedStartLanded(issueId, queued, liveAgentIds, readAgentState) || now < Date.parse(queued.nextRetryAt)
-      || (queued.attempt === 0 && now - Date.parse(queued.deferredAt) >= DEFERRED_HANDOFF_WINDOW_MS))) continue;
+      || (queued.attempt === 0 && !heldHandoffs.has(issueId) && now - Date.parse(queued.deferredAt) >= DEFERRED_HANDOFF_WINDOW_MS))) continue;
     if (inFlight.has(issueId)) continue;
     inFlight.add(issueId);
     try {
@@ -356,7 +359,15 @@ async function retryOne(input: {
     return `stood down: ${standDown}`;
   }
 
-  if (now - deferredAtMs >= DEFERRED_HANDOFF_WINDOW_MS) {
+  // PAN-7396: the time a low-data start holds the hand-off does not count against its window.
+  if (heldAtStart({ kind: 'handoff', id: issueId, label: `Start the work agent of ${issueId}`, issueId }, deferredAtMs)) {
+    heldHandoffs.set(issueId, schedule.deferredAt);
+    return null;
+  }
+  const releasedNow = heldHandoffs.get(issueId) === schedule.deferredAt && consentHold === null;
+  if (releasedNow) heldHandoffs.delete(issueId);
+
+  if (!releasedNow && now - deferredAtMs >= DEFERRED_HANDOFF_WINDOW_MS) {
     const message = consentHold ?? schedule.lastError ?? (schedule.reason === 'stack-unhealthy'
       ? 'the workspace docker stack is still unhealthy'
       : schedule.reason === 'interrupted'
@@ -371,7 +382,7 @@ async function retryOne(input: {
     console.warn(`[deacon-lite] ${issueId} deferred hand-off waits: ${consentHold}`);
     return null;
   }
-  if (now < Date.parse(schedule.nextRetryAt)) return null;
+  if (!releasedNow && now < Date.parse(schedule.nextRetryAt)) return null;
 
   const attempt = schedule.attempt + 1;
   const startedBy = planningHandoffStartedBy(

@@ -69,11 +69,11 @@ async function readTicketTitle(tracker: 'linear' | 'rally', issueId: string): Pr
     const { getLinearApiKey } = await import('../lifecycle/types.js');
     const apiKey = await getLinearApiKey();
     if (!apiKey) throw new Error('Linear is not connected');
-    const { LinearClient } = await import('@linear/sdk');
+    const { createLinearClient } = await import('./linear-client.js');
     const [team, number] = issueId.toUpperCase().split('-');
     // A filter answers an empty list for a missing ticket (also for a team this key cannot see) and throws for a failed
     // read; `getIssue` says "not found" for both. An archived ticket is a ticket too, and is left out unless asked for.
-    const { nodes } = await new LinearClient({ apiKey }).issues({ filter: { number: { eq: Number(number) }, team: { key: { eq: team } } }, first: 1, includeArchived: true });
+    const { nodes } = await createLinearClient(apiKey).issues({ filter: { number: { eq: Number(number) }, team: { key: { eq: team } } }, first: 1, includeArchived: true });
     return nodes[0]?.title ?? null;
   }
   const [{ loadConfigSync }, { createTrackerFromConfig }] = await Promise.all([import('../config.js'), import('./factory.js')]);

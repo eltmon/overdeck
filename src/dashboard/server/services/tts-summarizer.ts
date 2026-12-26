@@ -16,6 +16,8 @@ import { emitActivityTts } from '../../../lib/activity-logger.js';
 import { isBackgroundFeatureEnabled } from '../../../lib/background-ai/features.js';
 import { recordBackgroundAiCost } from '../../../lib/background-ai/cost.js';
 import { modelSupportsSamplingParams } from '../../../lib/model-capabilities.js';
+import { NetworkPausedError } from '../../../lib/network/network-call.js';
+import { networkFetch } from '../../../lib/network/outbound.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -112,14 +114,15 @@ async function callSummarizer(
   const body = buildSummarizerRequestBody(model, items);
 
   try {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    // Nobody waits for a narration: it is background work, although it is a POST.
+    const res = await networkFetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify(body),
-    });
+    }, { lane: 'background', write: false });
 
     if (!res.ok) {
       const errText = await res.text().catch(() => 'unknown');
@@ -136,7 +139,7 @@ async function callSummarizer(
       outputTokens: data.usage?.completion_tokens ?? 0,
     };
   } catch (err) {
-    console.warn('[tts-summarizer] API call failed:', err);
+    if (!(err instanceof NetworkPausedError)) console.warn('[tts-summarizer] API call failed:', err);
     return null;
   }
 }

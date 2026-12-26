@@ -22,15 +22,16 @@ export class GitHubIssueApiError extends Error {
     operation: string,
     readonly kind: GitHubIssueApiErrorKind,
     readonly status: number | null,
+    options?: ErrorOptions,
   ) {
-    super(`GitHub ${operation} failed: ${status ?? 'no answer'}`);
+    super(`GitHub ${operation} failed: ${status ?? 'no answer'}`, options);
     this.name = 'GitHubIssueApiError';
   }
 }
 
-function errorFor(operation: string, status: number | null): GitHubIssueApiError {
+function errorFor(operation: string, status: number | null, cause?: unknown): GitHubIssueApiError {
   const kind = status === null || status === 429 || status >= 500 ? 'transient' : status === 404 ? 'not_found' : 'refused';
-  return new GitHubIssueApiError(operation, kind, status);
+  return new GitHubIssueApiError(operation, kind, status, { cause });
 }
 
 /**
@@ -44,7 +45,7 @@ async function call<T>(operation: string, caller: GitHubQuotaCaller, run: () => 
     return await withGitHubCaller(caller, run);
   } catch (error) {
     const match = / failed: (\d{3}) /.exec(error instanceof Error ? error.message : '');
-    throw errorFor(operation, match ? Number(match[1]) : null);
+    throw errorFor(operation, match ? Number(match[1]) : null, error);
   }
 }
 
@@ -122,15 +123,15 @@ export async function repoInstallationAccess(owner: string, repo: string): Promi
   let status: number;
   let body: { permissions?: Record<string, string>; events?: string[] } | null;
   try {
-    ({ status, body } = await withGitHubTimeout(operation, async (signal) => {
+    ({ status, body } = await withGitHubTimeout(`GET ${operation}`, async (signal) => {
       const response = await appAuthFetch(`${repoPath(owner, repo)}/installation`, {
         headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/vnd.github+json', 'User-Agent': 'overdeck' },
         signal,
       });
       return { status: response.status, body: response.status === 200 ? await response.json() : null };
     }));
-  } catch {
-    throw errorFor(operation, null);
+  } catch (error) {
+    throw errorFor(operation, null, error);
   }
   if (status === 404) return null;
   if (body === null) throw errorFor(operation, status);

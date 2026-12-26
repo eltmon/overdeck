@@ -458,7 +458,7 @@ const allowlistRoute = HttpRouter.add(
 /** After a binding changed: no warning from the old one, and no issues read with the old identity. */
 function jiraBindingChanged(workspaceId: string | null): void {
   if (workspaceId !== null) currentJiraOAuthClient()?.forget(workspaceId);
-  void getSharedIssueService().invalidateTracker('jira').catch(() => console.warn('[integrations] jira issue cache not cleared'));
+  void getSharedIssueService().invalidateTracker('jira', { drop: true }).catch(() => console.warn('[integrations] jira issue cache not cleared'));
 }
 
 /** PAN-6924 D-16: the target machine is checked here before the frame, so the answer can name it. */

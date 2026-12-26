@@ -54,7 +54,10 @@ import { COMMAND_GROUP_HELP_STUBS } from './command-group-help-stubs.generated.j
 import { exitCli } from './exit.js';
 import { runCli } from './cli-run.js';
 import { throwOnCommanderExit } from './commander-exit.js';
+import { setDefaultNetworkLane } from '../lib/network/network-call.js';
 
+// PAN-7396: a person waits for every command.
+setDefaultNetworkLane('foreground');
 preparseYoloFlag();
 
 // Default action: no args → serve (npx overdeck). Decided before group

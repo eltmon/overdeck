@@ -734,8 +734,8 @@ async function resetIssueToTodoImpl(ctx: LifecycleContext): Promise<StepResult> 
     // Linear: reopen to Todo
     const linearApiKey = await getLinearApiKey();
     if (linearApiKey) {
-      const { LinearClient } = await import('@linear/sdk');
-      const client = new LinearClient({ apiKey: linearApiKey });
+      const { createLinearClient } = await import('../tracker/linear-client.js');
+      const client = createLinearClient(linearApiKey);
       const issueNum = extractNumber(ctx.issueId);
       const teamKey = extractPrefix(ctx.issueId);
       if (issueNum === null || teamKey === null) {
@@ -837,8 +837,8 @@ async function resetIssueToCanceledImpl(ctx: LifecycleContext): Promise<StepResu
 
     const linearApiKey = await getLinearApiKey();
     if (linearApiKey) {
-      const { LinearClient } = await import('@linear/sdk');
-      const client = new LinearClient({ apiKey: linearApiKey });
+      const { createLinearClient } = await import('../tracker/linear-client.js');
+      const client = createLinearClient(linearApiKey);
       const issueNum = extractNumber(ctx.issueId);
       const teamKey = extractPrefix(ctx.issueId);
       if (issueNum === null || teamKey === null) {

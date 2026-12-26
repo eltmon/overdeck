@@ -3,6 +3,8 @@
  * merges any, and a failed run leaves no member armed to merge later.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setGitHubLocalState } from '../../../../../lib/github-state/local-state.js';
+import { localStateFrom } from '../../../../../lib/github-state/local-view.js';
 import type { AutoMergeCancel, MergeReadiness } from '../../../../../lib/forge.js';
 import {
   awaitPolyrepoMergeReady,
@@ -123,5 +125,40 @@ describe('disarmPolyrepoMembers (PAN-5826)', () => {
     await expect(disarmPolyrepoMembers(members, new Set(), adapterFor)).resolves.toBe(
       'merged: none; not merged: api, infra; could not confirm merge state or cancel auto-merge on: docs (401 Unauthorized)',
     );
+  });
+});
+
+describe('awaitPolyrepoMergeReady with the local GitHub state (PAN-7396)', () => {
+  const onGitHub: PolyrepoMember = { repoKey: 'web', forge: 'github', artifactUrl: 'https://github.com/O/Web/pull/3', cwd: '/ws/web', head: 'web-head' };
+  const onGitLab: PolyrepoMember = { repoKey: 'api', forge: 'gitlab', artifactUrl: 'https://gitlab.com/g/api/-/merge_requests/4', cwd: '/ws/api', head: 'api-head' };
+  let withdraw = () => undefined as void;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    withdraw = setGitHubLocalState(localStateFrom(() => null, { refresh: async () => undefined, hold: () => () => undefined, onChange: () => () => undefined }));
+  });
+  afterEach(() => { withdraw(); vi.useRealTimers(); });
+  const readsOf = (read: ReturnType<typeof adapters>['readMergeReadiness'], repoKey: string) => read.mock.calls.filter(([input]) => input.cwd === `/ws/${repoKey}`).length;
+
+  it('polls GitLab, asks GitHub once a minute, and starts only when one reading has every member ready', async () => {
+    let gitLabReady = false;
+    let gitHub: MergeReadiness = { state: 'ready' };
+    const { adapterFor, readMergeReadiness } = adapters((repoKey) => (repoKey === 'web' ? gitHub : gitLabReady ? { state: 'ready' } : { state: 'pending', reason: 'pipeline is running' }));
+    const result = awaitPolyrepoMergeReady([onGitHub, onGitLab], adapterFor);
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 5_000);
+    expect(readsOf(readMergeReadiness, 'api')).toBe(31);
+    expect(readsOf(readMergeReadiness, 'web')).toBeLessThanOrEqual(6);
+    // The GitHub member stopped being ready after its last read: the final reading finds it.
+    gitHub = { state: 'blocked', reason: 'has conflicts' };
+    gitLabReady = true;
+    await vi.advanceTimersByTimeAsync(POLYREPO_READY_POLL_MS);
+    await expect(result).resolves.toBe('Cannot merge: web has conflicts; no repo was merged');
+  });
+
+  it('asks about a pending GitHub member once a minute', async () => {
+    const { adapterFor, readMergeReadiness } = adapters(() => ({ state: 'pending', reason: 'checks run' }));
+    const result = awaitPolyrepoMergeReady([onGitHub], adapterFor);
+    await vi.advanceTimersByTimeAsync(POLYREPO_READY_TIMEOUT_MS);
+    await expect(result).resolves.toContain('after 15 minutes');
+    expect(readsOf(readMergeReadiness, 'web')).toBeLessThanOrEqual(17);
   });
 });

@@ -18,7 +18,8 @@
 
 import { Effect } from 'effect';
 import { TrackerError } from '../errors.js';
-import { withRequestLimit } from '../time-limit.js';
+import { outboundCall } from '../network/outbound.js';
+import { RequestTimeLimitError, withRequestLimit } from '../time-limit.js';
 import { IssueNotFoundError, TrackerAuthError } from './interface.js';
 import { isCloudJiraSite, JIRA_RECONNECT_FIX, jiraCredentialFix, type JiraCredentials } from './jira-config.js';
 import { currentJiraOAuthTransport, JiraOAuthError, type JiraOAuthRequest } from './jira-request.js';
@@ -74,13 +75,13 @@ function retryAfterMs(header: string | null): number {
   return Math.min(safe, MAX_RETRY_AFTER_SECONDS) * 1000;
 }
 
-/** One request whose body `read` consumes, all within 30 s. Rejects with `'timeout'` when that passes. */
+/** One request whose body `read` consumes, all within 30 s. Rejects with a `RequestTimeLimitError` when that passes. */
 function requestWithinLimit<T>(
   fetchImpl: typeof fetch, url: string, init: RequestInit, read: (response: Response) => Promise<T>,
 ): Promise<T> {
-  return withRequestLimit('Jira request', JIRA_REQUEST_TIMEOUT_MS,
-    async (signal) => read(await fetchImpl(url, { ...init, signal })),
-    () => new Error('timeout'));
+  return withRequestLimit('Jira request', JIRA_REQUEST_TIMEOUT_MS, (signal) => (
+    outboundCall(url, { signal, write: init.method !== 'GET' }, async () => read(await fetchImpl(url, { ...init, signal })))
+  ));
 }
 
 const deploymentCache = new Map<string, JiraDeployment>();
@@ -93,6 +94,11 @@ const deploymentCache = new Map<string, JiraDeployment>();
  * failed probe falls back to Data Center and is not cached.
  */
 export async function detectJiraDeployment(site: string, fetchImpl: typeof fetch = fetch): Promise<JiraDeployment> {
+  return await probeJiraDeployment(site, fetchImpl) ?? 'datacenter';
+}
+
+/** Null when the site gave no answer. */
+async function probeJiraDeployment(site: string, fetchImpl: typeof fetch): Promise<JiraDeployment | null> {
   const normalized = normalizeJiraSite(site);
   if (isCloudJiraSite(normalized)) return 'cloud';
   const cached = deploymentCache.get(normalized);
@@ -107,7 +113,7 @@ export async function detectJiraDeployment(site: string, fetchImpl: typeof fetch
     deploymentCache.set(normalized, deployment);
     return deployment;
   } catch {
-    return 'datacenter';
+    return null;
   }
 }
 
@@ -135,8 +141,12 @@ export class JiraRestApi {
   resolveDeployment(): Effect.Effect<JiraDeployment> {
     const known = this.deployment;
     if (known) return Effect.succeed(known);
-    return Effect.promise(() => detectJiraDeployment(this.site, this.fetchImpl)).pipe(
-      Effect.tap(deployment => Effect.sync(() => { this.deployment = deployment; })),
+    return Effect.promise(() => probeJiraDeployment(this.site, this.fetchImpl)).pipe(
+      // Without an answer Data Center is a guess: good for this call, and the next one asks again.
+      Effect.map((deployment) => {
+        if (deployment) this.deployment = deployment;
+        return deployment ?? 'datacenter';
+      }),
     );
   }
 
@@ -229,8 +239,8 @@ export class JiraRestApi {
             });
           },
           catch: cause =>
-            cause instanceof Error && cause.message === 'timeout'
-              ? fail(`Jira ${operation} timed out after ${JIRA_REQUEST_TIMEOUT_MS / 1000} s`)
+            cause instanceof RequestTimeLimitError
+              ? fail(`Jira ${operation} timed out after ${JIRA_REQUEST_TIMEOUT_MS / 1000} s`, cause)
               : fail(`Jira ${operation} failed: network error`, cause),
         });
       }),

@@ -25,6 +25,7 @@ import {
   type FlywheelTranscriptRead,
   type FlywheelWatchdogDeps,
 } from '../../../../src/lib/cloister/flywheel-watchdog.js';
+import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } from '../../../../src/lib/network/start-hold.js';
 import type { TickMarkerMessage } from '../../../../src/lib/flywheel/tick-marker.js';
 import type { LegacyConversation } from '../../../../src/lib/overdeck/conversations.js';
 
@@ -234,6 +235,21 @@ describe('watchFlywheelLoop (PAN-5667)', () => {
       vi.advanceTimersByTime(10 * MIN);
       expect(await patrol()).toEqual([]);
       expect(h.resume).toHaveBeenCalledTimes(1);
+    });
+
+    it('a start in low-data mode holds it, without spending an attempt, until the release (PAN-7396)', async () => {
+      h.set({ run: 'paused', conv: conv({ status: 'active' }), transcript: beforeBoot });
+      beginStartHold('iPhone hotspot');
+      try {
+        expect(await patrol()).toEqual([]);
+        expect(await patrol()).toEqual([]);
+        expect(heldStart()?.items).toMatchObject([{ kind: 'flywheel' }]);
+        releaseStartHold();
+        expect(await patrol()).toEqual(['watchFlywheelLoop: resumed conv-flywheel after the host reboot']);
+        expect(await patrol()).toEqual([]);
+      } finally {
+        resetStartHoldForTests();
+      }
     });
 
     it('a row ended by the post-boot sweep is resumed', async () => {

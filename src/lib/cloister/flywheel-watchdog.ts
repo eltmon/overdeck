@@ -85,6 +85,7 @@ import type { FlywheelRunRead } from '../flywheel/derive-status.js';
 import { findLastTick, type TickMarkerMessage } from '../flywheel/tick-marker.js';
 import type { LegacyConversation } from '../overdeck/conversations.js';
 import type { RuntimeName } from '../runtimes/types.js';
+import { heldAtStart } from '../network/start-hold.js';
 
 /** How long a failed reboot resume waits before the next attempt. */
 export const FLYWHEEL_RESUME_RETRY_MS = 5 * 60_000;
@@ -335,6 +336,7 @@ async function resumeIfRebooted(conv: LegacyConversation, deps: FlywheelWatchdog
 
   const now = deps.now();
   if (lastResumeAttemptAt !== null && now - lastResumeAttemptAt < FLYWHEEL_RESUME_RETRY_MS) return [];
+  if (heldAtStart({ kind: 'flywheel', id: conv.tmuxSession, label: 'Resume the Flywheel', issueId: null })) return []; // PAN-7396
   resumeAttempts += 1;
   lastResumeAttemptAt = now;
 

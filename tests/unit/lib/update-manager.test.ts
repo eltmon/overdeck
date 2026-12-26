@@ -164,3 +164,18 @@ describe('update from a dashboard copy (PAN-7119 D-12)', () => {
     expect(manager.installedRoot()).toBeNull();
   });
 });
+
+describe('check without an answer (PAN-7396)', () => {
+  it('keeps what the last check found', async () => {
+    let online = true;
+    const answer = availableFetchImpl();
+    const fetchImpl = (async (input: string | URL | Request) => {
+      if (!online) throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('x'), { code: 'ENOTFOUND' }) });
+      return answer(input);
+    }) as typeof fetch;
+    const manager = new UpdateManager({ currentVersion: '1.2.3', installMode: 'npm-global', fetchImpl });
+    const found = await manager.check();
+    online = false;
+    expect(await manager.check()).toEqual({ ...found, error: 'fetch failed' });
+  });
+});

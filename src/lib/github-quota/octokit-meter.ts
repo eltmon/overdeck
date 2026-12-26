@@ -8,16 +8,24 @@
  * through `recordGitHubRefusal`. The request's own result or error reaches
  * the caller unchanged.
  *
- * A `null` caller registers no hooks: the issue poller meters each page
+ * Every request also takes its turn in `networkCall`, one page at a time, and
+ * one that gets no answer is recorded as `unreachable` (PAN-7396).
+ *
+ * A `null` caller registers no metering hooks: the issue poller meters each page
  * itself (`recordOctokitPage`), and hooks on its instance would count every
- * request twice.
+ * request twice. Its lane comes from the enclosing `withGitHubCaller`.
  */
 
 import { Octokit } from '@octokit/rest';
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
-import { familyForRestPath } from './family.js';
+import { withRequestLimit } from '../time-limit.js';
+import { currentGitHubCaller } from './caller-context.js';
+import { familyForRestPath, opForRestPath } from './family.js';
+import { gitHubNetworkCall, isWriteMethod } from './github-door.js';
 import { assertGitHubCallAllowed } from './pause-gate.js';
 import { recordRestResponse } from './rest-meter.js';
+
+const REQUEST_LIMIT_MS = 30_000;
 
 type OctokitOptions = ConstructorParameters<typeof Octokit>[0];
 
@@ -47,6 +55,23 @@ function toHeaders(raw: unknown): Headers {
 /** An `Octokit` whose requests are gated and metered as `caller` in the PAT pool. */
 export function createMeteredOctokit(options: OctokitOptions, caller: GitHubQuotaCaller | null): Octokit {
   const octokit = new Octokit(options);
+
+  // Registered first, so it is the innermost: the gate below decides before a call waits for a slot.
+  octokit.hook.wrap('request', (request, requestOptions) => {
+    const { path, method } = routeOf(requestOptions);
+    const by = caller ?? currentGitHubCaller() ?? 'other';
+    const signal = requestOptions.request?.signal as AbortSignal | undefined;
+    return gitHubNetworkCall({
+      caller: by, write: isWriteMethod(method), signal, waitLimitMs: REQUEST_LIMIT_MS,
+      ledger: {
+        kind: 'call', caller: by, pool: 'pat', bucket: 'rest', cost: 0, estimated: false, outcome: 'ok',
+        family: familyForRestPath(path), op: opForRestPath(method, path),
+      },
+    }, () => withRequestLimit(`GitHub ${method} ${path}`, REQUEST_LIMIT_MS, async (limit) => request({
+      ...requestOptions,
+      request: { ...requestOptions.request, signal: signal ? AbortSignal.any([limit, signal]) : limit },
+    })));
+  });
   if (caller === null) return octokit;
 
   octokit.hook.before('request', (request) => {
@@ -69,7 +94,7 @@ export function createMeteredOctokit(options: OctokitOptions, caller: GitHubQuot
       status?: unknown; message?: unknown; response?: { headers?: unknown };
     };
     // Octokit reports a failure GitHub never answered (DNS, socket, abort) as
-    // status 500 with no `response`: nothing was spent, so nothing is recorded.
+    // status 500 with no `response`: the network door recorded it.
     if (typeof status === 'number' && response !== undefined) {
       await recordRestResponse({
         caller, pool: 'pat', path, method,

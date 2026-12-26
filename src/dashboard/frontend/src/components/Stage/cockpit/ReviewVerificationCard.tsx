@@ -28,10 +28,12 @@ function reviewStep(issue: DerivedIssueState | undefined): { tone: CockpitTone; 
 
 /** Check-run rollup on the PR head (FR-8 reports verification as check runs). */
 function checksStep(issue: DerivedIssueState | undefined): { tone: CockpitTone; label: string } {
+  if (!issue) return { tone: 'muted', label: 'Not known' }
   switch (issue?.pr?.checks) {
     case 'green': return { tone: 'success', label: 'Green' }
     case 'red': return { tone: 'destructive', label: 'Red' }
     case 'pending': return { tone: 'info', label: 'Running' }
+    case 'unknown': return { tone: 'muted', label: 'Not known' }
     default: return { tone: 'muted', label: 'No checks' }
   }
 }

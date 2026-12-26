@@ -11,11 +11,14 @@ import type { ChecksState } from '../../../lib/ci/checks-rule.js';
 import { confirmedChecksState, rowsWouldPass, type HeadChecksGhApi } from '../../../lib/ci/head-checks.js';
 import { createPromiseConcurrencyLimiter } from '../../../lib/concurrency.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { currentNetworkLane, withNetworkLane } from '../../../lib/network/network-call.js';
 import type { GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 
 export const CONFIRM_SPACING_MS = 10_000;
 /** After a failed read. */
 export const CONFIRM_RETRY_MS = 60_000;
+/** PAN-7396: the longest wait before rows that did not change are confirmed again; it doubles with each `pending`. */
+export const CONFIRM_MAX_SPACING_MS = 5 * 60_000;
 /** PRs confirmed at once; the others queue. */
 export const CONFIRM_CONCURRENCY = 8;
 
@@ -26,6 +29,8 @@ interface Confirmation {
   of: string;
   /** When its read started. */
   at: number;
+  /** How often these same rows were read before and did not pass. */
+  repeats: number;
   result: Promise<ChecksState | 'unread'>;
   /** The settled `result`; undefined while the read is queued or running. */
   state?: ChecksState | 'unread';
@@ -56,17 +61,20 @@ export function createChecksConfirmer(ghApiFor: (host: string) => HeadChecksGhAp
     if (last) {
       const same = last.of === of;
       const mayReadAgain = last.state !== undefined && !(same && last.state === 'green')
-        && Date.now() - last.at >= (last.state === 'unread' ? CONFIRM_RETRY_MS : CONFIRM_SPACING_MS);
+        && Date.now() - last.at >= (last.state === 'unread' ? CONFIRM_RETRY_MS
+          : same ? Math.min(CONFIRM_SPACING_MS * 2 ** last.repeats, CONFIRM_MAX_SPACING_MS) : CONFIRM_SPACING_MS);
       // PAN-6867: other rows are another question, so they get no old answer, but they do not buy an earlier read either.
       if (!mayReadAgain) return answer(same ? await last.result : 'pending');
     }
 
     const head = { repository: key.repository, number: key.number, sha: row.headRefOid, mergeable: snapshot.mergeable };
     // Built first: the limiter may start the read, which stamps `at`, before it returns.
-    const current = { of, at: Date.now() } as Confirmation;
+    const current = { of, at: Date.now(), repeats: last?.of === of ? last.repeats + 1 : 0 } as Confirmation;
+    // PAN-7396: somebody waits for this answer, so low-data mode lets it through; the spacing above bounds it.
+    const lane = currentNetworkLane() === 'foreground' ? 'foreground' : 'pulse';
     current.result = limit(() => {
       current.at = Date.now();
-      return confirmedChecksState(rows, head, ghApiFor(key.host));
+      return withNetworkLane(lane, () => confirmedChecksState(rows, head, ghApiFor(key.host)));
     }).catch((error: unknown) => {
       console.warn(`[pr-checks] ${id}: could not confirm the checks: ${error instanceof Error ? error.message : String(error)}`);
       return 'unread' as const;

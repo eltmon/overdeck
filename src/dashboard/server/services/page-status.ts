@@ -22,9 +22,10 @@
  * `TTS_BURST_MS` after an announcement.
  */
 import { Effect } from 'effect';
-import type { DiskAlertSnapshot } from '@overdeck/contracts';
+import type { DiskAlertSnapshot, NetworkStatus } from '@overdeck/contracts';
 import { getEventStore } from '../event-store.js';
 import type { TtsControlState } from '../routes/tts.js';
+import { notePageOpen } from './page-open.js';
 import { ANNOUNCED_ROUTES, announcedSources } from './page-status-announced.js';
 import { setPageStatusWake } from './page-status-wake.js';
 import { createWatchedReads, type WatchedSource } from './watched-reads.js';
@@ -44,6 +45,7 @@ const PAGE_STATUS_ROUTES = {
   harnessAutoUpdate: '/api/harness-auto-update',
   deployStaleness: '/api/deploy/staleness',
   workspaceRegistry: '/api/workspace-registry',
+  network: '/api/network/status',
   ...ANNOUNCED_ROUTES,
 } as const;
 
@@ -64,6 +66,11 @@ export function diskAlertChangeKey({ checkedAt: _, availableBytes, ...rest }: Di
 export function ttsControlChangeKey({ speaking: _, daemon, ...rest }: { speaking?: unknown; daemon: { gpuMemoryUsedMb?: unknown; queueDepth?: unknown } }): unknown {
   const { gpuMemoryUsedMb: _memory, queueDepth: _queue, ...shown } = daemon;
   return { ...rest, daemon: shown };
+}
+
+/** These move with every read of GitHub, and the page shows none of them. */
+export function networkChangeKey({ outages, gitHub, ...rest }: NetworkStatus): unknown {
+  return { ...rest, outages: outages.map(({ host, since }) => ({ host, since })), gitHub: gitHub && { lastPulseAt: gitHub.lastPulseAt, failure: gitHub.failure } };
 }
 
 /** After an announcement, or a change of the sound control, the daemon is asked every second for this long. */
@@ -101,6 +108,7 @@ export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   trackerStatus: { everyMs: 60_000, read: async () => (await import('../routes/misc/trackers.js')).trackerStatus() },
   harnessAutoUpdate: { everyMs: 60_000, read: async () => (await import('./harness-auto-update-service.js')).getHarnessAutoUpdateSnapshot() },
   deployStaleness: { everyMs: 60_000, read: async () => (await import('./system-health-service.js')).getDeployStaleness() },
+  network: { everyMs: 15_000, changeKey: networkChangeKey, read: async () => (await import('../routes/network.js')).networkStatus() },
   workspaceRegistry: { everyMs: 60_000, large: true, read: async () => (await import('../routes/workspace-registry.js')).workspaceRegistryList() },
   ...announcedSources,
 };
@@ -144,7 +152,9 @@ export function subscribePageStatus(listener: (change: PageStatusChange) => void
   listener({ revision: state.revision(), ...(speaking === null ? {} : { speaking }) });
   // The read that found it may have come before anyone watched, and then nothing asks for the end.
   if (speaking) state.wake('ttsControl');
+  const closePage = notePageOpen();
   return () => {
+    closePage();
     listeners.delete(listener);
     release();
     if (listeners.size === 0) speaking = null;

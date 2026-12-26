@@ -273,8 +273,8 @@ export async function fetchIssueForAutoStart(issueId: string): Promise<AutoSynth
     const apiKey = await Effect.runPromise(getLinearApiKey());
     if (apiKey) {
       try {
-        const { LinearClient } = await import('@linear/sdk');
-        const client = new LinearClient({ apiKey });
+        const { createLinearClient } = await import('../../lib/tracker/linear-client.js');
+        const client = createLinearClient(apiKey);
         const results = await client.searchIssues(issueId, { first: 1 });
         const issue = results.nodes[0];
         if (issue) {

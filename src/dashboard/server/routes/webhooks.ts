@@ -165,9 +165,8 @@ async function dispatchWebhook(eventType: string, payload: WebhookPayload, signe
       await handleStatus(payload);
       break;
     case 'issues':
-      // PAN-4507: an issue changed upstream — bring a backed-off GitHub poll forward.
-      // Not invalidateTracker: that deletes the ETags that keep polls free.
-      getSharedIssueService().resetPollCadence('github');
+      // PAN-4507, PAN-7396: an issue changed upstream — this repository's issues are read again soon.
+      getSharedIssueService().resetPollCadence('github', payload.repository?.full_name);
       await delegateFromGitHub('issues', payload, signed);
       break;
     case 'deployment_status': {

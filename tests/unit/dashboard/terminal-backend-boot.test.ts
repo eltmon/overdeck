@@ -5,6 +5,7 @@ import {
   startTerminalBackendBoot,
   type TerminalBackendBootDeps,
 } from '../../../src/dashboard/server/services/terminal-backend-boot.js';
+import { beginStartHold, releaseStartHold } from '../../../src/lib/network/start-hold.js';
 import type { EnsureHerdrReport } from '../../../src/lib/herdr-setup/ensure.js';
 import type { HerdrServerState } from '../../../src/lib/herdr-setup/server-probe.js';
 import type { HerdrAvailability, TerminalBackendSelection } from '../../../src/lib/terminal-backends/select.js';
@@ -52,6 +53,15 @@ describe('startTerminalBackendBoot (PAN-6557)', () => {
     expect(log).toHaveBeenCalledWith('[setup] Herdr is not installed; installing it now.');
     expect(start).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledWith('herdr', 'boot');
+  });
+
+  it('downloads nothing after a start in low-data mode until the operator says so (PAN-7396)', async () => {
+    beginStartHold('iPhone hotspot');
+    const { start, run } = boot();
+    await run();
+    expect(start).not.toHaveBeenCalled();
+    expect(releaseStartHold()?.items).toMatchObject([{ kind: 'download', id: 'herdr' }]);
+    expect(start).toHaveBeenCalledTimes(1);
   });
 
   it.each<[string, Partial<TerminalBackendBootDeps>]>([

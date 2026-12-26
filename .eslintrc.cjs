@@ -62,6 +62,10 @@ const RAW_GH_MESSAGE =
   'Call gh through runGh(args, { caller }) from src/lib/github-quota/run-gh.ts, so the call is metered and gated (PAN-6698).';
 const RAW_GITHUB_FETCH_MESSAGE =
   'Call the GitHub REST API through a metered door: githubApi() in src/lib/github-app.ts (App) or the GitHubClient service (PAT) (PAN-6698).';
+const RAW_GLAB_MESSAGE =
+  'Run glab inside gitLabCall({ op }, () => …) from src/lib/gitlab-quota/gate.ts, so the call takes a network slot and is metered (PAN-7396).';
+// The same call inside gitLabCall(…) is the door itself.
+const outsideGitLabCall = (call) => `${call}:not(CallExpression[callee.name='gitLabCall'] CallExpression)`;
 const RAW_GITHUB_SELECTORS = [
   {
     // Any execFile*/spawn* helper (execFileAsync, execFilePromise, spawnSync, …) run on the gh binary.
@@ -78,12 +82,25 @@ const RAW_GITHUB_SELECTORS = [
     message: RAW_GH_MESSAGE,
   },
   {
-    selector: "CallExpression[callee.name='fetch'][arguments.0.value=/^https:\\/\\/api\\.github\\.com/]",
+    // The address itself, so a constant or an injected fetch cannot hide the request (PAN-7396).
+    selector: 'Literal[value=/^https:\\/\\/api\\.github\\.com/]',
     message: RAW_GITHUB_FETCH_MESSAGE,
   },
   {
-    selector: "CallExpression[callee.name='fetch'][arguments.0.quasis.0.value.raw=/^https:\\/\\/api\\.github\\.com/]",
+    selector: 'TemplateElement[value.raw=/^https:\\/\\/api\\.github\\.com/]',
     message: RAW_GITHUB_FETCH_MESSAGE,
+  },
+  {
+    selector: outsideGitLabCall("CallExpression[callee.name=/^(execFile|spawn)\\w*$/][arguments.0.value='glab']"),
+    message: RAW_GLAB_MESSAGE,
+  },
+  {
+    selector: outsideGitLabCall('CallExpression[callee.name=/^exec\\w*$/][arguments.0.value=/^glab /]'),
+    message: RAW_GLAB_MESSAGE,
+  },
+  {
+    selector: outsideGitLabCall('CallExpression[callee.name=/^exec\\w*$/][arguments.0.quasis.0.value.raw=/^glab /]'),
+    message: RAW_GLAB_MESSAGE,
   },
   {
     selector: "NewExpression[callee.name='Octokit']",
@@ -98,7 +115,12 @@ const GITHUB_DOOR_FILES = [
   'src/lib/github-quota/github-rest.ts',
   'src/lib/github-quota/user-token.ts',
   'src/lib/github-quota/octokit-meter.ts',
+  'src/lib/github-quota/gh-api-fetch.ts',
+  'src/lib/github-quota/graphql-partial.ts',
   'src/lib/github-app.ts',
+  // Both send their one release lookup through gitHubNetworkCall.
+  'src/lib/update-manager.ts',
+  'src/lib/installers/mnemos.ts',
   'src/dashboard/server/services/github-client.ts',
 ];
 const MONEY_FORMAT_EXCLUDED_FILES = [

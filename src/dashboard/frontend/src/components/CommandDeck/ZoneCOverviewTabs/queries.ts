@@ -8,11 +8,12 @@
  */
 
 import {
-  useQuery,
+  useQuery, useQueryClient,
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type { DocumentPlace } from '../../xbrief/ReadFromLine';
+import { FORGE_READ_SPACING_MS, readForgeAnswer, useForgeRefresh } from '../../../lib/forgeRead';
 import type { SettingsConfig } from '../../Settings/types';
 import type { XBriefDocument } from '../../xbrief/types';
 
@@ -336,10 +337,12 @@ export function useIssueCheckRunsQuery(
   issueId: string,
   options?: Omit<UseQueryOptions<IssueCheckRunsResponse>, 'queryKey' | 'queryFn'>,
 ): UseQueryResult<IssueCheckRunsResponse> {
+  const queryKey = ['issueCheckRuns', issueId];
+  useForgeRefresh(issueId, queryKey, !!issueId);
   return useQuery({
-    queryKey: ['issueCheckRuns', issueId],
-    queryFn: () => fetchJson<IssueCheckRunsResponse>(`/api/issues/${issueId}/check-runs`),
-    refetchInterval: 30_000,
+    queryKey,
+    queryFn: async () => readForgeAnswer<IssueCheckRunsResponse>(await fetch(`/api/issues/${issueId}/check-runs`)),
+    staleTime: FORGE_READ_SPACING_MS,
     enabled: !!issueId,
     ...options,
   });
@@ -349,10 +352,12 @@ export function usePrQuery(
   issueId: string,
   options?: Omit<UseQueryOptions<PrEndpointResponse>, 'queryKey' | 'queryFn'>,
 ): UseQueryResult<PrEndpointResponse> {
+  const queryKey = ['issuePr', issueId];
+  useForgeRefresh(issueId, queryKey, !!issueId);
   return useQuery({
-    queryKey: ['issuePr', issueId],
-    queryFn: () => fetchJson<PrEndpointResponse>(`/api/issues/${issueId}/pr`),
-    refetchInterval: 30_000,
+    queryKey,
+    queryFn: async () => readForgeAnswer<PrEndpointResponse>(await fetch(`/api/issues/${issueId}/pr`)),
+    staleTime: FORGE_READ_SPACING_MS,
     enabled: !!issueId,
     ...options,
   });
@@ -404,11 +409,18 @@ export interface DiscussionsResponse {
 export function useDiscussionsQuery(
   issueId: string,
 ): UseQueryResult<DiscussionsResponse> {
+  const client = useQueryClient();
+  const queryKey = ['issueDiscussions', issueId];
+  useForgeRefresh(issueId, queryKey);
   return useQuery({
-    queryKey: ['issueDiscussions', issueId],
+    queryKey,
     queryFn: () =>
-      fetchJson<DiscussionsResponse>(`/api/issues/${issueId}/discussions`),
-    refetchInterval: 30_000,
+      fetchJson<DiscussionsResponse>(`/api/issues/${issueId}/discussions`).then((read) => {
+        // A source that did not answer is missing from `items`: what was known of it stays, with the error.
+        const known = client.getQueryData<DiscussionsResponse>(queryKey);
+        return read.errors?.length && known && known.items.length > read.items.length ? { ...known, errors: read.errors } : read;
+      }),
+    staleTime: FORGE_READ_SPACING_MS,
   });
 }
 

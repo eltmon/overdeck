@@ -15,7 +15,7 @@
  * a PR that mentions the id only in its title is not matched.
  */
 import { readRepoMergeRequests } from '../overdeck/gitlab-mr-listing.js';
-import { invalidateOpenRepoPullRequests, readOpenRepoPullRequests } from '../overdeck/pr-listing.js';
+import { type readOpenRepoPullRequests, readOpenRepoPullRequestsNow } from '../overdeck/pr-listing.js';
 import { listProjectPullRequests, type ProjectPrListingDeps, type ProjectPrRow } from '../overdeck/project-pr-listing.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { reviewBranchFor } from '../workspace-manager/issue-members.js';
@@ -76,12 +76,6 @@ function otherBranchMessage(issueId: string, row: ProjectPrRow, prBranch: string
     + `(2) open a new one from ${branch} and close ${pr}; (3) run \`pan review request ${issueId}\`.`;
 }
 
-/** Past the cache: a follow-up opened a moment ago must not read as "no follow-up". */
-function readOpenFresh(repoPath: string): ReturnType<typeof readOpenRepoPullRequests> {
-  invalidateOpenRepoPullRequests(repoPath);
-  return readOpenRepoPullRequests(repoPath);
-}
-
 /** The refusal for a merged issue, or null when its own branch carries an open follow-up PR to review. */
 export async function refuseMergedReview(
   issueId: string,
@@ -104,7 +98,8 @@ export async function refuseMergedReview(
   try {
     if (project) {
       rows = await (deps.listOpen ?? ((path, listing) => listProjectPullRequests(path, 'open', listing)))(project.projectPath, {
-        readOpenPullRequests: orThrow(deps.readOpenPullRequests ?? readOpenFresh),
+        // Not the known listing: a follow-up opened a moment ago must not read as "no follow-up".
+        readOpenPullRequests: orThrow(deps.readOpenPullRequests ?? readOpenRepoPullRequestsNow),
         readMergeRequests: orThrow(deps.readMergeRequests ?? ((path) => readRepoMergeRequests(path))),
       });
     }

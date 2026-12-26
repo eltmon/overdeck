@@ -7,16 +7,22 @@
  * for `GET /api/cache-status`.
  */
 
-/** Per-tracker poll intervals (ms). */
+/**
+ * Per-tracker poll intervals (ms). GitHub's is only how often the schedule is
+ * looked at: `github-issue-schedule.ts` says which repositories are read (PAN-7396).
+ */
 export const POLL_INTERVALS = {
-  github:  { default: 30_000, min: 15_000, max: 300_000 },
-  linear:  { default: 30_000, min: 15_000, max: 300_000 },
-  rally:   { default: 120_000, min: 60_000, max: 600_000 },
-  jira:    { default: 120_000, min: 60_000, max: 600_000 },
+  github:  { default: 900_000, min: 60_000, max: 900_000 },
+  linear:  { default: 60_000, min: 15_000, max: 900_000 },
+  rally:   { default: 120_000, min: 60_000, max: 1_800_000 },
+  jira:    { default: 120_000, min: 60_000, max: 1_800_000 },
 };
 
+/** Waits after a poll that failed (ms): doubling from the first to the last. */
+export const FAILED_POLL_BACKOFF = { firstMs: 60_000, maxMs: 1_800_000 };
+
 export type PollIntervals = { default: number; min: number; max: number };
-export type PollIntervalReason = 'default' | 'unchanged-backoff' | 'rate-limit-backoff' | 'rate-limit-suspended' | 'quota-pause';
+export type PollIntervalReason = 'default' | 'unchanged-backoff' | 'rate-limit-backoff' | 'rate-limit-suspended' | 'quota-pause' | 'repository-due' | 'failure-backoff';
 
 /** Longest wait for a rate-limit reset before polling again. */
 export const MAX_SUSPENSION_MS = 3_600_000;
@@ -29,7 +35,8 @@ export function unchangedBackoffMs(intervals: PollIntervals, unchangedStreak: nu
 /**
  * The longer of the unchanged backoff and the rate-limit backoff wins. A
  * rate-limit suspension then replaces the delay, and a quota pause can only
- * lengthen it. Rate limit wins a tie with the unchanged backoff.
+ * lengthen it, as can the wait after a failed poll. Rate limit wins a tie with
+ * the unchanged backoff.
  */
 export function computePollDelay(input: {
   intervals: PollIntervals;
@@ -37,8 +44,9 @@ export function computePollDelay(input: {
   rateBackoffMs: number;
   suspendMs: number;
   quotaPauseMs: number;
+  failureMs?: number;
 }): { delayMs: number; reason: PollIntervalReason } {
-  const { intervals, unchangedStreak, rateBackoffMs, suspendMs, quotaPauseMs } = input;
+  const { intervals, unchangedStreak, rateBackoffMs, suspendMs, quotaPauseMs, failureMs = 0 } = input;
   const unchangedMs = unchangedBackoffMs(intervals, unchangedStreak);
   const rateMs = Math.min(Math.max(intervals.default + rateBackoffMs, intervals.min), intervals.max);
 
@@ -55,6 +63,10 @@ export function computePollDelay(input: {
   if (quotaPauseMs > delayMs) {
     delayMs = quotaPauseMs;
     reason = 'quota-pause';
+  }
+  if (failureMs > delayMs) {
+    delayMs = failureMs;
+    reason = 'failure-backoff';
   }
   return { delayMs, reason };
 }

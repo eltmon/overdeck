@@ -61,7 +61,7 @@ describe('fetchJiraDashboardIssues', () => {
     mockFindJiraProjectsAsync.mockResolvedValue([{ key: 'proj', config: { name: 'Proj', path: '/p', tracker: 'jira', issue_prefix: 'PROJ' } }]);
     mockCreateJiraTrackerForProject.mockReturnValue(stubTracker([rawIssue('PROJ-1', 'In Progress'), rawIssue('PROJ-2', 'Code Review')]));
 
-    const rows = await fetchJiraDashboardIssues();
+    const { rows } = await fetchJiraDashboardIssues();
     expect(rows.map(row => [row.identifier, row.canonicalStatus, row.status, row.source])).toEqual([
       ['PROJ-1', 'in_progress', 'In Progress', 'jira'],
       ['PROJ-2', 'in_review', 'In Review', 'jira'],
@@ -77,7 +77,7 @@ describe('fetchJiraDashboardIssues', () => {
     });
   });
 
-  it('keeps the other projects when one project fails', async () => {
+  it('keeps the other projects, and the known rows of the one that fails', async () => {
     mockFindJiraProjectsAsync.mockResolvedValue([
       { key: 'broken', config: { name: 'Broken', path: '/b', tracker: 'jira', issue_prefix: 'BRK' } },
       { key: 'proj', config: { name: 'Proj', path: '/p', tracker: 'jira', issue_prefix: 'PROJ' } },
@@ -85,8 +85,10 @@ describe('fetchJiraDashboardIssues', () => {
     mockCreateJiraTrackerForProject.mockImplementation((key: string) =>
       key === 'broken' ? stubTracker([], 500) : stubTracker([rawIssue('PROJ-1', 'In Progress')]));
 
-    const rows = await fetchJiraDashboardIssues();
-    expect(rows.map(row => row.identifier)).toEqual(['PROJ-1']);
+    const known = [{ identifier: 'BRK-7', project: { id: 'jira-broken' } }, { identifier: 'PROJ-9', project: { id: 'jira-proj' } }];
+    const { rows, failures } = await fetchJiraDashboardIssues(known);
+    expect(rows.map(row => row.identifier)).toEqual(['BRK-7', 'PROJ-1']);
+    expect(failures).toHaveLength(1);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[jira-poll\] broken: /));
   });
 
@@ -94,7 +96,7 @@ describe('fetchJiraDashboardIssues', () => {
     mockFindJiraProjectsAsync.mockResolvedValue([{ key: 'nokey', config: { name: 'No key', path: '/n', tracker: 'jira' } }]);
     mockCreateJiraTrackerForProject.mockImplementation(() => { throw new Error('Project nokey has no issue_prefix'); });
 
-    await expect(fetchJiraDashboardIssues()).resolves.toEqual([]);
+    await expect(fetchJiraDashboardIssues()).resolves.toMatchObject({ rows: [], failures: [expect.any(Error)] });
     expect(warn).toHaveBeenCalledWith('[jira-poll] nokey: Project nokey has no issue_prefix');
   });
 });

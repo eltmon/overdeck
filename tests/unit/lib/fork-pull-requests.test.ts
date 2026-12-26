@@ -22,7 +22,7 @@ vi.mock('../../../src/lib/overdeck/github-listing-repos.js', () => ({ gitHubRepo
 import { findBranchPr } from '../../../src/dashboard/server/services/explorer/edit-workspace-gh.js';
 import { verifyMergedBeforeLifecycle } from '../../../src/lib/cloister/merge-verification.js';
 import { closeResidueConventionPrs } from '../../../src/lib/lifecycle/pr-residue.js';
-import { readOpenRepoPullRequests, readRepoPullRequests, setOpenListingObserver } from '../../../src/lib/overdeck/pr-listing.js';
+import { readOpenRepoPullRequests, readRepoPullRequests } from '../../../src/lib/overdeck/pr-listing.js';
 
 const FORK = { number: 9001, headRefName: 'feature/pan-1', url: 'https://github.com/acme/demo/pull/9001', isCrossRepository: true };
 const OWN = { number: 12, headRefName: 'feature/pan-1', url: 'https://github.com/acme/demo/pull/12', isCrossRepository: false };
@@ -33,17 +33,10 @@ beforeEach(() => {
 });
 
 describe('a fork PR on an issue branch name (PAN-6285)', () => {
-  it('is in no listing, while the state comparison still sees it', async () => {
+  it('is in no listing', async () => {
     answer({ ...FORK, state: 'OPEN' }, { ...OWN, state: 'OPEN' });
-    const observed: number[] = [];
-    setOpenListingObserver(({ rows }) => observed.push(...rows.map((row) => row.number!)));
-    try {
-      expect((await readOpenRepoPullRequests('/repos/fork-open'))?.map((row) => row.number)).toEqual([12]);
-      expect((await readRepoPullRequests('/repos/fork-open'))?.map((row) => row.number)).toEqual([12]);
-    } finally {
-      setOpenListingObserver(null);
-    }
-    expect(observed).toEqual([9001, 12]);
+    expect((await readOpenRepoPullRequests('/repos/fork-open'))?.map((row) => row.number)).toEqual([12]);
+    expect((await readRepoPullRequests('/repos/fork-open'))?.map((row) => row.number)).toEqual([12]);
     for (const [args] of mocks.runGh.mock.calls) expect(args).toEqual(expect.arrayContaining(['--repo', 'acme/demo', '--json', expect.stringContaining('isCrossRepository')]));
   });
 

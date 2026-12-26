@@ -488,7 +488,7 @@ describe('shouldPollPr (PAN-5290 C-D6)', () => {
     expect(shouldPollPr(pr({ mergeStateStatus: 'UNSTABLE', checksPassing: false, isDraft: true }))).toBe(false)
   })
 
-  it('refetches the status after 15 000 ms for a BLOCKED PR', async () => {
+  it('refetches the status after a minute for a BLOCKED PR', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false })
     stubServer({ body: status(pr({ mergeStateStatus: 'BLOCKED', canMerge: false, reason: 'Required checks or reviews are not met' })) })
     renderWorkspaceBar()
@@ -510,7 +510,7 @@ describe('shouldPollPr (PAN-5290 C-D6)', () => {
     expect(statusCalls()).toBe(1)
   })
 
-  it('refetches every 15 000 ms while an UNSTABLE PR\'s checks run and stops once GitHub reports CLEAN', async () => {
+  it('refetches every minute while an UNSTABLE PR\'s checks run and stops once GitHub reports CLEAN', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false })
     stubServer({ body: status(pr({ mergeStateStatus: 'UNSTABLE', checksPassing: false })) })
     renderWorkspaceBar()

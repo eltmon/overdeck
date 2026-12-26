@@ -38,6 +38,7 @@ import {
 import { assertGoAvailable, buildOx, isOxBuildReady, OxBuildError, oxBuildCommands, oxBuildDownloads } from './ox-build.js';
 import { assertRenderable, isRenderReady, RenderError, renderCommand, renderRuntimePack } from './render.js';
 import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
+import { throughGitDoor } from '../network/git-network.js';
 
 export const PACK_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
@@ -413,7 +414,8 @@ export async function packUpdateAvailable(entry: PackRegistryEntry): Promise<str
   if (!entry.url || entry.url.startsWith('-') || entry.ref.startsWith('-')) return null;
   let stdout: string;
   try {
-    stdout = await git(['ls-remote', '--', entry.url, entry.ref, `${entry.ref}^{}`], { timeout: LS_REMOTE_TIMEOUT_MS });
+    const args = ['ls-remote', '--', entry.url, entry.ref, `${entry.ref}^{}`];
+    stdout = await throughGitDoor(packCacheDir(entry.id), args, () => git(args, { timeout: LS_REMOTE_TIMEOUT_MS }));
   } catch {
     return null;
   }

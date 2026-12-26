@@ -1,4 +1,5 @@
 import { execFileRead } from '../spawn-helper/client.js';
+import { throughGitDoor } from '../network/git-network.js';
 
 export type GitExec = (args: string[], options: { cwd: string; timeout: number }) => Promise<{ stdout: string }>;
 
@@ -33,6 +34,7 @@ export async function readRemoteBranches(
   timeoutMs: number,
   exec: GitExec = defaultGitExec,
 ): Promise<string[]> {
-  const { stdout } = await exec(['ls-remote', '--heads', 'origin'], { cwd: repoPath, timeout: timeoutMs });
+  const args = ['ls-remote', '--heads', 'origin'];
+  const { stdout } = await throughGitDoor(repoPath, args, () => exec(args, { cwd: repoPath, timeout: timeoutMs }));
   return parseLsRemoteHeads(stdout);
 }

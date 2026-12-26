@@ -27,7 +27,7 @@ describe('page status (PAN-7177)', () => {
   /** Seconds between two polls of a page before the server checked it, while all was well. The three dear ones are read less often now, and the queue of scheduled messages, one small query, every 10 s instead of 15. */
   const PAGE_POLLED_EVERY: Record<(typeof PAGE_STATUS_NAMES)[number], number> = {
     diskAlert: 10, ttsControl: 10, notificationPause: 15, strandedSessions: 60, deaconPause: 30, linearMcpAuth: 30, codexAuth: 60, deftIssues: 30,
-    cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60,
+    cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60, network: 15,
     conversations: 10, scheduledMessages: 10, systemHealth: 15, machines: 30, githubApp: 60, conversationSearch: 60, mergeTrain: 60,
     deckProjects: 30, sessionTrees: 30, flywheelStatus: 30, workspaceStacks: 30,
   };
@@ -53,6 +53,10 @@ describe('page status (PAN-7177)', () => {
     ['ttsControl', (n: number) => ({ enabled: true, muted: false, speaking: n % 2 === 0, daemon: { phase: 'healthy', pid: 7, queueDepth: n, gpuMemoryUsedMb: 1000 + n } })],
     ['strandedSessions', (n: number) => ({ sessions: [], checkedAt: `t${n}` })],
     ['cliproxy', (n: number) => ({ running: true, pid: 7, checkedAt: `t${n}` })],
+    ['network', (n: number) => ({
+      dataMode: { setting: 'auto', low: false, reason: null }, held: null, outages: [{ host: 'api.github.com', since: 1, retryAt: n }],
+      gitHub: { lastPulseAt: 1, nextPulseAt: n, failure: null, repositories: { 'o/r': { confirmedAt: n, failure: null } } },
+    })],
   ] as const)('sends no event when only a moving number of %s changes', async (name, answer) => {
     let n = 0;
     const { read, emit } = watch(name, () => answer(n += 1));

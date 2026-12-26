@@ -64,6 +64,25 @@ describe('pending feedback recovery (PAN-585)', () => {
     await expect(readFile(queueFile, 'utf-8')).rejects.toThrow();
   });
 
+  it('keeps queued feedback while whether there is a pull request is not known (PAN-7396)', async () => {
+    queueFile = await setupQueueFile();
+    await enqueuePendingFeedbackDelivery({
+      issueId: 'PAN-585', agentId: 'agent-pan-585', kind: 'review-blocked', filePath: '/tmp/f.md', message: 'm', createdAt: '2026-04-27T06:00:00Z',
+    }, { filePath: queueFile });
+    const deliver = vi.fn(async () => {});
+
+    await processPendingFeedbackDeliveries({
+      filePath: queueFile,
+      now: Date.parse('2026-04-27T06:05:00Z'),
+      _deliver: deliver,
+      _getAgentState: async () => ({ id: 'agent-pan-585' } as any),
+      _getState: async () => ({ issueId: 'PAN-585', state: 'working', prUnknown: true }),
+    });
+
+    expect(deliver).not.toHaveBeenCalled();
+    expect(JSON.parse(await readFile(queueFile, 'utf-8')).deliveries).toHaveLength(1);
+  });
+
   it('keeps queued feedback when delivery still fails on startup', async () => {
     queueFile = await setupQueueFile();
 

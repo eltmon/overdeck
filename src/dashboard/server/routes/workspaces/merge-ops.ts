@@ -42,7 +42,9 @@ import { EventStoreService } from '../../services/domain-services.js';
 import { clearManualQueueRun, clearMergeRun, getMergeRun, listMergeRuns, mergeRunInFlight, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
 import { checksWaitNote, settledPullRequestState } from '../../services/merge-check-wait.js';
 import { redMainHold } from '../../services/red-main.js';
+import { withNetworkLane } from '../../../../lib/network/network-call.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
+import { getIssueStateBeforeMerge, getIssueStateForDecision, pullRequestUnknownMessage } from '../../services/issue-state-for-decision.js';
 import { httpHandler } from '../http-handler.js';
 import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from '../dashboard-auth.js';
 import { INTERNAL_TOKEN_HEADER, ensureInternalToken } from '../../../../lib/internal-token.js';
@@ -209,7 +211,7 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWai
     hold: async (issueId, verdict) => (operatorMerges.has(issueId) ? null : redMainHold(issueId, verdict.facts?.number)),
     held: (issueId, reason) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: reason }); },
     waiting: (issueId, verdict) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: checksWaitNote(verdict.facts?.number, verdict.facts) }); },
-    getDerivedState: (issueId) => getDerivedIssueState(issueId),
+    getDerivedState: (issueId) => getIssueStateBeforeMerge(issueId),
     // The walk has asked for the hold itself.
     triggerMerge: (issueId) => triggerMerge(issueId, { kind: 'normal', ...(operatorMerges.has(issueId) ? {} : { byAgent: true }) }),
     dropped: (issueId, reason, merged) => { clearManualQueueRun(issueId); journalQueueDrop(issueId, reason, merged); },
@@ -243,7 +245,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
   }
   mergesInFlight.add(key);
   try {
-    return await runMerge(issueId, request);
+    return await withNetworkLane('foreground', () => runMerge(issueId, request));
   } finally {
     mergesInFlight.delete(key);
   }
@@ -253,7 +255,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   // FR-9: readiness is the forge's answer — approvals, green checks, and
   // mergeability — read fresh on every attempt. Nothing is remembered between
   // attempts except the progress of a run that is currently executing.
-  const derived = await getDerivedIssueState(issueId);
+  const derived = await getIssueStateBeforeMerge(issueId);
   const run = getMergeRun(issueId);
   if (request.kind === 'strike') {
     if (activeStrikeMerge(getCurrentMerge((extractPrefix(issueId) ?? issueId.split('-')[0]).toLowerCase()) === issueId.toUpperCase() ? issueId.toUpperCase() : null, getPendingOperation(issueId))) return { success: true, statusCode: 200, message: 'Strike merge already in progress', outcome: 'merging' };
@@ -952,7 +954,8 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
           prMergeErr.message?.includes('ETIMEDOUT') ||
           prMergeErr.message?.includes('ECONNREFUSED');
         if (isTransient) {
-          const reconciled = await reconcileGitHubMergeStatus(issueId, (await getDerivedIssueState(issueId)).pr?.url);
+          // The PR this merge named: the derived state may still know an earlier, merged one of the issue (PAN-7396).
+          const reconciled = await reconcileGitHubMergeStatus(issueId, artifactUrl);
           if (reconciled) {
             artifactMerged = true;
             console.log(`[merge] Reconciliation confirmed PR merged for ${issueId} after transient error; proceeding to success path`);
@@ -1315,7 +1318,8 @@ const postWorkspaceApproveRoute = HttpRouter.add(
     }
 
     // FR-9: "already reviewed and green" is the forge's answer, not a record's.
-    const derivedForApprove = yield* Effect.promise(() => getDerivedIssueState(issueId));
+    const derivedForApprove = yield* Effect.promise(() => getIssueStateForDecision(issueId));
+    if (derivedForApprove.prUnknown) return jsonResponse({ error: pullRequestUnknownMessage(issueId) }, { status: 503 });
     if (derivedForApprove.state === 'ready') {
       console.log(
         `[approve] Review+test already passed for ${issueId}, forwarding to merge endpoint...`

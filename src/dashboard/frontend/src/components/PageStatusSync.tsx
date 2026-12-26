@@ -28,6 +28,7 @@ import { DISK_ALERT_QUERY_KEY } from '../lib/diskAlert';
 import { FLYWHEEL_STATUS_QUERY_KEY } from '../lib/flywheelApi';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../lib/harnessAutoUpdate';
 import { applyWatchedNotificationPause } from '../lib/notificationPause';
+import { NETWORK_STATUS_QUERY_KEY } from '../lib/networkStatus';
 import { usePageStatusPush } from '../lib/pageStatusPush';
 import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { useTabVisible } from '../lib/tabVisible';
@@ -55,6 +56,7 @@ const QUERY_KEYS: Record<string, readonly string[]> = {
   trackerStatus: ['tracker-status'],
   harnessAutoUpdate: HARNESS_AUTO_UPDATE_QUERY_KEY,
   deployStaleness: ['deploy-staleness'],
+  network: NETWORK_STATUS_QUERY_KEY,
 };
 
 /** The large answers: each is read from its own route. A key can be the prefix of several queries. */

@@ -1,0 +1,202 @@
+/**
+ * PAN-7396: the pulse. One GraphQL request asks what changed in every tracked
+ * repository, with one alias per repository.
+ *
+ * It never asks for check rows: GitHub answered 504 when a listing did that for
+ * many PRs (PAN-5042). The rolled-up check state is only a sign that a commit's checks may have changed. It
+ * includes advisory checks, so nothing shows it as a PR's checks or judges by it.
+ *
+ * GitHub charges one point per 100 "requests", counted from the page sizes
+ * asked for: three connections per repository, and one more for each open PR
+ * asked for (`reviewRequests`). The rollup is read through `headRef.target`,
+ * which is no connection; `commits(last: 1)` would double the price.
+ */
+import type { PrFacts } from './types.js';
+
+export type Rollup = 'success' | 'failure' | 'pending' | 'none';
+
+export type PulseGraphql = (query: string, signal?: AbortSignal) => Promise<{ data: unknown; errors: unknown }>;
+
+/** Open PRs asked for in a repository not asked before. A repository with more is completed by a REST listing. */
+export const MAX_OPEN_PAGE = 30;
+/** Room for PRs opened since the last answer. */
+export const OPEN_PAGE_SPARE = 5;
+export const FIRST_FINISHED_PAGE = 30;
+export const FINISHED_PAGE = 5;
+
+export interface PulseTarget {
+  /** `owner/name`. */
+  repository: string;
+  openPage: number;
+  finishedPage: number;
+  /** PRs to ask for by number, because they may not be on the page of open ones. */
+  numbers: readonly number[];
+  /** The branch whose CI is tracked, when it is not the default branch. */
+  ciBranch?: string | undefined;
+}
+
+export interface PulsePullRequest {
+  facts: PrFacts;
+  /** Of the PR's head commit; undefined when GitHub did not say. */
+  rollup: Rollup | undefined;
+}
+
+export interface PulseBranch {
+  name: string;
+  sha: string;
+  rollup: Rollup | undefined;
+}
+
+/** Every part is undefined when GitHub did not say, which is never "none". */
+export interface PulseAnswer {
+  open?: { total: number; prs: PulsePullRequest[] };
+  finished?: PulsePullRequest[];
+  /** PRs asked for by number. */
+  asked: PulsePullRequest[];
+  /** Null for a repository without issues. */
+  issuesChangedAt?: string | null;
+  /** Null for an empty repository. */
+  defaultBranch?: PulseBranch | null;
+  ciBranch?: PulseBranch | null;
+}
+
+export type PulseResult = { ok: true; answer: PulseAnswer } | { ok: false; reason: string };
+
+const NEWEST = 'orderBy:{field:UPDATED_AT,direction:DESC}';
+const FRAGMENTS = `
+fragment C on Commit{oid statusCheckRollup{state}}
+fragment B on Ref{name target{...C}}
+fragment P on PullRequest{number state title isDraft updatedAt mergedAt closedAt headRefName headRefOid baseRefName isCrossRepository author{__typename login} mergeCommit{oid}}
+fragment H on PullRequest{...P mergeable reviewDecision reviewRequests(first:1){totalCount} headRef{target{...C}}}
+fragment R on Repository{issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B}}`;
+
+const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
+
+export function isRepositoryName(repository: string): boolean {
+  return REPOSITORY.test(repository);
+}
+
+export function pulseQuery(targets: readonly PulseTarget[]): string {
+  const aliases = targets.map(({ repository, openPage, finishedPage, numbers, ciBranch }, index) => {
+    const [owner, name] = repository.split('/');
+    return `r${index}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){...R`
+      + ` open:pullRequests(states:OPEN,first:${openPage},${NEWEST}){totalCount nodes{...H}}`
+      + ` finished:pullRequests(states:[MERGED,CLOSED],first:${finishedPage},${NEWEST}){nodes{...P}}`
+      + numbers.map((number) => ` p${number}:pullRequest(number:${number}){...H}`).join('')
+      + `${ciBranch === undefined ? '' : ` ci:ref(qualifiedName:${JSON.stringify(`refs/heads/${ciBranch}`)}){...B}`}}`;
+  });
+  return `query Pulse{rateLimit{cost remaining resetAt limit}\n${aliases.join('\n')}}${FRAGMENTS}`;
+}
+
+/** GitHub's price of `pulseQuery`, in points of the 5,000 per hour. */
+export function estimatedPulseCost(targets: readonly PulseTarget[]): number {
+  const requests = targets.reduce((sum, target) => sum + 3 + target.openPage + target.numbers.length, 0);
+  return Math.max(1, Math.round(requests / 100));
+}
+
+interface RawCommit { oid?: string; statusCheckRollup?: { state?: string } | null }
+interface RawRef { name?: string; target?: RawCommit | null }
+interface RawPullRequest {
+  number: number;
+  state: string;
+  title: string;
+  isDraft: boolean;
+  updatedAt: string;
+  mergedAt: string | null;
+  closedAt: string | null;
+  headRefName: string;
+  headRefOid: string;
+  baseRefName: string;
+  isCrossRepository: boolean;
+  author: { __typename?: string; login: string } | null;
+  mergeCommit: { oid: string } | null;
+  mergeable?: string;
+  reviewDecision?: string | null;
+  reviewRequests?: { totalCount: number } | null;
+  headRef?: RawRef | null;
+}
+interface RawRepository {
+  issues?: { nodes?: Array<{ updatedAt?: string } | null> | null } | null;
+  branch?: RawRef | null;
+  ci?: RawRef | null;
+  open?: { totalCount: number; nodes?: Array<RawPullRequest | null> | null } | null;
+  finished?: { nodes?: Array<RawPullRequest | null> | null } | null;
+  [alias: `p${number}`]: RawPullRequest | null | undefined;
+}
+
+type Failed = (...path: Array<string | number>) => boolean;
+
+function rollupOf(commit: RawCommit, failed: boolean): Rollup | undefined {
+  if (failed || commit.statusCheckRollup === undefined) return undefined;
+  switch (commit.statusCheckRollup?.state) {
+    case 'SUCCESS': return 'success';
+    case 'FAILURE': case 'ERROR': return 'failure';
+    case undefined: return 'none';
+    default: return 'pending';
+  }
+}
+
+function pullRequestOf(row: RawPullRequest, failed: boolean): PulsePullRequest {
+  const { mergeable, author, headRef } = row;
+  // REST and the webhooks name an app's account `<slug>[bot]`; one PR must not have two authors.
+  const login = author ? `${author.login}${author.__typename === 'Bot' && !author.login.endsWith('[bot]') ? '[bot]' : ''}` : null;
+  const head = headRef?.target;
+  return {
+    facts: {
+      number: row.number,
+      state: row.state === 'OPEN' ? 'open' : row.state === 'MERGED' ? 'merged' : 'closed',
+      title: row.title, isDraft: row.isDraft, updatedAt: row.updatedAt, mergedAt: row.mergedAt, closedAt: row.closedAt,
+      headBranch: row.headRefName, headSha: row.headRefOid, baseBranch: row.baseRefName, fromFork: row.isCrossRepository, author: login,
+      ...(row.state === 'MERGED' ? { mergeCommitSha: row.mergeCommit?.oid ?? null } : {}),
+      ...(row.state === 'OPEN' && mergeable !== undefined && !failed ? { mergeable: mergeable === 'MERGEABLE' ? true : mergeable === 'CONFLICTING' ? false : null } : {}),
+      ...(row.reviewDecision !== undefined && !failed ? { reviewDecision: row.reviewDecision } : {}),
+      ...(row.reviewRequests ? { reviewRequested: row.reviewRequests.totalCount > 0 } : {}),
+    },
+    // Right after a push the branch may already be ahead of the PR.
+    rollup: head && head.oid === row.headRefOid ? rollupOf(head, failed) : undefined,
+  };
+}
+
+function branchOf(ref: RawRef | null, failed: boolean): PulseBranch | null | undefined {
+  if (failed && !ref?.target?.oid) return undefined;
+  return ref?.name && ref.target?.oid ? { name: ref.name, sha: ref.target.oid, rollup: rollupOf(ref.target, failed) } : null;
+}
+
+function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed): PulseAnswer {
+  const rows = (nodes: Array<RawPullRequest | null> | null | undefined, part: string): PulsePullRequest[] => (
+    (nodes ?? []).flatMap((row, index) => (row ? [pullRequestOf(row, failed(part, 'nodes', index))] : []))
+  );
+  const defaultBranch = raw.branch === undefined ? undefined : branchOf(raw.branch, failed('branch'));
+  const ciBranch = raw.ci === undefined ? undefined : branchOf(raw.ci, failed('ci'));
+  return {
+    ...(raw.open?.nodes ? { open: { total: raw.open.totalCount, prs: rows(raw.open.nodes, 'open') } } : {}),
+    ...(raw.finished?.nodes ? { finished: rows(raw.finished.nodes, 'finished') } : {}),
+    asked: target.numbers.flatMap((number) => {
+      const row = raw[`p${number}`];
+      return row ? [pullRequestOf(row, failed(`p${number}`))] : [];
+    }),
+    ...(raw.issues?.nodes && !failed('issues') ? { issuesChangedAt: raw.issues.nodes[0]?.updatedAt ?? null } : {}),
+    ...(defaultBranch === undefined ? {} : { defaultBranch }),
+    ...(ciBranch === undefined ? {} : { ciBranch }),
+  };
+}
+
+interface GraphqlError { path?: unknown; message?: unknown; type?: unknown }
+
+/** One request for `targets`. Throws when GitHub gave no answer at all; one unreadable repository fails alone. */
+export async function askPulse(targets: readonly PulseTarget[], graphql: PulseGraphql, signal?: AbortSignal): Promise<PulseResult[]> {
+  const { data, errors } = await graphql(pulseQuery(targets), signal);
+  const list = (Array.isArray(errors) ? errors : []) as GraphqlError[];
+  const messageOf = (error: GraphqlError | undefined): string | undefined => (typeof error?.message === 'string' ? error.message : undefined);
+  if (data === null || typeof data !== 'object') throw new Error(`the pulse got no data: ${messageOf(list[0]) ?? 'no reason given'}`);
+  const paths = list.map((error) => (Array.isArray(error.path) ? error.path as Array<string | number> : []));
+  return targets.map((target, index) => {
+    const alias = `r${index}`;
+    const raw = (data as Record<string, RawRepository | null | undefined>)[alias];
+    if (!raw) {
+      return { ok: false, reason: messageOf(list[paths.findIndex((path) => path[0] === alias)]) ?? 'GitHub did not answer for this repository' };
+    }
+    const failed: Failed = (...wanted) => paths.some((path) => path[0] === alias && wanted.every((part, at) => path[at + 1] === part));
+    return { ok: true, answer: answerOf(raw, target, failed) };
+  });
+}

@@ -1,8 +1,8 @@
 /**
  * PAN-6698 WI-13: pull request state of every tracked GitHub repository, in
- * memory, written by webhook payloads and by the reader's conditional REST
- * reads. A derived cache, never authority (D-2): a restart empties it and the
- * reader fills it again, and nothing that gates a merge or a verdict reads it.
+ * memory, written by webhook payloads, the pulse and the reader's conditional
+ * REST reads. A derived cache, never authority: nothing that gates a merge or a
+ * verdict reads it. What was saved before a restart is never put in here (`saved.ts`).
  *
  * Deliveries are not ordered and a REST answer can be older than a webhook, so
  * facts with an older `updated_at` are dropped. Check runs are kept per commit,
@@ -76,6 +76,12 @@ export class GitHubStateStore {
     return found;
   }
 
+  /** Newest first. */
+  listFinishedPrs(repository: string): PrRecord[] {
+    return [...this.#prs.get(repository.toLowerCase())?.values() ?? []].filter((record) => record.state !== 'open')
+      .sort((a, b) => parseMs(b.closedAt ?? b.updatedAt ?? '') - parseMs(a.closedAt ?? a.updatedAt ?? ''));
+  }
+
   listOpenPrs(repository: string): PrRecord[] {
     return [...this.#prs.get(repository.toLowerCase())?.values() ?? []].filter((record) => record.state === 'open');
   }
@@ -101,7 +107,7 @@ export class GitHubStateStore {
         key: { host: 'github.com', repository: repo, number: facts.number },
         state: facts.state, isDraft: false, title: '', headBranch: null, fromFork: true, headSha: null, baseBranch: null, mergeable: null,
         reviewDecision: undefined, reviewRequested: false, checks: 'pending', author: null, updatedAt: null, mergedAt: null,
-        closedAt: null, version: 0, observedAt: now, changedAt: now,
+        closedAt: null, mergeCommitSha: null, version: 0, observedAt: now, changedAt: now,
       };
       repoPrs.set(facts.number, record);
     } else if (facts.updatedAt && record.updatedAt) {
@@ -183,6 +189,15 @@ export class GitHubStateStore {
         .map(({ name, status, conclusion, startedAt, completedAt }) => ({ name, status, conclusion, startedAt, completedAt })),
       ...[...checks.statuses.values()].filter((status) => !isAdvisoryCheckName(status.context)).map(({ context, state }) => ({ context, state })),
     ];
+  }
+
+  /** A commit's checks as they were recorded, advisory ones included. */
+  checkRecords(repository: string, sha: string): { runs: CheckRunRecord[]; statuses: StatusRecord[] } {
+    const checks = this.#commits.get(`${repository.toLowerCase()}@${sha}`);
+    return {
+      runs: [...checks?.runs.values() ?? []].map(({ recordedAt: _, ...run }) => run),
+      statuses: [...checks?.statuses.values() ?? []].map(({ recordedAt: _, ...status }) => status),
+    };
   }
 
   toSnapshot(record: PrRecord): PullRequestSnapshot {

@@ -8,6 +8,7 @@
  */
 import { recordReviewVerdictFact } from '../../../lib/cloister/delivery-facts.js';
 import { invalidateRepoPullRequests } from '../../../lib/overdeck/derived-issue-state.js';
+import { refreshLocalListing } from '../../../lib/overdeck/pr-listing-local.js';
 import { gitHubListingPaths } from '../../../lib/overdeck/github-listing-repos.js';
 import { invalidateOpenPullRequestsSnapshot } from '../../../lib/pipeline-membership-gather.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
@@ -34,7 +35,11 @@ function resolveProjectConfig(issueId: string): ResolvedProjectRefresh | undefin
  */
 function invalidateListing({ project, routedPath }: ResolvedProjectRefresh): void {
   const paths = new Set([project.path, routedPath].flatMap((root) => gitHubListingPaths(root, project)));
-  for (const path of paths) invalidateRepoPullRequests(path);
+  for (const path of paths) {
+    invalidateRepoPullRequests(path);
+    // PAN-7396: with local GitHub state, the pulse asked for here brings the change, and its event refreshes the issue.
+    void refreshLocalListing(path);
+  }
 }
 
 function invalidateMembershipSnapshot(project: ProjectConfig): void {
