@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7459",
   "created": "2026-12-26T23:28:15.357Z",
-  "updated": "2026-12-26T23:41:11.316Z",
+  "updated": "2026-12-26T23:41:11.967Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "role-context-trend.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T23:41:11.316Z"
+    },
+    "correct-past-days": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7459",
+      "claimedAt": "2026-12-26T23:41:11.967Z"
     }
   }
 }
