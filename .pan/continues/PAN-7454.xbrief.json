@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7454",
   "created": "2026-12-26T22:50:46.038Z",
-  "updated": "2026-12-26T23:02:25.005Z",
+  "updated": "2026-12-26T23:03:59.171Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "agent-names-not-handles.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T23:02:25.004Z"
+    },
+    "terminal-says-why": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7454",
+      "claimedAt": "2026-12-26T23:03:59.171Z"
     }
   }
 }
