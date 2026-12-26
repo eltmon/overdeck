@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7374",
   "created": "2026-12-25T13:45:14.059Z",
-  "updated": "2026-12-26T18:17:17.547Z",
+  "updated": "2026-12-26T18:22:39.144Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,9 +74,18 @@
       "doneAt": "2026-12-26T18:17:16.652Z"
     },
     "palette-idle-load": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7374",
-      "claimedAt": "2026-12-26T18:17:17.547Z"
+      "claimedAt": "2026-12-26T18:17:17.547Z",
+      "doneAt": "2026-12-26T18:22:39.144Z"
+    },
+    "palette-idle-load.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:22:39.144Z"
+    },
+    "palette-idle-load.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:22:39.144Z"
     }
   }
 }
