@@ -12,6 +12,7 @@ import { jsonResponse } from '../../http-helpers.js';
 const mocks = vi.hoisted(() => ({
   getIssues: vi.fn(),
   backfillIssue: vi.fn(),
+  issueStates: vi.fn(),
   missingIssueFailureKind: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ vi.mock('../../services/issue-service-singleton.js', () => ({
   getSharedIssueService: () => ({
     getIssues: mocks.getIssues,
     backfillIssue: mocks.backfillIssue,
+    issueStates: mocks.issueStates,
   }),
 }));
 
@@ -132,5 +134,20 @@ describe('GET /api/issues/:id (PAN-5171)', () => {
     const res = await call('/api/issues/resource-allocated', stubLayer);
 
     expect(res.json).toEqual({ stub: true });
+  });
+});
+
+describe('GET /api/issues/states (PAN-7396)', () => {
+  it('answers for many issues, without the ones that are no issue IDs', async () => {
+    mocks.issueStates.mockReturnValue(new Map([['PAN-1', 'closed'], ['PAN-2', 'unknown']]));
+    const res = await call('/api/issues/states?ids=PAN-1,PAN-2,%3F');
+    expect(res).toEqual({ status: 200, json: { states: { 'PAN-1': 'closed', 'PAN-2': 'unknown' } } });
+    expect(mocks.issueStates).toHaveBeenCalledWith(['PAN-1', 'PAN-2']);
+    expect(mocks.backfillIssue).not.toHaveBeenCalled();
+  });
+
+  it('refuses no issues, and more than 200', async () => {
+    expect((await call('/api/issues/states')).status).toBe(400);
+    expect((await call(`/api/issues/states?ids=${Array.from({ length: 201 }, (_, i) => `PAN-${i}`).join(',')}`)).status).toBe(400);
   });
 });

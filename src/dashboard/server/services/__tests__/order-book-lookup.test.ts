@@ -121,6 +121,20 @@ describe('order-book lookups (PAN-7396)', () => {
     expect(mocks.runGh).toHaveBeenCalledTimes(3);
   });
 
+  it('answers the state of issues at once, and reads the unknown ones in one batch for the next question', async () => {
+    endPoll();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(new Set(service.issueStates(ids.slice(0, 80)).values())).toEqual(new Set(['unknown']));
+    service.issueStates(ids.slice(0, 80));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.runGh).toHaveBeenCalledTimes(1);
+    expect(new Set(service.issueStates(ids.slice(0, 80).map((id) => id.toLowerCase())).values())).toEqual(new Set(['closed']));
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    service.issueStates(ids.slice(0, 80));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.runGh).toHaveBeenCalledTimes(1);
+  });
+
   it('remembers for a day that an issue does not exist', async () => {
     endPoll();
     await vi.advanceTimersByTimeAsync(0);

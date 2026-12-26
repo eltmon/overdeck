@@ -435,6 +435,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/issues/:id/members",
   "/api/issues/:id/workspace",
   "/api/issues/resource-allocated",
+  "/api/issues/states",
   "/api/lanes",
   "/api/lanes/:name",
   "/api/lanes/:name/stop",

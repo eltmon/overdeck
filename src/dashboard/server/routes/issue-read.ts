@@ -7,8 +7,9 @@
  * only when the tracker says the issue does not exist.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { ISSUE_STATES_PER_REQUEST } from '../../../lib/cloister/issue-state-index.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
@@ -47,4 +48,23 @@ const getIssueRoute = HttpRouter.add(
   })),
 );
 
-export const issueReadRouteLayer = Layer.mergeAll(getIssueRoute);
+/** PAN-7396: `ids` is a comma-separated list. Answers from the rows held now and never waits for a tracker. */
+export function readIssueStatesQuery(ids: string | null): { status: 200; states: Record<string, string> } | { status: 400; error: string } {
+  const wanted = (ids ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+  if (wanted.length === 0) return { status: 400, error: 'ids is required' };
+  if (wanted.length > ISSUE_STATES_PER_REQUEST) return { status: 400, error: `At most ${ISSUE_STATES_PER_REQUEST} ids` };
+  // One odd ID must not cost the caller the answers about the others.
+  return { status: 200, states: Object.fromEntries(getSharedIssueService().issueStates(wanted.filter((id) => parseIssueId(id)))) };
+}
+
+const getIssueStatesRoute = HttpRouter.add(
+  'GET',
+  '/api/issues/states',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const answer = readIssueStatesQuery(new URL(request.url, 'http://localhost').searchParams.get('ids'));
+    return answer.status === 200 ? jsonResponse({ states: answer.states }) : jsonResponse({ error: answer.error }, { status: 400 });
+  })),
+);
+
+export const issueReadRouteLayer = Layer.mergeAll(getIssueRoute, getIssueStatesRoute);

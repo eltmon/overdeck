@@ -1,13 +1,39 @@
 /** Rally issues as dashboard rows, for the poll in `issue-data-service.ts`. */
 import { mapRallyStateToCanonical } from './issue-status-mapping.js';
 
+interface RallyIssue {
+  id?: string;
+  ref?: string;
+  title?: string;
+  description?: string;
+  state?: string;
+  rawState?: unknown;
+  priority?: number;
+  assignee?: string;
+  labels?: unknown;
+  url?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  parentRef?: string;
+  artifactType?: string;
+}
+
+interface RallyRow {
+  identifier: string;
+  status: string;
+  parentRef?: string;
+  artifactType?: string;
+}
+
 /**
  * Format a raw Rally issue into the dashboard schema.
  */
-export function formatRallyIssue(issue: any, projectInfo: { id: string; name: string; color: string; icon: string }): any {
-  const canonicalStatus = mapRallyStateToCanonical(issue.state);
+export function formatRallyIssue(issue: RallyIssue, projectInfo: { id: string; name: string; color: string; icon: string }) {
+  const canonicalStatus = mapRallyStateToCanonical(issue.state ?? '');
   const identifier = issue.ref || issue.id || 'unknown';
-  if (typeof issue.rawState === 'object' && issue.rawState !== null) {
+  const objectState = typeof issue.rawState === 'object' && issue.rawState !== null
+    ? issue.rawState as { Name?: string; _refObjectName?: string } : null;
+  if (objectState) {
     console.warn(`[IssueDataService] Rally ${identifier}: rawState is object, normalizing (PAN-201)`);
   }
   return {
@@ -23,14 +49,14 @@ export function formatRallyIssue(issue: any, projectInfo: { id: string; name: st
       name: issue.assignee,
       email: `${issue.assignee.replace(/\s+/g, '.').toLowerCase()}@rally`,
     } : undefined,
-    labels: Array.isArray(issue.labels) ? issue.labels.filter((l: any) => typeof l === 'string') : [],
+    labels: Array.isArray(issue.labels) ? issue.labels.filter((label) => typeof label === 'string') : [],
     url: issue.url || '',
     createdAt: issue.createdAt,
     updatedAt: issue.updatedAt,
     parentRef: issue.parentRef,
     artifactType: issue.artifactType,
-    rawTrackerState: typeof issue.rawState === 'object' && issue.rawState !== null
-      ? (issue.rawState.Name || issue.rawState._refObjectName || 'Defined')
+    rawTrackerState: objectState
+      ? (objectState.Name || objectState._refObjectName || 'Defined')
       : issue.rawState,
     project: projectInfo,
     source: 'rally',
@@ -43,9 +69,9 @@ export function formatRallyIssue(issue: any, projectInfo: { id: string; name: st
  * If ALL children are done, the feature is derived as 'closed'.
  * Attaches child counts for progress display.
  */
-export function computeDerivedFeatureStatus(issues: any[]): any[] {
+export function computeDerivedFeatureStatus<Row extends RallyRow>(issues: readonly Row[]): Row[] {
   // Build children-by-parent map (key: parent identifier, value: child issues)
-  const childrenByParent = new Map<string, any[]>();
+  const childrenByParent = new Map<string, Row[]>();
   for (const issue of issues) {
     if (issue.parentRef) {
       const existing = childrenByParent.get(issue.parentRef) || [];
@@ -63,10 +89,10 @@ export function computeDerivedFeatureStatus(issues: any[]): any[] {
     if (children.length === 0) return issue;
 
     const completedChildCount = children.filter(
-      (c: any) => c.status === 'Done'
+      (c) => c.status === 'Done'
     ).length;
     const inProgressChildCount = children.filter(
-      (c: any) => c.status === 'In Progress'
+      (c) => c.status === 'In Progress'
     ).length;
     const totalChildCount = children.length;
 

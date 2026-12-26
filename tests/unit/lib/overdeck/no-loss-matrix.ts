@@ -490,6 +490,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   // ── issues.ts ─────────────────────────────────────────────────────────────
   { surface: 'GET /api/issues',                                     kind: 'http', disposition: 'READ',        door: 'IssuesResolver.list' },
   { surface: 'GET /api/issues/:id',                                 kind: 'http', disposition: 'READ',        door: 'issue-read readIssueRow → IssueDataService.getIssues(cycle all) + backfillIssue (PAN-5171)' },
+  { surface: 'GET /api/issues/states',                               kind: 'http', disposition: 'READ',        door: 'IssueDataService.issueStates (PAN-7396)' },
   { surface: 'GET /api/issues/:id/analyze',                         kind: 'http', disposition: 'DELETE',      door: 'ad-hoc analysis helper; no pipeline branch reads it' },
   { surface: 'GET /api/issues/:id/brief',                           kind: 'http', disposition: 'READ',        door: 'readIssueBrief (PAN-7198)' },
   { surface: 'GET /api/issues/:id/conversations',                   kind: 'http', disposition: 'READ',        door: 'listConversationsOnIssue (PAN-7324)' },

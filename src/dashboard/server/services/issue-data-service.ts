@@ -22,6 +22,7 @@ import type { Issue as TrackerIssue } from '../../../lib/tracker/interface.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig, validateRallyConfig } from './tracker-config.js';
 import { keepsIssueRow } from '../../../lib/tracker/foreign-github-issues.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
+import type { KnownIssueState } from '../../../lib/cloister/issue-state-index.js';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
 import { beginFullRead, NOT_A_FULL_READ } from './issue-states-known.js';
@@ -1020,6 +1021,30 @@ export class IssueDataService {
       ...(typeof issue.title === 'string' && issue.title ? { title: issue.title } : {}),
       ...(typeof status === 'string' && status ? { status } : {}),
     };
+  }
+
+  /**
+   * PAN-7396: open or closed as the rows held now say, without waiting for a
+   * tracker. An issue that no poll returns (closed long ago) is unknown at first,
+   * and is read in a batch in the background for the next question.
+   */
+  issueStates(issueIds: readonly string[]): Map<string, KnownIssueState> {
+    const wanted = new Set(issueIds.map((id) => id.trim().toUpperCase()));
+    const states = new Map<string, KnownIssueState>([...wanted].map((id) => [id, 'unknown']));
+    const polled = new Set<string>();
+    const note = (row: any, id: string) => {
+      const canonical = getCanonicalStatus(row.state ?? row.canonicalStatus ?? row.status, row.stateType);
+      states.set(id, canonical === 'done' || canonical === 'canceled' ? 'closed' : 'open');
+    };
+    for (const id of wanted) if (this.backfilledIssues.has(id)) note(this.backfilledIssues.get(id), id);
+    for (const row of this.getCachedTrackerIssues()) {
+      const id = String(row?.identifier ?? '').toUpperCase();
+      if (!wanted.has(id)) continue;
+      polled.add(id);
+      note(row, id);
+    }
+    if (polled.size < wanted.size && this.started) void this.backfillIssues([...wanted].filter((id) => !polled.has(id))).catch(() => {});
+    return states;
   }
 
   /** The cached tracker row for an identifier, across every tracker. */

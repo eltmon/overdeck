@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
   getPrFacts: vi.fn(),
   isIssueClosed: vi.fn(),
+  readIssueStates: vi.fn(),
+  isNotedClosed: vi.fn(),
   stopAnswer: vi.fn(),
   listLiveAgentPanes: vi.fn(),
   forgetStopNotice: vi.fn(),
@@ -66,11 +68,14 @@ vi.mock('../../terminal-backends/inventory.js', () => ({
 
 // closed-issue-stop.test.ts has the live question and the notice (PAN-7311).
 vi.mock('../closed-issue-stop.js', () => ({
-  issueClosedNow: mocks.isIssueClosed,
+  issueClosedNow: async (issueId: string, deps: { maybeClosed: () => Promise<boolean> }) => await deps.maybeClosed() && mocks.isIssueClosed(issueId),
   stopAnswer: mocks.stopAnswer,
   forgetStopNotice: mocks.forgetStopNotice,
   tellWorkerPane: mocks.tellWorkerPane,
 }));
+
+vi.mock('../issue-state-index.js', () => ({ readIssueStates: mocks.readIssueStates }));
+vi.mock('../issue-closed.js', () => ({ isNotedClosed: mocks.isNotedClosed }));
 
 vi.mock('../reap-issue-residue.js', () => ({
   reapIssueResidue: mocks.reapIssueResidue,
@@ -91,6 +96,7 @@ vi.mock('../pr-facts.js', () => ({
 import {
   clearReapedResidueMemo,
   handleIssueStatusChangedClosed,
+  LIVE_READS_PER_PASS,
   REAPED_RESIDUE_RECHECK_MS,
   reconcileClosedIssueAgents,
 } from '../closed-issue-reaper.js';
@@ -114,6 +120,9 @@ describe('reconcileClosedIssueAgents', () => {
     mocks.stopAnswer.mockResolvedValue('stop');
     mocks.listLiveAgentPanes.mockResolvedValue([]);
     mocks.isIssueClosed.mockResolvedValue(false);
+    // The dashboard calls every issue closed, so each test decides with the tracker's own answer.
+    mocks.readIssueStates.mockImplementation(async (ids: string[]) => new Map(ids.filter(Boolean).map((id) => [id, 'closed'])));
+    mocks.isNotedClosed.mockResolvedValue(false);
     mocks.collectClosedIssueResidueSnapshot.mockResolvedValue({ docker: null, sessionNames: new Set<string>() });
     mocks.issueDockerResidue.mockReturnValue(null);
     mocks.createBranchRefIndex.mockReturnValue(async () => false);
@@ -395,36 +404,58 @@ describe('reconcileClosedIssueAgents', () => {
     rmSync(projectPath, { recursive: true, force: true });
   });
 
-  it('checks leaked devnet closure state with bounded concurrency', async () => {
-    mocks.exec.mockImplementation((command: string, opts: unknown, callback?: (error: Error | null, result: { stdout: string; stderr: string }) => void) => {
-      const cb = typeof opts === 'function' ? opts : callback;
-      const stdout = String(command).includes('docker network ls')
-        ? Array.from({ length: 6 }, (_, index) => `overdeck-feature-pan-${6000 + index}_devnet`).join('\n')
-        : '';
-      cb?.(null, { stdout, stderr: '' });
-      return { on: vi.fn() };
+  describe('which issues the tracker is asked about (PAN-7396)', () => {
+    const agents = (...ids: string[]) => mocks.listRunningAgents.mockReturnValue(Effect.succeed(ids.map((id) => ({ id: `agent-${id.toLowerCase()}`, issueId: id, role: 'work', status: 'running' }))));
+
+    it('asks the dashboard once in a pass, and the tracker only about issues that look closed', async () => {
+      const projectPath = mkdtempSync(join(tmpdir(), 'states-project-'));
+      mkdirSync(join(projectPath, 'workspaces', 'feature-pan-12'), { recursive: true });
+      mkdirSync(join(overdeckHome, 'agents', 'agent-pan-13'), { recursive: true });
+      mocks.listProjectsSync.mockReturnValue([{ key: 'p', config: { path: projectPath } }]);
+      mocks.resolveProjectForIssue.mockReturnValue({ path: projectPath });
+      mocks.listLiveAgentIds.mockResolvedValue(new Set(['strike-pan-11']));
+      agents('PAN-10', 'PAN-14', 'PAN-15');
+      mocks.readIssueStates.mockResolvedValue(new Map([['PAN-10', 'open'], ['PAN-11', 'closed'], ['PAN-12', 'unknown'], ['PAN-13', 'unknown'], ['PAN-14', 'unknown'], ['PAN-15', 'open']]));
+      mocks.isNotedClosed.mockImplementation(async (id: string) => id === 'PAN-14' || id === 'PAN-15');
+
+      await reconcileClosedIssueAgents();
+
+      expect(mocks.readIssueStates).toHaveBeenCalledTimes(1);
+      expect(mocks.readIssueStates.mock.calls[0]![0]).toEqual(expect.arrayContaining(['PAN-10', 'PAN-11', 'PAN-12', 'PAN-13']));
+      expect(mocks.isIssueClosed.mock.calls.map(([id]) => id).sort()).toEqual(['PAN-11', 'PAN-14']);
+      rmSync(projectPath, { recursive: true, force: true });
     });
-    let active = 0;
-    let maxActive = 0;
-    const resolveChecks: Array<() => void> = [];
-    mocks.isIssueClosed.mockImplementation(() => new Promise<boolean>((resolve) => {
-      active += 1;
-      maxActive = Math.max(maxActive, active);
-      resolveChecks.push(() => {
-        active -= 1;
-        resolve(false);
+
+    it('stops nothing and asks nobody while the dashboard does not answer', async () => {
+      agents('PAN-10');
+      mocks.readIssueStates.mockResolvedValue(null);
+      mocks.isNotedClosed.mockResolvedValue(true);
+      mocks.isIssueClosed.mockResolvedValue(true);
+      await expect(reconcileClosedIssueAgents()).resolves.toEqual([]);
+      expect(mocks.isIssueClosed).not.toHaveBeenCalled();
+    });
+
+    it('reads at most five issues in a pass, and the others in the next ones', async () => {
+      mocks.exec.mockImplementation((command: string, opts: unknown, callback?: (error: Error | null, result: { stdout: string; stderr: string }) => void) => {
+        const cb = typeof opts === 'function' ? opts : callback;
+        cb?.(null, { stdout: String(command).includes('docker network ls') ? Array.from({ length: 8 }, (_, index) => `overdeck-feature-pan-${6000 + index}_devnet`).join('\n') : '', stderr: '' });
+        return { on: vi.fn() };
       });
-    }));
+      mocks.resolveProjectForIssue.mockReturnValue({ path: overdeckHome });
+      mocks.isIssueClosed.mockResolvedValue(true);
 
-    const reconciliation = reconcileClosedIssueAgents();
-    await vi.waitFor(() => expect(mocks.isIssueClosed).toHaveBeenCalledTimes(4));
-    expect(maxActive).toBe(4);
-    resolveChecks.splice(0, 4).forEach((resolve) => resolve());
-    await vi.waitFor(() => expect(mocks.isIssueClosed).toHaveBeenCalledTimes(6));
-    resolveChecks.splice(0).forEach((resolve) => resolve());
+      await reconcileClosedIssueAgents();
+      expect(mocks.isIssueClosed).toHaveBeenCalledTimes(LIVE_READS_PER_PASS);
+      await reconcileClosedIssueAgents();
+      expect(mocks.isIssueClosed).toHaveBeenCalledTimes(8);
+      expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(8);
+    });
 
-    await expect(reconciliation).resolves.toEqual([]);
-    expect(maxActive).toBe(4);
+    it('a closed event asks the tracker although the dashboard still says open', async () => {
+      mocks.readIssueStates.mockResolvedValue(new Map([['PAN-10', 'open']]));
+      await expect(handleIssueStatusChangedClosed('PAN-10')).resolves.toEqual([]);
+      expect(mocks.isIssueClosed).toHaveBeenCalledExactlyOnceWith('PAN-10');
+    });
   });
 
   it('preserves open pure-disk residue', async () => {

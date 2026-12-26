@@ -15,8 +15,10 @@ import { githubIssueWrite } from '../tracker/github-issue-write.js';
 import { ticketTracker } from '../tracker/ticket-status-owner.js';
 import { LinearTracker } from '../tracker/linear.js';
 import type { IssueTracker } from '../tracker/interface.js';
-import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { withNetworkLane } from '../network/network-call.js';
+import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
+import { readIssueStates } from './issue-state-index.js';
 
 export const TRACKER_CLOSED_CACHE_TTL_MS = 5 * 60 * 1000;
 const trackerClosedCache = new Map<string, { closed: boolean; checkedAt: number }>();
@@ -109,11 +111,21 @@ export async function readLiveTrackerIssueState(issueId: string): Promise<LiveTr
  */
 export async function confirmClosedForRemoval(issueId: string): Promise<string | null> {
   try {
-    const state = await readLiveTrackerIssueState(issueId);
+    const state = await withNetworkLane('foreground', () => readLiveTrackerIssueState(issueId));
     return state === 'closed' ? null : `the tracker says that ${issueId} is ${state}`;
   } catch (error) {
     return `the tracker gave no clear answer about ${issueId}: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}`;
   }
+}
+
+/**
+ * A failure is "not closed" for the caller, and is remembered as such. That the
+ * tracker was not asked or did not answer says nothing about the issue, so it
+ * is not remembered (PAN-7396).
+ */
+function notClosedAfter(error: unknown, issueId: string, checkedAt: number): false {
+  if (!trackerGaveNoAnswer(error)) trackerClosedCache.set(issueId, { closed: false, checkedAt });
+  return false;
 }
 
 export async function isTrackerIssueClosed(issueId: string): Promise<boolean> {
@@ -123,9 +135,13 @@ export async function isTrackerIssueClosed(issueId: string): Promise<boolean> {
 
   const resolved = resolveGitHubIssue(issueId);
   if (!resolved.isGitHub) {
-    const closed = await isLinearIssueClosed(issueId);
-    trackerClosedCache.set(issueId, { closed, checkedAt: now });
-    return closed;
+    try {
+      const closed = await isLinearIssueClosed(issueId);
+      trackerClosedCache.set(issueId, { closed, checkedAt: now });
+      return closed;
+    } catch (error) {
+      return notClosedAfter(error, issueId, now);
+    }
   }
 
   // PAN-7304: GitHub #n may be another ticket than this one. A doubt is "not closed", and is not cached.
@@ -163,11 +179,7 @@ export async function isTrackerIssueClosed(issueId: string): Promise<boolean> {
     trackerClosedCache.set(issueId, { closed, checkedAt: now });
     return closed;
   } catch (error) {
-    // A quota pause or refusal is "unknown", not "open": answer false (never
-    // reap) but do not cache it, so the next check asks GitHub again.
-    if (error instanceof GitHubQuotaPausedError || error instanceof GitHubRateLimitedError) return false;
-    trackerClosedCache.set(issueId, { closed: false, checkedAt: now });
-    return false;
+    return notClosedAfter(error, issueId, now);
   }
 }
 
@@ -176,9 +188,9 @@ export async function isTrackerIssueClosed(issueId: string): Promise<boolean> {
  *
  * Runs only when the issue resolves to a Linear-tracked, configured project;
  * otherwise it returns false so non-Linear trackers keep their pre-existing
- * behavior. Mirrors the GitHub branch's false-on-failure posture: any error,
- * timeout, or ref mismatch yields false (the reaper is destructive, so a
- * fuzzy-search hit on the wrong issue must never read as closed).
+ * behavior. A ref mismatch yields false (the reaper is destructive, so a
+ * fuzzy-search hit on the wrong issue must never read as closed). Throws when
+ * Linear fails.
  */
 async function isLinearIssueClosed(issueId: string): Promise<boolean> {
   if (resolveTrackerType(issueId) !== 'linear') return false;
@@ -193,26 +205,28 @@ async function isLinearIssueClosed(issueId: string): Promise<boolean> {
   }
   if (!tracker) return false;
 
-  try {
-    // PAN-6442: a Linear tracker answers the state alone in one request.
-    const issue = await Effect.runPromise(
-      (tracker instanceof LinearTracker ? tracker.getIssueState(issueId) : tracker.getIssue(issueId))
-        .pipe(Effect.timeout('10 seconds')),
-    );
-    return issue.state === 'closed'
-      && issue.ref?.toUpperCase() === issueId.toUpperCase();
-  } catch {
-    return false;
-  }
+  // PAN-6442: a Linear tracker answers the state alone in one request.
+  const issue = await Effect.runPromise(
+    (tracker instanceof LinearTracker ? tracker.getIssueState(issueId) : tracker.getIssue(issueId))
+      .pipe(Effect.timeout('10 seconds')),
+  );
+  return issue.state === 'closed'
+    && issue.ref?.toUpperCase() === issueId.toUpperCase();
 }
 
-export async function isIssueClosed(issueId: string, closedIssueIds?: Set<string>): Promise<boolean> {
-  if (closedIssueIds) return closedIssueIds.has(issueId);
-
+/** Overdeck's own note, not the tracker's word. */
+export async function isNotedClosed(issueId: string): Promise<boolean> {
   const shadowState = await getShadowState(issueId).catch(() => null);
   return shadowState?.trackerStatus === 'closed'
     || shadowState?.shadowStatus === 'closed'
     || shadowState?.targetCanonicalState === 'done'
-    || shadowState?.targetCanonicalState === 'canceled'
-    || await isTrackerIssueClosed(issueId);
+    || shadowState?.targetCanonicalState === 'canceled';
+}
+
+/** Asks the tracker only about an issue that neither the notes nor the polled issues know (PAN-7396). */
+export async function isIssueClosed(issueId: string, closedIssueIds?: Set<string>): Promise<boolean> {
+  if (closedIssueIds) return closedIssueIds.has(issueId);
+  if (await isNotedClosed(issueId)) return true;
+  const known = (await readIssueStates([issueId]))?.get(issueId.toUpperCase());
+  return known === 'open' || known === 'closed' ? known === 'closed' : isTrackerIssueClosed(issueId);
 }
