@@ -152,14 +152,14 @@ describe('what is not known', () => {
     expect(peekRepoPullRequests(PATH) === null || gh.count() === 0).toBe(true);
   });
 
-  it('checks nobody read are pending, also where a repository without CI passes', async () => {
+  it('checks nobody read are unknown, also where a repository without CI passes', async () => {
     everyKind();
     world = startLocalReader(github, { interest: async () => new Set() });
     await vi.advanceTimersByTimeAsync(SEEDED_MS);
     const row = (await readOpenRepoPullRequests(PATH))!.find((candidate) => candidate.number === 4)!;
     expect(row.statusCheckRollup).toBeUndefined();
-    expect(prFromGhRow(row)?.checks).toBe('pending');
-    expect(withCiNone(prFromGhRow(row)!, row, true).checks).toBe('pending');
+    expect(prFromGhRow(row)?.checks).toBe('unknown');
+    expect(withCiNone(prFromGhRow(row)!, row, true).checks).toBe('unknown');
   });
 });
 

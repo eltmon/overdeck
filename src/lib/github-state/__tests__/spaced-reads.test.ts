@@ -81,8 +81,8 @@ describe('paceByRepositories', () => {
   async function waited(pace: ReturnType<typeof paceByRepositories>, urls: Array<string | null>, changeAt?: number): Promise<number> {
     const from = Date.now();
     let took = -1;
-    void pace.wait(urls, 10_000).then(() => { took = Date.now() - from; });
-    for (let second = 0; second < 90 && took < 0; second += 1) {
+    void pace.wait(urls, 10_000).then(() => { took = Date.now() - from; }); // wall-clock-ok: fake timers
+    for (let second = 0; second < 90 && took < 0; second += 1) { // turn-count-ok: fake clock, no I/O
       if (second * 1_000 === changeAt) for (const listener of listeners) listener(['o/repo']);
       await vi.advanceTimersByTimeAsync(1_000);
     }
