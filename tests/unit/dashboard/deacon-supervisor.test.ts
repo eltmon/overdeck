@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createDeaconSupervisor } from '../../../src/dashboard/server/services/deacon-supervisor.js';
 import { serverGitHubBudget, startServerGitHubBudget } from '../../../src/lib/github-quota/budget-link.js';
 import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests, START_HOLD_ENV } from '../../../src/lib/network/start-hold.js';
+import { closeOutOutlook } from '../../../src/lib/cloister/close-out-outlook.js';
 import { resetDataModeForTests } from '../../../src/lib/network/data-mode.js';
 import { LINK_CHECK_MS, startNetworkBoot } from '../../../src/dashboard/server/services/network-boot.js';
 
@@ -244,6 +245,27 @@ describe('deacon supervisor', () => {
       expect(() => child.emit('message', { type: 'patrol-done' })).not.toThrow();
       expect(() => child.emit('message', { type: 'other', at: 'x' })).not.toThrow();
 
+      expect(supervisor.lastPatrolReport()).toBeNull();
+    });
+
+    it('notes the close-out outlook the child reports, and ignores a bad one (PAN-7452)', async () => {
+      const child = fakeChild(506);
+      const supervisor = createDeaconSupervisor({
+        fork: vi.fn(() => child as never),
+        readState: () => ({ running: false }),
+      });
+      await supervisor.startDeaconChild();
+      const outlook = { status: 'scheduled', since: '2026-12-26T10:00:00.000Z' };
+      const send = (message: Record<string, unknown>) => child.emit('message', { type: 'close-out-outlook', issueId: 'PAN-1', ...message });
+
+      send({ outlook });
+      expect(closeOutOutlook('PAN-1')).toEqual(outlook);
+      send({ outlook: { status: 'scheduled', since: 'soon' } });
+      send({ issueId: 7, outlook: null });
+      send({});
+      expect(closeOutOutlook('PAN-1')).toEqual(outlook);
+      send({ outlook: null });
+      expect(closeOutOutlook('PAN-1')).toBeNull();
       expect(supervisor.lastPatrolReport()).toBeNull();
     });
 

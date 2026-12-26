@@ -44,6 +44,15 @@ const ALL_CLOSE_OUT_KEYS: CloseOutKey[] = [...WRITABLE_CLOSE_OUT_KEYS];
 /** One week. A longer delay is almost certainly a typo for minutes vs hours. */
 export const MAX_AUTO_DELAY_MINUTES = 7 * 24 * 60;
 
+/**
+ * `close_out.auto_delay_minutes` as a number of minutes, or null. A hand-edited
+ * cloister.toml can hold anything, and no wait would close issues at once, so
+ * nothing is coerced: null turns the automatic close-out off.
+ */
+export function closeOutDelayMinutes(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 export class CloseOutSettingsError extends Error {
   constructor(
     message: string,

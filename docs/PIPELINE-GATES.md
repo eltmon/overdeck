@@ -5166,7 +5166,9 @@ running is skipped and logged, never stacked.
         `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
         "Part of #n" never does, and neither does one that merged before
         Overdeck last closed the issue out (its newest `closed-out` label
-        event) or before someone reopened it. A reopen within 5 minutes after
+        event).
+      - Someone reopened the issue after the merge that finished it (kind
+        `reopened`, PAN-7452). A reopen within 5 minutes after
         the label `verifying-on-main` is the post-merge step's own and does
         not count. An issue with registered member projects, or adopted from an
         existing pull request, is exempt: its member set says when it is
@@ -5184,9 +5186,9 @@ running is skipped and logged, never stacked.
       only `issues: read` (see `configuration/github-app.mdx`), and in this
       repository none of 221 such merges closed one.
 
-      The issue gets one `timeline` entry with the reasons and what to do, and
-      the issue page's status line shows it instead of "Wrapping up"
-      (`StatusNarrative.tsx`). Changed reasons post again, and unchanged ones
+      The issue gets one `timeline` entry with the reasons and what to do. The
+      rows and the issue page do not read that entry: they show the outlook
+      below. Changed reasons post again, and unchanged ones
       after 5 days, because the event store keeps an entry for 7. When a later
       pull request finishes the issue, the delay and the deploy check count
       from that merge. A failed read is only logged. The routine
@@ -5203,6 +5205,26 @@ running is skipped and logged, never stacked.
       restarts, and a different set of misses posts again. A miss or a
       failure after the gate backs the issue off for 30 minutes, and a scan
       runs at most 3 close-outs.
+    - **Outlook (PAN-7452).** Each look notes what it learned about the issue
+      in `cloister/close-out-outlook.ts`:
+
+      | What the look found | Outlook | Needs a person |
+      |---|---|---|
+      | the `parked` label, a pause of its agent, or row 4 waits | held | no |
+      | the live build lacks the merge (row 8) | not-live | |
+      | the delay runs | scheduled, with the start of the delay | |
+      | holds (**Unfinished issues** above) | held; the short reason is the first of open pull request, reopened, no finishing pull request, open branch | yes, unless a pull request is open, the issue was reopened, or one of the reads failed |
+      | the GitHub issue may not be this ticket, a gate row missed, or a step failed | held | yes |
+      | closed, no project, an unreadable pause, or changed labels | unknown | |
+      | a failed read, an error, a back-off, or the delay is over and the holds are not read yet | the last outlook stays | |
+
+      It is in memory only, so after a start an issue is unknown until the
+      first pass. A held issue's kept reason (`KeptCloseOut`) carries its
+      outlook, so that one needs no GitHub read. The deacon child sends each
+      change to the dashboard over the IPC channel of `patrol-done`, as
+      `close-out-outlook`. See "When a merged issue closes" in
+      [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md) for what the
+      dashboard makes of it.
 17. `watchStartableOrderItems` (`cloister/flywheel-startable-watch.ts`,
     PAN-6956) runs right after `watchFlywheelLoop`. It catches a loop that
     keeps ticking but leaves order-book items at "Starts next". It reads the
