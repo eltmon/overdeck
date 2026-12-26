@@ -1,0 +1,119 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T20:58:21Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7423: the agent directory opens only the remote state files that exist",
+    "updated": "2026-12-26T21:07:48.883Z"
+  },
+  "plan": {
+    "id": "pan-7423",
+    "title": "The agent directory opens only the remote state files that exist",
+    "status": "proposed",
+    "uid": "fdbac2f5-3a79-4b4c-8efd-6b86e7173fc7",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-26T20:58:21Z",
+    "updated": "2026-12-26T21:07:48.883Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7423",
+        "label": "PAN-7423",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7176",
+        "label": "PAN-7176",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "Every 15 seconds the agent directory opens a remote state file for each of about 4,300 agents at once; 5 have one. This causes most of the remaining blocks above 50 ms.",
+      "Proposal": "Ask only for the agents that have such a file. The list of remote agents knows them since PAN-7379.",
+      "NonGoals": "- No change to how often the directory is built\n- No change to its other jobs\n- No new timer, file, feature flag or setting"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "directory-remote-files",
+        "title": "Open only the remote state files that exist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T20:58:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7423",
+          "files_scope": [
+            "src/dashboard/server/services/agent-directory.ts",
+            "src/lib/remote/remote-agents.ts",
+            "src/dashboard/server/services/__tests__/agent-directory-remote-state.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7423.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/agent-directory-remote-state.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-directory-remote-state.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Export agentsWithRemoteState() from remote-agents.ts. In buildDirectoryEntries read the remote state only of these agents and the worker facts only of workers, each into a map by agent id. An injected readRemoteState still asks every agent."
+        },
+        "items": [
+          {
+            "id": "directory-remote-files.ac1",
+            "title": "Given 200 agents of which 4 have a remote state file, when the directory is built, then a test shows exactly these 4 files opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-remote-files.ac2",
+            "title": "Given running, ended and broken remote states, when the directory is built, then a test shows the same entries as a build that asks every agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-remote-files.ac3",
+            "title": "Given an agent that becomes remote and then ends after a first build, when the directory is built again, then a test shows the same entries as a build that asks every agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-remote-files.ac4",
+            "title": "Given the real agents folder, read-only, when one build runs before and after the change, then the pull request shows both times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-26-PAN-7423-the-agent-directory-opens-only-the-remote-state-files-that-exist.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
