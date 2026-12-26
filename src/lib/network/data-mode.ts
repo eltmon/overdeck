@@ -68,6 +68,27 @@ async function defaultGateways(): Promise<string[]> {
   return [];
 }
 
+/** `/proc/net/ipv6_route`: a default route is ::/0 with a next hop, not the kernel's unreachable entry on `lo`. */
+export function hasIpv6DefaultRoute(text: string): boolean {
+  return text.split('\n').some((line) => {
+    const fields = line.trim().split(/\s+/);
+    return /^0{32}$/.test(fields[0] ?? '') && fields[1] === '00' && fields.length === 10 && fields[9] !== 'lo';
+  });
+}
+
+/** Whether this machine has any way out. False only when it is known to have none. */
+export async function hasDefaultRoute(): Promise<boolean> {
+  if (process.platform !== 'linux') return true;
+  try {
+    if (defaultGatewaysFromProcRoute(await readFile('/proc/net/route', 'utf-8')).length > 0) return true;
+    // A point-to-point link (a VPN, a modem) has a default route without a gateway address.
+    if (/^\S+\s+00000000\s+00000000\s+\S+(?:\s+\S+){3}\s+00000000\s/m.test(await readFile('/proc/net/route', 'utf-8'))) return true;
+    return hasIpv6DefaultRoute(await readFile('/proc/net/ipv6_route', 'utf-8').catch(() => ''));
+  } catch {
+    return true;
+  }
+}
+
 /** NetworkManager's NMMetered: 1 = yes, 3 = guessed yes. */
 async function networkManagerSaysMetered(): Promise<boolean> {
   if (process.platform !== 'linux') return false;

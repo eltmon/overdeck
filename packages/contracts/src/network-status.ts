@@ -70,3 +70,6 @@ export interface ResumeHeldResult {
   /** What was listed as held; it now runs through its normal path. */
   items: HeldStartItem[]
 }
+
+/** `HeldStart.reason` after a start without any network. */
+export const NO_NETWORK_REASON = 'no network';

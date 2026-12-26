@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { NetworkStatus, ResumeHeldResult } from '@overdeck/contracts';
+import { NO_NETWORK_REASON, type NetworkStatus, type ResumeHeldResult } from '@overdeck/contracts';
 import { PauseCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -25,7 +25,8 @@ async function resumeHeld(): Promise<ResumeHeldResult | null> {
  * HeldStartBanner (PAN-7396 FR-9): Overdeck started in low-data mode, so it did
  * not resume agents or rebuild stacks by itself. Says what waits, with one
  * button that starts all of it. It stays after the link is normal again,
- * because only the operator resumes it.
+ * because only the operator resumes it. After a start without a network, the
+ * server resumes it when a normal connection appears.
  */
 export function HeldStartBanner() {
   const queryClient = useQueryClient();
@@ -51,8 +52,9 @@ export function HeldStartBanner() {
       <div className="flex items-center gap-2">
         <PauseCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <p className="min-w-0 flex-1">
-          <span className="font-medium">Started in low-data mode ({held.reason})</span>
+          <span className="font-medium">{held.reason === NO_NETWORK_REASON ? 'Started without a network' : `Started in low-data mode (${held.reason})`}</span>
           {`: ${things(held.items.length)} did not start by ${held.items.length === 1 ? 'itself' : 'themselves'}.`}
+          {held.reason === NO_NETWORK_REASON && ' That happens when a normal connection is there.'}
         </p>
         <button type="button" aria-expanded={open} aria-controls={LIST_ID} onClick={() => setOpen(!open)} className={`${BUTTON} border-transparent hover:border-warning`}>
           {open ? 'Hide' : 'Show'}

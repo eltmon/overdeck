@@ -10,6 +10,10 @@
  * own pauses and gates. What the operator starts by hand never asks. Releasing
  * the hold only opens the latch: the same automatic paths then run as usual.
  *
+ * A start without any network holds too: what it resumed would only fail, or all
+ * start at once on a hotspot that comes up later. `network-boot.ts` releases
+ * that hold by itself when a normal link appears.
+ *
  * The state is in memory. A new start decides again.
  */
 import type { HeldStart, HeldStartItem } from '@overdeck/contracts';
@@ -40,6 +44,11 @@ const keyOf = (item: HeldStartItem): string => `${item.kind}:${item.id}`;
 
 export function beginStartHold(reason: string, since: number = Date.now()): void {
   hold ??= { since, reason, held: new Map(), reported: [] };
+}
+
+/** The start had no network; now the link is known. */
+export function setStartHoldReason(reason: string): void {
+  if (hold) hold.reason = reason;
 }
 
 export function isStartHeld(): boolean {

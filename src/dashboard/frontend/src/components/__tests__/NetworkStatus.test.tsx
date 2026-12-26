@@ -1,6 +1,6 @@
 /** PAN-7396: the network chip in the top bar, and the notice about what a low-data start held. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { NetworkStatus } from '@overdeck/contracts';
+import { NO_NETWORK_REASON, type NetworkStatus } from '@overdeck/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -79,6 +79,12 @@ describe('NetworkStatusChip', () => {
 });
 
 describe('HeldStartBanner', () => {
+  it('says that a start without a network goes on by itself', async () => {
+    status = { ...heldStatus, held: { ...heldStatus.held!, reason: NO_NETWORK_REASON } };
+    show(<HeldStartBanner />);
+    expect(await screen.findByTestId('held-start-banner')).toHaveTextContent('Started without a network: 2 things did not start by themselves. That happens when a normal connection is there.');
+  });
+
   it('says what was held, lists it, and one click resumes it', async () => {
     status = heldStatus;
     show(<HeldStartBanner />);

@@ -26,7 +26,10 @@ While Overdeck saves data:
 
 - it asks GitHub every 15 minutes, or every 2 minutes about a repository that something is waiting for;
 - other background requests to GitHub and your issue tracker are not made;
-- if Overdeck starts in this mode, it does not resume agents or rebuild workspace stacks by itself. A notice lists what waits, with a **Resume now** button.
+- if Overdeck starts in this mode, it does not resume agents or rebuild workspace stacks by itself. A notice lists what waits, with a **Resume now** button;
+- the automatic backlog sequencer waits until the connection is normal.
+
+If Overdeck starts without any network, the same things wait. They start by themselves when a normal connection appears. If it is a metered one, they wait for **Resume now**.
 
 What you do yourself works as always: opening an issue, merging, starting an agent. Agents and their models use the network as they need it; this setting does not limit them.
 

@@ -8,6 +8,8 @@ import {
   resolveProjectKeyForCwdAsync,
   resolveProjectPath,
 } from '../projects.js';
+import { isLowData } from '../network/data-mode.js';
+import { isStartHeld } from '../network/start-hold.js';
 import { isShutdownDrainingSync } from '../shutdown/drain-record.js';
 import { sequenceMdPath } from './sequence-io.js';
 import { EmptyBacklogError, spawnSequencerAgent } from './sequencer-agent.js';
@@ -80,6 +82,8 @@ function fire(projectKey: string): void {
   if (wait > 0) return schedule(projectKey, wait);
   if (_spawnInFlight) return schedule(projectKey, DEBOUNCE_MS);
   if (autonomousSpawnSuppressed('incremental')) return;
+  // PAN-7396: a pass runs a model by itself, so it waits for a normal link.
+  if (isLowData() || isStartHeld()) return schedule(projectKey, MIN_AUTO_PASS_INTERVAL_MS);
   // Decide eligibility before taking the in-flight slot, so a project that
   // gets no automatic pass never holds another project's pass back. The check
   // and the take below run with no await between them.
