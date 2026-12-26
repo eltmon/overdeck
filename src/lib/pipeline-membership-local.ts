@@ -47,6 +47,9 @@ export function localOpenPullRequests(owner: string, repo: string): PullRequestR
   }]));
 }
 
+/** How long an answer is kept for a repository whose newest issue is not known. */
+export const UNKNOWN_CHANGE_MS = 6 * 60 * 60_000;
+
 /** Moves when any issue of the repository changes. Undefined when this process holds no GitHub state. */
 function issuesStamp(owner: string, repo: string): string | undefined {
   const state = gitHubLocalState();
@@ -56,7 +59,8 @@ function issuesStamp(owner: string, repo: string): string | undefined {
   if (changed) return changed.value;
   // A repository without issues has no newest one; one that was not asked about yet has no pull requests either.
   openPullRequests(state, repository);
-  return 'none';
+  // GitHub may also have failed to answer this one part, again and again: then no change would ever be seen.
+  return `none since ${Math.floor(Date.now() / UNKNOWN_CHANGE_MS)}`;
 }
 
 interface Kept { stamp: string; value: unknown }

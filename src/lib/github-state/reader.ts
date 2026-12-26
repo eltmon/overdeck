@@ -20,6 +20,7 @@ import type { GitHubQuotaPool } from '@overdeck/contracts';
 import { commitEtags, forgetEtags, type GitHubRestRequest, type GitHubRestResult } from '../github-quota/github-rest.js';
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { hostOutage, onHostReachabilityChange } from '../network/breaker.js';
+import { withNetworkLane } from '../network/network-call.js';
 import { isLowData, onDataModeChange } from '../network/data-mode.js';
 import type { CheckRow } from '../ci/checks-rule.js';
 import { checksEtagKeys, listOpenPullRequests, MAX_LIST_PAGES, readCommitChecks, TOO_MANY_OPEN, type ListPage, type ReaderRequest } from './detail-reads.js';
@@ -887,8 +888,11 @@ export class GitHubStateReader {
       if (this.#startupReads >= STARTUP_READS) throw new ReadPostponed('the first reads after a start are spread out', startupEnds);
       this.#startupReads += 1;
     }
-    this.#spend(await this.#deps.poolOf(request.repo));
-    const result = await this.#deps.rest<T>(request);
+    // Finding the pool and a new installation token are requests too, and name no caller of their own.
+    const result = await withNetworkLane('pulse', async () => {
+      this.#spend(await this.#deps.poolOf(request.repo));
+      return this.#deps.rest<T>(request);
+    });
     if (result.status === 304) this.#usage.notModified += 1;
     return result;
   }
@@ -955,8 +959,9 @@ export class GitHubStateReader {
     const before = store.checkRows(record);
     const startedAt = Date.now();
     const { commit, ...read } = await readCommitChecks(repository, sha, (request) => this.#request(request), {
-      // Most repositories report no commit status, or finished ones: only a new sign is worth the second request.
-      statuses: !unchanged || before.some((row) => row.context !== undefined && isRunning(row)),
+      // Most repositories report no commit status, or finished ones: only a new sign is worth the second request. A failed
+      // rollup hides one: it stays failed, through an advisory check, whatever a required status does. Unchanged is a 304.
+      statuses: !unchanged || rollup === 'failure' || before.some((row) => row.context !== undefined && isRunning(row)),
     });
     store.applyChecksRead(repository, sha, read, startedAt);
     commit();

@@ -31,17 +31,33 @@ describe('IssueCursors', () => {
   it('sends an ETag only with the moment it belongs to', () => {
     const cursors = new IssueCursors();
     const first = cursors.plan('o/r', known, at(0))!;
-    cursors.readChanges('o/r', first, [OLD], 'same');
+    cursors.readChanges('o/r', first, { updated: [OLD], etag: 'same' }, T);
     const second = cursors.plan('o/r', known, at(1))!;
     expect(second).toEqual({ since: OLD, etag: 'same' });
-    cursors.readChanges('o/r', second, [NEW, OLD], 'moved');
+    cursors.readChanges('o/r', second, { updated: [NEW, OLD], etag: 'moved' }, T);
     expect(cursors.plan('o/r', known, at(2))).toEqual({ since: NEW, etag: undefined });
   });
 
   it('reads in full after a pause longer than the window', () => {
     const cursors = new IssueCursors();
-    cursors.readInFull('o/r', ['2026-11-20T00:00:00Z'], T);
-    expect(cursors.plan('o/r', known, at(T + 1))).toEqual({ full: true, conditional: false });
+    cursors.readInFull('o/r', [OLD], Date.parse('2026-11-20T00:00:00Z'));
+    expect(cursors.plan('o/r', known, at(T, true))).toEqual({ full: true, conditional: false });
+  });
+
+  it('a repository whose newest issue is older than the window was not away: it is asked for changes', () => {
+    const quiet = '2026-10-01T00:00:00Z';
+    const cursors = new IssueCursors();
+    cursors.readInFull('o/r', [quiet], T);
+    const query = cursors.plan('o/r', known, at(T + 1))!;
+    expect(query).toEqual({ since: quiet, etag: undefined });
+    // Nor is one whose last full read is long ago, while questions for changes were answered, also with "nothing changed".
+    const later = T + 30 * FULL_READ_MS;
+    cursors.readChanges('o/r', query as { since: string }, null, later);
+    const context = { windowStart: new Date(later - 14 * FULL_READ_MS).toISOString(), now: later + 1, lowData: true };
+    expect(cursors.plan('o/r', known, context)).toEqual({ since: quiet, etag: undefined });
+    const restarted = new IssueCursors();
+    restarted.restore(JSON.parse(JSON.stringify(cursors.save())));
+    expect(restarted.plan('o/r', known, context)).toEqual({ since: quiet, etag: undefined });
   });
 
   it('asks again from before a full read began for what changed during it', () => {

@@ -114,6 +114,18 @@ describe('request budgets (PAN-7396)', () => {
     expect(github.count(from)).toBe(4);
   });
 
+  it('reads checks in low-data mode also when the App installation and its token have to be asked for first', async () => {
+    github.add(REPO, { prs: [{ number: 7 }], checks: { 'sha-7': [check(1, 'lint')] } });
+    setDataModeState({ setting: 'low', low: true, reason: 'set in the config' });
+    const door = () => networkCall({ host: 'api.github.com' }, async () => null);
+    start({
+      poolOf: async () => { await door(); return 'app'; },
+      rest: (async (request) => { await door(); return github.rest(request); }) as GitHubStateReaderDeps['rest'],
+    });
+    await pass(30 * MINUTE);
+    expect(gitHubLocalState()!.pullRequest(REPO, 7)?.value).toMatchObject({ checksRead: true, checks: 'green' });
+  });
+
   it('asks every 15 minutes while webhooks arrive for every active repository, and every 5 once they stop', async () => {
     let live = true;
     github.add(REPO, { prs: [{ number: 7 }], checks: { 'sha-7': [check(1, 'lint')] } });
@@ -576,6 +588,19 @@ describe('a failure that stays rolled up (PAN-7396)', () => {
     repository.checks['sha-1'] = [check(3, 'lint'), check(2, 'CodeRabbit', 'completed', 'failure')];
     await pass(10 * MINUTE);
     expect(store.getPrByNumber(REPO, 1)?.checks).toBe('green');
+  });
+
+  // The older status API: Dagger Cloud, CircleCI, Vercel and others report there, beside the check runs.
+  it.each([['success', 'failure', 'red'], ['failure', 'success', 'green']] as const)('finds a required commit status that went from %s to %s beside a red advisory check', async (from, to, checks) => {
+    const advisory = [check(1, 'lint'), check(2, 'CodeRabbit', 'completed', 'failure')];
+    const repository = github.add(REPO, { prs: [{ number: 1 }], checks: { 'sha-1': advisory }, statuses: { 'sha-1': [{ context: 'dagger/test', state: from }] } });
+    start({ heldPullRequests: () => [1], heldRepositories: async () => [REPO] });
+    await seed();
+    await pass(3 * HOUR);
+    expect(store.getPrByNumber(REPO, 1)?.checks).toBe(from === 'success' ? 'green' : 'red');
+    repository.statuses!['sha-1'] = [{ context: 'dagger/test', state: to }];
+    await pass(10 * MINUTE);
+    expect(store.getPrByNumber(REPO, 1)?.checks).toBe(checks);
   });
 
   it('is read ever more rarely when nobody waits, and still found', async () => {

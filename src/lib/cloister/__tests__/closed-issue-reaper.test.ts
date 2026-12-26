@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
   getPrFacts: vi.fn(),
   isIssueClosed: vi.fn(),
+  needsNoRead: vi.fn((_issueId: string) => false),
   readIssueStates: vi.fn(),
   isNotedClosed: vi.fn(),
   stopAnswer: vi.fn(),
@@ -68,7 +69,12 @@ vi.mock('../../terminal-backends/inventory.js', () => ({
 
 // closed-issue-stop.test.ts has the live question and the notice (PAN-7311).
 vi.mock('../closed-issue-stop.js', () => ({
-  issueClosedNow: async (issueId: string, deps: { maybeClosed: () => Promise<boolean> }) => await deps.maybeClosed() && mocks.isIssueClosed(issueId),
+  askTracker: async (issueId: string) => (await mocks.isIssueClosed(issueId) ? 'closed' : 'open'),
+  issueClosedNow: async (issueId: string, deps: { maybeClosed: () => Promise<boolean>; liveState?: (issueId: string) => Promise<string> }) => {
+    if (!await deps.maybeClosed() || mocks.needsNoRead(issueId)) return false;
+    if (!deps.liveState) return mocks.isIssueClosed(issueId);
+    return deps.liveState(issueId).then((state) => state === 'closed', () => false);
+  },
   stopAnswer: mocks.stopAnswer,
   forgetStopNotice: mocks.forgetStopNotice,
   tellWorkerPane: mocks.tellWorkerPane,
@@ -449,6 +455,23 @@ describe('reconcileClosedIssueAgents', () => {
       await reconcileClosedIssueAgents();
       expect(mocks.isIssueClosed).toHaveBeenCalledTimes(8);
       expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(8);
+    });
+
+    it('issues without a clear answer, or without a question, do not keep a later one from being reaped', async () => {
+      const ids = Array.from({ length: 12 }, (_, index) => `PAN-${6100 + index}`);
+      agents(...ids);
+      mocks.readIssueStates.mockResolvedValue(new Map(ids.map((id) => [id, 'closed'])));
+      mocks.needsNoRead.mockImplementation((id) => ids.indexOf(id) < 6);
+      mocks.isIssueClosed.mockImplementation(async (id: string) => { if (ids.indexOf(id) < 11) throw new Error('two tickets have this number'); return true; });
+      try {
+        await reconcileClosedIssueAgents();
+        expect(mocks.isIssueClosed.mock.calls.map(([id]) => id)).toEqual(ids.slice(6, 11));
+        mocks.isIssueClosed.mockClear();
+        await reconcileClosedIssueAgents();
+        expect(mocks.isIssueClosed.mock.calls.map(([id]) => id)).toEqual([ids[11]]);
+      } finally {
+        mocks.needsNoRead.mockImplementation(() => false);
+      }
     });
 
     it('a closed event asks the tracker although the dashboard still says open', async () => {

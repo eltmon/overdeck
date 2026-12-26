@@ -330,6 +330,18 @@ describe('IssueDataService polling (PAN-7396)', () => {
       expect(ids(service)).toEqual(['A-1', 'B-2']);
     });
 
+    it('asks a repository without a change for 40 days for changes only, with an ETag', async () => {
+      github.issues.set('a', [{ number: 1, state: 'open', updated_at: iso(START - 40 * 24 * HOUR) }]);
+      useRepos('a');
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.requests = [];
+      await vi.advanceTimersByTimeAsync(4 * HOUR);
+      expect(github.requests.map(({ state }) => state)).toEqual(Array<string>(16).fill('all'));
+      expect(github.requests.slice(1).every(({ conditional }) => conditional)).toBe(true);
+      expect(ids(service)).toEqual(['A-1']);
+    });
+
     it('reads a repository soon after a webhook names it', async () => {
       const service = await start();
       await vi.advanceTimersByTimeAsync(5 * MINUTE);

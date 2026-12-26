@@ -8,7 +8,7 @@ import { AGENTS_DIR } from '../paths.js';
 import { listProjectsSync } from '../projects.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds, listLiveAgentPanes } from '../terminal-backends/inventory.js';
-import { forgetStopNotice, issueClosedNow, stopAnswer, tellWorkerPane } from './closed-issue-stop.js';
+import { askTracker, forgetStopNotice, issueClosedNow, stopAnswer, tellWorkerPane } from './closed-issue-stop.js';
 import { isNotedClosed } from './issue-closed.js';
 import { readIssueStates, type IssueStates } from './issue-state-index.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
@@ -62,6 +62,9 @@ function residueRecentlyReaped(issueId: string): boolean {
 
 /** Live reads in one pass (PAN-7396). What is over goes to the next passes, a minute apart. */
 export const LIVE_READS_PER_PASS = 5;
+/** An issue the tracker gave no clear answer about is asked again after this, so that a few of them do not use up every pass. */
+export const UNCLEAR_RETRY_MS = 10 * 60_000;
+const unclearUntil = new Map<string, number>();
 
 /** What one pass knows. The dashboard was asked once; the tracker is asked for the issues that look closed. */
 interface PassChecks {
@@ -83,9 +86,18 @@ async function isClosedIssue(issueId: string, checks: PassChecks): Promise<boole
   if (!promise) {
     promise = (async () => {
       const candidate = await looksClosed(issueId, checks.states);
-      if (candidate && checks.liveReads >= LIVE_READS_PER_PASS) return false;
-      if (candidate) checks.liveReads += 1;
-      return issueClosedNow(issueId, { maybeClosed: async () => candidate });
+      if (candidate && (checks.liveReads >= LIVE_READS_PER_PASS || Date.now() < (unclearUntil.get(issueId) ?? 0))) return false;
+      return issueClosedNow(issueId, {
+        maybeClosed: async () => candidate,
+        // Counted here: an issue that needs no question must not use up a read.
+        liveState: async () => {
+          checks.liveReads += 1;
+          unclearUntil.set(issueId, Date.now() + UNCLEAR_RETRY_MS);
+          const state = await askTracker(issueId);
+          unclearUntil.delete(issueId);
+          return state;
+        },
+      });
     })();
     checks.answers.set(issueId, promise);
   }

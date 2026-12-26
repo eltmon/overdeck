@@ -50,10 +50,12 @@ export interface ClosedIssueStopDeps {
   now: () => number;
 }
 
+/** The tracker's own word. It guards a stop, so it is sent in low-data mode too. */
+export const askTracker = (issueId: string): Promise<'open' | 'closed'> => withNetworkLane('foreground', () => readLiveTrackerIssueState(issueId));
+
 const defaultDeps: ClosedIssueStopDeps = {
   maybeClosed: (issueId) => isIssueClosed(issueId),
-  // It guards a stop, so it is sent in low-data mode too.
-  liveState: (issueId) => withNetworkLane('foreground', () => readLiveTrackerIssueState(issueId)),
+  liveState: askTracker,
   idleMs: (agentId) => idleAgeMs(agentId),
   tell: async (session, message) => {
     const delivery = await deliverAgentMessage(session, message, 'closed-issue-reaper');

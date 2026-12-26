@@ -1196,8 +1196,9 @@ export class IssueDataService {
     const known = open && closed ? { open, closed } : null;
     const query = this.issueCursors.plan(repository, known, { windowStart, now: Date.now(), lowData: isLowData() });
     if (known && !query.full) {
+      const askedAt = Date.now();
       const answer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'all', since: query.since }, query.etag);
-      if (answer) this.issueCursors.readChanges(repository, query, answer.updated, answer.etag);
+      this.issueCursors.readChanges(repository, query, answer, askedAt);
       // The ETags of the lists end here: `IssueCursors` keeps the one of the changes.
       return save(mergeIssueChanges(known, answer ?? { open: [], closed: [] }, windowStart), {});
     }

@@ -29,10 +29,12 @@ interface Cursor {
   since: string;
   etag?: string | undefined;
   fullAt: number;
+  /** Up to when every change is known (ms). Not `since`, which is as old as the newest issue of a quiet repository. */
+  coveredAt: number;
 }
 
 /** What is kept over a restart. */
-export type SavedIssueCursors = Record<string, { since: string; fullAt: number }>;
+export type SavedIssueCursors = Record<string, { since: string; fullAt: number; coveredAt?: number }>;
 
 /**
  * Read everything. `conditional`: an unchanged first page may stand for the list. A repair read must not
@@ -60,12 +62,14 @@ export class IssueCursors {
   restore(saved: unknown): void {
     if (!saved || typeof saved !== 'object') return;
     for (const [repository, cursor] of Object.entries(saved as SavedIssueCursors)) {
-      if (Number.isFinite(Date.parse(cursor?.since)) && Number.isFinite(cursor.fullAt)) this.cursors.set(repository, { since: cursor.since, fullAt: cursor.fullAt });
+      if (Number.isFinite(Date.parse(cursor?.since)) && Number.isFinite(cursor.fullAt)) {
+        this.cursors.set(repository, { since: cursor.since, fullAt: cursor.fullAt, coveredAt: Number.isFinite(cursor.coveredAt) ? cursor.coveredAt! : cursor.fullAt });
+      }
     }
   }
 
   save(): SavedIssueCursors {
-    return Object.fromEntries([...this.cursors].map(([repository, { since, fullAt }]) => [repository, { since, fullAt }]));
+    return Object.fromEntries([...this.cursors].map(([repository, { since, fullAt, coveredAt }]) => [repository, { since, fullAt, coveredAt }]));
   }
 
   /** When the repository was last read in full (ms), or null when that is not known. */
@@ -83,11 +87,12 @@ export class IssueCursors {
       const open = newest(known.open.map((row) => row.updatedAt));
       if (closed === undefined) return { full: true, conditional: true };
       const since = open !== undefined && open < closed ? open : closed;
-      cursor = { since, fullAt: context.now };
+      // Nothing says how long ago these rows were read, so they are taken to be as old as their newest change.
+      cursor = { since, fullAt: context.now, coveredAt: Date.parse(since) };
       this.cursors.set(repository, cursor);
     }
     // Off for longer than the window: closed issues may be missing in between.
-    if (cursor.since < context.windowStart) return { full: true, conditional: false };
+    if (cursor.coveredAt < Date.parse(context.windowStart)) return { full: true, conditional: false };
     if (context.now - cursor.fullAt >= FULL_READ_MS && !context.lowData) return { full: true, conditional: false };
     return { since: cursor.since, etag: cursor.etag };
   }
@@ -101,15 +106,20 @@ export class IssueCursors {
     }
     const covered = startedAt - FULL_READ_OVERLAP_MS;
     const since = Date.parse(latest) > covered ? new Date(covered).toISOString() : latest;
-    this.cursors.set(repository, { since, fullAt: startedAt });
+    this.cursors.set(repository, { since, fullAt: startedAt, coveredAt: startedAt });
   }
 
-  readChanges(repository: string, query: ChangesQuery, updated: ReadonlyArray<string | undefined>, etag: string | undefined): void {
+  /** After a question for changes. `answer` is null when GitHub said that nothing changed; `startedAt` is before the request. */
+  readChanges(repository: string, query: ChangesQuery, answer: { updated: ReadonlyArray<string | undefined>; etag: string | undefined } | null, startedAt: number): void {
     const cursor = this.cursors.get(repository);
     if (!cursor) return;
-    const since = newest([query.since, ...updated])!;
+    if (!answer) {
+      this.cursors.set(repository, { ...cursor, coveredAt: startedAt });
+      return;
+    }
+    const since = newest([query.since, ...answer.updated])!;
     // The ETag belongs to the URL, and so to `since`.
-    this.cursors.set(repository, { since, fullAt: cursor.fullAt, ...(since === query.since ? { etag } : {}) });
+    this.cursors.set(repository, { since, fullAt: cursor.fullAt, coveredAt: startedAt, ...(since === query.since ? { etag: answer.etag } : {}) });
   }
 }
 
