@@ -11,9 +11,7 @@
  *   4. the active pause, if any
  *   5. projects membership refresh skips for having no tracker
  *   6. repos where the GitHub App is not installed
- *   7. the GitHub state store: hours in shadow mode and the divergences that
- *      decide when readers may switch to it (PAN-6698)
- *   8. other installs for this operator (PostHog read, opt-in; see
+ *   7. other installs for this operator (PostHog read, opt-in; see
  *      src/lib/telemetry/posthog-read.ts)
  *
  * It asks GitHub only for limits the last hour's calls did not show (PAN-7396).

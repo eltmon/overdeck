@@ -1,5 +1,5 @@
 import type { GitHubQuotaCallerUsage, GitHubQuotaSnapshot } from '@overdeck/contracts';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { formatClock } from '../lib/restartRecoveryCopy';
 import { selectGitHubQuota, useDashboardStore } from '../lib/store';
@@ -59,6 +59,7 @@ function QuotaCallers({ quota }: { quota: GitHubQuotaSnapshot }) {
  */
 export function GitHubQuotaSection() {
   const quota = useDashboardStore(selectGitHubQuota);
+  const [openedAt] = useState(() => Date.now());
   useEffect(() => {
     void fetch('/api/github-quota').catch(() => undefined);
   }, []);
@@ -67,7 +68,7 @@ export function GitHubQuotaSection() {
   const sample = quota.samples.find((s) => s.pool === 'user' && s.bucket === 'graphql');
   const paused = quota.pauses.length > 0;
   // The hour this number is about has ended, and nobody has asked since.
-  const past = sample?.resetAt !== undefined && Date.parse(sample.resetAt) <= Date.now();
+  const past = sample?.resetAt !== undefined && Date.parse(sample.resetAt) <= openedAt;
 
   return (
     <section aria-label="GitHub quota" data-testid="github-quota-section" className="mt-3 border-t border-border pt-3">

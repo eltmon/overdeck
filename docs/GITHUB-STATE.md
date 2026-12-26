@@ -1,108 +1,134 @@
-# GitHub state store and reader
+# Network calls and the GitHub state
 
-The primary dashboard keeps the state of every tracked repository's pull requests in memory. Webhook payloads write it directly, and one reader fills the gaps with conditional REST requests. The goal (PAN-6698) is one GitHub reader per machine instead of one per subsystem.
+Overdeck asks GitHub rarely, never in bursts, and not at all while it cannot be reached (PAN-7396, on the store of PAN-6698). Two parts do that:
 
-**Today the store runs in shadow mode.** It fills, and it is compared with today's readers, but nothing is served from it. Readers move to it in phase 5, after 48 hours without an unexplained divergence.
+- **The door** (`src/lib/network/`): every request to a forge or tracker passes it. It decides whether the request may go out now.
+- **The GitHub state** (`src/lib/github-state/`): one reader in the primary dashboard keeps what GitHub says about every tracked repository. Listings, waits and patrols read that instead of asking GitHub themselves.
 
-## Mode
+## The door
 
-`github_reader` in `~/.overdeck/config.yaml`, read once when the dashboard starts. A project's `.pan.yaml` cannot set it.
+`networkCall({ host, lane, signal }, run)` wraps exactly one HTTP request or one child process. The GitHub doors (`runGh`, `githubRest`, the App fetch, Octokit, GraphQL) call it through `src/lib/github-quota/github-door.ts`.
 
-```yaml
-github_reader:
-  mode: shadow      # off | shadow | serve
-  essential: false  # phase 6; nothing reads it yet
-  budgets: warn     # warn | enforce; phase 5; nothing reads it yet
-```
+### Lanes
 
-| Mode | Store and reader | Pull request waits | CI suites go to |
+| Lane | For | In low-data mode | While the host is not reachable |
 |---|---|---|---|
-| `off` | not started | existing source | not recorded by the store |
-| `shadow` (default) | run, and are compared | existing source | a ring only the comparison reads |
-| `serve` | run | the store, and the existing source for a PR it has not fully read | the ring that CI waits read |
+| `foreground` | the operator waits for it, or it guards an action (merge, review, close-out), and every write | sent | tried, because a stale "offline" must not block a person |
+| `pulse` | the few reads that keep the state current | sent | held back until the next probe |
+| `background` | everything else | refused | refused |
 
-An unknown value keeps the default. To turn the store off, set `mode: off` and run `pan restart`.
+The lane comes from the call, else from the nearest `withNetworkLane`, else from the GitHub caller (`laneForGitHubCaller`), else it is `background`. In the CLI everything is `foreground`. Wrap a route that answers a page the operator opened in `withNetworkLane('foreground', …)`, and make sure that page does not ask on a timer.
 
-## A derived cache, never authority
+A call that was not sent throws `NetworkPausedError` with `reason` (`offline`, `low-data` or `busy`) and `until`. That is never a statement about the thing asked for. `isNoAnswer(error)` (`src/lib/github-quota/no-answer.ts`) is the one test for "GitHub did not answer". Such a call must not be tried again through another program.
 
-- The store holds nothing it cannot read again from GitHub. It is in memory only, and so are its ETags. A restart empties it.
-- Every action that gates something still makes its own fresh read: the merge `PUT`, a posted verdict, the Definition-of-Done check, and the UAT batch promote check.
-- A peer dashboard runs no store, because it receives no webhooks.
+### Slots
 
-One lookup already uses the store in shadow mode: a PR comment webhook names only a PR number, and the store knows its head branch. The answer only clears that issue's cached PR tab.
+At most 4 requests run at once per host and process, 2 of them for work nobody waits for. In low-data mode it is 2 and 1. Foreground calls go first. A call that finds no slot within 30 seconds (foreground) or 60 seconds is given up as `busy`.
 
-## What writes it
+### The breaker
+
+One breaker per host and process (`breaker.ts`). After 3 connection failures in a row the host counts as not reachable. Then one call at a time goes out as a probe, after 15 seconds, then twice as long after each failure, at most 90 seconds, each ±20 %. Any answer closes the breaker, an HTTP error too. A quota refusal is an answer.
+
+## Low-data mode
+
+`network.data_mode` in `~/.overdeck/config.yaml`, or **Settings → Network**: `auto` (default), `normal` or `low`. A project's config cannot set it. It is read again every 30 seconds, and at once after a save in Settings, so it needs no restart. `auto` is low when a default gateway is an iPhone hotspot's (`172.20.10.1`) or NetworkManager calls the link metered. Both checks are local. User documentation: [configuration/network.mdx](../configuration/network.mdx).
+
+A dashboard that starts in low-data mode resumes no agents and rebuilds no workspace stacks by itself (`start-hold.ts`). It is decided once, at the start: leaving low-data mode launches nothing. `GET /api/network/status` lists what was held, and `POST /api/network/resume-held` lets it go. What the operator starts by hand is never held.
+
+## The pulse
+
+`reader.ts` has one timer. It sends one GraphQL request about all tracked repositories (`pulse.ts`, at most 40 per request): open pull requests, the newest finished ones, when an issue last changed, and the head and rolled-up checks of the default branch.
+
+| Situation | A pulse every |
+|---|---|
+| Normal | 5 min |
+| Webhooks arrive for every active repository | 15 min |
+| Low-data mode | 15 min |
+| No dashboard page open and no agent running | 30 min |
+| A repository somebody waits on, without webhooks | 60 s for that repository; 2 min in low-data mode |
+| GitHub not reachable | none; the breaker's probe instead |
+
+The longest of the first four that apply counts. "Webhooks arrive" means that the relay runs and the repository sent a webhook in the last 24 hours. "Active" means that it has an open pull request or somebody waits on it.
+
+These ask for a pulse early, and share one: an opened page whose data is over 1 minute old (5 minutes in low-data mode), a `refresh()`, and the end of an outage. Between two such pulses are at least 30 seconds. A webhook that leaves a review decision or `mergeable` open asks for one 10 seconds later. For repositories nobody waits on, these are at least 2 minutes apart, and in low-data mode they wait for the next full pulse.
+
+A pulse says which few things need a read of their own. These are REST requests with an ETag where they repeat, one at a time:
+
+- the check rows of a pull request in the **interest set**: on an issue branch (`feature/`, `strike/` or `bypass/` plus an issue id), watched, or waited on;
+- a pull request that is no longer open, to learn whether it merged;
+- the list of a repository with more open pull requests than the pulse asks for;
+- the CI runs of the project's branch, for an hour after somebody asked for them.
+
+**Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads. A repository with more than 1,000 open pull requests is not tracked.
+
+## Reading the state
+
+`gitHubLocalState()` (`local-state.ts`) answers from memory. `openPullRequests`, `finishedPullRequests`, `pullRequest`, `pullRequestByHead`, `issuesChangedAt` and `defaultBranch` each return `{ value, confirmedAt, restored }` or **null**.
+
+- **Null means "not known".** It never means none, closed, merged or green. The caller shows it as unknown, or asks GitHub.
+- An empty array is an answer: GitHub said there are none.
+- `checksRead: false` on a pull request means that nobody read its checks. Its `checks: 'pending'` says nothing then.
+- `refresh()` asks for a pulse, `hold(repository)` keeps a repository in the waited-on cadence, `onChange` reports changed repositories.
+- The function itself returns null in a process without a provider and in `off` mode.
+
+**Decisions read GitHub live.** The state selects candidates. A merge, a posted verdict, a Definition-of-Done check, a close, and whatever deletes something make a fresh foreground read. If GitHub does not answer, the action does not happen.
+
+**The deacon** has a copy (`remote-local-state.ts`): it asks the dashboard's `GET /api/github/local-state` over localhost every 30 seconds. Without an answer for 90 seconds, everything in the copy is null. The dashboard ends a hold that the deacon has not renewed for 90 seconds. A peer dashboard has no reader, because it receives no webhooks.
+
+**The saved file.** `~/.overdeck/github-quota/state.json` keeps the last state, written at most every 30 seconds and used for 7 days. After a start, `gitHubLocalStateForDisplay()` answers from it with `restored: true` until GitHub confirms it. Only a page that shows its age may use that; `gitHubLocalState()` returns null instead. One thing is reused: the check rows of a head commit that had passed, when the pulse says that this commit still passes.
+
+## What webhooks write
 
 | Webhook | Effect |
 |---|---|
 | `pull_request` | state, draft, title, head, base, author, review request, and `mergeable` when the payload has it |
-| `pull_request_review` | asks for a review batch; a single approval never sets the review state, because it may not satisfy the required count |
-| `check_run`, `status` | the checks of that commit, kept per commit because they can arrive before the push that makes it a PR's head |
-| `check_suite`, `workflow_run`, `push` | the CI suites of the default branch, in the commit ring (`github-wait/commit-ring.ts`) |
+| `pull_request_review` | asks for a pulse; a single approval never sets the review state, because it may not satisfy the required count |
+| `check_run`, `status` | the checks of that commit, kept per commit because they can arrive before the push that makes it a pull request's head |
+| `check_suite`, `workflow_run`, `push` | the CI suites of the project's branch, in the commit ring (`github-wait/commit-ring.ts`) |
+| `issues` | when an issue of the repository last changed |
 
-Facts with an older `updated_at` than the store holds are dropped, because GitHub does not order deliveries. Checks are judged by the shared rule in `src/lib/ci/checks-rule.ts`. Advisory checks (CodeRabbit) do not count in the store; today's PR listing still counts them, so phase 5 changes that for `--until checks`.
+Facts with an older `updated_at` than the store holds are dropped, because GitHub does not order deliveries. Checks are judged by the shared rule in `src/lib/ci/checks-rule.ts`; advisory checks (CodeRabbit) do not count. When a pull request merges, the store clears `mergeable` of the other open ones on the same base and asks again, because GitHub sends no event for that.
 
-When a PR merges, the store clears `mergeable` of the other open PRs on the same base, and the reader asks again. GitHub sends no event for that. A commit pushed straight to the base does not clear it, so a conflict from such a push is seen only at the PR's next read. The comparison reports it if it lasts.
+`workflow_run`, `push` and `issues` are optional events of the GitHub App. Without them the pulse finds the same things later. See [GitHub App](../configuration/github-app.mdx).
 
-## The reader
+## What the operator sees
 
-`src/lib/github-state/reader.ts` runs one loop per repository, for the repositories whose PRs the existing listings read. Every request carries an ETag, so an unchanged answer is a 304.
+`GET /api/network/status` carries the data mode, the hosts that do not answer, the age of the GitHub data and what a start held. It makes no request itself. The page gets it through the page-status push (`services/page-status.ts`), checked every 15 seconds while a page is visible.
 
-| Read | Webhooks arrive | Relay stopped, or no webhooks |
-|---|---|---|
-| Open PR list | every 15 min | every 60 s, or every 5 min while no PR is in the interest set |
-| `mergeable` of one PR | first sight, and 5, 15 and 45 s after a webhook without it | first sight, and when its list row changed |
-| Checks of one PR | first sight, and when running checks send nothing for 10 min | every 60 s while running, else every 10 min |
-| Review decisions (one GraphQL query per 100 PRs) | 10 s after a review event, at most every 5 min | after a list change, at most every 5 min |
-| CI head (`ci.yml` runs) | every 15 min; within 60 s of a suite not yet matched to a workflow | every 15 min; every 60 s while CI runs |
+The top bar has one item (`NetworkStatusChip.tsx`, texts in `lib/networkStatus.ts`), and only when something is not normal: `Offline since 14:05`, `Low data: iPhone hotspot`, `<host> not reachable since 14:05`, with ` · GitHub data 42 min old` when it is older than it should be.
 
-"Webhooks arrive" means the relay is running and the repository sent a webhook in the last 24 hours.
+Page rules:
 
-Only PRs in the **interest set** get the per-PR reads: PRs on an issue branch (`feature/`, `strike/` or `bypass/` plus an issue id), PRs with a `watch_pull_request` watch, and, in `serve` mode, PRs somebody waits on.
+- A page asks the server for something GitHub must answer when it is opened, when it is looked at again, and after a pushed change, at most once a minute (`lib/forgeRead.ts`). Never on a timer, except once a minute for one thing the operator is watching finish, such as a running release. One exception is left: an open epic makes the server read its tracker about once a minute (`services/epic-read.ts`).
+- An answer with `error` is a failed read. The page keeps the last answer, or says that it does not know.
+- The quota panel asks `GET /api/github-quota` once, when it is opened. That makes the server read limits that no response header has shown for an hour.
 
-**Limits.** Requests go out one at a time. The reader stops at 1,000 requests an hour for each of the App, the `gh` user's REST and the `gh` user's GraphQL limit, with 304s counted. That is the 0.20 share the PRD gives the caller `github-state`. It is a non-essential caller, so a quota pause stops it too. A refusal the reader gets pauses other non-essential callers on the same limit, like any refusal.
+## Switching it off
 
-A repository with more than 1,000 open PRs is not tracked; the reader looks again after 6 hours.
+```yaml
+github_reader:
+  mode: off   # serve (default) | off
+```
 
-## The comparison
+In `~/.overdeck/config.yaml`, then `pan restart`. It is read once at the start. With `off` there is no reader and no local state: every consumer asks GitHub itself, through the same door, so the lanes, the breaker and low-data mode still apply. Use it when the state is wrong and you need to go on; it costs far more requests. `shadow`, a mode of earlier versions, reads as `serve`.
 
-When a `gh pr list` read of open PRs settles, each row is compared with the store: state, head commit, `mergeable`, review state and checks. Once a minute the read model's CI head and its suites are compared with the shadow ring; a value the store learned later than the read model is skipped, because the store is the newer of the two. Every suite status other than `completed` counts as the same state, `unfinished`, because GitHub calls a waiting suite `queued` and its workflow run `pending`. The comparison reads memory only and makes no GitHub call.
-
-- **Unexplained:** the same two values still disagree after the store's own read interval has passed. Logged as `[github-state] divergence <repo>#<n> <field> listing=<a> store=<b>`.
-- **Late:** the store caught up in time. Logged with the delay, and counted.
-- **Not compared:** the store had no value yet. Counted by field, so a quiet comparison never reads as agreement.
-
-`~/.overdeck/github-quota/state-shadow.jsonl` holds a heartbeat every 10 minutes and one line per unexplained divergence, for a week. It is a file because the 48 hours span dashboard restarts.
-
-`pan doctor github-quota` prints it under "GitHub state store": the hours observed, the hours since the last unexplained divergence, the newest divergences, the reader's requests per hour, and the webhook events the GitHub App does not send. It says `ready` after 48 clean hours in which something was compared. A gap of more than an hour between heartbeats starts the 48 hours again. `--json` has the same data under `stateStore`.
-
-## Webhook events the App may lack
-
-The store works without these; the reader's REST reads stand in. The doctor names each one that is missing. The dashboard reads the App's events every 30 minutes, so an event you add leaves that list within an hour.
-
-| Event | Without it |
-|---|---|
-| `workflow_run` | a suite is matched to its workflow by a REST read, within a minute |
-| `push` | a new commit on the default branch is seen when its first suite starts |
-| `issues` | issue states come from the issue poller |
-
-`workflow_run`, `push` and `issues` are optional events (PAN-6917): **Connect GitHub**'s picker offers them when you first create the App, including with `pan github connect --with workflow_run,push,issues`, but asks for them only if you pick them, and a missing one never raises a Needs-you item. For an App that already exists, add them by hand on the App's **Permissions & events** page. See [GitHub App](../configuration/github-app.mdx).
-
-To move a repository to the "webhooks arrive" column, install the App on it. This is optional.
-
-**A 304 should be free.** GitHub does not charge a 304 on an authorized request against the hourly limit, and the ledger records it at cost 0. If `pan doctor github-quota` shows the App or user REST limit falling faster than the metered calls explain, double the 60-second intervals and record 304s at cost 1.
+`pan doctor github-quota` shows the last hour's calls per caller, the ones that got no answer, and the refusals.
 
 ## Events
 
-The store publishes `github.pr_state_changed` and `github.ci_state_changed` over `/ws/rpc`, in memory only. The read model keeps the open PRs as `githubPrs` (at most 200, newest first). No page reads them yet.
+The store publishes `github.pr_state_changed` and `github.ci_state_changed` over `/ws/rpc`, in memory only. The read model keeps the open pull requests as `githubPrs` (at most 200, newest first).
 
 ## Code
 
 | Part | File |
 |---|---|
+| Door, lanes, slots | `src/lib/network/network-call.ts` |
+| Breaker, what counts as a connection failure | `src/lib/network/breaker.ts`, `failure.ts` |
+| Data mode and its setting | `src/lib/network/data-mode.ts`, `data-mode-setting.ts`, `config.ts` |
+| What a low-data start held | `src/lib/network/start-hold.ts` |
 | Conditional REST door, `gh` user token | `src/lib/github-quota/github-rest.ts`, `user-token.ts` |
 | Store, records, webhook reducers | `src/lib/github-state/store.ts`, `types.ts`, `reducers.ts` |
-| Reader, interest set, review batch | `src/lib/github-state/reader.ts`, `interest.ts`, `review-batch.ts` |
-| Comparison and its record | `src/lib/github-state/shadow-compare.ts`, `soak-log.ts` |
-| Wiring, modes, published events | `src/dashboard/server/services/github-state-service.ts` |
-| Waits from the store (`serve`) | `src/dashboard/server/services/github-wait/store-source.ts` |
+| Pulse, reader, detail reads, interest set | `src/lib/github-state/pulse.ts`, `reader.ts`, `detail-reads.ts`, `interest.ts` |
+| What consumers read; the deacon's copy; the saved file | `src/lib/github-state/local-state.ts`, `remote-local-state.ts`, `saved.ts` |
+| Wiring, published events | `src/dashboard/server/services/github-state-service.ts` |
+| Waits from the store | `src/dashboard/server/services/github-wait/store-source.ts` |
