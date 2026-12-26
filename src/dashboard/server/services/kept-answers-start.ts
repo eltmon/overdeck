@@ -2,6 +2,7 @@
  * PAN-7419: the primary dashboard keeps answers of GitHub over a restart
  * (`lib/kept-answers.ts`). A peer shares the home and must not write the files.
  */
+import { keepMissingWorkflows } from '../../../lib/ci/project-ci-github.js';
 import { KeptAnswers } from '../../../lib/kept-answers.js';
 import { keepPullRequestAnswers } from '../../../lib/cloister/pr-facts-preview.js';
 import { keepFinishedPullRequests } from '../../../lib/overdeck/pr-listing-local.js';
@@ -24,6 +25,7 @@ export function startKeptAnswers(options: { isPeerDashboard: boolean }): void {
   if (options.isPeerDashboard) return;
   ci = new KeptAnswers('ci');
   keepWatchedCi(ci);
+  keepMissingWorkflows(ci);
   keepMembershipAnswers(new KeptAnswers('membership'), membershipRepositories);
   const pullRequests = new KeptAnswers<unknown>('pull-requests');
   keepPullRequestAnswers(pullRequests);

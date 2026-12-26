@@ -149,6 +149,25 @@ export const DerivedTicket = Schema.Struct({
 })
 export type DerivedTicket = typeof DerivedTicket.Type
 
+/**
+ * PAN-7452: what happens next to a merged, open issue. `not-live`: the running
+ * Overdeck lacks the change, and the issue closes by itself after it has it.
+ * `scheduled`: it closes by itself at `closesAt`. `held`: something keeps it
+ * open. `manual`: nothing closes it but a person.
+ */
+export const DerivedCloseOut = Schema.Struct({
+  status: Schema.Literals(["not-live", "scheduled", "held", "manual"]),
+  /** ISO time; only for `scheduled`. */
+  closesAt: Schema.optional(Schema.String),
+  /** A few words; only for `held`. */
+  reason: Schema.optional(Schema.String),
+  /** The full reason, for the hover text and the issue page. */
+  details: Schema.optional(Schema.String),
+  /** Only for `held`: nothing but a person will move the issue. */
+  needsYou: Schema.optional(Schema.Literal(true)),
+})
+export type DerivedCloseOut = typeof DerivedCloseOut.Type
+
 /** Everything the dashboard needs to render an issue's pipeline position. */
 export const DerivedIssueState = Schema.Struct({
   issueId: Schema.String,
@@ -191,6 +210,8 @@ export const DerivedIssueState = Schema.Struct({
   agentLive: Schema.optional(Schema.Literal(true)),
   /** PAN-7108: present only while `state` is `merged` and the tracker owns this ticket's status. */
   ticket: Schema.optional(DerivedTicket),
+  /** PAN-7452: present only while `state` is `merged`; absent while it is not known. */
+  closeOut: Schema.optional(DerivedCloseOut),
   /**
    * PAN-7198: work went on and no plan was found. `missing`: the workspace is
    * here and has none. `unrecorded`: none on disk or on the remote default

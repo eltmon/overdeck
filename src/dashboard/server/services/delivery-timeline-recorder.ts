@@ -4,8 +4,9 @@
  *
  * A new merge (`queueDeliveryTimeline`, from `refreshOnPipelineJournalEntry`)
  * goes first and starts at once when nothing runs. Past merges, given at the
- * start, run newest first, one start every 20 seconds, so a week of merges
- * stays far below GitHub's hourly limit. A build that answers `retry` or fails
+ * start, run newest first, one start every 5 minutes. In the first 10 minutes
+ * nothing is built, because everything else asks GitHub then too; a merge that
+ * comes in joins the past ones (PAN-7437). A build that answers `retry` or fails
  * is tried again after 30 minutes until its merge is 7 days old, when its
  * events are gone.
  *
@@ -28,7 +29,8 @@ export interface DeliveryTimelineRecorderDeps {
   now?: () => number;
 }
 
-const BACKFILL_SPACING_MS = 20_000;
+const START_QUIET_MS = 10 * 60_000;
+const BACKFILL_SPACING_MS = 5 * 60_000;
 const RETRY_AFTER_MS = 30 * 60_000;
 const MAX_MERGE_AGE_MS = 7 * 24 * 60 * 60_000;
 
@@ -43,7 +45,8 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
   /** The issue of each merge that is queued, running or waiting for a retry. */
   const known = new Map<string, string>();
   let running = false;
-  let lastPastStart = -Infinity;
+  const quietUntil = now() + START_QUIET_MS;
+  let nextPastStart = quietUntil;
   let spacingTimer: ReturnType<typeof setTimeout> | null = null;
   const keyOf = (merge: MergeRef) => `${merge.issueId}:${merge.at}`;
   const isYoung = (merge: MergeRef) => now() - merge.at < MAX_MERGE_AGE_MS;
@@ -82,7 +85,7 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
       return;
     }
     if (past.length === 0 || spacingTimer) return;
-    const waitMs = lastPastStart + BACKFILL_SPACING_MS - now();
+    const waitMs = nextPastStart - now();
     if (waitMs > 0) {
       spacingTimer = setTimeout(() => {
         spacingTimer = null;
@@ -91,7 +94,7 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
       spacingTimer.unref();
       return;
     }
-    lastPastStart = now();
+    nextPastStart = now() + BACKFILL_SPACING_MS;
     void run(past.shift()!);
   };
 
@@ -104,7 +107,8 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
   listPending = () => [...known.values()];
   enqueue = (merge) => {
     if (!accept(merge)) return;
-    fresh.push(merge);
+    if (now() < quietUntil) addPast([merge]);
+    else fresh.push(merge);
     startNext();
   };
   try {

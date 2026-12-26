@@ -32,7 +32,7 @@ export function useNetworkStatus(): NetworkStatus | undefined {
 }
 
 /** `14:05`, and the day when it is not today. */
-function clock(at: number, now: number): string {
+export function clock(at: number, now: number): string {
   const date = new Date(at);
   const time = formatClock(date.toISOString());
   return date.toDateString() === new Date(now).toDateString()
