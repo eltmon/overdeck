@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7381",
   "created": "2026-12-26T21:01:14Z",
-  "updated": "2026-12-26T21:01:14Z",
+  "updated": "2026-12-26T21:22:01Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -20,5 +20,46 @@
       "mitigation": "The order stays: label first, then reopen. It only gets faster."
     }
   ],
-  "items": {}
+  "items": {
+    "transition": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "transition.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "transition.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "transition.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "transition.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    },
+    "cleanup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:22:01Z"
+    }
+  }
 }
