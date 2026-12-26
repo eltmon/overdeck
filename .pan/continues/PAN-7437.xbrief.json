@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7437",
   "created": "2026-12-26T21:54:47.340Z",
-  "updated": "2026-12-26T22:09:24.449Z",
+  "updated": "2026-12-26T22:09:24.834Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,6 +68,11 @@
     "look-after-restart.ac6": {
       "status": "completed",
       "doneAt": "2026-12-26T22:09:24.448Z"
+    },
+    "analytics-after-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7437",
+      "claimedAt": "2026-12-26T22:09:24.834Z"
     }
   }
 }
