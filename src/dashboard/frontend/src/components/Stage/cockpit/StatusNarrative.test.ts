@@ -132,15 +132,33 @@ describe('deriveNarrative', () => {
     expect(model.headline).toBe('The crew is writing code — 2 of 13 tasks done')
   })
 
-  it('still says Shipped for a merged non-epic issue', () => {
-    const model = deriveNarrative({ hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged' }, ci: undefined, plan: undefined, workRunning: false })
-    expect(model.headline).toBe('Shipped — this change is on main')
+  // PAN-7452: the header uses the words of the issue lists.
+  const merged = (closeOut?: DerivedIssueState['closeOut'], asked = false) => deriveNarrative({
+    hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged', ...(closeOut ? { closeOut } : {}) }, ci: undefined, plan: undefined, workRunning: false, asked,
+  })
+  it.each<[DerivedIssueState['closeOut'], string, string, boolean]>([
+    [undefined, 'Merged', 'Merged. It is not known yet when the issue closes.', false],
+    [{ status: 'not-live' }, 'Merged · live after the next restart', 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.', false],
+    [{ status: 'scheduled', closesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() }, 'Merged · closes by itself at 23:59', 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false],
+    [{ status: 'held', reason: 'short', details: 'Full.', needsYou: true }, 'Merged · not closed: short', 'Full. Overdeck looks again by itself.', true],
+    [{ status: 'held', reason: 'short', details: 'Full.' }, 'Merged · not closed: short', 'Full. Overdeck looks again by itself.', false],
+    [{ status: 'manual', details: 'Off.' }, 'Merged · close it yourself', 'Off. Use Close out in the Actions menu.', false],
+  ])('says of a merged issue with closeOut %j: %s', (closeOut, headline, next, needsYou) => {
+    expect(merged(closeOut)).toEqual({ headline, next, needsYou })
+    // A question of the Flywheel or an agent still counts.
+    expect(merged(closeOut, true)).toEqual({ headline, next: `${next} A question is waiting for you.`, needsYou: true })
   })
 
-  it('says why a merged issue stays open, and still names a waiting question (PAN-7259)', () => {
-    const held = { hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged' as const }, ci: undefined, plan: undefined, workRunning: false, closeOutHold: { text: 'Held: #7 merged without closing it', details: 'Run pan close.' } }
-    expect(deriveNarrative(held)).toEqual({ headline: 'Merged, but the issue is not finished', next: 'Held: #7 merged without closing it. Run pan close.', needsYou: false })
-    expect(deriveNarrative({ ...held, asked: true })).toMatchObject({ next: 'Held: #7 merged without closing it. Run pan close. A question is waiting for you.', needsYou: true })
+  it('keeps the words of a kept ticket, and says in the headline that a person closes it (PAN-7452)', () => {
+    const model = deriveNarrative({
+      hasPlan: true, ci: undefined, plan: undefined, workRunning: false,
+      issue: { issueId: 'PAN-1', state: 'merged', ticket: { tracker: 'jira', status: 'QA', closedOut: false }, closeOut: { status: 'manual', details: 'Off.' } },
+    })
+    expect(model).toEqual({
+      headline: 'Merged · close it yourself',
+      next: 'The ticket is QA in Jira. Close out cleans up the workspace and leaves the ticket alone.',
+      needsYou: false,
+    })
   })
 
   // PAN-7108 (WI-14, issue-page-both-facts.ac2/ac4): the merged branch names
@@ -169,10 +187,6 @@ describe('deriveNarrative', () => {
     expect(model.next).toBe('The ticket is QA in Jira. Close out cleans up the workspace and leaves the ticket alone.')
   })
 
-  it('ac4: renders the same next text as before when there is no ticket field', () => {
-    const model = deriveNarrative({ hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged' }, ci: undefined, plan: undefined, workRunning: false })
-    expect(model.next).toBe('Wrapping up: closing the issue out. Nothing needs you yet.')
-  })
 })
 
 describe('deriveNarrative for a PR the pipeline never picked up (PAN-6824)', () => {

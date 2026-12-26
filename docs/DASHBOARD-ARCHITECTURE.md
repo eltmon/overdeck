@@ -3416,10 +3416,14 @@ comes from the derived state alone; `src/lib/agents/liveness.ts` is
 server-only and the frontend never imports it. The Ship lane verb comes from
 `shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
 `getPipelineIssuePhase` actually places in `ship`: post-merge limbo
-membership → needs close-out, derived `ready` → ready to merge, derived
-`closed` → closed, anything else → needs close-out. The project tree's meta
+membership → merged, derived `ready` → ready to merge, derived
+`closed` → closed, anything else → merged. The project tree's meta
 line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
-disagree about a ship-lane row's status. The Pipeline page's Blocked/No PR
+disagree about a ship-lane row's status. What a merged row says after "Merged"
+comes from `mergedWords` (`lib/mergedWords.ts`, PAN-7452), which reads
+`DerivedIssueState.closeOut`; the issue header (`StatusNarrative.tsx`) uses it
+too, and `issueNextSteps` leaves its Close out button away while
+`closesByItself` is true. The Pipeline page's Blocked/No PR
 chips separately force an unmerged open-PR row into the ship group for
 display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
 `verbBadgeForPhase` detects that case before calling `shipRowStatus` and

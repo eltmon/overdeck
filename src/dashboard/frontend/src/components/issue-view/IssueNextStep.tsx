@@ -39,7 +39,7 @@ export function IssueNextStep({ issueId }: { issueId: string }) {
   const unknown = (derived === undefined || derived.prUnknown === true) && ['QUEUED_FOR_PLAN', 'PLANNED_IDLE'].includes(actions.phase);
   const steps: NextStep[] = closed
     ? [{ kind: 'action', key: 'reopen', style: 'outline' }]
-    : unknown ? [] : issueNextSteps(actions.phase, key);
+    : unknown ? [] : issueNextSteps(actions.phase, key, derived?.closeOut);
   const release = steps.some((step) => step.kind === 'release') ? (
     <button
       type="button"

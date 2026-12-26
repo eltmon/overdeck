@@ -4,6 +4,8 @@
 // other action stays in the Actions menu. `IssueNextStep` renders the result,
 // skipping any action whose registry view is not enabled; a done or cancelled
 // issue (Reopen) is handled there, not here.
+import type { DerivedCloseOut } from '@overdeck/contracts';
+import { closesByItself } from '../../lib/mergedWords';
 import type { IssueActionKey, PipelinePhase } from '../../lib/issueActions';
 import type { PickupStatusKey } from '../backlog/pickupStatus';
 
@@ -26,7 +28,7 @@ function plannedIdleSteps(pickup: PickupStatusKey | null): NextStep[] {
 }
 
 /** The header's buttons for a phase. At most one 'fill'. PAN-6327 D-3. */
-export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | null): NextStep[] {
+export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | null, closeOut?: DerivedCloseOut): NextStep[] {
   switch (phase) {
     case 'QUEUED_FOR_PLAN': return [fill('plan'), outline('startAgent')];
     case 'PLANNING': return [fill('donePlanning')];
@@ -38,7 +40,8 @@ export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | n
     case 'CHANGES_REQUESTED': return [fill('resumeSession'), outline('restartAgent')];
     case 'STUCK': return [fill('restartAgent')];
     case 'READY_TO_MERGE': return [fill('merge'), outline('viewPr')];
-    case 'MERGED': return [outline('closeOut')];
+    // PAN-7452: no button for what Overdeck does by itself.
+    case 'MERGED': return closesByItself(closeOut) ? [] : [outline('closeOut')];
     // A phase this table does not know shows nothing; the Actions menu still has every action.
     default: return [];
   }

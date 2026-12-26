@@ -42,6 +42,7 @@ import { SessionNode } from './SessionNode';
 import { useDashboardStore } from '../../../lib/store';
 import { computeDominantStatus, sessionsNeedAttention } from './sessionAggregates';
 import { DeftDriftBadges } from '../../deft/DeftBadges';
+import { mergedWords } from '../../../lib/mergedWords';
 import { getPipelineIssuePhase, shipRowStatus } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { featureRowMetaParts } from './featureRowMeta';
@@ -630,7 +631,10 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const phase = useDashboardStore((state) => getPipelineIssuePhase(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
   const shipStatus = useDashboardStore((state) => shipRowStatus(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
   const needsYou = storeDerived?.attention === 'needs-you';
-  const metaParts = featureRowMetaParts({ phase, needsYou, shipStatus, sessions: feature.sessions, taskTotals: feature.taskTotals });
+  const merged = mergedWords(storeDerived?.closeOut);
+  // The first part is about the close-out, so it has the full reason as its hover text.
+  const showsMerged = !needsYou && phase === 'ship' && shipStatus === 'merged';
+  const metaParts = featureRowMetaParts({ phase, needsYou, shipStatus, merged, sessions: feature.sessions, taskTotals: feature.taskTotals });
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);
@@ -764,7 +768,11 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
           </span>
           <span className={styles.featureMetaLine} data-testid="feature-meta-words">
             {metaParts.map((part, index) => (
-              <span key={part} className={index === 0 && needsYou ? 'text-state-needs-you' : 'text-muted-foreground'}>
+              <span
+                key={part}
+                className={index === 0 && (needsYou || (showsMerged && merged.needsYou)) ? 'text-state-needs-you' : 'text-muted-foreground'}
+                title={index === 0 && showsMerged ? merged.title : undefined}
+              >
                 {index > 0 && <span aria-hidden> · </span>}
                 {part}
               </span>

@@ -66,6 +66,16 @@ describe('issueNextSteps', () => {
     expect(issueNextSteps('MERGED', null)).toEqual([outline('closeOut')]);
   });
 
+  it('MERGED: nothing while the issue closes by itself, Close out when a person has to or nobody knows (PAN-7452)', () => {
+    const held = { status: 'held', reason: 'r' } as const;
+    for (const closeOut of [{ status: 'not-live' } as const, { status: 'scheduled', closesAt: new Date(Date.now() + 60_000).toISOString() } as const, held]) {
+      expect(issueNextSteps('MERGED', null, closeOut)).toEqual([]);
+    }
+    for (const closeOut of [{ ...held, needsYou: true } as const, { status: 'manual' } as const, undefined]) {
+      expect(issueNextSteps('MERGED', null, closeOut)).toEqual([outline('closeOut')]);
+    }
+  });
+
   it('never returns more than one filled step', () => {
     const phases: PipelinePhase[] = ['QUEUED_FOR_PLAN', 'PLANNING', 'PLANNED_IDLE', 'WORK_RUNNING', 'INPUT', 'REVIEW_RUNNING', 'CHANGES_REQUESTED', 'STUCK', 'READY_TO_MERGE', 'MERGED'];
     const keys: Array<PickupStatusKey | null> = [null, 'done', 'flight', 'vetoed', 'parked', 'objection', 'notready', 'needsplan', 'needsrelease', 'pickable'];

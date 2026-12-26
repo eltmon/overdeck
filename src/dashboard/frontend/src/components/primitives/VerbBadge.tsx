@@ -9,7 +9,6 @@ export type VerbBadgeVariant =
   | 'INPUT'
   | 'READY TO MERGE'
   | 'MERGED'
-  | 'MERGED · NEEDS CLOSE-OUT'
   | 'CLOSED'
   | 'CHANGES REQUESTED'
   | 'MERGE BLOCKED'
@@ -78,11 +77,6 @@ const STATIC_VARIANTS = {
   },
   MERGED: {
     label: 'MERGED',
-    className: 'badge-bg-success badge-border-success text-success-foreground',
-    pulse: false,
-  },
-  'MERGED · NEEDS CLOSE-OUT': {
-    label: 'MERGED · NEEDS CLOSE-OUT',
     className: 'badge-bg-success badge-border-success text-success-foreground',
     pulse: false,
   },
