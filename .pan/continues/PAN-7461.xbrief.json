@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7461",
   "created": "2026-12-26T23:34:08.997Z",
-  "updated": "2026-12-26T23:37:18.948Z",
+  "updated": "2026-12-26T23:37:19.735Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "one-registration.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T23:37:18.947Z"
+    },
+    "short-answer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7461",
+      "claimedAt": "2026-12-26T23:37:19.735Z"
     }
   }
 }
