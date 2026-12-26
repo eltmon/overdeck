@@ -195,8 +195,10 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   Then follow three more reads (PAN-7440): `GET /api/page-status?small=1` and
   `GET /api/needs-you/feeds`, which carry the answers of 23 routes, and the settings. The
   first read of each small status waits for its part of a bundle (`lib/bootAnswers.ts`), and
-  a reader that mounts meanwhile joins it. When a bundle fails, lacks a feed or was refused
-  before the session, that reader asks its own route once. `small=1` leaves out the large
+  a reader that mounts meanwhile joins it. A browser without the session cookie, as on a
+  first visit, is refused with 401 before the mint has answered; a refused bundle is sent
+  once more after it. When a bundle fails, lacks a feed or is refused again, that reader
+  asks its own route once. `small=1` leaves out the large
   answers and the announced ones, so no list and no Docker listing holds up the small ones.
   So a new small status needs no request of its own at the page start: add its source on the
   server and its query key in `lib/watchedFeedKeys.ts`, and give its reader a `staleTime`

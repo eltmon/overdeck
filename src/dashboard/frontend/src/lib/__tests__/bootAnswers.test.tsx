@@ -80,16 +80,40 @@ describe('boot answers', () => {
     expect(own().sort()).toEqual([REQUESTS, DEACON]);
   });
 
-  it('a bundle refused before the session exists sends each reader to its own route once, after the mint', async () => {
+  describe('without a session cookie, as on a first visit', () => {
     let mint!: (response: Response) => void;
-    answers[MINT] = () => new Promise((resolve) => { mint = resolve; });
-    answers[STATUS] = answers[FEEDS] = () => new Response(null, { status: 401 });
-    await boot();
-    const view = readers();
-    await waitFor(() => expect(view.result.current.deacon.status).toBe('error'));
-    expect(own()).toEqual([]);
-    mint(Response.json({ csrfToken: 't' }));
-    await settledWith(view, { paused: false }, [{ id: 'own' }]);
-    expect(own().sort()).toEqual([REQUESTS, DEACON]);
+    /** The server refuses both bundles until the mint has answered, and while `refused` says so. */
+    const firstVisit = (refused: () => boolean) => {
+      const [status, feeds] = [answers[STATUS]!, answers[FEEDS]!];
+      answers[MINT] = () => new Promise((resolve) => { mint = resolve; });
+      answers[STATUS] = () => (refused() ? new Response(null, { status: 401 }) : status());
+      answers[FEEDS] = () => (refused() ? new Response(null, { status: 401 }) : feeds());
+    };
+    const bundles = () => asked.filter((path) => path === STATUS || path === FEEDS);
+
+    it('sends the refused bundles once more after the mint, and no reader asks its own route', async () => {
+      let minted = false;
+      firstVisit(() => !minted);
+      await boot();
+      const view = readers();
+      await waitFor(() => expect(bundles()).toEqual([STATUS, FEEDS]));
+      expect(view.result.current.deacon.fetchStatus).toBe('fetching');
+      minted = true;
+      mint(Response.json({ csrfToken: 't' }));
+      await settledWith(view, { paused: true }, [{ id: 'r1' }]);
+      expect(bundles()).toEqual([STATUS, FEEDS, STATUS, FEEDS]);
+      expect(own()).toEqual([]);
+    });
+
+    it('sends each reader to its own route once when the bundles are refused after the mint too', async () => {
+      firstVisit(() => true);
+      await boot();
+      const view = readers();
+      await waitFor(() => expect(bundles()).toHaveLength(2));
+      mint(Response.json({ csrfToken: 't' }));
+      await settledWith(view, { paused: false }, [{ id: 'own' }]);
+      expect(bundles()).toHaveLength(4);
+      expect(own().sort()).toEqual([REQUESTS, DEACON]);
+    });
   });
 });

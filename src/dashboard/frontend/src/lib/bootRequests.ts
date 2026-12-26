@@ -74,7 +74,7 @@ export function startBootRequests(queryClient: QueryClient, location: BootLocati
     // The mint is sent in a microtask of its own, so this leaves right after it, and before React's first commit.
     queueMicrotask(() => {
       prefetchBesideSession(queryClient, session, { queryKey: ['command-deck-projects'], queryFn: fetchProjects })
-      for (const query of bootAnswerQueries()) prefetchBesideSession(queryClient, session, query)
+      for (const query of bootAnswerQueries(session)) prefetchBesideSession(queryClient, session, query)
       prefetchBesideSession(queryClient, session, { queryKey: ['settings'], queryFn: fetchSettings, retry: false })
     })
   }
