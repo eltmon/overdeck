@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7458",
   "created": "2026-12-26T23:46:28.236Z",
-  "updated": "2026-12-26T23:48:57.142Z",
+  "updated": "2026-12-26T23:51:04.078Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-26T23:48:56.055Z"
     },
     "compaction-keeps-open-work": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7458",
-      "claimedAt": "2026-12-26T23:48:57.142Z"
+      "claimedAt": "2026-12-26T23:48:57.142Z",
+      "doneAt": "2026-12-26T23:51:04.077Z"
+    },
+    "compaction-keeps-open-work.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:51:04.077Z"
+    },
+    "compaction-keeps-open-work.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:51:04.077Z"
+    },
+    "compaction-keeps-open-work.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:51:04.077Z"
+    },
+    "compaction-keeps-open-work.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:51:04.077Z"
+    },
+    "compaction-keeps-open-work.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:51:04.077Z"
     }
   }
 }
