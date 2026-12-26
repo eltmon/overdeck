@@ -1,0 +1,996 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T17:58:24Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7396: GitHub calls are rare, and the dashboard works on a bad network"
+  },
+  "plan": {
+    "id": "pan-7396",
+    "title": "GitHub calls are rare, and the dashboard works on a bad network",
+    "status": "running",
+    "uid": "5d1d8a8d-0319-4da2-a770-4836c9ded23d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T17:58:24Z",
+    "updated": "2026-12-26T17:58:24Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7396",
+        "label": "PAN-7396",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7397#pullrequestreview-6516180964",
+        "label": "The review that found the four open items",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "github",
+      "merge"
+    ],
+    "narratives": {
+      "Problem": "Overdeck overwhelmed slow and metered links: hundreds of GitHub requests at a start, a repeat every few minutes for each repository and caller, and thousands of attempts in an hour without a connection.",
+      "Proposal": "One door for every request, one pulse that asks what changed, a local state that readers use, and a fresh read for every decision (.pan/drafts/pan-7396.md). The code was written before this plan, from the PRD: the first seven items describe what is built, with their commits and tests, and CI passed in full on 8cd164879. The four fix items came from a read of the paths that decide merges, and are done after the plan.",
+      "NonGoals": "- No comparison of the real traffic after the deploy is part of this plan: a pull request cannot prove it, so it goes into a comment on the issue (AC-9 of the PRD).\n- The rules of the merge gate, of approvals and of the 5-minute window do not change.\n- No new polling and no GitHub call outside the door.\n- Saving data is not turned on by itself."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "sizeJustification": "One pull request of eleven items: seven are built and reviewed together, four are small fixes in it."
+    },
+    "items": [
+      {
+        "id": "network-door",
+        "title": "Every forge and tracker request passes one door with lanes, slots and a breaker per host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/lib/network/breaker.ts",
+            "src/lib/network/config.ts",
+            "src/lib/network/failure.ts",
+            "src/lib/network/network-call.ts",
+            "src/lib/network/outbound.ts",
+            "src/lib/github-quota/gh-api-fetch.ts",
+            "src/lib/github-quota/github-door.ts",
+            "src/lib/github-quota/github-rest.ts",
+            "src/lib/github-quota/graphql-partial.ts",
+            "src/lib/github-quota/identity.ts",
+            "src/lib/github-quota/installation-cache.ts",
+            "src/lib/github-quota/ledger.ts",
+            "src/lib/github-quota/no-answer.ts",
+            "src/lib/github-quota/octokit-meter.ts",
+            "src/lib/github-quota/rest-meter.ts",
+            "src/lib/github-quota/run-gh.ts",
+            "src/lib/github-quota/sampler.ts",
+            "src/lib/github-quota/snapshot.ts",
+            "src/lib/gitlab-quota/gate.ts",
+            "src/lib/tracker/github-issue-write.ts",
+            "src/lib/tracker/jira-api.ts",
+            "src/lib/tracker/jira-oauth-types.ts",
+            "src/lib/tracker/linear-client.ts",
+            "src/lib/tracker/linear.ts",
+            "src/lib/tracker/missing-answer.ts",
+            "src/lib/tracker/rally-api.ts",
+            "src/lib/tracker/rally.ts",
+            ".eslintrc.cjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/network/__tests__/network-call.test.ts src/lib/github-quota/__tests__/github-door.test.ts src/lib/github-quota/__tests__/gh-api-fetch.test.ts tests/unit/eslint/raw-github-selectors.test.ts src/lib/tracker/__tests__/tracker-outage.test.ts"
+          ],
+          "expected_outputs": [
+            "network-call.test.ts passes",
+            "github-door.test.ts passes",
+            "gh-api-fetch.test.ts passes",
+            "raw-github-selectors.test.ts passes",
+            "tracker-outage.test.ts passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Built: src/lib/network (network-call, breaker, failure), the GitHub, GitLab and tracker doors on top of it, and the lint rule against new calls outside. Commits 297169cbcac, d2ec97a2d09, 681cbc0ad3e, 0866461c452, 164edfdbf17."
+        },
+        "items": [
+          {
+            "id": "network-door.ac1",
+            "title": "Given 300 background calls at once, when they pass the door, then at most 2 run at the same time, and never more than 4 with foreground calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "network-door.ac2",
+            "title": "Given a host that does not answer, when callers ask for an hour, then fewer than 50 attempts are made, whatever the number of callers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "network-door.ac3",
+            "title": "Given a request that got no answer, when it ends, then the ledger records it once as unreachable and no second program tries it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "network-door.ac4",
+            "title": "Given new code that names api.github.com or runs glab outside a door, when lint runs, then it fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-pulse",
+        "title": "One pulse asks what changed in all repositories, and only changes are read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/lib/github-state/active.ts",
+            "src/lib/github-state/config.ts",
+            "src/lib/github-state/detail-reads.ts",
+            "src/lib/github-state/interest.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/github-state/local-view.ts",
+            "src/lib/github-state/look-again.ts",
+            "src/lib/github-state/pulse.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/reducers.ts",
+            "src/lib/github-state/remote-local-state.ts",
+            "src/lib/github-state/repository-watch.ts",
+            "src/lib/github-state/store.ts",
+            "src/lib/github-state/types.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/routes/github-state.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/reader.test.ts src/lib/github-state/__tests__/pulse.test.ts src/lib/github-state/__tests__/remote-local-state.test.ts src/lib/github-state/__tests__/config.test.ts"
+          ],
+          "expected_outputs": [
+            "reader.test.ts passes",
+            "pulse.test.ts passes",
+            "remote-local-state.test.ts passes",
+            "config.test.ts passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Built: src/lib/github-state/pulse.ts and reader.ts, the partial GraphQL answer, the snapshot route for the deacon, serve as the default and shadow removed. Commits 443c7473b8e, 085b515f3de, 903ddd25b1d, 8659605266b, 65ae1dfe286."
+        },
+        "items": [
+          {
+            "id": "one-pulse.ac1",
+            "title": "Given a simulated idle hour with 27 repositories and no webhooks, when the reader runs, then it makes at most 15 GitHub requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-pulse.ac2",
+            "title": "Given a simulated idle hour in low-data mode, when the reader runs, then it makes at most 6 GitHub requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-pulse.ac3",
+            "title": "Given one repository that cannot be read, when the pulse is applied, then the other repositories are applied and that one is unknown, never empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-pulse.ac4",
+            "title": "Given the deacon while the dashboard does not answer, when it asks the local state, then the answer is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-readers",
+        "title": "Listings, membership, CI, watches and patrols read the local state, and unknown stays unknown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/overdeck/derived-member-state.ts",
+            "src/lib/overdeck/derived-pane-text.ts",
+            "src/lib/overdeck/github-listing-repos.ts",
+            "src/lib/overdeck/github-member-prs.ts",
+            "src/lib/overdeck/gitlab-http-client.ts",
+            "src/lib/overdeck/gitlab-mr-listing.ts",
+            "src/lib/overdeck/issue-close-out.ts",
+            "src/lib/overdeck/issue-transitions.ts",
+            "src/lib/overdeck/pr-listing-local.ts",
+            "src/lib/overdeck/pr-row.ts",
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/lib/overdeck/project-pipelines.ts",
+            "src/lib/overdeck/ready-set.ts",
+            "src/lib/cloister/advisory-followup-patrol.ts",
+            "src/lib/cloister/advisory-followup.ts",
+            "src/lib/cloister/agent-gc.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/cloister/blocker-wake.ts",
+            "src/lib/cloister/ci-check-run-failures.ts",
+            "src/lib/cloister/ci-default-branch-tests.ts",
+            "src/lib/cloister/ci-failure-feedback.ts",
+            "src/lib/cloister/closed-by-reference.ts",
+            "src/lib/cloister/closed-issue-stop.ts",
+            "src/lib/cloister/coderabbit-held-release.ts",
+            "src/lib/cloister/coderabbit-verdict-hold.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/lib/cloister/crashed-work-resume.ts",
+            "src/lib/cloister/deacon-event-client.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "src/lib/cloister/deferred-handoff.ts",
+            "src/lib/cloister/factory-release-git.ts",
+            "src/lib/cloister/flywheel-startable-watch.ts",
+            "src/lib/cloister/flywheel-watchdog.ts",
+            "src/lib/cloister/hygiene-scheduler.ts",
+            "src/lib/cloister/issue-closed.ts",
+            "src/lib/cloister/issue-state-index.ts",
+            "src/lib/cloister/merged-docker-cleanup-worker.ts",
+            "src/lib/cloister/merged-docker-reconcile.ts",
+            "src/lib/cloister/merged-review-refusal.ts",
+            "src/lib/cloister/operator-push-observe.ts",
+            "src/lib/cloister/operator-push-tick.ts",
+            "src/lib/cloister/out-of-band-merge-sweep.ts",
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/cloister/preview-gate.ts",
+            "src/lib/cloister/request-review-pipeline.ts",
+            "src/lib/cloister/silent-reviewer-recovery.ts",
+            "src/lib/cloister/uat-generation-deps.ts",
+            "src/lib/cloister/undelivered-feedback-patrol.ts",
+            "src/lib/cloister/undispatched-review-recovery.ts",
+            "src/lib/cloister/unresolved-threads.ts",
+            "src/lib/cloister/verification-boot-adoption.ts",
+            "src/lib/cloister/verification-check-run.ts",
+            "src/dashboard/server/services/account-view.ts",
+            "src/dashboard/server/services/approval-at-head-refresh.ts",
+            "src/dashboard/server/services/batch-auto-promote.ts",
+            "src/dashboard/server/services/conversation-search-upgrade.ts",
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/services/deacon-supervisor.ts",
+            "src/dashboard/server/services/derived-issue-state.ts",
+            "src/dashboard/server/services/epic-pull-requests.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "src/dashboard/server/services/github-app-check-service.ts",
+            "src/dashboard/server/services/github-client.ts",
+            "src/dashboard/server/services/github-issue-changes.ts",
+            "src/dashboard/server/services/github-issue-row.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/github-quota-services.ts",
+            "src/dashboard/server/services/github-wait/ci-reader.ts",
+            "src/dashboard/server/services/github-wait/commit-ring.ts",
+            "src/dashboard/server/services/github-wait/sources.ts",
+            "src/dashboard/server/services/github-wait/store-source.ts",
+            "src/dashboard/server/services/harness-auto-update-service.ts",
+            "src/dashboard/server/services/issue-mr-url.ts",
+            "src/dashboard/server/services/issue-planning-state.ts",
+            "src/dashboard/server/services/issue-pr-refresh.ts",
+            "src/dashboard/server/services/issue-service-singleton.ts",
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/dashboard/server/services/jira-issue-poller.ts",
+            "src/dashboard/server/services/jira-mirror-service.ts",
+            "src/dashboard/server/services/jira-oauth.ts",
+            "src/dashboard/server/services/jira-sign-in-availability.ts",
+            "src/dashboard/server/services/linear-agent-api.ts",
+            "src/dashboard/server/services/linear-command-run.ts",
+            "src/dashboard/server/services/linear-conversation-relay.ts",
+            "src/dashboard/server/services/linear-mirror-service.ts",
+            "src/dashboard/server/services/merge-train-board.ts",
+            "src/dashboard/server/services/openrouter-service.ts",
+            "src/dashboard/server/services/operator-memory-sync-service.ts",
+            "src/dashboard/server/services/page-open.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/services/pipeline-events.ts",
+            "src/dashboard/server/services/plan-usage-collectors.ts",
+            "src/dashboard/server/services/plan-usage-records.ts",
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/poll-cadence.ts",
+            "src/dashboard/server/services/polled-issues.ts",
+            "src/dashboard/server/services/pr-checks-confirm.ts",
+            "src/dashboard/server/services/pr-state-freshness.ts",
+            "src/dashboard/server/services/pr-sync-local.ts",
+            "src/dashboard/server/services/project-ci-refill-startup.ts",
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "src/dashboard/server/services/rally-issue-rows.ts",
+            "src/dashboard/server/services/red-main-watch.ts",
+            "src/dashboard/server/services/stack-reclaim-service.ts",
+            "src/dashboard/server/services/stale-approval-rereview.ts",
+            "src/dashboard/server/services/strike-review.ts",
+            "src/dashboard/server/services/sync-auto-service.ts",
+            "src/dashboard/server/services/team-membership.ts",
+            "src/dashboard/server/services/terminal-backend-boot.ts",
+            "src/dashboard/server/services/tts-summarizer.ts",
+            "src/dashboard/server/services/uat-departure-evidence.ts",
+            "src/dashboard/server/services/uat-promote-github-members.ts",
+            "src/dashboard/server/services/uat-train.ts",
+            "src/dashboard/server/services/vault-service.ts",
+            "src/lib/pipeline-membership-local.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-consumers-hour.test.ts src/lib/overdeck/__tests__/pr-listing-local.test.ts src/dashboard/server/services/__tests__/red-main-watch.test.ts src/dashboard/server/services/__tests__/issue-state-unknown-pr.test.ts"
+          ],
+          "expected_outputs": [
+            "github-consumers-hour.test.ts passes",
+            "pr-listing-local.test.ts passes",
+            "red-main-watch.test.ts passes",
+            "issue-state-unknown-pr.test.ts passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Built: pr-listing-local, pipeline-membership-local, pr-facts-preview, preview-gate, red-main-watch and the patrols that pick candidates from them. Commits 986ccbc7246, be4a294b2e4, 7a79989f99a, 7e3f7053f10, c24a2661598, c1058a2e640."
+        },
+        "items": [
+          {
+            "id": "local-readers.ac1",
+            "title": "Given an idle hour over a simulated GitHub, when all consumers run, then they add no request to the pulse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-readers.ac2",
+            "title": "Given a recorded GitHub state, when facts and gate are previewed, then they equal the live ones for every issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-readers.ac3",
+            "title": "Given a repository nobody has confirmed yet, when a consumer asks, then it reports unknown and gh is not run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-readers.ac4",
+            "title": "Given an offline hour, when the patrols want to act, then fewer than 60 attempts are made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issues-by-change",
+        "title": "Issues are read after they changed and looked up in batches",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "medium",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/github-issue-schedule.ts",
+            "src/lib/tracker/github-issue-batch.ts",
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/lib/cloister/verifying-on-main-listing.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/order-book-lookup.test.ts src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts src/lib/cloister/__tests__/closed-issue-reaper.test.ts src/lib/cloister/__tests__/verifying-on-main-listing.test.ts"
+          ],
+          "expected_outputs": [
+            "order-book-lookup.test.ts passes",
+            "issue-data-service-schedule.test.ts passes",
+            "closed-issue-reaper.test.ts passes",
+            "verifying-on-main-listing.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Built: the issue schedule, the batched lookups of the order books, the title fallback, the close-out listing and the reaper. Commits e464b178d36, 92426f4ec3b, b17ecfaaaa4, fa9bcf521cc, 381affd17d1, dc5f7212839."
+        },
+        "items": [
+          {
+            "id": "issues-by-change.ac1",
+            "title": "Given 300 unknown order-book issues of two repositories, when they are looked up, then 3 requests go out, one after the other",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-by-change.ac2",
+            "title": "Given 27 repositories whose issues do not change, when an hour passes, then no issue request goes out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-by-change.ac3",
+            "title": "Given an issue that the local state calls closed, when the reaper acts, then it stops an agent only after the tracker said closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "decisions-fresh",
+        "title": "A decision asks GitHub now and refuses without an answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "medium",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/lib/github-state/decision-read.ts",
+            "src/lib/overdeck/pr-listing.ts",
+            "src/dashboard/server/services/issue-state-for-decision.ts",
+            "src/lib/cloister/auto-close-out-patrol.ts",
+            "src/dashboard/server/services/uat-promote-members.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/pr-listing-local.test.ts src/dashboard/server/services/__tests__/issue-state-unknown-pr.test.ts src/lib/cloister/__tests__/auto-close-out-patrol.test.ts src/lib/cloister/__tests__/issue-closed.test.ts"
+          ],
+          "expected_outputs": [
+            "pr-listing-local.test.ts passes",
+            "issue-state-unknown-pr.test.ts passes",
+            "auto-close-out-patrol.test.ts passes",
+            "issue-closed.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Built: decisionRead, the Now listings, getIssueStateForDecision and the close-out label read. Commits 7a79989f99a, 502d8d38969, c1058a2e640. The review of 8cd164879 found places that did not follow this; they are the four fix items."
+        },
+        "items": [
+          {
+            "id": "decisions-fresh.ac1",
+            "title": "Given GitHub that cannot be reached, when a decision asks for the pull requests now, then there is no answer, and no saved or local one is used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decisions-fresh.ac2",
+            "title": "Given an issue found by reference that was planned since, when the automatic close-out runs, then it is not closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decisions-fresh.ac3",
+            "title": "Given a tracker without an answer, when a removal asks for confirmation, then it is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bad-link-start",
+        "title": "The dashboard starts without a network, and saving data is opt-in",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "medium",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/lib/network/data-mode-setting.ts",
+            "src/lib/network/data-mode.ts",
+            "src/lib/network/git-network.ts",
+            "src/lib/network/start-hold.ts",
+            "src/lib/github-state/saved.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/network-boot.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/network/__tests__/start-hold.test.ts src/lib/github-state/__tests__/saved.test.ts src/lib/network/__tests__/git-network.test.ts src/lib/__tests__/settings-api-network.test.ts"
+          ],
+          "expected_outputs": [
+            "start-hold.test.ts passes",
+            "saved.test.ts passes",
+            "git-network.test.ts passes",
+            "settings-api-network.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Built: the data mode, the start hold, the saved state for pages and the doors for git, prices, updates and plan usage. Commits 8f7cce91c1f, 90a3f81b1a2, 3a50fc5cc2f, fb197b013b8, 8eda2115df0, 76776f0e7a7."
+        },
+        "items": [
+          {
+            "id": "bad-link-start.ac1",
+            "title": "Given no setting, when the data mode is read, then it is normal on every link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bad-link-start.ac2",
+            "title": "Given a start that saves data, when agents and stacks are held, then one release runs everything exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bad-link-start.ac3",
+            "title": "Given a state saved before the start, when code that acts asks for it, then it gets null, and only a page gets the saved one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-view",
+        "title": "The operator sees offline, saving data and the age of the GitHub data",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "medium",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryIssueContext.tsx",
+            "src/dashboard/frontend/src/components/AwaitingMergePage.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/DiscussionsTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/PrDiffTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/queries.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/GitHubQuotaPill.tsx",
+            "src/dashboard/frontend/src/components/HeldStartBanner.tsx",
+            "src/dashboard/frontend/src/components/NetworkStatusChip.tsx",
+            "src/dashboard/frontend/src/components/PageStatusSync.tsx",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/hooks/useAutosavePipeline.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/NetworkSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/settingsPageConstants.ts",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectReleasePanel.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/useReleaseStatus.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/ChangedFilesView.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/CodeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMetricStrip.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/ReviewVerificationCard.tsx",
+            "src/dashboard/frontend/src/components/deft/DeftReviewCyclePanel.tsx",
+            "src/dashboard/frontend/src/components/deft/queries.ts",
+            "src/dashboard/frontend/src/components/explorer/edit/edit-workspace-http.ts",
+            "src/dashboard/frontend/src/components/frame/workspaceRows.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueChecksChip.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueChecksPanel.tsx",
+            "src/dashboard/frontend/src/components/issue-view/ShipProgress.tsx",
+            "src/dashboard/frontend/src/components/issue-view/types.ts",
+            "src/dashboard/frontend/src/components/loop/LoopPrsColumn.tsx",
+            "src/dashboard/frontend/src/components/mobile/IssueSheetSections.tsx",
+            "src/dashboard/frontend/src/components/mobile/issueSheetData.ts",
+            "src/dashboard/frontend/src/components/primitives/PullRequestBadge.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceActionBand.tsx",
+            "src/dashboard/frontend/src/components/workspace/ticketWorkspaceText.ts",
+            "src/dashboard/frontend/src/lib/networkStatus.ts",
+            "docs/GITHUB-STATE.md",
+            "configuration/network.mdx",
+            "changelog.d/pan-7396.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/NetworkStatus.test.tsx src/lib/networkStatus.test.ts src/components/Settings/sections/__tests__/NetworkSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "NetworkStatus.test.tsx passes",
+            "networkStatus.test.ts passes",
+            "NetworkSection.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Built: the item in the top bar, the notice with Resume now, the Network page in the settings, and the documents. Commits 89cd1ff54a7, edf28dab0c2, 61ee30e4ca6, 486ca55bb49, 2c5ed1097ba."
+        },
+        "items": [
+          {
+            "id": "operator-view.ac1",
+            "title": "Given a normal link, when the top bar renders, then it shows no network item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-view.ac2",
+            "title": "Given an outage, when the top bar renders, then it says since when and how old the GitHub data is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-view.ac3",
+            "title": "Given agents that a start held, when the operator clicks Resume now, then they are resumed and the notice goes away",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fix-red-main-silence",
+        "title": "A red main holds a merge also when the pull request text cannot be read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "simple",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/dashboard/server/services/red-main.ts",
+            "src/dashboard/server/services/__tests__/red-main.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/red-main.test.ts"
+          ],
+          "expected_outputs": [
+            "red-main.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Open. redMainHold (src/dashboard/server/services/red-main.ts) returns null from its catch when the text of the pull request gets no answer, although main is known to be red. Once the verdict is red, a text that cannot be read holds the merge, and the sentence says why."
+        },
+        "items": [
+          {
+            "id": "fix-red-main-silence.ac1",
+            "title": "Given a red main and a pull request text that gets no answer, when an automatic merge asks for the hold, then it waits, and the reason says that GitHub does not answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-red-main-silence.ac2",
+            "title": "Given a red main and a text that says it repairs main, when the merge asks, then it is let through as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fix-merge-same-pr",
+        "title": "After a lost connection the merge door asks about the pull request it tried to merge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "medium",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/merge-strike.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-queue-advance.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-queue-advance.test.ts"
+          ],
+          "expected_outputs": [
+            "merge-ops-clean-direct.test.ts passes",
+            "merge-queue-advance.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Open. runMerge (src/dashboard/server/routes/workspaces/merge-ops.ts) passes the address from the derived issue state to reconcileGitHubMergeStatus. It passes artifactUrl, the pull request the gate judged. The merge queue asks the gate before it drops an issue as already merged."
+        },
+        "items": [
+          {
+            "id": "fix-merge-same-pr.ac1",
+            "title": "Given an earlier merged pull request of the same issue in the local state, when the merge of the new one loses its connection, then the run ends as failed and not as merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-merge-same-pr.ac2",
+            "title": "Given a queued issue that the local state calls merged while GitHub shows an open pull request, when the queue is walked, then the entry stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fix-delete-fresh",
+        "title": "A .venv is deleted only on a fresh answer, and silence keeps it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "simple",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/dashboard/server/services/issue-state-for-decision.ts",
+            "src/dashboard/server/routes/resources/reclaim.ts",
+            "src/dashboard/server/routes/resources/disk-actions.ts",
+            "src/dashboard/server/services/__tests__/issue-state-unknown-pr.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-state-unknown-pr.test.ts tests/unit/dashboard/routes/resources-disk-actions.test.ts"
+          ],
+          "expected_outputs": [
+            "issue-state-unknown-pr.test.ts passes",
+            "resources-disk-actions.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Open. isIssueFinished in reclaim.ts and disk-actions.ts reads the derived state, which is local and has no age limit. Both ask one function in issue-state-for-decision.ts, which asks the tracker and GitHub now and answers false without an answer."
+        },
+        "items": [
+          {
+            "id": "fix-delete-fresh.ac1",
+            "title": "Given a local state that calls the issue merged while GitHub shows an open pull request, when a .venv is to be deleted, then it is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-delete-fresh.ac2",
+            "title": "Given GitHub and the tracker without an answer, when a .venv is to be deleted, then it is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-delete-fresh.ac3",
+            "title": "Given a tracker that says closed now, when a .venv is to be deleted, then it is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fix-due-merge-lane",
+        "title": "A due automatic merge asks in the foreground, and silence lets it wait",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T17:58:24Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "medium",
+          "issueLabel": "pan-7396",
+          "files_scope": [
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-window.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-executor.test.ts src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts src/dashboard/server/services/__tests__/auto-merge-window.test.ts"
+          ],
+          "expected_outputs": [
+            "auto-merge-executor.test.ts passes",
+            "auto-merge-scheduler.test.ts passes",
+            "auto-merge-window.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Open. processDueEntries (src/dashboard/server/services/auto-merge-executor.ts) and the schedule door ask in the background lane, which is refused while data is saved, and the row is blocked. They ask through decisionRead, and a row without an answer keeps its place. Merged with the current clock of PAN-7389 for windowRestart in stillWaits and judge."
+        },
+        "items": [
+          {
+            "id": "fix-due-merge-lane.ac1",
+            "title": "Given low-data mode, when a due row and the schedule door ask GitHub, then the reads go out in the foreground lane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-due-merge-lane.ac2",
+            "title": "Given GitHub without an answer, when a row is due, then the row stays pending and is not blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-due-merge-lane.ac3",
+            "title": "Given GitHub that answers that a check is red, when the row is due, then it is blocked as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "network-door",
+        "to": "one-pulse",
+        "type": "blocks"
+      },
+      {
+        "from": "one-pulse",
+        "to": "local-readers",
+        "type": "blocks"
+      },
+      {
+        "from": "local-readers",
+        "to": "decisions-fresh",
+        "type": "blocks"
+      },
+      {
+        "from": "local-readers",
+        "to": "issues-by-change",
+        "type": "blocks"
+      },
+      {
+        "from": "network-door",
+        "to": "bad-link-start",
+        "type": "blocks"
+      },
+      {
+        "from": "bad-link-start",
+        "to": "operator-view",
+        "type": "blocks"
+      },
+      {
+        "from": "decisions-fresh",
+        "to": "fix-red-main-silence",
+        "type": "blocks"
+      },
+      {
+        "from": "decisions-fresh",
+        "to": "fix-merge-same-pr",
+        "type": "blocks"
+      },
+      {
+        "from": "decisions-fresh",
+        "to": "fix-delete-fresh",
+        "type": "blocks"
+      },
+      {
+        "from": "decisions-fresh",
+        "to": "fix-due-merge-lane",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "version": "1",
+  "issueId": "PAN-7396",
+  "created": "2026-12-26T17:54:50.357Z",
+  "updated": "2026-12-26T17:58:24Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The plan was written after the code (order of the lead conversation, 2026-12-26). Done items name their commits and tests.",
+      "recordedAt": "2026-12-26T17:58:24Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Only criteria that the pull request can prove. AC-8 was measured by hand and is in the pull request text; AC-9 is compared after the deploy, on the issue.",
+      "recordedAt": "2026-12-26T17:58:24Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A deletion needs a fresh answer, and silence means keep (lead conversation, 2026-12-26).",
+      "recordedAt": "2026-12-26T17:58:24Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The local state has no age limit: it can be old while GitHub answers others.",
+      "mitigation": "Nothing that merges, deletes or closes takes its answer from it; the fix items close the places that did."
+    },
+    {
+      "id": "H2",
+      "summary": "The 503 answers of the approve, review-trigger and verdict routes without an answer from GitHub have no test of their own.",
+      "mitigation": "The function they ask is tested (issue-state-unknown-pr.test.ts); named in the pull request text."
+    }
+  ],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T17:54Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-26T17:54:50.357Z"
+    }
+  ],
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T17:54:50Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7396 (attempt 1/3):\n\nFailed check: incomplete-plan-items\n\nChecklist completion check FAILED — 0 incomplete item(s) remain:\n\n  The required xBRIEF checklist is missing or unreadable; return the issue to planning before completion.\n\nGive every listed id its own `Item: <id>` body line on a pushed commit, then close them all in one call: `pan task done PAN-7396 `. Then resubmit the review request."
+    }
+  ],
+  "items": {
+    "network-door": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "network-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "network-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "network-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "network-door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "one-pulse": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "one-pulse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "one-pulse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "one-pulse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "one-pulse.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "local-readers": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "local-readers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "local-readers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "local-readers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "local-readers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "issues-by-change": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "issues-by-change.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "issues-by-change.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "issues-by-change.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "decisions-fresh": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "decisions-fresh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "decisions-fresh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "decisions-fresh.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "bad-link-start": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "bad-link-start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "bad-link-start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "bad-link-start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "operator-view": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "operator-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "operator-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    },
+    "operator-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T17:58:24Z"
+    }
+  }
+}
