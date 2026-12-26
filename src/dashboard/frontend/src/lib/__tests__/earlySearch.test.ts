@@ -109,19 +109,36 @@ describe('early search box', () => {
 });
 
 describe('the handover to the app', () => {
-  it('claims the open box, stops listening and hands its text over once', () => {
+  it('claims the open box and hands its text over once', () => {
     ctrl('j');
     field().value = 'PAN-91';
 
     expect(claimEarlySearch()).toBe('conversations');
     discardUnclaimedEarlySearch();
     expect(field()).toHaveFocus();
-    expect(ctrl('k')).toBe(true);
-    expect(box()).not.toBeNull();
 
     expect(adoptEarlySearchText()).toBe('PAN-91');
     expect(box()).toBeNull();
+    expect(ctrl('k')).toBe(true);
+    expect(box()).toBeNull();
     expect(adoptEarlySearchText()).toBe('');
+  });
+
+  // The palette mounts a render after the claim. A second Ctrl+K in between
+  // toggles it closed again, and only the script can then remove the box.
+  it('still closes a claimed box on a second Ctrl+K', () => {
+    ctrl('k');
+    claimEarlySearch();
+
+    expect(ctrl('k')).toBe(false);
+    expect(box()).toBeNull();
+  });
+
+  it('stops listening at the claim when no box is open', () => {
+    expect(claimEarlySearch()).toBeNull();
+
+    expect(ctrl('k')).toBe(true);
+    expect(box()).toBeNull();
   });
 
   it('removes a box that nothing claimed and stops listening', () => {

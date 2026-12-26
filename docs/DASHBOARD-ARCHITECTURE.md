@@ -3677,12 +3677,14 @@ Escape or a second Ctrl+K removes it, and Enter does nothing.
 `lib/earlySearch.ts` hands it to the app in this order:
 
 1. `useAppShortcuts`, in an effect after the one that registers the shortcuts,
-   calls `claimEarlySearch()`: the box stops listening, and with a box open the
-   palette opens in the box's scope. The box keeps the focus and the text.
+   calls `claimEarlySearch()`: with a box open the palette opens in the box's
+   scope, and the box keeps the focus and the text. Without a box the script
+   stops listening here. With one it listens until step 2, so a second Ctrl+K
+   in between still removes the box the palette no longer opens for.
 2. `CommandPaletteHost` calls `adoptEarlySearchText()` from the ref callback of
-   its input, which has the focus by then. It takes the text, sets it as the
-   query and removes the box. Reading the text while rendering would lose a key
-   pressed in between.
+   its input, which has the focus by then. It stops the script, takes the text,
+   sets it as the query and removes the box. Reading the text while rendering
+   would lose a key pressed in between.
 3. `App` calls `discardUnclaimedEarlySearch()` in its mount effect. Effects of
    children run first, so the desktop dashboard has claimed its box by then; a
    route without a palette (the phone, a popout, a shared view) has not, and the

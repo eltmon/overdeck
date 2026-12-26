@@ -7,7 +7,7 @@
  * conversation. Import only types from `./CommandPalette`: a value import would
  * make that chunk eager.
  */
-import { Suspense, useCallback, useEffect, useState, type ReactNode, type Ref } from 'react';
+import { Suspense, useEffect, useState, type ReactNode, type Ref } from 'react';
 import { Command } from 'cmdk';
 import { Loader2, Zap } from 'lucide-react';
 
@@ -88,12 +88,13 @@ export function CommandPaletteHost(props: CommandPaletteHostProps) {
   const [searching, setSearching] = useState(false);
   // The early box (Ctrl+K before the app started) holds the focus and the text
   // until this input has the focus. A ref callback runs after autoFocus in the
-  // same commit, so no key falls between reading the text and taking over.
-  const adoptEarlyText = useCallback((input: HTMLInputElement | null) => {
+  // same commit, so no key falls between reading the text and taking over. A
+  // later call finds no box and changes nothing.
+  const adoptEarlyText = (input: HTMLInputElement | null) => {
     if (!input) return;
     const text = adoptEarlySearchText();
     if (text) setQuery(text);
-  }, []);
+  };
   return (
     <CommandPaletteFrame query={query} onQueryChange={setQuery} searching={searching} onClose={props.onClose} inputRef={adoptEarlyText}>
       <Suspense fallback={<p role="status" className="py-6 text-center text-sm text-muted-foreground">Loading search…</p>}>
