@@ -3,6 +3,7 @@ import type { OrderBook } from '@overdeck/contracts';
 import type { SequenceNode } from '../backlog/types.js';
 import { parseSequenceMd } from '../backlog/sequence-io.js';
 import type { NetworkLane } from '../network/network-call.js';
+import { settleWithin } from '../time-limit.js';
 import { findProjectByPath } from '../projects.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { backlogSequencePath, listOrderBookIds, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
@@ -369,6 +370,12 @@ export interface SpanningLandingDeps {
   verifyMerged?: (issueId: string) => Promise<{ merged: boolean }>;
   /** PAN-7353: the merge verdict of an open prerequisite from the last settled PR listing; defaults to `peekMergeLanding`. */
   peekMerge?: typeof peekMergeLanding;
+  /**
+   * PAN-7396: how long to wait for the proofs, for a reader that must answer
+   * from local state. A proof that takes longer reads as unmerged now, goes
+   * on, and is there for the next read. Without it the caller waits for every proof.
+   */
+  waitMs?: number;
 }
 
 /**
@@ -377,10 +384,29 @@ export interface SpanningLandingDeps {
  * read; a negative one is, so a late merge shows at once.
  */
 const provenMerged = new Set<string>();
+/** Proofs still running, so a reader that did not wait and the next one share a single forge read. */
+const runningProofs = new Map<string, Promise<boolean>>();
+
+function proveMerged(id: string, verify: NonNullable<SpanningLandingDeps['verifyMerged']>): Promise<boolean> {
+  const running = runningProofs.get(id);
+  if (running) return running;
+  const proof = (async () => {
+    try {
+      const merged = (await verify(id)).merged === true;
+      if (merged) provenMerged.add(id);
+      return merged;
+    } catch {
+      return false;
+    }
+  })().finally(() => runningProofs.delete(id));
+  runningProofs.set(id, proof);
+  return proof;
+}
 
 /** Test seam: no production caller; tests reset the merged-verdict memo between cases. */
 export function clearSpanningLandingMemo(): void {
   provenMerged.clear();
+  runningProofs.clear();
 }
 
 async function defaultVerifyMerged(issueId: string): Promise<{ merged: boolean }> {
@@ -414,13 +440,10 @@ export async function readSpanningLandings(
   });
   const verdicts = await Promise.all(closedSpanning.map(async (id) => {
     if (provenMerged.has(id)) return [id, true] as const;
-    try {
-      const merged = (await verify(id)).merged === true;
-      if (merged) provenMerged.add(id);
-      return [id, merged] as const;
-    } catch {
-      return [id, false] as const;
-    }
+    const proof = proveMerged(id, verify);
+    const merged = deps.waitMs === undefined ? await proof
+      : await settleWithin(proof, deps.waitMs, () => new Error('the merge proof takes longer')).catch(() => false);
+    return [id, merged] as const;
   }));
   return new Map(verdicts);
 }

@@ -332,6 +332,8 @@ function canLookUpWith(sources: OrderIssueSources | undefined): ((issueId: strin
 
 /** PAN-7396: how long reading the books waits for a tracker. A later answer shows at the next read. */
 const READ_LOOKUP_LIMIT_MS = 800;
+/** PAN-7396: an orders read answers from local state in under a second, so what the lookup left is all the merge proofs get. */
+const READ_LIMIT_MS = 900;
 
 /**
  * PAN-6923 D-8: ask the tracker for the uncached issues of every book that is not archived
@@ -427,7 +429,7 @@ function enrichBook(
 /** PAN-6944: the merge proof a one-book read needs: this book and every book its phase depends on. */
 async function singleBookLandings(book: OrderBook, deps: OrdersRouteDeps, projectKey?: string): Promise<SpanningLandings> {
   const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
-  return readBookSpanningLandings([book, ...listBooks(stateRoot)], deps.issueLookup ?? liveOrderIssueLookup, deps.spanning);
+  return readBookSpanningLandings([book, ...listBooks(stateRoot)], deps.issueLookup ?? liveOrderIssueLookup, { waitMs: READ_LIMIT_MS - READ_LOOKUP_LIMIT_MS, ...deps.spanning });
 }
 
 /**
@@ -488,9 +490,11 @@ export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: 
     const { stateRoot } = resolved;
     // PAN-6923 NFR-1: one sources object for both the backfill lookup and every book's validation.
     const sources = issueSourcesFor(deps, bookRefFrom(resolved));
+    const startedAt = performance.now();
     await backfillFor(deps, sources)(listBooks(stateRoot));
+    const waitMs = Math.max(READ_LIMIT_MS - READ_LOOKUP_LIMIT_MS, READ_LIMIT_MS - (performance.now() - startedAt));
     const built = buildOrdersReadSnapshot(deps, projectKey, sources);
-    const snapshot = { ...built, landings: await readBookSpanningLandings(built.books, built.issueLookup, deps.spanning) };
+    const snapshot = { ...built, landings: await readBookSpanningLandings(built.books, built.issueLookup, { waitMs, ...deps.spanning }) };
     const phases = bookPhases(snapshot.books, snapshot.issueLookup, snapshot.landings);
     if (snapshot.project === undefined) {
       return { books: snapshot.books.map((book) => scopeOrderBookRead(enrichBook(book, deps, snapshot, undefined, phases), scope)) };

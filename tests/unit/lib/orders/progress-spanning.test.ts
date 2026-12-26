@@ -328,3 +328,30 @@ describe('release wait for a parked producer (PAN-6944)', () => {
     expect(deps.findMergedPr).not.toHaveBeenCalled();
   });
 });
+
+describe('a reader that answers from local state (PAN-7396)', () => {
+  it('waits no longer than waitMs, shares the running proof, and has its verdict on the next read', async () => {
+    vi.useFakeTimers();
+    try {
+      clearSpanningLandingMemo();
+      mockHasRegisteredMembers.mockReturnValue(true);
+      let answer!: (value: { merged: boolean }) => void;
+      const verifyMerged = vi.fn(() => new Promise<{ merged: boolean }>((resolve) => { answer = resolve; }));
+      const closed = lookup({ 'SVC-42': { open: false }, 'SVC-43': {} });
+      const read = () => readBookSpanningLandings([svcBook], closed, { verifyMerged, waitMs: 100 });
+      for (let i = 0; i < 2; i += 1) {
+        const landings = read();
+        await vi.advanceTimersByTimeAsync(100);
+        expect((await landings).get('SVC-42')).toBe(false);
+      }
+      expect(verifyMerged).toHaveBeenCalledTimes(1);
+      answer({ merged: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await read()).get('SVC-42')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      clearSpanningLandingMemo();
+      mockHasRegisteredMembers.mockReturnValue(false);
+    }
+  });
+});
