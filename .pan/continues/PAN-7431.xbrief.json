@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7431",
   "created": "2026-12-26T21:29:29.479Z",
-  "updated": "2026-12-26T21:37:36.933Z",
+  "updated": "2026-12-26T21:44:04.326Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -16,9 +16,10 @@
       "doneAt": "2026-12-26T21:37:36.933Z"
     },
     "start-doors": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7431",
-      "claimedAt": "2026-12-26T21:37:27.096Z"
+      "claimedAt": "2026-12-26T21:37:27.096Z",
+      "doneAt": "2026-12-26T21:44:04.326Z"
     },
     "policy-and-launch-gate.ac1": {
       "status": "completed",
@@ -39,6 +40,26 @@
     "policy-and-launch-gate.ac5": {
       "status": "completed",
       "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "start-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "start-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "start-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "start-doors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "start-doors.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
     }
   }
 }
