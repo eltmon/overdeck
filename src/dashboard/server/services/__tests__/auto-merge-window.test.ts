@@ -33,17 +33,17 @@ function pullRequest() {
   const pr = { head: HEAD_A, checks: 'pending' as PrFacts['checks'], mergeable: true as boolean | null, draft: false, changesRequested: false, error: undefined as string | undefined, updatedAt: at(0) };
   let reviews: GitHubReviewRecord[] = [];
   let number = 0;
-  const review = (state: string, login = 'eltmon', head = pr.head) => {
+  const review = (state: string, login = 'eltmon', head = pr.head, submitted = minute) => {
     number += 1;
-    reviews = [...reviews, { state, databaseId: number, submittedAt: at(minute), author: { login }, authorAssociation: 'OWNER', commit: { oid: head } }];
+    reviews = [...reviews, { state, databaseId: number, submittedAt: at(submitted), author: { login }, authorAssociation: 'OWNER', commit: { oid: head } }];
     pr.updatedAt = at(minute);
   };
-  // As in production, one read of the PR answers every question of a minute.
-  let known: { key: string; facts: PrFacts } | null = null;
-  const getFacts = vi.fn(async () => {
-    const key = JSON.stringify([minute, { ...pr, updatedAt: '' }]);
-    if (known?.key !== key) {
-      known = { key, facts: {
+  // As in production, one read of the PR answers for a while; an uncached read and a forgotten one ask again.
+  const cache = { minutes: 0.9 };
+  let known: { at: number; facts: PrFacts } | null = null;
+  const getFacts = vi.fn(async (_id: string, options?: { fresh?: boolean }) => {
+    if (!known || options?.fresh || known.facts.error || minute - known.at >= cache.minutes) {
+      known = { at: minute, facts: {
         ...emptyPrFacts('PAN-42'), forge: 'github', url: URL, number: 42, exists: true, open: true, headSha: pr.head, headBranch: 'feature/pan-42',
         reviewDecision: '', testChecks: pr.checks === 'green' ? 'green' : 'none', testJobSucceeded: pr.checks === 'green',
         checks: pr.checks, mergeable: pr.mergeable, draft: pr.draft, changesRequested: pr.changesRequested, ...(pr.error ? { error: pr.error } : {}),
@@ -61,7 +61,7 @@ function pullRequest() {
   const rows: PendingAutoMerge[] = [];
   const latest = () => rows.at(-1) ?? null;
   const set = (id: number, change: Partial<PendingAutoMerge>) => { Object.assign(rows.find((row) => row.id === id)!, change); return true; };
-  const mergeIssue = vi.fn(async (_id: string, _head: string) => ({ success: true, outcome: 'merged' }));
+  const mergeIssue = vi.fn(async (_id: string, _head: string): Promise<{ success: boolean; outcome?: string; deferred?: boolean; error?: string; rebasedHead?: string }> => ({ success: true, outcome: 'merged' }));
   const noteWait = vi.fn();
   const rollup = () => [pr.checks === 'pending' ? { status: 'IN_PROGRESS', conclusion: null } : { status: 'COMPLETED', conclusion: pr.checks === 'red' ? 'FAILURE' : 'SUCCESS' }];
   const policy = {
@@ -94,12 +94,13 @@ function pullRequest() {
     now: () => new Date(at(minute)), listEntries: () => rows, isEligible: eligible, mergeGate: gate, mergeIssue, noteWait, noteHold: () => {}, log: () => {},
     deftHold: async () => null, releaseHold: async () => null, redMainHold: async () => null, readTrackerIssue: async () => ({ open: true }),
     latestEntry: latest, endQueuedRun: () => true, getMergeRetryCount: () => 0, setMergeRetryCount: () => {},
+    requeueAtHead: (id, scheduledMergeAt, headSha) => set(id, { status: 'pending', scheduledMergeAt, scheduledAt: at(minute), headSha }), forgetFacts: () => { known = null; },
     transition: (id) => set(id, { status: 'merging' }), markMerged: (id) => set(id, { status: 'merged' }),
     markBlocked: (id, reason) => set(id, { status: 'blocked', failureReason: reason } as Partial<PendingAutoMerge>),
   });
   /** One scheduler pass and one executor tick at this minute. */
   const step = async (m: number) => { minute = m; const outcome = await pass(); await tick(); return outcome; };
-  return { pr, review, rows, latest, step, at, mergeIssue, noteWait, getFacts, readReviews, moveTo: (m: number) => { minute = m; } };
+  return { pr, cache, review, rows, latest, step, at, mergeIssue, noteWait, getFacts, readReviews, moveTo: (m: number) => { minute = m; } };
 }
 
 describe('the window to cancel starts at the approval (PAN-7368)', () => {
@@ -250,6 +251,38 @@ describe('the window to cancel starts at the approval (PAN-7368)', () => {
     world.pr.error = undefined;
     await world.step(121);
     expect(world.latest()).toMatchObject({ status: 'pending', scheduledMergeAt: world.at(126) });
+  });
+
+  it('keeps a row whose branch the server updated, although the facts are from before the push (PAN-7389)', async () => {
+    world.review('APPROVED');
+    await world.step(1);
+    world.pr.checks = 'green';
+    world.cache.minutes = 1.1; // The door took so long that the row is due before the facts of its merge tick expire.
+    world.mergeIssue.mockImplementationOnce(async () => {
+      world.pr.head = HEAD_B;
+      world.pr.checks = 'pending';
+      world.review('APPROVED'); // The approval, carried to the pushed head.
+      return { success: false, deferred: true, error: 'waits for the checks of #42', rebasedHead: HEAD_B };
+    });
+    await world.step(6);
+    await world.step(7);
+    expect(world.rows).toHaveLength(1);
+    expect(world.latest()).toMatchObject({ status: 'pending', headSha: HEAD_B });
+    world.pr.checks = 'green';
+    await world.step(20);
+    expect(world.mergeIssue).toHaveBeenLastCalledWith('PAN-42', HEAD_B, 'feature');
+    expect(world.latest()!.status).toBe('merged');
+  });
+
+  it('is stopped at most once by an approval time in the future (PAN-7389)', async () => {
+    world.review('APPROVED', 'eltmon', HEAD_A, 40);
+    for (const minute of [1, 2, 3, 7, 20]) await world.step(minute);
+    expect(world.rows).toHaveLength(1);
+    for (const minute of [41, 42, 43, 44]) await world.step(minute);
+    expect(world.rows).toHaveLength(2);
+    world.pr.checks = 'green';
+    await world.step(50);
+    expect(world.latest()!.status).toBe('merged');
   });
 
   it('gives a new head its own 5 minutes, from its approval', async () => {

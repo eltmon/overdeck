@@ -16,7 +16,7 @@ vi.mock('../../project-repos.js', async (importOriginal) => ({
 }));
 
 import { withGitHubCaller } from '../../github-quota/caller-context.js';
-import { getPrFacts, resetPrFactsCache } from '../pr-facts.js';
+import { forgetPrFacts, getPrFacts, resetPrFactsCache } from '../pr-facts.js';
 
 /** A forge read that stays pending until `resolve` is called. */
 function deferredRead(result: { pr: null; error?: string }) {
@@ -73,6 +73,16 @@ describe('getPrFacts single-flight (PAN-6442)', () => {
     // The fresh read is what later callers see.
     await getPrFacts('PAN-6442');
     expect(mocks.fetchIssuePullRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets the facts of one issue only (PAN-7389)', async () => {
+    await getPrFacts('PAN-1');
+    await getPrFacts('PAN-2');
+    forgetPrFacts('pan-1');
+    await getPrFacts('PAN-2');
+    expect(mocks.fetchIssuePullRequest).toHaveBeenCalledTimes(2);
+    await getPrFacts('PAN-1');
+    expect(mocks.fetchIssuePullRequest).toHaveBeenCalledTimes(3);
   });
 
   it("an essential caller does not join a close-out caller's in-flight read", async () => {

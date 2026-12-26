@@ -21,7 +21,7 @@ import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { CHECKS_WAIT_LIMIT_MS, CHECKS_WAIT_OVER, approvedAfterScheduling } from '../../../lib/cloister/auto-merge-config.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
 import { releaseAutoMergeHold } from '../../../lib/cloister/factory-release-store.js';
-import { forgeUnfinished, type MergeReadiness, type PrFacts } from '../../../lib/cloister/pr-facts.js';
+import { forgeUnfinished, forgetPrFacts, type MergeReadiness, type PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { checksWaitNote } from './merge-check-wait.js';
 import { getMergeRun, setMergeRun } from './merge-queue-service.js';
 import { redMainHold, redMainRepairUnknown } from './red-main.js';
@@ -117,6 +117,8 @@ export interface AutoMergeExecutorDeps {
   requeueToPending?: (id: number, nextScheduledMergeAt: string) => boolean;
   /** PAN-7238: requeue bound to the head the server pushed. */
   requeueAtHead?: (id: number, nextScheduledMergeAt: string, headSha: string) => boolean;
+  /** PAN-7389: drops the cached PR facts of an issue whose head the server pushed; `forgetPrFacts` by default. */
+  forgetFacts?: (issueId: string) => void;
   /** PAN-7272: why no automatic merge of this PR may start now, or null; `redMainHold` by default. */
   redMainHold?: (issueId: string, prNumber: number | null | undefined) => Promise<string | null>;
   /** PAN-7272: the red-main patrol has not looked at the project since the start; `redMainRepairUnknown` by default. */
@@ -323,11 +325,11 @@ async function askGate(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge, opt
  * approval that was withdrawn and given again (PAN-7368) each get a window of
  * their own: blocking the row lets the scheduler arm a new one.
  */
-function windowRestart(entry: PendingAutoMerge, facts: GateFacts): string | null {
+function windowRestart(entry: PendingAutoMerge, facts: GateFacts, now: Date): string | null {
   if (headMoved(entry, facts)) {
     return `${entry.issueId} PR head moved from ${entry.headSha!.slice(0, 12)} to ${facts.headSha!.slice(0, 12)} since the auto-merge was scheduled`;
   }
-  if (approvedAfterScheduling(facts.approvedAt, entry)) {
+  if (approvedAfterScheduling(facts.approvedAt, entry, now.getTime())) {
     return `${entry.issueId} was approved again at ${facts.approvedAt}, after the auto-merge was scheduled`;
   }
   return null;
@@ -339,7 +341,7 @@ function windowRestart(entry: PendingAutoMerge, facts: GateFacts): string | null
  * failed read changes nothing before the row is due. A merge set is left to
  * the due tick: its gate reads every member and git, and its window starts at green.
  */
-async function endBrokenWindows(deps: AutoMergeExecutorDeps, entries: readonly PendingAutoMerge[]): Promise<void> {
+async function endBrokenWindows(deps: AutoMergeExecutorDeps, entries: readonly PendingAutoMerge[], now: () => Date): Promise<void> {
   const log = deps.log ?? console.log;
   for (const entry of entries) {
     try {
@@ -349,7 +351,7 @@ async function endBrokenWindows(deps: AutoMergeExecutorDeps, entries: readonly P
       const gateFacts: GateFacts = facts;
       const refused = !ready && !gateFacts.error && (gateFacts.approvedAtHead === false || gateFacts.changesRequested || gateFacts.draft
         || gateFacts.checks === 'red' || gateFacts.mergeable === false);
-      const ended = windowRestart(entry, gateFacts) ?? (refused ? `${entry.issueId} is not ready to merge: ${reason ?? 'the merge gate refused it'}` : null);
+      const ended = windowRestart(entry, gateFacts, now()) ?? (refused ? `${entry.issueId} is not ready to merge: ${reason ?? 'the merge gate refused it'}` : null);
       if (ended) (deps.markBlocked ?? markBlocked)(entry.id, ended);
     } catch (error) {
       log(`[auto-merge] could not check ${entry.issueId} inside its window: ${error instanceof Error ? error.message : String(error)}`);
@@ -362,7 +364,7 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
   const nowDate = now();
   const injected = deps.listEntries?.();
   await endBrokenWindows(deps, (injected ?? listActiveAutoMerges())
-    .filter((entry) => entry.status === 'pending' && entry.headSha && Date.parse(entry.scheduledMergeAt) > nowDate.getTime()));
+    .filter((entry) => entry.status === 'pending' && entry.headSha && Date.parse(entry.scheduledMergeAt) > nowDate.getTime()), now);
   const entries = injected
     ? injected
       .filter((entry) => entry.status === 'pending' && Date.parse(entry.scheduledMergeAt) <= nowDate.getTime())
@@ -428,7 +430,8 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     // scheduling and the cooldown expiring must stop the merge.
     const gate = await askGate(deps, entry, options);
     const gateFacts: GateFacts = gate.facts;
-    const restart = windowRestart(entry, gateFacts);
+    // The current time: an earlier merge of this tick can take minutes, and an approval given meanwhile is not in the future.
+    const restart = windowRestart(entry, gateFacts, now());
     let waitedOut = false;
     if (!gate.ready && !restart && gateFacts.approvedAtHead !== false && forgeUnfinished(gateFacts)) {
       const wait = checkWaits.get(entry.id);
@@ -511,6 +514,8 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
         const requeued = result.rebasedHead
           ? (deps.requeueAtHead ?? requeueAtHead)(entry.id, retryAt, result.rebasedHead)
           : (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
+        // The facts from before the push name the old head, and the eligibility would refuse it.
+        if (result.rebasedHead) (deps.forgetFacts ?? forgetPrFacts)(entry.issueId);
         log(requeued
           ? `[auto-merge] merge deferred for ${entry.issueId}; requeued without consuming retry budget for ${retryAt}`
           : `[auto-merge] failed to requeue deferred merge for ${entry.issueId} (#${entry.id})`);
