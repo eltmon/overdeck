@@ -33,6 +33,7 @@ import { ConversationPanel } from '../chat/ConversationPanel';
 import { PendingAgentRequestCards } from '../chat/PendingAgentRequestCard';
 import { StartAgentCta } from '../issue-view/StartAgentCta';
 import { XTerminal } from '../XTerminal';
+import { OpenConversationButton } from '../XTerminalStatusBanner';
 import { useConversationUiState } from '../../hooks/useConversationUiState';
 import { agentDisplayName, agentToConversation, isEndedAgent, sortIssueAgents, type SessionAgent } from '../../lib/agentConversation';
 import { getFriendlyModelName } from '../../lib/dashboard-utils';
@@ -576,7 +577,12 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       {(outcome ?? SESSION_ENDED_FALLBACK).label} — no live terminal to attach.
     </div>
   ) : (
-    <XTerminal key={agent.id} sessionName={agent.id} focusKey={agent.id} />
+    <XTerminal
+      key={agent.id}
+      sessionName={agent.id}
+      focusKey={agent.id}
+      wayOut={onChangeView && <OpenConversationButton onClick={() => onChangeView('conversation')} />}
+    />
   );
 
   if (layout === 'conversation-header') {

@@ -91,11 +91,25 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   `terminalReconnectPolicy.ts`: delays are 1s, 2s, 4s, then a flat 5s.
 - Reconnect state stays outside xterm scrollback in a status overlay; exhaustion keeps
   the terminal mounted and offers a manual Reconnect action.
-- Close code `4404` means the tmux session is still gone after the server-side wait and
-  is fatal: the overlay says "This session has ended". Close code `4504` means Herdr did not
-  answer, so the client names the backend and keeps retrying (PAN-7053). Close code `4503` means the dashboard is gracefully restarting, so the UI
-  shows calm "Dashboard restarting" copy and uses the same patient reconnect policy;
-  `handleShutdownSignal` broadcasts `4503` before server teardown.
+- The close code is the server's answer, and the page repeats what it says
+  (`lib/terminalCloseStatus.ts`, PAN-7454). Only a close without an answer reads "Connection lost":
+
+  | Close | Text on the page | Retries |
+  |---|---|---|
+  | `1000` (the session stopped) | "Checking whether this session is still running…" | yes, the patient policy |
+  | first `4404 session-not-found` | "Checking whether this session is still running…" | once, after 3 s (a respawn may bring the pane back) |
+  | second `4404`, this terminal showed output before | "This session has ended." | no; **Try again** |
+  | second `4404`, no output yet | "There is no terminal for this session." | no; **Try again** |
+  | `4404 stale-terminal-handle` | "This tab's terminal is gone. Open the agent from its issue." | no |
+  | `4503` (planned restart, sent by `handleShutdownSignal`) | "Dashboard restarting — reconnecting automatically…" | yes, the patient policy |
+  | `4504` (Herdr did not answer, PAN-7053) | names Herdr as the backend that does not answer | yes, the patient policy |
+  | `1006`, `1008` and any other | "Connection lost — reconnecting…" | yes, the patient policy |
+
+  When the terminal is gone, the host adds a way out, such as **Open conversation** (`wayOut`).
+- The session is an agent name. A saved Herdr handle (`term_…`) attaches to the agent whose live pane
+  carries it; without one the server closes with `4404 stale-terminal-handle`.
+- The server logs one line for every terminal it closes, with the session, the code and the reason
+  (`closeTerminal` in `ws-terminal-close.ts`), except for its own planned restart.
 - PTY waits for the tmux session to exist (`sessionExists` + respawn-pending waits) before spawning
 - Attach uses a deterministic snapshot protocol: the server sends a `snapshot` control frame,
   the client acks `ready`, and only then does live data flow (`readyForLiveData` in XTerminal.tsx);

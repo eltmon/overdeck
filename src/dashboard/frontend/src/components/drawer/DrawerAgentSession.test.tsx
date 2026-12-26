@@ -22,8 +22,8 @@ vi.mock('../chat/ConversationPanel', () => ({
 }));
 
 vi.mock('../XTerminal', () => ({
-  XTerminal: ({ sessionName }: { sessionName: string }) => (
-    <div data-testid="xterminal">{sessionName}</div>
+  XTerminal: ({ sessionName, wayOut }: { sessionName: string; wayOut?: import('react').ReactNode }) => (
+    <div data-testid="xterminal">{sessionName}{wayOut}</div>
   ),
 }));
 
@@ -802,6 +802,21 @@ describe('DrawerAgentSession pinned agent-request card (PAN-5541 WI-6b)', () => 
       return { data: null };
     });
   }
+
+  it('PAN-7454: a terminal that is gone switches to the conversation', () => {
+    const onChangeView = vi.fn();
+    render(
+      <DrawerAgentSession
+        view="terminal"
+        agents={[agent({ id: 'agent-pan-1', role: 'work' })]}
+        agentId="agent-pan-1"
+        onSelectAgent={vi.fn()}
+        onChangeView={onChangeView}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open conversation' }));
+    expect(onChangeView).toHaveBeenCalledWith('conversation');
+  });
 
   it('renders the password input in the terminal view (AC1)', () => {
     seedPendingRequest();

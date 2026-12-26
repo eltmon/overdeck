@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
@@ -52,8 +52,8 @@ vi.mock('../../chat/ChatMarkdown', () => ({
 }));
 
 vi.mock('../../XTerminal', () => ({
-  XTerminal: ({ sessionName }: { sessionName: string }) => (
-    <div data-testid="x-terminal">{sessionName}</div>
+  XTerminal: ({ sessionName, wayOut }: { sessionName: string; wayOut?: import('react').ReactNode }) => (
+    <div data-testid="x-terminal">{sessionName}{wayOut}</div>
   ),
 }));
 
@@ -186,6 +186,21 @@ describe('SessionPanel', () => {
     fireEvent.click(screen.getByText('Terminal'));
     fireEvent.click(screen.getByText('Conversation'));
     expect(screen.getByTestId('chat-markdown')).toBeInTheDocument();
+  });
+
+  it('PAN-7454: a terminal that is gone offers the conversation, and Resume only for a work session', () => {
+    const { unmount } = render(<SessionPanel issueId="PAN-1" session={makeSession({ type: 'work', hasJsonl: true })} />);
+    fireEvent.click(screen.getByText('Terminal'));
+    const terminal = within(screen.getByTestId('x-terminal'));
+    expect(terminal.getByTestId('session-resume-button')).toBeInTheDocument();
+    fireEvent.click(terminal.getByRole('button', { name: 'Open conversation' }));
+    expect(screen.getByTestId('conversation-panel')).toBeInTheDocument();
+    unmount();
+
+    render(<SessionPanel issueId="PAN-1" session={makeSession({ sessionId: 'sess-test', type: 'test', hasJsonl: false })} />);
+    fireEvent.click(screen.getByText('Terminal'));
+    expect(within(screen.getByTestId('x-terminal')).queryByRole('button')).toBeNull();
+    expect(screen.queryByTestId('session-resume-button')).toBeNull();
   });
 
   it('persists view toggle to localStorage per session', () => {

@@ -1066,6 +1066,7 @@ describe('XTerminal - patient reconnect', () => {
     render(<XTerminal sessionName="test-session" onDisconnect={onDisconnect} />);
     await act(async () => vi.advanceTimersByTimeAsync(0));
 
+    act(() => MockWebSocket.instances[0].onmessage?.({ data: `\u0000${JSON.stringify({ type: 'snapshot', cols: 80, rows: 24, data: 'hello' })}` }));
     act(() => MockWebSocket.instances[0].onclose?.({ code: 4404, reason: 'missing' }));
     await act(async () => vi.advanceTimersByTimeAsync(3_000));
 
@@ -1088,22 +1089,75 @@ describe('XTerminal - patient reconnect', () => {
     render(<XTerminal sessionName="test-session" />);
     await act(async () => vi.advanceTimersByTimeAsync(0));
 
+    act(() => MockWebSocket.instances[0].onmessage?.({ data: `\u0000${JSON.stringify({ type: 'snapshot', cols: 80, rows: 24, data: 'hello' })}` }));
     act(() => MockWebSocket.instances[0].onclose?.({ code: 4404, reason: 'missing' }));
-    expect(screen.getByRole('status')).toHaveTextContent('reconnecting');
+    expect(screen.getByRole('status')).toHaveTextContent('Checking whether this session is still running');
     await act(async () => vi.advanceTimersByTimeAsync(3_000));
     act(() => MockWebSocket.instances[1].onclose?.({ code: 4404, reason: 'missing' }));
 
     expect(screen.getByRole('status')).toHaveTextContent('This session has ended.');
     expect(screen.getByRole('status')).not.toHaveTextContent('reconnecting');
-    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(MockWebSocket.instances).toHaveLength(3);
 
     // A manual attempt gets its own one retry.
     act(() => MockWebSocket.instances[2].onclose?.({ code: 4404, reason: 'missing' }));
-    expect(screen.getByRole('status')).toHaveTextContent('reconnecting');
+    expect(screen.getByRole('status')).toHaveTextContent('Checking whether');
     await act(async () => vi.advanceTimersByTimeAsync(3_000));
     expect(MockWebSocket.instances).toHaveLength(4);
+  });
+
+  it('PAN-7454: never says "Connection lost" after a 4404', async () => {
+    const onDisconnect = vi.fn();
+    render(<XTerminal sessionName="agent-pan-1-nobody" onDisconnect={onDisconnect} wayOut={<button type="button">Open conversation</button>} />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+
+    act(() => MockWebSocket.instances[0].onclose?.({ code: 4404, reason: 'session-not-found' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Checking whether this session is still running…');
+    expect(screen.queryByRole('button', { name: 'Open conversation' })).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    act(() => MockWebSocket.instances[1].onclose?.({ code: 4404, reason: 'session-not-found' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('There is no terminal for this session.');
+    expect(screen.getByRole('button', { name: 'Open conversation' })).toBeInTheDocument();
+    expect(onDisconnect).toHaveBeenCalledOnce();
+    const term = (Terminal as unknown as { instances: Array<{ writeln: ReturnType<typeof vi.fn> }> }).instances[0];
+    expect(term.writeln).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(MockWebSocket.instances).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByRole('status')).not.toHaveTextContent('Connection lost');
+  });
+
+  it('PAN-7454: an old handle stops at once and says the terminal is gone', async () => {
+    render(<XTerminal sessionName="term_66390d8e1e6bbb2" />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+
+    act(() => MockWebSocket.instances[0].onclose?.({ code: 4404, reason: 'stale-terminal-handle' }));
+    expect(screen.getByRole('status')).toHaveTextContent("This tab's terminal is gone. Open the agent from its issue.");
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it('PAN-7454: another session gets its own retry and no message of the last one', async () => {
+    const { rerender } = render(<XTerminal sessionName="agent-pan-1" />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    act(() => MockWebSocket.instances[0].onmessage?.({ data: `\u0000${JSON.stringify({ type: 'snapshot', cols: 80, rows: 24, data: 'hello' })}` }));
+    act(() => MockWebSocket.instances[0].onclose?.({ code: 4404, reason: 'session-not-found' }));
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    act(() => MockWebSocket.instances[1].onclose?.({ code: 4404, reason: 'session-not-found' }));
+    expect(screen.getByRole('status')).toHaveTextContent('This session has ended.');
+
+    rerender(<XTerminal sessionName="agent-pan-2" />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByRole('status')).toBeNull();
+    act(() => MockWebSocket.instances[2].onclose?.({ code: 4404, reason: 'session-not-found' }));
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    act(() => MockWebSocket.instances[3].onclose?.({ code: 4404, reason: 'session-not-found' }));
+    expect(screen.getByRole('status')).toHaveTextContent('There is no terminal for this session.');
   });
 
   it('names Herdr and keeps retrying while the terminal backend is down (PAN-7053)', async () => {
@@ -1124,6 +1178,7 @@ describe('XTerminal - patient reconnect', () => {
     render(<XTerminal sessionName="test-session" onDisconnect={onDisconnect} />);
     await act(async () => vi.advanceTimersByTimeAsync(0));
 
+    act(() => MockWebSocket.instances[0].onmessage?.({ data: `\u0000${JSON.stringify({ type: 'snapshot', cols: 80, rows: 24, data: 'hello' })}` }));
     act(() => MockWebSocket.instances[0].onclose?.({ code: 4404, reason: 'missing' }));
     await act(async () => vi.advanceTimersByTimeAsync(3_000));
 
