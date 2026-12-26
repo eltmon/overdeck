@@ -4190,9 +4190,14 @@ User docs: `features/usage.mdx`.
   so a saved key, source edit or access change still reads at once. Manual
   refresh (`refreshPlanUsage({ manual: true })`) enforces this failure backoff
   on every unit, native `claude`/`codex`/`pool` included, not only the S2
-  `collector:`/`hub:`/`http:` units below. This per-unit state is process-local
-  and in memory only: it is lost, and every unit reads at once, across a
-  dashboard restart. Parsers
+  `collector:`/`hub:`/`http:` units below. Each unit's readings
+  and schedule survive a dashboard restart (PAN-7440,
+  `services/plan-usage-kept.ts`): they are kept in `kept-starts.json` under a
+  hash of the unit, its usage access and its login (Claude's email, Codex's
+  account, a source's URL). A start publishes them first and then reads only
+  what is due; a `Retry-After` and the 6-hour wait of a refused login hold.
+  Another login or a withdrawn access restores nothing. The file is 0600 and
+  holds account emails, never a token, key or URL. Parsers
   live in `src/lib/plan-usage/` (`claude.ts`, `codex.ts`); the pool reader uses
   the same parsers. After each pool read the service applies reset-first routing
   to that same reading (`applyPoolRouting`) and stores it (`setPoolSnapshot`),
