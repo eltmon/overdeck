@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { Agent } from '../../types';
+import { terminalHandle } from '@overdeck/contracts';
+import { useDashboardStore } from '../../lib/store';
+import type { Agent, BackendPane } from '../../types';
 import type { IssueViewModel, OperatorNeedsYou } from './types';
 import { IssueBannerSlot } from './IssueBannerSlot';
 import { useNeedsYouActions } from './useNeedsYouActions';
@@ -133,17 +135,21 @@ describe('IssueBannerSlot', () => {
     expect(unpauseMutate).toHaveBeenCalledWith({ agentId: 'agent-pan-1-review-security' });
   });
 
-  it('resolves a Herdr terminalId session id to the real agent id for Open conversation', () => {
-    const onOpenAgentConversation = vi.fn();
-    let invoke: (() => void) | undefined;
-    function Probe() {
-      const resolveAction = useNeedsYouActions(new Map([['term_abc123', 'agent-pan-1-review-security']]), onOpenAgentConversation);
-      invoke = resolveAction({ kind: 'awaiting_input', sessionId: 'term_abc123', prompt: 'Which storage path?' })?.invoke;
-      return null;
+  it('PAN-7454: a live Herdr pane answers for an agent that is not recorded yet', () => {
+    const agentId = 'agent-pan-1-review';
+    const herdrPane: BackendPane = {
+      id: 'w1:p2', agentId, issue: 'PAN-1', role: 'review', harness: 'claude-code', model: 'claude-sonnet-5',
+      state: 'blocked', terminalId: terminalHandle('term_66390d8e1e6bbb2'),
+    };
+    useDashboardStore.setState({ backendPanesById: { [herdrPane.id]: herdrPane } });
+    try {
+      const onOpenAgentConversation = vi.fn();
+      renderSlot([{ kind: 'awaiting_input', sessionId: agentId, prompt: 'Which storage path?' }], [], onOpenAgentConversation);
+      fireEvent.click(screen.getByRole('button', { name: 'Open conversation' }));
+      expect(onOpenAgentConversation).toHaveBeenCalledWith(agentId);
+    } finally {
+      useDashboardStore.setState({ backendPanesById: {} });
     }
-    render(<Probe />);
-    invoke?.();
-    expect(onOpenAgentConversation).toHaveBeenCalledWith('agent-pan-1-review-security');
   });
 
   it.each([

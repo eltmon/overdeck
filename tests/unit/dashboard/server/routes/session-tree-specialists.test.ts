@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { BackendPane } from '@overdeck/contracts';
+import { terminalHandle, type BackendPane } from '@overdeck/contracts';
 
 vi.mock('../../../../../src/lib/agents.js', () => ({
   getAgentDir: vi.fn(),
@@ -61,5 +61,21 @@ describe('buildSpecialistSessionNodes', () => {
 
     const test = sections.find((s) => s.type === 'test');
     expect(test?.presence).toBe('active');
+  });
+
+  it.each(['review', 'test'] as const)('PAN-7454: a live Herdr review pane gives the agent name (%s)', async (role) => {
+    const agentId = `agent-pan-7431-${role}`;
+    const sections = await buildSpecialistSessionNodes({
+      issueId: 'PAN-7431',
+      fallbackProjectKey: 'overdeck',
+      workspacePath: '/tmp/overdeck/workspaces/feature-pan-7431',
+      projectPath: '/tmp/overdeck',
+      tmuxSessionNames: new Set(),
+      derived: null,
+      panes: [pane({ id: 'w1:p2', terminalId: terminalHandle('term_66390d8e1e6bbb2'), agentId, role })],
+    });
+
+    expect(sections.find((s) => s.type === role)).toMatchObject({ sessionId: agentId, tmuxSession: agentId });
+    expect(JSON.stringify(sections)).not.toContain('term_');
   });
 });

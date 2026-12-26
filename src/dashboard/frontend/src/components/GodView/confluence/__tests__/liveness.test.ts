@@ -1,4 +1,4 @@
-import type { AgentSnapshot, BackendPane } from '@overdeck/contracts';
+import { terminalHandle, type AgentSnapshot, type BackendPane } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
 import { isClaimedLiveStatus, observedLiveAgentIds, withObservedLiveness } from '../liveness';
 
@@ -11,21 +11,30 @@ function pane(id: string, extra: Partial<BackendPane> = {}): BackendPane {
 }
 
 describe('God View backend-observed liveness (PAN-3540)', () => {
-  it('matches a pane by agent id, pane id, or terminal id, and ignores exited panes', () => {
+  it('matches a pane by agent id or pane id, on Herdr and on tmux, and ignores exited panes', () => {
     const agents = [
       agent('by-agent-id', 'running'),
       agent('by-pane-id', 'running'),
-      agent('by-terminal-id', 'running'),
+      agent('by-tmux-session', 'running'),
       agent('exited', 'running'),
       agent('phantom', 'running'),
     ];
     const live = observedLiveAgentIds(agents, {
       'w1:p1': pane('w1:p1', { agentId: 'by-agent-id' }),
       'by-pane-id': pane('by-pane-id'),
-      'w1:p3': pane('w1:p3', { terminalId: 'by-terminal-id' }),
+      'by-tmux-session': pane('by-tmux-session', { agentId: 'by-tmux-session', terminalId: terminalHandle('by-tmux-session') }),
       'w1:p4': pane('w1:p4', { agentId: 'exited', state: 'exited' }),
     });
-    expect([...live].sort()).toEqual(['by-agent-id', 'by-pane-id', 'by-terminal-id']);
+    expect([...live].sort()).toEqual(['by-agent-id', 'by-pane-id', 'by-tmux-session']);
+  });
+
+  it('PAN-7454: a live and an exited Herdr pane of one agent show it as running', () => {
+    const herdr = { agentId: 'agent-pan-7431-review' };
+    const live = observedLiveAgentIds([agent('agent-pan-7431-review', 'running')], {
+      'w1:p1': pane('w1:p1', { ...herdr, terminalId: terminalHandle('term_65c6f40babca233'), state: 'exited' }),
+      'w1:p2': pane('w1:p2', { ...herdr, terminalId: terminalHandle('term_66390d8e1e6bbb2') }),
+    });
+    expect([...live]).toEqual(['agent-pan-7431-review']);
   });
 
   it('falls back to the pane issue and role, like the stopped-agents banner', () => {

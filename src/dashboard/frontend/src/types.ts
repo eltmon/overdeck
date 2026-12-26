@@ -1,4 +1,4 @@
-import type { AgentState as BackendPaneStateName, DiskBreakdownSnapshot, IssuePipelineMembership, IssueState as DerivedIssueStateName } from '@overdeck/contracts';
+import type { AgentState as BackendPaneStateName, DiskBreakdownSnapshot, IssuePipelineMembership, IssueState as DerivedIssueStateName, TerminalHandle } from '@overdeck/contracts';
 
 export type {
   AgentHealthSnapshot as AgentHealth,
@@ -539,7 +539,7 @@ export interface HeldIssue {
 
 export interface UnmanagedPane {
   paneId: string;
-  terminalId: string | null;
+  terminalId: TerminalHandle | null;
   cwd: string | null;
   state: BackendPaneStateName;
   issueId: string | null;

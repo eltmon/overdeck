@@ -142,7 +142,7 @@ export async function buildSpecialistSessionNodes(
       awaitingInputReason: awaitingInput?.reason,
       pendingInputKinds: snapshot?.pendingInputKinds ? [...snapshot.pendingInputKinds] : undefined,
       hasJsonl: !!jsonlPath,
-      tmuxSession: reviewIsLive ? (reviewPane?.terminalId ?? reviewSessionName) : undefined,
+      tmuxSession: reviewIsLive ? reviewSessionName : undefined,
     });
 
     const reviewerNodes = await buildReviewerNodes({
@@ -189,7 +189,7 @@ export async function buildSpecialistSessionNodes(
       awaitingInputReason: awaitingInput?.reason,
       pendingInputKinds: snapshot?.pendingInputKinds ? [...snapshot.pendingInputKinds] : undefined,
       hasJsonl: !!jsonlPath,
-      tmuxSession: testIsLive ? (testPane?.terminalId ?? testSessionName) : undefined,
+      tmuxSession: testIsLive ? testSessionName : undefined,
     });
   }
 

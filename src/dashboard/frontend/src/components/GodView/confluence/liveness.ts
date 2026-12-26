@@ -1,4 +1,4 @@
-import type { AgentSnapshot, BackendPane } from '@overdeck/contracts';
+import { paneAgentKey, type AgentSnapshot, type BackendPane } from '@overdeck/contracts';
 
 /** Row statuses that CLAIM a live agent. The claim is only as good as the terminal backend's answer. */
 const CLAIMED_LIVE_STATUSES = new Set<string>(['running', 'starting', 'healthy', 'warning', 'stuck', 'stalled']);
@@ -10,8 +10,8 @@ const CLAIMED_LIVE_STATUSES = new Set<string>(['running', 'starting', 'healthy',
  * those rows as live orbs and counted them in the census. `backendPanesById`
  * is the backend inventory (judged by the liveness oracle, src/lib/agents/liveness.ts),
  * kept current by `backend_pane.*` events; a non-exited pane is the only
- * evidence of life. Matching follows StoppedAgentsBanner: the pane's agent id,
- * pane id, or terminal id, falling back to the pane's issue and role.
+ * evidence of life. Matching follows StoppedAgentsBanner: the pane's agent id
+ * or pane id, falling back to the pane's issue and role.
  */
 export function observedLiveAgentIds(
   agents: readonly AgentSnapshot[],
@@ -21,7 +21,7 @@ export function observedLiveAgentIds(
   for (const pane of Object.values(panesById ?? {})) {
     if (pane.state === 'exited') continue;
     const agent = agents.find((candidate) =>
-      candidate.id === pane.agentId || candidate.id === pane.id || candidate.id === pane.terminalId)
+      candidate.id === paneAgentKey(pane) || candidate.id === pane.id)
       ?? (pane.issue
         ? agents.find((candidate) =>
           pane.role !== undefined && candidate.issueId?.toUpperCase() === pane.issue?.toUpperCase() && candidate.role === pane.role)

@@ -402,6 +402,23 @@ describe('fetchActivityDataWithContext', () => {
     expect(review).toMatchObject({ status: 'running', presence: 'idle' });
   });
 
+  it('PAN-7454: a live Herdr review pane gives the agent name', async () => {
+    mockGetBackendPanesForIssue.mockResolvedValueOnce([
+      reviewPane({ id: 'w1:p2', terminalId: 'term_66390d8e1e6bbb2', agentId: 'agent-pan-7431-review', issue: 'PAN-7431', state: 'working' }),
+      reviewPane({ id: 'w1:p3', terminalId: 'term_66390d8e1e6bbb3', agentId: 'agent-pan-7431-test', issue: 'PAN-7431', role: 'test', state: 'working' }),
+    ]);
+
+    const result = await fetchActivityDataWithContext('PAN-7431', { tmuxSessionNames: new Set() });
+    const sections = (result as { sections: Array<{ sessionId: string; type: string; tmuxSession?: string }> }).sections;
+
+    expect(sections.find((s) => s.type === 'review')).toMatchObject({
+      sessionId: 'agent-pan-7431-review',
+      tmuxSession: 'agent-pan-7431-review',
+    });
+    expect(sections.find((s) => s.type === 'test')?.sessionId).toBe('agent-pan-7431-test');
+    expect(JSON.stringify(result)).not.toContain('term_');
+  });
+
   it('reads a done work pane with no tmux session as idle with endedAt undefined', async () => {
     const issueId = 'PAN-5011';
     const agentId = 'agent-pan-5011';

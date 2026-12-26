@@ -468,7 +468,7 @@ export async function fetchActivityDataWithContext(
       const orchestratorSnapshot = context.agentSnapshotsById?.get(orchestratorSessionName);
       sections.push({
         type: 'review',
-        sessionId: reviewPane?.terminalId ?? orchestratorSessionName,
+        sessionId: orchestratorSessionName,
         model: reviewPane && reviewPane.model !== 'unknown' ? reviewPane.model : 'specialist',
         startedAt,
         endedAt: presence === 'ended' ? startedAt : undefined,
