@@ -4,6 +4,8 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDiscussionsQuery, useIssueCheckRunsQuery, usePrQuery } from '../components/CommandDeck/ZoneCOverviewTabs/queries';
+import { useDeftReviewCycle } from '../components/deft/queries';
+import { useReleaseStatus } from '../components/Stage/HomePane/useReleaseStatus';
 import { FORGE_READ_SPACING_MS } from './forgeRead';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from './queryClientOptions';
 import { useDashboardStore } from './store';
@@ -11,10 +13,11 @@ import { useDashboardStore } from './store';
 const HOUR = 60 * 60_000;
 let answer: () => Response;
 /** An answer takes a moment, as it does from a server: readers that ask together share it. */
-const fetchMock = vi.fn(async (_url: string) => {
+const served = async (_url: string): Promise<Response> => {
   await new Promise((resolve) => setTimeout(resolve, 5));
   return answer();
-});
+};
+const fetchMock = vi.fn(served);
 
 const known = { issueId: 'PAN-1', pr: { number: 7, state: 'OPEN' } };
 const noAnswer = { issueId: 'PAN-1', pr: null, error: 'gh pr view failed: api.github.com is not reachable; not asked again yet' };
@@ -44,6 +47,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchMock.mockClear();
+  fetchMock.mockImplementation(served);
   useDashboardStore.setState({ derivedIssueStateByIssueId: {}, githubPrs: {} } as never);
 });
 
@@ -92,5 +96,27 @@ describe('reads that the server answers by asking the forge', () => {
     const settled = fetchMock.mock.calls.length;
     await pass(HOUR);
     expect(fetchMock).toHaveBeenCalledTimes(settled);
+  });
+
+  it('reads the release status once a minute only while a release runs, and an unanswered read is not "no runs"', async () => {
+    const release = (status: string) => ({ available: true, runs: [{ tag: 'v1', status, conclusion: null }] });
+    answer = () => Response.json(release('in_progress'));
+    const { result } = read(() => useReleaseStatus('overdeck'));
+    await pass(3 * FORGE_READ_SPACING_MS);
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(3);
+    answer = () => Response.json({ available: true, runs: [], error: 'api.github.com not asked: low-data mode is on' });
+    await pass(2 * FORGE_READ_SPACING_MS);
+    const calls = fetchMock.mock.calls.length;
+    await pass(HOUR);
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
+    expect(result.current.data?.runs[0]?.tag).toBe('v1');
+  });
+
+  it("does not take Deft's verdict over an unread pull request for an answer", async () => {
+    const cycle = { verdict: 'NO_REVIEWER_INSTALLED', errors: ['check runs failed: api.github.com is not reachable; not asked again yet'] };
+    fetchMock.mockImplementation(async (url) => Response.json(url === '/api/deft/issues' ? { issues: [{ issueId: 'PAN-1' }] } : cycle));
+    const { result } = read(() => useDeftReviewCycle('PAN-1'));
+    await pass(100);
+    expect(result.current).toMatchObject({ isError: true, data: undefined, error: { message: cycle.errors[0] } });
   });
 });

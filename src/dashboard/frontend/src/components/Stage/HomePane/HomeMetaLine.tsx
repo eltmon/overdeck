@@ -1,6 +1,5 @@
 import { useRef, useState, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { useQuery } from '@tanstack/react-query'
 import { Bot, FolderGit2, GitBranch, Tag } from 'lucide-react'
 import { deriveProjectCi } from '@overdeck/contracts'
 import { selectProjectCi, useDashboardStore } from '../../../lib/store'
@@ -11,14 +10,13 @@ import { MenuOverlay, PopoverSurface } from '../../shared/ContextMenu'
 import { ProjectDeployChip } from '../../CommandDeck/ProjectDeployChip'
 import { findProjectIdentity, useGitHubIdentities } from '../../CommandDeck/ProjectTree/useGitHubIdentities'
 import { ProjectReleasePanel } from './ProjectReleasePanel'
+import { useReleaseStatus } from './useReleaseStatus'
 import styles from './home.module.css'
 
-/** The fields of `/api/projects/:key/release-status` this line reads. */
+/** The fields the release segment reads. */
 interface ReleaseStatus {
   available: boolean
   runs: Array<{ tag: string; status: string; conclusion: string | null; updatedAt: string }>
-  /** The default branch is red, and nobody pushed or opened a pull request for a week (PAN-7331). */
-  quietRedMain?: { sha: string; url: string; since: string | null } | null
 }
 
 export interface HomeMetaLineProps {
@@ -58,19 +56,6 @@ export function releaseWord(status: ReleaseStatus | undefined): ReleaseWord | nu
     return { text: `${latest.tag}, ${when}`, title: `${latest.tag} released ${when}` }
   }
   return { text: `${latest.tag} release failed`, tone: 'bad' }
-}
-
-// Same key as ProjectReleasePanel, so the line and the popover share one cache entry.
-function useReleaseStatus(projectKey: string) {
-  return useQuery({
-    queryKey: ['projectReleaseStatus', projectKey],
-    queryFn: async (): Promise<ReleaseStatus> => {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/release-status`)
-      if (!res.ok) throw new Error('Failed to fetch release status')
-      return res.json()
-    },
-    refetchInterval: 60_000,
-  })
 }
 
 function ReleaseSegment({ projectKey }: { projectKey: string }) {

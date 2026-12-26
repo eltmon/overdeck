@@ -49,7 +49,7 @@ A **required** row has no other path in the code: without it something stops wor
 | Issues | `issues` | read | required | Overdeck reads your issues, their labels and whether they are closed. |
 | Checks | `checks` | write | optional | Overdeck also shows its verification result on the pull request; without it you see the result only in Overdeck. |
 | Issues | `issues` | write | optional | Overdeck can file follow-up issues and answer an issue you delegate from GitHub; any process that can read the App's token can then also change issues and their labels as the App's bot. |
-| Actions | `actions` | read | optional | Overdeck can read the workflow runs of a private repository as the App; without it your gh login reads them. |
+| Actions | `actions` | read | optional | Overdeck reads the CI runs of a private repository as the App; without it, pan ci wait cannot say whether CI passed on its main branch. |
 | Workflows | `workflows` | write | optional | Agents can push commits that change files in .github/workflows. |
 | Deployments | `deployments` | read | optional | Overdeck can follow your deployments when you use pan rollout. |
 

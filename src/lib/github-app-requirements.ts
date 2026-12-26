@@ -115,17 +115,17 @@ export const GITHUB_APP_PERMISSIONS: readonly PermissionRequirement[] = [
     features: ['issues', 'delegation'],
     reason: 'Overdeck can file follow-up issues and answer an issue you delegate from GitHub; any process that can read the App\'s token can then also change issues and their labels as the App\'s bot.',
   },
-  // This row was seen working only on a public repository: on a private one the state reader gets
-  // no CI state for the App and does not try `gh`, and today nothing is served from that reader
-  // anyway. If `github_reader.mode: serve` becomes the default (PAN-6698 phase 5), judge this row
-  // again (D-12).
+  // Judged again in PAN-7396, now that the state reader serves (D-12). It reads the CI runs of the
+  // tracked branch as the App wherever the App is installed, and does not try `gh` when that is
+  // refused; a public repository needs no permission for it. So without this row the CI verdict of a
+  // private repository's branch stays unknown (`pan ci wait`). Everything else that reads runs uses `gh`.
   {
     name: 'actions',
     label: 'Actions',
     access: 'read',
     tier: 'optional',
     features: ['state-store'],
-    reason: 'Overdeck can read the workflow runs of a private repository as the App; without it your gh login reads them.',
+    reason: 'Overdeck reads the CI runs of a private repository as the App; without it, pan ci wait cannot say whether CI passed on its main branch.',
   },
   {
     name: 'workflows',

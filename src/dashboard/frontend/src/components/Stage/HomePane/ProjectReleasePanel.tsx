@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import { Check, ExternalLink, Loader2, X } from 'lucide-react';
 import { formatRelativeTime } from '../../../lib/dashboard-utils';
+import { useReleaseStatus, type ReleaseWorkflowJob, type ReleaseWorkflowRun } from './useReleaseStatus';
 
 /**
  * ProjectReleasePanel (PAN-2555) — release/publish pipeline visibility on the
@@ -11,50 +11,6 @@ import { formatRelativeTime } from '../../../lib/dashboard-utils';
  * deep-links to GitHub / npm. Renders nothing for projects with no publish
  * pipeline (available=false) — absence is the deliberate empty state.
  */
-
-interface ReleaseWorkflowJob {
-  name: string;
-  status: string;
-  conclusion: string | null;
-  htmlUrl: string | null;
-}
-
-interface ReleaseWorkflowRun {
-  id: number;
-  displayTitle: string;
-  tag: string;
-  status: string;
-  conclusion: string | null;
-  htmlUrl: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface ProjectReleaseStatus {
-  projectKey: string;
-  available: boolean;
-  reason?: string;
-  repo: string | null;
-  releaseWorkflow: string | null;
-  runs: ReleaseWorkflowRun[];
-  latestRunJobs: ReleaseWorkflowJob[];
-  npmPackages: Array<{ name: string; latestVersion: string | null; url: string; error?: string }>;
-  githubRelease: { tagName: string; htmlUrl: string } | null;
-  error?: string;
-}
-
-function useProjectReleaseStatusQuery(projectKey: string | undefined) {
-  return useQuery({
-    queryKey: ['projectReleaseStatus', projectKey],
-    queryFn: async (): Promise<ProjectReleaseStatus> => {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectKey!)}/release-status`);
-      if (!res.ok) throw new Error('Failed to fetch release status');
-      return res.json();
-    },
-    enabled: !!projectKey,
-    refetchInterval: 30_000,
-  });
-}
 
 function isJobFailed(job: ReleaseWorkflowJob): boolean {
   const conclusion = (job.conclusion ?? '').toLowerCase();
@@ -72,7 +28,7 @@ function RunStatusIcon({ run }: { run: ReleaseWorkflowRun }) {
 }
 
 export function ProjectReleasePanel({ projectKey }: { projectKey?: string }) {
-  const { data } = useProjectReleaseStatusQuery(projectKey);
+  const { data } = useReleaseStatus(projectKey);
   if (!data || !data.available) return null;
 
   const latest = data.runs[0];
