@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
@@ -29,6 +28,7 @@ import { messageCallerForRequest, type MessageCaller } from '../../message-calle
 import { httpHandler } from '../http-handler.js';
 import { validateOrigin } from '../origin-validation.js';
 import { readJsonBody } from './shared.js';
+import { getOverdeckHome } from '../../../../lib/paths.js';
 
 type SendAgentMessageResult =
   | { kind: 'sent'; body: { success: true; remote?: true; steerDegraded?: string } }
@@ -46,8 +46,7 @@ export interface AgentMessageOptions {
 }
 
 async function sendAgentMessage(id: string, message: string, options: AgentMessageOptions): Promise<SendAgentMessageResult> {
-  const agentStateDir = join(homedir(), '.overdeck', 'agents', id);
-  const remoteStateFile = join(agentStateDir, 'remote-state.json');
+  const remoteStateFile = join(getOverdeckHome(), 'agents', id, 'remote-state.json');
   let isRemote = false;
 
   if (existsSync(remoteStateFile)) {

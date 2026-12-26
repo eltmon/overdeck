@@ -5,9 +5,10 @@
  * regenerable children. Full removal remains a separate retention-owned door.
  */
 import { lstat, readdir, realpath, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { AGENTS_DIR } from '../paths.js';
+import { noteAgentStateChange } from './agent-state-changes.js';
 
 export interface RemoveAgentStateDirResult {
   removedFiles: number;
@@ -313,7 +314,12 @@ export async function removeAgentStateDir(
     throw new Error(`removeAgentStateDir: canonical path is not a direct child of AGENTS_DIR: ${canonicalCandidate}`);
   }
 
-  return cleanDirectory(candidate, canonicalRoot, true);
+  try {
+    return await cleanDirectory(candidate, canonicalRoot, true);
+  } finally {
+    // A folder with transcripts stays, so the folder above does not show the removal (PAN-7379).
+    noteAgentStateChange(basename(candidate));
+  }
 }
 
 const CODEX_CACHE_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
