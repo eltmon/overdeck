@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { applyEvent, INITIAL_READ_MODEL_STATE, type DomainEvent, type ProjectCiSnapshot, type ReadModelState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { keepWatchedCi, resetRedMainWatchForTests, watchCi } from '../../../dashboard/server/services/red-main-watch.js';
+import { keepWatchedCi, resetRedMainWatchForTests, watchCi, watchedCiHead } from '../../../dashboard/server/services/red-main-watch.js';
 import { keepMissingWorkflows } from '../../ci/project-ci-github.js';
 import { readMainCiState } from '../../ci/red-main.js';
 import { KeptAnswers } from '../../kept-answers.js';
@@ -21,7 +21,7 @@ import { SimulatedGitHub } from './simulated-github.js';
 const MINUTE = 60_000;
 const OLD = '2026-12-01T09:00:00Z';
 
-interface Run { id: number; sha: string; status: string; conclusion: string | null }
+interface Run { id: number; sha: string; status: string; conclusion: string | null; created?: string }
 interface Ci {
   /** Whether the repository has a `ci.yml`. */
   workflow: boolean;
@@ -67,8 +67,8 @@ function answer(path: string): unknown {
   if (path.includes('/workflows/ci.yml/') && !workflow) throw notFound();
   const head = /head_sha=([^&]+)/.exec(path)?.[1];
   return {
-    workflow_runs: runs.filter(({ sha }) => head === undefined || sha === head).map(({ id, sha, status, conclusion }) => ({
-      id, head_sha: sha, check_suite_id: id, status, conclusion, run_attempt: 1, html_url: `https://github.com/${repository}/actions/runs/${id}`, created_at: OLD, updated_at: OLD,
+    workflow_runs: runs.filter(({ sha }) => head === undefined || sha === head).map(({ id, sha, status, conclusion, created = OLD }) => ({
+      id, head_sha: sha, check_suite_id: id, status, conclusion, run_attempt: 1, html_url: `https://github.com/${repository}/actions/runs/${id}`, created_at: created, updated_at: created,
     })),
   };
 }
@@ -116,7 +116,7 @@ async function live(minutes = 20, options: { eachMinute?: (minute: number, life:
         }
       });
     }
-    if (minute % 15 === 2) await fillAllProjectCi({ projects, ghApi: fillApi, append: append as never, state, knownCi: life.record, now: () => new Date().toISOString() });
+    if (minute % 15 === 2) await fillAllProjectCi({ projects, ghApi: fillApi, append: append as never, state, knownCi: life.record, ciHead: watchedCiHead, now: () => new Date().toISOString() });
   }
   world.stop();
   await kept.flush();
@@ -135,13 +135,13 @@ function push(repository: string, sha: string, conclusion: string, runs = [run(9
 }
 
 describe('the CI record after a restart (PAN-7437)', () => {
-  it('comes back for all 11 projects in every life, without a read of the fill', async () => {
+  it('comes back for all 11 projects in every life, without a read of the fill or the look', async () => {
     const first = await live();
     expect(recorded(first)).toHaveLength(11);
     for (const hours of [3, 3]) {
       await down(hours);
       const next = await live();
-      expect(next.fill, next.fill.join('\n')).toEqual([]);
+      expect([...next.look, ...next.fill]).toEqual([]);
       expect(recorded(next)).toHaveLength(11);
       for (const repo of ci.keys()) expect(next.record(repo.split('/')[1]!)).toEqual(first.record(repo.split('/')[1]!));
     }
@@ -164,11 +164,31 @@ describe('the CI record after a restart (PAN-7437)', () => {
     push('acme/r2', 'main-2', 'failure');
     const next = await live();
     expect(repositoriesOf(next.fill)).toEqual(['r2']);
-    // The run list of the workflow and the runs of its newest commit; no second look for the commit (D-6).
-    expect(next.fill).toHaveLength(2);
+    expect(repositoriesOf(next.look)).toEqual(['r2']);
     expect(next.record('r2')!.headSha).toBe('main-2');
     expect(conclusions(next.record('r2'))).toEqual(['failure']);
     expect(recorded(next)).toHaveLength(11);
+  });
+
+  it('costs two reads for a green push: the look lists the runs, the fill takes the CI head from it', async () => {
+    await live();
+    await down(3);
+    push('acme/r2', 'main-2', 'success');
+    const next = await live();
+    expect(next.look).toEqual([expect.stringMatching(/^repos\/acme\/r2\/actions\/workflows\/ci\.yml\/runs\?/)]);
+    expect(next.fill).toEqual([expect.stringMatching(/^repos\/acme\/r2\/actions\/runs\?.*head_sha=main-2/)]);
+    expect(conclusions(next.record('r2'))).toEqual(['success']);
+  });
+
+  it('reads a red that holds merges after every start, and nothing else', async () => {
+    ci.get('acme/r5')!.runs = [{ ...run(5, 'main-1', 'failure'), created: '2026-12-25T20:00:00Z' }];
+    await live();
+    for (const hours of [3, 3]) {
+      await down(hours);
+      const next = await live();
+      expect(repositoriesOf(next.look)).toEqual(['r5']);
+      expect(next.fill).toEqual([]);
+    }
   });
 
   it('is read for a push whose webhook was lost', async () => {
@@ -257,17 +277,16 @@ describe('the CI record after a restart (PAN-7437)', () => {
   });
 
   it('asks once per commit for a workflow that is missing, also over a restart', async () => {
-    const first = await live();
-    expect(workflowReads(first.fill, 'acme/r6')).toHaveLength(1);
+    const asked = (life: Life) => workflowReads([...life.look, ...life.fill], 'acme/r6');
+    expect(asked(await live())).toHaveLength(1);
     // `pending` keeps no observation, so each start fills the project, and only the memory of the workflow saves the read.
     github.repositories.get('acme/r6')!.head = { sha: 'main-2', rollup: 'PENDING' };
     const second = await live(50);
-    expect(workflowReads(second.fill, 'acme/r6')).toHaveLength(1);
-    github.repositories.get('acme/r6')!.head = { sha: 'main-2', rollup: 'PENDING' };
+    expect(asked(second)).toHaveLength(1);
     const third = await live(50);
-    expect(workflowReads(third.fill, 'acme/r6')).toEqual([]);
+    expect(asked(third)).toEqual([]);
     expect(third.fill.some((path) => path.startsWith('repos/acme/r6/'))).toBe(true);
     github.repositories.get('acme/r6')!.head = { sha: 'main-3', rollup: 'PENDING' };
-    expect(workflowReads((await live()).fill, 'acme/r6')).toHaveLength(1);
+    expect(asked(await live())).toHaveLength(1);
   });
 });

@@ -4,6 +4,8 @@ import type {
 } from '@overdeck/contracts';
 import { appendDomainEventAsync } from '../activity-logger.js';
 import {
+  isFailedSuite,
+  isFinishedSuite,
   projectCiGhApi,
   resolveCiHead,
   type ProjectCiGhApi,
@@ -43,6 +45,8 @@ interface Filled {
   open: boolean;
 }
 
+/** The CI head that the red-main patrol has just read at this commit of the branch, or null. */
+type ReadCiHead = (projectKey: string, sha: string) => string | null;
 type KnownCi = (projectKey: string) => Pick<HeadObservation, 'repo' | 'branch' | 'headSha' | 'suites'> | null;
 type Branch = NonNullable<ReturnType<GitHubLocalState['defaultBranch']>>['value'];
 
@@ -56,8 +60,6 @@ const recordOf = (project: Project, knownCi: KnownCi | undefined): string | null
   const record = knownCi?.(project.key);
   return record ? projectionFingerprint(record) : null;
 };
-const isFinished = (suite: ProjectCiSuite): boolean => suite.status === 'completed';
-const hasFailed = (suite: ProjectCiSuite): boolean => isFinished(suite) && !['success', 'skipped', 'neutral'].includes(suite.conclusion ?? '');
 
 /**
  * The mark under which an observation may come back after a restart, or null.
@@ -66,9 +68,9 @@ const hasFailed = (suite: ProjectCiSuite): boolean => isFinished(suite) && !['su
  */
 function keepMark({ headSha, suites }: HeadObservation, branch: Branch): string | null {
   const all = Object.values(suites);
-  if (headSha !== branch.sha || branch.checks === 'pending' || !all.every(isFinished)) return null;
+  if (headSha !== branch.sha || branch.checks === 'pending' || !all.every(isFinishedSuite)) return null;
   if (all.length === 0) return markOf(branch);
-  if (all.some(hasFailed)) return branch.checks === 'failure' ? redMarkOf(branch) : null;
+  if (all.some(isFailedSuite)) return branch.checks === 'failure' ? redMarkOf(branch) : null;
   return branch.checks === 'success' ? markOf(branch) : null;
 }
 
@@ -158,6 +160,8 @@ export async function fillProjectCiObservation(
     now?: () => string;
     /** The commit the local state names, so that a missing workflow is asked about once. */
     branchHead?: string;
+    /** The CI head, when somebody has just read it. */
+    ciHead?: string;
     /** Whether anything about the branch's CI changed since the read began. */
     moved?: () => boolean;
   } = {},
@@ -168,7 +172,7 @@ export async function fillProjectCiObservation(
   const ghApi = deps.ghApi ?? projectCiGhApi;
 
   try {
-    const headSha = await resolveCiHead(repo, branch, ghApi, deps.branchHead);
+    const headSha = deps.ciHead ?? await resolveCiHead(repo, branch, ghApi, deps.branchHead);
     if (!headSha) return null;
 
     const runs: WorkflowRun[] = [];
@@ -223,6 +227,7 @@ export async function fillAllProjectCi(
     now?: () => string;
     /** The dashboard's own CI record, which webhooks and the state reader keep. */
     knownCi?: KnownCi;
+    ciHead?: ReadCiHead;
   } = {},
 ): Promise<number> {
   const append = deps.append ?? appendDomainEventAsync;
@@ -244,9 +249,12 @@ export async function fillAllProjectCi(
       continue;
     }
     const { branch, mark, record } = look;
+    // With a record, a webhook may know a newer CI head already, and this fill would overwrite it.
+    const ciHead = branch && record === null ? deps.ciHead?.(project.key, branch.sha) : null;
     const observation = await fillProjectCiObservation(project, {
       ghApi: deps.ghApi,
       now: deps.now,
+      ...(ciHead ? { ciHead } : {}),
       ...(branch ? {
         branchHead: branch.sha,
         moved: () => {
@@ -258,7 +266,7 @@ export async function fillAllProjectCi(
     const fingerprint = observation && projectionFingerprint(observation);
     const stored = observation !== null && (state.fingerprints.get(project.key) === fingerprint
       || await append({ type: 'project.ci_head_observed', timestamp: observation.observedAt, payload: observation }));
-    state.filled.set(project.key, { mark, record, open: !stored || !Object.values(observation!.suites).every(isFinished) });
+    state.filled.set(project.key, { mark, record, open: !stored || !Object.values(observation!.suites).every(isFinishedSuite) });
     const keepAs = stored && branch ? keepMark(observation, branch) : null;
     if (keepAs !== null) state.kept?.set(keptKey(project), keepAs, { observation: observation! } satisfies KeptFill);
     // An older answer must not come back for the same commit.
@@ -277,6 +285,7 @@ export function startProjectCiRefill(
   deps: {
     fill?: () => Promise<number>;
     knownCi?: KnownCi;
+    ciHead?: ReadCiHead;
     kept?: ProjectCiFillState['kept'];
     warn?: (message: string) => void;
     setIntervalFn?: typeof setInterval;
@@ -288,7 +297,7 @@ export function startProjectCiRefill(
   } = {},
 ): ReturnType<typeof setInterval> {
   const state = createProjectCiFillState(deps.kept);
-  const fill = deps.fill ?? (() => fillAllProjectCi({ state, ...(deps.knownCi ? { knownCi: deps.knownCi } : {}) }));
+  const fill = deps.fill ?? (() => fillAllProjectCi({ state, ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}) }));
   const warn = deps.warn ?? ((message: string) => console.warn(message));
   let running = false;
 

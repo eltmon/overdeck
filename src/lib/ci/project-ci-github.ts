@@ -1,3 +1,5 @@
+import type { ProjectCiSuite } from '@overdeck/contracts';
+
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import type { KeptAnswers } from '../kept-answers.js';
@@ -26,6 +28,11 @@ export async function resolveDefaultBranchHead(
 
 /** PAN-4618: the workflow whose newest push run marks the commit CI describes. */
 export const MAIN_CI_WORKFLOW_FILE = 'ci.yml';
+
+type SuiteResult = Pick<ProjectCiSuite, 'status' | 'conclusion'>;
+
+export const isFinishedSuite = (suite: SuiteResult): boolean => suite.status === 'completed';
+export const isFailedSuite = (suite: SuiteResult): boolean => isFinishedSuite(suite) && !['success', 'skipped', 'neutral'].includes(suite.conclusion ?? '');
 
 /** GitHub answered "not found". A refusal, a pause or a lost connection is not that. */
 export function isNotFoundAnswer(error: unknown): boolean {
