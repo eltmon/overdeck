@@ -12,18 +12,14 @@ afterEach(() => vi.useRealTimers());
 
 /** What smee-client's EventSource does: ask, and on any failure or end ask again after its fixed wait. */
 async function runFor(ms: number, fetch: (url: string) => Promise<Response>): Promise<void> {
-  const end = Date.now() + ms;
-  let running = true;
-  const loop = (async () => {
-    while (running) {
-      await fetch(SOURCE).catch(() => undefined);
-      await new Promise((resolve) => setTimeout(resolve, CLIENT_WAIT_MS));
+  let isAsking = false;
+  for (let at = 0; at < ms + RELAY_RETRY_MAX_MS; at += CLIENT_WAIT_MS) {
+    if (!isAsking && at < ms) {
+      isAsking = true;
+      void fetch(SOURCE).catch(() => undefined).finally(() => { isAsking = false; });
     }
-  })();
-  await vi.advanceTimersByTimeAsync(end - Date.now());
-  running = false;
-  await vi.advanceTimersByTimeAsync(RELAY_RETRY_MAX_MS + CLIENT_WAIT_MS);
-  await loop;
+    await vi.advanceTimersByTimeAsync(CLIENT_WAIT_MS);
+  }
 }
 
 describe('the webhook relay without a network', () => {

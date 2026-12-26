@@ -79,6 +79,7 @@ import {
   readVerificationWorkerState,
   runSupervisedVerification,
 } from '../verification-worker-supervisor.js';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 /**
  * Write a worker result. A pass is journalled first with the head it verified,
@@ -491,7 +492,7 @@ describe('after a start in low-data mode (PAN-7396)', () => {
 
     releaseStartHold();
     releaseStartHold();
-    await vi.waitFor(() => expect(starter).toHaveBeenCalledTimes(1));
+    await eventually(() => expect(starter).toHaveBeenCalledTimes(1));
   });
 });
 

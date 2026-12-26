@@ -29,21 +29,25 @@ export interface JiraSignInAvailabilityDeps {
 export class JiraSignInAvailabilityCheck {
   private value: JiraSignInAvailability = 'unknown';
   private expiresAt = 0;
-  private refreshing = false;
+  private refreshing: Promise<void> | null = null;
 
   constructor(private readonly deps: JiraSignInAvailabilityDeps) {}
 
   current(signedIn: boolean): JiraSignInAvailability {
     if (!signedIn) return 'unknown';
-    if (!this.refreshing && this.deps.now() >= this.expiresAt) void this.refresh();
+    if (!this.refreshing && this.deps.now() >= this.expiresAt) this.refreshing = this.refresh();
     return this.value;
   }
 
   private async refresh(): Promise<void> {
-    this.refreshing = true;
     this.value = await this.read();
     this.expiresAt = this.deps.now() + (this.value === 'unknown' ? UNKNOWN_TTL_MS : KNOWN_TTL_MS);
-    this.refreshing = false;
+    this.refreshing = null;
+  }
+
+  /** Resolves when no read is under way. */
+  async settled(): Promise<void> {
+    await this.refreshing;
   }
 
   private async read(): Promise<JiraSignInAvailability> {
@@ -71,7 +75,9 @@ export function jiraSignInAvailability(signedIn: boolean): JiraSignInAvailabilit
   return shared.current(signedIn);
 }
 
-/** Forgets the process's value. Tests only. */
-export function resetJiraSignInAvailabilityForTests(): void {
+/** Forgets the process's value, and waits for its read so that it cannot reach the next test's `fetch`. Tests only. */
+export async function resetJiraSignInAvailabilityForTests(): Promise<void> {
+  const before = shared;
   shared = create();
+  await before.settled();
 }

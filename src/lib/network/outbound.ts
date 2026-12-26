@@ -21,8 +21,8 @@ export function hostOf(url: string): string {
  * True while the host does not answer and its next try is not due. A timer that
  * sends writes asks this first: a write is `foreground`, so the breaker alone would let every tick through.
  */
-export function isHostResting(url: string, now: number = Date.now()): boolean {
-  const outage = hostOutage(hostOf(url));
+export function isHostResting(host: string, now: number = Date.now()): boolean {
+  const outage = hostOutage(host);
   return outage !== null && now < outage.retryAt;
 }
 

@@ -8,6 +8,7 @@ import { hostReachability, OPEN_AFTER, resetBreakersForTests } from '../breaker.
 import { resetDataModeForTests, setDataModeState } from '../data-mode.js';
 import { gitRemoteHost, resetGitNetworkForTests, throughGitDoor } from '../git-network.js';
 import { NetworkPausedError, resetNetworkCallsForTests } from '../network-call.js';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 const FETCH = ['fetch', 'origin', 'main'];
 let root: string;
@@ -62,14 +63,15 @@ describe('throughGitDoor', () => {
     git(repo, 'worktree', 'add', '-q', '-b', 'other', worktree);
     let finish!: (value: string) => void;
     const run = vi.fn(() => new Promise<string>((resolve) => { finish = resolve; }));
+    // Which repository each one belongs to is known from here on, so the two fetches meet at once.
+    for (const cwd of [repo, worktree]) await throughGitDoor(cwd, ['ls-remote', 'origin'], async () => 'known');
     const both = Promise.all([throughGitDoor(repo, FETCH, run), throughGitDoor(worktree, FETCH, run)]);
-    await vi.waitFor(() => expect(run).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await eventually(() => expect(run).toHaveBeenCalled());
     finish('fetched');
     expect(await both).toEqual(['fetched', 'fetched']);
     expect(run).toHaveBeenCalledTimes(1);
     const again = throughGitDoor(repo, FETCH, run);
-    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    await eventually(() => expect(run).toHaveBeenCalledTimes(2));
     finish('later');
     expect(await again).toBe('later');
   });

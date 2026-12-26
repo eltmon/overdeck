@@ -133,7 +133,7 @@ export function renderResult(run: Run, pr: NonNullable<DerivedIssueState['pr']>,
   return `<!-- overdeck:result:${run.runId} -->\n@${run.requestedBy} ${run.issueId} is ${result}`;
 }
 
-const GITHUB_API_URL = 'https://api.github.com';
+const GITHUB_API_HOST = 'api.github.com';
 
 /**
  * PAN-7396: a pass asks GitHub only when a run has something to post. It is
@@ -237,7 +237,7 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
   }
 
   async function pass(key?: string): Promise<void> {
-    if (stopped || isHostResting(GITHUB_API_URL)) return;
+    if (stopped || isHostResting(GITHUB_API_HOST)) return;
     const pending = (await store.pending()).filter((run) => (!key || run.key === key) && !refused.has(run));
     if (!pending.length) return;
     const enabled = await repositories();

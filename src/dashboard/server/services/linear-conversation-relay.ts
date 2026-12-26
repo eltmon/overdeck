@@ -30,7 +30,7 @@ import { createLinearAgentApi, type LinearAgentApi } from './linear-agent-api.js
 import { gaveNoAnswer, isTransient } from './linear-command-run.js';
 import { readConversationActivity, type ConversationActivity } from './linear-conversation-activity.js';
 import type { LinearPendingTurn, LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
-import { isHostResting } from '../../../lib/network/outbound.js';
+import { hostOf, isHostResting } from '../../../lib/network/outbound.js';
 import { LINEAR_GRAPHQL_URL } from '../../../lib/tracker/linear-client.js';
 
 export const RELAY_TICK_MS = 10_000;
@@ -183,7 +183,7 @@ export function startLinearConversationRelay(deps: LinearConversationRelayDeps):
   }
 
   async function pass(): Promise<void> {
-    if (stopped || api === null || isHostResting(LINEAR_GRAPHQL_URL) || !(await enabled())) return;
+    if (stopped || api === null || isHostResting(hostOf(LINEAR_GRAPHQL_URL)) || !(await enabled())) return;
     const waiting = await deps.sessions.pendingConversationTurns();
     for (const record of waiting) {
       if (stopped) return;

@@ -47,7 +47,7 @@ import { createLinearAgentApi, type LinearAgentApi, type LinearPlanStep } from '
 import { emptyMirrorEntry, LinearMirrorLedger, type MirrorEntry, withKey } from './linear-mirror-ledger.js';
 import type { LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
-import { isHostResting } from '../../../lib/network/outbound.js';
+import { hostOf, isHostResting } from '../../../lib/network/outbound.js';
 import { LINEAR_GRAPHQL_URL } from '../../../lib/tracker/linear-client.js';
 
 export const TICK_MS = 30_000;
@@ -340,7 +340,7 @@ export function startLinearMirror(deps: LinearMirrorDeps): LinearMirror {
   }
 
   async function reconcile(session: LinearSessionRecord, tick: boolean): Promise<void> {
-    if (stopped || api === null || isHostResting(LINEAR_GRAPHQL_URL)) return;
+    if (stopped || api === null || isHostResting(hostOf(LINEAR_GRAPHQL_URL))) return;
     let on = false;
     try {
       on = await enabled();
