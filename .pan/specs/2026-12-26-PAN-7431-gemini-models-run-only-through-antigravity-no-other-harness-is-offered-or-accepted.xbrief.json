@@ -1,0 +1,614 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7431: Gemini models run only through Antigravity: no other harness is offered or accepted",
+    "updated": "2026-12-26T21:29:01.364Z"
+  },
+  "plan": {
+    "id": "pan-7431",
+    "title": "Gemini models run only through Antigravity: no other harness is offered or accepted",
+    "status": "proposed",
+    "uid": "5093ddc7-5776-4ebd-a715-eeb79b45ebcb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-26T21:40:00Z",
+    "updated": "2026-12-26T21:29:01.364Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7431",
+        "label": "PAN-7431",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "harness-policy",
+      "antigravity",
+      "gemini",
+      "pickers"
+    ],
+    "metadata": {
+      "sizeJustification": "The rule, the start doors and the pickers must ship together: a rule without the pickers offers choices that fail, and pickers without the doors leave old conversations starting on pi. About half of the files are tests, and most source edits are a few lines at a shared choke point.",
+      "canonicalFilename": "2026-12-26-PAN-7431-gemini-models-run-only-through-antigravity-no-other-harness-is-offered-or-accepted.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The harness policy limits Antigravity to the models it serves but does not limit Gemini models to Antigravity, so Overdeck offers and starts them on five other harnesses, with pi as the default.",
+      "Proposal": "One Google rule in the harness policy, repeated at the shared launch preflight, Antigravity as the Google default, refusals at every stored-harness door, and pickers that offer and send only Antigravity for Gemini.",
+      "NonGoals": "- No change to direct Google API calls without a session: the two API-key checks in src/dashboard/server/routes/settings.ts stay as they are.\n- No change to Gemini under other providers: OpenRouter google/gemini-* and opencode/* ids keep their rules.\n- No automatic move of a stored conversation, agent or setting from another harness to Antigravity.\n- No stop of a Gemini session that already runs on another harness.\n- No change to which Claude models Antigravity serves, or to the policy decision of any other provider.\n- No new feature flag, environment variable or config key.\n- No Antigravity support for headless one-shot runs (titles, compaction, summaries, handoff documents).\n- No removal of the Gemini rows in pi-models.ts, ohmypi-models.ts and prime-agent/provider-map.ts, of the CLIProxy reader for an existing Gemini credential file, or of Gemini cost parsing for old transcripts.\n- No change to the model substitution that applies while the Google provider is turned off."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Automatic Antigravity credential mode stops using the saved Google API key; the key needs antigravity_auth: api-key.",
+        "rationale": "PRD D-5: point 6 of the issue says a start without a sign-in never falls back to an API key, and the new default would otherwise bill keys that were saved for pi."
+      },
+      {
+        "summary": "Headless claude -p and omp runs with a Gemini model count as sessions and are refused.",
+        "rationale": "PRD D-4: the issue exempts only direct Google API calls."
+      },
+      {
+        "summary": "A planning start without a harness applies the provider default for every provider, not claude-code.",
+        "rationale": "PRD D-6: the invented claude-code pick would refuse every Gemini plan, and all other start paths already behave this way."
+      },
+      {
+        "summary": "A saved models.providers.google.harness of another harness is refused at start; a save that only carries it gives a warning.",
+        "rationale": "PRD D-7: Settings sends the whole form, so an error would block unrelated changes."
+      },
+      {
+        "summary": "roles.<role>.harness stays ignored by the resolver and is not treated as a chosen harness.",
+        "rationale": "PRD D-8: this is the rule since PAN-1984."
+      },
+      {
+        "summary": "OpenRouter and OpenCode Gemini ids are out of scope.",
+        "rationale": "The issue limits models of the Google provider; these ids belong to other providers and other sign-ins."
+      },
+      {
+        "summary": "Antigravity rows show even when agy is missing or signed out.",
+        "rationale": "PRD WI-4: point 6 wants the start to say what is missing, which needs a row that can be picked."
+      }
+    ],
+    "items": [
+      {
+        "id": "policy-and-launch-gate",
+        "title": "Gemini is allowed only on Antigravity, by policy and at every launch",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7431",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/harness-policy.ts",
+            "src/lib/antigravity-models.ts",
+            "src/lib/providers.ts",
+            "src/lib/harness-resolve.ts",
+            "src/lib/harness-binary.ts",
+            "src/lib/agents/provider-env.ts",
+            "src/lib/agents/messaging.ts",
+            "src/lib/cliproxy.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/lib/__tests__/harness-policy.test.ts",
+            "tests/unit/lib/harness-resolve.test.ts",
+            "tests/lib/agents-auth-routing.test.ts",
+            "src/lib/__tests__/settings-api.test.ts",
+            "src/lib/conversations/__tests__/handoff-author-model.test.ts",
+            "src/lib/__tests__/agents-spawn-supervisor.test.ts",
+            "src/lib/__tests__/agents-spawn-tier-fitness.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/harness-policy.test.ts tests/unit/lib/harness-resolve.test.ts tests/lib/agents-auth-routing.test.ts src/lib/__tests__/settings-api.test.ts src/lib/conversations/__tests__/handoff-author-model.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five named test files pass, including the \"Google models × every harness\" table",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "start-doors",
+            "session-pickers",
+            "settings-pickers",
+            "docs-and-pictures"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7431.md: add the Google rule and its reason texts, make Antigravity the default harness of Google, and refuse a denied pair in the shared launch preflight."
+        },
+        "items": [
+          {
+            "id": "policy-and-launch-gate.ac1",
+            "title": "Given each harness in POLICY_RUNTIME_NAMES and each of the 14 Google model ids, canUseHarness returns allowed only for antigravity with one of the 7 served ids, and antigravity still returns allowed for claude-opus-5-5 and claude-sonnet-5-5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-and-launch-gate.ac2",
+            "title": "When a served Gemini model is checked on another harness, the reason returns exactly \"Gemini models run only through Antigravity. Select the Antigravity harness.\"; for gemini-3.5-flash-lite every harness returns the reason that Antigravity does not serve it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-and-launch-gate.ac3",
+            "title": "When resolveHarness gets a Google model without an explicit harness it returns antigravity, and with a saved models.providers.google.harness of pi it throws a message that names Settings → Providers → Google",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-and-launch-gate.ac4",
+            "title": "When prepareHarnessLaunch gets a Google model on any harness except antigravity, it throws GeminiHarnessError before it resolves a binary; a claude -p one-shot with a Gemini model is refused the same way",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-and-launch-gate.ac5",
+            "title": "When a stopped Gemini agent on antigravity is relaunched by a message, the launch resolves without a provider-env error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-doors",
+        "title": "Every start path uses Antigravity for Gemini, and stored pairs are refused",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7431",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/planning-sessions.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-restart-all.ts",
+            "src/lib/agents/resume.ts",
+            "src/lib/agents/recovery.ts",
+            "src/lib/agents/worker/model.ts",
+            "src/dashboard/server/routes/agents/lifecycle-restart.ts",
+            "src/dashboard/server/routes/misc/planning.ts",
+            "src/lib/__tests__/gemini-antigravity-starts.test.ts",
+            "src/lib/overdeck/__tests__/gemini-stored-harness.test.ts",
+            "src/lib/overdeck/__tests__/planning-harness-gate.test.ts",
+            "src/lib/agents/worker/__tests__/model.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/gemini-antigravity-starts.test.ts src/lib/overdeck/__tests__/gemini-stored-harness.test.ts src/lib/overdeck/__tests__/planning-harness-gate.test.ts src/lib/overdeck/__tests__/conversation-restart-all.test.ts src/lib/agents/worker/__tests__/model.test.ts"
+          ],
+          "expected_outputs": [
+            "gemini-antigravity-starts.test.ts passes with one named case per start path",
+            "gemini-stored-harness.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7431.md: stop inventing claude-code for planning, and refuse stored or explicit Gemini pairs before anything is stopped or written."
+        },
+        "items": [
+          {
+            "id": "start-doors.ac1",
+            "title": "Given a Gemini model and no chosen harness, one named test each shows that pan start, every role, planning, worker, handoff, order book, recurring schedule, lane and the usage-limit fallback resolves antigravity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-doors.ac2",
+            "title": "When a stopped conversation stored as Gemini on pi is resumed, by the operator or by a schedule, the response returns 409 with the reason and the hand-off advice, the stored harness and model stay unchanged and no pane opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-doors.ac3",
+            "title": "When restart-all meets a live Gemini conversation on pi, it returns failed for that conversation and its pane stays open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-doors.ac4",
+            "title": "When an agent stored as Gemini on pi is resumed or recovered, the call fails with the reason and names pan start --fresh --harness antigravity, and state.json stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-doors.ac5",
+            "title": "When an explicit harness other than antigravity is sent with a Gemini model to planning, switch-model, conversation create or pan worker run, the request is refused with the policy reason (HTTP 400 on the routes) before any write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "credential-order",
+        "title": "Automatic Antigravity credentials never use the Google API key",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7431",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/antigravity-auth.ts",
+            "src/lib/antigravity-auth-setting.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/AntigravityAuthPanel.tsx",
+            "tests/unit/lib/antigravity-auth.test.ts",
+            "src/dashboard/server/__tests__/antigravity-auth-routes.test.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/AntigravityAuthPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-auth.test.ts src/dashboard/server/__tests__/antigravity-auth-routes.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/sections/__tests__/AntigravityAuthPanel.test.tsx"
+          ],
+          "expected_outputs": [
+            "antigravity-auth.test.ts, antigravity-auth-routes.test.ts and AntigravityAuthPanel.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7431.md: change the automatic order to Google sign-in, then Agent Platform, and reword the refusal and the Settings option."
+        },
+        "items": [
+          {
+            "id": "credential-order.ac1",
+            "title": "Given no antigravity_auth setting, agy signed out and a saved Google API key, resolveAntigravityCredential throws a message that names the Google sign-in and the Gemini API key setting, and never returns the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-order.ac2",
+            "title": "Given antigravity_auth: api-key and a saved key, resolveAntigravityCredential returns the method gemini-api-key as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-order.ac3",
+            "title": "Given automatic mode, agy signed out and Agent Platform configured, resolveAntigravityCredential returns agent-platform",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-order.ac4",
+            "title": "The Settings → Google credential select renders \"Automatic (Google sign-in, then Agent Platform)\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-pickers",
+        "title": "Session pickers offer Gemini only as Antigravity rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7431",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/settings-model-catalog.ts",
+            "src/lib/__tests__/settings-model-catalog.test.ts",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/index.ts",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.render.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx",
+            "src/dashboard/frontend/src/components/PlanDialog.tsx",
+            "src/dashboard/frontend/src/components/PlanDialog.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/StartAgentCta.tsx",
+            "src/dashboard/frontend/src/components/issue-view/StartAgentCta.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ForkModal.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ForkModal.test.tsx",
+            "src/dashboard/frontend/src/components/newConversation/__tests__/NewConversationDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/settings-model-catalog.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/shared/ModelPicker/ModelPicker.render.test.tsx src/components/chat/__tests__/ModelPicker.test.tsx src/components/PlanDialog.test.tsx src/components/issue-view/StartAgentCta.test.tsx src/components/CommandDeck/__tests__/ForkModal.test.tsx src/components/newConversation/__tests__/NewConversationDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "settings-model-catalog.test.ts passes",
+            "The six named frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7431.md: serve only Antigravity rows for Google from the catalog, and make each session picker send the harness of the picked row."
+        },
+        "items": [
+          {
+            "id": "session-pickers.ac1",
+            "title": "The available-models catalog returns only rows with harness antigravity for Google, never an id that Antigravity does not serve, and returns the 7 fixed ids when agy is missing or not signed in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-pickers.ac2",
+            "title": "When a Gemini model is selected in the New conversation dialog, the harness field shows Antigravity, every other harness is disabled and the request sends harness antigravity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-pickers.ac3",
+            "title": "When the chat model picker holds a Gemini model with a stored pi default before launch, it shows and sends Antigravity; for a started conversation on pi it shows the real harness pi",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-pickers.ac4",
+            "title": "When a Gemini model is picked in the Plan dialog or under Start agent, the request sends harness antigravity; without a pick and without a role harness, the request contains no harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-pickers.ac5",
+            "title": "The Fork dialog shows no Gemini model for the summary model, the author model and an exact copy, and shows Gemini as a launch model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-pickers",
+        "title": "Settings offer only Antigravity for Google",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7431",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/CrewRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TieredExecutionSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/tiered-crews.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/ConversationSettingsSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/modelCatalog.ts",
+            "src/lib/settings-api.ts",
+            "tests/lib/settings-api.test.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/ProviderManagementSection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/tiered-crews.test.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/TieredExecutionSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/settings-api.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/sections/__tests__/ProviderManagementSection.test.tsx src/components/Settings/sections/__tests__/tiered-crews.test.ts src/components/Settings/sections/__tests__/TieredExecutionSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "settings-api.test.ts passes",
+            "The three named frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7431.md: limit the Google harness choice, the crew and tier selects and the one-shot model selects, and validate a saved wrong harness."
+        },
+        "items": [
+          {
+            "id": "settings-pickers.ac1",
+            "title": "Settings → Providers → Google renders Antigravity as the only selectable harness; a saved value of pi shows as a disabled option together with the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-pickers.ac2",
+            "title": "When a settings save sets provider_harnesses.google newly to pi, validation rejects it with the reason; when the save only carries a pi value that is already stored, it returns a warning and saves the other changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-pickers.ac3",
+            "title": "Given a Gemini model in a crew or as supervisor, the harness select shows only antigravity, and providerDefaultHarness returns antigravity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-pickers.ac4",
+            "title": "The compaction, title, handoff-author and background model selects show no selectable Gemini model, and a saved Gemini value still shows its name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-pictures",
+        "title": "Documentation, changelog and pictures of the two dialogs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7431",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "docs/CONFIGURATION.md",
+            "docs/TESTING-PROVIDERS.md",
+            "docs/MODEL_ROUTING.md",
+            "CLAUDE.md",
+            "changelog.d/pan-7431.md",
+            "src/dashboard/frontend/tests/pan-7431-gemini-antigravity.spec.ts",
+            "docs/images/pan-7431/new-conversation.png",
+            "docs/images/pan-7431/providers.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:docs",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7431-gemini-antigravity.spec.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "The spec passes and writes the two PNG files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7431.md: correct every documentation statement that is now false, add the changelog entry and record the two pictures with a stubbed browser spec."
+        },
+        "items": [
+          {
+            "id": "docs-and-pictures.ac1",
+            "title": "The policy table in configuration/harnesses.mdx shows Google models as allowed on antigravity only, and the page contains no instruction to run Gemini on pi, Oh My Pi, Prime Agent, Codex or Claude Code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pictures.ac2",
+            "title": "configuration/harnesses.mdx states the automatic credential order without the API key, what to do with an old Gemini conversation, and that a machine with a Google sign-in refuses Gemini work from linked machines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pictures.ac3",
+            "title": "changelog.d/pan-7431.md states the rule, the antigravity_auth: api-key setting that keeps per-token billing, and that a planning start without a harness now applies the provider default; npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pictures.ac4",
+            "title": "The Playwright spec runs in its own isolated browser with every /api call stubbed and produces new-conversation.png and providers.png, which show a Gemini model with Antigravity as the only harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "policy-and-launch-gate",
+        "to": "start-doors",
+        "type": "blocks"
+      },
+      {
+        "from": "policy-and-launch-gate",
+        "to": "settings-pickers",
+        "type": "blocks"
+      },
+      {
+        "from": "start-doors",
+        "to": "docs-and-pictures",
+        "type": "blocks"
+      },
+      {
+        "from": "credential-order",
+        "to": "docs-and-pictures",
+        "type": "blocks"
+      },
+      {
+        "from": "session-pickers",
+        "to": "docs-and-pictures",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-pickers",
+        "to": "docs-and-pictures",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
