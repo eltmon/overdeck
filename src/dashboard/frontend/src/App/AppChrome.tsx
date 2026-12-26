@@ -20,6 +20,8 @@ import { ShutdownBanner } from '../components/ShutdownBanner';
 import { ShutdownSystemControl } from '../components/ShutdownDialog';
 import { HealthSection } from '../components/SystemHealthPill';
 import { StaleBuildChip } from '../components/StaleBuildChip';
+import { NetworkStatusChip } from '../components/NetworkStatusChip';
+import { HeldStartBanner } from '../components/HeldStartBanner';
 import { TtsControl } from '../components/tts/TtsControl';
 import { ConversationSearchIndexingIndicator } from '../components/conversation-search-indexing/ConversationSearchIndexingIndicator';
 import type { Tab } from '../components/Header';
@@ -73,6 +75,9 @@ export function AppChrome({
         {/* A deploy script, `pan reload`, or `pan restart` is blocked waiting
             for the operator to approve a dashboard restart (PAN-3729) */}
         <RestartApprovalBanner />
+
+        {/* A start in low-data mode held agents and stacks (PAN-7396) */}
+        <HeldStartBanner />
 
         {/* GitHub calls are paused after a rate-limit refusal (PAN-4264) */}
         <GitHubRateLimitBanner />
@@ -155,6 +160,7 @@ export function AppChrome({
             {/* PAN-6362: sessions still on the old Claude account after a /login (PAN-6352). */}
             <ClaudeAccountBanner variant="pill" />
             <LowCostModePill onOpenSettings={onOpenSettings} />
+            <NetworkStatusChip onOpenSettings={onOpenSettings} />
             <StaleBuildChip />
             <ConversationSearchIndexingIndicator onOpenSettings={onOpenSettings} />
           </div>

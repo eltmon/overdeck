@@ -33,6 +33,7 @@ import { CLIPROXY_BASE_URL, CliproxyError, readManagementKey } from './cliproxy.
 import { CLAUDE_OAUTH_USAGE_URL, CLAUDE_USAGE_USER_AGENT, parseClaudeOAuthUsage, parseRetryAfter } from './plan-usage/claude.js';
 import { CODEX_WHAM_USAGE_URL, parseCodexWhamUsage } from './plan-usage/codex.js';
 import { GROK_BILLING_URL, parseGrokBilling } from './plan-usage/grok.js';
+import { networkFetch } from './network/outbound.js';
 
 export type PoolProvider = 'codex' | 'claude' | string;
 
@@ -184,14 +185,16 @@ function managementUrl(path: string, baseUrl: string = CLIPROXY_BASE_URL): strin
  * fetch with a 15-second abort, also aborted by `outer` (a hub read's cap).
  * Resolves null on a network error, a refused redirect, a timeout or an abort.
  */
-async function fetchWithTimeout(url: string, init: RequestInit, outer?: AbortSignal): Promise<Response | null> {
+async function fetchWithTimeout(url: string, init: RequestInit, outer?: AbortSignal, hub = false): Promise<Response | null> {
   if (outer?.aborted) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), POOL_REQUEST_TIMEOUT_MS);
   const onAbort = () => controller.abort();
   outer?.addEventListener('abort', onAbort, { once: true });
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const request = { ...init, signal: controller.signal };
+    // The local CLIProxy is on this machine; a hub is a host like any other (PAN-7396). Its api-call is a POST that reads.
+    return await (hub ? networkFetch(url, request, { write: false }) : fetch(url, request));
   } catch {
     return null;
   } finally {
@@ -264,7 +267,7 @@ async function listAccounts(
     method: 'GET',
     headers: { Authorization: `Bearer ${managementKey}` },
     ...(target?.hub ? { redirect: 'error' as const } : {}),
-  }, target?.signal);
+  }, target?.signal, target?.hub);
   if (!response) {
     onRefused?.(null);
     return null;
@@ -384,7 +387,7 @@ async function readUsageOnce(managementKey: string, entry: ListedAccount, target
     headers: { Authorization: `Bearer ${managementKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ auth_index: entry.account.authIndex, method: 'GET', url, header }),
     ...(target?.hub ? { redirect: 'error' as const } : {}),
-  }, target?.signal);
+  }, target?.signal, target?.hub);
   if (!response) {
     accountThrottles.delete(key); // Timeout/network error: not a 429, end any consecutive-429 series.
     return { ...account, error: 'usage request failed or timed out' };

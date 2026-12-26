@@ -22,6 +22,8 @@ import {
   startPlanUsageService,
   type PlanUsageServiceDeps,
 } from '../plan-usage-service.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
+import { withNetworkLane } from '../../../../lib/network/network-call.js';
 
 // PAN-6054 WI-6: the plan-usage service. Fake timers only; every dep injected.
 
@@ -920,4 +922,35 @@ describe('fixture mode and redaction', () => {
 
 it('ticks every PLAN_USAGE_TICK_MS', () => {
   expect(PLAN_USAGE_TICK_MS).toBe(15_000);
+});
+
+describe('low-data mode (PAN-7396)', () => {
+  afterEach(() => resetDataModeForTests());
+
+  it('reads nothing by itself for an hour, keeps the last reading, and reads again on a normal link', async () => {
+    const h = harness();
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    await vi.advanceTimersByTimeAsync(60 * MIN);
+    expect([h.fetchClaude, h.fetchCodex, h.readPool].map((read) => read.mock.calls.length)).toEqual([1, 1, 1]);
+    expect(account(getPlanUsageSnapshot(), 'claude:native')).toMatchObject({ status: 'ok' });
+    expect(account(getPlanUsageSnapshot(), 'claude:native').windows).toHaveLength(2);
+    setDataModeState({ setting: 'auto', low: false, reason: null });
+    await vi.advanceTimersByTimeAsync(PLAN_USAGE_TICK_MS);
+    expect(h.fetchClaude).toHaveBeenCalledTimes(2);
+  });
+
+  it('says why nothing was read at the start, and a refresh by hand reads', async () => {
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    const h = harness();
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(account(getPlanUsageSnapshot(), 'claude:native')).toMatchObject({ status: 'error', error: 'Not read: low-data mode is on' });
+    await withNetworkLane('background', () => refreshPlanUsage({ manual: true }));
+    expect(h.fetchClaude).not.toHaveBeenCalled();
+    await withNetworkLane('foreground', () => refreshPlanUsage({ manual: true }));
+    expect(h.fetchClaude).toHaveBeenCalledTimes(1);
+    expect(account(getPlanUsageSnapshot(), 'claude:native')).toMatchObject({ status: 'ok' });
+  });
 });

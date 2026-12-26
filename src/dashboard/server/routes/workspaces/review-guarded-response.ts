@@ -13,6 +13,7 @@ export function guardedReviewResponse(issueId: string, guarded: GuardedReviewReq
     case 'already-merged':
       return jsonResponse({ success: false, alreadyMerged: true, message: guarded.message });
     case 'follow-up-unreadable':
+    case 'pull-request-unreadable':
       return jsonResponse({ success: false, error: guarded.error, hint: 'Request review again once the forge answers.' }, { status: 503 });
     case 'tests-requeued':
       return jsonResponse({

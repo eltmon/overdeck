@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { SettingsConfig, VoiceSettings } from '../types';
+import { NETWORK_STATUS_QUERY_KEY } from '../../../lib/networkStatus';
 import { invalidateAvailableModelsCache } from '../../shared/ModelPicker';
 
 /**
@@ -76,6 +77,7 @@ export function useAutosavePipeline({
           invalidateAvailableModelsCache();
           queryClient.invalidateQueries({ queryKey: ['settings'] });
           queryClient.invalidateQueries({ queryKey: ['display-currency'] });
+          queryClient.invalidateQueries({ queryKey: NETWORK_STATUS_QUERY_KEY });
           queryClient.invalidateQueries({ queryKey: ['conversation-search-status'] });
           queryClient.setQueryData(['voice-settings'], savedVoiceSettings);
           queryClient.invalidateQueries({ queryKey: ['tracker-status'] });

@@ -10,7 +10,7 @@ const ALL = {
   unanswered: [...PAGE_STATUS_NAMES],
 };
 /** The ones whose own routes ask for `read:state`; the rest are for the operator. */
-const STATE = ['diskAlert', 'notificationPause', 'harnessAutoUpdate'];
+const STATE = ['diskAlert', 'notificationPause', 'harnessAutoUpdate', 'network'];
 
 describe('pageStatusFor', () => {
   it('gives the operator everything', () => {

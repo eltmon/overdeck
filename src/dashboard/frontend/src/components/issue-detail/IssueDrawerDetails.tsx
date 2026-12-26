@@ -216,7 +216,8 @@ export function IssueDrawerDetails({
     .filter((entry) => entry.agentId === agentId || entry.sessionId === agentId)
     .reduce((sum, entry) => sum + (entry.cost ?? 0), 0);
   const totalCost = costsData?.resolvedTotalCost ?? costsData?.totalCost ?? 0;
-  const pr = usePrQuery(issueId).data?.pr ?? null;
+  const prQuery = usePrQuery(issueId);
+  const pr = prQuery.data?.pr ?? null;
   const mergeOid = typeof pr?.mergeCommit === 'string' ? pr.mergeCommit : pr?.mergeCommit?.oid;
   const createPrHref = githubCompareUrl(trackerIssueUrl(issueId, issue?.url), derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`);
   // PAN-5310: a closed issue has nothing left to open a PR for or to release.
@@ -347,7 +348,7 @@ export function IssueDrawerDetails({
               <span className="text-success-foreground">+{pr.additions}</span> <span className="text-destructive-foreground">−{pr.deletions}</span> · {pr.changedFiles} file{pr.changedFiles === 1 ? '' : 's'}
               {mergeOid ? <> · merged as <span className="font-mono-ui text-foreground">{mergeOid}</span></> : null}
             </p>
-          ) : createPrHref && !issueClosed ? (
+          ) : createPrHref && !issueClosed && !prQuery.isError ? (
             <a data-testid="drawer-details-create-pr" href={createPrHref} target="_blank" rel="noreferrer" className="mt-[6px] inline-block text-[12px] text-primary-ink hover:underline">Create PR</a>
           ) : null}
           <DeftDeliveryChip issueId={issueId} />

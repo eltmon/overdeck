@@ -47,6 +47,7 @@ import { readIssueMembersSync, type IssueMembers } from '../../../lib/workspace-
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { cachedIssueTitle } from '../services/cached-issue-title.js';
 import { wakePageStatus } from '../services/page-status-wake.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
 
 /**
  * PAN-3917 FR-6: the pipeline badge is the derived issue state, not five
@@ -598,13 +599,14 @@ function withFreshness(state: WorkspaceGitState, path: string): WorkspaceGitStat
  * `fetchedAt` reports the last successful fetch for this path — not only the one
  * this call performed — so a throttled read still shows honest freshness.
  */
-async function readGitState(path: string, wantFetch: boolean): Promise<WorkspaceGitState> {
+async function readGitState(path: string, wantFetch: boolean, asked = false): Promise<WorkspaceGitState> {
   if (wantFetch) {
     // A fetch already running for this checkout is the fetch this caller wanted.
     const inFlight = inFlightFetchByPath.get(path);
     if (inFlight) return withFreshness(await inFlight, path);
 
-    if (fetchIsDue(path, Date.now())) {
+    // A person who asks after a failed or withheld fetch does not wait out its window.
+    if (fetchIsDue(path, Date.now()) || (asked && fetchFailedByPath.has(path))) {
       // Claim the window before awaiting anything: two requests that arrive in
       // the same tick would otherwise both see a stale timestamp and each spawn
       // a `git fetch` against the same refs.
@@ -635,8 +637,10 @@ const getWorkspaceRegistryGitRoute = HttpRouter.add(
     const workspace = getWorkspaceById(id);
     if (!workspace) return jsonResponse({ error: `Workspace not found: ${id}` }, { status: 404 });
     if (!workspace.isGitRepository) return jsonResponse({ git: null });
-    const wantFetch = new URL(request.url, 'http://localhost').searchParams.get('fetch') === '1';
-    const git = yield* Effect.promise(() => readGitState(workspace.path, wantFetch));
+    // `1`: the page opened. `refresh`: the operator asked, so also in low-data mode (PAN-7396).
+    const fetchParam = new URL(request.url, 'http://localhost').searchParams.get('fetch');
+    const read = () => readGitState(workspace.path, fetchParam === '1' || fetchParam === 'refresh', fetchParam === 'refresh');
+    const git = yield* Effect.promise(() => (fetchParam === 'refresh' ? withNetworkLane('foreground', read) : read()));
     return jsonResponse({ git });
   })),
 );

@@ -2,10 +2,10 @@
  * PAN-7311: when the closed-issue reaper may stop an issue's agents.
  *
  * - {@link issueClosedNow}: the tracker that holds the ticket says "closed" now
- *   (`readLiveTrackerIssueState`). Overdeck's own notes and the 5-minute cache
- *   (`isIssueClosed`) only decide whether it is asked, so the 60-second patrol
- *   costs no read for an open issue. No clear answer stops nothing; after an hour
- *   without one, the activity feed says so once.
+ *   (`readLiveTrackerIssueState`). Overdeck's own notes and the polled issues
+ *   only decide whether it is asked, so the 60-second patrol costs no read for an
+ *   open issue. No clear answer stops nothing, and is asked for again ever more
+ *   rarely; after an hour without one, the activity feed says so once.
  * - {@link stopAnswer}: an agent that worked in the last 10 minutes gets one line,
  *   and the Flywheel one, and is stopped at a later look. A conversation is never
  *   an issue's agent.
@@ -23,6 +23,8 @@ import { deliverAgentMessage } from '../agents/delivery.js';
 import { idleAgeMs } from '../agents/liveness.js';
 import { senderFromEnv } from '../terminal-backends/prompt-guard.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
+import { withNetworkLane } from '../network/network-call.js';
+import { noAnswerBackoffMs, trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { isIssueClosed, readLiveTrackerIssueState } from './issue-closed.js';
 
 /** Work younger than this earns a notice before the stop. */
@@ -31,6 +33,8 @@ export const RECENT_WORK_MS = 10 * 60_000;
 export const STOP_NOTICE_MS = 2 * 60_000;
 /** How long an "open" from the tracker outweighs a local note that says "closed". */
 export const OPEN_RECHECK_MS = 5 * 60_000;
+/** The wait after a tracker did not answer at all, for every issue: doubling from the first to the last. */
+const NO_ANSWER_BACKOFF = { firstMs: 60_000, maxMs: 15 * 60_000 };
 /** How long the tracker may give no clear answer before the feed says so. */
 export const DOUBT_NOTICE_MS = 60 * 60_000;
 
@@ -48,7 +52,8 @@ export interface ClosedIssueStopDeps {
 
 const defaultDeps: ClosedIssueStopDeps = {
   maybeClosed: (issueId) => isIssueClosed(issueId),
-  liveState: (issueId) => readLiveTrackerIssueState(issueId),
+  // It guards a stop, so it is sent in low-data mode too.
+  liveState: (issueId) => withNetworkLane('foreground', () => readLiveTrackerIssueState(issueId)),
   idleMs: (agentId) => idleAgeMs(agentId),
   tell: async (session, message) => {
     const delivery = await deliverAgentMessage(session, message, 'closed-issue-reaper');
@@ -59,7 +64,8 @@ const defaultDeps: ClosedIssueStopDeps = {
 };
 
 const openUntil = new Map<string, number>();
-const doubts = new Map<string, { since: number; said: boolean }>();
+const doubts = new Map<string, { since: number; said: boolean; why: string }>();
+let unanswered = { count: 0, askAgainAt: 0 };
 const notices = new Map<string, { at: number; issueId: string }>();
 
 /** The issue is open: what was noted while it looked closed belongs to that close only. */
@@ -70,6 +76,7 @@ function forgetClose(issueId: string): void {
 
 export function _resetClosedIssueStopForTests(): void {
   openUntil.clear();
+  unanswered = { count: 0, askAgainAt: 0 };
   doubts.clear();
   notices.clear();
 }
@@ -82,15 +89,26 @@ export async function issueClosedNow(issueId: string, overrides: Partial<ClosedI
     forgetClose(issueId);
     return false;
   }
-  let state: 'open' | 'closed';
-  try {
-    state = await deps.liveState(issueId);
-  } catch (error) {
-    const doubt = doubts.get(issueId) ?? { since: deps.now(), said: false };
+  let state: 'open' | 'closed' | null = null;
+  let why: string | undefined;
+  if (deps.now() >= unanswered.askAgainAt) {
+    try {
+      state = await deps.liveState(issueId);
+      unanswered = { count: 0, askAgainAt: 0 };
+    } catch (error) {
+      why = (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
+      if (trackerGaveNoAnswer(error)) {
+        const count = unanswered.count + 1;
+        unanswered = { count, askAgainAt: deps.now() + noAnswerBackoffMs(count, NO_ANSWER_BACKOFF) };
+      }
+    }
+  }
+  if (state === null) {
+    const doubt = doubts.get(issueId) ?? { since: deps.now(), said: false, why: 'the tracker is not reachable' };
     doubts.set(issueId, doubt);
+    if (why !== undefined) doubt.why = why;
     if (!doubt.said && deps.now() - doubt.since >= DOUBT_NOTICE_MS) {
-      const why = (error instanceof Error ? error.message : String(error)).split('\n')[0];
-      const result = await deps.announce(`closed-issue-doubt:${issueId}:${doubt.since}`, `Overdeck does not know whether ${issueId} is closed, so its agents and containers keep running. The tracker has given no clear answer for an hour: ${why}`, issueId).catch(() => 'failed');
+      const result = await deps.announce(`closed-issue-doubt:${issueId}:${doubt.since}`, `Overdeck does not know whether ${issueId} is closed, so its agents and containers keep running. The tracker has given no clear answer for an hour: ${doubt.why}`, issueId).catch(() => 'failed');
       doubt.said = result !== 'failed';
     }
     return false;

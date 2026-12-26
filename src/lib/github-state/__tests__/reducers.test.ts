@@ -22,7 +22,7 @@ const pr = () => store.getPrByNumber('eltmon/overdeck', 7);
 
 beforeEach(() => {
   store = new GitHubStateStore();
-  sink = { store, ciBranch: vi.fn(() => 'main'), recordSuite: vi.fn(), recordPush: vi.fn(), wantMergeable: vi.fn(), wantReviews: vi.fn() };
+  sink = { store, ciBranch: vi.fn(() => 'main'), recordSuite: vi.fn(), recordPush: vi.fn(), wantMergeable: vi.fn(), wantReviews: vi.fn(), issuesChanged: vi.fn() };
 });
 
 describe('reduceGitHubWebhook (PAN-6698 WI-13)', () => {
@@ -112,5 +112,12 @@ describe('reduceGitHubWebhook (PAN-6698 WI-13)', () => {
     send('status', { sha: SHA, context: 'dagger', state: 'failure', updated_at: '2026-12-19T12:05:00Z' });
     send('status', { sha: SHA, context: 'dagger', state: 'pending', updated_at: '2026-12-19T12:04:00Z' });
     expect(pr()?.checks).toBe('red');
+  });
+
+  it('issues (labels too) and issue_comment: say when an issue changed, and not for a pull request (PAN-7396)', () => {
+    send('issues', { action: 'edited', issue: { updated_at: '2026-12-19T12:00:00Z' } });
+    send('issues', { action: 'labeled', issue: { updated_at: '2026-12-19T12:05:00Z' } });
+    send('issue_comment', { action: 'created', issue: { updated_at: '2026-12-19T12:06:00Z', pull_request: {} } });
+    expect(sink.issuesChanged.mock.calls).toEqual([['Eltmon/Overdeck', '2026-12-19T12:00:00Z'], ['Eltmon/Overdeck', '2026-12-19T12:05:00Z']]);
   });
 });

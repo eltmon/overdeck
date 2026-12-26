@@ -686,6 +686,9 @@ describe('triggerMerge server rebase escalation', () => {
   describe('a manual merge that hands its rebase to the work agent', () => {
     const PUSHED = '9'.repeat(40);
     let pushed = false;
+    /** The agent pushes from this clone, so the ref moves here at once; or from another one, which only a fetch shows. */
+    let pushesFromHere = true;
+    const branchFetches = () => mocks.exec.mock.calls.filter(([command]) => command === 'git fetch origin feature/pan-3110').length;
     const commands = () => [
       ...mocks.exec.mock.calls.map(([command]) => command),
       ...mocks.execFile.mock.calls.map(([file, args]) => `${file} ${args.join(' ')}`),
@@ -694,11 +697,13 @@ describe('triggerMerge server rebase escalation', () => {
 
     beforeEach(() => {
       pushed = false;
+      pushesFromHere = true;
       mocks.rebaseFeatureBranch.mockReturnValue(Effect.fail({ message: 'conflict', conflictedFiles: ['src/conflict.ts'] }));
       mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
-      // The agent pushes its resolution by the time the wait's first poll fetches.
+      // The agent pushes its resolution by the wait's first poll.
       mocks.exec.mockImplementation(async (command) => {
-        if (command === 'git fetch origin' && mocks.messageAgent.mock.calls.length > 0) pushed = true;
+        const asked = mocks.messageAgent.mock.calls.length > 0;
+        if (asked && command === (pushesFromHere ? 'git rev-parse origin/feature/pan-3110' : 'git fetch origin feature/pan-3110')) pushed = true;
         return { stdout: /git rev-parse (HEAD|origin\/)/.test(command) ? `${pushed ? PUSHED : HEAD_SHA}\n` : '', stderr: '' };
       });
       mocks.getPullRequestState.mockImplementation(async () => pullRequestState(pushed ? { headSha: PUSHED } : {}));
@@ -712,6 +717,28 @@ describe('triggerMerge server rebase escalation', () => {
       expect(mocks.agentPushRefusal).toHaveBeenCalledWith(expect.any(Function), { reviewedHead: HEAD_SHA, newHead: PUSHED, targetBranch: 'main' });
       expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: PUSHED }));
+    });
+
+    it('asks the remote once a minute for a push made in another clone (PAN-7396)', async () => {
+      pushesFromHere = false;
+      const resultPromise = triggerMerge('PAN-3110');
+      await vi.advanceTimersByTimeAsync(5000);
+      const before = branchFetches();
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(branchFetches()).toBe(before);
+      await vi.advanceTimersByTimeAsync(5000);
+
+      expect(await resultPromise).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    });
+
+    it('sees a push made in another clone just before the agent stopped (PAN-7396)', async () => {
+      pushesFromHere = false;
+      const resultPromise = triggerMerge('PAN-3110');
+      await vi.advanceTimersByTimeAsync(4000);
+      mocks.isAlive.mockResolvedValue({ alive: false, reason: 'session-missing' });
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(await resultPromise).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
     });
 
     it('refuses a push that is more than the reviewed head rebased: no stamp, no merge, the run fails', async () => {

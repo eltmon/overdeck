@@ -533,6 +533,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/github/ci/:owner/:repo/wait`
 - `/api/github/discussions/:owner/:repo/:number`
 - `/api/github/identities`
+- `/api/github/local-state`
 - `/api/github/pull-requests/:owner/:repo/:number`
 - `/api/github/pull-requests/:owner/:repo/:number/wait`
 - `/api/github/pull-requests/by-issue/:issueId`
@@ -551,6 +552,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/issues/:id/members`
 - `/api/issues/:id/workspace`
 - `/api/issues/resource-allocated`
+- `/api/issues/states`
 - `/api/lanes`
 - `/api/lanes/:name`
 - `/api/lanes/:name/stop`
@@ -577,6 +579,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/memory/turn`
 - `/api/needs-you`
 - `/api/needs-you/feeds`
+- `/api/network/resume-held`
+- `/api/network/status`
 - `/api/notifications/pause`
 - `/api/orders`
 - `/api/orders/:id`
@@ -761,6 +765,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `model-presets`
 - `models`
 - `needs-you`
+- `network`
 - `no-resume-mode`
 - `notifications`
 - `orders`

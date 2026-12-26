@@ -95,6 +95,8 @@ export const GitHubQuotaCallerUsage = Schema.Struct({
   rest: GitHubQuotaUsage,
   /** True when any counted call had an estimated (not GitHub-reported) cost. */
   estimated: Schema.Boolean,
+  /** PAN-7396: requests in the last hour that got no answer; absent when none. Not part of `calls`. */
+  unreachable: Schema.optional(Schema.Number),
 })
 export type GitHubQuotaCallerUsage = typeof GitHubQuotaCallerUsage.Type
 
@@ -211,7 +213,5 @@ export const GitHubQuotaSnapshot = Schema.Struct({
   refusalLog: Schema.optional(Schema.Array(GitHubQuotaRefusalRecord)),
   /** PAN-6698: the unattributed gap for `user graphql`, `user rest` and `app rest`. */
   unattributedByPool: Schema.optional(Schema.Array(GitHubQuotaUnattributed)),
-  /** PAN-6698: times in the last hour the GitHub state store disagreed with the PR listing or the CI head, and did not catch up. */
-  githubStateDivergences: Schema.optional(Schema.Number),
 })
 export type GitHubQuotaSnapshot = typeof GitHubQuotaSnapshot.Type

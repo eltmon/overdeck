@@ -3,7 +3,8 @@
  *
  * Reads the open issues of every `tracker: jira` project and formats them
  * as dashboard rows, the same shape the Rally poller produces. A failing
- * project is logged and skipped so the other projects' rows still arrive.
+ * project is logged and keeps the rows it had, so the other projects' rows
+ * still arrive and an outage removes nothing (PAN-7396).
  * IssueDataService calls this on the Rally cadence (polling, not webhooks).
  */
 
@@ -38,8 +39,11 @@ export function formatJiraIssue(issue: Issue, project: { key: string; name: stri
   };
 }
 
-/** Read and format the open issues of every `tracker: jira` project. */
-export async function fetchJiraDashboardIssues(): Promise<Array<Record<string, unknown>>> {
+type JiraRow = Record<string, unknown>;
+
+/** Read and format the open issues of every `tracker: jira` project. `known`: the rows of the last poll. */
+export async function fetchJiraDashboardIssues(known: readonly JiraRow[] = []): Promise<{ rows: JiraRow[]; failures: unknown[] }> {
+  const failures: unknown[] = [];
   const projects = await findJiraProjectsAsync();
   const perProject = await Promise.all(projects.map(async ({ key, config }) => {
     try {
@@ -49,8 +53,9 @@ export async function fetchJiraDashboardIssues(): Promise<Array<Record<string, u
     } catch (error) {
       const message = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
       console.warn(`[jira-poll] ${key}: ${message}`);
-      return [];
+      failures.push(error);
+      return known.filter((row) => (row.project as { id?: string } | undefined)?.id === `jira-${key}`);
     }
   }));
-  return perProject.flat();
+  return { rows: perProject.flat(), failures };
 }

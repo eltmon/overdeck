@@ -54,6 +54,8 @@ export interface MainCiState {
   recovered: MainRun[];
   /** Runs that failed before the green verdict, or before the red run: whatever was said about them is over. */
   settled: number[];
+  /** A listed run has not finished, so the answer changes when it does. */
+  unfinished?: boolean;
 }
 
 const FAILED = new Set(['failure', 'timed_out']);
@@ -99,7 +101,7 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
   const current = verdict.kind === 'red' ? verdict.runId : null;
   const settled = verdict.kind === 'unknown' ? []
     : runs.filter((run) => run.id !== current && (FAILED.has(run.conclusion ?? '') || (run.run_attempt ?? 1) > 1)).map((run) => run.id);
-  return { verdict, settled, recovered: runs.filter((run) => run.status === 'completed' && run.conclusion === 'success' && (run.run_attempt ?? 1) > 1) };
+  return { verdict, settled, unfinished: runs.some((run) => run.status !== 'completed'), recovered: runs.filter((run) => run.status === 'completed' && run.conclusion === 'success' && (run.run_attempt ?? 1) > 1) };
 }
 
 /** False when it cannot be told: then the branch counts as active. */

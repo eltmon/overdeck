@@ -1,6 +1,9 @@
 import { EventEmitter } from 'node:events';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createDeaconSupervisor } from '../../../src/dashboard/server/services/deacon-supervisor.js';
+import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests, START_HOLD_ENV } from '../../../src/lib/network/start-hold.js';
+import { resetDataModeForTests } from '../../../src/lib/network/data-mode.js';
+import { LINK_CHECK_MS, startNetworkBoot } from '../../../src/dashboard/server/services/network-boot.js';
 
 function fakeChild(pid: number) {
   const emitter = new EventEmitter() as EventEmitter & {
@@ -235,5 +238,92 @@ describe('deacon supervisor', () => {
       second.emit('message', { type: 'patrol-done', at: '2026-09-19T12:05:00.000Z', error: null });
       expect(supervisor.lastPatrolReport()).toEqual({ at: '2026-09-19T12:05:00.000Z', error: null });
     });
+  });
+});
+
+describe('a start in low-data mode (PAN-7396)', () => {
+  const watch = (low: boolean) => () => ({ ready: Promise.resolve({ setting: 'auto' as const, low, reason: low ? 'iPhone hotspot' : null }), stop: vi.fn() });
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    resetStartHoldForTests();
+    resetDataModeForTests();
+  });
+
+  it('gives the hold to the child, shows what the child held, and releases both at once', async () => {
+    const children = [fakeChild(1), fakeChild(2)];
+    const fork = vi.fn(() => children[fork.mock.calls.length - 1] as never);
+    const supervisor = createDeaconSupervisor({ fork: fork as never, env: {}, readState: () => ({ running: false }), emitActivity: vi.fn() });
+    const boot = startNetworkBoot({ isPeerDashboard: false }, { watch: watch(true), releaseDeacon: supervisor.releaseStartHold });
+    await boot.ready;
+    await supervisor.startDeaconChild();
+    const envOf = (call: number) => (fork.mock.calls as unknown as Array<[string, string[], { env: NodeJS.ProcessEnv }]>)[call]![2].env;
+    expect(JSON.parse(envOf(0)[START_HOLD_ENV]!)).toMatchObject({ reason: 'iPhone hotspot' });
+
+    const item = { kind: 'agent', id: 'agent-pan-1', label: 'Resume agent-pan-1', issueId: 'PAN-1' };
+    children[0]!.emit('message', { type: 'patrol-done', at: '2026-12-26T00:00:00Z', error: null, held: [item] });
+    expect(heldStart()?.items).toEqual([item]);
+
+    releaseStartHold();
+    releaseStartHold();
+    expect(children[0]!.send.mock.calls).toEqual([[{ type: 'release-start-hold' }]]);
+
+    children[0]!.emit('exit', 1, null);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(envOf(1)).not.toHaveProperty(START_HOLD_ENV);
+    boot.stop();
+  });
+
+  describe('a start without a network', () => {
+    const bootOffline = async (low: boolean) => {
+      const link = { up: false };
+      const releaseDeacon = vi.fn(() => true);
+      const readMode = vi.fn(async () => ({ setting: 'auto' as const, low, reason: low ? 'iPhone hotspot' : null }));
+      const boot = startNetworkBoot({ isPeerDashboard: false }, { watch: watch(false), releaseDeacon, hasLink: async () => link.up, readMode });
+      await boot.ready;
+      await vi.advanceTimersByTimeAsync(10 * LINK_CHECK_MS);
+      expect(heldStart()).toMatchObject({ reason: 'no network' });
+      expect(readMode).not.toHaveBeenCalled();
+      return { boot, link, releaseDeacon, readMode };
+    };
+
+    it('holds until a normal link appears, then goes on by itself, once', async () => {
+      const { link, releaseDeacon } = await bootOffline(false);
+      link.up = true;
+      await vi.advanceTimersByTimeAsync(5 * LINK_CHECK_MS);
+      expect(heldStart()).toBeNull();
+      expect(releaseDeacon).toHaveBeenCalledOnce();
+    });
+
+    it('keeps holding for the operator when the link is a hotspot', async () => {
+      const { link, releaseDeacon, readMode } = await bootOffline(true);
+      link.up = true;
+      await vi.advanceTimersByTimeAsync(20 * LINK_CHECK_MS);
+      expect(heldStart()).toMatchObject({ reason: 'iPhone hotspot' });
+      expect(releaseDeacon).not.toHaveBeenCalled();
+      expect(readMode).toHaveBeenCalledOnce();
+    });
+
+    it('stops looking when the operator released it, or the server stops', async () => {
+      const first = await bootOffline(false);
+      releaseStartHold();
+      first.link.up = true;
+      await vi.advanceTimersByTimeAsync(5 * LINK_CHECK_MS);
+      expect(first.readMode).not.toHaveBeenCalled();
+      const second = await bootOffline(false);
+      second.boot.stop();
+      second.link.up = true;
+      await vi.advanceTimersByTimeAsync(5 * LINK_CHECK_MS);
+      expect(heldStart()).not.toBeNull();
+    });
+  });
+
+  it('holds nothing on a normal link, and nothing in a peer dashboard', async () => {
+    await startNetworkBoot({ isPeerDashboard: false }, { watch: watch(false), releaseDeacon: vi.fn(), hasLink: async () => true }).ready;
+    expect(heldStart()).toBeNull();
+    await startNetworkBoot({ isPeerDashboard: true }, { watch: watch(false), releaseDeacon: vi.fn(), hasLink: async () => false }).ready;
+    expect(heldStart()).toBeNull();
+    await startNetworkBoot({ isPeerDashboard: true }, { watch: watch(true), releaseDeacon: vi.fn() }).ready;
+    expect(heldStart()).toBeNull();
   });
 });

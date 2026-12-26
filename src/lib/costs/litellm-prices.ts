@@ -16,6 +16,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { getOverdeckHome } from '../paths.js';
+import { NetworkPausedError } from '../network/network-call.js';
+import { networkFetch } from '../network/outbound.js';
 
 export const LITELLM_PRICES_URL =
   'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json';
@@ -134,7 +136,7 @@ async function fetchTable(fetchImpl: typeof fetch): Promise<Record<string, LiteL
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetchImpl(LITELLM_PRICES_URL, { signal: controller.signal });
+    const response = await networkFetch(LITELLM_PRICES_URL, { signal: controller.signal }, { fetchImpl });
     if (!response.ok) throw new Error(`litellm-prices: HTTP ${response.status}`);
     return convertLiteLlmTable(await response.json());
   } finally {
@@ -152,6 +154,8 @@ async function runEnsure(nowMs: number, deps: LiteLlmDeps): Promise<void> {
     await writeCacheFile(deps.cachePath ?? litellmCachePath(), { fetchedAt: new Date(nowMs).toISOString(), models });
     table = buildTable(models, nowMs);
   } catch (error) {
+    // PAN-7396: not sent (offline or low-data mode) is not a failure to report.
+    if (error instanceof NetworkPausedError) return;
     console.warn(`[litellm-prices] price table fetch failed; keeping ${table ? 'the cached table' : 'models unpriced'}:`,
       error instanceof Error ? error.message : String(error));
   }

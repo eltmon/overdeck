@@ -1,0 +1,63 @@
+---
+title: Network and data use
+description: "How Overdeck behaves on a phone hotspot or without a connection, and the settings for it."
+---
+
+Overdeck asks GitHub what changed with one small request every few minutes, and shows what it last knew when it cannot ask. It runs at full speed on every connection, phone hotspots too, unless you tell it to save data.
+
+## Save data
+
+**Settings → Network → Save data**, or `network.data_mode` in `~/.overdeck/config.yaml`:
+
+```yaml
+network:
+  data_mode: auto   # normal (default) | auto | low
+```
+
+| In Settings | Value | What it does |
+|---|---|---|
+| Never (default) | `normal` | Full speed on every connection |
+| On hotspots | `auto` | Saves data on an iPhone hotspot, and on a connection that Linux (NetworkManager) reports as metered |
+| Always | `low` | Always saves data |
+
+A change applies without a restart. The setting is for the whole machine; a project's config cannot change it. On a metered link that Overdeck does not recognize, such as an Android hotspot on a Mac, choose **Always**.
+
+While Overdeck saves data:
+
+- it asks GitHub every 15 minutes, or every 2 minutes about a repository that something is waiting for;
+- other background requests to GitHub and your issue tracker are not made;
+- if Overdeck starts in this mode, it does not resume agents or rebuild workspace stacks by itself. A notice lists what waits, with a **Resume now** button;
+- the automatic backlog sequencer waits until the connection is normal.
+
+If Overdeck starts without any network, the same things wait. They start by themselves when there is a connection. Only if Overdeck saves data on that connection do they wait for **Resume now**.
+
+What you do yourself works as always: opening an issue, merging, starting an agent. Agents and their models use the network as they need it; this setting does not limit them.
+
+## What you see
+
+The top bar shows one item when something is not normal, and nothing otherwise:
+
+| Text | Meaning |
+|---|---|
+| `Offline since 14:05` | GitHub cannot be reached since then. Overdeck tries again by itself, at least about every 2 minutes. |
+| `Low data: iPhone hotspot` | Overdeck saves data, and why |
+| `GitHub data 42 min old` | What you see about pull requests and CI is this old |
+
+Something Overdeck could not read is shown as not known. It is never shown as closed, merged or passed.
+
+A merge, a review verdict and closing an issue always ask GitHub first. Without a connection they do not happen.
+
+## Turn off the shared GitHub reader
+
+One reader keeps the GitHub data for every part of Overdeck. If you suspect that it shows something wrong, turn it off and restart:
+
+```yaml
+github_reader:
+  mode: off   # serve (default) | off
+```
+
+```bash
+pan restart
+```
+
+Every part then asks GitHub itself, which makes many more requests. Remove the setting to go back.

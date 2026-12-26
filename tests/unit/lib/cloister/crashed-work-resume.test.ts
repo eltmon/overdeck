@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } from '../../../../src/lib/network/start-hold.js';
 
 import type { AgentState } from '../../../../src/lib/agents/agent-state-read.js';
 import {
@@ -367,5 +368,45 @@ describe('resumeCrashedWorkAgents and an operator suspend', () => {
 
     expect(deps.resumeAgent).not.toHaveBeenCalled();
     expect(ticks.flat().filter((line) => line.includes('its stop is recorded'))).toHaveLength(1);
+  });
+});
+
+describe('after a start in low-data mode (PAN-7396)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    __resetCrashedWorkResumeStateForTests();
+    beginStartHold('iPhone hotspot', T0);
+  });
+  afterEach(() => {
+    resetStartHoldForTests();
+    vi.useRealTimers();
+  });
+
+  it('holds the dead agent, lists it, and resumes it once after the release', async () => {
+    const { deps } = deadHost([workAgent('agent-pan-5337')]);
+
+    await runTicks(deps, 10);
+    expect(deps.resumeAgent).not.toHaveBeenCalled();
+    expect(heldStart()?.items).toEqual([{ kind: 'agent', id: 'agent-pan-5337', label: 'Resume agent-pan-5337', issueId: 'PAN-5337' }]);
+
+    releaseStartHold();
+    await runTicks(deps, 5, T0 + 10 * TICK);
+    expect(deps.resumeAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes an agent that was launched after the start and died', async () => {
+    const { deps } = deadHost([workAgent('agent-pan-5337', { startedAt: new Date(T0 + 1_000).toISOString() })]);
+    await runTicks(deps, 2, T0 + TICK);
+    expect(deps.resumeAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('still leaves a paused agent paused after the release', async () => {
+    const { deps } = deadHost([workAgent('agent-pan-1', { paused: true })]);
+    await runTicks(deps, 3);
+    expect(heldStart()?.items).toEqual([]);
+    releaseStartHold();
+    await runTicks(deps, 3, T0 + 3 * TICK);
+    expect(deps.resumeAgent).not.toHaveBeenCalled();
   });
 });

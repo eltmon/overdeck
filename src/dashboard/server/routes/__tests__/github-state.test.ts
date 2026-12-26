@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CiStateView, GitHubStateSource, PrStateView } from '../../services/github-wait/sources.js';
 import { GitHubStateUnavailable } from '../../services/github-wait/sources.js';
-import { handleCiState, handleCiWait, handleDiscussion, handlePrByIssue, handlePrState, handlePrWait, type GitHubStateRouteDeps } from '../github-state.js';
+import { handleCiState, handleCiWait, handleDiscussion, handleLocalState, handlePrByIssue, handlePrState, handlePrWait, type GitHubStateRouteDeps } from '../github-state.js';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -160,5 +160,28 @@ describe('GET /api/github/discussions/:owner/:repo/:number (PAN-7309)', () => {
     expect(await handleDiscussion(request(PR), { ...deps, isRegistered: async () => false, isIsolated: () => true, readDiscussion })).toMatchObject({ status: 404 });
     expect(await handleDiscussion(request(PR, 'host=git.example.com'), { ...deps, readDiscussion })).toMatchObject({ status: 403 });
     expect(readDiscussion).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/github/local-state (PAN-7396)', () => {
+  const snapshot = { version: '3', status: { lastPulseAt: 1, nextPulseAt: 2, failure: null, repositories: {} }, repositories: {} };
+
+  it('answers the state, and `unchanged` for the version the caller has', async () => {
+    const localState = vi.fn(async () => snapshot);
+    expect(await handleLocalState(request({}), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', ...snapshot } });
+    expect(await handleLocalState(request({}, 'since=3'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', unchanged: true } });
+    await handleLocalState(request({}, 'refresh=o/r&hold=o/r,o/s'), { ...deps, localState });
+    await handleLocalState(request({}, 'refresh=1'), { ...deps, localState });
+    expect(localState.mock.calls.slice(2)).toEqual([[{ hold: ['o/r', 'o/s'], refresh: 'o/r' }], [{ hold: [], refresh: true }]]);
+  });
+
+  it('tells an off reader from one that has not started, and refuses agents and bad names', async () => {
+    expect(await handleLocalState(request({}), { ...deps, localState: async () => 'off' })).toEqual({ status: 200, body: { mode: 'off' } });
+    expect((await handleLocalState(request({}), { ...deps, localState: async () => null })).status).toBe(503);
+    const localState = vi.fn(async () => snapshot);
+    expect((await handleLocalState(request({}), { ...deps, localState, isPeer: () => true })).status).toBe(503);
+    expect((await handleLocalState(request({}), { ...deps, localState, isIsolated: () => true })).status).toBe(403);
+    expect((await handleLocalState(request({}, 'hold=o"/x'), { ...deps, localState })).status).toBe(400);
+    expect(localState).not.toHaveBeenCalled();
   });
 });

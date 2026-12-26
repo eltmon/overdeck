@@ -8,7 +8,7 @@
  * costs one read, at most 4 at once and held for 60 seconds. What cannot be
  * read is `unknown`, never passing. Nothing is written.
  */
-import type { DerivedIssueState, EpicPullRequest, ParsedPullRequestRef, PrChecksState, PullRequestSnapshot } from '@overdeck/contracts';
+import type { DerivedIssueState, DerivedPrChecksState, EpicPullRequest, ParsedPullRequestRef, PullRequestSnapshot } from '@overdeck/contracts';
 
 import { createPromiseConcurrencyLimiter, createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { getMergeSet } from '../../../lib/merge-set.js';
@@ -153,7 +153,7 @@ export function _resetEpicPullRequestHoldsForTests(): void {
   mergedForGood.clear();
 }
 
-const CHECKS: Record<PrChecksState, NonNullable<EpicPullRequest['checks']>> = { green: 'passing', red: 'failing', pending: 'running' };
+const CHECKS: Record<DerivedPrChecksState, NonNullable<EpicPullRequest['checks']>> = { green: 'passing', red: 'failing', pending: 'running', unknown: 'unknown' };
 
 /** One PR address, whatever its case or trailing slash. */
 export function pullRequestUrlKey(url: string): string {

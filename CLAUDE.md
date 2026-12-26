@@ -62,7 +62,7 @@
 | xBRIEF plans, four artifacts, status lifecycle | [docs/XBRIEF.md](docs/XBRIEF.md) |
 | Effect bridging, façade ratchet, diagnostics ratchet | [docs/EFFECT-BRIDGING.md](docs/EFFECT-BRIDGING.md), [docs/EFFECT-DIAGNOSTICS.md](docs/EFFECT-DIAGNOSTICS.md) |
 | The user's GitHub App: the one list of permissions and events, Connect GitHub, the scheduled check | [configuration/github-app.mdx](configuration/github-app.mdx) |
-| GitHub state store and reader (shadow mode), wait API | [docs/GITHUB-STATE.md](docs/GITHUB-STATE.md), [docs/EXTERNAL-EVENT-STREAM.md](docs/EXTERNAL-EVENT-STREAM.md) |
+| Network door, low-data mode, GitHub state (one reader for all), wait API | [configuration/network.mdx](configuration/network.mdx), [docs/GITHUB-STATE.md](docs/GITHUB-STATE.md), [docs/EXTERNAL-EVENT-STREAM.md](docs/EXTERNAL-EVENT-STREAM.md) |
 | Issue views, God View | [docs/ISSUE-VIEW.md](docs/ISSUE-VIEW.md), [docs/GOD-VIEW.md](docs/GOD-VIEW.md) |
 | Context layers (rules/skills distribution) | [docs/CONTEXT-LAYERS.md](docs/CONTEXT-LAYERS.md) |
 | Jev (TypeSafe) optional judgment client, config and data disclosure | [configuration/jev.mdx](configuration/jev.mdx) |

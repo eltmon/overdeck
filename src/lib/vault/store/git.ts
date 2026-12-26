@@ -53,6 +53,7 @@ import {
   type VaultRef,
   type VaultStore,
 } from './types.js';
+import { throughGitDoor } from '../../network/git-network.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -95,12 +96,13 @@ function isNonFastForward(error: GitCommandError): boolean {
 
 async function git(cwd: string, args: string[]): Promise<string> {
   try {
-    const { stdout } = await execFileAsync('git', args, {
+    const run = () => execFileAsync('git', args, {
       cwd,
       env: { ...process.env, ...GIT_ENV },
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     });
+    const { stdout } = await (args[0] === 'fetch' || args[0] === 'push' ? throughGitDoor(cwd, args, run) : run());
     return stdout;
   } catch (error) {
     const failure = error as NodeJS.ErrnoException & { stderr?: string; code?: number | string };

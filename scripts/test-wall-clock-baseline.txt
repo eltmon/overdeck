@@ -127,7 +127,6 @@
 1 src/lib/browser/network/__tests__/upstream-proxy.test.ts
 1 src/lib/channels/__tests__/overdeck-bridge.test.ts
 10 src/lib/channels/__tests__/pty-supervisor.test.ts
-2 src/lib/cloister/__tests__/closed-issue-reaper.test.ts
 2 src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts
 2 src/lib/cloister/__tests__/deacon-lite-slow-reaper.test.ts
 1 src/lib/cloister/__tests__/factory-signals-model.test.ts

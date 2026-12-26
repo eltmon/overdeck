@@ -10,6 +10,7 @@ import {
   type SyncInputStatusRead,
   type SyncRunResult,
 } from '../sync-auto-service.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 
 function neededStatus(key: string): SyncInputStatusRead {
   return {
@@ -173,5 +174,23 @@ describe('sync auto service', () => {
     await expect(runSyncNow('manual')).resolves.toEqual({ ok: false, error: 'pan sync failed: nope' });
     expect(runPanSync).toHaveBeenCalledWith(['sync']);
     expect(getSyncStatus()).toMatchObject({ banner: true, autoSync: { state: 'failed', lastError: 'pan sync failed: nope' } });
+  });
+
+  it('stays pending in low-data mode, runs by hand, and runs by itself when the mode ends (PAN-7396)', async () => {
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    try {
+      start();
+      await vi.advanceTimersByTimeAsync(10 * AUTO_SYNC_BOOT_DELAY_MS);
+      expect(runPanSync).not.toHaveBeenCalled();
+      expect(getSyncStatus()).toMatchObject({ needed: true, autoSync: { state: 'pending' } });
+      setDataModeState({ setting: 'auto', low: false, reason: null });
+      await vi.advanceTimersByTimeAsync(AUTO_SYNC_BOOT_DELAY_MS);
+      expect(runPanSync).toHaveBeenCalledTimes(1);
+      setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+      await runSyncNow('manual');
+      expect(runPanSync).toHaveBeenLastCalledWith(['sync']);
+    } finally {
+      resetDataModeForTests();
+    }
   });
 });

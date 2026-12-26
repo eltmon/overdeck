@@ -57,6 +57,8 @@ const {
   UNDISPATCHED_REVIEW_ATTEMPT_CAP,
 } = await import('../undispatched-review-recovery.js');
 
+const { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } = await import('../../network/start-hold.js');
+
 const NOW = Date.parse('2026-09-26T12:00:00.000Z');
 const MINUTE = 60_000;
 const HEAD = 'abc12345';
@@ -438,5 +440,22 @@ describe('recoverUndispatchedReviews', () => {
 
     expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
     expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
+});
+
+describe('after a start in low-data mode (PAN-7396)', () => {
+  afterEach(() => resetStartHoldForTests());
+
+  it('holds the review request, and sends it once after the release', async () => {
+    beginStartHold('iPhone hotspot', NOW);
+    passedTail();
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    expect(heldStart()?.items).toMatchObject([{ kind: 'review', id: 'PAN-4221' }]);
+
+    releaseStartHold();
+    await recoverUndispatchedReviews(NOW);
+    await recoverUndispatchedReviews(NOW + MINUTE);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
   });
 });

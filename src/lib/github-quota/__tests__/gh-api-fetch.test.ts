@@ -1,18 +1,23 @@
 /** PAN-5972: the dashboard sends plain `gh api` reads itself and answers as `gh` does. No network. */
+import type { GitHubQuotaCaller } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../tests/helpers/eventually.js';
+import { resetBreakersForTests } from '../../network/breaker.js';
+import { SLOTS_PER_HOST, UNATTENDED_SLOTS } from '../../network/network-call.js';
 import { fetchGhApi, parseGhApiRead } from '../gh-api-fetch.js';
+import { isNoAnswer } from '../no-answer.js';
 
 const fetchImpl = vi.fn<typeof fetch>();
 const deps = { fetchImpl, userToken: async () => 'token' };
-const ask = (args: string[], options = { timeout: 1_000, maxBuffer: 1_000, waits: false }) => fetchGhApi(args, options, deps);
+const ask = (args: string[], options: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller } = { timeout: 1_000, maxBuffer: 1_000, caller: 'merge' }) => fetchGhApi(args, options, deps);
 const answer = (body: string, init?: ResponseInit) => new Response(body, init);
 
 beforeEach(() => {
   for (const name of ['GH_HOST', 'GH_REPO', 'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy', 'SSL_CERT_FILE', 'SSL_CERT_DIR']) vi.stubEnv(name, '');
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   fetchImpl.mockReset();
+  resetBreakersForTests();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -72,11 +77,18 @@ describe('fetchGhApi', () => {
     await expect(ask(['api', 'graphql', '-f', 'query={ a }'])).rejects.toMatchObject({ code: 1, stdout: partial, stderr: 'gh: Could not resolve\n' });
   });
 
-  it('leaves the question to gh when the connection fails, without a token, or behind a proxy', async () => {
-    fetchImpl.mockRejectedValueOnce(new TypeError('fetch failed'));
+  it('fails when the connection fails, because gh would fail too (PAN-7396)', async () => {
+    fetchImpl.mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }));
+    const error = await ask(['api', 'repos/o/r']).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 1, stdout: '', stderr: 'error connecting to api.github.com: fetch failed\n' });
+    expect(isNoAnswer(error)).toBe(true);
+  });
+
+  it('leaves the question to gh for a certificate Node does not trust, without a token, or behind a proxy', async () => {
+    fetchImpl.mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: { code: 'SELF_SIGNED_CERT_IN_CHAIN' } }));
     expect(await ask(['api', 'repos/o/r'])).toBeNull();
     fetchImpl.mockClear();
-    expect(await fetchGhApi(['api', 'repos/o/r'], { timeout: 1_000, maxBuffer: 1_000, waits: false }, { fetchImpl, userToken: async () => null })).toBeNull();
+    expect(await fetchGhApi(['api', 'repos/o/r'], { timeout: 1_000, maxBuffer: 1_000, caller: 'merge' }, { fetchImpl, userToken: async () => null })).toBeNull();
     vi.stubEnv('HTTPS_PROXY', 'http://proxy.example');
     expect(await ask(['api', 'repos/o/r'])).toBeNull();
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -105,17 +117,30 @@ describe('fetchGhApi', () => {
     await outcome;
   });
 
-  it('sends at most 8 waiting requests together, and an urgent one at once', async () => {
+  it('counts the time in flight only, over all pages, not the wait for a slot', async () => {
+    vi.useFakeTimers();
+    const slow = (ms: number, body: string, next?: string) => async () => {
+      await new Promise((resolve) => { setTimeout(resolve, ms); }); // wall-clock-ok: fake timers
+      return answer(body, next ? { headers: { link: `<https://api.github.com/${next}>; rel="next"` } } : undefined);
+    };
+    fetchImpl.mockImplementationOnce(slow(600, '[1]', 'p2')).mockImplementationOnce(slow(600, '[2]'));
+    const outcome = expect(ask(['api', '--paginate', '--slurp', 'repos/o/r/issues'])).rejects.toMatchObject({ killed: true });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await outcome;
+  });
+
+  it('takes a slot for each request, so many reads never go out together', async () => {
     const open: Array<() => void> = [];
     fetchImpl.mockImplementation(() => new Promise((resolve) => { open.push(() => resolve(answer('{}'))); }));
-    const waiting = Array.from({ length: 10 }, () => ask(['api', 'repos/o/r'], { timeout: 60_000, maxBuffer: 1_000, waits: true }));
-    await eventually(() => expect(open).toHaveLength(8));
-    const urgent = ask(['api', 'repos/o/r']);
-    await eventually(() => expect(open).toHaveLength(9));
-    open.splice(0).forEach((finish) => finish());
-    await eventually(() => expect(open).toHaveLength(2));
-    open.splice(0).forEach((finish) => finish());
-    await Promise.all([...waiting, urgent]);
-    expect(fetchImpl).toHaveBeenCalledTimes(11);
+    const late = Array.from({ length: 10 }, () => ask(['api', 'repos/o/r'], { timeout: 60_000, maxBuffer: 1_000, caller: 'pr-cache' }));
+    await eventually(() => expect(open).toHaveLength(UNATTENDED_SLOTS));
+    const urgent = Array.from({ length: 10 }, () => ask(['api', 'repos/o/r'], { timeout: 60_000, maxBuffer: 1_000, caller: 'merge' }));
+    await eventually(() => expect(open).toHaveLength(SLOTS_PER_HOST));
+    for (let sent = 0; sent < 20; sent += 1) {
+      await eventually(() => expect(open.length).toBeGreaterThan(sent));
+      open[sent]!();
+    }
+    await Promise.all([...late, ...urgent]);
+    expect(fetchImpl).toHaveBeenCalledTimes(20);
   });
 });

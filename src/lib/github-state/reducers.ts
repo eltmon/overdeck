@@ -27,8 +27,10 @@ export interface GitHubStateSink {
   recordPush: (repository: string, branch: string, sha: string) => void;
   /** GitHub is computing `mergeable`, or it may have changed. */
   wantMergeable: (repository: string, number: number) => void;
-  /** The review decision may have changed. Only a review batch can say what it is. */
+  /** The review decision may have changed. Only the pulse can say what it is. */
   wantReviews: (repository: string) => void;
+  /** An issue changed at this time (GitHub's `updatedAt`). */
+  issuesChanged: (repository: string, updatedAt: string) => void;
 }
 
 interface SuitePayload {
@@ -50,6 +52,8 @@ export interface GitHubStatePayload {
   check_run?: RestCheckRun & { head_sha?: string; app?: { slug?: string }; check_suite?: SuitePayload };
   check_suite?: SuitePayload;
   workflow_run?: SuitePayload & { name?: string; path?: string; event?: string; check_suite_id?: number; html_url?: string };
+  /** `issues` and `issue_comment` events. */
+  issue?: { number?: number; updated_at?: string; pull_request?: unknown };
   /** `status` event. */
   sha?: string;
   state?: string;
@@ -145,6 +149,12 @@ export function reduceGitHubWebhook(event: string, payload: GitHubStatePayload, 
       });
       return;
     }
+
+    case 'issues':
+    case 'issue_comment':
+      // A comment on a pull request comes as an issue comment too.
+      if (payload.issue?.updated_at && payload.issue.pull_request === undefined) sink.issuesChanged(repository, payload.issue.updated_at);
+      return;
 
     case 'push':
       if (ciBranch !== null && payload.ref === `refs/heads/${ciBranch}` && payload.after && payload.deleted !== true) {

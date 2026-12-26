@@ -57,6 +57,7 @@ import { listAgentStates } from '../agents.js';
 import { isNoResumeValueEnabled } from '../boot-no-resume.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 import { readRecordedAgentStopAt } from '../overdeck/event-reads.js';
+import { heldAtStart } from '../network/start-hold.js';
 
 /**
  * Two dead verdicts this far apart count as two consecutive ticks. Ticks start
@@ -264,6 +265,9 @@ async function runOnce(now: number, deps: CrashedWorkResumeDeps, actions: string
       continue;
     }
     reportedGateHold.delete(agent.id);
+    // PAN-7396: a low-data start leaves agents that died before it to the operator.
+    const launchedAt = Math.max(...[agent.startedAt, agent.lastResumeAt].map((at) => Date.parse(at ?? '')).filter(Number.isFinite), 0);
+    if (heldAtStart({ kind: 'agent', id: agent.id, label: `Resume ${agent.id}`, issueId: agent.issueId ?? null }, launchedAt)) continue;
     candidates.push(agent);
   }
 

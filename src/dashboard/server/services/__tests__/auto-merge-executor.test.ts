@@ -65,6 +65,9 @@ import {
   tickAutoMergeExecutor,
 } from '../auto-merge-executor.js';
 import type { PendingAutoMerge } from '../../../../lib/overdeck/merge-types.js';
+import { resetDecisionReadsForTests } from '../../../../lib/github-state/decision-read.js';
+import { noteAnswered, noteUnreachable, resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { currentNetworkLane } from '../../../../lib/network/network-call.js';
 import { BATCH_ROUTE_REASON } from '../../../../lib/cloister/merge-route.js';
 import { emptyPrFacts, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { MergeGateResult } from '../../../../lib/cloister/merge-gate.js';
@@ -820,6 +823,39 @@ describe('auto-merge executor waits for the checks of a pushed head (PAN-7238)',
     });
     expect(mergeGate).toHaveBeenLastCalledWith('PAN-1486', { whileChecksRun: true, fresh: true });
     expect(markBlocked).not.toHaveBeenCalled();
+  });
+
+  it('asks about a due row in the foreground, which low-data mode lets through (PAN-7396)', async () => {
+    const lanes: Array<string | undefined> = [];
+    const note = <T>(answer: T) => async () => { lanes.push(currentNetworkLane()); return answer; };
+    const mergeIssue = vi.fn(async () => ({ success: true, outcome: 'merged' }));
+    await tickAutoMergeExecutor({ now: () => NOW, listEntries: () => [pendingEntry()], isEligible: note({ eligible: true as const }), mergeGate: note(gate()), mergeIssue });
+    expect(lanes).toEqual(['foreground', 'foreground']);
+    expect(mergeIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['eligibility', 'gate'])('keeps a due row while GitHub does not answer the %s, and blocks it once it answers no (PAN-7396)', async (which) => {
+    const markBlocked = vi.fn(() => true);
+    const noteHold = vi.fn();
+    const silent = () => { if (offline) noteUnreachable('api.github.com'); };
+    let offline = true;
+    const tick = () => tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry()], markBlocked, noteHold, mergeIssue: vi.fn(), latestEntry: () => pendingEntry(),
+      isEligible: async () => { if (which === 'gate') return { eligible: true as const }; silent(); return { eligible: false as const, reason: 'the checks could not be read' }; },
+      mergeGate: async () => { silent(); return gate(false, { checks: 'red' }, 'CI checks failing'); },
+    });
+    try {
+      await tick();
+      expect(markBlocked).not.toHaveBeenCalled();
+      expect(noteHold).toHaveBeenCalledWith('PAN-1486', 'waits because GitHub does not answer');
+      offline = false;
+      noteAnswered('api.github.com');
+      await tick();
+      expect(markBlocked).toHaveBeenCalledTimes(1);
+    } finally {
+      resetBreakersForTests();
+      resetDecisionReadsForTests();
+    }
   });
 
   it('leaves a merge set inside its window to the due tick (PAN-7368)', async () => {

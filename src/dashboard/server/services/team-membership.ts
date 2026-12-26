@@ -38,6 +38,7 @@ import { readAccount } from '../../../lib/account/store.js';
 import { appendTeamAudit, type TeamAuditEntry } from '../../../lib/teams/team-audit.js';
 import { readTeamLinks, type TeamLink } from '../../../lib/teams/team-links.js';
 import { closeDeviceConnections } from '../device-connections.js';
+import { networkFetch } from '../../../lib/network/outbound.js';
 
 export const TEAM_MEMBERSHIP_REFRESH_MS = 30_000;
 export const TEAM_MEMBERSHIP_MAX_AGE_MS = 90_000;
@@ -261,7 +262,10 @@ export function defaultTeamMembershipDeps(): TeamMembershipDeps {
       ),
     readTeamLinks,
     readAccount,
-    getOrg: (baseUrl, token, orgId) => getOrg(baseUrl, token, orgId),
+    // PAN-7396: `pulse`, because a member whose membership is not current is refused. Held back while the host is unreachable.
+    getOrg: (baseUrl, token, orgId) => getOrg(baseUrl, token, orgId, {
+      fetch: Object.assign((input: Parameters<typeof fetch>[0], init?: RequestInit) => networkFetch(String(input), init, { lane: 'pulse' }), fetch),
+    }),
     revokeAccessToken,
     closeDeviceConnections,
     appendTeamAudit,

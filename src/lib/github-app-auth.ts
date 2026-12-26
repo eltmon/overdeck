@@ -15,6 +15,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { createSign } from 'crypto';
+import { gitHubNetworkCall, isWriteMethod, type GitHubNetworkCallOptions } from './github-quota/github-door.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
 import { withRequestLimit } from './time-limit.js';
 
@@ -43,17 +44,24 @@ export class GitHubRequestTimeoutError extends Error {
 }
 
 /**
- * Run one GitHub request under an AbortController that fires after
+ * Run one GitHub request in its turn in `networkCall`, and end it after
  * `timeoutMs`. `run` receives the signal to pass to fetch and should read the
  * response body inside the callback so a stalled body is bounded too. The
  * race (`withRequestLimit`) makes the bound hold even if the request ignores the signal.
+ * The limit starts when the request is sent, so its end tells the breaker that
+ * GitHub did not answer. `operation` starts with the HTTP method, which says
+ * whether the request is a write; `write` overrides it.
  */
 export async function withGitHubTimeout<T>(
   operation: string,
   run: (signal: AbortSignal) => Promise<T>,
-  timeoutMs: number = GITHUB_API_TIMEOUT_MS,
+  options: { timeoutMs?: number; write?: boolean; caller?: GitHubNetworkCallOptions['caller']; ledger?: GitHubNetworkCallOptions['ledger'] } = {},
 ): Promise<T> {
-  return withRequestLimit(operation, timeoutMs, run, () => new GitHubRequestTimeoutError(operation, timeoutMs));
+  const { timeoutMs = GITHUB_API_TIMEOUT_MS, write = isWriteMethod(operation.split(' ')[0]), caller, ledger } = options;
+  return gitHubNetworkCall(
+    { caller, ledger, write, waitLimitMs: timeoutMs },
+    () => withRequestLimit(operation, timeoutMs, run, () => new GitHubRequestTimeoutError(operation, timeoutMs)),
+  );
 }
 
 export interface GitHubAppConfig {
@@ -158,7 +166,8 @@ export async function generateInstallationTokenBody(
       expires_at: string;
       permissions?: Record<string, string>;
     };
-  });
+    // A token is minted for whatever comes next, so it goes in that call's lane.
+  }, { write: false });
   return {
     token: data.token,
     expiresAt: data.expires_at,

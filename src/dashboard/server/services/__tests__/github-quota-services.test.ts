@@ -1,25 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const stops = vi.hoisted(() => ({
-  sampler: vi.fn(),
   freshness: vi.fn(),
   publisher: vi.fn(),
   telemetry: vi.fn(),
   rateLimited: vi.fn(),
   state: vi.fn(),
+  stateFreshness: vi.fn(),
 }));
 const starts = vi.hoisted(() => ({
-  sampler: vi.fn(),
   freshness: vi.fn(),
   publisher: vi.fn(),
   telemetry: vi.fn(),
   rateLimited: vi.fn(),
   state: vi.fn(),
+  stateFreshness: vi.fn(),
 }));
 
-vi.mock('../../../../lib/github-quota/sampler.js', () => ({
-  startGitHubQuotaSampler: starts.sampler.mockImplementation(() => stops.sampler),
-}));
 vi.mock('../pr-webhook-freshness.js', () => ({
   startPrWebhookFreshness: starts.freshness.mockImplementation(() => stops.freshness),
 }));
@@ -33,6 +30,9 @@ vi.mock('../../../../lib/telemetry/github-quota-telemetry.js', () => ({
 
 vi.mock('../github-state-service.js', () => ({
   startGitHubStateService: starts.state.mockImplementation(() => stops.state),
+}));
+vi.mock('../pr-state-freshness.js', () => ({
+  startPrStateFreshness: starts.stateFreshness.mockImplementation(() => stops.stateFreshness),
 }));
 
 import { startGitHubQuotaServices } from '../github-quota-services.js';
@@ -51,9 +51,8 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     for (const fn of Object.values(stops)) expect(fn).toHaveBeenCalledTimes(1);
   });
 
-  it('starts no sampler, publisher or quota telemetry on a peer dashboard', () => {
+  it('starts no publisher or quota telemetry on a peer dashboard', () => {
     const stop = startGitHubQuotaServices({ isPeerDashboard: true });
-    expect(starts.sampler).not.toHaveBeenCalled();
     expect(starts.publisher).not.toHaveBeenCalled();
     expect(starts.telemetry).not.toHaveBeenCalled();
     expect(starts.freshness).toHaveBeenCalledWith({ isPeerDashboard: true });

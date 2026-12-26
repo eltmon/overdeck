@@ -238,8 +238,9 @@ const defaultDeps: UndeliveredFeedbackDeps = {
     return roots.length === 1 && layoutOfRoot(roots[0]!) === 'single';
   },
   readPr: async (issueId) => {
-    const { getPrFacts } = await import('./pr-facts.js');
-    const facts = await getPrFacts(issueId);
+    // PAN-7396: this only words a notice, so what the local state knows is enough.
+    const { previewPrFacts } = await import('./pr-facts-preview.js');
+    const facts = await previewPrFacts(issueId);
     // An unknown verdict still leaves the pull request's state and head readable (PAN-6710).
     return facts.error && !facts.verdictUnknown ? null : facts;
   },

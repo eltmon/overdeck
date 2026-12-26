@@ -4,6 +4,7 @@ import type { EmbeddingKeySource } from '@overdeck/contracts';
 import { createHash } from 'node:crypto';
 
 import { getConversationSearchConfig, loadConfigSync, type NormalizedConversationSearchConfig } from '../config-yaml.js';
+import { networkFetch } from '../network/outbound.js';
 
 export type ConversationEmbeddingProviderName = 'openai';
 
@@ -44,7 +45,7 @@ type AiEmbedMany = (input: { model: unknown; values: string[]; abortSignal?: Abo
   usage?: { tokens?: number; totalTokens?: number };
 }>;
 
-type OpenAIFactory = (options: { apiKey: string }) => { embedding: (model: string) => unknown };
+type OpenAIFactory = (options: { apiKey: string; fetch?: typeof fetch }) => { embedding: (model: string) => unknown };
 
 const OPENAI_DEFAULT_API_KEY_ENV = 'OPENAI_API_KEY';
 const APPROX_CHARS_PER_TOKEN = 4;
@@ -60,6 +61,12 @@ export class ConversationEmbeddingUnavailableError extends Error {
     this.name = 'ConversationEmbeddingUnavailableError';
   }
 }
+
+/** PAN-7396: indexing is background work, although it is a POST. A search a person typed names the foreground lane. */
+const embeddingFetch = Object.assign(
+  (input: Parameters<typeof fetch>[0], init?: RequestInit) => networkFetch(input instanceof Request ? input.url : String(input), init, { write: false }),
+  fetch,
+);
 
 export function createConversationEmbeddingProvider(
   options: CreateConversationEmbeddingProviderOptions = {},
@@ -86,7 +93,7 @@ export function createConversationEmbeddingProvider(
     estimateCost: (texts) => estimateConversationEmbeddingCost(texts, { provider, model: config.model }),
     embed: async (texts, embedOptions) => {
       if (texts.length === 0) return { embeddings: [], model: config.model, tokenCount: 0 };
-      const openai = createProvider({ apiKey: apiKeyValue });
+      const openai = createProvider({ apiKey: apiKeyValue, fetch: embeddingFetch });
       const result = await embedMany({ model: openai.embedding(config.model), values: texts, abortSignal: embedOptions?.signal });
       return {
         embeddings: result.embeddings.map((embedding) => new Float32Array(embedding)),

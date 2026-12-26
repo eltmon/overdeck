@@ -19,6 +19,7 @@ import { isGitHubAppConfigured } from '../github-app.js';
 import { getRepoInstallationToken } from '../github-app-installations.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { appRestFetch } from '../github-quota/rest-meter.js';
+import { withNetworkLane } from '../network/network-call.js';
 
 export type CheckRunConclusion = 'success' | 'failure' | 'neutral' | 'skipped';
 
@@ -44,7 +45,8 @@ export interface VerificationCheckRunDeps {
 export const VERIFICATION_CHECK_RUN_NAME = 'overdeck/verification';
 
 function defaultGetToken(owner: string, repo: string): Promise<string | null> {
-  return getRepoInstallationToken(owner, repo);
+  // For a write, so low-data mode must not drop it (PAN-7396).
+  return withNetworkLane('foreground', () => getRepoInstallationToken(owner, repo));
 }
 
 /**

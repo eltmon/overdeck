@@ -26,6 +26,7 @@ import { isBookkeepingOnlyMove, parseGitPathList } from './bookkeeping-paths.js'
 import type { GenerationGitDeps, GenerationStorePort } from './uat-generation-engine.js';
 import type { PolyrepoRepoGit } from './uat-polyrepo-engine.js';
 import type { ResolvedProjectRepo } from '../project-repos.js';
+import { throughGitDoor } from '../network/git-network.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -38,6 +39,8 @@ const execFileAsync = promisify(execFile);
 export const GIT_CALL_TIMEOUT_MS = 10 * 60_000;
 const runGit = async (args: string[], cwd: string) =>
   execFileAsync('git', args, { cwd, env: await hostGitEnv(cwd), maxBuffer: 16 * 1024 * 1024, timeout: GIT_CALL_TIMEOUT_MS });
+/** PAN-7396: the reads of every reconcile tick. Assembly by hand runs in the operator's lane. */
+const runRemoteGit = (args: string[], cwd: string) => throughGitDoor(cwd, args, () => runGit(args, cwd));
 
 /** PAN-5966: cleanup git calls get a tighter bound; a branch delete is quick or stuck. */
 export const CLEANUP_GIT_TIMEOUT_MS = 60_000;
@@ -186,7 +189,7 @@ export function buildUatGenerationGitDeps(
 
   return {
     fetchMain: async () => {
-      await runGit(['fetch', 'origin', targetBranch], projectRoot);
+      await runRemoteGit(['fetch', 'origin', targetBranch], projectRoot);
       const { stdout } = await runGit(['rev-parse', originTarget], projectRoot);
       return stdout.trim();
     },
@@ -443,7 +446,7 @@ export async function listRemoteUatBranchesMulti(
 
 /** Branch names currently present on origin under uat/* — naming collision input. */
 export async function listRemoteUatBranches(projectRoot: string): Promise<string[]> {
-  const { stdout } = await runGit(['ls-remote', '--heads', 'origin', 'uat/*'], projectRoot).catch(() => ({ stdout: '' }));
+  const { stdout } = await runRemoteGit(['ls-remote', '--heads', 'origin', 'uat/*'], projectRoot).catch(() => ({ stdout: '' }));
   return stdout
     .split('\n')
     .map((line) => line.split('\t')[1] ?? '')

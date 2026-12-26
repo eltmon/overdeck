@@ -57,6 +57,7 @@ import type { IntegrationLedgerStore } from './integration-ledger.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { RallyDelegationStore, type RallyCursor, type RallyRun } from './rally-delegations.js';
 import { getRallyConfig } from './tracker-config.js';
+import { trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 
 export const RALLY_TICK_MS = 60_000;
 export const RALLY_OVERLAP_MS = 5 * 60_000;
@@ -319,6 +320,8 @@ export function startRallyDelegation(deps: RallyServiceDeps): RallyDelegationSer
       try {
         posts = await port.listPosts(since);
       } catch (error) {
+        // PAN-7396: not asked (low-data mode, or Rally is unreachable). The cursor stays, so the next answer covers the gap.
+        if (trackerGaveNoAnswer(error)) return false;
         log(`[rally-delegation] - ${error instanceof RallyPortError && error.code === 'auth' ? 'auth_failed' : 'unavailable'}`);
         return false;
       }

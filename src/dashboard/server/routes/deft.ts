@@ -26,6 +26,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { buildChildEnvWithoutTmux } from '../../../lib/child-env.js';
 import { DEFT_ESCALATION_DECISIONS, notifyEscalationResolved, resolveDeftEscalation } from '../../../lib/deft/escalations.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { isDeftPipelineIssue } from '../../../lib/deft/issue-pipeline.js';
 import { defaultDeftReviewCycleLoadDeps, type DeftReviewCycleLoadDeps, loadDeftReviewCycle } from '../../../lib/deft/review-cycle-load.js';
 import { signOffDisposition } from '../../../lib/deft/signoff.js';
@@ -143,7 +144,8 @@ const getDeftReviewCycleRoute = HttpRouter.add(
         return jsonResponse({ error: `${issueId} does not run on Deft` }, { status: 404 });
       }
       if (!getIssueWorkspacePath(issueId)) return jsonResponse({ error: 'no workspace' }, { status: 404 });
-      return jsonResponse(await loadDeftReviewCycle(issueId, reviewCycleDeps));
+      // The operator opened the issue, and no page asks on a timer (PAN-7396).
+      return jsonResponse(await withNetworkLane('foreground', () => loadDeftReviewCycle(issueId, reviewCycleDeps)));
     });
   }),
 );

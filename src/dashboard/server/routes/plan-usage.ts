@@ -37,6 +37,8 @@ import {
 import { CODEX_RESET_CREDITS_MAX_AGE_MS, refreshCodexResetCredits } from '../services/plan-usage-reset-credits.js';
 import { httpHandler } from './http-handler.js';
 import { hasInternalToken, validateOrigin, type HeaderMap } from './origin-validation.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
 
 /** The longest a refresh request waits before answering with the current snapshot. */
 export const PLAN_USAGE_REFRESH_WAIT_MS = 20_000;
@@ -56,7 +58,11 @@ async function refreshBounded(opened: boolean): Promise<PlanUsageSnapshot | null
     handle = setTimeout(() => resolve(null), PLAN_USAGE_REFRESH_WAIT_MS);
   });
   try {
-    const refreshed = await Promise.race([refreshPlanUsage({ manual: true, ...(opened ? { minAgeMs: PLAN_USAGE_OPENED_MIN_MS } : {}) }), timeout]);
+    // PAN-7396: a page that opens sends this by itself, so it waits in low-data mode; the refresh button does not.
+    const read = opened
+      ? withNetworkLane('background', () => refreshPlanUsage({ manual: true, minAgeMs: PLAN_USAGE_OPENED_MIN_MS }))
+      : refreshPlanUsage({ manual: true });
+    const refreshed = await Promise.race([read, timeout]);
     return refreshed ?? getPlanUsageSnapshot();
   } finally {
     clearTimeout(handle);
@@ -85,8 +91,8 @@ const refreshPlanUsageRoute = HttpRouter.add(
     }
     notePlanUsageInterest();
     // PAN-6058: keep Codex reset credits at most 5 minutes old; the response does not wait for them.
-    void refreshCodexResetCredits({ maxAgeMs: CODEX_RESET_CREDITS_MAX_AGE_MS });
     const opened = new URL(request.url, 'http://localhost').searchParams.get('opened') === '1';
+    if (!opened || !isLowData()) void refreshCodexResetCredits({ maxAgeMs: CODEX_RESET_CREDITS_MAX_AGE_MS });
     const snapshot = yield* Effect.promise(() => refreshBounded(opened));
     return jsonResponse(served(snapshot));
   })),

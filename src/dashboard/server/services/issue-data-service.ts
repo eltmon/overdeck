@@ -3,7 +3,7 @@
  *
  * Replaces the inline fetching in /api/issues with:
  * - Background polling per tracker on independent timers
- * - GitHub REST + ETags (304s are FREE, don't count against rate limit)
+ * - GitHub REST: in full once, then only what changed, with ETags (304s are free)
  * - Linear incremental fetching via updatedAt filter
  * - Rally TTL-based caching
  * - Change detection + event store push (via onIssuesChanged callback)
@@ -12,43 +12,46 @@
  */
 
 import { Effect } from 'effect';
-import { existsSync } from 'fs';
-import { stat } from 'fs/promises';
-import { join } from 'path';
-import { mapGitHubStateToCanonical } from '../../../core/state-mapping.js';
 import { CacheService, DEFAULT_TTLS, parseIntegerHeader } from './cache-service.js';
 import { formatBackfilledIssue } from './issue-backfill-row.js';
-import { resolveMissingIssue } from './issue-title-fallback.js';
+import { getCachedPlanningState, planningStateRefreshInFlight, refreshPlanningState } from './issue-planning-state.js';
+export { computeTaskCounts } from './issue-planning-state.js';
+import { resolveMissingIssue, resolveMissingIssues } from './issue-title-fallback.js';
 import type { Issue as TrackerIssue } from '../../../lib/tracker/interface.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig, validateRallyConfig } from './tracker-config.js';
 import { keepsIssueRow } from '../../../lib/tracker/foreign-github-issues.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
+import type { KnownIssueState } from '../../../lib/cloister/issue-state-index.js';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
 import { beginFullRead, NOT_A_FULL_READ } from './issue-states-known.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import { findPlan, readWorkspacePlan } from '../../../lib/xbrief/io.js';
-import type { XBriefDocument } from '../../../lib/xbrief/types.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
+import { gitHubLocalState, gitHubLocalStateForDisplay } from '../../../lib/github-state/local-state.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
+import { networkCall, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
+import { askAgainAt, lowDataRefusalUntil, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
+import { settleWithin, withRequestLimit } from '../../../lib/time-limit.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
 import { patRestPauseDelayMs, recordOctokitFailure, recordOctokitPage } from '../../../lib/github-quota/rest-meter.js';
-import { displayStatusForCanonical, getCanonicalStatus, mapRallyStateToCanonical, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
+import { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
 export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
-import { POLL_INTERVALS, computePollDelay, type PollIntervalReason } from './poll-cadence.js';
-
-/**
- * Compute task progress counts from a cached plan document.
- * Exported for testing.
- */
-export function computeTaskCounts(doc: XBriefDocument | null): { completed: number; total: number } | null {
-  const items = doc?.plan?.items ?? [];
-  if (items.length === 0) return null;
-  return { completed: items.filter((i) => i.status === 'completed').length, total: items.length };
-}
+import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-rows.js';
+import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
+import { IssueCursors, mergeIssueChanges, type KnownIssues } from './github-issue-changes.js';
+import { gitHubIssueRow } from './github-issue-row.js';
+import { GitHubIssueSchedule, MIN_REPOSITORY_GAP_MS, type ForceRead } from './github-issue-schedule.js';
 
 // Linear full refresh interval (safety net)
-const LINEAR_FULL_REFRESH_MS = 5 * 60 * 1000; // 5 minutes
+const LINEAR_FULL_REFRESH_MS = 60 * 60 * 1000; // 1 hour
+const LINEAR_REQUEST_LIMIT_MS = 30_000;
+/** Longest wait for the local GitHub state before the issues are read without it. */
+const LOCAL_STATE_WAIT_MS = 15_000;
+/** A burst of webhooks is one look at the schedule. */
+const SOON_MS = 2_000;
+const PLANNING_REFRESH_CONCURRENCY = 4;
+const DAY_MS = 86_400_000;
 
 interface TrackerState {
   timer: ReturnType<typeof setTimeout> | null;
@@ -56,13 +59,32 @@ interface TrackerState {
   lastFetchedIssues: any[];
   lastError: string | null;
   lastFetchedAt: string | null;
-  /** Consecutive unchanged scheduled polls (PAN-4507); only GitHub advances it. */
+  /** Consecutive unchanged scheduled polls (PAN-4507); GitHub has its own schedule and leaves it at 0. */
   unchangedStreak: number;
   intervalReason: PollIntervalReason;
   nextPollAt: number | null;
   /** Bumped by resetPollCadence so an in-flight poll does not advance the streak. */
   cadenceGeneration: number;
+  /** Polls in a row that failed, and the time before which none is made (PAN-7396). */
+  failures: number;
+  holdUntil: number;
 }
+
+type TrackerName = keyof typeof POLL_INTERVALS;
+const TRACKERS: readonly TrackerName[] = ['github', 'linear', 'rally', 'jira'];
+
+interface PollOptions {
+  /** Read now, although the schedule or the age of the rows does not ask for it. */
+  force?: ForceRead;
+  /** Do not send the stored ETags. */
+  fresh?: boolean;
+  /** Let the local GitHub state catch up first: `missing` only when it does not know a repository. */
+  localState?: 'missing' | 'refresh';
+  lane?: NetworkLane;
+}
+
+/** GitHub's "this repository's issues last changed at", as confirmed since the start. */
+const gitHubIssuesChangedAt = (repository: string) => gitHubLocalState()?.issuesChangedAt(repository) ?? null;
 
 interface GetIssuesCacheEntry {
   issues: any[];
@@ -91,128 +113,18 @@ function issuesChanged(newIssues: any[], oldIssues: any[]): boolean {
   return newMax !== oldMax;
 }
 
-/**
- * Compute planning-state for an issue via cheap filesystem checks.
- *
- * `isPlanningComplete()` resolves and parses the workspace's xBRIEF plan
- * file. Calling it for every issue on every getSnapshot — which happens once
- * per WS-RPC bootstrap and then every emitted snapshot — would do 870+ sync
- * disk reads per call and starve the dashboard event loop until WS clients
- * timeout. Cache by plan-file mtime so the read happens at most once per file
- * change.
- */
-interface PlanningStateCacheEntry {
-  result: {
-    hasPlan: boolean;
-    hasTasks: boolean;
-    planningComplete: boolean;
-    workspacePath: string;
-    taskCounts: { completed: number; total: number } | null;
-  };
-  planMtimeMs: number; // -1 when no plan file existed at compute time
-  continueMtimeMs: number; // -1 when no continue.json existed at compute time
-}
-const planningStateCache = new Map<string, PlanningStateCacheEntry>();
+const GITHUB_POLLS_KEY = 'issue-polls';
+const GITHUB_CURSORS_KEY = 'issue-cursors';
 
-const planningStateRefreshInFlight = new Set<string>();
-const PLANNING_REFRESH_CONCURRENCY = 4;
-const PLANNING_FINISHED_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
-const DAY_MS = 86_400_000;
+const issuePrefixOf = (repo: string, prefix?: string): string => prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
 
-function getCachedPlanningState(identifier: string): {
-  hasPlan: boolean;
-  hasTasks: boolean;
-  planningComplete: boolean;
-  workspacePath: string;
-  taskCounts: { completed: number; total: number } | null;
-} {
-  try {
-    const hit = planningStateCache.get(identifier)?.result;
-    if (hit) return hit;
-    const resolved = resolveProjectFromIssueSync(identifier);
-    const projectPath = resolved?.projectPath ?? '';
-    if (!projectPath) {
-      return { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null };
-    }
-    const workspacePath = join(projectPath, 'workspaces', `feature-${identifier.toLowerCase()}`);
-    return { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath, taskCounts: null };
-  } catch {
-    return { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null };
-  }
-}
-
-async function refreshPlanningState(identifier: string): Promise<boolean> {
-  if (planningStateRefreshInFlight.has(identifier)) return false;
-  planningStateRefreshInFlight.add(identifier);
-  try {
-    const resolved = resolveProjectFromIssueSync(identifier);
-    const projectPath = resolved?.projectPath ?? '';
-    if (!projectPath) return updatePlanningStateCache(identifier, {
-      result: { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null },
-      planMtimeMs: -1,
-      continueMtimeMs: -1,
-    });
-
-    const issueLower = identifier.toLowerCase();
-    const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
-    if (!existsSync(workspacePath)) {
-      return updatePlanningStateCache(identifier, {
-        result: { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath, taskCounts: null },
-        planMtimeMs: -1,
-        continueMtimeMs: -1,
-      });
-    }
-
-    const planPath = await Effect.runPromise(findPlan(workspacePath));
-    let planMtimeMs = -1;
-    if (planPath) {
-      try {
-        planMtimeMs = (await stat(planPath)).mtimeMs;
-      } catch {
-        planMtimeMs = -1;
-      }
-    }
-
-    const continuePath = join(workspacePath, '.pan', 'continue.json');
-    let continueMtimeMs = -1;
-    try {
-      continueMtimeMs = (await stat(continuePath)).mtimeMs;
-    } catch {
-      continueMtimeMs = -1;
-    }
-
-    const cached = planningStateCache.get(identifier);
-    if (cached && cached.planMtimeMs === planMtimeMs && cached.continueMtimeMs === continueMtimeMs && cached.result.workspacePath === workspacePath) {
-      return false;
-    }
-
-    const doc = planPath ? await Effect.runPromise(readWorkspacePlan(workspacePath)) : null;
-    const planningComplete = doc?.plan?.status ? PLANNING_FINISHED_STATUSES.has(doc.plan.status) : false;
-    const taskCounts = computeTaskCounts(doc);
-    return updatePlanningStateCache(identifier, {
-      result: { hasPlan: planPath !== null, hasTasks: planningComplete, planningComplete, workspacePath, taskCounts },
-      planMtimeMs,
-      continueMtimeMs,
-    });
-  } catch {
-    return updatePlanningStateCache(identifier, {
-      result: { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null },
-      planMtimeMs: -1,
-      continueMtimeMs: -1,
-    });
-  } finally {
-    planningStateRefreshInFlight.delete(identifier);
-  }
-}
-
-function updatePlanningStateCache(identifier: string, entry: PlanningStateCacheEntry): boolean {
-  const prev = planningStateCache.get(identifier);
-  const changed = !prev
-    || prev.planMtimeMs !== entry.planMtimeMs
-    || prev.continueMtimeMs !== entry.continueMtimeMs
-    || JSON.stringify(prev.result) !== JSON.stringify(entry.result);
-  planningStateCache.set(identifier, entry);
-  return changed;
+/** Cached GitHub rows with their identifiers as the config writes them now. */
+function withIssuePrefix(rows: any[], prefix: string): any[] {
+  return rows.map((issue) => {
+    const number = issue.id?.match(/-(\d+)$/)?.[1] || issue.identifier?.match(/-(\d+)$/)?.[1];
+    const identifier = `${prefix}-${number}`;
+    return !number || issue.identifier === identifier ? issue : { ...issue, identifier };
+  });
 }
 
 export class IssueDataService {
@@ -220,7 +132,19 @@ export class IssueDataService {
   private loadConfig: typeof loadConfigSync;
   private trackers: Record<string, TrackerState> = {};
   private linearLastFullRefresh = 0;
+  /** PAN-7396: the issues of a repository are read once in full, then by change. */
+  private readonly issueCursors = new IssueCursors();
+  private readonly githubSchedule = new GitHubIssueSchedule((repository) => this.issueCursors.fullReadAt(repository));
+  private githubPolls: Promise<unknown> = Promise.resolve();
+  private watchedGitHubState: object | null = null;
+  private unwatchGitHubState: (() => void) | null = null;
   private started = false;
+  /** PAN-7396: until the first poll is over, a missing row says only that nobody asked yet. */
+  private firstPollOver = false;
+  private endFirstPoll!: () => void;
+  private readonly firstPoll = new Promise<void>((resolve) => {
+    this.endFirstPoll = () => { this.firstPollOver = true; resolve(); };
+  });
   private shadowStateModule: any = null;
   /** In-memory snapshot of shadow states, refreshed asynchronously. The hot
    * path (`getIssues`) reads from this map — no disk I/O on every request. */
@@ -270,6 +194,8 @@ export class IssueDataService {
         intervalReason: 'default',
         nextPollAt: null,
         cadenceGeneration: 0,
+        failures: 0,
+        holdUntil: 0,
       };
     }
   }
@@ -301,17 +227,19 @@ export class IssueDataService {
 
     if (options?.skipPolling) {
       console.log('[IssueDataService] Tracker polling DISABLED (peer dashboard / OVERDECK_DISABLE_DEACON=1) — serving cached issues only, zero tracker API calls (PAN-1817)');
+      this.endFirstPoll();
       return;
     }
 
     // Kick off all tracker fetches in the background — do NOT await.
     // Each poll calls pushUpdated() when done → incremental client updates.
     void Promise.allSettled([
-      this.pollGitHub(),
-      this.pollLinear(),
-      this.pollRally(),
-      this.pollJira(),
+      this.poll('github', { localState: 'missing' }),
+      this.poll('linear'),
+      this.poll('rally'),
+      this.poll('jira'),
     ]).then(() => {
+      this.endFirstPoll();
       // Final snapshot push after all initial fetches complete
       this.pushSnapshot();
       // Start recurring timers (after first fetch completes)
@@ -327,6 +255,8 @@ export class IssueDataService {
    */
   stop(): void {
     this.started = false;
+    this.unwatchGitHubState?.();
+    this.unwatchGitHubState = this.watchedGitHubState = null;
     for (const state of Object.values(this.trackers)) {
       if (state.timer) {
         clearTimeout(state.timer);
@@ -336,26 +266,14 @@ export class IssueDataService {
   }
 
   /**
-   * Clear all cached issue data and trigger a fresh re-fetch from all trackers.
+   * Read every tracker again in full, without ETags. The issues known now stay
+   * until an answer replaces them (PAN-7396).
    */
   async clearCacheAndRefresh(): Promise<void> {
-    // Clear SQLite + L1 cache for all trackers
-    for (const tracker of ['github', 'linear', 'rally', 'jira']) {
-      this.cache.invalidate(tracker);
-      this.trackers[tracker].lastFetchedIssues = [];
-      this.trackers[tracker].lastFetchedAt = null;
-      this.trackers[tracker].lastError = null;
-    }
-    console.log('[IssueDataService] Cache cleared — re-fetching all trackers');
-    // Re-fetch all trackers
-    await Promise.allSettled([
-      this.pollGitHub(),
-      this.pollLinear(),
-      this.pollRally(),
-      this.pollJira(),
-    ]);
+    console.log('[IssueDataService] Re-fetching all trackers in full');
+    await Promise.allSettled(TRACKERS.map((tracker) => this.pollNow(tracker, { force: 'all', fresh: true, lane: 'foreground' })));
     this.pushSnapshot();
-    for (const tracker of ['github', 'linear', 'rally', 'jira']) this.resetPollCadence(tracker);
+    for (const tracker of TRACKERS) this.resetPollCadence(tracker);
   }
 
   /**
@@ -363,18 +281,16 @@ export class IssueDataService {
    * re-arms the timer only when the armed poll is further away than the default
    * interval, so repeated resets never postpone a due poll. Never polls and never
    * touches the cache, so stored ETags keep conditional requests free.
+   * `repository` (PAN-7396): a webhook says the issues of this GitHub repository changed.
    */
-  resetPollCadence(tracker: string): void {
+  resetPollCadence(tracker: string, repository?: string): void {
     const state = this.trackers[tracker];
-    const intervals = POLL_INTERVALS[tracker as keyof typeof POLL_INTERVALS];
+    const intervals = POLL_INTERVALS[tracker as TrackerName];
     if (!state || !intervals) return;
     state.unchangedStreak = 0;
     state.cadenceGeneration++;
-    if (this.started && state.timer && state.nextPollAt !== null && state.nextPollAt - Date.now() > intervals.default) {
-      clearTimeout(state.timer);
-      state.timer = null;
-      this.scheduleNext(tracker);
-    }
+    if (repository) this.githubSchedule.noteChanged(repository);
+    if (this.started && state.timer && state.nextPollAt !== null && (repository || state.nextPollAt - Date.now() > intervals.default)) this.scheduleNext(tracker);
   }
 
   /**
@@ -585,31 +501,50 @@ export class IssueDataService {
     this.invalidateTracker(source).catch(() => {});
   }
 
-  async invalidateTracker(tracker: string): Promise<void> {
-    this.cache.invalidate(tracker);
-
-    // Force full refresh on next poll (not incremental) so new issues
-    // added to the cycle externally are discovered immediately
-    if (tracker === 'linear') {
-      this.linearLastFullRefresh = 0;
-    }
-
-    // Cancel current timer and fetch immediately
+  /**
+   * Read a tracker's issues again soon. The rows and ETags known now stay until
+   * an answer replaces them, so a refresh without a network loses nothing
+   * (PAN-7396).
+   *
+   * - `issueId`: only this issue changed. Trackers it does not belong to are left alone.
+   * - `operator`: a person asked. Goes out although the tracker did not answer lately.
+   * - `drop`: the known rows may no longer be shown, whatever the answer.
+   */
+  async invalidateTracker(tracker: string, options: { issueId?: string; operator?: boolean; drop?: boolean } = {}): Promise<void> {
     const state = this.trackers[tracker];
-    if (state?.timer) {
-      clearTimeout(state.timer);
-      state.timer = null;
+    if (!state) return;
+    if (options.issueId) {
+      const source = this.getIssueSource(options.issueId);
+      if (source !== null && source !== tracker) return;
+      const repository = this.findIssueByIdentifier(options.issueId.toUpperCase())?.sourceRepo;
+      if (tracker === 'github' && repository) this.githubSchedule.noteChanged(repository);
     }
-
-    switch (tracker) {
-      case 'github': await this.pollGitHub(); break;
-      case 'linear': await this.pollLinear(); break;
-      case 'rally': await this.pollRally(); break;
-      case 'jira': await this.pollJira(); break;
+    if (options.drop) {
+      this.cache.invalidate(tracker);
+      state.lastFetchedIssues = [];
+      state.lastFetchedAt = null;
     }
-
+    const wanted = options.operator || options.drop || options.issueId === undefined;
+    // Without the local state, one changed issue does not make every GitHub repository worth a request.
+    await this.pollNow(tracker as TrackerName, {
+      localState: 'refresh',
+      ...(tracker !== 'github' || options.operator ? { force: 'unknown' } : {}),
+      ...(options.operator ? { lane: 'foreground' } : {}),
+    }, wanted);
     this.pushSnapshot();
-    if (state) state.unchangedStreak = 0;
+  }
+
+  /** Poll outside the schedule, then schedule from here. */
+  private async pollNow(tracker: TrackerName, options: PollOptions, evenWhenHeld = true): Promise<void> {
+    const state = this.trackers[tracker];
+    if (evenWhenHeld || state.holdUntil <= Date.now()) {
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = null;
+      // Force a full refresh (not incremental) so issues added to the cycle externally are discovered immediately.
+      if (tracker === 'linear') this.linearLastFullRefresh = 0;
+      await this.poll(tracker, options);
+    }
+    state.unchangedStreak = 0;
     this.scheduleNext(tracker);
   }
 
@@ -633,7 +568,7 @@ export class IssueDataService {
         pollIntervalReason: state.intervalReason,
         unchangedStreak: state.unchangedStreak,
         nextPollAt: state.nextPollAt === null ? null : new Date(state.nextPollAt).toISOString(),
-        lastFetched: state.lastFetchedAt,
+        lastFetched: (tracker === 'github' ? this.gitHubIssuesAsOf() : null) ?? state.lastFetchedAt,
         lastError: state.lastError,
         issueCount: state.lastFetchedIssues.length,
       };
@@ -645,13 +580,70 @@ export class IssueDataService {
   // Private: polling methods
   // ---------------------------------------------------------------
 
+  /** One poll of one tracker: whether its issues changed, or null when it was skipped or failed. */
+  private poll(tracker: TrackerName, options: PollOptions = {}): Promise<boolean | null> {
+    return withNetworkLane(options.lane ?? 'background', async () => {
+      switch (tracker) {
+        case 'github': return this.pollGitHub(options);
+        case 'linear': return this.pollLinear();
+        case 'rally': return this.pollRally(options);
+        case 'jira': return this.pollJira(options);
+      }
+    });
+  }
+
+  /** PAN-7396: the issues known now stay, with their age; the next poll waits longer each time. */
+  private notePollFailure(tracker: TrackerName, error: unknown): void {
+    const state = this.trackers[tracker];
+    const until = askAgainAt(error);
+    state.lastError = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
+    state.failures += 1;
+    // A door that names the time of its next try sent nothing: asking it again is cheap.
+    const limits = until === null ? FAILED_POLL_BACKOFF : { ...FAILED_POLL_BACKOFF, maxMs: 300_000 };
+    state.holdUntil = Math.max(until ?? 0, Date.now() + noAnswerBackoffMs(state.failures, limits));
+  }
+
+  private notePollSuccess(tracker: TrackerName): void {
+    Object.assign(this.trackers[tracker], { lastError: null, failures: 0, holdUntil: 0 });
+  }
+
+  private gitHubRepositories(): string[] {
+    return (getGitHubConfig()?.repos ?? []).map(({ owner, repo }) => `${owner}/${repo}`);
+  }
+
+  private gitHubIssuesAsOf(): string | null {
+    const asOf = this.githubSchedule.asOf(this.gitHubRepositories(), gitHubIssuesChangedAt);
+    return asOf === null ? null : new Date(asOf).toISOString();
+  }
+
+  /** The local GitHub state may be registered after this service started, so this is looked at again with each schedule. */
+  private watchGitHubState(): void {
+    const local = gitHubLocalStateForDisplay();
+    if (local === this.watchedGitHubState) return;
+    this.unwatchGitHubState?.();
+    this.watchedGitHubState = local;
+    this.unwatchGitHubState = local?.onChange(() => {
+      // GitHub answered, so an outage is over.
+      const state = this.trackers.github;
+      state.holdUntil = state.failures = 0;
+      if (state.timer) this.scheduleNext('github');
+    }) ?? null;
+  }
+
   private scheduleNext(tracker: string): void {
     const state = this.trackers[tracker];
     if (!this.started || !state) return;
 
     // Compute effective interval with backoff
-    const intervals = POLL_INTERVALS[tracker as keyof typeof POLL_INTERVALS];
+    let intervals: PollIntervals = POLL_INTERVALS[tracker as TrackerName];
     if (!intervals) return;
+    let backoffBaseMs = intervals.default;
+    if (tracker === 'github') {
+      this.watchGitHubState();
+      const dueInMs = this.githubSchedule.nextDueAt(this.gitHubRepositories(), gitHubIssuesChangedAt, isLowData()) - Date.now();
+      backoffBaseMs = MIN_REPOSITORY_GAP_MS;
+      intervals = { ...intervals, min: SOON_MS, default: Math.min(Math.max(dueInMs, SOON_MS), intervals.default) };
+    }
 
     // At most one armed timer per tracker.
     if (state.timer) clearTimeout(state.timer);
@@ -662,12 +654,13 @@ export class IssueDataService {
       const next = computePollDelay({
         intervals,
         unchangedStreak: state.unchangedStreak,
-        rateBackoffMs: this.cache.getBackoffMs(tracker, intervals.default),
+        rateBackoffMs: this.cache.getBackoffMs(tracker, backoffBaseMs),
         suspendMs: this.cache.getSuspensionMs(tracker),
         quotaPauseMs: tracker === 'github' ? patRestPauseDelayMs() : 0,
+        failureMs: state.holdUntil - Date.now(),
       });
       delayMs = next.delayMs;
-      state.intervalReason = next.reason;
+      state.intervalReason = next.reason === 'default' && delayMs < POLL_INTERVALS[tracker as TrackerName].default ? 'repository-due' : next.reason;
       if (next.reason === 'rate-limit-suspended') {
         console.warn(`[IssueDataService] ${tracker} tracker suspended until rate-limit reset; next poll in ${delayMs}ms`);
       }
@@ -689,21 +682,13 @@ export class IssueDataService {
       state.nextPollAt = null;
       const generation = state.cadenceGeneration;
       try {
-        switch (tracker) {
-          case 'github': {
-            // Only scheduled polls move the streak; a skipped poll (null) or a throw leaves it.
-            const changed = await this.pollGitHub();
-            if (changed === true) state.unchangedStreak = 0;
-            else if (changed === false && state.cadenceGeneration === generation) state.unchangedStreak++;
-            break;
-          }
-          case 'linear': await this.pollLinear(); break;
-          case 'rally': await this.pollRally(); break;
-          case 'jira': await this.pollJira(); break;
-        }
+        // Only scheduled polls move the streak; a skipped or failed poll (null) or a throw leaves it.
+        const changed = await this.poll(tracker as TrackerName);
+        if (changed === true) state.unchangedStreak = 0;
+        else if (changed === false && tracker !== 'github' && state.cadenceGeneration === generation) state.unchangedStreak++;
       } catch (err: any) {
         console.error(`[IssueDataService] Error polling ${tracker}:`, err.message);
-        state.lastError = err.message;
+        this.notePollFailure(tracker as TrackerName, err);
       }
       this.scheduleNext(tracker);
     }, delayMs);
@@ -740,20 +725,10 @@ export class IssueDataService {
   }
 
   private loadCachedData(): void {
-    // Build a lookup of repo → prefix from current config for re-stamping stale identifiers
-    const repoPrefixMap = new Map<string, string>();
-    try {
-      const ghConfig = getGitHubConfig();
-      if (ghConfig) {
-        for (const { owner, repo, prefix } of ghConfig.repos) {
-          repoPrefixMap.set(`${owner}/${repo}`, prefix || repo.toUpperCase());
-        }
-      }
-    } catch { /* ignore */ }
-
     for (const tracker of ['github', 'linear', 'rally', 'jira']) {
       const cached = this.cache.getStale(tracker, 'issues');
-      if (cached?.data) {
+      if (tracker === 'github') this.loadGitHubCache(cached);
+      else if (cached?.data) {
         // Sanitize stale Rally cache: rawTrackerState may be an object from pre-PAN-201 data
         if (tracker === 'rally') {
           let sanitizedCount = 0;
@@ -771,24 +746,6 @@ export class IssueDataService {
             console.warn(`[IssueDataService] Rally cache: sanitized ${sanitizedCount} issues with object rawTrackerState (PAN-201)`);
           }
         }
-        // Re-stamp GitHub identifiers in case prefix config changed since cache was written
-        if (tracker === 'github') {
-          cached.data = cached.data.map((issue: any) => {
-            const repoKey = issue.sourceRepo;
-            const prefix = repoKey ? repoPrefixMap.get(repoKey) : undefined;
-            if (prefix) {
-              // Extract issue number from id (github-owner-repo-NUMBER) or identifier (PREFIX-NUMBER)
-              const issueNum = issue.id?.match(/-(\d+)$/)?.[1] || issue.identifier?.match(/-(\d+)$/)?.[1];
-              if (issueNum) {
-                const expectedId = `${prefix}-${issueNum}`;
-                if (issue.identifier !== expectedId) {
-                  return { ...issue, identifier: expectedId };
-                }
-              }
-            }
-            return issue;
-          });
-        }
         this.trackers[tracker].lastFetchedIssues = cached.data;
         this.trackers[tracker].lastFetchedAt = cached.lastFetchedAt;
       }
@@ -796,6 +753,36 @@ export class IssueDataService {
     const cachedIssues = this.getCachedTrackerIssues();
     this.schedulePlanningRefreshForIssues(cachedIssues);
     this.scheduleDerivedStateRefreshForIssues(cachedIssues, cachedIssues.length > 0);
+  }
+
+  /**
+   * PAN-7396: the rows of each repository from its own last good read. The
+   * combined list of an older version could lack the repositories that were
+   * unreachable when it was written, so it only fills in for them.
+   */
+  private loadGitHubCache(combined: { data: any; lastFetchedAt: string } | null): void {
+    const state = this.trackers.github;
+    let repos: Array<{ owner: string; repo: string; prefix?: string }> = [];
+    try { repos = getGitHubConfig()?.repos ?? []; } catch { /* no config yet: the combined list as it is */ }
+    const combinedRows: any[] = Array.isArray(combined?.data) ? combined.data : [];
+    state.lastFetchedAt = combined?.lastFetchedAt ?? null;
+    if (repos.length === 0) {
+      state.lastFetchedIssues = combinedRows;
+      return;
+    }
+    const readAt: Record<string, { polledAt: number; changedAt: null }> = {};
+    state.lastFetchedIssues = repos.flatMap(({ owner, repo, prefix }) => {
+      const repository = `${owner}/${repo}`;
+      const open = this.cache.getStale('github', `github:open:${repository}`);
+      const closed = this.cache.getStale('github', `github:closed:${repository}`);
+      if (open && closed) readAt[repository] = { polledAt: Math.min(Date.parse(open.lastFetchedAt), Date.parse(closed.lastFetchedAt)), changedAt: null };
+      const rows: any[] = open || closed ? [...open?.data ?? [], ...closed?.data ?? []] : combinedRows.filter((row) => row.sourceRepo === repository);
+      return withIssuePrefix(rows, issuePrefixOf(repo, prefix));
+    });
+    this.githubSchedule.restore(readAt);
+    this.githubSchedule.restore(this.cache.getStale('github', GITHUB_POLLS_KEY)?.data);
+    this.issueCursors.restore(this.cache.getStale('github', GITHUB_CURSORS_KEY)?.data);
+    state.lastFetchedAt = this.gitHubIssuesAsOf() ?? state.lastFetchedAt;
   }
 
   private pushSnapshot(): void {
@@ -836,7 +823,8 @@ export class IssueDataService {
         const issue = await resolveMissingIssue(key, { rereadOpen: true });
         if (!issue || this.hasPolledIssue(key)) return;
         // An unchanged reread keeps the row's identity; no snapshot to push.
-        if (this.backfilledIssues.get(key)?.updatedAt === issue.updatedAt) return;
+        const row = this.backfilledIssues.get(key);
+        if (row?.updatedAt === issue.updatedAt && !row.descriptionOmitted) return;
         this.backfilledIssues.set(key, formatBackfilledIssue(issue, key));
         this.pushUpdated();
       })()
@@ -845,6 +833,32 @@ export class IssueDataService {
       this.backfillInFlight.set(key, pending);
     }
     return pending;
+  }
+
+  /** Whether the polls started at boot have all ended, well or not. */
+  hasPolledOnce(): boolean {
+    return this.firstPollOver;
+  }
+
+  /**
+   * PAN-7396: `backfillIssue` for many issues, in as few requests as the
+   * trackers allow. Background work waits for the first poll, which returns
+   * most of them; a person's question (`foreground`) does not.
+   */
+  async backfillIssues(issueIds: readonly string[], options: { lane?: NetworkLane } = {}): Promise<void> {
+    const lane = options.lane ?? 'background';
+    if (lane !== 'foreground') await this.firstPoll;
+    const polled = new Set(this.getCachedTrackerIssues().map((issue) => String(issue?.identifier ?? '').toUpperCase()));
+    const wanted = issueIds.map((id) => id.trim().toUpperCase()).filter((id) => id && !polled.has(id));
+    if (wanted.length === 0) return;
+    let changed = false;
+    for (const [key, issue] of await resolveMissingIssues(wanted, { rereadOpen: true, lane })) {
+      if (this.backfilledIssues.get(key)?.updatedAt === issue.updatedAt || this.hasPolledIssue(key)) continue;
+      // A batch leaves the body out; `GET /api/issues/:id` reads it when the issue is opened.
+      this.backfilledIssues.set(key, { ...formatBackfilledIssue(issue, key), ...(issue.description ? {} : { descriptionOmitted: true }) });
+      changed = true;
+    }
+    if (changed) this.pushUpdated();
   }
 
   /** PAN-6887: show an issue Overdeck just created before any poll returns it. */
@@ -1014,6 +1028,30 @@ export class IssueDataService {
     };
   }
 
+  /**
+   * PAN-7396: open or closed as the rows held now say, without waiting for a
+   * tracker. An issue that no poll returns (closed long ago) is unknown at first,
+   * and is read in a batch in the background for the next question.
+   */
+  issueStates(issueIds: readonly string[]): Map<string, KnownIssueState> {
+    const wanted = new Set(issueIds.map((id) => id.trim().toUpperCase()));
+    const states = new Map<string, KnownIssueState>([...wanted].map((id) => [id, 'unknown']));
+    const polled = new Set<string>();
+    const note = (row: any, id: string) => {
+      const canonical = getCanonicalStatus(row.state ?? row.canonicalStatus ?? row.status, row.stateType);
+      states.set(id, canonical === 'done' || canonical === 'canceled' ? 'closed' : 'open');
+    };
+    for (const id of wanted) if (this.backfilledIssues.has(id)) note(this.backfilledIssues.get(id), id);
+    for (const row of this.getCachedTrackerIssues()) {
+      const id = String(row?.identifier ?? '').toUpperCase();
+      if (!wanted.has(id)) continue;
+      polled.add(id);
+      note(row, id);
+    }
+    if (polled.size < wanted.size && this.started) void this.backfillIssues([...wanted].filter((id) => !polled.has(id))).catch(() => {});
+    return states;
+  }
+
   /** The cached tracker row for an identifier, across every tracker. */
   private findIssueByIdentifier(uppercaseIdentifier: string): any | null {
     for (const state of Object.values(this.trackers)) {
@@ -1048,100 +1086,158 @@ export class IssueDataService {
   // GitHub polling — uses Octokit REST + ETags (304 = FREE)
   // ---------------------------------------------------------------
 
-  /** Resolves to whether the issue list changed, or null when the poll was skipped. */
-  private async pollGitHub(): Promise<boolean | null> {
-    // PAN-4264: the issue poller is non-essential — skip GitHub during a PAT REST pause.
-    if (patRestPauseDelayMs() > 0) return null;
-    return withGitHubCaller('issue-poller', () => this.pollGitHubRepos());
+  /** Resolves to whether the issue list changed, or null when the poll was skipped or failed. One poll at a time. */
+  private pollGitHub(options: PollOptions = {}): Promise<boolean | null> {
+    const poll = this.githubPolls.then(async () => {
+      const local = gitHubLocalState();
+      if (local && (options.localState === 'refresh' || (options.localState === 'missing' && this.gitHubRepositories().some((repository) => local.issuesChangedAt(repository) === null)))) {
+        await settleWithin(local.refresh(), LOCAL_STATE_WAIT_MS, () => new Error('the local GitHub state did not answer')).catch(() => {});
+      }
+      // PAN-4264: the issue poller is non-essential — skip GitHub during a PAT REST pause.
+      if (patRestPauseDelayMs() > 0) return null;
+      return withGitHubCaller('issue-poller', () => this.pollGitHubRepos(options));
+    });
+    this.githubPolls = poll.catch(() => {});
+    return poll;
   }
 
-  private async pollGitHubRepos(): Promise<boolean | null> {
+  /** PAN-7396: reads only the repositories the schedule names; the others keep their rows. */
+  private async pollGitHubRepos(options: PollOptions = {}): Promise<boolean | null> {
+    const state = this.trackers.github;
     const config = getGitHubConfig();
     if (!config) {
-      this.trackers.github.lastFetchedIssues = [];
+      state.lastFetchedIssues = [];
       return null;
     }
 
-    const allIssues: any[] = [];
+    const repos = new Map(config.repos.map((repo) => [`${repo.owner}/${repo.repo}`, repo]));
+    const due = this.githubSchedule.due([...repos.keys()], gitHubIssuesChangedAt, { now: Date.now(), lowData: isLowData(), force: options.force });
+    const kept = state.lastFetchedIssues.filter((row) => repos.has(row.sourceRepo));
+    let changed = kept.length !== state.lastFetchedIssues.length;
+    if (changed) state.lastFetchedIssues = kept;
+    if (due.length === 0 && !changed) return false;
+
     const octokit = createMeteredOctokit({ auth: config.token }, null); // PAN-6698: no hooks; each page is metered below
-
-    for (const { owner, repo, prefix } of config.repos) {
+    let failed = false;
+    let read = 0;
+    let postponed = 0;
+    for (const repository of due) {
+      const { owner, repo, prefix } = repos.get(repository)!;
+      const answer = gitHubIssuesChangedAt(repository);
+      const attempt = this.githubSchedule.beginRead(repository, answer);
+      // A known change is part of keeping the state current, so low-data mode lets it through.
+      const lane = options.lane ?? (answer === null ? 'background' : 'pulse');
       try {
-        // Fetch open issues with ETag support
-        const openIssues = await this.fetchGitHubRepoIssues(
-          octokit, owner, repo, 'open', prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, ''),
-          `github:open:${owner}/${repo}`
-        );
-
-        // Fetch recently closed issues
-        const closedIssues = await this.fetchGitHubRepoIssues(
-          octokit, owner, repo, 'closed', prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, ''),
-          `github:closed:${owner}/${repo}`
-        );
-
-        allIssues.push(...openIssues, ...closedIssues);
+        const rows = await withNetworkLane(lane, () => this.readGitHubRepoIssues(octokit, owner, repo, issuePrefixOf(repo, prefix), options.fresh));
+        attempt.done(Date.now());
+        read += 1;
+        const others = state.lastFetchedIssues.filter((row) => row.sourceRepo !== repository);
+        const before = state.lastFetchedIssues.filter((row) => row.sourceRepo === repository);
+        changed = issuesChanged(rows, before) || changed;
+        state.lastFetchedIssues = [...others, ...rows];
       } catch (error: any) {
-        console.error(`[IssueDataService] Error fetching GitHub issues for ${owner}/${repo}:`, error.message);
-        this.trackers.github.lastError = error.message;
+        // Our own refusal of this one read says nothing about GitHub: the others may be read (PAN-7396).
+        const notWhileSavingData = lowDataRefusalUntil(error);
+        if (notWhileSavingData !== null) {
+          attempt.postponed(notWhileSavingData);
+          postponed += 1;
+          continue;
+        }
+        console.error(`[IssueDataService] Error fetching GitHub issues for ${repository}:`, error.message);
+        failed = true;
+        // No answer, or a rate limit: the other repositories would fare no better.
+        if (trackerGaveNoAnswer(error) || patRestPauseDelayMs() > 0) {
+          attempt.unanswered();
+          this.notePollFailure('github', error);
+          break;
+        }
+        attempt.failed(Date.now());
+        state.lastError = error.message;
       }
     }
-
-    // Check if data actually changed (cheap length + updatedAt check)
-    const oldData = this.trackers.github.lastFetchedIssues;
-    const changed = issuesChanged(allIssues, oldData);
-
-    this.trackers.github.lastFetchedIssues = allIssues;
-    this.trackers.github.lastFetchedAt = new Date().toISOString();
-    this.trackers.github.lastError = null;
-
-    // Persist to cache
-    this.cache.set('github', 'issues', allIssues, { ttlSeconds: DEFAULT_TTLS.github });
+    if (!failed && (read > 0 || postponed === 0)) this.notePollSuccess('github');
+    state.lastFetchedAt = this.gitHubIssuesAsOf() ?? state.lastFetchedAt;
+    this.cache.set('github', GITHUB_POLLS_KEY, this.githubSchedule.save());
+    this.cache.set('github', GITHUB_CURSORS_KEY, this.issueCursors.save());
 
     if (changed) {
-      console.log(`[IssueDataService] GitHub: ${allIssues.length} issues (changed)`);
+      this.cache.set('github', 'issues', state.lastFetchedIssues, { ttlSeconds: DEFAULT_TTLS.github });
+      console.log(`[IssueDataService] GitHub: ${state.lastFetchedIssues.length} issues (changed)`);
       this.pushUpdated();
       this.pushMeta();
     }
-    return changed;
+    return failed ? null : changed;
   }
 
-  private async fetchGitHubRepoIssues(
+  /** The open issues of a repository and the recently closed ones. */
+  private async readGitHubRepoIssues(
     octokit: ReturnType<typeof createMeteredOctokit>,
     owner: string,
     repo: string,
-    state: 'open' | 'closed',
     issuePrefix: string,
-    cacheKey: string,
+    fresh = false,
   ): Promise<any[]> {
-    // Get stored ETag for conditional request
-    const cachedEtag = this.cache.getEtag('github', cacheKey);
+    const repository = `${owner}/${repo}`;
+    const keys = { open: `github:open:${repository}`, closed: `github:closed:${repository}` };
+    const windowDays = this.loadConfig().config.issues.closedWindowDays;
+    // Whole days: the ETag belongs to the URL, and a moment would make a new URL of each poll (PAN-7396).
+    const windowStart = new Date((Math.floor(Date.now() / DAY_MS) - windowDays) * DAY_MS).toISOString();
+    const save = (rows: KnownIssues<any>, etags: { open?: string | undefined; closed?: string | undefined }): any[] => {
+      for (const state of ['open', 'closed'] as const) this.cache.set('github', keys[state], rows[state], { etag: etags[state], ttlSeconds: DEFAULT_TTLS.github });
+      return [...rows.open, ...rows.closed];
+    };
+    const saved = (state: 'open' | 'closed'): any[] | null => {
+      const data = this.cache.getStale('github', keys[state])?.data;
+      return data ? withIssuePrefix(data, issuePrefix) : null;
+    };
 
+    const open = fresh ? null : saved('open');
+    const closed = fresh ? null : saved('closed');
+    const known = open && closed ? { open, closed } : null;
+    const query = this.issueCursors.plan(repository, known, { windowStart, now: Date.now(), lowData: isLowData() });
+    if (known && !query.full) {
+      const answer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'all', since: query.since }, query.etag);
+      if (answer) this.issueCursors.readChanges(repository, query, answer.updated, answer.etag);
+      // The ETags of the lists end here: `IssueCursors` keeps the one of the changes.
+      return save(mergeIssueChanges(known, answer ?? { open: [], closed: [] }, windowStart), {});
+    }
+
+    const conditional = !fresh && query.full === true && query.conditional;
+    const etag = (state: 'open' | 'closed') => (conditional ? this.cache.getEtag('github', keys[state]) : undefined);
+    const startedAt = Date.now();
+    const openAnswer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'open' }, etag('open'));
+    // Kept at once: a failure of the second read must not cost the first one.
+    if (openAnswer) this.cache.set('github', keys.open, openAnswer.open, { etag: openAnswer.etag, ttlSeconds: DEFAULT_TTLS.github });
+    const closedAnswer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'closed', since: windowStart }, etag('closed'));
+    const rows = { open: openAnswer?.open ?? open ?? [], closed: closedAnswer?.closed ?? closed ?? [] };
+    // Unchanged lists were not read again, so their rows say how far they reach.
+    const reach = (answer: typeof openAnswer, list: any[]) => answer?.updated ?? list.map((row) => row.updatedAt);
+    this.issueCursors.readInFull(repository, [...reach(openAnswer, rows.open), ...reach(closedAnswer, rows.closed)], startedAt);
+    return save(rows, { open: openAnswer?.etag ?? etag('open'), closed: closedAnswer?.etag ?? etag('closed') });
+  }
+
+  /** All pages of one listing, or null when nothing changed since `etag` (a 304 costs no rate limit). */
+  private async fetchGitHubIssuePages(
+    octokit: ReturnType<typeof createMeteredOctokit>,
+    owner: string,
+    repo: string,
+    issuePrefix: string,
+    listing: { state: 'open' | 'closed' | 'all'; since?: string },
+    etag: string | undefined,
+  ): Promise<{ open: any[]; closed: any[]; updated: string[]; etag: string | undefined } | null> {
     const requestParams: any = {
       owner,
       repo,
-      state,
+      ...listing,
       per_page: 100,
       sort: 'updated' as const,
       direction: 'desc' as const,
+      ...(etag ? { headers: { 'If-None-Match': etag } } : {}),
     };
 
-    // Only send If-None-Match when we have a cached ETag
-    if (cachedEtag) {
-      requestParams.headers = { 'If-None-Match': cachedEtag };
-    }
-
-    // Fetch recently updated closed issues; SQLite L2 cache keeps older closed
-    // issues visible within TTL across restarts while the windowed fetch runs.
-    if (state === 'closed') {
-      requestParams.per_page = 100;
-      const windowDays = this.loadConfig().config.issues.closedWindowDays;
-      requestParams.since = new Date(Date.now() - windowDays * DAY_MS).toISOString();
-    }
-
     try {
-      // Use paginate to fetch ALL pages (not just the first 100)
       let newEtag: string | undefined;
-      const allData = await octokit.paginate(octokit.issues.listForRepo, requestParams, (response) => {
+      const allData: any[] = await octokit.paginate(octokit.issues.listForRepo, requestParams, (response) => {
         void recordOctokitPage('issue-poller', response.headers, 'core');
         // Extract rate limit from each response
         const remaining = parseInt(response.headers['x-ratelimit-remaining'] as string);
@@ -1152,7 +1248,7 @@ export class IssueDataService {
           this.cache.updateRateLimit('github', { remaining, total, resetAt });
         }
 
-        // Store ETag from first page (used for conditional requests on next poll)
+        // The ETag of the first page stands for the listing: it is sorted by the newest change.
         if (!newEtag && response.headers.etag) {
           newEtag = response.headers.etag as string;
         }
@@ -1163,74 +1259,16 @@ export class IssueDataService {
       // Filter out PRs (they have pull_request key)
       const issues = allData.filter((issue: any) => !issue.pull_request);
 
-      // Format issues to match dashboard schema
-      const formatted = issues.map((issue: any) => {
-        const labelNames = issue.labels?.map((l: any) => typeof l === 'string' ? l : l.name) || [];
-        const canonicalStatus = mapGitHubStateToCanonical(issue.state || '', labelNames);
-        const identifier = `${issuePrefix}-${issue.number}`;
-
-        const firstAssignee = issue.assignees?.[0] || issue.assignee;
-
-        return {
-          id: `github-${owner}-${repo}-${issue.number}`,
-          identifier,
-          title: issue.title,
-          description: issue.body || '',
-          author: issue.user?.login || '',
-          status: canonicalStatus === 'todo' ? 'Todo' :
-                  canonicalStatus === 'in_progress' ? 'In Progress' :
-                  canonicalStatus === 'in_review' ? 'In Review' :
-                  canonicalStatus === 'verifying_on_main' ? 'Verifying' :
-                  canonicalStatus === 'done' ? 'Done' :
-                  canonicalStatus === 'backlog' ? 'Backlog' : 'Todo',
-          canonicalStatus,
-          state: canonicalStatus,
-          priority: labelNames.some((l: string) => l.includes('priority') && l.includes('high')) ? 2 :
-                    labelNames.some((l: string) => l.includes('priority') && l.includes('urgent')) ? 1 :
-                    labelNames.some((l: string) => l.includes('priority') && l.includes('low')) ? 4 : 3,
-          assignee: firstAssignee ? {
-            name: firstAssignee.login,
-            email: `${firstAssignee.login}@github`,
-          } : undefined,
-          labels: labelNames,
-          ...(issue.sub_issues_summary?.total > 0 ? { subIssues: { total: issue.sub_issues_summary.total, completed: issue.sub_issues_summary.completed } } : {}),
-          url: issue.html_url,
-          createdAt: issue.created_at,
-          updatedAt: issue.updated_at,
-          completedAt: issue.closed_at,
-          project: {
-            id: `github-${owner}-${repo}`,
-            name: `${owner}/${repo}`,
-            color: '#333',
-            icon: 'github',
-          },
-          source: 'github',
-          sourceRepo: `${owner}/${repo}`,
-        };
-      });
-
-      // Cache with ETag
-      this.cache.set('github', cacheKey, formatted, {
+      const formatted = issues.map((issue: any) => gitHubIssueRow(issue, owner, repo, issuePrefix));
+      const closedNumbers = new Set(issues.filter((issue: any) => issue.state === 'closed').map((issue: any) => `${issuePrefix}-${issue.number}`));
+      return {
+        open: formatted.filter((row: any) => !closedNumbers.has(row.identifier)),
+        closed: formatted.filter((row: any) => closedNumbers.has(row.identifier)),
+        updated: allData.map((issue: any) => issue.updated_at),
         etag: newEtag,
-        ttlSeconds: DEFAULT_TTLS.github,
-      });
-
-      return formatted;
+      };
     } catch (err: any) {
-      // 304 Not Modified — return cached data (this is FREE, no rate limit cost)
-      if (err.status === 304) {
-        const cached = this.cache.getStale('github', cacheKey);
-        if (!cached?.data) return [];
-        // Re-stamp identifiers in case the prefix changed since the cache was written
-        return cached.data.map((issue: any) => {
-          const issueNum = issue.id?.match(/-(\d+)$/)?.[1] || issue.identifier?.match(/-(\d+)$/)?.[1];
-          if (issueNum) {
-            const expectedId = `${issuePrefix}-${issueNum}`;
-            return issue.identifier === expectedId ? issue : { ...issue, identifier: expectedId };
-          }
-          return issue;
-        });
-      }
+      if (err.status === 304) return null;
       await recordOctokitFailure('issue-poller', err, 'core');
       throw err;
     }
@@ -1240,11 +1278,11 @@ export class IssueDataService {
   // Linear polling — TTL + incremental updatedAt
   // ---------------------------------------------------------------
 
-  private async pollLinear(): Promise<void> {
+  private async pollLinear(): Promise<boolean | null> {
     const apiKey = getLinearApiKey();
     if (!apiKey) {
       this.trackers.linear.lastFetchedIssues = [];
-      return;
+      return null;
     }
 
     const now = Date.now();
@@ -1286,7 +1324,7 @@ export class IssueDataService {
 
       this.trackers.linear.lastFetchedIssues = allIssues;
       this.trackers.linear.lastFetchedAt = new Date().toISOString();
-      this.trackers.linear.lastError = null;
+      this.notePollSuccess('linear');
 
       this.cache.set('linear', 'issues', allIssues, { ttlSeconds: DEFAULT_TTLS.linear });
 
@@ -1295,9 +1333,11 @@ export class IssueDataService {
         this.pushUpdated();
         this.pushMeta();
       }
+      return changed;
     } catch (err: any) {
       console.error('[IssueDataService] Linear poll error:', err.message);
-      this.trackers.linear.lastError = err.message;
+      this.notePollFailure('linear', err);
+      return null;
     }
   }
 
@@ -1412,16 +1452,20 @@ export class IssueDataService {
         }
       `;
 
-      const response = await fetch('https://api.linear.app/graphql', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': apiKey,
-        },
-        body: JSON.stringify({ query, variables: { after: cursor } }),
-      });
+      const { response, bodyText } = await withRequestLimit('Linear issue poll', LINEAR_REQUEST_LIMIT_MS, (signal) => networkCall({ host: 'api.linear.app', signal }, async () => {
+        const answer = await fetch('https://api.linear.app/graphql', {
+          signal,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': apiKey,
+          },
+          body: JSON.stringify({ query, variables: { after: cursor } }),
+        });
+        return { response: answer, bodyText: await answer.text() };
+      }));
 
-      // Parse Linear rate-limit headers before reading the body or throwing on errors.
+      // Parse Linear rate-limit headers before throwing on errors.
       // Linear uses x-ratelimit-requests-*; fall back to the bare x-ratelimit-* names.
       const rlRemaining =
         parseIntegerHeader(response.headers, 'x-ratelimit-requests-remaining') ??
@@ -1441,8 +1485,6 @@ export class IssueDataService {
       // Detect quota exhaustion on HTTP 429 before attempting to parse the body.
       if (response.status === 429) {
         this.recordLinearExhaustion(response, Date.now());
-        let bodyText = '';
-        try { bodyText = await response.text(); } catch { /* ignore unreadable body */ }
         let message = `Linear API error: HTTP 429`;
         try {
           const body = JSON.parse(bodyText);
@@ -1451,7 +1493,7 @@ export class IssueDataService {
         throw new Error(message);
       }
 
-      const json = await response.json() as {
+      const json = JSON.parse(bodyText) as {
         errors?: Array<{ message?: string }>;
         data?: {
           issues?: {
@@ -1541,97 +1583,11 @@ export class IssueDataService {
   // Rally polling — TTL-based caching, per-project config support
   // ---------------------------------------------------------------
 
-  /**
-   * Format a raw Rally issue into the dashboard schema.
-   */
-  private formatRallyIssue(issue: any, projectInfo: { id: string; name: string; color: string; icon: string }): any {
-    const canonicalStatus = mapRallyStateToCanonical(issue.state);
-    const identifier = issue.ref || issue.id || 'unknown';
-    if (typeof issue.rawState === 'object' && issue.rawState !== null) {
-      console.warn(`[IssueDataService] Rally ${identifier}: rawState is object, normalizing (PAN-201)`);
-    }
-    return {
-      id: `rally-${issue.id || identifier}`,
-      identifier,
-      title: issue.title || '',
-      description: issue.description || '',
-      status: canonicalStatus === 'todo' ? 'Todo' :
-              canonicalStatus === 'in_progress' ? 'In Progress' :
-              canonicalStatus === 'done' ? 'Done' : 'Todo',
-      priority: issue.priority ?? 3,
-      assignee: issue.assignee ? {
-        name: issue.assignee,
-        email: `${issue.assignee.replace(/\s+/g, '.').toLowerCase()}@rally`,
-      } : undefined,
-      labels: Array.isArray(issue.labels) ? issue.labels.filter((l: any) => typeof l === 'string') : [],
-      url: issue.url || '',
-      createdAt: issue.createdAt,
-      updatedAt: issue.updatedAt,
-      parentRef: issue.parentRef,
-      artifactType: issue.artifactType,
-      rawTrackerState: typeof issue.rawState === 'object' && issue.rawState !== null
-        ? (issue.rawState.Name || issue.rawState._refObjectName || 'Defined')
-        : issue.rawState,
-      project: projectInfo,
-      source: 'rally',
-    };
-  }
-
-  /**
-   * Compute derived feature status from child stories.
-   * If ANY child is in progress, the feature is derived as 'in_progress'.
-   * If ALL children are done, the feature is derived as 'closed'.
-   * Attaches child counts for progress display.
-   */
-  private computeDerivedFeatureStatus(issues: any[]): any[] {
-    // Build children-by-parent map (key: parent identifier, value: child issues)
-    const childrenByParent = new Map<string, any[]>();
-    for (const issue of issues) {
-      if (issue.parentRef) {
-        const existing = childrenByParent.get(issue.parentRef) || [];
-        existing.push(issue);
-        childrenByParent.set(issue.parentRef, existing);
-      }
-    }
-
-    // For each Feature, compute derived status
-    return issues.map(issue => {
-      const isFeature = issue.artifactType?.includes('PortfolioItem');
-      if (!isFeature) return issue;
-
-      const children = childrenByParent.get(issue.identifier) || [];
-      if (children.length === 0) return issue;
-
-      const completedChildCount = children.filter(
-        (c: any) => c.status === 'Done'
-      ).length;
-      const inProgressChildCount = children.filter(
-        (c: any) => c.status === 'In Progress'
-      ).length;
-      const totalChildCount = children.length;
-
-      let derivedStatus: string | undefined;
-      if (completedChildCount === totalChildCount) {
-        derivedStatus = 'closed';
-      } else if (inProgressChildCount > 0) {
-        derivedStatus = 'in_progress';
-      }
-
-      return {
-        ...issue,
-        derivedStatus,
-        totalChildCount,
-        completedChildCount,
-        inProgressChildCount,
-      };
-    });
-  }
-
-  private async pollRally(): Promise<void> {
+  private async pollRally(options: PollOptions = {}): Promise<boolean | null> {
     const globalConfig = getRallyConfig();
     if (!globalConfig) {
       this.trackers.rally.lastFetchedIssues = [];
-      return;
+      return null;
     }
 
     // Validate config on first poll and log warnings
@@ -1643,8 +1599,8 @@ export class IssueDataService {
     }
 
     // Only fetch if cache is stale
-    if (!this.cache.isStale('rally', 'issues') && this.trackers.rally.lastFetchedIssues.length > 0) {
-      return;
+    if (!options.force && !this.cache.isStale('rally', 'issues') && this.trackers.rally.lastFetchedIssues.length > 0) {
+      return null;
     }
 
     try {
@@ -1653,6 +1609,7 @@ export class IssueDataService {
 
       const rallyProjects = findProjectsByRallyProject();
       let allFormatted: any[] = [];
+      const failures: unknown[] = [];
 
       if (rallyProjects.length > 0) {
         // Per-project mode: create separate tracker per Rally project OID
@@ -1677,10 +1634,11 @@ export class IssueDataService {
               icon: 'rally',
             };
 
-            return issues.map((issue: any) => this.formatRallyIssue(issue, projectInfo));
+            return issues.map((issue: any) => formatRallyIssue(issue, projectInfo));
           } catch (err: any) {
             console.error(`[IssueDataService] Rally poll error for project ${key}:`, err.message);
-            return [];
+            failures.push(err);
+            return this.trackers.rally.lastFetchedIssues.filter((row) => row.project?.id === `rally-${key}`);
           }
         });
 
@@ -1707,48 +1665,58 @@ export class IssueDataService {
           icon: 'rally',
         };
 
-        allFormatted = issues.map((issue: any) => this.formatRallyIssue(issue, projectInfo));
+        allFormatted = issues.map((issue: any) => formatRallyIssue(issue, projectInfo));
       }
 
       // Compute derived feature status from child stories
-      allFormatted = this.computeDerivedFeatureStatus(allFormatted);
+      allFormatted = computeDerivedFeatureStatus(allFormatted);
 
       const oldData = this.trackers.rally.lastFetchedIssues;
       const changed = issuesChanged(allFormatted, oldData);
 
-      this.trackers.rally.lastFetchedIssues = allFormatted;
-      this.trackers.rally.lastFetchedAt = new Date().toISOString();
-      this.trackers.rally.lastError = null;
-
-      this.cache.set('rally', 'issues', allFormatted, { ttlSeconds: DEFAULT_TTLS.rally });
+      this.takeRows('rally', allFormatted, failures);
 
       if (changed) {
         console.log(`[IssueDataService] Rally: ${allFormatted.length} issues (changed)`);
         this.pushUpdated();
         this.pushMeta();
       }
+      return failures.length > 0 ? null : changed;
     } catch (err: any) {
       const errorMsg = err.message?.includes('Could not parse')
         ? `${err.message} - Check Rally workspace/project configuration. Enable DEBUG=rally for query details.`
         : err.message;
       console.error('[IssueDataService] Rally poll error:', errorMsg);
+      this.notePollFailure('rally', err);
       this.trackers.rally.lastError = errorMsg;
+      return null;
     }
   }
 
+  /** The rows of a poll. Projects that failed kept theirs, so neither the age nor the cached copy is renewed then (PAN-7396). */
+  private takeRows(tracker: 'rally' | 'jira', rows: any[], failures: readonly unknown[]): void {
+    this.trackers[tracker].lastFetchedIssues = rows;
+    if (failures.length > 0) {
+      this.notePollFailure(tracker, failures[0]);
+      return;
+    }
+    this.trackers[tracker].lastFetchedAt = new Date().toISOString();
+    this.notePollSuccess(tracker);
+    this.cache.set(tracker, 'issues', rows, { ttlSeconds: DEFAULT_TTLS[tracker] });
+  }
+
   /** Poll every `tracker: jira` project on the Rally cadence (PAN-5152). */
-  private async pollJira(): Promise<void> {
-    if (!this.cache.isStale('jira', 'issues') && this.trackers.jira.lastFetchedIssues.length > 0) return;
+  private async pollJira(options: PollOptions = {}): Promise<boolean | null> {
+    const known = this.trackers.jira.lastFetchedIssues;
+    if (!options.force && !this.cache.isStale('jira', 'issues') && known.length > 0) return null;
     const { fetchJiraDashboardIssues } = await import('./jira-issue-poller.js');
-    const rows = await fetchJiraDashboardIssues();
+    const { rows, failures } = await fetchJiraDashboardIssues(known);
     const changed = issuesChanged(rows, this.trackers.jira.lastFetchedIssues);
-    this.trackers.jira.lastFetchedIssues = rows;
-    this.trackers.jira.lastFetchedAt = new Date().toISOString();
-    this.trackers.jira.lastError = null;
-    this.cache.set('jira', 'issues', rows, { ttlSeconds: DEFAULT_TTLS.jira });
+    this.takeRows('jira', rows, failures);
     if (changed) {
       this.pushUpdated();
       this.pushMeta();
     }
+    return failures.length > 0 ? null : changed;
   }
 }

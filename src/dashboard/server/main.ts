@@ -41,7 +41,7 @@ import { startRestartAnnouncer, stopRestartAnnouncer } from './services/restart-
 import { startUatTrainReconciler, stopUatTrainReconciler } from './services/uat-train.js';
 import { runAutoMergeSchedulerTick } from './services/auto-merge-scheduler.js';
 import { runBatchAutoPromoteTick } from './services/batch-auto-promote.js';
-import { refreshOnPipelineJournalEntry } from './services/issue-pr-refresh.js';
+import { startNetworkBoot } from './services/network-boot.js';
 import { runApprovalAtHeadRefreshTick } from './services/approval-at-head-refresh.js';
 import { startTtsSummarizer, stopTtsSummarizer } from './services/tts-summarizer.js';
 import { startTtsPlayback, stopTtsPlayback } from './services/tts-playback.js';
@@ -51,7 +51,7 @@ import { processPendingLifecycle } from './pending-lifecycle.js';
 import { processPendingFeedbackDeliveries } from './pending-feedback.js';
 import { initRestartGate } from './services/restart-gate.js';
 import { initDeployProgress } from './services/deploy-progress.js';
-import { setPipelineHandler } from '../../lib/pipeline-notifier.js';
+import { wirePipelineEvents } from './services/pipeline-events.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
 import { refreshAccessTokens, startAccessTokenRefresh } from '../../lib/access-tokens.js';
 import { registerRevocationClosers } from './ws-rpc-auth.js';
@@ -136,14 +136,15 @@ installDashboardExceptionHandlers(); // PAN-7249: after the log file, so what it
 // spawn→listen window attributable. See server.ts for the matching listen mark.
 console.log(`[boot-timing] module graph loaded at +${Math.round(performance.now())}ms (since process start)`);
 console.log(`[overdeck] Boot gates: ${formatBootGateState(resolveBootGates())}`);
-void startTerminalBackendBoot(); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr; PAN-7052: starts one a reboot left dead
+const networkBoot = startNetworkBoot({ isPeerDashboard: isPeerDashboardProcess() }); // PAN-7396: whether this link is to be spared
+void networkBoot.ready.then(() => startTerminalBackendBoot()); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr; PAN-7052: starts one a reboot left dead
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
 await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => import('../../lib/home-permissions.js')).then((m) => m.tightenOverdeckHomeDirectory(getOverdeckHome())); // PAN-5743: owner-only
 
 await import('../../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) console.log(`[overdeck] ${r.notice}`); }).catch(() => undefined); // PAN-5151
 if (process.env.OVERDECK_MODE === 'desktop') void import('../../lib/claude-hooks-provision.js').then((m) => m.provisionClaudeHooksForDesktopBoot()); // PAN-2595
-if (process.env.OVERDECK_MODE === 'desktop') void import('../../lib/browser/engine-installer.js').then((m) => m.installBrowserEngineAtDesktopBoot()).catch((error: unknown) => console.warn('[browser] Could not start the browser engine install at boot', error)); // PAN-6336
+if (process.env.OVERDECK_MODE === 'desktop') void networkBoot.ready.then(() => import('../../lib/browser/engine-installer.js')).then((m) => m.installBrowserEngineAtDesktopBoot()).catch((error: unknown) => console.warn('[browser] Could not start the browser engine install at boot', error)); // PAN-6336
 
 // Ensure the internal token exists before any in-process CLI sender resolves it (PAN-891).
 // Generates and persists a random token at <OVERDECK_HOME>/internal-token (mode 0600)
@@ -157,7 +158,7 @@ await refreshAccessTokens().catch(() => undefined);
 startAccessTokenRefresh();
 registerRevocationClosers(); // PAN-4645 D-4645-16: revokes (any process) close live sockets and channels.
 // PAN-630 D-3: the team membership snapshot the member gates read; refreshes now, then every 30 s, only for orgs a member credential names.
-if (!isPeerDashboardProcess()) startTeamMembershipService();
+if (!isPeerDashboardProcess()) void networkBoot.ready.then(() => startTeamMembershipService());
 if (!isPeerDashboardProcess()) void primeWorkOwnership().catch((error) => console.warn('[team-queue] ownership cache not loaded:', error instanceof Error ? error.message : error)); // PAN-6520 D-3: the push service reads it synchronously
 
 // PAN-785 prepared the managed tmux context here, before any code path could spawn
@@ -234,6 +235,7 @@ if (typeof Bun !== 'undefined') {
   runMain(main as never);
 }
 await whenDashboardListening();
+await networkBoot.ready; // PAN-7396: every poller and the Deacon start with the data mode known
 void startAnywhere({ primary: hostsMachineLinks() }).catch((err) => console.warn('[anywhere] boot failed (non-fatal):', err)); // PAN-4645 D-4645-21
 if (hostsMachineLinks()) void getShareManager().resume().catch((err) => console.warn('[share] re-park failed (non-fatal):', err)); // PAN-4479 D-3
 if (hostsMachineLinks()) void fleetUpdateService().boot().catch((err) => console.warn('[fleet-update] boot failed (non-fatal):', err)); // PAN-4654 D-4
@@ -254,6 +256,11 @@ void warnIfAutonomousMergeBackendUnavailable();
 // at once exhausted Linear's 2500/hr quota. This mirrors the single-deacon invariant:
 // a peer dashboard is a read/UI peer, never a second orchestrator.
 const isPeerDashboard = isPeerDashboardProcess();
+// PAN-4264: sample GitHub /rate_limit into the quota ledger (boot +2 min, then every 5 min)
+// and publish the quota snapshot to the read model every 30 s when it changes.
+// PAN-4264: hourly bucketed github_quota_sample, and a throttled github_rate_limited per refusal.
+// PAN-7396: before the issue service, whose first poll asks gitHubLocalState() what changed.
+const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
 if (isPeerDashboard) {
   void startSharedIssueService({ skipPolling: true });
   console.log('[overdeck] IssueDataService started in CACHE-ONLY mode — peer dashboard (OVERDECK_DISABLE_DEACON=1) does not poll trackers (PAN-1817)');
@@ -307,154 +314,7 @@ console.log('[overdeck] AgentOutputService started');
 // request time through services/derived-issue-state.ts — there is no stored
 // copy left for a poller to reconcile.
 
-// Wire up pipeline notifier → domain events, so the frontend Zustand store
-// updates on review and test outcomes. PAN-3917: there is no `status_changed`
-// variant — nothing stores a status to change.
-setPipelineHandler((event) => {
-  switch (event.type) {
-    case 'review.approved':
-    case 'test.passed': {
-      try {
-        const es = getEventStore();
-        es.append({
-          type: event.type,
-          timestamp: new Date().toISOString(),
-          payload: { issueId: event.issueId },
-        } as any);
-      } catch (err) {
-        console.error(`[pipeline] Failed to append ${event.type} event:`, err);
-      }
-      return;
-    }
-
-    // The append-only pipeline journal (cloister/pipeline-journal.ts). The
-    // entry is already durable in the workspace; this projects it into the
-    // event stream so a live reader sees the action at the moment it happened.
-    case 'pipeline.entry': {
-      try {
-        const es = getEventStore();
-        es.append({
-          type: 'pipeline.journal',
-          timestamp: new Date().toISOString(),
-          payload: { issueId: event.issueId, entry: event.entry },
-        } as any);
-      } catch (err) {
-        console.error('[pipeline] Failed to append pipeline.journal event:', err);
-      }
-      refreshOnPipelineJournalEntry(event.entry);
-      return;
-    }
-
-    // PAN-915 — task_queued surfaces "review-agent dispatched" before the
-    // first SQLite mutation lands. Maps to pipeline.review-started so the
-    // kanban card flips to "review in progress" immediately.
-    case 'task_queued': {
-      try {
-        const es = getEventStore();
-        if (event.specialist === 'review-agent') {
-          es.append({
-            type: 'pipeline.review-started',
-            timestamp: new Date().toISOString(),
-            payload: { issueId: event.issueId },
-          } as any);
-        } else if (event.specialist === 'test-agent') {
-          es.append({
-            type: 'pipeline.test-started',
-            timestamp: new Date().toISOString(),
-            payload: { issueId: event.issueId },
-          } as any);
-        }
-      } catch (err) {
-        console.error('[pipeline] Failed to append task_queued event:', err);
-      }
-      return;
-    }
-
-    // PAN-915 — reviewer-level lifecycle events. Drives event-driven
-    // reviewSubStatuses in the read model so the dashboard reflects per-role
-    // status the instant a reviewer is dispatched or finishes.
-    case 'reviewer_started': {
-      try {
-        const es = getEventStore();
-        es.append({
-          type: 'review.reviewer_started',
-          timestamp: new Date().toISOString(),
-          payload: {
-            issueId: event.issueId,
-            role: event.role,
-            sessionName: event.sessionName,
-          },
-        } as any);
-      } catch (err) {
-        console.error('[pipeline] Failed to append reviewer_started event:', err);
-      }
-      return;
-    }
-
-    case 'reviewer_completed': {
-      try {
-        const es = getEventStore();
-        es.append({
-          type: 'review.reviewer_completed',
-          timestamp: new Date().toISOString(),
-          payload: { issueId: event.issueId, role: event.role },
-        } as any);
-      } catch (err) {
-        console.error('[pipeline] Failed to append reviewer_completed event:', err);
-      }
-      return;
-    }
-
-    case 'reviewer_timed_out': {
-      try {
-        const es = getEventStore();
-        es.append({
-          type: 'review.specialist.timed_out',
-          timestamp: new Date().toISOString(),
-          payload: {
-            issueId: event.issueId,
-            role: event.role,
-            sessionName: event.sessionName,
-            attempt: event.attempt,
-            maxRetries: event.maxRetries,
-            willRetry: event.willRetry,
-          },
-        } as any);
-      } catch (err) {
-        console.error('[pipeline] Failed to append reviewer_timed_out event:', err);
-      }
-      return;
-    }
-
-    case 'coordinator_started': {
-      try {
-        const es = getEventStore();
-        es.append({
-          type: 'review.coordinator_started',
-          timestamp: new Date().toISOString(),
-          payload: { issueId: event.issueId, sessionName: event.sessionName },
-        } as any);
-      } catch (err) {
-        console.error('[pipeline] Failed to append coordinator_started event:', err);
-      }
-      return;
-    }
-
-    case 'coordinator_died': {
-      try {
-        const es = getEventStore();
-        es.append({
-          type: 'review.coordinator.died',
-          timestamp: new Date().toISOString(),
-          payload: { issueId: event.issueId, sessionName: event.sessionName, reason: event.reason },
-        } as any);
-      } catch (err) {
-        console.error('[pipeline] Failed to append coordinator_died event:', err);
-      }
-      return;
-    }
-  }
-});
+wirePipelineEvents();
 console.log('[overdeck] Pipeline notifier → domain events wired');
 
 // Wire up deacon → domain events for orphaned agent recovery.
@@ -589,10 +449,6 @@ if (!isPeerDashboard || process.env.OVERDECK_VAULT_IN_PEER === '1') {
   console.log('[vault] started (boot +5s, then vault syncIntervalSec; browse copies on each sync)');
 }
 
-// PAN-4264: sample GitHub /rate_limit into the quota ledger (boot +2 min, then every 5 min)
-// and publish the quota snapshot to the read model every 30 s when it changes.
-// PAN-4264: hourly bucketed github_quota_sample, and a throttled github_rate_limited per refusal.
-const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
 // PAN-4264: derive the opt-in operatorHash once, when operator grouping is on.
 void ensureOperatorHash();
 
@@ -804,6 +660,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   await stopVaultService().catch((err) => console.warn('[vault] shutdown failed:', err));
   stopConversationSweeps();
   stopGitHubQuotaServices();
+  networkBoot.stop();
   closeConversationSearchService();
   closeMemoryFtsDatabases();
   process.exit(0);

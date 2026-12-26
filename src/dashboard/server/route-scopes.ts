@@ -33,6 +33,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/issues', scope: 'read:state' },
   // PAN-5171: explicit so the `/api/issues/:id` row below never widens it (first match wins).
   { method: 'GET', path: '/api/issues/resource-allocated', scope: 'admin' },
+  // PAN-7396: open, closed or unknown for up to 200 issues, for the Deacon's reaper.
+  { method: 'GET', path: '/api/issues/states', scope: 'read:state' },
   // PAN-5171: one issue for the drawer, cockpit and phone sheet headers.
   { method: 'GET', path: '/api/issues/:id', scope: 'read:state' },
   // PAN-5219: the phone issue sheet's cost and checks sections.
@@ -244,6 +246,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number', scope: 'read:state' },
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/github/discussions/:owner/:repo/:number', scope: 'read:state' },
+  // PAN-7396: what the dashboard knows about GitHub, for the deacon. Refused to isolated agents.
+  { method: 'GET', path: '/api/github/local-state', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/self/jobs/:id', scope: 'read:state' },
@@ -372,6 +376,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/backend-restart-recovery/dismiss', scope: 'operate' },
   // PAN-5803: stop a running Resume all, keeping the offer.
   { method: 'POST', path: '/api/backend-restart-recovery/stop', scope: 'operate' },
+  // PAN-7396: the network's state, and what a low-data start held.
+  { method: 'GET', path: '/api/network/status', scope: 'read:state' },
+  { method: 'POST', path: '/api/network/resume-held', scope: 'operate' },
   // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
   { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
   // PAN-6264: the machine-wide notification pause; phones read and change it.

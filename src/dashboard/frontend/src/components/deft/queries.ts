@@ -8,6 +8,7 @@
  */
 import type { DeftIssueState, DeftIssueSummary, DeftReviewCycle } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FORGE_READ_SPACING_MS, ForgeUnknownError, useForgeRefresh } from '../../lib/forgeRead';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 
@@ -59,13 +60,23 @@ export function useDeftIssueState(issueId: string) {
   });
 }
 
-/** Deft's review cycle for the issue's PR; polled slower than the state, because it reads forge data. */
+/** A part GitHub did not answer: the server then judges an empty list, which would say "no reviewer". */
+const UNREAD_PART = /^(?:pull request|check runs|discussions) failed: /;
+
+/** Deft's review cycle for the issue's PR. The server asks GitHub for it, so it is never read on a timer (PAN-7396). */
 export function useDeftReviewCycle(issueId: string) {
   const { isDeft } = useDeftIssueSummary(issueId);
+  const queryKey = [...deftIssueQueryKey(issueId), 'review-cycle'];
+  useForgeRefresh(issueId, queryKey, isDeft);
   return useQuery({
-    queryKey: [...deftIssueQueryKey(issueId), 'review-cycle'],
-    queryFn: () => fetchJson<DeftReviewCycle>(`/api/issues/${encodeURIComponent(issueId)}/deft/review-cycle`),
-    refetchInterval: 30_000,
+    queryKey,
+    queryFn: async () => {
+      const cycle = await fetchJson<DeftReviewCycle>(`/api/issues/${encodeURIComponent(issueId)}/deft/review-cycle`);
+      const unread = cycle.errors.find((error) => UNREAD_PART.test(error));
+      if (unread) throw new ForgeUnknownError(unread);
+      return cycle;
+    },
+    staleTime: FORGE_READ_SPACING_MS,
     enabled: isDeft,
   });
 }

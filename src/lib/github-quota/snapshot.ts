@@ -26,7 +26,6 @@ import {
   type LedgerAggregate,
   type LedgerEntry,
 } from './ledger.js';
-import { readSoakLog, unexplainedSince } from '../github-state/soak-log.js';
 import { readActivePause } from './pause-gate.js';
 
 const HOUR_MS = 3_600_000;
@@ -54,6 +53,7 @@ export function callerUsage(aggregate: LedgerAggregate): GitHubQuotaCallerUsage[
     if (!usage) continue;
     const caller = knownCaller(name);
     const previous = merged.get(caller);
+    const unreachable = (previous?.unreachable ?? 0) + usage.unreachable;
     merged.set(caller, {
       caller,
       graphql: {
@@ -65,10 +65,11 @@ export function callerUsage(aggregate: LedgerAggregate): GitHubQuotaCallerUsage[
         calls: (previous?.rest.calls ?? 0) + usage.rest.calls,
       },
       estimated: (previous?.estimated ?? false) || usage.estimated,
+      ...(unreachable > 0 ? { unreachable } : {}),
     });
   }
   const total = (u: GitHubQuotaCallerUsage) => u.graphql.points + u.rest.points;
-  return [...merged.values()].sort((a, b) => total(b) - total(a) || a.caller.localeCompare(b.caller));
+  return [...merged.values()].sort((a, b) => total(b) - total(a) || (b.unreachable ?? 0) - (a.unreachable ?? 0) || a.caller.localeCompare(b.caller));
 }
 
 /** The latest sample per pool and bucket, flattened. */
@@ -146,7 +147,7 @@ export function unattributedByPool(aggregate: LedgerAggregate, entries: readonly
 export function familyUsage(entries: readonly LedgerEntry[]): GitHubQuotaFamilyUsage[] {
   const rows = new Map<string, GitHubQuotaFamilyUsage>();
   for (const entry of entries) {
-    if (entry.kind !== 'call') continue;
+    if (entry.kind !== 'call' || entry.outcome === 'unreachable') continue;
     const caller = knownCaller(entry.caller);
     const family = entry.family ?? 'unknown';
     const key = `${caller}|${family}`;
@@ -161,7 +162,7 @@ export function familyUsage(entries: readonly LedgerEntry[]): GitHubQuotaFamilyU
 export function topOps(entries: readonly LedgerEntry[], limit = 10): GitHubQuotaOpUsage[] {
   const rows = new Map<string, GitHubQuotaOpUsage>();
   for (const entry of entries) {
-    if (entry.kind !== 'call' || !entry.op) continue;
+    if (entry.kind !== 'call' || entry.outcome === 'unreachable' || !entry.op) continue;
     const row = rows.get(entry.op) ?? { op: entry.op, ...(entry.family ? { family: entry.family } : {}), points: 0, calls: 0 };
     rows.set(entry.op, { ...row, points: row.points + entry.cost, calls: row.calls + 1 });
   }
@@ -210,6 +211,5 @@ export function buildGitHubQuotaSnapshot(nowMs: number, login: string | null): G
     topOps: topOps(entries),
     refusalLog: refusalsByFamily(entries),
     unattributedByPool: unattributedByPool(aggregate, entries),
-    githubStateDivergences: unexplainedSince(readSoakLog(), nowMs - HOUR_MS),
   };
 }

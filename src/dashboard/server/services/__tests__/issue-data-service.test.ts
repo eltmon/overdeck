@@ -240,14 +240,14 @@ describe('IssueDataService GitHub closed issue window', () => {
     });
     const octokit = makeOctokit();
 
-    await (service as any).fetchGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'closed', 'PAN', 'github:closed:eltmon/overdeck');
+    await (service as any).readGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'PAN');
 
     expect(merged.issues.closedWindowDays).toBe(14);
     expect(octokit.paginate).toHaveBeenCalledWith(
       octokit.issues.listForRepo,
       expect.objectContaining({
         state: 'closed',
-        since: '2026-06-19T12:00:00.000Z',
+        since: '2026-06-19T00:00:00.000Z',
       }),
       expect.any(Function),
     );
@@ -261,13 +261,13 @@ describe('IssueDataService GitHub closed issue window', () => {
     });
     const octokit = makeOctokit();
 
-    await (service as any).fetchGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'closed', 'PAN', 'github:closed:eltmon/overdeck');
+    await (service as any).readGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'PAN');
 
     expect(octokit.paginate).toHaveBeenCalledWith(
       octokit.issues.listForRepo,
       expect.objectContaining({
         state: 'closed',
-        since: '2026-06-30T12:00:00.000Z',
+        since: '2026-06-30T00:00:00.000Z',
       }),
       expect.any(Function),
     );
@@ -281,11 +281,11 @@ describe('IssueDataService GitHub closed issue window', () => {
     });
     const octokit = makeOctokit();
 
-    await (service as any).fetchGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'open', 'PAN', 'github:open:eltmon/overdeck');
+    await (service as any).readGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'PAN');
 
     expect(octokit.paginate).toHaveBeenCalledWith(
       octokit.issues.listForRepo,
-      expect.not.objectContaining({ since: expect.anything() }),
+      expect.not.objectContaining({ since: expect.anything(), state: 'open' }),
       expect.any(Function),
     );
   });
@@ -330,7 +330,7 @@ describe('IssueDataService sub-issue counts (PAN-6922 WI-2 epic-progress-wire.ac
       { number: 2, title: 'Epic with no children', labels: [], sub_issues_summary: { total: 0, completed: 0 } },
     ]);
 
-    await (service as any).fetchGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'open', 'PAN', 'github:open:eltmon/overdeck');
+    await (service as any).readGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'PAN');
 
     const [, , formatted] = cache.set.mock.calls[0];
     expect(formatted[0]).toMatchObject({ identifier: 'PAN-1', subIssues: { total: 7, completed: 7 } });

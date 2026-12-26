@@ -12,6 +12,7 @@
  * See docs/PIPELINE-GATES.md, "CI failure feedback".
  */
 import { runGh } from '../github-quota/run-gh.js';
+import { gitHubLocalState } from '../github-state/local-state.js';
 
 /** One failing check run on the head. */
 export interface CheckRunFailure {
@@ -127,8 +128,27 @@ export function extractSemgrepFindingsExcerpt(log: string, maxChars = EXCERPT_MA
   return extractLogSection(log, /\d+ Code Findings?/, /^\s*Ran \d+ rules? on \d+ files?/, maxChars);
 }
 
+/** A finished job's log never changes, and each failing shard of a head asks for all of them. By job id. */
+const jobLogs = new Map<string, string>();
+const MAX_JOB_LOGS = 60;
+/** A longer log is not kept. */
+const KEPT_LOG_CHARS = 400_000;
+
 /** A job's log, retried while GitHub has not published it; '' when it never appears. */
 async function readJobLog(owner: string, repo: string, jobId: number): Promise<string> {
+  if (!gitHubLocalState()) return fetchJobLog(owner, repo, jobId);
+  const key = `${owner}/${repo}#${jobId}`;
+  const kept = jobLogs.get(key);
+  if (kept !== undefined) return kept;
+  const log = await fetchJobLog(owner, repo, jobId);
+  if (log && log.length <= KEPT_LOG_CHARS) {
+    jobLogs.set(key, log);
+    if (jobLogs.size > MAX_JOB_LOGS) jobLogs.delete(jobLogs.keys().next().value!);
+  }
+  return log;
+}
+
+async function fetchJobLog(owner: string, repo: string, jobId: number): Promise<string> {
   for (let attempt = 0; ; attempt++) {
     try {
       const log = await gh(['api', `repos/${owner}/${repo}/actions/jobs/${jobId}/logs`], 16 * 1024 * 1024);

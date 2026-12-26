@@ -4020,14 +4020,14 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
 ## GitHub state store (PAN-6698)
 
 The primary dashboard holds pull request state in memory, written by webhooks and
-one reader (`services/github-state-service.ts`). It runs in shadow mode: nothing is
-served from it yet. [GITHUB-STATE.md](GITHUB-STATE.md) has the modes, the cadence
-and the comparison.
+one reader (`services/github-state-service.ts`), and serves it to every other reader
+in the process and to the deacon. [GITHUB-STATE.md](GITHUB-STATE.md) has the cadence,
+what an unknown answer means, and how to switch it off.
 
 - **Routes:** `GET /api/github/pull-requests/:owner/:repo/:number[/wait]`,
   `GET /api/github/pull-requests/by-issue/:issueId` and
-  `GET /api/github/ci/:owner/:repo[/wait]` answer from the existing listing and the
-  commit ring. With `github_reader.mode: serve`, pull requests come from the store.
+  `GET /api/github/ci/:owner/:repo[/wait]` answer from the store and the
+  commit ring, and with `github_reader.mode: off` from the existing listing.
 - **Events:** `github.pr_state_changed` carries one pull request's complete view and
   `github.ci_state_changed` one branch's CI. Both are in-memory only (`emitOnly`,
   never stored, never replayed).
@@ -6999,8 +6999,8 @@ calls `gh`, so the client (`useEditWorkspaceChanges`) refetches it on every
 explorer watch batch of the edit root.
 
 **PR status refetch.** Each status read calls `gh`. The status query never
-polls, except for the editor bar: it refetches every 15 s
-(`PR_STATUS_REFETCH_MS`) while `shouldPollPr(pr)` is true, which is an open,
+polls, except for the editor bar: it refetches every 60 s
+(`PR_STATUS_REFETCH_MS`; every 5 min after a read that failed) while `shouldPollPr(pr)` is true, which is an open,
 non-draft PR that either cannot merge yet and has `mergeable` or
 `mergeStateStatus` `UNKNOWN` or `mergeStateStatus` `BLOCKED`, or can merge but
 has `checksPassing: false` (`UNSTABLE`: a non-required check is pending or

@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { computePollDelay, MAX_SUSPENSION_MS, POLL_INTERVALS, unchangedBackoffMs } from '../poll-cadence.js';
+import { computePollDelay, MAX_SUSPENSION_MS, unchangedBackoffMs } from '../poll-cadence.js';
 
-const github = POLL_INTERVALS.github;
-const base = { intervals: github, unchangedStreak: 0, rateBackoffMs: 0, suspendMs: 0, quotaPauseMs: 0 };
+const intervals = { default: 30_000, min: 15_000, max: 300_000 };
+const base = { intervals, unchangedStreak: 0, rateBackoffMs: 0, suspendMs: 0, quotaPauseMs: 0 };
 
 describe('unchangedBackoffMs', () => {
   it('doubles the default per unchanged poll and caps at max', () => {
-    expect([0, 1, 2, 3, 4, 5, 6].map((n) => unchangedBackoffMs(github, n)))
+    expect([0, 1, 2, 3, 4, 5, 6].map((n) => unchangedBackoffMs(intervals, n)))
       .toEqual([30_000, 60_000, 120_000, 240_000, 300_000, 300_000, 300_000]);
   });
 
   it('treats a negative streak as zero', () => {
-    expect(unchangedBackoffMs(github, -1)).toBe(30_000);
+    expect(unchangedBackoffMs(intervals, -1)).toBe(30_000);
   });
 });
 
@@ -52,6 +52,11 @@ describe('computePollDelay', () => {
   it('extends the delay to a longer quota pause', () => {
     expect(computePollDelay({ ...base, unchangedStreak: 4, quotaPauseMs: 500_000 }))
       .toEqual({ delayMs: 500_000, reason: 'quota-pause' });
+  });
+
+  it('waits longer after a failed poll, and never less because of one', () => {
+    expect(computePollDelay({ ...base, failureMs: 500_000 })).toEqual({ delayMs: 500_000, reason: 'failure-backoff' });
+    expect(computePollDelay({ ...base, failureMs: -5 })).toEqual({ delayMs: 30_000, reason: 'default' });
   });
 
   it('ignores a quota pause shorter than the delay', () => {

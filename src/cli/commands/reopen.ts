@@ -5,7 +5,8 @@ import inquirer from 'inquirer';
 import { existsSync, readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { homedir } from 'os';
-import { LinearClient } from '@linear/sdk';
+import type { LinearClient } from '@linear/sdk';
+import { createLinearClient } from '../../lib/tracker/linear-client.js';
 import { reopenWorkspaceState } from '../../lib/reopen.js';
 import { Effect } from 'effect';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
@@ -447,7 +448,7 @@ async function reopenLinearIssueCommand(id: string, options: ReopenOptions): Pro
       return exitCli(1);
     }
 
-    const client = new LinearClient({ apiKey });
+    const client = createLinearClient(apiKey);
 
     // Fetch issue with comments
     spinner.text = 'Fetching issue and comments...';

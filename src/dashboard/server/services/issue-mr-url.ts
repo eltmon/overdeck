@@ -1,0 +1,52 @@
+/**
+ * The address of an issue's pull or merge request, for its open page. The page
+ * asks again every few seconds, so the answer comes from what is already known:
+ * the derived issue state, then the local GitHub state (PAN-7396). GitHub is
+ * asked only when neither can say, and not again until what is known changes.
+ */
+import { locateIssuePr } from '../../../lib/cloister/pr-facts-preview.js';
+import { hostGitEnv } from '../../../lib/git/folder-git.js';
+import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { createLookAgain } from '../../../lib/github-state/look-again.js';
+
+/** How long an answer of GitHub stands while nothing changes. */
+export const MR_URL_LOOK_MS = 30 * 60_000;
+
+const looks = createLookAgain(MR_URL_LOOK_MS);
+const answers = new Map<string, string | null>();
+
+export interface IssueMrUrlDeps {
+  derivedUrl?: (issueId: string) => Promise<string | null>;
+  askGitHub?: (issueId: string, workspacePath: string) => Promise<string | null>;
+}
+
+async function derivedUrl(issueId: string): Promise<string | null> {
+  const { getDerivedIssueState } = await import('./derived-issue-state.js');
+  return (await getDerivedIssueState(issueId)).pr?.url ?? null;
+}
+
+async function askGitHub(issueId: string, workspacePath: string): Promise<string | null> {
+  const args = ['pr', 'view', `feature/${issueId.toLowerCase()}`, '--json', 'url', '--jq', '.url'];
+  const { stdout } = await runGh(args, { caller: 'ui', cwd: workspacePath, timeout: 0, env: await hostGitEnv(workspacePath) });
+  return stdout.trim() || null;
+}
+
+export async function readIssueMrUrl(issueId: string, workspacePath: string, deps: IssueMrUrlDeps = {}): Promise<string | null> {
+  const derived = await (deps.derivedUrl ?? derivedUrl)(issueId).catch(() => null);
+  if (derived) return derived;
+  const located = locateIssuePr(issueId);
+  if (located?.kind === 'found') return `https://github.com/${located.repository}/pull/${located.pr.key.number}`;
+  const key = issueId.toUpperCase();
+  const known = located?.kind ?? 'no-local-state';
+  if (!looks.due(key, known)) return answers.get(key) ?? null;
+  const url = await (deps.askGitHub ?? askGitHub)(issueId, workspacePath).catch(() => null);
+  looks.looked(key, known);
+  if (url) answers.set(key, url);
+  else answers.delete(key);
+  return url;
+}
+
+export function resetIssueMrUrlForTests(): void {
+  looks.clear();
+  answers.clear();
+}

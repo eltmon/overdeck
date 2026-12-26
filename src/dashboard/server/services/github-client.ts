@@ -5,7 +5,10 @@
  */
 
 import { Effect, Layer, Context } from 'effect';
+import { gitHubFetch, gitHubNetworkCall, isWriteMethod } from '../../../lib/github-quota/github-door.js';
+import { familyForRestPath, opForRestPath } from '../../../lib/github-quota/family.js';
 import { recordPatResponse } from '../../../lib/github-quota/rest-meter.js';
+import { withRequestLimit } from '../../../lib/time-limit.js';
 import { getGitHubConfig } from './tracker-config.js';
 import {
   IssueNotFound,
@@ -132,6 +135,8 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 
 // ─── Live layer ───────────────────────────────────────────────────────────────
 
+const REQUEST_LIMIT_MS = 30_000;
+
 function wrapGitHubError(err: unknown): TrackerApiError | RateLimited {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes('rate limit') || msg.includes('429')) {
@@ -158,7 +163,14 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
       if (waitSec > 0) throw new RateLimited({ retryAfter: waitSec });
     }
 
-    const res = await fetch(url, { ...init, headers: { ...headers, ...init?.headers } });
+    const res = await gitHubNetworkCall({
+      caller: 'tracker-client', write: isWriteMethod(init?.method), waitLimitMs: REQUEST_LIMIT_MS,
+      ledger: {
+        kind: 'call', caller: 'tracker-client', pool: 'pat', bucket: 'rest', cost: 0, estimated: false, outcome: 'ok',
+        family: familyForRestPath(url), op: opForRestPath(init?.method, url),
+      },
+    }, () => withRequestLimit('GitHub request', REQUEST_LIMIT_MS, (signal) =>
+      gitHubFetch(fetch, url, { ...init, headers: { ...headers, ...init?.headers }, signal })));
 
     // Track rate limit headers from every response (headers may be absent in tests/mocks)
     if (res.headers && typeof res.headers.get === 'function') {

@@ -9,6 +9,8 @@ import { listProjectsSync } from '../projects.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds, listLiveAgentPanes } from '../terminal-backends/inventory.js';
 import { forgetStopNotice, issueClosedNow, stopAnswer, tellWorkerPane } from './closed-issue-stop.js';
+import { isNotedClosed } from './issue-closed.js';
+import { readIssueStates, type IssueStates } from './issue-state-index.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { reapIssueResidue, type ReapIssueResidueOptions } from './reap-issue-residue.js';
 import {
@@ -37,8 +39,6 @@ function issueIdFromAgentDir(entryName: string): string | null {
   return match ? match[1].toUpperCase() : null;
 }
 
-const DEVNET_CLOSURE_CHECK_CONCURRENCY = 4;
-
 /**
  * PAN-5001: residue reaping keeps `agent-<issue>` directories (close-out
  * prunes caches, never state), so a closed issue stays in the passive scans
@@ -60,14 +60,34 @@ function residueRecentlyReaped(issueId: string): boolean {
   return reapedAt !== undefined && Date.now() - reapedAt < REAPED_RESIDUE_RECHECK_MS;
 }
 
-async function isClosedIssue(
-  issueId: string,
-  closedChecks: Map<string, Promise<boolean>>,
-): Promise<boolean> {
-  let promise = closedChecks.get(issueId);
+/** Live reads in one pass (PAN-7396). What is over goes to the next passes, a minute apart. */
+export const LIVE_READS_PER_PASS = 5;
+
+/** What one pass knows. The dashboard was asked once; the tracker is asked for the issues that look closed. */
+interface PassChecks {
+  /** null: the dashboard did not answer, so this pass finds nothing closed. */
+  states: IssueStates | null;
+  liveReads: number;
+  answers: Map<string, Promise<boolean>>;
+}
+
+/** An issue the dashboard calls open is not asked about, whatever Overdeck noted: in shadow mode it stays open on purpose. */
+async function looksClosed(issueId: string, states: IssueStates | null): Promise<boolean> {
+  if (states === null) return false;
+  const known = states.get(issueId) ?? 'unknown';
+  return known === 'closed' || (known === 'unknown' && await isNotedClosed(issueId));
+}
+
+async function isClosedIssue(issueId: string, checks: PassChecks): Promise<boolean> {
+  let promise = checks.answers.get(issueId);
   if (!promise) {
-    promise = issueClosedNow(issueId);
-    closedChecks.set(issueId, promise);
+    promise = (async () => {
+      const candidate = await looksClosed(issueId, checks.states);
+      if (candidate && checks.liveReads >= LIVE_READS_PER_PASS) return false;
+      if (candidate) checks.liveReads += 1;
+      return issueClosedNow(issueId, { maybeClosed: async () => candidate });
+    })();
+    checks.answers.set(issueId, promise);
   }
   return promise;
 }
@@ -175,8 +195,9 @@ export async function handleIssueStatusChangedClosed(issueId: string): Promise<s
   const upperIssueId = issueId.trim().toUpperCase();
   if (!upperIssueId) return [];
 
-  // Guard against spurious events and old local state: only act when the tracker says closed (PAN-7311).
-  if (!await issueClosedNow(upperIssueId)) return [];
+  // Guard against spurious events: only act when the tracker says closed (PAN-7311). The event itself is
+  // the reason to ask; the polled issues may not have caught up with it.
+  if (!await issueClosedNow(upperIssueId, { maybeClosed: async () => true })) return [];
 
   const actions: string[] = [];
   const reapedAgentIds = new Set<string>();
@@ -228,42 +249,14 @@ export function reconcileClosedIssueAgents(): Promise<string[]> {
 
 async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   const actions: string[] = [];
-  const closedChecks = new Map<string, Promise<boolean>>();
   const reapedAgentIds = new Set<string>();
   const closedIssueIds = new Set<string>();
   const reapedIssueKeys = new Set<string>();
   const spared: SparedIssues = new Set();
-  const agents = await Effect.runPromise(listRunningAgents());
-
-  for (const agent of agents) {
-    if (agent.status === 'stopped' || agent.status === 'error') continue;
-
-    const issueId = (agent.issueId ?? '').trim().toUpperCase();
-    if (!issueId) continue;
-
-    if (!await isClosedIssue(issueId, closedChecks)) continue;
-
-    await stopClosedAgent(agent.id, issueId, actions, spared);
-    reapedAgentIds.add(agent.id);
-    closedIssueIds.add(issueId);
-  }
-
+  const agents = (await Effect.runPromise(listRunningAgents())).filter((agent) => agent.status !== 'stopped' && agent.status !== 'error');
   // PAN-3917: the by-name backstop reads the SELECTED backend's inventory; a
   // tmux census sees nothing under Herdr. An unreadable inventory skips it.
-  const sessionNames = (await listLiveAgentIds()) ?? [];
-  for (const sessionName of sessionNames) {
-    if (reapedAgentIds.has(sessionName)) continue;
-
-    const issueId = issueIdFromStatelessSession(sessionName);
-    if (!issueId) continue;
-
-    if (!await isClosedIssue(issueId, closedChecks)) continue;
-
-    await stopClosedAgent(sessionName, issueId, actions, spared);
-    reapedAgentIds.add(sessionName);
-    closedIssueIds.add(issueId);
-  }
-
+  const sessionNames = [...(await listLiveAgentIds()) ?? []];
   // PAN-6066: one Docker snapshot, one session list and one `git for-each-ref`
   // per project answer "does this issue have residue?" for the whole pass,
   // instead of a tracker read and merge check for every `agent-<issue>` dir.
@@ -274,47 +267,74 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
     silentWhenNothingDone: true,
   });
 
+  const workspaces = listConfiguredProjects().flatMap((project) => listDirectoryNames(join(project.path, 'workspaces')).flatMap((entryName) => {
+    const issueId = issueIdFromFeatureWorkspace(entryName);
+    return issueId && !residueRecentlyReaped(issueId) ? [{ project, issueId }] : [];
+  }));
+  const agentDirs: Array<{ project: { path: string }; issueId: string }> = [];
+  for (const entryName of listDirectoryNames(AGENTS_DIR)) {
+    const issueId = issueIdFromAgentDir(entryName);
+    if (!issueId || residueRecentlyReaped(issueId)) continue;
+    const project = resolveProjectForIssue(issueId);
+    if (!project) continue; // PAN-6066 D8: nothing on disk can be reaped without a project.
+    if (await hasClosedIssueResidue(residue, hasBranch, project.path, issueId)) agentDirs.push({ project, issueId });
+  }
+  // PAN-3917 FR-11: the reaper's trigger is the tracker saying "closed". The
+  // merged-PR half of the devnet sweep is host hygiene on a Docker resource and
+  // runs on its own interval in hygiene-scheduler.ts (merged-docker-reconcile.ts).
+  const devnetIssueIds = ((await listFeatureDevnetIssueIds()) ?? []).filter((issueId) => !residueRecentlyReaped(issueId));
+
+  const checks: PassChecks = {
+    states: await readIssueStates([
+      ...agents.map((agent) => agent.issueId ?? ''),
+      ...sessionNames.map((name) => issueIdFromStatelessSession(name) ?? ''),
+      ...workspaces.map(({ issueId }) => issueId),
+      ...agentDirs.map(({ issueId }) => issueId),
+      ...devnetIssueIds,
+    ]),
+    liveReads: 0,
+    answers: new Map(),
+  };
+
+  for (const agent of agents) {
+    const issueId = (agent.issueId ?? '').trim().toUpperCase();
+    if (!issueId) continue;
+
+    if (!await isClosedIssue(issueId, checks)) continue;
+
+    await stopClosedAgent(agent.id, issueId, actions, spared);
+    reapedAgentIds.add(agent.id);
+    closedIssueIds.add(issueId);
+  }
+
+  for (const sessionName of sessionNames) {
+    if (reapedAgentIds.has(sessionName)) continue;
+
+    const issueId = issueIdFromStatelessSession(sessionName);
+    if (!issueId) continue;
+
+    if (!await isClosedIssue(issueId, checks)) continue;
+
+    await stopClosedAgent(sessionName, issueId, actions, spared);
+    reapedAgentIds.add(sessionName);
+    closedIssueIds.add(issueId);
+  }
+
   for (const issueId of closedIssueIds) {
     if (spared.has(issueId)) continue;
     await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
   }
 
-  for (const project of listConfiguredProjects()) {
-    const workspacesDir = join(project.path, 'workspaces');
-    for (const entryName of listDirectoryNames(workspacesDir)) {
-      const issueId = issueIdFromFeatureWorkspace(entryName);
-      if (!issueId || spared.has(issueId) || residueRecentlyReaped(issueId)) continue;
-      if (!await isClosedIssue(issueId, closedChecks)) continue;
-      await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
-    }
-  }
-
-  for (const entryName of listDirectoryNames(AGENTS_DIR)) {
-    const issueId = issueIdFromAgentDir(entryName);
-    if (!issueId || spared.has(issueId) || residueRecentlyReaped(issueId)) continue;
-    const project = resolveProjectForIssue(issueId);
-    if (!project) continue; // PAN-6066 D8: nothing on disk can be reaped without a project.
-    if (!await hasClosedIssueResidue(residue, hasBranch, project.path, issueId)) continue;
-    if (!await isClosedIssue(issueId, closedChecks)) continue;
+  for (const { project, issueId } of [...workspaces, ...agentDirs]) {
+    if (spared.has(issueId) || residueRecentlyReaped(issueId)) continue;
+    if (!await isClosedIssue(issueId, checks)) continue;
     await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
   }
 
-  // PAN-3917 FR-11: the reaper's trigger is the tracker saying "closed". The
-  // merged-PR half of the devnet sweep is host hygiene on a Docker resource and
-  // runs on its own interval in hygiene-scheduler.ts (merged-docker-reconcile.ts).
-  const devnetIssueIds = (await listFeatureDevnetIssueIds())
-    ?.filter((issueId) => !spared.has(issueId) && !residueRecentlyReaped(issueId));
-  if (devnetIssueIds) {
-    for (let offset = 0; offset < devnetIssueIds.length; offset += DEVNET_CLOSURE_CHECK_CONCURRENCY) {
-      const batch = devnetIssueIds.slice(offset, offset + DEVNET_CLOSURE_CHECK_CONCURRENCY);
-      const closureResults = await Promise.all(batch.map(async (issueId) => ({
-        issueId,
-        closed: await isClosedIssue(issueId, closedChecks),
-      })));
-      for (const { issueId, closed } of closureResults) {
-        if (closed) await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
-      }
-    }
+  for (const issueId of devnetIssueIds) {
+    if (spared.has(issueId) || residueRecentlyReaped(issueId)) continue;
+    if (!await isClosedIssue(issueId, checks)) continue;
+    await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
   }
 
   return actions;

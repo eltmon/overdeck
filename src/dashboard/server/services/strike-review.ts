@@ -55,6 +55,8 @@ import {
   type PipelineJournalEntry,
 } from '../../../lib/cloister/pipeline-journal.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
+import { decisionRead } from '../../../lib/github-state/decision-read.js';
+import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
@@ -290,6 +292,10 @@ export interface DispatchStrikeReviewsDeps extends StrikeReviewDeps {
   isCurrent?: () => boolean;
 }
 
+/** PAN-7396: a strike PR whose review did not start is asked about again when its row changed, or after this. */
+const NOT_STARTED_RETRY_MS = 5 * 60_000;
+const notStarted = createLookAgain(NOT_STARTED_RETRY_MS);
+
 /** GitLab projects already reported this process, so the skip logs once. */
 const gitlabSkipsLogged = new Set<string>();
 /** Polyrepo projects already reported this process, so the skip logs once. */
@@ -310,8 +316,10 @@ export async function dispatchStrikeReviews(deps: DispatchStrikeReviewsDeps = {}
   const listing = await import('./derived-issue-state.js');
   const forgeOf = deps.forgeOf ?? listing.forgeForProject;
   const listPullRequests = deps.listPullRequests ?? listing.readOpenRepoPullRequests;
+  // PAN-7396: the listing picks the strike, the forge itself is asked before its review starts.
+  const facts = deps.facts ?? ((issueId: string, branch: string) => decisionRead(() => defaultFacts(issueId, branch)));
   const start = deps.start ?? ((issueId: string, listedHead?: string) =>
-    startStrikeReview(issueId, { isCurrent, ...(listedHead ? { listedHead } : {}) }, deps));
+    startStrikeReview(issueId, { isCurrent, ...(listedHead ? { listedHead } : {}) }, { ...deps, facts }));
 
   const outcomes: Array<{ issueId: string; outcome: StrikeReviewOutcome }> = [];
   let started = 0;
@@ -347,6 +355,9 @@ export async function dispatchStrikeReviews(deps: DispatchStrikeReviewsDeps = {}
     for (const row of strikes) {
       if (!isCurrent() || started >= STRIKE_REVIEWS_PER_TICK) break;
       const issueId = STRIKE_BRANCH.exec(row.headRefName ?? '')![1]!.toUpperCase();
+      const listed = JSON.stringify([row.number, row.headRefOid, row.updatedAt, row.reviewDecision, row.mergeable]);
+      if (!notStarted.due(issueId, listed)) continue;
+      notStarted.looked(issueId, listed);
       try {
         const outcome = await start(issueId, row.headRefOid ?? undefined);
         outcomes.push({ issueId, outcome });

@@ -48,15 +48,25 @@ export async function listFixBatchCommits(worktree: string): Promise<FixCommit[]
   });
 }
 
+/** These loaders report a failed read in `error`; an empty list would count as "no reviewer". */
+function answered<T extends { error?: string | undefined }>(result: T): T {
+  if (result.error) throw new Error(result.error);
+  return result;
+}
+
 export const defaultDeftReviewCycleLoadDeps: DeftReviewCycleLoadDeps = {
   workspacePath: getIssueWorkspacePath,
-  pullRequest: async issueId => (await fetchIssuePullRequest(issueId)).pr,
+  pullRequest: async issueId => answered(await fetchIssuePullRequest(issueId)).pr,
   checkRuns: async issueId =>
-    (await fetchIssueCheckRuns(issueId)).checkRuns.map(run => ({ name: run.name, status: run.status, conclusion: run.conclusion ?? null })),
-  discussions: async issueId =>
-    (await fetchIssueDiscussions(issueId)).items
+    answered(await fetchIssueCheckRuns(issueId)).checkRuns.map(run => ({ name: run.name, status: run.status, conclusion: run.conclusion ?? null })),
+  discussions: async issueId => {
+    const { items, errors } = await fetchIssueDiscussions(issueId);
+    const unread = errors?.find(error => error.startsWith('gh pr '));
+    if (unread) throw new Error(unread);
+    return items
       .filter(item => item.source.startsWith('github-pr-'))
-      .map(item => ({ source: item.source, author: item.author, body: item.body, createdAt: item.createdAt })),
+      .map(item => ({ source: item.source, author: item.author, body: item.body, createdAt: item.createdAt }));
+  },
   fixCommits: listFixBatchCommits,
   readState: (worktree, issueId) => readDeftIssueState(worktree, issueId),
   now: Date.now,

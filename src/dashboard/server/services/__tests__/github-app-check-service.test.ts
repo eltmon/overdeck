@@ -6,7 +6,6 @@ vi.mock('../github-app-activation.js', () => ({ activateGitHubApp: vi.fn() }));
 import {
   GITHUB_APP_CHECK_BOOT_DELAY_MS,
   GITHUB_APP_CHECK_INTERVAL_MS,
-  GITHUB_APP_CHECK_MISSING_INTERVAL_MS,
   gitHubAppCheckSnapshot,
   runGitHubAppCheck,
   startGitHubAppCheckService,
@@ -52,7 +51,7 @@ afterEach(() => {
 });
 
 describe('the schedule', () => {
-  it('runs after 2 minutes, then every 6 hours, and every 5 minutes while a row is missing', async () => {
+  it('runs after 2 minutes, then every 6 hours, also while a row is missing', async () => {
     start();
     start();
     await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_BOOT_DELAY_MS - 1);
@@ -66,24 +65,17 @@ describe('the schedule', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(check).toHaveBeenCalledTimes(2);
 
-    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_MISSING_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_INTERVAL_MS - 1);
+    expect(check).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
     expect(check).toHaveBeenCalledTimes(3);
-    missing = [];
-    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_MISSING_INTERVAL_MS);
-    expect(check).toHaveBeenCalledTimes(4);
-    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_MISSING_INTERVAL_MS);
-    expect(check).toHaveBeenCalledTimes(4);
   });
 
-  it('no-item-tests.ac3: a pass whose only missing rows are optional waits 6 hours, not 5 minutes', async () => {
+  it('no-item-tests.ac3: missing optional rows are kept but do not count as missing', async () => {
     start();
     optionalMissing = [OPTIONAL_ROW];
     await runGitHubAppCheck();
     expect(gitHubAppCheckSnapshot()).toMatchObject({ missingSince: null, check: { missing: [], optionalMissing: [OPTIONAL_ROW] } });
-    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_MISSING_INTERVAL_MS);
-    expect(check).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_INTERVAL_MS - GITHUB_APP_CHECK_MISSING_INTERVAL_MS);
-    expect(check).toHaveBeenCalledTimes(2);
   });
 
   it('runs one pass for two requests at once, and none after it stops', async () => {
@@ -103,7 +95,7 @@ describe('the snapshot', () => {
     await runGitHubAppCheck();
     const since = gitHubAppCheckSnapshot().missingSince;
     expect(since).toBe('2026-12-20T00:00:00.000Z');
-    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_MISSING_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_INTERVAL_MS);
     expect(check).toHaveBeenCalledTimes(2);
     expect(gitHubAppCheckSnapshot().missingSince).toBe(since);
     missing = [];

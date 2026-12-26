@@ -18,6 +18,7 @@ import {
   type RelayMessage,
 } from '../linear-conversation-relay.js';
 import type { LinearPendingTurn, LinearSessionRecord } from '../linear-sessions.js';
+import { NetworkPausedError } from '../../../../lib/network/network-call.js';
 
 const SENT_AT = Date.UTC(2026, 11, 14, 12, 0, 0);
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -203,5 +204,14 @@ describe('linear conversation relay', () => {
     relay.stop();
     await vi.advanceTimersByTimeAsync(RELAY_TICK_MS * 3);
     expect(sessions.listCalls).toBe(2);
+  });
+
+  it('never gives up an answer because Linear could not be reached (PAN-7396)', async () => {
+    linear.failWith = new LinearApiError('unavailable', 'Linear is unavailable', { cause: new NetworkPausedError('api.linear.app', 'offline', 0) });
+    await vi.advanceTimersByTimeAsync(100 * RELAY_TICK_MS);
+    expect(sessions.records.get('sess-c')?.pendingTurn).toMatchObject({ attempts: 0 });
+    linear.failWith = null;
+    await vi.advanceTimersByTimeAsync(RELAY_TICK_MS);
+    expect(linear.bodies()).toEqual([ANSWER]);
   });
 });

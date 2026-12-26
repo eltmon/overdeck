@@ -52,6 +52,17 @@ describe('collectClosedIssueWorkspaces', () => {
     expect(report.rows[0]?.paths).toHaveLength(2);
   });
 
+  it('asks for the state of all issues once, and lists only those known to be closed (PAN-7396)', async () => {
+    const issueStates = vi.fn(async (ids: readonly string[]) => new Map(ids.map((id) => [id, id === 'PAN-1' ? 'closed' as const : 'unknown' as const])));
+    const deps = { listProjects, dirSize: async () => 1, isTrackerPaused: () => false };
+    const report = await collectClosedIssueWorkspaces({ ...deps, issueStates });
+    expect(issueStates).toHaveBeenCalledTimes(1);
+    expect(report).toMatchObject({ rows: [{ issueId: 'PAN-1' }], trackerReadsPaused: false });
+
+    const unknown = await collectClosedIssueWorkspaces({ ...deps, issueStates: async () => null });
+    expect(unknown).toMatchObject({ rows: [], trackerReadsPaused: true });
+  });
+
   it('marks a row unknown-size when any of its paths has an unknown size', async () => {
     const report = await collectClosedIssueWorkspaces({
       listProjects,

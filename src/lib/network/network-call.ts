@@ -1,0 +1,198 @@
+/**
+ * PAN-7396: the one door every request to a forge or tracker goes through.
+ *
+ * It decides whether the call may go out at all (the host's breaker, low-data
+ * mode), then holds it until one of a few slots is free. Wrap exactly one HTTP
+ * request or one child process. A call inside another one for the same host
+ * runs in the outer call's slot, so nesting cannot deadlock.
+ *
+ * - `foreground`: the operator waits for it, or it guards an action (merge,
+ *   review, close-out). It is tried even while the host is unreachable, because a stale "offline"
+ *   must not block a person; and it goes ahead of background work.
+ * - `pulse`: the few reads that keep the dashboard's state current. Sent in
+ *   low-data mode, held back while the host is unreachable.
+ * - `background`: everything else. Refused in low-data mode and while the host is unreachable.
+ *
+ * The lane comes from the call, else from the nearest `withNetworkLane`, else
+ * it is the process default: `background`, or `foreground` in the CLI. A caller
+ * that forgets to name a lane is therefore the one that waits, not the one that floods.
+ */
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+import { noteAnswered, noteUnreachable, releaseTurn, takeTurn } from './breaker.js';
+import { isLowData, pendingDataMode } from './data-mode.js';
+import { isConnectionFailure, isServerAnswer } from './failure.js';
+
+export type NetworkLane = 'foreground' | 'pulse' | 'background';
+
+export const SLOTS_PER_HOST = 4;
+/** Slots that work nobody waits for may hold, so a foreground call always finds one soon. */
+export const UNATTENDED_SLOTS = 2;
+export const LOW_DATA_SLOTS = 2;
+export const LOW_DATA_UNATTENDED_SLOTS = 1;
+
+/** How long a call waits for a slot before it is given up. */
+export const MAX_WAIT_FOR_SLOT_MS: Record<NetworkLane, number> = { foreground: 30_000, pulse: 60_000, background: 60_000 };
+
+const laneContext = new AsyncLocalStorage<NetworkLane>();
+/** The slots held around the running code. A timer keeps this context after the slot is gone, so each says whether it still counts. */
+const heldHosts = new AsyncLocalStorage<ReadonlyMap<string, { live: boolean }>>();
+let defaultLane: NetworkLane = 'background';
+
+/** Run `fn` with `lane` for every network call it makes that names none itself. */
+export function withNetworkLane<T>(lane: NetworkLane, fn: () => T): T {
+  return laneContext.run(lane, fn);
+}
+
+export function currentNetworkLane(): NetworkLane | undefined {
+  return laneContext.getStore();
+}
+
+/** The CLI sets `foreground` once: a person waits for every command. */
+export function setDefaultNetworkLane(lane: NetworkLane): void {
+  defaultLane = lane;
+}
+
+export function defaultNetworkLane(): NetworkLane {
+  return defaultLane;
+}
+
+/** The call was not sent. Never a statement about the thing that was asked for. */
+export class NetworkPausedError extends Error {
+  /** ISO time before which asking again is pointless. */
+  readonly until: string;
+
+  constructor(readonly host: string, readonly reason: 'offline' | 'low-data' | 'busy', untilMs: number) {
+    super(reason === 'offline' ? `${host} is not reachable; not asked again yet`
+      : reason === 'low-data' ? `${host} not asked: low-data mode is on`
+        : `${host} not asked: too many requests are waiting`);
+    this.name = 'NetworkPausedError';
+    this.until = new Date(untilMs).toISOString();
+  }
+}
+
+interface Waiting {
+  lane: NetworkLane;
+  start: () => void;
+}
+
+interface HostSlots {
+  running: number;
+  unattended: number;
+  waiting: Waiting[];
+}
+
+/** A request that ends at its caller's time limit says "no answer" about the host only after this long in flight. */
+export const SILENT_AFTER_MS = 5_000;
+const LOW_DATA_RETRY_MS = 60_000;
+const BUSY_RETRY_MS = 30_000;
+const LANE_ORDER: readonly NetworkLane[] = ['foreground', 'pulse', 'background'];
+const slotsByHost = new Map<string, HostSlots>();
+
+function startNext(slots: HostSlots): void {
+  const low = isLowData();
+  for (;;) {
+    if (slots.running >= (low ? LOW_DATA_SLOTS : SLOTS_PER_HOST)) return;
+    const unattendedFull = slots.unattended >= (low ? LOW_DATA_UNATTENDED_SLOTS : UNATTENDED_SLOTS);
+    const lane = LANE_ORDER.find((candidate) => (candidate === 'foreground' || !unattendedFull) && slots.waiting.some((entry) => entry.lane === candidate));
+    if (lane === undefined) return;
+    const [next] = slots.waiting.splice(slots.waiting.findIndex((entry) => entry.lane === lane), 1);
+    slots.running += 1;
+    if (lane !== 'foreground') slots.unattended += 1;
+    next!.start();
+  }
+}
+
+async function acquire(host: string, lane: NetworkLane, signal: AbortSignal | undefined): Promise<() => void> {
+  signal?.throwIfAborted();
+  let slots = slotsByHost.get(host);
+  if (!slots) {
+    slots = { running: 0, unattended: 0, waiting: [] };
+    slotsByHost.set(host, slots);
+  }
+  const held = slots;
+  await new Promise<void>((resolve, reject) => {
+    // A caller that gave up must leave the queue: otherwise its request still goes out, for nobody.
+    const leave = (error: unknown) => {
+      const index = held.waiting.indexOf(entry);
+      if (index === -1) return;
+      held.waiting.splice(index, 1);
+      done();
+      reject(error);
+    };
+    const onAbort = () => leave(signal!.reason);
+    const timer = setTimeout(() => leave(new NetworkPausedError(host, 'busy', Date.now() + BUSY_RETRY_MS)), MAX_WAIT_FOR_SLOT_MS[lane]);
+    timer.unref?.();
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const entry: Waiting = { lane, start: () => { done(); resolve(); } };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    held.waiting.push(entry);
+    startNext(held);
+  });
+  return () => {
+    held.running -= 1;
+    if (lane !== 'foreground') held.unattended -= 1;
+    startNext(held);
+  };
+}
+
+function refuseWhenPaused(host: string, lane: NetworkLane): void {
+  if (lane === 'background' && isLowData()) throw new NetworkPausedError(host, 'low-data', Date.now() + LOW_DATA_RETRY_MS);
+}
+
+export interface NetworkCallOptions {
+  host: string;
+  lane?: NetworkLane;
+  /** Give the caller's own time limit here, so a call it no longer waits for is not sent. */
+  signal?: AbortSignal;
+}
+
+export async function networkCall<T>(options: NetworkCallOptions, run: () => Promise<T>): Promise<T> {
+  const { host, signal } = options;
+  const held = heldHosts.getStore();
+  if (held?.get(host)?.live) return run();
+  const lane = options.lane ?? laneContext.getStore() ?? defaultLane;
+  const pendingMode = lane === 'foreground' ? null : pendingDataMode();
+  if (pendingMode) await pendingMode;
+  refuseWhenPaused(host, lane);
+  const release = await acquire(host, lane, signal);
+  const lease = { live: true };
+  try {
+    // Asked after the wait for a slot: a queue built up before the outage must not go out call by call.
+    refuseWhenPaused(host, lane);
+    signal?.throwIfAborted();
+    const wait = takeTurn(host);
+    if (wait && lane !== 'foreground') throw new NetworkPausedError(host, 'offline', wait.retryAt);
+    const sentAt = Date.now();
+    // An abort by the caller says nothing about the host, unless it is a time limit the host had time to answer in.
+    const callerLeft = () => signal?.aborted === true && !(isConnectionFailure(signal.reason) && Date.now() - sentAt >= SILENT_AFTER_MS);
+    try {
+      const result = await heldHosts.run(new Map([...held ?? [], [host, lease]]), run);
+      noteAnswered(host);
+      return result;
+    } catch (error) {
+      if (isServerAnswer(error)) noteAnswered(host);
+      // An error of ours, such as a missing token, says nothing about the host either.
+      else if (isConnectionFailure(error) && !callerLeft()) noteUnreachable(host);
+      else releaseTurn(host);
+      throw error;
+    }
+  } finally {
+    lease.live = false;
+    release();
+  }
+}
+
+/** Requests running and waiting, for diagnostics. */
+export function networkLoad(host: string): { running: number; waiting: number } {
+  const slots = slotsByHost.get(host);
+  return { running: slots?.running ?? 0, waiting: slots?.waiting.length ?? 0 };
+}
+
+export function resetNetworkCallsForTests(): void {
+  slotsByHost.clear();
+  defaultLane = 'background';
+}

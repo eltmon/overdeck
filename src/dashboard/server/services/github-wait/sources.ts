@@ -20,7 +20,7 @@ import { githubPullRequestKeyFromUrl, readGithubPullRequest, readPullRequestSnap
 import { confirmChecks, type ConfirmChecks } from '../pr-checks-confirm.js';
 import { githubStateChanges } from './changes.js';
 import { holdCi, needsConfirmation, refreshCi, type CiReaderDeps } from './ci-reader.js';
-import { ciHeadOf, ciSuitesOf, ciVerdictOf, commitRecord, type CommitRing, greenCommitsOf, liveRing, readBranchRecord } from './commit-ring.js';
+import { ciHeadOf, ciSuitesOf, ciVerdictOf, commitRecord, greenCommitsOf, readBranchRecord } from './commit-ring.js';
 import type { CiJudgement } from './predicates.js';
 import { readProjectCi } from './project-ci-view.js';
 
@@ -75,15 +75,14 @@ export function ciJudgementOf(view: CiStateView): CiJudgement | null {
 /** A PR outside every listing is read alone at most this often. */
 const UNLISTED_PR_READ_MS = 60_000;
 
-/** What a commit ring knows about a branch, or about one commit of it; `projected` fills the head of an empty ring. */
+/** What the commit ring knows about a branch, or about one commit of it; `projected` fills the head of an empty ring. */
 export function ciViewOf(
   repository: string,
   branch: string,
   sha: string | undefined,
   projected: { headSha: string; updatedAt: string } | null,
-  ring: CommitRing = liveRing,
 ): CiStateView | null {
-  const record = readBranchRecord(repository, branch, ring);
+  const record = readBranchRecord(repository, branch);
   if (!record && !projected) return null;
   const head = ciHeadOf(record);
   const target = sha ?? head?.sha ?? projected?.headSha ?? null;
@@ -101,7 +100,7 @@ export function ciViewOf(
     greenCommits: greenCommitsOf(record),
     firstSeenAt: iso(commit?.firstSeenAt),
     headFirstSeenAt: iso(head?.firstSeenAt),
-    confirmed: target !== null && !needsConfirmation(repository, branch, target, ring),
+    confirmed: target !== null && !needsConfirmation(repository, branch, target),
     version: record?.version ?? 0,
     observedAt: iso(record?.checkedAt ?? undefined) ?? projected?.updatedAt ?? new Date().toISOString(),
   };
