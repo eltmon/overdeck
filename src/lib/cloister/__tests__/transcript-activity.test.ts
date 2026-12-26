@@ -104,6 +104,21 @@ describe('readTranscriptActivity', () => {
     });
   });
 
+  it('counts a build in the background until its notification (PAN-7371)', async () => {
+    const path = write([
+      prompt(0),
+      bash(10 * SEC, 'build', 'npm run build'),
+      result(11 * SEC, 'build'),
+      said(30 * SEC),
+      prompt(10 * SEC + 3 * MIN, notification('build')),
+    ]);
+    expect(await read(path)).toMatchObject({
+      tool: [],
+      gateCommand: [span(10 * SEC, 11 * SEC), span(10 * SEC, 10 * SEC + 3 * MIN)],
+      queuedGate: false,
+    });
+  });
+
   it('gives no model time to a long gap or a record the harness wrote', async () => {
     const path = write([prompt(0), said(11 * MIN), prompt(12 * MIN), said(13 * MIN, {}, '<synthetic>'), said(14 * MIN)]);
     expect((await read(path))!.model).toEqual([span(13 * MIN, 14 * MIN)]);
@@ -125,6 +140,9 @@ describe('readTranscriptActivity', () => {
     ['npx vitest run a.test.ts', 'gateCommand', true],
     ['cd x && npx playwright test', 'gateCommand', true],
     ['npm run lint:changed', 'gateCommand', false],
+    ['npm run build', 'gateCommand', false],
+    ['cd x && npm run build:dashboard', 'gateCommand', false],
+    ['cat build.log', 'tool', false],
     ['grep vitest package.json', 'tool', false],
   ] as const)('knows the kind of %s', async (command, kind, queuedGate) => {
     const path = write([prompt(0), bash(SEC, 'a', command), result(9 * SEC, 'a')]);

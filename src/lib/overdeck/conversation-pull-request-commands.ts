@@ -11,9 +11,6 @@
  * resolve against and is refused. Refused refs are never persisted.
  */
 
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import {
   isConfiguredPullRequestRepo,
   parsePullRequestRef,
@@ -32,6 +29,7 @@ import { hostGitEnv } from '../git/folder-git.js';
 import { resolveEffectiveProjectKey } from '../conversations/effective-project.js';
 import { getProjectSync, listProjectsSync, loadProjectsConfigSync, type ProjectConfig } from '../projects.js';
 import { findContainingProject } from '../projects/path-containment.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import {
   emitConversationPullRequestsChanged,
   linkConversationPullRequest,
@@ -42,8 +40,6 @@ import {
   type ExplicitPullRequestLinkSource,
 } from './conversation-pull-requests.js';
 import { getConversationByName } from './conversations.js';
-
-const execFileAsync = promisify(execFile);
 
 export type PullRequestCommandErrorCode = 'not_found' | 'invalid_ref' | 'foreign_repository' | 'not_linked' | 'invalid_filter';
 
@@ -60,7 +56,7 @@ export interface PullRequestCommandDeps {
 
 async function defaultReadOriginRemote(dir: string): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], {
+    const { stdout } = await execFileRead('git', ['remote', 'get-url', 'origin'], {
       cwd: dir,
       env: await hostGitEnv(dir),
       encoding: 'utf-8',
