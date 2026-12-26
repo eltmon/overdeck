@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7462",
   "created": "2026-12-26T23:35:04Z",
-  "updated": "2026-12-26T23:35:04Z",
+  "updated": "2026-12-26T23:36:51Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -27,25 +27,32 @@
   ],
   "items": {
     "no-gather": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "no-gather.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "no-gather.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "no-gather.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     }
   }
 }

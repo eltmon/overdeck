@@ -19,25 +19,6 @@ export interface PipelineTelemetryContext {
   model: TelemetryModelFamily;
 }
 
-type PipelineMembershipReader = (issueId: string) => Promise<boolean>;
-
-async function readCanonicalPipelineMembership(issueId: string): Promise<boolean> {
-  const [membershipModule, gatherModule, issueProjectsModule] = await Promise.all([
-    import('../pipeline-membership.js'),
-    import('../pipeline-membership-gather.js'),
-    import('../overdeck/issue-projects.js'),
-  ]);
-  const project = issueProjectsModule.resolveProjectForIssue(issueId);
-  if (!project) return false;
-  const signals = await gatherModule.gatherProjectLensSignals(project);
-  const issueSignals = signals.find(
-    (candidate) => candidate.issueId.toUpperCase() === issueId.toUpperCase(),
-  );
-  return issueSignals
-    ? membershipModule.resolvePipelineMembership(issueSignals).inPipeline
-    : false;
-}
-
 export function toTelemetryModelFamily(model: string): TelemetryModelFamily {
   const normalized = model.toLowerCase();
   if (normalized.includes('claude')) return 'claude';
@@ -50,12 +31,15 @@ export function toTelemetryModelFamily(model: string): TelemetryModelFamily {
   return 'other';
 }
 
+/**
+ * PAN-7462: harness and model from the state file of the issue's work agent, and
+ * from nowhere else. A report must never cause a request; what is not known is
+ * not reported.
+ */
 export async function resolvePipelineTelemetryContext(
   issueId: string,
   readAgent: (agentId: string) => PipelineTelemetryAgentState | null = readPipelineTelemetryAgentState,
-  readMembership: PipelineMembershipReader = readCanonicalPipelineMembership,
 ): Promise<PipelineTelemetryContext | null> {
-  if (!await readMembership(issueId)) return null;
   const state = readAgent(`agent-${issueId.toLowerCase()}`);
   if (
     !state?.harness ||
@@ -95,7 +79,7 @@ export function capturePipelineStageForIssue(
     try {
       capturePipelineStage(stage, await resolvePipelineTelemetryContext(issueId));
     } catch {
-      // Membership and agent context are best-effort and must not affect the transition.
+      // The agent context is best-effort and must not affect the transition.
     }
   })());
 }

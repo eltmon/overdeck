@@ -382,7 +382,7 @@ export function closeOut(
       try {
         return await resolvePipelineTelemetryContext(ctx.issueId);
       } catch {
-        // Membership and agent attribution are best-effort and must not abort close-out.
+        // Agent attribution is best-effort and must not abort close-out.
         return null;
       }
     });

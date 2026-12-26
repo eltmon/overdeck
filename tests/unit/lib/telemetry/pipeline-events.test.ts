@@ -53,7 +53,6 @@ describe('pipeline telemetry events', () => {
     await expect(resolvePipelineTelemetryContext(
       'PAN-2599',
       readAgent,
-      async () => true,
     )).resolves.toEqual({
       harness: 'codex',
       model: 'gpt',
@@ -61,28 +60,39 @@ describe('pipeline telemetry events', () => {
     expect(readAgent).toHaveBeenCalledWith('agent-pan-2599');
   });
 
-  it('checks canonical membership before reading agent attribution', async () => {
-    const readAgent = vi.fn(() => ({
-      harness: 'claude-code',
-      model: 'claude-sonnet-5',
-    }) as const);
+  it('reports nothing for an issue without a work agent', async () => {
+    await expect(resolvePipelineTelemetryContext('PAN-2599', () => null)).resolves.toBeNull();
+  });
 
-    await expect(resolvePipelineTelemetryContext(
-      'PAN-2599',
-      readAgent,
-      async () => false,
-    )).resolves.toBeNull();
-    expect(readAgent).not.toHaveBeenCalled();
+  // PAN-7462: it gathered the pipeline lists of the whole project, about 30 requests for each report.
+  it('loads nothing that asks a tracker or a forge, and sends no request', async () => {
+    const asked = vi.fn();
+    vi.doMock('../../../../src/lib/pipeline-membership-gather.js', () => { asked('gather'); return {}; });
+    vi.doMock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh: asked }));
+    vi.stubGlobal('fetch', asked);
+    try {
+      vi.resetModules();
+      const { registerPipelineTelemetryAgentReader } = await import('../../../../src/lib/telemetry/pipeline-agent-reader.js');
+      const pipeline = await import('../../../../src/lib/telemetry/pipeline.js');
+      registerPipelineTelemetryAgentReader(() => ({ harness: 'claude-code', model: 'claude-opus-5-6' }));
+      await expect(pipeline.resolvePipelineTelemetryContext('PAN-2599')).resolves.toEqual(context);
+      for (const stage of ['verification_passed', 'merged', 'closed_out'] as const) await pipeline.capturePipelineStageForIssue('PAN-2599', stage);
+      expect(asked).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock('../../../../src/lib/pipeline-membership-gather.js');
+      vi.doUnmock('../../../../src/lib/github-quota/run-gh.js');
+      vi.unstubAllGlobals();
+    }
   });
 
   it('skips legacy agent rows without a usable model', async () => {
     await expect(resolvePipelineTelemetryContext('PAN-2599', () => ({
       harness: 'claude-code',
-    }), async () => true)).resolves.toBeNull();
+    }))).resolves.toBeNull();
     await expect(resolvePipelineTelemetryContext('PAN-2599', () => ({
       harness: 'claude-code',
       model: '   ',
-    }), async () => true)).resolves.toBeNull();
+    }))).resolves.toBeNull();
   });
 
   it('maps model names into the declared privacy-safe families', () => {
