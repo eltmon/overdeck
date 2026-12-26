@@ -7,6 +7,7 @@ import { jsonResponse } from "../http-helpers.js";
  *   GET  /api/metrics/summary
  *   GET  /api/metrics/costs
  *   GET  /api/metrics/stuck
+ *   GET  /api/metrics/role-context
  *   GET  /api/activity            (?audience=&issueId=&q=&limit=)
  *   GET  /api/activity/feed       (routes/activity-feed.ts)
  *   GET  /api/activity/:id
@@ -26,6 +27,8 @@ import { getBackendPanes } from '../services/backend-inventory.js';
 import { getDerivedIssueState } from '../services/derived-issue-state.js';
 import { getTodayCost } from '../../../lib/overdeck/cost-sync.js';
 import { getEventLoopDelaySample } from '../services/event-loop-monitor.js';
+import { runDashboardDbJob } from '../services/dashboard-db-task.js';
+import type { RoleContextAnswer } from '../../../lib/overdeck/role-context.js';
 import { readDurableCloisterStatus } from '../services/cloister-control-surface.js';
 
 // ─── Stuck issues, derived ────────────────────────────────────────────────────
@@ -227,6 +230,36 @@ const getMetricsStuckRoute = HttpRouter.add(
       yield* Effect.promise(() => getStuckIssueIdsCached()),
     );
     return jsonResponse({ current, incidents: [] });
+  })),
+);
+
+// ─── Route: GET /api/metrics/role-context ─────────────────────────────────────
+// PAN-7459: five weeks of cost_events, so the answer is kept for 5 minutes and
+// concurrent requests share one read.
+const ROLE_CONTEXT_TTL_MS = 5 * 60_000;
+let roleContext: { readAt: number; answer: Promise<RoleContextAnswer> } | null = null;
+
+function roleContextAnswer(): Promise<RoleContextAnswer> {
+  const now = Date.now();
+  if (roleContext && now - roleContext.readAt < ROLE_CONTEXT_TTL_MS) return roleContext.answer;
+  const read = { readAt: now, answer: runDashboardDbJob<RoleContextAnswer>('readRoleContext', now) };
+  roleContext = read;
+  // A failed read is not kept.
+  read.answer.catch(() => { if (roleContext === read) roleContext = null; });
+  return read.answer;
+}
+
+/** Test seam: drop the kept answer. */
+export function _resetRoleContextForTests(): void {
+  roleContext = null;
+}
+
+const getMetricsRoleContextRoute = HttpRouter.add(
+  'GET',
+  '/api/metrics/role-context',
+  httpHandler(Effect.tryPromise({
+    try: async () => jsonResponse(await roleContextAnswer()),
+    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
   })),
 );
 
@@ -448,6 +481,7 @@ export const metricsRouteLayer = Layer.mergeAll(
   getMetricsSummaryRoute,
   getMetricsCostsRoute,
   getMetricsStuckRoute,
+  getMetricsRoleContextRoute,
   getActivityRoute,
   activityFeedRouteLayer,
   getActivityDetailedRoute,

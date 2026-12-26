@@ -73,6 +73,7 @@ export type DashboardDbOperation =
   | 'ensureCostIssueDayRollup'
   | 'readTranscriptActivity'
   | 'readTokenRateRows'
+  | 'readRoleContext'
   | 'rebuildUsageLedger'
   | 'transcriptOutline';
 
@@ -602,6 +603,10 @@ async function executeInline(
     case 'readTokenRateRows': {
       const { readTokenRateRows } = await import('../../../lib/overdeck/token-rate-rows.js');
       return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
+    }
+    case 'readRoleContext': {
+      const { readRoleContext } = await import('../../../lib/overdeck/role-context.js');
+      return readRoleContext(payload as number);
     }
     case 'rebuildUsageLedger': {
       const { createUsageLedger, usageLedgerKeptFile } = await import('./usage-ledger.js');

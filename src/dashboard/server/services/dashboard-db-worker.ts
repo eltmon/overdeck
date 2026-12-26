@@ -2,6 +2,7 @@ import { getCostsByIssueSnapshot } from './dashboard-cost-snapshot.js';
 import { listDeliveryCostRowsJob } from './delivery-cost-rows-job.js';
 import { readTranscriptActivity } from '../../../lib/cloister/transcript-activity.js';
 import { getAgentCostStats } from '../../../lib/overdeck/cost-sync.js';
+import { readRoleContext } from '../../../lib/overdeck/role-context.js';
 import { readTokenRateRows } from '../../../lib/overdeck/token-rate-rows.js';
 import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
 import {
@@ -208,6 +209,8 @@ async function runJob(
       return readTranscriptActivity(payload as Parameters<typeof readTranscriptActivity>[0]);
     case 'readTokenRateRows':
       return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
+    case 'readRoleContext':
+      return readRoleContext(payload as number);
     case 'transcriptOutline':
       return transcriptOutlineJob(payload as Parameters<typeof transcriptOutlineJob>[0]);
     case 'rebuildUsageLedger':
