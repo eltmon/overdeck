@@ -933,12 +933,14 @@ export async function rebaseWithAgentFallback(options: {
     const startTime = Date.now();
     let lastFetchAt = startTime;
     let newHead: string | null = null;
+    let agentStopped = false;
 
     while (Date.now() - startTime < timeoutMs) {
-      await new Promise(resolve => setTimeout(resolve, 5000));
+      if (!agentStopped) await new Promise(resolve => setTimeout(resolve, 5000));
       try {
-        // PAN-7396: the agent's own push moves this ref here at once. The fetch is for a push from elsewhere.
-        if (Date.now() - lastFetchAt >= REBASE_FETCH_INTERVAL_MS) {
+        // PAN-7396: the agent's own push moves this ref here at once. The fetch is for a push from elsewhere,
+        // also one made just before the agent stopped.
+        if (agentStopped || Date.now() - lastFetchAt >= REBASE_FETCH_INTERVAL_MS) {
           lastFetchAt = Date.now();
           await execAsync(`git fetch origin ${branchName}`, inWorkspace(15000));
         }
@@ -949,12 +951,13 @@ export async function rebaseWithAgentFallback(options: {
           break;
         }
       } catch { /* fetch failed, retry */ }
+      if (agentStopped) break;
       // PAN-5652: the liveness oracle, never tmux has-session (false for every
       // Herdr agent). Only a confirmed death ends the wait; a probe that cannot
       // answer is not one.
       if (isConfirmedDead(await isAlive(agentId))) {
         console.log(`[merge] Work agent ${agentId} stopped during rebase`);
-        break;
+        agentStopped = true;
       }
     }
 
