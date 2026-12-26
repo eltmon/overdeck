@@ -33,12 +33,12 @@ import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
+import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
 import { hasUnidentifiedSuite, readBranchRuns } from './github-wait/ci-reader.js';
 import { ciHeadOf, ciSuitesOf, commitRecord, readBranchRecord, recordCiCheck, recordCommitSuite } from './github-wait/commit-ring.js';
 import { ciViewOf, existingDataSource, serveGitHubStateFrom } from './github-wait/sources.js';
 import { prViewOf, storeSource } from './github-wait/store-source.js';
 import { isPageOpen, onPageOpened } from './page-status.js';
-import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
 import { isWebhookRelayRunningInLastSample } from './system-health-service.js';
 
 const CALLER: GitHubQuotaCaller = 'github-state';

@@ -9,7 +9,7 @@
 import { gitHubLocalState, gitHubLocalStateForDisplay, type LocalPullRequest } from '../github-state/local-state.js';
 import { gitHubRepoForListing } from './github-listing-repos.js';
 import { shouldListPullRequests } from './pr-cache-policy.js';
-import type { GhPrRow } from './pr-listing.js';
+import type { GhPrRow } from './pr-row.js';
 
 /** As many finished pull requests as the `gh` listing of closed ones holds. */
 export const MAX_FINISHED_ROWS = 100;

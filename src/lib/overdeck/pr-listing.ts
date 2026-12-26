@@ -17,7 +17,6 @@
  * never with `gh`; the caches and `gh` reads here serve every other process.
  */
 
-import type { CheckRow } from '../ci/checks-rule.js';
 import { createSettledTtlPromiseCache, SharedLoadLimitError } from '../concurrency.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
 import { runGh } from '../github-quota/run-gh.js';
@@ -28,6 +27,7 @@ import { gitHubRepoForListing } from './github-listing-repos.js';
 import { prListingTtlMs, shouldListPullRequests } from './pr-cache-policy.js';
 import { prListingActiveTtlMs, prListingIdleTtlMs } from './pr-freshness.js';
 import { readLocalListing } from './pr-listing-local.js';
+import type { GhPrRow } from './pr-row.js';
 
 /** How long a repo's PR listing is served before the forge is read again. */
 export const PR_CACHE_TTL_MS = 30_000;
@@ -49,29 +49,7 @@ export const PR_LISTING_MAX_STALE_MS = 2 * 60_000;
  */
 export const PR_LISTING_LIMIT_MS = 60_000;
 
-export interface GhPrRow {
-  number?: number;
-  url?: string;
-  state?: string;
-  mergedAt?: string | null;
-  mergeable?: string;
-  reviewDecision?: string | null;
-  reviewRequests?: unknown[];
-  /** `completedAt` is present on check runs; the batch window (PAN-4753) reads it as ready-since. */
-  statusCheckRollup?: Array<CheckRow & { completedAt?: string | null }>;
-  title?: string;
-  headRefName?: string;
-  isDraft?: boolean;
-  baseRefName?: string;
-  updatedAt?: string | null;
-  closedAt?: string | null;
-  author?: { login?: string } | null;
-  headRefOid?: string | null;
-  /** Closed listing only (PAN-4753): the merge commit the recent-merges strip names. */
-  mergeCommit?: { oid?: string | null } | null;
-  /** True for a fork's PR, which the settled listings leave out (PAN-6285). */
-  isCrossRepository?: boolean;
-}
+export type { GhPrRow };
 
 const GH_PR_FIELDS = 'number,url,title,state,mergedAt,mergeable,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,reviewRequests,statusCheckRollup,updatedAt,closedAt,author,isCrossRepository';
 

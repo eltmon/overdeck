@@ -4,7 +4,16 @@
  * per gather. A process without that state asks as before.
  */
 import { gitHubLocalState, type GitHubLocalState } from './github-state/local-state.js';
-import type { PullRequestRow } from './pipeline-membership-gather.js';
+
+export interface PullRequestRow {
+  headRefName: string;
+  number?: number;
+  title?: string;
+  url?: string;
+  state?: string;
+  isDraft?: boolean;
+  baseRefName?: string;
+}
 
 /** GitHub was not asked, because the local state will say it soon. Never "none". */
 export class GitHubStateUnknownError extends Error {

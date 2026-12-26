@@ -26,7 +26,7 @@ import { withGitHubCaller } from './github-quota/caller-context.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { runGh } from './github-quota/run-gh.js';
 import { withNetworkLane } from './network/network-call.js';
-import { GitHubStateUnknownError, issueStatesPerChange, localOpenPullRequests, mergedHeadsPerChange, perIssueChange } from './pipeline-membership-local.js';
+import { GitHubStateUnknownError, issueStatesPerChange, localOpenPullRequests, mergedHeadsPerChange, perIssueChange, type PullRequestRow } from './pipeline-membership-local.js';
 import { hasEpicLabel } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
@@ -55,15 +55,7 @@ function chunksOf<T>(values: T[]): T[][] {
   return chunks;
 }
 
-export interface PullRequestRow {
-  headRefName: string;
-  number?: number;
-  title?: string;
-  url?: string;
-  state?: string;
-  isDraft?: boolean;
-  baseRefName?: string;
-}
+export type { PullRequestRow };
 
 interface GitHubPullRequestRow {
   number: number;
