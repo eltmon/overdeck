@@ -1725,6 +1725,15 @@ a conversation. Two rules keep it that way: the host imports only types from
 part of the eager bundle, because the input must sit inside the `<Command>` that
 later holds the rows.
 
+The body is lazy, not late. `DesktopApp` calls `preloadCommandPalette()`
+(`App/LazyHosts.tsx`) in a mount effect, which requests the chunk from
+`requestIdleCallback` (at the latest after 10 s). A tab older than a deploy
+would otherwise ask for a file that is gone at the first Ctrl+K, reload, and
+send the rest of the typing to the composer. Popouts and the phone do not call
+it, and a browser without `requestIdleCallback` (Safari) loads the chunk on the
+first open as before. A failed idle import raises `vite:preloadError`, which
+`recovery.tsx` answers with a reload.
+
 **The drawer URL-sync rule.** `IssueDrawer` mounts only while
 `drawer.issueId` is set, which is too late for it to sync itself from
 `?issue=`/`/issues/:id` on a fresh load — nothing has opened it yet. `App.tsx`

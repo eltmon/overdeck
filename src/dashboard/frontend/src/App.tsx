@@ -56,6 +56,7 @@ import {
 import {
   IssueDrawer,
   PrdViewerHost,
+  preloadCommandPalette,
   SearchModal,
   SharedConversationRoute,
   ShortcutsSheet,
@@ -242,6 +243,7 @@ function DesktopApp() {
   // the app-bar search to that project (PAN-1593).
   const [searchProjectPrefix, setSearchProjectPrefix] = useState<string | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  useEffect(() => preloadCommandPalette(), []); // PAN-7374: desktop only; popouts and the phone never open it.
   const [isSessionFeedSidebarOpen, setIsSessionFeedSidebarOpen] = useState(readSessionFeedSidebarOpen);
   const setSessionFeedSidebarOpen = (open: boolean) => {
     setIsSessionFeedSidebarOpen(open);

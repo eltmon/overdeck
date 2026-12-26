@@ -254,3 +254,21 @@ for (const path of ['/m', '/team']) {
   });
 }
 
+
+test('a page left idle opens the palette without a request', async ({ page }) => {
+  await installFixtures(page);
+  let requests = 0;
+  page.on('request', (request) => {
+    if (/\/assets\/CommandPalette-[^/]*\.js$/.test(request.url())) requests += 1;
+  });
+  const loaded = page.waitForResponse(/\/assets\/CommandPalette-[^/]*\.js$/, { timeout: 30_000 });
+  await openHome(page);
+  await loaded;
+  await page.route(PALETTE_CHUNK, (route) => route.abort());
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type(ISSUE_ID);
+
+  await expect(selectedRow(page)).toContainText(ISSUE_ID);
+  expect(requests).toBe(1);
+});
