@@ -3,17 +3,18 @@
     "version": "0.8",
     "created": "2026-12-26T23:44:36Z",
     "author": "overdeck/0.101.0",
-    "description": "Plan for PAN-7465: A close-out asks GitHub about 25 times"
+    "description": "Plan for PAN-7465: A close-out asks GitHub about 25 times",
+    "updated": "2026-12-26T23:45:25.318Z"
   },
   "plan": {
     "id": "pan-7465",
     "title": "A close-out asks GitHub about 25 times",
-    "status": "running",
+    "status": "proposed",
     "uid": "eac9e984-e9b3-4c67-9b28-5bd696e721c8",
     "author": "agent:claude-opus-5-6",
-    "sequence": 1,
+    "sequence": 2,
     "created": "2026-12-26T23:44:36Z",
-    "updated": "2026-12-26T23:44:36Z",
+    "updated": "2026-12-26T23:45:25.318Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7465",
@@ -415,6 +416,11 @@
         "to": "docs",
         "type": "blocks"
       }
-    ]
-  }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-26-PAN-7465-a-close-out-reads-in-one-query-and-writes-in-one-request.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
 }
