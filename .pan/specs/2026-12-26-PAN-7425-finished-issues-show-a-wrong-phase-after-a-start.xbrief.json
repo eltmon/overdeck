@@ -1,0 +1,242 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:05:48Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7425: Finished issues show 'Planning what to build' after a start, and a cancelled CodeRabbit check counts as failed"
+  },
+  "plan": {
+    "id": "pan-7425",
+    "title": "Finished issues show 'Planning what to build' after a start, and a cancelled CodeRabbit check counts as failed",
+    "status": "running",
+    "uid": "35e08628-3805-439d-956f-847a8b70e1e0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T21:05:48Z",
+    "updated": "2026-12-26T21:05:48Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7425",
+        "label": "PAN-7425",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7397",
+        "label": "Where cause 1 came in",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "bug",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "One minute after a start finished issues show a wrong phase. The local GitHub state first holds only the newest 30 finished pull requests, and an issue outside them counts as having none (since pull request 7397). More than 100 finished ones back, a pull request is never known. The header draws a missing state as Planning. A CodeRabbit check that is cancelled after the merge counts as failed, on the page and in the close-out.",
+      "Proposal": "Take merged pull requests from the 1,345 that Overdeck has stored already, say unknown where it is unknown, draw nothing until it is known, and use the existing rule for advisory checks in the two places that lack it.",
+      "NonGoals": "- No new store and no new request to GitHub.\n- Which checks gate a merge does not change.\n- The kept answers of PAN-7419 are not part of this.\n- No new setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "merged-is-known",
+        "title": "A merged pull request is known for good, and an unknown one is said to be unknown",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:05:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7425",
+          "files_scope": [
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/overdeck/pr-listing.ts",
+            "src/lib/overdeck/pr-listing-local.ts",
+            "src/lib/overdeck/github-member-prs.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/lib/overdeck/__tests__/derived-merged-pr.test.ts",
+            "src/lib/overdeck/__tests__/pr-listing-local.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/derived-merged-pr.test.ts src/lib/overdeck/__tests__/pr-listing-local.test.ts src/dashboard/server/services/__tests__/issue-state-unknown-pr.test.ts"
+          ],
+          "expected_outputs": [
+            "derived-merged-pr.test.ts passes",
+            "pr-listing-local.test.ts passes",
+            "issue-state-unknown-pr.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "issue-data-service.ts passes readStoredMergedPrs to loadIssueStatesForProject, as the epics and the workspace list do. derived-issue-state.ts asks it for closed issues and for open ones labelled merged or verifying-on-main; other open issues never, because they may be open again for new work. pr-listing-local.ts says whether older finished pull requests are still missing; then an issue without a pull request in the listing gets prUnknown, in the batch and in the single read, so getIssueStateForDecision asks GitHub. When the older ones arrive, the issue service derives its issues again."
+        },
+        "items": [
+          {
+            "id": "merged-is-known.ac1",
+            "title": "Given a closed issue whose merged pull request is not in the local state, when its state is derived, then it has that pull request as merged, without a request to GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-is-known.ac2",
+            "title": "Given an open issue labelled verifying-on-main whose pull request is only in the store, when its state is derived, then it is merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-is-known.ac3",
+            "title": "Given a reopened issue without these labels, when its state is derived, then an old merged pull request does not make it merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-is-known.ac4",
+            "title": "Given 30 finished pull requests of the first pulse and older ones not read yet, when an issue is not among them, then prUnknown is set, and getIssueStateForDecision reads GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-is-known.ac5",
+            "title": "Given that state, when the older ones arrive, then the issues are derived again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "header",
+        "title": "The header says nothing until the state is known",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:05:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7425",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueNextStep.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/cockpit/StatusNarrative.test.ts"
+          ],
+          "expected_outputs": [
+            "StatusNarrative.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "deriveNarrative in StatusNarrative.tsx returns an empty headline and next step when there is no derived state, or prUnknown without a live agent or a plan in work; a closed issue says Closed. IssueNextStep offers no start or plan button for such an issue."
+        },
+        "items": [
+          {
+            "id": "header.ac1",
+            "title": "Given no derived state, when the header is drawn, then it names no phase",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header.ac2",
+            "title": "Given prUnknown, when the header is drawn, then it neither says Planning nor offers Plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header.ac3",
+            "title": "Given a closed issue without a known pull request, when the header is drawn, then it says Closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "advisory",
+        "title": "An advisory check never makes checks fail",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:05:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7425",
+          "files_scope": [
+            "src/lib/lifecycle/dod-checks-outcome.ts",
+            "src/lib/overdeck/pull-requests.ts",
+            "src/lib/lifecycle/__tests__/dod-checks-advisory.test.ts",
+            "changelog.d/pan-7425.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/dod-checks-advisory.test.ts"
+          ],
+          "expected_outputs": [
+            "dod-checks-advisory.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "checksOutcome in dod-checks-outcome.ts and summarizeCheckRuns in pull-requests.ts leave out a check for which isAdvisoryCheckName is true, unless it passed. changelog.d/pan-7425.md."
+        },
+        "items": [
+          {
+            "id": "advisory.ac1",
+            "title": "Given 29 green checks and a cancelled CodeRabbit, when the close-out judges the tests, then the row passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "advisory.ac2",
+            "title": "Given that pull request, when its checks are counted for the page, then none failed and none was cancelled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "advisory.ac3",
+            "title": "Given a red check of the project beside it, when either judges, then it still fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "advisory.ac4",
+            "title": "Given changelog.d/pan-7425.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  }
+}

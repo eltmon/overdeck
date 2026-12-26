@@ -12,6 +12,7 @@
 
 import { hostGitEnv } from '../git/folder-git.js';
 import { lookupPullRequestNumberForBranch } from '../github-pr-lookup.js';
+import { isNoAnswer } from '../github-quota/no-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import type { PullRequestSettlementFacts, SettlementCommit } from './advisory-followup-settlement.js';
 
@@ -244,6 +245,12 @@ export async function fetchCodeRabbitHeadThreads(
   return jsonLines<CodeRabbitCommentRow>(stdout).map(toThread);
 }
 
+/** A read that GitHub answered with an error is no evidence; one it did not answer says nothing yet, so it goes on to the caller (PAN-7422). */
+function noEvidence(error: unknown): null {
+  if (isNoAnswer(error)) throw error;
+  return null;
+}
+
 async function fetchLaterCommits(repo: string, prNumber: number, since: string, gh: GhRunner): Promise<SettlementCommit[]> {
   const cutoff = Date.parse(since);
   const rows = jsonLines<{ sha?: string; date?: string; parents?: number }>(await gh([
@@ -259,8 +266,8 @@ async function fetchLaterCommits(repo: string, prNumber: number, since: string, 
     try {
       const parsed = JSON.parse(await gh(['api', `repos/${repo}/commits/${row.sha}`, '--jq', '[.files[].filename]'])) as unknown;
       files = Array.isArray(parsed) ? parsed.filter((file): file is string => typeof file === 'string') : null;
-    } catch {
-      files = null;
+    } catch (error) {
+      files = noEvidence(error);
     }
     return { sha: row.sha, authoredAt: row.date, files };
   }));
@@ -282,7 +289,8 @@ async function fetchRepliedThreadIds(repo: string, prNumber: number, gh: GhRunne
  * PAN-5218: the facts that settle CodeRabbit threads: the PR's single-parent
  * commits authored later than `since` with their changed files, and the threads someone
  * other than CodeRabbit replied on. Each failing read yields null (or
- * `files: null` for one commit); never rejects.
+ * `files: null` for one commit). Rejects only when GitHub gave no answer
+ * (`isNoAnswer`): then nothing is known, and the caller asks again later.
  */
 export async function fetchPullRequestSettlementFacts(
   repo: string,
@@ -291,8 +299,8 @@ export async function fetchPullRequestSettlementFacts(
   gh: GhRunner,
 ): Promise<PullRequestSettlementFacts> {
   const [commits, repliedThreadIds] = await Promise.all([
-    fetchLaterCommits(repo, prNumber, since, gh).catch(() => null),
-    fetchRepliedThreadIds(repo, prNumber, gh).catch(() => null),
+    fetchLaterCommits(repo, prNumber, since, gh).catch(noEvidence),
+    fetchRepliedThreadIds(repo, prNumber, gh).catch(noEvidence),
   ]);
   return { commits, repliedThreadIds };
 }

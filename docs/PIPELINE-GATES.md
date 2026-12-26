@@ -2535,7 +2535,9 @@ with unsettled threads. This happens only after the forge confirms the merge.
   findings and undelivered findings on an approved head, only a reply counts.
   For other findings, a later single-parent PR commit to the file (by author
   date) or a later `review.requested` note naming the exact thread ID in a
-  `CodeRabbit <ids>:` segment also counts. A failed read provides no evidence.
+  `CodeRabbit <ids>:` segment also counts. A read that GitHub answered with an
+  error provides no evidence. When GitHub did not answer (no connection, a pause),
+  nothing is decided, journaled or asked, and the patrol tries again (PAN-7422).
 - One issue per delivery key, created through the GitHub App, so its bot is the
   author, with `eltmon` as assignee. Before creating, the filer searches the tracker repo for a
   `CodeRabbit follow-up for` issue whose body holds the delivery key. A hit
@@ -2543,7 +2545,7 @@ with unsettled threads. This happens only after the forge confirms the merge.
   nothing. Each filing is journaled as `feedback.followup_filed`. The body lists
   every unsettled thread.
 - When filing fails (a tracker that is not GitHub, no App configured, a failed
-  duplicate search, a forge error, or the App lacking the **Issues: Read and
+  duplicate search, a forge error other than no answer, or the App lacking the **Issues: Read and
   write** permission), the filer raises Needs-you with every unsettled finding
   and journals `feedback.followup_failed`. Either entry closes the key for good.
   The App needs that permission granted in its GitHub App settings and accepted

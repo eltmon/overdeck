@@ -14,7 +14,7 @@
  *   its `CodeRabbit <thread ids>:` segment. Ids match exactly, so `111` never
  *   settles `11`.
  *
- * A failed forge read is no evidence: a redundant follow-up costs one closed
+ * A read the forge answered with an error is no evidence: a redundant follow-up costs one closed
  * issue, a false "settled" loses the finding. Pure: no I/O.
  */
 import type { PipelineJournalEntry } from './pipeline-journal.js';

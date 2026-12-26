@@ -25,6 +25,29 @@ function closedIssue(overrides: Partial<DerivedIssueState> = {}): DerivedIssueSt
   return { issueId: 'PAN-1', state: 'closed', ...overrides }
 }
 
+describe('deriveNarrative while the state is not known (PAN-7425)', () => {
+  const base = { hasPlan: false, ci: undefined, plan: undefined, workRunning: false }
+  const failing = { summary: { total: 29, passed: 24, failed: 0, running: 0, skipped: 4, pending: 0, cancelled: 1 } } as never
+
+  it.each([
+    ['no state', undefined], ['a pull request nobody knows of yet', { issueId: 'PAN-1', state: 'backlog', prUnknown: true }],
+    ['commits of a merged branch', { issueId: 'PAN-1', state: 'working', prUnknown: true }],
+  ])('names no phase with %s', (_, issue) => {
+    expect(deriveNarrative({ ...base, issue: issue as DerivedIssueState | undefined })).toEqual({ headline: '', next: '', needsYou: false })
+    expect(deriveNarrative({ ...base, issue: issue as DerivedIssueState | undefined, ci: failing, plan: { done: 1, total: 3 } }).headline).toBe('')
+  })
+
+  it('says Closed for a closed issue, and still says that an agent works', () => {
+    expect(deriveNarrative({ ...base, issue: { issueId: 'PAN-1', state: 'closed', prUnknown: true } }).headline).toBe('Closed')
+    expect(deriveNarrative({ ...base, issue: undefined, trackerClosed: true }).headline).toBe('Closed')
+    expect(deriveNarrative({ ...base, issue: undefined, workRunning: true }).headline).toBe('The crew is writing code')
+  })
+
+  it('still names planning for an issue that is known to have nothing', () => {
+    expect(deriveNarrative({ ...base, issue: { issueId: 'PAN-1', state: 'backlog' } }).headline).toBe('Planning what to build')
+  })
+})
+
 describe('deriveNarrative for a closed issue (PAN-5310)', () => {
   it('reads shipped for a closed issue with a merged PR (ac1)', () => {
     const model = deriveNarrative({

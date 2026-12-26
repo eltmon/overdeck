@@ -41,6 +41,8 @@ import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-row
 import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
 import { IssueCursors, mergeIssueChanges, type KnownIssues } from './github-issue-changes.js';
 import { gitHubIssueRow } from './github-issue-row.js';
+import { onOlderPullRequests } from '../../../lib/overdeck/pr-listing-local.js';
+import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { GitHubIssueSchedule, MIN_REPOSITORY_GAP_MS, type ForceRead } from './github-issue-schedule.js';
 
 // Linear full refresh interval (safety net)
@@ -137,6 +139,7 @@ export class IssueDataService {
   private readonly githubSchedule = new GitHubIssueSchedule((repository) => this.issueCursors.fullReadAt(repository));
   private githubPolls: Promise<unknown> = Promise.resolve();
   private watchedGitHubState: object | null = null;
+  private unwatchOlderPullRequests: (() => void) | null = null;
   private unwatchGitHubState: (() => void) | null = null;
   private started = false;
   /** PAN-7396: until the first poll is over, a missing row says only that nobody asked yet. */
@@ -214,6 +217,8 @@ export class IssueDataService {
   async start(options?: { skipPolling?: boolean }): Promise<void> {
     if (this.started) return;
     this.started = true;
+    // PAN-7425: what was "not known yet" can be said now.
+    this.unwatchOlderPullRequests ??= onOlderPullRequests(() => this.pushUpdated());
 
     // Pre-load shadow state module
     await this.ensureShadowStateLoaded();
@@ -257,6 +262,8 @@ export class IssueDataService {
     this.started = false;
     this.unwatchGitHubState?.();
     this.unwatchGitHubState = this.watchedGitHubState = null;
+    this.unwatchOlderPullRequests?.();
+    this.unwatchOlderPullRequests = null;
     for (const state of Object.values(this.trackers)) {
       if (state.timer) {
         clearTimeout(state.timer);
@@ -988,7 +995,7 @@ export class IssueDataService {
       const key = keyOf.get(projectPath)!;
       read.started(key);
       try {
-        const states = await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()) });
+        const states = await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs });
         for (const [issueId, state] of states) {
           if ((this.derivedWrittenRun.get(issueId) ?? 0) > run) continue;
           this.derivedWrittenRun.set(issueId, run);

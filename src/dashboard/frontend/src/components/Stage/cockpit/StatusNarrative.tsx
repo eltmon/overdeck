@@ -59,6 +59,8 @@ export function deriveNarrative(args: {
   let headline: string
   let next: string
   let needsYou = false
+  // PAN-7425: without a state, or while nobody knows whether the issue has a pull request, no phase is named.
+  const unknown = !workRunning && (issue === undefined || issue.prUnknown === true)
 
   if (issue?.state === 'closed' || trackerClosed === true) {
     const pr = issue?.pr
@@ -109,6 +111,8 @@ export function deriveNarrative(args: {
   } else if (issue?.state === 'changes-requested') {
     headline = 'The reviewer asked for changes'
     next = 'The crew is addressing them, then review runs again.'
+  } else if (unknown) {
+    return { headline: '', next: '', needsYou: asked }
   } else if (ciFailing) {
     headline = `Automated checks are failing (${summary!.passed}/${summary!.total} passing)`
     next = 'The crew fixes the checks before anything ships.'
@@ -168,6 +172,8 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   const asked = questions.some((question) => isWaiting(question) && questionIssueIds(question).includes(id)) || flywheelRows.some((flywheelRow) => flywheelRowIssueIds(flywheelRow).includes(id))
 
   const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, closeOutHold, asked })
+
+  if (!model.headline) return null
 
   const nextLine = <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.next}</span>
   if (part === 'next') return nextLine

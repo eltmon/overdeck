@@ -16,7 +16,7 @@ import type { DerivedPrChecksState } from '@overdeck/contracts';
 import { findProjectByPath } from '../projects.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { approvalHeads, type LoadedPr } from './gitlab-mr-listing.js';
-import { type GhPrRow, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
+import { type GhPrRow, isPartialListing, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 
 /** How `derived-issue-state.ts` reads a `gh` listing row. */
 export interface GitHubRowReaders {
@@ -133,9 +133,12 @@ export async function loadGitHubMemberPrsForIssues(
 
   const readListing = options.readPullRequests ?? readRepoPullRequests;
   const indexedByRepo = new Map<string, Map<string, GhPrRow[]>>();
+  /** PAN-7425: their older finished pull requests are not read yet. */
+  const partialRepos = new Set<string>();
   await Promise.all([...uniqueRepoPaths].map(async (repoPath) => {
     const rows = await readListing(repoPath);
     if (rows === null) return;
+    if (isPartialListing(rows)) partialRepos.add(repoPath);
     const byBranch = new Map<string, GhPrRow[]>();
     for (const row of rows) {
       if (!row.headRefName) continue;
@@ -183,6 +186,7 @@ export async function loadGitHubMemberPrsForIssues(
       }
     }
     if (merged) out.set(issueId, merged);
+    else if (sources.some((source) => partialRepos.has(source.repoPath))) options.unread?.add(issueId);
   }
   return out;
 }
