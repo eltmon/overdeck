@@ -25,7 +25,7 @@ import { recordBriefingSessionStart } from '../../../../lib/briefing-freshness.j
 import { COMPLIANCE_ADVISORY_WARNING } from '../../../../lib/compliance/advisory-warning.js';
 import type { buildDocsInjectionContext } from '../../../../lib/docs/injection.js';
 import { injectPromptTimeMemory, type PromptTimeMemoryCandidate } from '../../../../lib/memory/injection.js';
-import { handleMemoryInjectFastPathBody, type HandleMemoryInjectFastPathOptions } from '../hooks.js';
+import { handleMemoryInjectFastPathBody, handleMemorySessionStartBody, type HandleMemoryInjectFastPathOptions } from '../hooks.js';
 
 const identity: MemoryIdentity = {
   projectId: 'demo',
@@ -66,6 +66,11 @@ async function ask(prompt: string, options: HandleMemoryInjectFastPathOptions = 
   });
   return context;
 }
+
+const sessionStart = (source: string) => handleMemorySessionStartBody(
+  { session_id: 's1', transcript_path: '/gone.jsonl', source },
+  { areObservationsEnabled: async () => false },
+);
 
 const writeBriefing = (...statuses: string[]) => writeFile(
   join(process.env.OVERDECK_HOME!, 'session-context.md'),
@@ -123,9 +128,10 @@ describe('the answer to a prompt (PAN-7461)', () => {
     expect(first).toContain('- concept-00 (Module): Explains &lt;part>');
     expect(first).toContain('(cut; read big.md)\n</overdeck-knowledge-index>');
 
+    facts = [4, 5, 6].map((n) => fact(n, `fact ${n} & ${'long text '.repeat(35)}`));
     const plain = await ask('two', { resolveComplianceWarning: async () => COMPLIANCE_ADVISORY_WARNING });
     expect(plain.length).toBeLessThanOrEqual(2_000);
-    expect(plain).toContain('fact 1');
+    expect(plain).toContain('fact 4');
     expect(plain).not.toContain('<overdeck-knowledge-index>');
 
     const withDocs = await ask('three', options);
@@ -158,7 +164,40 @@ describe('the answer to a prompt (PAN-7461)', () => {
     expect(await ask('two')).toContain('Knowledge bundle');
   });
 
-  it('sends the index and the briefing line again after an answer that ran out of time', async () => {
+  it('sends a fact once, again after a compaction, and not after a resume', async () => {
+    const reasons: Array<string | null> = [];
+    const logged: typeof injectPromptTimeMemory = async (input) => {
+      const result = await injectMemory(input);
+      reasons.push(result.reason);
+      return result;
+    };
+    expect(await ask('how do I squash it?')).toContain('wobblefrog');
+    expect(await ask('how do I squash it?', { injectMemory: logged })).toBe('');
+    expect(reasons).toEqual(['already-sent']);
+
+    await sessionStart('resume');
+    expect(await ask('how do I squash it?')).toBe('');
+
+    await sessionStart('compact');
+    const afterCompaction = await ask('how do I squash it?');
+    expect(afterCompaction).toContain('wobblefrog');
+    expect(afterCompaction).not.toContain('Knowledge bundle');
+    expect(await ask('how do I squash it?')).toBe('');
+  });
+
+  it('sends a fact again when the request says the thread was compacted', async () => {
+    await ask('one');
+    const { context } = await handleMemoryInjectFastPathBody({ prompt: 'two', sessionId: 's1', compacted: true }, {
+      timeoutMs: 30_000,
+      subject: { identity, transcriptPath: null },
+      injectMemory,
+      resolveComplianceWarning: async () => null,
+    });
+    expect(context).toContain('wobblefrog');
+    expect(context).not.toContain('Knowledge bundle');
+  });
+
+  it('sends the fact, the index and the briefing line again after an answer that ran out of time', async () => {
     await writeBriefing();
     await recordBriefingSessionStart({ sessionId: 's1' });
     await writeBriefing('- PAN-1: merged');
@@ -180,8 +219,9 @@ describe('the answer to a prompt (PAN-7461)', () => {
     await done;
 
     const next = await ask('two');
+    expect(next).toContain('wobblefrog');
     expect(next).toContain('Knowledge bundle');
     expect(next).toContain('- PAN-1: merged');
-    expect(await ask('three')).not.toMatch(/Knowledge bundle|PAN-1/);
+    expect(await ask('three')).toBe('');
   });
 });

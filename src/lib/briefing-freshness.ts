@@ -16,6 +16,8 @@ interface BriefingSessionMarker {
   sessionStartedAtMs: number;
   /** The knowledge index was sent, or there was none to send. */
   knowledgeSent: boolean;
+  /** Ids of the facts and hits it received since the last compaction. */
+  memoryIds: string[];
   /** Briefing lines the session has, from its launch prompt or from a later message. */
   briefingLines: string[];
   updatedAt: string;
@@ -23,6 +25,8 @@ interface BriefingSessionMarker {
 
 export interface RecordBriefingSessionStartInput {
   sessionId: string;
+  /** Claude Code's SessionStart source: startup, resume, clear or compact. */
+  source?: string | null;
   now?: Date;
 }
 
@@ -42,6 +46,7 @@ export interface AppendFreshBriefingUpdateResult {
 
 export interface SessionDelivery {
   knowledge?: boolean;
+  memoryIds?: string[];
   briefingLines?: string[];
 }
 
@@ -61,21 +66,37 @@ export async function ensureSessionContextBriefingFile(): Promise<string> {
   return path;
 }
 
-/** The launch prompt carried the briefing as it is now, so its lines count as sent. */
+/**
+ * A session started, resumed or was compacted. A compaction loses the facts, so they may come again; the
+ * knowledge index comes once per session. `startup` and `clear` begin an empty one. `resume` and an unknown
+ * source keep everything.
+ *
+ * A launch prompt carries the briefing as it is now, so its lines count as sent. A compaction launches
+ * nothing: the lines stay as they were, and what changed since is still news.
+ */
 export async function recordBriefingSessionStart(input: RecordBriefingSessionStartInput): Promise<void> {
   const now = input.now ?? new Date();
   const [marker, briefing] = await Promise.all([readMarker(input.sessionId), readBriefing()]);
+  const isNew = input.source === 'startup' || input.source === 'clear';
   await writeMarker({
     sessionId: input.sessionId,
     sessionStartedAtMs: now.getTime(),
-    knowledgeSent: marker?.knowledgeSent ?? false,
-    briefingLines: briefing ? briefingNewsLines(briefing.content) : [],
+    knowledgeSent: !isNew && (marker?.knowledgeSent ?? false),
+    memoryIds: isNew || input.source === 'compact' ? [] : marker?.memoryIds ?? [],
+    briefingLines: input.source === 'compact' && marker ? marker.briefingLines : briefing ? briefingNewsLines(briefing.content) : [],
     updatedAt: now.toISOString(),
   });
 }
 
-export async function readSessionDelivery(sessionId: string): Promise<{ knowledgeSent: boolean }> {
-  return { knowledgeSent: (await readMarker(sessionId))?.knowledgeSent ?? false };
+export async function readSessionDelivery(sessionId: string): Promise<{ knowledgeSent: boolean; memoryIds: string[] }> {
+  const marker = await readMarker(sessionId);
+  return { knowledgeSent: marker?.knowledgeSent ?? false, memoryIds: marker?.memoryIds ?? [] };
+}
+
+/** After a compaction the session no longer has the facts it received. */
+export async function forgetSentMemory(sessionId: string): Promise<void> {
+  const marker = await readMarker(sessionId);
+  if (marker) await writeMarker({ ...marker, memoryIds: [], updatedAt: new Date().toISOString() });
 }
 
 /** Record what an answer carried. Call it only when the answer left in time. */
@@ -86,6 +107,7 @@ export async function recordSessionDelivery(sessionId: string, delivery: Session
     sessionId,
     sessionStartedAtMs: marker?.sessionStartedAtMs ?? now.getTime(),
     knowledgeSent: delivery.knowledge || (marker?.knowledgeSent ?? false),
+    memoryIds: [...new Set([...marker?.memoryIds ?? [], ...delivery.memoryIds ?? []])],
     briefingLines: [...new Set([...marker?.briefingLines ?? [], ...delivery.briefingLines ?? []])].slice(-MAX_REMEMBERED_LINES),
     updatedAt: now.toISOString(),
   });
@@ -166,6 +188,7 @@ async function readMarker(sessionId: string): Promise<BriefingSessionMarker | nu
       sessionId,
       sessionStartedAtMs: parsed.sessionStartedAtMs,
       knowledgeSent: parsed.knowledgeSent === true,
+      memoryIds: Array.isArray(parsed.memoryIds) ? parsed.memoryIds : [],
       briefingLines: Array.isArray(parsed.briefingLines) ? parsed.briefingLines : [],
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date(parsed.sessionStartedAtMs).toISOString(),
     };

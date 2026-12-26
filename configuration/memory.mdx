@@ -255,6 +255,10 @@ again on each later turn:
   only when their trigger fires. Such an answer has at most 9,500 characters. Claude Code shows the agent
   only a 2 KB preview of a hook answer longer than 10,000 characters.
 - The workspace status is not in the answer. The session briefing carries it.
+- Each fact, hit and briefing line comes once per session, and the knowledge index comes once. A question
+  you repeat adds nothing. After a compaction the facts and hits may come again, because the agent no
+  longer has them; the index does not. An answer that takes longer than 750 ms arrives empty, and its
+  content does not count as sent. Pi does not report a compaction, so facts can repeat there.
 
 Which harnesses get this, and how:
 
@@ -371,7 +375,8 @@ An annotated `rag-decision` line, trimmed to the fields that explain a decision:
   "outcome": "injected",           // injected | skipped | no-hits | expansion-failed | context-too-large | budget-truncated
   "reason": "provider-auth-failed", // see the rules below
   "query": "verification gate block review findings", // the keyword query actually searched, not the raw prompt
-  "hitCounts": { "status": 1, "observations": 2, "summaries": 0, "sibling": 1, "knowledgeIndex": 0, "facts": 0 },
+  "contextChars": 1412,             // length of the memory text returned
+  "hitCounts": { "status": 0, "observations": 2, "summaries": 0, "sibling": 1, "knowledgeIndex": 0, "facts": 0 },
   "expansion": { "status": "fallback", "reason": "provider-auth-failed", "cacheKey": "..." }
 }
 ```
@@ -384,7 +389,7 @@ This example is a failed expansion (`expansion.status: "fallback"`) that still i
 | --- | --- |
 | `injected` | The expansion's reason, or `null` when expansion succeeded. |
 | `skipped` | `prompt-time-injection-disabled` |
-| `no-hits`, `expansion-failed` | The expansion's reason, else `no-memory-hits`. |
+| `no-hits`, `expansion-failed` | `already-sent` when the session already has everything that matched. Otherwise the expansion's reason, else `no-memory-hits`. |
 | `context-too-large` | `memory-context-exceeds-token-budget` |
 | `budget-truncated` | `memory-context-truncated-to-budget` |
 

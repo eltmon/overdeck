@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   appendFreshBriefingUpdate,
   BRIEFING_UPDATE_TAG,
+  forgetSentMemory,
   readSessionDelivery,
   recordBriefingSessionStart,
   recordSessionDelivery,
@@ -93,16 +94,41 @@ describe('briefing freshness', () => {
       .toEqual({ context: 'existing', injected: false, briefingLines: [] });
   });
 
-  it('remembers the knowledge index over a new SessionStart, and reads an old or broken marker as not sent', async () => {
-    expect(await readSessionDelivery('s6')).toEqual({ knowledgeSent: false });
-    await recordSessionDelivery('s6', { knowledge: true });
-    await recordSessionDelivery('s6', { briefingLines: ['x'] });
-    await recordBriefingSessionStart({ sessionId: 's6' });
-    expect(await readSessionDelivery('s6')).toEqual({ knowledgeSent: true });
+  it.each([
+    ['resume', { knowledgeSent: true, memoryIds: ['fact:user:a'] }],
+    [undefined, { knowledgeSent: true, memoryIds: ['fact:user:a'] }],
+    ['compact', { knowledgeSent: true, memoryIds: [] }],
+    ['startup', { knowledgeSent: false, memoryIds: [] }],
+    ['clear', { knowledgeSent: false, memoryIds: [] }],
+  ])('SessionStart with source %s keeps %j', async (source, expected) => {
+    await recordSessionDelivery('s6', { knowledge: true, memoryIds: ['fact:user:a'] });
+    await recordBriefingSessionStart({ sessionId: 's6', source });
+    expect(await readSessionDelivery('s6')).toEqual(expected);
+  });
 
-    await writeFile(markerFile('s6'), JSON.stringify({ sessionId: 's6', sessionStartedAtMs: 1, lastInjectedBriefingMtimeMs: 5 }), 'utf8');
-    expect(await readSessionDelivery('s6')).toEqual({ knowledgeSent: false });
-    await writeFile(markerFile('s6'), '', 'utf8');
-    expect(await readSessionDelivery('s6')).toEqual({ knowledgeSent: false });
+  it('still sends a line that changed before a compaction, which launches nothing', async () => {
+    await writeStatuses(1, '- PAN-1: building');
+    await recordBriefingSessionStart({ sessionId: 's7', source: 'startup' });
+    await writeStatuses(1, '- PAN-1: merged');
+    await recordBriefingSessionStart({ sessionId: 's7', source: 'compact' });
+    expect(linesOf((await message('s7')).context)).toEqual(['- PAN-1: merged']);
+  });
+
+  it('collects what several answers sent, and forgets only the memory', async () => {
+    await forgetSentMemory('s8');
+    expect(await readSessionDelivery('s8')).toEqual({ knowledgeSent: false, memoryIds: [] });
+    await recordSessionDelivery('s8', { knowledge: true, memoryIds: ['a'] });
+    await recordSessionDelivery('s8', { memoryIds: ['a', 'b'] });
+    expect(await readSessionDelivery('s8')).toEqual({ knowledgeSent: true, memoryIds: ['a', 'b'] });
+    await forgetSentMemory('s8');
+    expect(await readSessionDelivery('s8')).toEqual({ knowledgeSent: true, memoryIds: [] });
+  });
+
+  it('reads a marker without the fields, or an empty file, as nothing sent', async () => {
+    await recordSessionDelivery('s9', { knowledge: true, memoryIds: ['a'] });
+    await writeFile(markerFile('s9'), JSON.stringify({ sessionId: 's9', sessionStartedAtMs: 1, lastInjectedBriefingMtimeMs: 5 }), 'utf8');
+    expect(await readSessionDelivery('s9')).toEqual({ knowledgeSent: false, memoryIds: [] });
+    await writeFile(markerFile('s9'), '', 'utf8');
+    expect(await readSessionDelivery('s9')).toEqual({ knowledgeSent: false, memoryIds: [] });
   });
 });

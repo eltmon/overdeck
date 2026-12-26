@@ -54,6 +54,8 @@ export interface PromptTimeMemoryInjectionInput {
   now?: Date;
   id?: string;
   budgets?: Partial<MemoryBudgets>;
+  /** PAN-7461: ids the session already has. Used for a user prompt only. */
+  exclude?: ReadonlySet<string>;
   expansion?: QueryExpansionCall;
   loadPromptTimeEnabled?: () => boolean | Promise<boolean>;
   loadKnowledgeIndexEnabled?: () => boolean | Promise<boolean>;
@@ -86,6 +88,8 @@ export interface PromptTimeMemoryInjectionResult {
   status: RagDecision['outcome'];
   reason: string | null;
   context: string;
+  /** Ids the session has once this answer arrives: those in `context` and those the prompt already carried. */
+  deliveredIds: string[];
   decision: PromptTimeRagDecisionLogEntry;
 }
 
@@ -184,7 +188,7 @@ export async function injectPromptTimeMemory(input: PromptTimeMemoryInjectionInp
   const sameProjectHits = allSameProjectHits.filter(fromElsewhere);
   const siblingHits = allSiblingHits.filter(fromElsewhere);
 
-  const candidates = isUserPrompt ? promptCandidates(factCandidates, sameProjectHits, siblingHits) : [
+  const allCandidates = isUserPrompt ? promptCandidates(factCandidates, sameProjectHits, siblingHits) : [
     ...status ? [statusCandidate(status, input.identity)] : [],
     ...knowledgeIndex ? [knowledgeIndexCandidate(knowledgeIndex, input.identity)] : [],
     ...pinnedDocs,
@@ -192,7 +196,25 @@ export async function injectPromptTimeMemory(input: PromptTimeMemoryInjectionInp
     ...sameProjectHits.map(hitCandidate),
     ...siblingHits.map(siblingCandidate),
   ];
+  // PAN-7461: leave out what the session has only now, after the best were chosen. The next best must not
+  // move up, or a repeated question would keep adding weaker matches.
+  const known = new Set([...input.exclude ?? [], ...idsInPrompt(input.prompt)]);
+  const candidates = isUserPrompt ? allCandidates.filter((candidate) => !known.has(candidate.source.id)) : allCandidates;
   const hitCounts = countHits(status, knowledgeIndex, pinnedDocs, sameProjectHits, siblingHits, factCandidates.length);
+
+  if (candidates.length === 0 && allCandidates.length > 0) {
+    return finalize(input, now, budgets, {
+      outcome: 'no-hits',
+      reason: 'already-sent',
+      query: searchQuery,
+      expandedTerms: expansion.expandedTerms,
+      expansion,
+      candidates,
+      selected: [],
+      allocationBytes: emptyAllocations(),
+      hitCounts,
+    });
+  }
 
   if (candidates.length === 0) {
     return finalize(input, now, budgets, {
@@ -382,6 +404,11 @@ function selectWithinPromptLimit(candidates: CandidateContext[]): ReturnType<typ
   return { selected, allocationBytes, truncated: selected.length < candidates.length };
 }
 
+/** Memory a prompt already carries: the context of a spawn prints the id of each entry. */
+function idsInPrompt(prompt: string): string[] {
+  return [...prompt.matchAll(/"((?:fact:(?:project|user|machine)|memory_fts):[\w.-]+)"/g)].map((match) => match[1]!);
+}
+
 function fullFactLine(fact: MemoryFact): string {
   return `Full fact: pan memory show ${FACT_SCOPE_FLAG[fact.scope]}${fact.id}`;
 }
@@ -569,6 +596,7 @@ async function finalize(
     status: decision.outcome,
     reason: decision.reason,
     context,
+    deliveredIds: [...new Set([...decision.sources.map((source) => source.id), ...idsInPrompt(input.prompt)])],
     decision,
   };
 }

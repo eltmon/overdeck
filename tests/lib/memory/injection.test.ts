@@ -211,7 +211,7 @@ describe('prompt-time memory injection', () => {
     expect(elapsed).toBeLessThan(1000);
     expect(result.context).toContain('<overdeck-memory-context>');
     expect(result.context).toContain('<overdeck-briefing-update>briefing</overdeck-briefing-update>');
-    expect(calls).toEqual([{ prompt: 'Need memory context for receiver test', identity }]);
+    expect(calls).toEqual([{ prompt: 'Need memory context for receiver test', identity, exclude: new Set() }]);
     expect(briefingCalls).toEqual([{ sessionId: 'session-1', context: '<overdeck-memory-context>ok</overdeck-memory-context>' }]);
   });
 
@@ -227,7 +227,7 @@ describe('prompt-time memory injection', () => {
     });
 
     expect(result).toEqual({ status: 'disabled' });
-    expect(recordBriefingSessionStart).toHaveBeenCalledWith({ sessionId: 'session-1' });
+    expect(recordBriefingSessionStart).toHaveBeenCalledWith({ sessionId: 'session-1', source: null });
   });
 
   it('returns transcript-missing instead of throwing when the transcript file does not exist yet', async () => {
@@ -925,6 +925,29 @@ describe('prompt-time memory injection', () => {
 
       expect(memories(result.context).map((memory) => memory.content)).toEqual(['prompt injection memory retrieval other note']);
       expect(decision.hitCounts.observations).toBe(1);
+    });
+
+    it('leaves out what the session has, without moving weaker matches up', async () => {
+      const loadFacts = async () => [1, 2, 3, 4].map((n) => factCandidate(n, `text ${n}`));
+      const all = await ask({ loadFacts });
+      expect(all.result.deliveredIds).toEqual(['fact:project:fact-1', 'fact:project:fact-2', 'fact:project:fact-3']);
+
+      const some = await ask({ loadFacts, exclude: new Set(['fact:project:fact-1']) });
+      expect(memories(some.result.context).map((memory) => memory.content)).toEqual(['text 2', 'text 3']);
+
+      const none = await ask({ loadFacts, exclude: new Set(all.result.deliveredIds) });
+      expect(none.result).toMatchObject({ status: 'no-hits', reason: 'already-sent', context: '', deliveredIds: [] });
+      expect(none.decision).toMatchObject({ outcome: 'no-hits', reason: 'already-sent', contextChars: 0, sources: [] });
+    });
+
+    it('counts an id that the spawn context printed into the prompt as sent', async () => {
+      const spawned = await ask({ surface: 'spawn', loadFacts: async () => [1, 4].map((n) => factCandidate(n, `text ${n}`)) });
+      const { result } = await ask({
+        prompt: `${spawned.result.context}\n\nprompt injection memory retrieval`,
+        loadFacts: async () => [1, 2].map((n) => factCandidate(n, `text ${n}`)),
+      });
+      expect(memories(result.context).map((memory) => memory.content)).toEqual(['text 2']);
+      expect(result.deliveredIds).toEqual(['fact:project:fact-2', 'fact:project:fact-1', 'fact:project:fact-4']);
     });
 
     it('cuts a fact to 420 characters and keeps the line that names the full fact', async () => {

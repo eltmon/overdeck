@@ -38,7 +38,7 @@ import { settlePermissionOnHook } from '../../../lib/overdeck/conversation-permi
 import { permissionToolInputPreview } from '../../../lib/agents/permission-prompt-start.js';
 import type { EmitPermissionAnswer } from '../../../lib/permission-answer-record.js';
 import { subagentsDirFor } from '../../../lib/transcript-landing.js';
-import { appendFreshBriefingUpdate, readSessionDelivery, recordBriefingSessionStart, recordSessionDelivery } from '../../../lib/briefing-freshness.js';
+import { appendFreshBriefingUpdate, forgetSentMemory, readSessionDelivery, recordBriefingSessionStart, recordSessionDelivery } from '../../../lib/briefing-freshness.js';
 import {
   claimSessionBriefing,
   composeSessionStartBriefing,
@@ -230,7 +230,7 @@ export async function handleMemorySessionStartBody(
   }
 
   const recordBriefingStart = options.recordBriefingSessionStart ?? recordBriefingSessionStart;
-  await recordBriefingStart(options.now ? { sessionId, now: options.now } : { sessionId }).catch(() => {});
+  await recordBriefingStart({ sessionId, source: stringField(body.source), ...options.now ? { now: options.now } : {} }).catch(() => {});
   if (!await (options.areObservationsEnabled ?? areMemoryObservationsEnabled)()) return { status: 'disabled' };
 
   const trustedTranscriptPath = options.subject
@@ -362,6 +362,8 @@ export async function handleMemoryInjectBody(
   if (!prompt || !sessionId) {
     return { error: 'prompt and sessionId are required', status: 400 } as const;
   }
+  // PAN-7461: Codex has no SessionStart hook; its host reports a compaction with the next prompt.
+  if (body.compacted === true) await forgetSentMemory(sessionId);
 
   const identity = options.subject
     ? options.subject.identity
@@ -371,10 +373,10 @@ export async function handleMemoryInjectBody(
     return { error: 'memory identity could not be resolved', status: 202 } as const;
   }
 
-  const [memoryResult, warning, delivered] = await Promise.all([
-    (options.injectMemory ?? injectPromptTimeMemory)({ prompt, identity }),
+  const delivered = await readSessionDelivery(sessionId);
+  const [memoryResult, warning] = await Promise.all([
+    (options.injectMemory ?? injectPromptTimeMemory)({ prompt, identity, exclude: new Set(delivered.memoryIds) }),
     (options.resolveComplianceWarning ?? resolveComplianceAdvisoryWarning)({ identity }).catch(() => null),
-    readSessionDelivery(sessionId),
   ]);
   // PAN-7461: the knowledge index comes once per session, and a spawn prompt already carries it.
   const hasKnowledge = delivered.knowledgeSent || prompt.includes(`"knowledge:${identity.projectId}"`);
@@ -405,7 +407,11 @@ export async function handleMemoryInjectBody(
 
   // An answer that ran out of time was never delivered, so nothing in it counts as sent.
   if (options.docsAbortSignal?.aborted !== true) {
-    await recordSessionDelivery(sessionId, { knowledge: hasKnowledge || sendKnowledge, briefingLines })
+    await recordSessionDelivery(sessionId, {
+      knowledge: hasKnowledge || sendKnowledge,
+      memoryIds: memoryResult.deliveredIds,
+      briefingLines,
+    })
       .catch((error) => console.error('[memory] could not record what the session received:', error));
   }
   return { ...memoryResult, context };

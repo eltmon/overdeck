@@ -30,7 +30,7 @@ import { calculateCost, getPricing } from '../cost.js';
 import { recordAgentActivity } from '../agents/agent-state.js';
 import { appendSessionIdToHistory } from '../session-history.js';
 import { isEffortLevel } from '@overdeck/contracts';
-import { applyCodexPromptMemory, type CodexPromptMemoryInput, type CodexPromptMemoryResult } from './prompt-memory.js';
+import { applyCodexPromptMemory, createCodexTurnMemory, type CodexPromptMemoryInput, type CodexPromptMemoryResult } from './prompt-memory.js';
 import { codexLiveDropName, liveDropDir, writeLiveDrop } from '../plan-usage/live-drop.js';
 import { createWorkerTurnObserver } from './worker-turn-failure.js';
 import { CodexHostHookReview } from './app-server-host-hooks.js';
@@ -334,9 +334,7 @@ export class CodexAppServerHost {
       model,
       cwd: this.options.cwd,
       ...(this.permissions ? { permissions: this.permissions } : {}),
-      ...(this.options.developerInstructions
-        ? { developerInstructions: this.options.developerInstructions }
-        : {}),
+      ...(this.options.developerInstructions ? { developerInstructions: this.options.developerInstructions } : {}),
     };
   }
 
@@ -949,20 +947,22 @@ async function main(): Promise<void> {
   const agentId = process.env.OVERDECK_AGENT_ID;
   if (!agentId) throw new Error('OVERDECK_AGENT_ID is required for codex app-server host.');
   const args = parseArgs(process.argv.slice(2));
-  const developerInstructions = await readDeveloperInstructions(args);
   if (!args.effort) throw new Error('codex app-server host requires --effort <level>');
+  const turnMemory = createCodexTurnMemory();
+  const observeWorkerTurn = createWorkerTurnObserver(agentId, () => void host.stop().finally(() => process.exit(0)));
   const host = new CodexAppServerHost({
     agentId,
     cwd: process.cwd(),
     model: args.model,
     effort: args.effort,
     resumeThreadId: args.resumeThreadId,
-    developerInstructions: developerInstructions || undefined,
+    developerInstructions: (await readDeveloperInstructions(args)) || undefined,
     codexHome: process.env.CODEX_HOME,
     nativeEndpoint: args.nativeEndpoint,
     stdin: process.stdin,
     stdout: process.stdout,
-    onOwnerNotification: createWorkerTurnObserver(agentId, () => void host.stop().finally(() => process.exit(0))),
+    promptMemory: turnMemory.apply,
+    onOwnerNotification: (message) => { turnMemory.observe(message); observeWorkerTurn(message); },
   });
   installHostExitHandlers(host);
   await host.start();
