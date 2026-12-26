@@ -370,8 +370,10 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     const believedFor = known && 'wait' in known.value && known.value.retry ? AUTO_CLOSE_OUT_RETRY_MS : KEPT_WAIT_MAX_MS;
     if (mark && known && 'wait' in known.value && (!ageCounts || now - known.at < believedFor)) {
       // After a start only the newest finished pull requests are known, so only a new one or a new state is a change.
+      // The open ones are all known: one that is gone has merged or closed. That of a member project has its repository in front.
       const { wait, pullRequests } = known.value;
-      if (mark.pullRequests.every((entry) => pullRequests.includes(entry))) {
+      const openLeft = pullRequests.some((entry) => /^\S*#\d+ open /.test(entry) && !mark.pullRequests.includes(entry));
+      if (!openLeft && mark.pullRequests.every((entry) => pullRequests.includes(entry))) {
         logWait(issueId, wait);
         continue;
       }

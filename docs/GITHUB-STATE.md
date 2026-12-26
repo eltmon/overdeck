@@ -119,7 +119,7 @@ Facts with an older `updated_at` than the store holds are dropped, because GitHu
 
 The top bar has one item (`NetworkStatusChip.tsx`, texts in `lib/networkStatus.ts`), and only when something is not normal: `Offline since 14:05`, `Low data: iPhone hotspot`, `<host> not reachable since 14:05`, with ` · GitHub data 42 min old` when it is older than it should be. It is shortened below 1440 px, so no button beside it leaves the window. `NetworkMenuNotice` says all of it first in the health menu at every width. Below 900 px the bar has no room for it, and `NetworkSign` marks the health dot instead, and `/m` has `mobile/NetworkLine.tsx` below its header (PAN-7408). All of them share one query. `tests/pan-7408-network-notices.spec.ts` measures the widths.
 
-### What survives a restart (PAN-7419)
+### What survives a restart (PAN-7419, PAN-7420)
 
 What was known before the stop is still true until the pulse says that something changed. So these readers keep their answers in `~/.overdeck/github-quota/kept-<name>.json`, each under a mark, and ask GitHub again only when the mark moved. An entry older than 7 days is dropped. The files are a cache: without them everything is asked once more.
 
@@ -131,15 +131,23 @@ What was known before the stop is still true until the pulse says that something
 | `kept-reaped-issues` (deacon) | Closed issues whose leftovers were removed | Newest issue change; within 6 hours of the removal, none |
 | `kept-membership` (dashboard) | The issue lists, issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch |
 | `kept-ci` (dashboard) | Settled CI of a default branch, also "no such workflow" | Its head, its checks and the dashboard's CI record |
+| `kept-pull-requests` (dashboard), `kept-pull-requests-deacon` (deacon) | What a look knows of a pull request: facts, verdicts, reviews | Its head, state, draft, `updatedAt` and decision |
+| `kept-pull-requests` (dashboard) | The checks card of an issue page; the last 100 finished pull requests of a repository | The same and its checks; none, but only while the first pulse reaches back to them |
 
+- A look at a pull request (`previewPrFacts`, `previewIssueMergeGate`) takes its checks and whether it can merge from the local state and lays them over the kept answer. So a check that ends or fails, and a main that moves, cost no read. When GitHub has not said for 5 minutes whether it can merge, one read asks.
+- The rows of the local state carry what a decision judges by: the link of a commit status (a Dagger Cloud status is a test check by it) and, apart in `advisoryRows`, the advisory checks. `github-consumers-hour.test.ts` compares a look with a live read for each kind.
+- While GitHub says that a commit is pending and no known row runs, the reader asks for the commit statuses as well, at most once per pulse and more rarely while nothing changes. Until they answer, `statusUnknown` is set and a look says pending, not green.
+- One GraphQL query (`pull-request-batch.ts`) answers all pull requests that changed, up to 20, with facts and reviews. It gives the types `gh pr view` gives, so a look and a decision judge alike. Decisions do not use it.
+- A pull request that is not listed costs a look nothing and is not known: `error` is set, and it is not open, merged or closed. The list of open ones is complete, so it does prove that there is no open one. A merge that Overdeck has stored is a reason to look, and GitHub is read before anything is done.
 - A kept answer may make Overdeck wait or show something. Whatever closes, merges or deletes asks GitHub right before.
 - A red, an unfinished or a failed answer is never kept, and neither is a reason that could not be read.
 - Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
 - One read of changes answers both issue lists of a gather, only while it is on its way and only for the same state of the issues. An answer from before a change is never kept as the state after it.
+- The CI of a default branch is kept only when it has settled and is not red, so a red main is read after every start.
 - A repository that the first pulse did not answer for is waited for 15 minutes; then the close-out asks as if nothing had been kept.
 - What is old is spread out. In the first pass after a start the close-out still believes a reason that only became too old, and a pass examines at most 3 issues at GitHub, the least recently examined first.
 - An entry of the reaper only makes it skip a folder. When an agent or a session of the issue runs, it asks the tracker all the same.
-- A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later.
+- A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later. `pan close` and the dashboard's **Close Out** never read what is kept.
 
 `second-start.test.ts` starts a simulated home twice and counts the reads.
 

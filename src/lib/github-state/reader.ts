@@ -138,6 +138,8 @@ interface LastRead {
   at: number;
   /** Reads in a row that brought nothing new. */
   quiet: number;
+  /** GitHub says pending, no known row runs, and the commit statuses that may be the reason have not answered (PAN-7420). */
+  statusUnknown?: boolean;
 }
 
 interface RepoState {
@@ -300,9 +302,13 @@ export class GitHubStateReader {
     if (!state) return this.#listedAt === null ? saved : null;
     if (state.view) return state.view;
     const { store } = this.#deps;
+    const statusUnknown = (record: PrRecord): boolean => {
+      const [last, seen] = [state.checks.get(record.key.number), state.rollups.get(record.key.number)];
+      return last?.statusUnknown === true && last.sha === record.headSha && seen?.sha === record.headSha && seen.rollup === 'pending';
+    };
     const answer = <T>(value: T, confirmedAt: number): LocalAnswer<T> => ({ value, confirmedAt, restored: false });
     const local = (record: PrRecord): LocalPullRequest => ({
-      ...record, checkRows: store.checkRows(record),
+      ...record, checkRows: store.checkRows(record), advisoryRows: store.advisoryRows(record), statusUnknown: statusUnknown(record),
       checksRead: record.headSha !== null && store.checksFreshness(record.key.repository, record.headSha)?.complete === true,
     });
     state.view = {
@@ -962,16 +968,22 @@ export class GitHubStateReader {
     const last = state.checks.get(number);
     const unchanged = last?.sha === sha && last.rollup === rollup;
     const before = store.checkRows(record);
+    // Pending, and no known row runs: only a commit status can be the reason (PAN-7420).
+    const unexplained = () => rollup === 'pending' && ![...store.checkRows(record), ...store.advisoryRows(record)].some(isRunning);
+    // Most repositories report no commit status, or finished ones: only a new sign is worth the second request. A failed
+    // rollup hides one: it stays failed, through an advisory check, whatever a required status does. Unchanged is a 304.
+    const statuses = !unchanged || rollup === 'failure' || unexplained() || before.some((row) => row.context !== undefined && isRunning(row));
+    if (last && unexplained()) {
+      // Until they answer, the finished rows are not the whole truth.
+      state.checks.set(number, { ...last, statusUnknown: true });
+      this.#touch(repository);
+    }
     const startedAt = Date.now();
-    const { commit, ...read } = await readCommitChecks(repository, sha, (request) => this.#request(request), {
-      // Most repositories report no commit status, or finished ones: only a new sign is worth the second request. A failed
-      // rollup hides one: it stays failed, through an advisory check, whatever a required status does. Unchanged is a 304.
-      statuses: !unchanged || rollup === 'failure' || before.some((row) => row.context !== undefined && isRunning(row)),
-    });
+    const { commit, ...read } = await readCommitChecks(repository, sha, (request) => this.#request(request), { statuses });
     store.applyChecksRead(repository, sha, read, startedAt);
     commit();
     const same = unchanged && JSON.stringify(store.checkRows(record)) === JSON.stringify(before);
-    state.checks.set(number, { sha, rollup, at: startedAt, quiet: same ? last.quiet + 1 : 0 });
+    state.checks.set(number, { sha, rollup, at: startedAt, quiet: same ? last.quiet + 1 : 0, statusUnknown: !statuses && unexplained() });
     this.#touch(repository);
   }
 }
