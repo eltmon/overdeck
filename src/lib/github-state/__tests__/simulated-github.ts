@@ -1,0 +1,193 @@
+/**
+ * PAN-7396: a GitHub for tests. It answers the pulse and the reader's REST
+ * reads from one world, counts every request, and can be unreachable. Requests
+ * pass the real door (`networkCall`), so the breaker and the caps take part.
+ *
+ * It holds the ETags itself. A test that uses the real `github-rest.js` mocks
+ * `commitEtags` and `forgetEtags` onto `etags`, as `reader.test.ts` does.
+ */
+import type { GitHubRestRequest, GitHubRestResult } from '../../github-quota/github-rest.js';
+import { networkCall } from '../../network/network-call.js';
+
+export interface SimulatedCheck { id: number; name: string; status: string; conclusion: string | null }
+export interface SimulatedPr {
+  number: number;
+  state?: 'open' | 'closed' | 'merged';
+  sha?: string;
+  branch?: string;
+  mergeable?: boolean | null;
+  updatedAt?: string;
+  reviewDecision?: string | null;
+  reviewRequested?: boolean;
+  fork?: boolean;
+  bot?: boolean;
+  /** The repository no longer has it. */
+  gone?: boolean;
+}
+export interface SimulatedRepository {
+  prs: SimulatedPr[];
+  issuesAt: string | null;
+  head: { sha: string; rollup: string | null };
+  /** Check runs by commit. The rollup of a commit is judged from these, advisory checks included. */
+  checks: Record<string, SimulatedCheck[]>;
+  /** The message GitHub answers instead of the repository. */
+  unreadable: string | null;
+}
+export interface SimulatedRequest { at: number; kind: 'graphql' | 'rest'; path: string; repositories: string[]; status: number; etag?: string | undefined }
+
+const DEFAULT_TIME = '2026-12-25T11:00:00Z';
+
+export class SimulatedGitHub {
+  readonly repositories = new Map<string, SimulatedRepository>();
+  /** Every request that reached the network, answered or not. */
+  readonly requests: SimulatedRequest[] = [];
+  /** No connection can be made. */
+  down = false;
+  /** Fails a request that would have been answered. */
+  fail: ((request: SimulatedRequest) => Error | null) | null = null;
+  perPage = 100;
+  inFlight = 0;
+  mostInFlight = 0;
+
+  constructor(readonly etags: Map<string, string> = new Map()) {}
+
+  add(name: string, repository: Partial<SimulatedRepository> = {}): SimulatedRepository {
+    const added = { prs: [], issuesAt: DEFAULT_TIME, head: { sha: 'main-1', rollup: 'SUCCESS' }, checks: {}, unreadable: null, ...repository };
+    this.repositories.set(name.toLowerCase(), added);
+    return added;
+  }
+
+  pr(repository: string, number: number): SimulatedPr {
+    return this.repositories.get(repository.toLowerCase())!.prs.find((pr) => pr.number === number)!;
+  }
+
+  count(from = 0, to = Infinity, kind?: SimulatedRequest['kind']): number {
+    return this.requests.filter((request) => request.at >= from && request.at < to && (kind === undefined || request.kind === kind)).length;
+  }
+
+  /** Paths of the REST reads, without the query. */
+  restPaths(): string[] {
+    return this.requests.filter((request) => request.kind === 'rest').map((request) => request.path.split('?')[0]!);
+  }
+
+  readonly graphql = (query: string, signal?: AbortSignal): Promise<{ data: unknown; errors: unknown }> => {
+    const targets = [...query.matchAll(/^r(\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{(.*)\}$/gm)]
+      .map(([, index, owner, name, body]) => ({ alias: `r${index}`, repository: `${owner}/${name}`, body: body! }));
+    return this.#send({ kind: 'graphql', path: 'graphql', repositories: targets.map((target) => target.repository) }, signal, () => {
+      const errors: unknown[] = [];
+      const data: Record<string, unknown> = { rateLimit: { cost: 1, remaining: 4_999, limit: 5_000, resetAt: DEFAULT_TIME } };
+      for (const { alias, repository, body } of targets) {
+        const found = this.repositories.get(repository.toLowerCase());
+        const reason = found ? found.unreadable : `Could not resolve to a Repository with the name '${repository}'.`;
+        data[alias] = reason === null ? this.#graphqlRepository(found!, body) : null;
+        if (reason !== null) errors.push({ type: 'NOT_FOUND', path: [alias], message: reason });
+      }
+      return { status: 200, result: { data, errors } };
+    });
+  };
+
+  readonly rest = <T>(request: Pick<GitHubRestRequest, 'repo' | 'path' | 'etagKey' | 'deferEtag'>): Promise<GitHubRestResult<T>> => {
+    const etag = request.etagKey === undefined ? undefined : this.etags.get(request.etagKey);
+    return this.#send<GitHubRestResult<T>>({ kind: 'rest', path: request.path, repositories: [request.repo], etag }, undefined, () => {
+      const answer = this.#restAnswer(request.repo, request.path);
+      if (answer === null) return { status: 404, result: { status: 404 } };
+      const current = JSON.stringify(answer);
+      if (etag === current) return { status: 304, result: { status: 304 } };
+      if (request.etagKey !== undefined && request.deferEtag !== true) this.etags.set(request.etagKey, current);
+      return { status: 200, result: { status: 200, body: answer.body as T, etag: current, nextPath: answer.nextPath } };
+    });
+  };
+
+  #send<T>(request: Omit<SimulatedRequest, 'at' | 'status'>, signal: AbortSignal | undefined, answer: () => { status: number; result: T }): Promise<T> {
+    return networkCall({ host: 'api.github.com', lane: 'pulse', ...(signal ? { signal } : {}) }, async () => {
+      const sent: SimulatedRequest = { ...request, at: Date.now(), status: 0 };
+      this.requests.push(sent);
+      this.inFlight += 1;
+      this.mostInFlight = Math.max(this.mostInFlight, this.inFlight);
+      try {
+        await Promise.resolve();
+        if (this.down) throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND api.github.com'), { code: 'ENOTFOUND' }) });
+        const failure = this.fail?.(sent);
+        if (failure) throw failure;
+        const { status, result } = answer();
+        sent.status = status;
+        return result;
+      } finally {
+        this.inFlight -= 1;
+      }
+    });
+  }
+
+  #rollup(repository: SimulatedRepository, sha: string): string | null {
+    const checks = repository.checks[sha] ?? [];
+    if (checks.length === 0) return null;
+    if (checks.some((check) => check.status !== 'completed')) return 'PENDING';
+    return checks.some((check) => check.conclusion === 'failure') ? 'FAILURE' : 'SUCCESS';
+  }
+
+  #graphqlPr(repository: SimulatedRepository, pr: SimulatedPr): unknown {
+    const { number, state = 'open', sha = `sha-${number}`, updatedAt = DEFAULT_TIME, mergeable = true } = pr;
+    const rollup = this.#rollup(repository, sha);
+    return {
+      number, state: state.toUpperCase(), title: `PR ${number}`, isDraft: false, updatedAt,
+      mergedAt: state === 'merged' ? updatedAt : null, closedAt: state === 'open' ? null : updatedAt,
+      headRefName: pr.branch ?? `feature/pan-${number}`, headRefOid: sha, baseRefName: 'main', isCrossRepository: pr.fork === true,
+      author: pr.bot ? { __typename: 'Bot', login: 'dependabot' } : { __typename: 'User', login: 'octo' },
+      mergeCommit: state === 'merged' ? { oid: `merge-${number}` } : null,
+      mergeable: mergeable === null ? 'UNKNOWN' : mergeable ? 'MERGEABLE' : 'CONFLICTING',
+      reviewDecision: pr.reviewDecision ?? null, reviewRequests: { totalCount: pr.reviewRequested ? 1 : 0 },
+      headRef: { target: { oid: sha, statusCheckRollup: rollup === null ? null : { state: rollup } } },
+    };
+  }
+
+  #sorted(repository: SimulatedRepository, open: boolean): SimulatedPr[] {
+    return repository.prs.filter((pr) => pr.gone !== true && ((pr.state ?? 'open') === 'open') === open)
+      .sort((a, b) => Date.parse(b.updatedAt ?? DEFAULT_TIME) - Date.parse(a.updatedAt ?? DEFAULT_TIME));
+  }
+
+  #graphqlRepository(repository: SimulatedRepository, body: string): unknown {
+    const page = (part: string) => Number(new RegExp(`${part}:pullRequests\\([^)]*first:(\\d+)`).exec(body)?.[1]);
+    const open = this.#sorted(repository, true);
+    const branch = { name: 'main', target: { oid: repository.head.sha, statusCheckRollup: repository.head.rollup === null ? null : { state: repository.head.rollup } } };
+    return {
+      issues: { nodes: repository.issuesAt === null ? [] : [{ updatedAt: repository.issuesAt }] },
+      branch,
+      ...(body.includes(' ci:ref(') ? { ci: { ...branch, name: /refs\/heads\/([^"]+)/.exec(body)![1] } } : {}),
+      open: { totalCount: open.length, nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) },
+      finished: { nodes: this.#sorted(repository, false).slice(0, page('finished')).map((pr) => this.#graphqlPr(repository, pr)) },
+      ...Object.fromEntries([...body.matchAll(/ p(\d+):pullRequest/g)].map(([, number]) => {
+        const pr = repository.prs.find((candidate) => candidate.number === Number(number) && candidate.gone !== true);
+        return [`p${number}`, pr ? this.#graphqlPr(repository, pr) : null];
+      })),
+    };
+  }
+
+  #restPr({ number, state = 'open', sha = `sha-${number}`, updatedAt = DEFAULT_TIME, branch = `feature/pan-${number}`, reviewRequested, fork, bot }: SimulatedPr): unknown {
+    return {
+      number, title: `PR ${number}`, state: state === 'open' ? 'open' : 'closed', merged: state === 'merged', draft: false, updated_at: updatedAt,
+      merged_at: state === 'merged' ? updatedAt : null, closed_at: state === 'open' ? null : updatedAt, merge_commit_sha: `merge-${number}`,
+      head: { ref: branch, sha, repo: { id: fork ? 2 : 1 } }, base: { ref: 'main', repo: { id: 1 } }, user: { login: bot ? 'dependabot[bot]' : 'octo' },
+      requested_reviewers: reviewRequested ? [{}] : [], requested_teams: [],
+    };
+  }
+
+  #restAnswer(name: string, path: string): { body: unknown; nextPath: string | null } | null {
+    const repository = this.repositories.get(name.toLowerCase());
+    const url = new URL(path, 'https://api.github.com/');
+    if (!repository || repository.unreadable !== null) return null;
+    const commit = /\/commits\/([^/]+)\/(check-runs|status)$/.exec(url.pathname);
+    if (commit) return { body: commit[2] === 'status' ? { statuses: [] } : { check_runs: repository.checks[commit[1]!] ?? [] }, nextPath: null };
+    if (url.pathname.includes('/actions/')) return { body: { workflow_runs: [] }, nextPath: null };
+    const one = /\/pulls\/(\d+)$/.exec(url.pathname);
+    if (one) {
+      const pr = repository.prs.find((candidate) => candidate.number === Number(one[1]) && candidate.gone !== true);
+      return pr ? { body: this.#restPr(pr), nextPath: null } : null;
+    }
+    const page = Number(url.searchParams.get('page') ?? 1);
+    const open = this.#sorted(repository, true);
+    return {
+      body: open.slice((page - 1) * this.perPage, page * this.perPage).map((pr) => this.#restPr(pr)),
+      nextPath: open.length > page * this.perPage ? `repos/${name}/pulls?state=open&page=${page + 1}` : null,
+    };
+  }
+}

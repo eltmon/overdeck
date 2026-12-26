@@ -9,7 +9,6 @@ vi.mock('../../../src/lib/github-quota/sampler.js', () => ({ refreshStaleRateLim
 
 import { doctorGithubQuotaCommand } from '../../../src/cli/commands/doctor-github-quota.js';
 import { appendLedgerEntry, type LedgerEntryInput } from '../../../src/lib/github-quota/ledger.js';
-import { appendSoakEntry } from '../../../src/lib/github-state/soak-log.js';
 import { recordGitHubRefusal } from '../../../src/lib/github-quota/pause-gate.js';
 
 function call(overrides: Partial<LedgerEntryInput>): LedgerEntryInput {
@@ -71,34 +70,6 @@ describe('pan doctor github-quota (PAN-4264)', () => {
     expect(text).toMatch(/no answer/);
     expect(text).toMatch(/pr-cache\s+3\s+0\s+1\s+4\s+no/);
     expect(refreshLimits).toHaveBeenCalled();
-  });
-
-  it('reports the hours in shadow, the unexplained divergences and the events the App lacks (PAN-6698 WI-15)', async () => {
-    const print = async () => {
-      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-      await doctorGithubQuotaCommand();
-      const text = log.mock.calls.map(([line]) => String(line)).join('\n');
-      log.mockRestore();
-      return text;
-    };
-    expect(await print()).toContain('no record yet');
-
-    const hour = 60 * 60_000;
-    const now = Date.now();
-    const ago = (hours: number) => new Date(now - hours * hour).toISOString();
-    const beat = {
-      kind: 'heartbeat' as const, mode: 'shadow', compared: 40, late: 2, unexplained: 0, uncovered: { mergeable: 3 },
-      requests: { app: 20, user: 30, graphql: 5, notModified: 45 }, repositories: { tracked: 9, seeded: 8 }, missingEvents: { 'eltmon/overdeck': ['workflow_run', 'push'] },
-    };
-    await appendSoakEntry({ ...beat, ts: ago(4), coversMs: 2 * hour });
-    await appendSoakEntry({ ts: ago(3.5), kind: 'divergence', subject: 'eltmon/overdeck#7', field: 'mergeable', listing: 'false', store: 'true' });
-    await appendSoakEntry({ ...beat, ts: ago(3), coversMs: hour });
-    const text = await print();
-    expect(text).toContain('shadow mode, 3.0 h observed');
-    expect(text).toContain('0.5 h of 48 h without an unexplained divergence');
-    expect(text).toContain('not ready');
-    expect(text).toContain('eltmon/overdeck#7 mergeable: listing false, store true');
-    expect(text).toContain('does not send workflow_run (the CI head is read over REST), push');
   });
 
   it('names the skipped project and the repo without the App in the text output', async () => {

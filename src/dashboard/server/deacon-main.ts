@@ -9,6 +9,7 @@ import {
 } from '../../lib/cloister/deacon-lite.js';
 import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '../../lib/cloister/agent-status-events.js';
 import { createDeaconEventClient } from '../../lib/cloister/deacon-event-client.js';
+import { startRemoteGitHubLocalState } from '../../lib/github-state/remote-local-state.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
 import type { DomainEvent } from '@overdeck/contracts';
 
@@ -33,6 +34,9 @@ function domainEvent(type: string, payload: unknown): Omit<DomainEvent, 'sequenc
     payload,
   } as Omit<DomainEvent, 'sequence'>;
 }
+
+// PAN-7396: patrols read GitHub state from the dashboard, never from GitHub.
+const stopGitHubLocalState = startRemoteGitHubLocalState({ dashboardUrl: internalDashboardUrl(), token: ensureInternalToken() });
 
 setActivityEventStoreProvider(() => eventClient);
 setCloisterEventStoreProvider(() => eventClient);
@@ -79,6 +83,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[deacon-child] received ${signal}; stopping Cloister`);
+  stopGitHubLocalState();
   try {
     getCloisterService().stop();
   } catch (err) {

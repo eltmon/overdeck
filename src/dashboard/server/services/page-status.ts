@@ -86,6 +86,19 @@ const state = createWatchedReads('page-status', pageStatusSources, (revision) =>
 setPageStatusWake(state.wake);
 let hearsEvents = false;
 
+const openedListeners = new Set<() => void>();
+
+/** Whether a dashboard page is visible somewhere. */
+export function isPageOpen(): boolean {
+  return listeners.size > 0;
+}
+
+/** Called each time a page becomes visible. A listener must not throw. */
+export function onPageOpened(listener: () => void): () => void {
+  openedListeners.add(listener);
+  return () => { openedListeners.delete(listener); };
+}
+
 /** Check the answers until the returned release is called. `listener` gets the current revision, then each new one. */
 export function subscribePageStatus(listener: (revision: number) => void): () => void {
   if (!hearsEvents) {
@@ -96,6 +109,7 @@ export function subscribePageStatus(listener: (revision: number) => void): () =>
   listeners.add(listener);
   const release = state.retain();
   listener(state.revision());
+  for (const opened of openedListeners) opened();
   return () => {
     listeners.delete(listener);
     release();

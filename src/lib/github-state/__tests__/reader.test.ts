@@ -1,380 +1,550 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { GitHubRestResult } from '../../github-quota/github-rest.js';
 import { GitHubQuotaPausedError } from '../../github-quota/pause-gate.js';
-import { GITHUB_STATE_HOURLY_LIMIT, GitHubStateReader, type GitHubStateReaderDeps } from '../reader.js';
-import { readReviewDecisions } from '../review-batch.js';
+import { hostReachability, MAX_WAIT_MS, resetBreakersForTests } from '../../network/breaker.js';
+import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
+import { networkCall, resetNetworkCallsForTests } from '../../network/network-call.js';
+import { localStateFrom } from '../local-view.js';
+import { gitHubLocalState, gitHubLocalStateForDisplay, setGitHubLocalState } from '../local-state.js';
+import {
+  FIRST_PULSE_DELAY_MS, GITHUB_STATE_HOURLY_LIMIT, GitHubStateReader, STARTUP_MS, STARTUP_READS, type GitHubStateReaderDeps,
+} from '../reader.js';
 import { GitHubStateStore } from '../store.js';
+import { SimulatedGitHub } from './simulated-github.js';
 
-const { committed, forgotten } = vi.hoisted(() => ({ committed: new Map<string, string>(), forgotten: [] as string[] }));
+const { committed } = vi.hoisted(() => ({ committed: new Map<string, string>() }));
 vi.mock('../../github-quota/github-rest.js', () => ({
   commitEtags: (entries: Array<{ etagKey: string; etag: string }>) => entries.forEach(({ etagKey, etag }) => committed.set(etagKey, etag)),
-  forgetEtags: (keys: string[]) => keys.forEach((key) => { committed.delete(key); forgotten.push(key); }),
+  forgetEtags: (keys: string[]) => keys.forEach((key) => committed.delete(key)),
 }));
 
 const REPO = 'o/r';
-const START = Date.parse('2026-12-19T12:00:00Z');
+const START = Date.parse('2026-12-25T12:00:00Z');
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const LATER = '2026-12-25T12:30:00Z';
+const check = (id: number, name: string, status = 'completed', conclusion: string | null = status === 'completed' ? 'success' : null) => ({ id, name, status, conclusion });
 
-interface FakePr { number: number; sha?: string; mergeable?: boolean | null; updated?: string; state?: string; merged?: boolean }
-const restPr = ({ number, sha = `sha-${number}`, mergeable, updated = '2026-12-19T11:00:00Z', state = 'open', merged = false }: FakePr) => ({
-  number, state, merged, updated_at: updated, head: { ref: `feature/pan-${number}`, sha, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } },
-  ...(mergeable === undefined ? {} : { mergeable }),
-});
-
-/** A GitHub with ETags: an unchanged resource asked for with its committed ETag answers 304. */
-function fakeGitHub() {
-  const world = {
-    prs: [] as FakePr[],
-    perPage: 100,
-    checks: {} as Record<string, Array<{ id: number; name: string; status: string; conclusion: string | null }>>,
-    fail: null as ((path: string) => Error | null) | null,
-  };
-  const requests: Array<{ at: number; path: string; etag: string | undefined; status: number }> = [];
-  const answer = (path: string): { body: unknown; nextPath: string | null } => {
-    const url = new URL(path, 'https://api.github.com/');
-    if (url.pathname.endsWith('/check-runs')) return { body: { check_runs: world.checks[url.pathname.split('/')[5]!] ?? [] }, nextPath: null };
-    if (url.pathname.endsWith('/status')) return { body: { statuses: [] }, nextPath: null };
-    const one = /\/pulls\/(\d+)$/.exec(url.pathname);
-    if (one) return { body: restPr({ mergeable: null, ...world.prs.find((pr) => pr.number === Number(one[1]))! }), nextPath: null };
-    const page = Number(url.searchParams.get('page') ?? 1);
-    const open = world.prs.filter((pr) => (pr.state ?? 'open') === 'open');
-    const rows = open.slice((page - 1) * world.perPage, page * world.perPage).map(({ mergeable: _mergeable, ...pr }) => restPr(pr));
-    return { body: rows, nextPath: open.length > page * world.perPage ? `repos/${REPO}/pulls?page=${page + 1}` : null };
-  };
-  const rest = vi.fn(async (request: { path: string; etagKey?: string; deferEtag?: boolean }): Promise<GitHubRestResult<never>> => {
-    const etag = request.etagKey ? committed.get(request.etagKey) : undefined;
-    const log = { at: Date.now() - START, path: request.path, etag, status: 0 };
-    requests.push(log);
-    const failure = world.fail?.(request.path);
-    if (failure) throw failure;
-    const { body, nextPath } = answer(request.path);
-    const current = JSON.stringify([body, nextPath]);
-    log.status = etag === current ? 304 : 200;
-    if (log.status === 304) return { status: 304 };
-    if (request.etagKey && !request.deferEtag) committed.set(request.etagKey, current);
-    return { status: 200, body: body as never, etag: current, nextPath };
-  });
-  const times = (pattern: RegExp) => requests.filter((request) => pattern.test(request.path)).map((request) => Math.round(request.at / SECOND));
-  return { world, requests, rest, times };
-}
-
-const LIST = /pulls\?/;
-const ONE = /pulls\/\d+$/;
-const CHECKS = /check-runs/;
-
-let reader: GitHubStateReader;
+let github: SimulatedGitHub;
 let store: GitHubStateStore;
-function start(github: ReturnType<typeof fakeGitHub>, overrides: Partial<GitHubStateReaderDeps> = {}) {
+let reader: GitHubStateReader;
+let unregister: () => void = () => undefined;
+
+function start(overrides: Partial<GitHubStateReaderDeps> = {}): void {
   store = new GitHubStateStore();
   reader = new GitHubStateReader({
-    store, rest: github.rest as GitHubStateReaderDeps['rest'], readReviews: async () => new Map(), readCi: async () => undefined, ci: () => null,
-    listRepositories: async () => ['O/R'], interest: async () => new Set([0]), webhooksArrive: () => false, poolOf: async () => 'user', ...overrides,
+    store, graphql: github.graphql, rest: github.rest as GitHubStateReaderDeps['rest'],
+    readCi: async () => undefined, ciBranch: () => 'main', ciUnsettled: () => ({ running: false, unidentified: false }),
+    listRepositories: async () => [...github.repositories.keys()],
+    // Every open PR is one somebody works on.
+    interest: async (repository) => new Set(store.listOpenPrs(repository).map((record) => record.key.number)),
+    heldPullRequests: () => [], heldRepositories: async () => [], webhooksArrive: () => false, attended: async () => true, poolOf: async () => 'user', ...overrides,
   });
+  unregister = setGitHubLocalState(localStateFrom((repository) => reader.view(repository), {
+    refresh: (options) => reader.refresh(options?.repository), hold: (repository) => reader.hold(repository), onChange: (listener) => reader.onChange(listener),
+  }));
   reader.start();
 }
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+/** The first pulse and what it asked for. */
+const seed = () => pass(FIRST_PULSE_DELAY_MS + SECOND);
+const pulses = () => github.requests.filter((request) => request.kind === 'graphql');
+const pulseTimes = () => pulses().map((request) => Math.round((request.at - START) / SECOND));
+const reads = (part: string) => github.restPaths().filter((path) => path.includes(part)).length;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   committed.clear();
-  forgotten.length = 0;
+  resetBreakersForTests(() => 0.5);
+  resetNetworkCallsForTests();
+  resetDataModeForTests();
+  github = new SimulatedGitHub(committed);
 });
 afterEach(() => {
   reader.stop();
+  unregister();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
-describe('GitHubStateReader cadence (PAN-6698 D-6)', () => {
-  it('with webhooks: lists every 15 minutes and reads no PR outside the interest set', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7 }];
-    start(github, { webhooksArrive: () => true });
-    await vi.advanceTimersByTimeAsync(31 * MINUTE);
-    expect(github.times(LIST)).toEqual([0, 900, 1800]);
-    expect(github.requests).toHaveLength(3);
+/** This machine's shape: 27 repositories, 8 of them with open PRs, 20 PRs in all, their checks finished. */
+function manyRepositories(): void {
+  for (let index = 0; index < 27; index += 1) {
+    const prs = index < 8 ? Array.from({ length: index < 4 ? 4 : 1 }, (_, at) => ({ number: at + 1 })) : [];
+    github.add(`o/r${index}`, { prs, checks: Object.fromEntries(prs.map((pr) => [`sha-${pr.number}`, [check(1, 'lint')]])) });
+  }
+}
+
+describe('request budgets (PAN-7396)', () => {
+  it('AC-1: an idle hour with 27 repositories and no webhooks takes 12 pulses and nothing else', async () => {
+    manyRepositories();
+    start();
+    await pass(30 * MINUTE);
+    const from = Date.now();
+    await pass(HOUR);
+    expect(github.count(from)).toBe(12);
+    expect(github.count(from, Infinity, 'rest')).toBe(0);
+    expect(new Set(pulses().at(-1)!.repositories).size).toBe(27);
   });
 
-  it('with webhooks: reads a PR of interest once, then only when its running checks go quiet', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7, mergeable: true }];
-    github.world.checks['sha-7'] = [{ id: 1, name: 'lint', status: 'in_progress', conclusion: null }];
-    start(github, { webhooksArrive: () => true, interest: async () => new Set([7]) });
-    await vi.advanceTimersByTimeAsync(9 * MINUTE);
-    expect([github.times(ONE), github.times(CHECKS)]).toEqual([[0], [0]]);
-    store.applyCheckRun(REPO, 'sha-7', { id: 2, suiteId: null, name: 'test', status: 'in_progress', conclusion: null, completedAt: null });
-    await vi.advanceTimersByTimeAsync(9 * MINUTE);
-    expect(github.times(CHECKS)).toEqual([0]);
-    await vi.advanceTimersByTimeAsync(2 * MINUTE);
-    expect(github.times(CHECKS)).toEqual([0, 19 * 60]);
+  it('the first hour of a machine that never saved anything: one pulse seeds every repository, and the checks follow slowly', async () => {
+    manyRepositories();
+    start();
+    await seed();
+    expect(github.count(0, Infinity, 'graphql')).toBe(1);
+    expect(Array.from({ length: 27 }, (_, index) => gitHubLocalState()!.openPullRequests(`o/r${index}`)?.value.length)).toEqual([4, 4, 4, 4, 1, 1, 1, 1, ...Array<number>(19).fill(0)]);
+    await pass(STARTUP_MS - 10 * SECOND);
+    expect(github.count(0, Infinity, 'rest')).toBe(STARTUP_READS);
+    await pass(HOUR - STARTUP_MS);
+    // 20 PRs, two requests each, once.
+    expect(github.count(0, Infinity, 'rest')).toBeLessThanOrEqual(STARTUP_READS + 40);
+    expect(github.mostInFlight).toBe(1);
   });
 
-  it('without webhooks: lists every minute, and reads checks every minute while they run and every 10 minutes after', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7, mergeable: true }];
-    github.world.checks['sha-7'] = [{ id: 1, name: 'lint', status: 'in_progress', conclusion: null }];
-    start(github, { interest: async () => new Set([7]) });
-    await vi.advanceTimersByTimeAsync(2 * MINUTE + SECOND);
-    expect(github.times(LIST)).toEqual([0, 60, 120]);
-    expect(github.times(CHECKS)).toEqual([0, 60, 120]);
-    github.world.checks['sha-7'] = [{ id: 1, name: 'lint', status: 'completed', conclusion: 'success' }];
-    await vi.advanceTimersByTimeAsync(20 * MINUTE);
-    expect(github.times(CHECKS)).toEqual([0, 60, 120, 180, 780]);
-    expect(store.getPrByNumber(REPO, 7)?.checks).toBe('green');
+  it('AC-5: an idle hour in low-data mode takes 4 requests', async () => {
+    manyRepositories();
+    setDataModeState({ setting: 'low', low: true, reason: 'set in the config' });
+    start();
+    await pass(30 * MINUTE);
+    const from = Date.now();
+    await pass(HOUR);
+    expect(github.count(from)).toBe(4);
   });
 
-  it('stops reading a PR that leaves the interest set', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7, mergeable: true }];
-    let interest = new Set([7]);
-    start(github, { interest: async () => interest });
-    await vi.advanceTimersByTimeAsync(MINUTE + SECOND);
-    interest = new Set();
-    await vi.advanceTimersByTimeAsync(10 * MINUTE);
-    expect(github.times(CHECKS)).toEqual([0, 60]);
-  });
-
-  it('without webhooks: lists a repository nobody needs every 5 minutes', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7 }];
-    start(github, { interest: async () => new Set() });
-    await vi.advanceTimersByTimeAsync(11 * MINUTE);
-    expect(github.times(LIST)).toEqual([0, 300, 600]);
-    expect(github.requests).toHaveLength(3);
-  });
-
-  it('polls again within a minute of the relay stopping', async () => {
-    const github = fakeGitHub();
+  it('asks every 15 minutes while webhooks arrive for every active repository, and every 5 once they stop', async () => {
     let live = true;
-    start(github, { webhooksArrive: () => live });
-    await vi.advanceTimersByTimeAsync(5 * MINUTE + SECOND);
+    github.add(REPO, { prs: [{ number: 7 }], checks: { 'sha-7': [check(1, 'lint')] } });
+    github.add('o/quiet');
+    start({ webhooksArrive: (repository) => live && repository === REPO });
+    await pass(31 * MINUTE);
+    expect(pulseTimes()).toEqual([5, 905, 1805]);
     live = false;
-    await vi.advanceTimersByTimeAsync(2 * MINUTE);
-    expect(github.times(LIST)).toEqual([0, 360, 420]);
+    await pass(11 * MINUTE);
+    expect(pulseTimes().slice(3)).toEqual([2105, 2405]);
   });
 
-  it('reads mergeable 5, 15 and 45 seconds after a webhook without it, and stops at an answer', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7, mergeable: true }];
-    start(github, { webhooksArrive: () => true, interest: async () => new Set([7]) });
-    await vi.advanceTimersByTimeAsync(MINUTE);
-    github.world.prs = [{ number: 7, sha: 'sha-new', mergeable: null }];
-    store.applyPr(REPO, { number: 7, headSha: 'sha-new', mergeable: null });
-    reader.wantMergeable(REPO, 7);
-    await vi.advanceTimersByTimeAsync(5 * MINUTE);
-    expect(github.times(ONE)).toEqual([0, 65, 75, 105]);
-
-    reader.wantMergeable(REPO, 7);
-    await vi.advanceTimersByTimeAsync(6 * SECOND);
-    github.world.prs = [{ number: 7, sha: 'sha-new', mergeable: false }];
-    await vi.advanceTimersByTimeAsync(5 * MINUTE);
-    expect(github.times(ONE)).toEqual([0, 65, 75, 105, 365, 375]);
-    expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(false);
+  it('asks every 30 minutes with no page open and nothing running', async () => {
+    github.add(REPO);
+    start({ attended: async () => false });
+    await pass(HOUR);
+    expect(pulseTimes()).toEqual([5, 1805]);
   });
 
-  it('a 304 restores the mergeable a merge into the base cleared, after the last retry', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7, mergeable: true }];
-    start(github, { webhooksArrive: () => true, interest: async () => new Set([7]) });
-    await vi.advanceTimersByTimeAsync(SECOND);
-    store.applyPr(REPO, { number: 7, mergeable: null });
-    reader.wantMergeable(REPO, 7);
-    await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(github.requests.filter((request) => ONE.test(request.path)).map((request) => request.status)).toEqual([200, 304, 304, 304]);
+  it('follow-ups of many busy repositories share one pulse every 2 minutes, and in low-data mode wait for the next full one', async () => {
+    manyRepositories();
+    start({ webhooksArrive: () => true });
+    await pass(30 * MINUTE);
+    const busyHour = async () => {
+      const from = Date.now();
+      for (let at = 0; at < 180; at += 1) {
+        reader.askSoon(`o/r${at % 8}`);
+        await pass(20 * SECOND);
+      }
+      return github.count(from);
+    };
+    // With the 4 full ones, 2 of which came when a shared one was due anyway.
+    expect(await busyHour()).toBe(32);
+    setDataModeState({ setting: 'low', low: true, reason: 'iPhone hotspot' });
+    expect(await busyHour()).toBe(4);
+  });
+
+  it('stops at its own hourly limit, whatever goes wrong', async () => {
+    github.add(REPO, { prs: Array.from({ length: 30 }, (_, index) => ({ number: index + 1 })) });
+    start({ heldPullRequests: () => Array.from({ length: 30 }, (_, index) => index + 1), heldRepositories: async () => [REPO] });
+    for (const pr of github.repositories.get(REPO)!.prs) github.repositories.get(REPO)!.checks[`sha-${pr.number}`] = [check(1, 'lint', 'queued')];
+    await pass(59 * MINUTE);
+    expect(reader.usage().user).toBe(GITHUB_STATE_HOURLY_LIMIT);
+  });
+});
+
+describe('what a pulse makes the reader read', () => {
+  it('learns a new and a changed PR from the pulse alone, and tells who listens', async () => {
+    const repository = github.add(REPO, { prs: [{ number: 7 }] });
+    start();
+    await seed();
+    const heard = vi.fn();
+    gitHubLocalState()!.onChange(heard);
+    repository.prs.push({ number: 8, updatedAt: LATER, bot: true, reviewRequested: true });
+    Object.assign(github.pr(REPO, 7), { reviewDecision: 'APPROVED', mergeable: false });
+    await pass(5 * MINUTE);
+    expect(heard).toHaveBeenCalledWith([REPO]);
+    expect(gitHubLocalState()!.pullRequestByHead(REPO, 'feature/PAN-8')?.value).toMatchObject({ key: { number: 8 }, author: 'dependabot[bot]', reviewRequested: true });
+    expect(gitHubLocalState()!.pullRequest(REPO, 7)?.value).toMatchObject({ reviewDecision: 'APPROVED', mergeable: false });
+    // Neither commit has a check, and the pulse says so.
+    expect(github.count(0, Infinity, 'rest')).toBe(0);
+    expect(gitHubLocalState()!.pullRequest(REPO, 7)?.value).toMatchObject({ checks: 'pending', checkRows: [], checksRead: true });
+  });
+
+  it('notices a check that finishes although the PR\'s updatedAt does not move', async () => {
+    const repository = github.add(REPO, { prs: [{ number: 7 }], checks: { 'sha-7': [check(1, 'lint', 'in_progress')] } });
+    start();
+    await seed();
+    expect(store.getPrByNumber(REPO, 7)?.checks).toBe('pending');
+    repository.checks['sha-7'] = [check(1, 'lint')];
+    await pass(5 * MINUTE);
+    expect(store.getPrByNumber(REPO, 7)?.checks).toBe('green');
+    const after = github.count(0, Infinity, 'rest');
+    await pass(HOUR);
+    expect(github.count(0, Infinity, 'rest')).toBe(after);
+  });
+
+  it('notices it too while an advisory check keeps the rolled-up state pending', async () => {
+    const advisory = check(9, 'CodeRabbit', 'in_progress');
+    const repository = github.add(REPO, { prs: [{ number: 7 }], checks: { 'sha-7': [check(1, 'lint', 'in_progress'), advisory] } });
+    start();
+    await seed();
+    repository.checks['sha-7'] = [check(1, 'lint'), advisory];
+    await pass(5 * MINUTE);
+    expect(store.getPrByNumber(REPO, 7)?.checks).toBe('green');
+    // A job that needed `lint` starts afterwards; the rollup still says pending.
+    repository.checks['sha-7'] = [check(1, 'lint'), check(2, 'test', 'completed', 'failure'), { ...advisory }];
+    await pass(6 * MINUTE);
+    expect(store.getPrByNumber(REPO, 7)?.checks).toBe('red');
+  });
+
+  it('reads a check that never ends ever more rarely', async () => {
+    github.add(REPO, { prs: [{ number: 7 }], checks: { 'sha-7': [check(1, 'stuck', 'queued')] } });
+    start();
+    await pass(2 * HOUR);
+    const times = github.requests.filter((request) => request.path.includes('check-runs')).map((request) => Math.round((request.at - START) / MINUTE));
+    expect(times).toEqual([0, 5, 15, 35, 75]);
+  });
+
+  it('learns from the list of finished PRs that one merged, without another read', async () => {
+    github.add(REPO, { prs: [{ number: 7 }, { number: 8 }] });
+    start();
+    await seed();
+    Object.assign(github.pr(REPO, 7), { state: 'merged', updatedAt: LATER });
+    Object.assign(github.pr(REPO, 8), { state: 'closed', updatedAt: LATER });
+    await pass(5 * MINUTE);
+    const local = gitHubLocalState()!;
+    expect(local.openPullRequests(REPO)?.value).toEqual([]);
+    expect(local.pullRequest(REPO, 7)?.value).toMatchObject({ state: 'merged', mergeCommitSha: 'merge-7' });
+    expect(local.pullRequest(REPO, 8)?.value.state).toBe('closed');
+    expect(github.count(0, Infinity, 'rest')).toBe(0);
+  });
+
+  it('a PR that left the open ones is unknown until a read says what became of it', async () => {
+    github.add(REPO, { prs: [{ number: 7 }, { number: 8 }, ...Array.from({ length: 5 }, (_, index) => ({ number: 20 + index, state: 'closed' as const, updatedAt: LATER }))] });
+    start();
+    await seed();
+    // Older than the five finished PRs the pulse shows.
+    Object.assign(github.pr(REPO, 7), { state: 'merged' });
+    Object.assign(github.pr(REPO, 8), { gone: true });
+    let answer = false;
+    github.fail = (request) => (request.kind === 'rest' && !answer ? new Error('HTTP 502') : null);
+    await pass(5 * MINUTE);
+    const local = gitHubLocalState()!;
+    expect(local.openPullRequests(REPO)?.value).toEqual([]);
+    expect([local.pullRequest(REPO, 7), local.pullRequest(REPO, 8)]).toEqual([null, null]);
+    answer = true;
+    await pass(5 * MINUTE);
+    expect(local.pullRequest(REPO, 7)?.value.state).toBe('merged');
+    expect(local.pullRequest(REPO, 8)).toBeNull();
+    expect(store.getPrByNumber(REPO, 8)).toBeNull();
+  });
+
+  it('lists a repository with more open PRs than the pulse shows, once, and again only when the number is off', async () => {
+    const repository = github.add(REPO, { prs: Array.from({ length: 130 }, (_, index) => ({ number: index + 1 })) });
+    start({ interest: async () => new Set() });
+    await seed();
+    expect(gitHubLocalState()!.openPullRequests(REPO)?.value).toHaveLength(130);
+    expect(reads('/pulls')).toBe(2);
+    await pass(20 * MINUTE);
+    expect(reads('/pulls')).toBe(2);
+    Object.assign(repository.prs[129]!, { gone: true });
+    await pass(5 * MINUTE);
+    expect(gitHubLocalState()!.openPullRequests(REPO)?.value).toHaveLength(129);
+    // The two pages, and the one PR.
+    expect(reads('/pulls')).toBe(5);
+  });
+
+  it('asks again for a mergeable that GitHub is still computing, twice at most', async () => {
+    github.add(REPO, { prs: [{ number: 7, mergeable: null }] });
+    start();
+    await pass(4 * MINUTE + 30 * SECOND);
+    expect(pulseTimes()).toEqual([5, 125, 245]);
+    github.pr(REPO, 7).mergeable = true;
+    await pass(2 * MINUTE);
     expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(true);
   });
 
-  it('asks for mergeable again when a PR on the same base turns out to be merged', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7, mergeable: true }, { number: 8 }];
-    start(github, { interest: async () => new Set([7]) });
-    await vi.advanceTimersByTimeAsync(SECOND);
-    github.world.prs = [{ number: 7, mergeable: false }, { number: 8, state: 'closed', merged: true, updated: '2026-12-19T12:00:30Z' }];
-    await vi.advanceTimersByTimeAsync(2 * MINUTE);
-    expect(github.times(/pulls\/7$/)).toEqual([0, 65]);
-    expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(false);
+  it('reads the CI runs only once somebody asked, then when the branch\'s state moves', async () => {
+    const readCi = vi.fn(async () => undefined);
+    const repository = github.add(REPO);
+    start({ readCi });
+    await pass(11 * MINUTE);
+    expect(readCi).not.toHaveBeenCalled();
+    const asked = reader.wantCi(REPO);
+    await pass(0);
+    await asked;
+    await pass(10 * MINUTE);
+    expect(readCi).toHaveBeenCalledTimes(1);
+    repository.head = { sha: 'main-2', rollup: 'SUCCESS' };
+    await pass(5 * MINUTE);
+    expect(readCi).toHaveBeenCalledTimes(2);
+    expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-2', checks: 'success' });
   });
 
-  it('reads the review batch 10 seconds after a review, at most every 5 minutes', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7 }];
-    const batches: number[] = [];
-    start(github, {
-      webhooksArrive: () => true,
-      readReviews: async () => { batches.push((Date.now() - START) / SECOND); return new Map([[7, 'APPROVED']]); },
-    });
-    await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(batches).toEqual([10]);
-    expect(store.toSnapshot(store.getPrByNumber(REPO, 7)!).reviewState).toBe('approved');
-    reader.wantReviews(REPO);
-    reader.wantReviews(REPO);
-    await vi.advanceTimersByTimeAsync(6 * MINUTE);
-    expect(batches).toEqual([10, 310]);
-    reader.wantReviews(REPO);
-    await vi.advanceTimersByTimeAsync(5 * MINUTE);
-    expect(batches).toEqual([10, 310, 610]);
+  it('a label change of any issue moves issuesChangedAt and is heard, by pulse and by webhook', async () => {
+    const repository = github.add(REPO);
+    start();
+    await seed();
+    const heard = vi.fn();
+    gitHubLocalState()!.onChange(heard);
+    // GitHub moves an issue's updatedAt for a label too; the pulse asks for the newest one.
+    repository.issuesAt = LATER;
+    await pass(5 * MINUTE);
+    expect(heard.mock.calls).toEqual([[[REPO]]]);
+    reader.issuesChanged(REPO, '2026-12-25T12:41:00Z');
+    await pass(0);
+    expect(heard).toHaveBeenCalledTimes(2);
+    // A webhook that comes late moves nothing back.
+    reader.issuesChanged(REPO, '2026-12-25T12:00:00Z');
+    expect(gitHubLocalState()!.issuesChangedAt(REPO)?.value).toBe('2026-12-25T12:41:00Z');
   });
 
-  it('reads the CI head every 15 minutes, every minute while it is urgent', async () => {
-    const github = fakeGitHub();
-    const reads: number[] = [];
-    let urgent = false;
-    start(github, { ci: () => ({ branch: 'main', urgent }), readCi: async () => { reads.push((Date.now() - START) / SECOND); } });
-    await vi.advanceTimersByTimeAsync(16 * MINUTE);
-    expect(reads).toEqual([0, 900]);
-    urgent = true;
-    reader.wake(REPO);
-    await vi.advanceTimersByTimeAsync(2 * MINUTE);
-    expect(reads).toEqual([0, 900, 960, 1020, 1080]);
-  });
-});
-
-describe('GitHubStateReader listing', () => {
-  const many = (count: number): FakePr[] => Array.from({ length: count }, (_, index) => ({ number: index + 1 }));
-
-  it('reads 230 open PRs in three pages and is seeded only after the third', async () => {
-    const github = fakeGitHub();
-    github.world.prs = many(230);
-    const seededAt: boolean[] = [];
-    const inner = github.rest.getMockImplementation()!;
-    github.rest.mockImplementation(async (request) => { seededAt.push(store.isSeeded(REPO)); return inner(request); });
-    start(github);
-    await vi.advanceTimersByTimeAsync(SECOND);
-    expect(seededAt).toEqual([false, false, false]);
-    expect(store.isSeeded(REPO)).toBe(true);
-    expect(store.listOpenPrs(REPO)).toHaveLength(230);
-  });
-
-  it('a failure on page 2 changes nothing, and the next pass starts from the same ETag', async () => {
-    const github = fakeGitHub();
-    github.world.prs = many(150);
-    start(github);
-    await vi.advanceTimersByTimeAsync(SECOND);
-    const etag = committed.get(`list:${REPO}:1`);
-    github.world.prs = [{ number: 999 }, ...many(150)];
-    github.world.fail = (path) => (path.includes('page=2') ? new Error('502') : null);
-    await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(store.getPrByNumber(REPO, 999)).toBeNull();
-    expect(committed.get(`list:${REPO}:1`)).toBe(etag);
-    github.world.fail = null;
-    await vi.advanceTimersByTimeAsync(MINUTE);
-    const firstPages = github.requests.filter((request) => LIST.test(request.path) && !request.path.includes('page=2'));
-    expect(firstPages.slice(1, 3).map((request) => request.etag)).toEqual([etag, etag]);
-    expect(store.getPrByNumber(REPO, 999)?.state).toBe('open');
-  });
-
-  it('applies a changed page 2 behind an unchanged page 1, and 304 answers change no version', async () => {
-    const github = fakeGitHub();
-    github.world.prs = many(150);
-    start(github);
-    await vi.advanceTimersByTimeAsync(SECOND);
-    github.world.prs[120] = { number: 121, sha: 'sha-new', updated: '2026-12-19T12:00:30Z' };
-    await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(github.requests.filter((request) => LIST.test(request.path)).slice(2, 4).map((request) => request.status)).toEqual([304, 200]);
-    expect(store.getPrByNumber(REPO, 121)?.headSha).toBe('sha-new');
-    const versions = () => store.listOpenPrs(REPO).map((record) => record.version);
-    const before = versions();
-    await vi.advanceTimersByTimeAsync(2 * MINUTE);
-    expect(versions()).toEqual(before);
-  });
-
-  it('leaves a repository with over 1,000 open PRs alone for 6 hours', async () => {
-    const github = fakeGitHub();
-    github.world.prs = many(1_001);
-    start(github);
-    await vi.advanceTimersByTimeAsync(5 * 60 * MINUTE);
-    expect(github.requests).toHaveLength(10);
-    expect(store.isSeeded(REPO)).toBe(false);
-  });
-
-  it('reads a PR that left the list once, to learn whether it merged', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7 }, { number: 8 }];
-    start(github);
-    await vi.advanceTimersByTimeAsync(SECOND);
-    github.world.prs = [{ number: 7, state: 'closed', merged: true, updated: '2026-12-19T12:00:30Z' }, { number: 8 }];
-    await vi.advanceTimersByTimeAsync(3 * MINUTE);
-    expect(store.getPrByNumber(REPO, 7)?.state).toBe('merged');
-    expect(github.times(/pulls\/7$/)).toEqual([60]);
+  it('says when the newest issue changed, from the pulse and from a webhook', async () => {
+    const repository = github.add(REPO);
+    start();
+    await seed();
+    const before = gitHubLocalState()!.issuesChangedAt(REPO)?.value;
+    repository.issuesAt = LATER;
+    await pass(5 * MINUTE);
+    expect([before, gitHubLocalState()!.issuesChangedAt(REPO)?.value]).toEqual(['2026-12-25T11:00:00Z', LATER]);
+    reader.issuesChanged(REPO, '2026-12-25T12:40:00Z');
+    expect(gitHubLocalState()!.issuesChangedAt(REPO)?.value).toBe('2026-12-25T12:40:00Z');
   });
 });
 
-describe('GitHubStateReader limits', () => {
-  it('waits for the end of a pause, then goes on', async () => {
-    const github = fakeGitHub();
+describe('what triggers a pulse', () => {
+  it('several refreshes and opened pages make one pulse, 30 seconds after the last one', async () => {
+    github.add(REPO);
+    start();
+    await seed();
+    await pass(4 * SECOND);
+    const done = vi.fn();
+    for (let index = 0; index < 5; index += 1) void gitHubLocalState()!.refresh().then(done);
+    reader.pageOpened();
+    await pass(20 * SECOND);
+    expect(done).not.toHaveBeenCalled();
+    await pass(10 * SECOND);
+    expect(pulseTimes()).toEqual([5, 35]);
+    expect(done).toHaveBeenCalledTimes(5);
+  });
+
+  it('a page opened on data younger than a minute asks nothing', async () => {
+    github.add(REPO);
+    start();
+    await seed();
+    await pass(40 * SECOND);
+    reader.pageOpened();
+    await pass(MINUTE);
+    expect(pulseTimes()).toEqual([5]);
+    reader.pageOpened();
+    await pass(SECOND);
+    expect(pulses()).toHaveLength(2);
+  });
+
+  it('a held repository without webhooks is asked about alone every minute, every 2 in low-data mode, until released', async () => {
+    for (const name of [REPO, 'o/other', 'o/live']) github.add(name);
+    start({ webhooksArrive: (repository) => repository === 'o/live' });
+    await seed();
+    const releases = [gitHubLocalState()!.hold(REPO), gitHubLocalState()!.hold(REPO), gitHubLocalState()!.hold('o/live')];
+    await pass(3 * MINUTE);
+    expect(pulses().slice(1).map((request) => request.repositories)).toEqual([[REPO], [REPO], [REPO]]);
+    setDataModeState({ setting: 'low', low: true, reason: 'iPhone hotspot' });
+    const from = Date.now();
+    await pass(6 * MINUTE + SECOND);
+    expect(github.count(from)).toBe(3);
+    releases.forEach((release) => release());
+    const released = Date.now();
+    await pass(4 * MINUTE);
+    expect(github.count(released)).toBe(0);
+  });
+
+  it('a refresh for an unknown or unreadable repository does not ask GitHub again and again', async () => {
+    github.add(REPO, { unreadable: 'Resource not accessible' });
+    start();
+    await seed();
+    for (let index = 0; index < 10; index += 1) {
+      void gitHubLocalState()!.refresh({ repository: 'o/unknown' });
+      void gitHubLocalState()!.refresh({ repository: REPO });
+      await pass(20 * SECOND);
+    }
+    expect(pulses()).toHaveLength(1);
+  });
+});
+
+describe('failures', () => {
+  it.each([
+    ['offline', () => { github.down = true; }],
+    ['refused', () => { github.fail = () => new Error('GitHub GraphQL: HTTP 401: Bad credentials'); }],
+  ])('a refresh settles while GitHub is %s, asked at the start or later', async (_name, breakIt) => {
+    github.add(REPO);
+    breakIt();
+    start();
+    const settled = vi.fn();
+    void gitHubLocalState()!.refresh().then(settled);
+    void gitHubLocalState()!.refresh({ repository: REPO }).then(settled);
+    await seed();
+    expect(settled).toHaveBeenCalledTimes(2);
+    await pass(30 * MINUTE);
+    void gitHubLocalState()!.refresh().then(settled);
+    void gitHubLocalState()!.refresh({ repository: REPO }).then(settled);
+    await pass(SECOND);
+    expect(settled).toHaveBeenCalledTimes(4);
+  });
+
+  it('one unreadable repository keeps its old state and does not fail the others', async () => {
+    github.add(REPO, { prs: [{ number: 7 }] });
+    github.add('o/other', { prs: [{ number: 1 }] });
+    start();
+    await seed();
+    const before = gitHubLocalState()!.openPullRequests(REPO)!;
+    github.repositories.get(REPO)!.unreadable = 'Resource not accessible';
+    github.repositories.get('o/other')!.prs.push({ number: 2 });
+    await pass(5 * MINUTE);
+    expect(gitHubLocalState()!.openPullRequests(REPO)).toMatchObject({ confirmedAt: before.confirmedAt, value: [{ key: { number: 7 } }] });
+    expect(gitHubLocalState()!.openPullRequests('o/other')?.value).toHaveLength(2);
+    expect(reader.status().repositories[REPO]?.failure?.reason).toBe('Resource not accessible');
+    expect(github.count(0, Infinity, 'rest')).toBe(0);
+  });
+
+  it('a repository that was never readable is unknown, not empty', async () => {
+    github.add(REPO, { unreadable: 'Resource not accessible' });
+    start();
+    await seed();
+    const local = gitHubLocalStateForDisplay()!;
+    expect([local.openPullRequests(REPO), local.finishedPullRequests(REPO), local.issuesChangedAt(REPO), local.defaultBranch(REPO)]).toEqual([null, null, null, null]);
+  });
+
+  it('AC-4: a long outage costs one small request per wait, and all is current within 2 minutes of the first answer', async () => {
+    manyRepositories();
+    start();
+    await pass(20 * MINUTE);
+    github.down = true;
+    const from = Date.now();
+    await pass(HOUR);
+    expect(hostReachability('api.github.com')).toBe('offline');
+    expect(github.count(from)).toBeLessThan(20);
+    Object.assign(github.pr('o/r0', 1), { sha: 'sha-new', updatedAt: LATER });
+    github.repositories.get('o/r0')!.checks['sha-new'] = [check(5, 'lint')];
+    github.down = false;
+    const back = Date.now();
+    // The door's next probe is at most its longest wait away.
+    await pass(MAX_WAIT_MS * 1.2);
+    const answeredAt = github.requests.find((request) => request.at >= back && request.status === 200)!.at;
+    expect(reader.status().repositories['o/r26']!.confirmedAt! - answeredAt).toBeLessThan(2 * MINUTE);
+    expect(store.getPrByNumber('o/r0', 1)).toMatchObject({ headSha: 'sha-new', checks: 'green' });
+    expect(github.mostInFlight).toBe(1);
+  });
+
+  it('another caller\'s answer ends the wait at once, with one pulse', async () => {
+    github.add(REPO);
+    start();
+    await seed();
+    github.down = true;
+    await pass(HOUR);
+    github.down = false;
+    const from = Date.now();
+    await networkCall({ host: 'api.github.com', lane: 'foreground' }, async () => 'merged');
+    await pass(30 * SECOND);
+    expect(github.count(from, Infinity, 'graphql')).toBe(1);
+    await pass(MINUTE);
+    expect(github.count(from, Infinity, 'graphql')).toBe(1);
+  });
+
+  it('waits for the end of a quota pause, and a refresh meanwhile ends without an answer', async () => {
+    github.add(REPO);
     const until = new Date(START + 7 * MINUTE).toISOString();
-    github.world.fail = () => new GitHubQuotaPausedError({ pool: 'user', bucket: 'rest', kind: 'primary', caller: 'pr-cache', since: until, until });
-    start(github);
-    await vi.advanceTimersByTimeAsync(6 * MINUTE);
-    expect(github.times(LIST)).toEqual([0]);
-    github.world.fail = null;
-    await vi.advanceTimersByTimeAsync(MINUTE + SECOND);
-    expect(github.times(LIST)).toEqual([0, 420]);
+    github.fail = () => new GitHubQuotaPausedError({ pool: 'user', bucket: 'graphql', kind: 'primary', caller: 'pr-cache', since: until, until });
+    start();
+    await pass(MINUTE);
+    await gitHubLocalState()!.refresh();
+    await pass(5 * MINUTE);
+    expect(pulseTimes()).toEqual([5]);
+    github.fail = null;
+    await pass(MINUTE + SECOND);
+    expect(pulseTimes()).toEqual([5, 420]);
   });
 
-  it('never has two requests in flight, and never passes its hourly limit', async () => {
-    const github = fakeGitHub();
-    github.world.prs = Array.from({ length: 40 }, (_, index) => ({ number: index + 1, mergeable: true }));
-    for (const pr of github.world.prs) github.world.checks[`sha-${pr.number}`] = [{ id: 1, name: 'lint', status: 'queued', conclusion: null }];
-    let inFlight = 0;
-    let most = 0;
-    const inner = github.rest.getMockImplementation()!;
-    github.rest.mockImplementation(async (request) => {
-      most = Math.max(most, inFlight += 1);
-      await Promise.resolve();
-      inFlight -= 1;
-      return inner(request);
-    });
-    start(github, { interest: async () => new Set(github.world.prs.map((pr) => pr.number)) });
-    await vi.advanceTimersByTimeAsync(59 * MINUTE);
-    expect(most).toBe(1);
-    expect(github.requests).toHaveLength(GITHUB_STATE_HOURLY_LIMIT);
-    await vi.advanceTimersByTimeAsync(5 * MINUTE);
-    expect(github.requests.length).toBeGreaterThan(GITHUB_STATE_HOURLY_LIMIT);
+  it('a pulse too big for GitHub is asked in smaller parts', async () => {
+    manyRepositories();
+    github.fail = (request) => (request.repositories.length > 15 ? new Error('GitHub GraphQL: HTTP 504') : null);
+    start();
+    await pass(40 * SECOND);
+    expect(pulses().map((request) => request.repositories.length)).toEqual([27, 14, 13]);
+    expect(reader.status().failure).toBeNull();
+    // Not for good.
+    github.fail = null;
+    await pass(7 * HOUR);
+    expect(pulses().at(-1)!.repositories).toHaveLength(27);
   });
 
-  it('this machine\'s shape stays under the limit: 1 repository with webhooks, 23 idle ones and 3 with a PR whose checks run', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7, mergeable: true }];
-    github.world.checks['sha-7'] = [{ id: 1, name: 'lint', status: 'in_progress', conclusion: null }];
-    const names = Array.from({ length: 27 }, (_, index) => `o/r${index}`);
-    const index = (repository: string) => Number(repository.slice(3));
-    start(github, {
-      listRepositories: async () => names, webhooksArrive: (repository) => index(repository) === 0,
-      interest: async (repository) => new Set(index(repository) < 4 ? [7] : []),
-      poolOf: async (repository) => (index(repository) === 0 ? 'app' : 'user'),
-    });
-    await vi.advanceTimersByTimeAsync(60 * MINUTE);
-    const { app, user } = reader.usage();
-    expect(app).toBeLessThan(30);
-    expect(user).toBeLessThan(GITHUB_STATE_HOURLY_LIMIT * 0.9);
-  });
-
-  it('one failing read does not hold up the rest of the repository', async () => {
-    const github = fakeGitHub();
-    github.world.prs = [{ number: 7, mergeable: true }];
-    github.world.fail = (path) => (CHECKS.test(path) ? new Error('500') : null);
-    start(github, { interest: async () => new Set([7]) });
-    await vi.advanceTimersByTimeAsync(3 * MINUTE + SECOND);
-    expect(github.times(LIST)).toEqual([0, 60, 120, 180]);
-    expect(github.times(CHECKS)).toEqual([0, 60, 180]);
+  it('a refused login does not split the pulse', async () => {
+    manyRepositories();
+    github.fail = () => new Error('GitHub GraphQL: HTTP 401: Bad credentials');
+    start();
+    await pass(10 * MINUTE);
+    github.fail = null;
+    await pass(HOUR);
+    expect(new Set(pulses().map((request) => request.repositories.length))).toEqual(new Set([27]));
   });
 });
 
-describe('readReviewDecisions', () => {
-  it('follows endCursor across two pages', async () => {
-    reader = new GitHubStateReader({ store: new GitHubStateStore() } as GitHubStateReaderDeps);
-    const page = vi.fn();
-    const answers = [
-      { nodes: [{ number: 1, reviewDecision: 'APPROVED' }], pageInfo: { hasNextPage: true, endCursor: 'c1' } },
-      { nodes: [{ number: 101, reviewDecision: null }], pageInfo: { hasNextPage: false, endCursor: 'c2' } },
-    ];
-    const exec = vi.fn(async (_args: string[]) => ({ stdout: JSON.stringify({ data: { repository: { pullRequests: answers.shift() } } }) }));
-    expect([...await readReviewDecisions(REPO, page, exec)]).toEqual([[1, 'APPROVED'], [101, null]]);
-    expect(exec.mock.calls[0]![0]).not.toContain('after=c1');
-    expect(exec.mock.calls[1]![0]).toContain('after=c1');
-    expect(page).toHaveBeenCalledTimes(2);
+describe('what was saved', () => {
+  const savedFrom = async () => {
+    github.add(REPO, { prs: [{ number: 7 }, { number: 6, state: 'merged' }], checks: { 'sha-7': [check(1, 'lint')] } });
+    start();
+    await seed();
+    const saved = JSON.parse(JSON.stringify(reader.toSave())) as ReturnType<GitHubStateReader['toSave']>;
+    reader.stop();
+    unregister();
+    github.requests.length = 0;
+    const { open, finished, issuesChangedAt, defaultBranch } = saved[REPO]!.view;
+    for (const answer of [open, finished, issuesChangedAt, defaultBranch]) answer!.restored = true;
+    return saved;
+  };
+
+  it('shows at once, and never through gitHubLocalState()', async () => {
+    const saved = await savedFrom();
+    github.down = true;
+    start({ saved });
+    await pass(HOUR);
+    const local = gitHubLocalState()!;
+    expect([
+      local.openPullRequests(REPO), local.finishedPullRequests(REPO), local.pullRequest(REPO, 7), local.pullRequest(REPO, 6),
+      local.pullRequestByHead(REPO, 'feature/pan-7'), local.issuesChangedAt(REPO), local.defaultBranch(REPO),
+    ]).toEqual(Array(7).fill(null));
+    expect(gitHubLocalStateForDisplay()!.pullRequest(REPO, 7)).toMatchObject({ restored: true, value: { checks: 'green' } });
+    // The store, which waits and webhooks read, does not know it either.
+    expect(store.getPrByNumber(REPO, 7)).toBeNull();
+  });
+
+  it('is replaced per repository, and a restart reads no checks that still have passed', async () => {
+    const saved = await savedFrom();
+    github.add('o/unreadable', { unreadable: 'Resource not accessible' });
+    saved['o/unreadable'] = saved[REPO]!;
+    github.repositories.get(REPO)!.prs = [{ number: 7 }];
+    start({ saved });
+    await seed();
+    const local = gitHubLocalState()!;
+    expect(local.pullRequest(REPO, 7)).toMatchObject({ restored: false, value: { checks: 'green', checksRead: true } });
+    // A finished PR that GitHub did not name again is not confirmed by the open ones.
+    expect(local.pullRequest(REPO, 6)).toBeNull();
+    expect(gitHubLocalStateForDisplay()!.openPullRequests('o/unreadable')?.restored).toBe(true);
+    expect(github.count(0, Infinity, 'rest')).toBe(0);
+  });
+
+  it('checks that no longer have passed are read again', async () => {
+    const saved = await savedFrom();
+    github.repositories.get(REPO)!.checks['sha-7'] = [check(2, 'lint', 'completed', 'failure')];
+    start({ saved });
+    await seed();
+    expect(store.getPrByNumber(REPO, 7)?.checks).toBe('red');
+    expect(reads('check-runs')).toBe(1);
   });
 });

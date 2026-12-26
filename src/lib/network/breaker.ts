@@ -9,7 +9,7 @@
  */
 export const OPEN_AFTER = 3;
 export const FIRST_WAIT_MS = 15_000;
-export const MAX_WAIT_MS = 5 * 60_000;
+export const MAX_WAIT_MS = 90_000;
 /** A probe that never settles gives its turn back after this long. */
 export const PROBE_LIMIT_MS = 60_000;
 

@@ -6,11 +6,11 @@ export interface YamlGitHubReaderConfig {
 }
 
 /**
- * - `off`: no store, no reader.
- * - `shadow`: the store fills and is compared with today's readers; nothing is served from it.
- * - `serve`: pull request waits read the store.
+ * - `serve`: one reader keeps the state of every tracked repository, and everything that shows or
+ *   selects by GitHub state reads it.
+ * - `off`: no reader; each part of the dashboard reads GitHub itself, as before PAN-7396.
  */
-export type GitHubReaderMode = 'off' | 'shadow' | 'serve';
+export type GitHubReaderMode = 'off' | 'serve';
 
 export interface NormalizedGitHubReaderConfig {
   mode: GitHubReaderMode;
@@ -20,7 +20,7 @@ export interface NormalizedGitHubReaderConfig {
   budgets: 'warn' | 'enforce';
 }
 
-export const DEFAULT_NORMALIZED_GITHUB_READER: NormalizedGitHubReaderConfig = { mode: 'shadow', essential: false, budgets: 'warn' };
+export const DEFAULT_NORMALIZED_GITHUB_READER: NormalizedGitHubReaderConfig = { mode: 'serve', essential: false, budgets: 'warn' };
 
 /** Fold one layer's `github_reader:` block. An unknown value keeps the current one: a typo must not stop the dashboard. */
 export function normalizeGitHubReaderConfig(
@@ -30,7 +30,8 @@ export function normalizeGitHubReaderConfig(
   if (raw === null || typeof raw !== 'object') return current;
   const { mode, essential, budgets } = raw;
   return {
-    mode: mode === 'off' || mode === 'shadow' || mode === 'serve' ? mode : current.mode,
+    // `shadow` compared the reader with the listings before it served (PAN-6698).
+    mode: mode === 'shadow' ? 'serve' : mode === 'off' || mode === 'serve' ? mode : current.mode,
     essential: typeof essential === 'boolean' ? essential : current.essential,
     budgets: budgets === 'warn' || budgets === 'enforce' ? budgets : current.budgets,
   };

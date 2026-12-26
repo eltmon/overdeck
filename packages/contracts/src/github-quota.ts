@@ -213,7 +213,5 @@ export const GitHubQuotaSnapshot = Schema.Struct({
   refusalLog: Schema.optional(Schema.Array(GitHubQuotaRefusalRecord)),
   /** PAN-6698: the unattributed gap for `user graphql`, `user rest` and `app rest`. */
   unattributedByPool: Schema.optional(Schema.Array(GitHubQuotaUnattributed)),
-  /** PAN-6698: times in the last hour the GitHub state store disagreed with the PR listing or the CI head, and did not catch up. */
-  githubStateDivergences: Schema.optional(Schema.Number),
 })
 export type GitHubQuotaSnapshot = typeof GitHubQuotaSnapshot.Type

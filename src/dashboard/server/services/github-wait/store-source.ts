@@ -1,17 +1,19 @@
 /**
- * PAN-6698 WI-14: pull request waits read from the GitHub state store, used
- * only while `github_reader.mode` is `serve`. A PR the store has not fully read
- * is answered by the existing source. "Checks passed" is confirmed as it is
- * there (PAN-6339). CI needs no second source: in `serve` the reader and the
- * webhook reducers fill the commit ring the existing source reads.
+ * PAN-6698 WI-14, PAN-7396: PR and CI answers from the GitHub state store,
+ * while `github_reader.mode` is `serve`. For a tracked repository nothing here
+ * falls back to a listing: what the store does not know is asked for through
+ * the reader, or is unavailable. Another repository, and a PR that finished
+ * long ago, are read alone by the existing source. "Checks passed" is confirmed
+ * as it is there (PAN-6339).
  */
 import type { PrStateView, PullRequestKey } from '@overdeck/contracts';
 
 import type { InterestSet } from '../../../../lib/github-state/interest.js';
+import type { GitHubStateReader } from '../../../../lib/github-state/reader.js';
 import type { GitHubStateStore } from '../../../../lib/github-state/store.js';
 import type { PrRecord } from '../../../../lib/github-state/types.js';
 import { confirmChecks, type ConfirmChecks } from '../pr-checks-confirm.js';
-import type { GitHubStateSource } from './sources.js';
+import { type GitHubStateSource, GitHubStateUnavailable } from './sources.js';
 
 /** The stored view of a PR, its `green` not confirmed. */
 export function prViewOf(store: GitHubStateStore, record: PrRecord): PrStateView {
@@ -20,18 +22,41 @@ export function prViewOf(store: GitHubStateStore, record: PrRecord): PrStateView
 }
 
 const PR_KEY = /^pr:github\.com\/([^#]+)#(\d+)$/;
+const CI_KEY = /^ci:([^@]+)@/;
 
-export function storeSource(store: GitHubStateStore, interest: InterestSet, existing: GitHubStateSource, confirm: ConfirmChecks = confirmChecks): GitHubStateSource {
+export type StoreReader = Pick<GitHubStateReader, 'tracks' | 'refresh' | 'view' | 'wantChecks' | 'wantCi' | 'hold'>;
+
+export function storeSource(
+  store: GitHubStateStore,
+  interest: InterestSet,
+  reader: StoreReader,
+  existing: GitHubStateSource,
+  confirm: ConfirmChecks = confirmChecks,
+): GitHubStateSource {
   return {
     ...existing,
     async readPr(key: PullRequestKey) {
-      const record = store.getPr(key);
-      const read = record && store.isSeeded(key.repository)
-        && (record.state !== 'open' || (record.headSha !== null && store.checksFreshness(key.repository, record.headSha)?.complete === true));
-      if (!read) return existing.readPr(key);
+      const { repository, number } = key;
+      if (key.host.toLowerCase() !== 'github.com' || !reader.tracks(repository)) return existing.readPr(key);
+      if (!store.isSeeded(repository)) await reader.refresh(repository);
+      if (!store.isSeeded(repository)) throw new GitHubStateUnavailable(`GitHub has not answered for ${repository} since the dashboard started`);
+      let record = store.getPrByNumber(repository, number);
+      if (!record) return existing.readPr(key);
+      if (record.state === 'open' && !reader.view(repository)?.open?.value.some((pr) => pr.key.number === number)) {
+        throw new GitHubStateUnavailable(`${repository}#${number} is no longer open, and GitHub has not said yet what became of it`);
+      }
+      if (record.state === 'open' && record.headSha !== null && !store.checksFreshness(repository, record.headSha)?.complete) {
+        await reader.wantChecks(repository, number);
+        record = store.getPrByNumber(repository, number) ?? record;
+      }
+      // Checks that were not read are `pending` here, which no wait takes for a result.
       const view = prViewOf(store, record);
-      const row = { number: key.number, headRefOid: record.headSha, statusCheckRollup: store.checkRows(record) };
+      const row = { number, headRefOid: record.headSha, statusCheckRollup: store.checkRows(record) };
       return { ...view, snapshot: await confirm(view.key, row, view.snapshot) };
+    },
+    async readCi(repository, branch, sha) {
+      if (reader.tracks(repository)) await reader.wantCi(repository);
+      return existing.readCi(repository, branch, sha);
     },
     onChange(key, listener) {
       const stops = [store.onChange(key, listener), existing.onChange(key, listener)];
@@ -39,7 +64,10 @@ export function storeSource(store: GitHubStateStore, interest: InterestSet, exis
     },
     holdInterest(key) {
       const match = PR_KEY.exec(key);
-      return match ? interest.hold(match[1]!, Number(match[2])) : existing.holdInterest(key);
+      if (match) return interest.hold(match[1]!, Number(match[2]));
+      const repository = CI_KEY.exec(key)?.[1];
+      const releases = [existing.holdInterest(key), ...(repository && reader.tracks(repository) ? [reader.hold(repository)] : [])];
+      return () => releases.forEach((release) => release());
     },
   };
 }

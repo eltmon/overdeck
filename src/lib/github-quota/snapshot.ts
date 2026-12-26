@@ -26,7 +26,6 @@ import {
   type LedgerAggregate,
   type LedgerEntry,
 } from './ledger.js';
-import { readSoakLog, unexplainedSince } from '../github-state/soak-log.js';
 import { readActivePause } from './pause-gate.js';
 
 const HOUR_MS = 3_600_000;
@@ -212,6 +211,5 @@ export function buildGitHubQuotaSnapshot(nowMs: number, login: string | null): G
     topOps: topOps(entries),
     refusalLog: refusalsByFamily(entries),
     unattributedByPool: unattributedByPool(aggregate, entries),
-    githubStateDivergences: unexplainedSince(readSoakLog(), nowMs - HOUR_MS),
   };
 }

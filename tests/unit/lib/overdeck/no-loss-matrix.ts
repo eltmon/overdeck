@@ -670,6 +670,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/github/pull-requests/:owner/:repo/:number', kind: 'http', disposition: 'READ', door: 'githubStateSource().readPr: cached listing, else one spaced read (services/github-wait, PAN-6698)' },
   { surface: 'GET /api/github/pull-requests/:owner/:repo/:number/wait', kind: 'http', disposition: 'READ', door: 'waitFor over readPr (at most 50 s) (services/github-wait, PAN-6698)' },
   { surface: 'GET /api/github/discussions/:owner/:repo/:number', kind: 'http', disposition: 'READ', door: 'readGithubDiscussion: one GraphQL read, only trusted accounts (cloister/github-discussion, PAN-7309)' },
+  { surface: 'GET /api/github/local-state', kind: 'http', disposition: 'READ', door: 'gitHubLocalStateSnapshot: the reader\'s view of every tracked repository, for the deacon (services/github-state-service, PAN-7396)' },
   { surface: 'GET /api/github/ci/:owner/:repo', kind: 'http', disposition: 'READ', door: 'githubStateSource().readCi: suites per commit, CI head and verdict (services/github-wait, PAN-6698)' },
   { surface: 'GET /api/github/ci/:owner/:repo/wait', kind: 'http', disposition: 'READ', door: 'waitFor over readCi (at most 50 s) (services/github-wait, PAN-6698)' },
   { surface: 'GET /api/self/jobs/:id',                     kind: 'http', disposition: 'READ',        door: 'services/self-jobs.get, owner-only, agent tokens only (PAN-4927 W-SELF1)' },
