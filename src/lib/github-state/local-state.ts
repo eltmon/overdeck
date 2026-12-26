@@ -29,6 +29,9 @@ export type LocalPullRequest = PrRecord & {
   checksRead: boolean;
 };
 
+/** `issuesChangedAt` of a repository without issues. GitHub said so, which differs from "not known". */
+export const NO_ISSUES = 'none';
+
 export interface GitHubLocalState {
   /** The repository's open pull requests. */
   openPullRequests: (repository: string) => LocalAnswer<LocalPullRequest[]> | null;
@@ -36,7 +39,7 @@ export interface GitHubLocalState {
   finishedPullRequests: (repository: string) => LocalAnswer<LocalPullRequest[]> | null;
   pullRequest: (repository: string, number: number) => LocalAnswer<LocalPullRequest> | null;
   pullRequestByHead: (repository: string, branch: string) => LocalAnswer<LocalPullRequest> | null;
-  /** GitHub's `updatedAt` of the repository's most recently changed issue: it moves when any issue changes. */
+  /** GitHub's `updatedAt` of the repository's most recently changed issue: it moves when any issue changes. `NO_ISSUES` when it has none. */
   issuesChangedAt: (repository: string) => LocalAnswer<string> | null;
   /** Head commit and rolled-up CI state of the default branch. */
   defaultBranch: (repository: string) => LocalAnswer<{ sha: string; checks: 'success' | 'failure' | 'pending' | 'none' }> | null;

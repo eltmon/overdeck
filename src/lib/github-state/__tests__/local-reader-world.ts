@@ -4,7 +4,7 @@
  */
 import { localStateFrom } from '../local-view.js';
 import { setGitHubLocalState } from '../local-state.js';
-import { FIRST_PULSE_DELAY_MS, GitHubStateReader, type GitHubStateReaderDeps } from '../reader.js';
+import { GitHubStateReader, type GitHubStateReaderDeps } from '../reader.js';
 import { GitHubStateStore } from '../store.js';
 import type { SimulatedGitHub } from './simulated-github.js';
 
@@ -15,7 +15,7 @@ export interface LocalReaderWorld {
 }
 
 /** Long enough for the first pulse and the checks it asks for. */
-export const SEEDED_MS = FIRST_PULSE_DELAY_MS + 30 * 60_000;
+export const SEEDED_MS = 30 * 60_000;
 
 export function startLocalReader(github: SimulatedGitHub, overrides: Partial<GitHubStateReaderDeps> = {}): LocalReaderWorld {
   const store = new GitHubStateStore();

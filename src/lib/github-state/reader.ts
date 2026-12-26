@@ -13,6 +13,9 @@
  * the reader's own. A read that fails waits alone. Webhooks write the store as
  * well, and make the pulse rarer. While GitHub is not reachable, or refuses,
  * nothing is sent until the time the door or the refusal names.
+ *
+ * The first pulse goes out at the start, and automatic reads elsewhere wait for
+ * its answer (`network/first-answer.ts`, PAN-7441).
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { GitHubQuotaPool } from '@overdeck/contracts';
@@ -20,11 +23,12 @@ import type { GitHubQuotaPool } from '@overdeck/contracts';
 import { commitEtags, forgetEtags, type GitHubRestRequest, type GitHubRestResult } from '../github-quota/github-rest.js';
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { hostOutage, onHostReachabilityChange } from '../network/breaker.js';
+import { firstAnswerAsked, firstAnswerCame, firstAnswerFailed } from '../network/first-answer.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { isLowData, onDataModeChange } from '../network/data-mode.js';
 import type { CheckRow } from '../ci/checks-rule.js';
 import { checksEtagKeys, listOpenPullRequests, MAX_LIST_PAGES, readCommitChecks, TOO_MANY_OPEN, type ListPage, type ReaderRequest } from './detail-reads.js';
-import type { LocalAnswer, LocalPullRequest } from './local-state.js';
+import { NO_ISSUES, type LocalAnswer, type LocalPullRequest } from './local-state.js';
 import type { GitHubReaderStatus, RepositoryView } from './local-view.js';
 import {
   askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, MAX_OPEN_PAGE, OPEN_PAGE_SPARE,
@@ -39,8 +43,6 @@ const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 
-/** Boot work settles first; what was saved is shown meanwhile. */
-export const FIRST_PULSE_DELAY_MS = 5 * SECOND;
 export const PULSE_MS = 5 * MINUTE;
 /** While webhooks arrive for every active repository: repair only. */
 export const REPAIR_PULSE_MS = 15 * MINUTE;
@@ -50,11 +52,8 @@ export const UNATTENDED_PULSE_MS = 30 * MINUTE;
 /** A repository somebody waits on, unless its webhooks arrive. Also the closest two pulses that a webhook asked for. */
 export const HELD_PULSE_MS = MINUTE;
 export const LOW_DATA_HELD_PULSE_MS = 2 * MINUTE;
-/** Refreshes, opened pages and the end of an outage: at most one pulse per this. */
+/** Refreshes and the end of an outage: at most one pulse per this. */
 export const TRIGGER_SPACING_MS = 30 * SECOND;
-/** An opened page asks again only for data older than this: a reconnecting page is no reason. */
-export const PAGE_FRESH_MS = MINUTE;
-export const LOW_DATA_PAGE_FRESH_MS = 5 * MINUTE;
 /** A review decision or `mergeable` a webhook left open is asked for this much later, together with whatever else changed. */
 export const FOLLOW_UP_DELAY_MS = 10 * SECOND;
 /** Such follow-ups for repositories nobody waits on share one pulse, at most this often. In low-data mode they wait for the next full one. */
@@ -182,6 +181,8 @@ const untilOf = (error: unknown): number | null => {
 };
 /** GitHub gave up on the question, so a smaller one may do. A refused login or a rejected query does not get better by asking for less. */
 const TOO_BIG = /HTTP 5\d\d|something went wrong|time[d ]*out/i;
+/** No answer can come before the operator signs in, so nobody waits for one. */
+const NO_LOGIN = /no gh login|HTTP 401/;
 /** Then the full size is tried again: GitHub may only have had a bad hour. */
 const BATCH_CUT_MS = 6 * HOUR;
 const backoff = (count: number): number => Math.min(FIRST_RETRY_MS * 2 ** (count - 1), MAX_RETRY_MS);
@@ -220,6 +221,8 @@ export class GitHubStateReader {
   /** Why the last pulse got no answer. */
   #failure: { reason: string; since: number } | null = null;
   #failures = 0;
+  /** Of these in a row, how many for want of a valid `gh` login. */
+  #loginFailures = 0;
   #retryAt = 0;
   #batch = PULSE_BATCH;
   #batchCutAt = 0;
@@ -248,7 +251,8 @@ export class GitHubStateReader {
         wasOffline = reachability === 'offline' || (wasOffline && reachability !== 'online');
       }),
     ];
-    this.#arm(this.#startedAt + FIRST_PULSE_DELAY_MS);
+    firstAnswerAsked(GITHUB_HOST);
+    this.#arm(this.#startedAt);
   }
 
   stop(): void {
@@ -277,7 +281,7 @@ export class GitHubStateReader {
     return {
       lastPulseAt: this.#fullAt,
       ...(this.#fullAt === null && this.#savedAt !== null ? { savedAt: this.#savedAt } : {}),
-      nextPulseAt: this.#stopped ? null : Math.max(this.#fullDueAt(), this.#notBefore()),
+      nextPulseAt: this.#stopped ? null : Math.max(this.#fullDueAt(), this.#refusedUntil()),
       failure: this.#failure,
       repositories: Object.fromEntries([...this.#repos].map(([repository, { confirmedAt, failure }]) => [repository, { confirmedAt, failure }])),
     };
@@ -340,9 +344,8 @@ export class GitHubStateReader {
     });
   }
 
-  /** The operator opened a page. */
+  /** The operator opened a page: from now on the cadence of an attended dashboard counts. */
   pageOpened(): void {
-    if (Date.now() - (this.#fullAt ?? 0) >= (isLowData() ? LOW_DATA_PAGE_FRESH_MS : PAGE_FRESH_MS)) this.#fullWanted = true;
     this.wake();
   }
 
@@ -372,7 +375,7 @@ export class GitHubStateReader {
   async wantChecks(repository: string, number: number): Promise<void> {
     const state = this.#repos.get(repository.toLowerCase());
     const key = `checks #${number}`;
-    if (!state || this.#stopped || this.#notBefore() > Date.now() || state.failures.has(key)) return;
+    if (!state || this.#stopped || this.#refusedUntil() > Date.now() || state.failures.has(key)) return;
     this.#want(state, key, Date.now(), () => this.#readChecks(state, number));
     await this.#nextRun();
   }
@@ -390,7 +393,7 @@ export class GitHubStateReader {
     const state = this.#repos.get(repository.toLowerCase());
     if (!state || this.#deps.ciBranch(state.repository) === null) return;
     state.ciWantedAt = Date.now();
-    if (state.ci || this.#stopped || this.#notBefore() > Date.now() || state.failures.has('ci')) return;
+    if (state.ci || this.#stopped || this.#refusedUntil() > Date.now() || state.failures.has('ci')) return;
     this.#want(state, 'ci', Date.now(), () => this.#readCi(state));
     await this.#nextRun();
   }
@@ -471,12 +474,7 @@ export class GitHubStateReader {
 
   // ── The schedule ─────────────────────────────────────────────────────────
 
-  /** Nothing is sent before this: the start, a failure's wait, or the breaker's next probe. */
-  #notBefore(): number {
-    return Math.max(this.#startedAt + FIRST_PULSE_DELAY_MS, this.#refusedUntil());
-  }
-
-  /** While this lies ahead, GitHub cannot be asked: it refused, or does not answer. */
+  /** While this lies ahead, GitHub cannot be asked: a failure's wait, or the breaker's next probe. */
   #refusedUntil(): number {
     return Math.max(this.#retryAt, hostOutage(GITHUB_HOST)?.retryAt ?? 0);
   }
@@ -486,7 +484,7 @@ export class GitHubStateReader {
   }
 
   #fullDueAt(): number {
-    if (this.#fullAt === null) return 0;
+    if (this.#fullAt === null) return this.#startedAt;
     const cadence = this.#fullAt + this.#interval;
     return this.#fullWanted || this.#waiters.some((waiter) => waiter.repository === null) ? Math.min(cadence, this.#triggerAt()) : cadence;
   }
@@ -525,7 +523,7 @@ export class GitHubStateReader {
   #arm(at: number): void {
     if (this.#stopped) return;
     if (this.#timer) clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => void this.#inOwnContext(() => this.#run()), Math.max(0, Math.max(at, this.#notBefore()) - Date.now()));
+    this.#timer = setTimeout(() => void this.#inOwnContext(() => this.#run()), Math.max(0, Math.max(at, this.#refusedUntil()) - Date.now()));
     this.#timer.unref?.();
   }
 
@@ -536,7 +534,7 @@ export class GitHubStateReader {
       do {
         this.#runAgain = false;
         await this.#judgeCadence();
-        while (!this.#stopped && this.#notBefore() <= Date.now()) if (!await this.#step()) break;
+        while (!this.#stopped && this.#refusedUntil() <= Date.now()) if (!await this.#step()) break;
       } while (this.#runAgain && !this.#stopped);
     } catch (error) {
       console.warn(`[github-state] ${messageOf(error)}`);
@@ -545,7 +543,7 @@ export class GitHubStateReader {
       this.#running = false;
       for (const resolve of this.#afterRun.splice(0)) resolve();
       // A wait for a pulse that cannot be made now ends here, with the state as it is.
-      if (this.#notBefore() > Date.now()) this.#settleWaiters(() => true);
+      if (this.#refusedUntil() > Date.now()) this.#settleWaiters(() => true);
       const states = [...this.#repos.values()];
       if (states.length === 0) this.#settleWaiters(() => true);
       this.#arm(Math.min(
@@ -595,6 +593,7 @@ export class GitHubStateReader {
           checks: new Map(), mergeableFollowUps: new Map(), ciHead: null, ci: null, ciWantedAt: null, view: null,
         });
       }
+      if (this.#repos.size === 0) firstAnswerCame(GITHUB_HOST); // Nothing to ask about.
     } catch (error) {
       this.#listedAt = Date.now() - REPO_LIST_MS + RECHECK_MS;
       console.warn(`[github-state] could not list the tracked repositories: ${messageOf(error)}`);
@@ -647,7 +646,10 @@ export class GitHubStateReader {
         if (this.#failure?.reason !== reason) console.warn(`[github-state] the pulse failed: ${reason}`);
         this.#failure = { reason, since: this.#failure?.since ?? Date.now() };
         this.#failures += 1;
+        this.#loginFailures = NO_LOGIN.test(reason) ? this.#loginFailures + 1 : 0;
         this.#retryAt = Math.max(untilOf(error) ?? hostOutage(GITHUB_HOST)?.retryAt ?? Date.now() + backoff(this.#failures), Date.now() + SECOND);
+        if (this.#loginFailures >= 2) firstAnswerCame(GITHUB_HOST);
+        else firstAnswerFailed(GITHUB_HOST, this.#retryAt);
         if (!isNoAnswer(error) && TOO_BIG.test(reason)) {
           this.#batch = Math.max(MIN_PULSE_BATCH, Math.ceil(Math.min(size, batch.length) / 2));
           this.#batchCutAt = startedAt;
@@ -659,10 +661,12 @@ export class GitHubStateReader {
     if (!answered) return;
     this.#failure = null;
     this.#failures = 0;
+    this.#loginFailures = 0;
     this.#retryAt = 0;
     if (full) {
       this.#fullAt = startedAt;
       this.#fullWanted = false;
+      firstAnswerCame(GITHUB_HOST);
     }
     const asked = new Set(states.map((state) => state.repository));
     this.#settleWaiters((waiter) => full || (waiter.repository !== null && asked.has(waiter.repository)));
@@ -702,9 +706,10 @@ export class GitHubStateReader {
     const failure = answer.open ? this.#settleOpen(state, answer.open, startedAt) : 'GitHub did not list the pull requests';
     if (failure !== null) this.#failed(state, failure);
     else if (!state.tasks.has('list')) state.failure = null;
-    if (answer.issuesChangedAt !== undefined && answer.issuesChangedAt !== null) {
-      if (answer.issuesChangedAt !== state.issuesChangedAt?.value) this.#touch(repository);
-      state.issuesChangedAt = { value: answer.issuesChangedAt, confirmedAt: startedAt, restored: false };
+    if (answer.issuesChangedAt !== undefined) {
+      const value = answer.issuesChangedAt ?? NO_ISSUES;
+      if (value !== state.issuesChangedAt?.value) this.#touch(repository);
+      state.issuesChangedAt = { value, confirmedAt: startedAt, restored: false };
     }
     if (answer.defaultBranch) state.defaultBranchName = answer.defaultBranch.name;
     if (answer.defaultBranch?.rollup !== undefined) {

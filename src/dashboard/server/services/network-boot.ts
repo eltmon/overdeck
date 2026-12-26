@@ -7,9 +7,13 @@
  * start hold (`lib/network/start-hold.ts`). A start without a network holds too,
  * until a link appears: a normal one releases the hold, a metered one keeps it for the operator.
  * A peer dashboard starts no agents, so it holds nothing.
+ *
+ * Automatic GitHub reads wait from here on until the first pulse was answered
+ * (`lib/network/first-answer.ts`, PAN-7441). A peer dashboard sends no pulse.
  */
 import { hasDefaultRoute, refreshDataMode, startDataModeWatch, type DataModeState } from '../../../lib/network/data-mode.js';
 import { readDataModeSetting } from '../../../lib/network/data-mode-setting.js';
+import { holdForFirstAnswer } from '../../../lib/network/first-answer.js';
 import { beginStartHold, isStartHeld, onStartHoldReleased, releaseStartHold, setStartHoldReason } from '../../../lib/network/start-hold.js';
 import { NO_NETWORK_REASON } from '@overdeck/contracts';
 import { releaseDeaconStartHold } from './deacon-supervisor.js';
@@ -32,6 +36,7 @@ export function startNetworkBoot(
   options: { readonly isPeerDashboard: boolean },
   overrides: Partial<NetworkBootDeps> = {},
 ): NetworkBoot {
+  if (!options.isPeerDashboard) holdForFirstAnswer('api.github.com');
   const deps: NetworkBootDeps = {
     watch: () => startDataModeWatch(readDataModeSetting),
     releaseDeacon: releaseDeaconStartHold,

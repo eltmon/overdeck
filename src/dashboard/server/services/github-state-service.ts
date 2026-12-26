@@ -31,6 +31,7 @@ import { GitHubStateStore } from '../../../lib/github-state/store.js';
 import { gitHubListingPaths, gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
 import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js';
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
+import { firstAnswerCame } from '../../../lib/network/first-answer.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
 import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
@@ -349,6 +350,7 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
     switchedOff = mode === 'off';
     if (switchedOff) {
       withdraw();
+      firstAnswerCame('api.github.com'); // PAN-7441: no pulse will come, so nobody waits for one.
       return;
     }
     service = run(saved, deps, notify);
@@ -356,6 +358,7 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
     console.log('[github-state] the store serves GitHub state');
   })().catch((error: unknown) => {
     console.warn(`[github-state] not started: ${error instanceof Error ? error.message : String(error)}`);
+    firstAnswerCame('api.github.com');
   }).finally(markReady);
   return () => {
     stopped = true;

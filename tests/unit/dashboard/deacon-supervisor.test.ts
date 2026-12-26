@@ -4,6 +4,7 @@ import { createDeaconSupervisor } from '../../../src/dashboard/server/services/d
 import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests, START_HOLD_ENV } from '../../../src/lib/network/start-hold.js';
 import { resetDataModeForTests } from '../../../src/lib/network/data-mode.js';
 import { LINK_CHECK_MS, startNetworkBoot } from '../../../src/dashboard/server/services/network-boot.js';
+import { firstAnswer, resetFirstAnswerForTests } from '../../../src/lib/network/first-answer.js';
 
 function fakeChild(pid: number) {
   const emitter = new EventEmitter() as EventEmitter & {
@@ -325,5 +326,15 @@ describe('a start in low-data mode (PAN-7396)', () => {
     expect(heldStart()).toBeNull();
     await startNetworkBoot({ isPeerDashboard: true }, { watch: watch(true), releaseDeacon: vi.fn() }).ready;
     expect(heldStart()).toBeNull();
+  });
+
+  it('PAN-7441: automatic GitHub reads wait from the first statement of the start, but not in a peer dashboard', () => {
+    const start = (isPeerDashboard: boolean) => {
+      resetFirstAnswerForTests();
+      startNetworkBoot({ isPeerDashboard }, { watch: watch(false), releaseDeacon: vi.fn(), hasLink: async () => true }).stop();
+      return firstAnswer('api.github.com') !== null;
+    };
+    expect([start(false), start(true)]).toEqual([true, false]);
+    resetFirstAnswerForTests();
   });
 });
