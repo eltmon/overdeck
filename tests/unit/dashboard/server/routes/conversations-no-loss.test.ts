@@ -70,6 +70,7 @@ const EXPECTED_CONVERSATION_ROUTES = [
   'GET /api/conversations/:name/diffs/:turnId',
   'GET /api/conversations/:name/changes',
   'GET /api/conversations/:name/changes/lines',
+  'GET /api/conversations/:name/changes/file',
   'POST /api/conversations/:name/retitle',
   'GET /api/conversations/:name/about',
   'POST /api/conversations/:id/pi-ask-answer',
@@ -103,7 +104,7 @@ describe('PAN-2145 conversations route no-loss audit', () => {
     expect(source).toMatch(/export\s+const\s+conversationsRouteLayer\s*=/);
   });
 
-  it('keeps all 44 conversationsRouteLayer method/path registrations', () => {
+  it('keeps all 45 conversationsRouteLayer method/path registrations', () => {
     const liveRoutes = enumerateConversationRoutes();
     const expectedRoutes = new Set(EXPECTED_CONVERSATION_ROUTES);
 
@@ -126,6 +127,6 @@ describe('PAN-2145 conversations route no-loss audit', () => {
       ...unexpected.map((route) => `  unexpected: ${route}`),
     ].join('\n')).toEqual([]);
 
-    expect(liveRoutes.size).toBe(44);
+    expect(liveRoutes.size).toBe(45);
   });
 });

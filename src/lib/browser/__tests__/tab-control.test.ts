@@ -1,11 +1,11 @@
 import type { BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect, Exit, Queue, Scope } from 'effect';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ServerTab, ViewerOutput } from '../host-types.js';
 import { BrowserControlBusyError } from '../server-browser.js';
 import { SessionControl } from '../session-control.js';
-import { claimForAgent, onAgentLeadChanged, onControlTaken, runOnSystemLane } from '../tab-control.js';
+import { CONTROL_RESTORE_DELAY_MS, claimForAgent, onAgentLeadChanged, onControlTaken, runOnSystemLane } from '../tab-control.js';
 import type { BrowserViewer } from '../viewer.js';
 import { hostHarness, settle, stopServerBrowser, type FakePage, type HostHarness } from './browser-host-fakes.js';
 
@@ -13,6 +13,7 @@ import { hostHarness, settle, stopServerBrowser, type FakePage, type HostHarness
 // disconnect, the agent claim seam, and REST mutations ordered behind viewer input.
 
 afterEach(async () => {
+  vi.useRealTimers();
   await stopServerBrowser();
 });
 
@@ -181,6 +182,131 @@ describe('tab control (host)', () => {
     gate.resolve();
     await Promise.all([slow, next]);
     expect(gotos).toEqual(['https://slow.test/', 'https://next.test/']);
+  });
+});
+
+describe('control after the controller disconnects (PAN-6951)', () => {
+  it('gives the sole remaining operating viewer control after the delay, not before', async () => {
+    const harness = hostHarness();
+    const { snapshot } = await openTab(harness);
+    const a = await attach(harness, snapshot.tabId);
+    const b = await attach(harness, snapshot.tabId);
+    const before = (await b.control()).generation;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await a.close();
+    expect(await b.control()).toMatchObject({ controller: 'unclaimed' });
+    await vi.advanceTimersByTimeAsync(CONTROL_RESTORE_DELAY_MS - 1);
+    expect(await b.control()).toMatchObject({ controller: 'unclaimed' });
+    await vi.advanceTimersByTimeAsync(1);
+    const after = await b.control();
+    expect(after).toMatchObject({ controller: 'you' });
+    expect(after.generation).toBeGreaterThan(before);
+  });
+
+  it('keeps the tab unclaimed after an explicit release, even when the releasing viewer then leaves', async () => {
+    const harness = hostHarness();
+    const { snapshot } = await openTab(harness);
+    const a = await attach(harness, snapshot.tabId);
+    const b = await attach(harness, snapshot.tabId);
+    await a.send({ type: 'releaseControl' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await a.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await b.control()).toMatchObject({ controller: 'unclaimed' });
+  });
+
+  it('never restores control to a read-only viewer', async () => {
+    const harness = hostHarness();
+    const { snapshot } = await openTab(harness);
+    const a = await attach(harness, snapshot.tabId);
+    const b = await attach(harness, snapshot.tabId, false);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await a.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await b.control()).toMatchObject({ controller: 'unclaimed' });
+  });
+
+  it('leaves the tab unclaimed with two operating viewers, then restores it when one is left', async () => {
+    const harness = hostHarness();
+    const { snapshot } = await openTab(harness);
+    const a = await attach(harness, snapshot.tabId);
+    const b = await attach(harness, snapshot.tabId);
+    const c = await attach(harness, snapshot.tabId);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await a.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await b.control()).toMatchObject({ controller: 'unclaimed' });
+    await c.close();
+    await vi.advanceTimersByTimeAsync(CONTROL_RESTORE_DELAY_MS);
+    expect(await b.control()).toMatchObject({ controller: 'you' });
+  });
+
+  it('does not preempt an agent that claims the tab during the delay', async () => {
+    const harness = hostHarness();
+    const host = await harness.host();
+    const { snapshot } = await openTab(harness);
+    const a = await attach(harness, snapshot.tabId);
+    const b = await attach(harness, snapshot.tabId);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await a.close();
+    await Effect.runPromise(host.claimForAgent(snapshot.tabId, { agentId: 'agent-1', label: 'Agent' }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await b.control()).toMatchObject({ controller: 'agent' });
+  });
+
+  it('leaves the tab to an agent that was assigned before the controller took it', async () => {
+    const harness = hostHarness();
+    const host = await harness.host();
+    const { snapshot } = await openTab(harness);
+    await Effect.runPromise(host.claimForAgent(snapshot.tabId, { agentId: 'agent-1', label: 'Agent' }));
+    const a = await attach(harness, snapshot.tabId);
+    const b = await attach(harness, snapshot.tabId);
+    await a.send({ type: 'takeControl' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await a.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await b.control()).toMatchObject({ controller: 'agent' });
+  });
+
+  it('lets a reconnecting controller win over the watching viewer', async () => {
+    const harness = hostHarness();
+    const { snapshot } = await openTab(harness);
+    const a = await attach(harness, snapshot.tabId);
+    const b = await attach(harness, snapshot.tabId);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await a.close();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const a2 = await attach(harness, snapshot.tabId);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await a2.control()).toMatchObject({ controller: 'you' });
+    expect(await b.control()).toMatchObject({ controller: 'another-viewer' });
+  });
+
+  it('restores a pane whose new stream attached before its old one closed', async () => {
+    const harness = hostHarness();
+    const { snapshot } = await openTab(harness);
+    const old = await attach(harness, snapshot.tabId);
+    const next = await attach(harness, snapshot.tabId);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await old.close();
+    expect(await next.control()).toMatchObject({ controller: 'unclaimed' });
+    await vi.advanceTimersByTimeAsync(CONTROL_RESTORE_DELAY_MS);
+    expect(await next.control()).toMatchObject({ controller: 'you' });
+  });
+
+  it('does nothing when the tab closes during the delay', async () => {
+    const harness = hostHarness();
+    const host = await harness.host();
+    const { snapshot } = await openTab(harness);
+    const a = await attach(harness, snapshot.tabId);
+    const b = await attach(harness, snapshot.tabId);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await a.close();
+    const closing = Effect.runPromise(host.closeTab(snapshot.tabId));
+    await vi.advanceTimersByTimeAsync(60_000);
+    await closing;
+    const outputs = await b.outputs();
+    expect(outputs.at(-1)).toMatchObject({ type: 'gone' });
   });
 });
 

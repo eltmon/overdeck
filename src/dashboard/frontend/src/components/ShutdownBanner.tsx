@@ -9,13 +9,13 @@
  *
  * The frontend keeps the last snapshot after the dashboard exits, so the
  * `complete` header ("Overdeck is shut down. It is safe to reboot.") stays on
- * screen. `HiddenWhenShutDown` lets AppChrome hide the reconnect banner then
- * (D-12) without AppChrome calling a store selector itself.
+ * screen. `useIsShutDown` lets the top bar's health leaf drop the connection
+ * status then (D-12).
  *
  * Amber throughout: the drain is waiting on the operator's decision to reboot,
  * force or cancel.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Power } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ShutdownSnapshot } from '@overdeck/contracts';
@@ -114,10 +114,9 @@ export function ShutdownBanner() {
   return <ShutdownBannerView shutdown={shutdown} />;
 }
 
-/** Hides its children once the shutdown reaches `complete` (D-12). */
-export function HiddenWhenShutDown({ children }: { children: ReactNode }) {
-  const phase = useDashboardStore((s) => selectShutdownOrNull(s)?.phase);
-  return phase === 'complete' ? null : <>{children}</>;
+/** True once the shutdown reaches `complete` (D-12): the reconnect loop is then no news. */
+export function useIsShutDown(): boolean {
+  return useDashboardStore((s) => selectShutdownOrNull(s)?.phase === 'complete');
 }
 
 function ShutdownBannerView({ shutdown }: { shutdown: ShutdownSnapshot }) {

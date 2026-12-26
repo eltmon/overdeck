@@ -32,6 +32,8 @@ const {
   mockArchiveIssueHandoffSuccessors,
   mockRemoveHandoffWorktrees,
   mockGetIssuePause,
+  mockTrackerOwnsStatus,
+  mockReadForgeMergeVerdict,
 } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
   mockRunGh: vi.fn(),
@@ -61,7 +63,26 @@ const {
   mockArchiveIssueHandoffSuccessors: vi.fn(async () => ({ steps: [] as unknown[], archived: [] as unknown[] })),
   mockRemoveHandoffWorktrees: vi.fn(async () => [] as unknown[]),
   mockGetIssuePause: vi.fn((): { status: string; reason?: string } => ({ status: 'unpaused' })),
+  // PAN-7108: status_owner: tracker — the closeOut kept-ticket branches.
+  mockTrackerOwnsStatus: vi.fn(() => false),
+  mockReadForgeMergeVerdict: vi.fn(async () => ({ kind: 'incomplete' as const, text: 'forge merge incomplete: no repositories resolved' })),
 }));
+
+vi.mock('../../../../src/lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: mockTrackerOwnsStatus,
+}));
+
+vi.mock('../../../../src/lib/lifecycle/dod-forge-merge.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/lifecycle/dod-forge-merge.js')>()),
+  readForgeMergeVerdict: mockReadForgeMergeVerdict,
+}));
+
+vi.mock('../../../../src/lib/cloister/issue-closed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/issue-closed.js')>()), readLiveTrackerIssueState: async () => 'open',
+}));
+// PAN-7304: the workspaces here are plain folders; tests/integration/workspace-removal.test.ts has the real ones.
+vi.mock('../../../../src/lib/workspaces/removal-guard.js', () => ({ workLostByRemoval: async () => null, commitsLostByBranchRemoval: async () => null, reportKeptWorkspace: async () => undefined }));
 
 vi.mock('../../../../src/lib/lifecycle/handoff-successors.js', () => ({
   archiveIssueHandoffSuccessors: mockArchiveIssueHandoffSuccessors,
@@ -290,6 +311,8 @@ describe('workflows', () => {
     mockGetReviewStatus.mockResolvedValue(null);
     mockReadIssueRecord.mockResolvedValue(null);
     mockGetIssuePause.mockReturnValue({ status: 'unpaused' });
+    mockTrackerOwnsStatus.mockReturnValue(false);
+    mockReadForgeMergeVerdict.mockResolvedValue({ kind: 'incomplete', text: 'forge merge incomplete: no repositories resolved' });
     mockEvaluateDodGate.mockResolvedValue({
       passed: true,
       misses: [],
@@ -562,7 +585,7 @@ describe('workflows', () => {
         }
         if (command.includes('--head strike/pan-100 ')) {
           return {
-            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","baseRefName":"main","headRefName":"strike/pan-100","url":"https://github.com/eltmon/overdeck/pull/3152"}]',
+            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","baseRefName":"main","headRefName":"strike/pan-100","url":"https://github.com/eltmon/overdeck/pull/3152","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -762,7 +785,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list --state merged --head feature/pan-100 ')) {
           return {
-            stdout: '[{"number":12,"mergedAt":"2026-12-02T12:00:00Z","headRefOid":"plugin-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/acme/openclaw-plugin/pull/12"}]',
+            stdout: '[{"number":12,"mergedAt":"2026-12-02T12:00:00Z","headRefOid":"plugin-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/acme/openclaw-plugin/pull/12","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1268,7 +1291,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1306,7 +1329,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1355,7 +1378,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1397,7 +1420,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1437,7 +1460,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1487,7 +1510,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1997,6 +2020,111 @@ describe('workflows', () => {
       expect(result.success).toBe(true);
       // Gate runs normally because the guard did not short-circuit
       expect(mockEvaluateDodGate).toHaveBeenCalledOnce();
+    });
+
+    // PAN-7108 (WI-11): status_owner: tracker — close-out finishes while the ticket stays open.
+    describe('for a kept ticket (PAN-7108)', () => {
+      beforeEach(() => {
+        mockTrackerOwnsStatus.mockReturnValue(true);
+      });
+
+      it('removes the workspace, sends no status request, and succeeds (ac1)', async () => {
+        const wsPath = join(testDir, 'workspaces', 'feature-pan-100');
+        mkdirSync(wsPath, { recursive: true });
+        mockExecAsync.mockImplementation(async (command: string) => {
+          if (command.startsWith('git worktree remove')) rmSync(wsPath, { recursive: true, force: true });
+          return { stdout: '', stderr: '' };
+        });
+
+        const result = await closeOut({ issueId: 'PAN-100', projectPath: testDir });
+
+        expect(result.success).toBe(true);
+        expect(existsSync(wsPath)).toBe(false);
+        expect(ghArgv().some(args => args[0] === 'issue' && (args[1] === 'close' || args[1] === 'edit'))).toBe(false);
+        const terminal = result.steps.find(step => step.step === 'close-out:mark-pipeline-terminal');
+        expect(terminal?.details).toEqual(['Closed out in Overdeck; the ticket stays open until the tracker closes it']);
+      });
+
+      it('short-circuits as close-out:idempotent on a second run once the merge is proven and the workspace is gone (ac2)', async () => {
+        mockReadForgeMergeVerdict.mockResolvedValue({ kind: 'complete', text: 'forge merge complete: repo merged' });
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir });
+
+        expect(result.success).toBe(true);
+        expect(result.steps[0]).toMatchObject({ step: 'close-out:idempotent', skipped: true });
+        expect(mockEvaluateDodGate).not.toHaveBeenCalled();
+      });
+
+      it('falls through to the Definition-of-Done gate, which refuses, without proof of a merge (ac2)', async () => {
+        mockReadForgeMergeVerdict.mockResolvedValue({ kind: 'incomplete', text: 'forge merge incomplete: no repositories resolved' });
+        mockEvaluateDodGate.mockResolvedValueOnce({
+          passed: false,
+          misses: ['verification'],
+          accepted: [],
+          rows: [{
+            id: 'verification', num: 1, title: 'Verified', expected: 'verification passed',
+            observed: 'no verification evidence', status: 'miss',
+          }],
+        });
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir });
+
+        expect(result.success).toBe(false);
+        expect(result.steps.some(step => step.step === 'close-out:dod-gate')).toBe(true);
+      });
+
+      it('records a close-out.completed journal entry and leaves overdeckClosedOut true when remove_workspace is off (ac3)', async () => {
+        const configFile = join(OVERDECK_HOME, 'cloister.toml');
+        await writeCloseOutSetting('remove_workspace', false, configFile);
+        const wsPath = join(testDir, 'workspaces', 'feature-pan-100');
+        mkdirSync(wsPath, { recursive: true });
+
+        const result = await closeOut({ issueId: 'PAN-100', projectPath: testDir });
+
+        expect(result.success).toBe(true);
+        expect(existsSync(wsPath)).toBe(true);
+        const { readPipelineJournal } = await import('../../../../src/lib/cloister/pipeline-journal.js');
+        const entries = readPipelineJournal(wsPath);
+        expect(entries.some(entry => entry.type === 'close-out.completed' && entry.source === 'close-out')).toBe(true);
+
+        const { overdeckClosedOut } = await import('../../../../src/lib/lifecycle/ticket-close-out.js');
+        expect(overdeckClosedOut(testDir, 'PAN-100')).toBe(true);
+      });
+
+      // CodeRabbit (thread 5039870502): appendPipelineEntry never throws or
+      // reports a write failure — the step itself must fail instead of
+      // reporting terminal success when the entry never reaches disk.
+      it('fails close-out:mark-pipeline-terminal when the completion entry cannot be persisted', async () => {
+        const configFile = join(OVERDECK_HOME, 'cloister.toml');
+        await writeCloseOutSetting('remove_workspace', false, configFile);
+        const wsPath = join(testDir, 'workspaces', 'feature-pan-100');
+        mkdirSync(wsPath, { recursive: true });
+        // A file in place of .overdeck/ makes mkdirSync(dirname(path)) throw inside
+        // appendPipelineEntry, so the write is silently skipped (its own contract).
+        writeFileSync(join(wsPath, '.overdeck'), 'not a directory');
+
+        const result = await closeOut({ issueId: 'PAN-100', projectPath: testDir });
+
+        expect(result.success).toBe(false);
+        const terminal = result.steps.find(step => step.step === 'close-out:mark-pipeline-terminal');
+        expect(terminal).toMatchObject({ success: false });
+      });
+    });
+
+    it('records no close-out.completed entry and still closes the ticket when the setting is unset (ac5)', async () => {
+      mockTrackerOwnsStatus.mockReturnValue(false);
+      const wsPath = join(testDir, 'workspaces', 'feature-pan-100');
+      const configFile = join(OVERDECK_HOME, 'cloister.toml');
+      await writeCloseOutSetting('remove_workspace', false, configFile);
+      mkdirSync(wsPath, { recursive: true });
+      const tracker = successfulTracker();
+
+      const result = await closeOut({ issueId: 'PAN-100', projectPath: testDir }, { tracker });
+
+      expect(result.success).toBe(true);
+      const { readPipelineJournal } = await import('../../../../src/lib/cloister/pipeline-journal.js');
+      expect(readPipelineJournal(wsPath).some(entry => entry.type === 'close-out.completed')).toBe(false);
+      expect(tracker.transitionIssue).toHaveBeenCalledWith('PAN-100', 'closed');
     });
 
   });

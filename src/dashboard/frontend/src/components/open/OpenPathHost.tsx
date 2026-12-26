@@ -5,7 +5,8 @@
 // `--new-tab`). On mount at `/open`, the host asks the server to resolve the
 // path with `dryRun: true` (so other tabs do not act too), opens it in this
 // tab's deck, and moves the URL to the project's deck. A path outside every
-// project offers to add its folder as a project. A portable link to a
+// project opens in the plan viewer when it is an xBRIEF plan (PAN-7058), else
+// the host offers to add its folder as a project. A portable link to a
 // repository this machine has no checkout of offers to clone it, or to open
 // the file on its forge; nothing happens without the viewer's click.
 
@@ -13,6 +14,8 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { codeLinkHostLabel, codeLinkWebUrl, type UiOpenResolution } from '@overdeck/contracts'
 import { fetchWithTimeout } from '../../lib/apiFetch'
+import { readFileAtPath } from '../../lib/fileAtPath'
+import { useXbriefFileStore } from '../../lib/xbriefFileStore'
 import { openPathInDeck } from '../../lib/uiCommands/openPathInDeck'
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport'
 import { useDeckNavigation, type DeckNavigation } from '../frame/deck/deckNavigation'
@@ -80,6 +83,19 @@ interface ResolveHandlers {
   onMissingRepo: (request: RepoRequest) => void
 }
 
+/** Open a plan that no explorer root holds. The server answers a .json file by path only when it is a plan. */
+async function openPlanByPath(path: string): Promise<boolean> {
+  if (!/\.json$/i.test(path)) return false
+  try {
+    await readFileAtPath(path)
+  } catch {
+    return false
+  }
+  useXbriefFileStore.getState().open({ path })
+  if (window.location.pathname === OPEN_PATHNAME) window.history.replaceState(null, '', '/')
+  return true
+}
+
 /** Ask the server to resolve `request` and open it, or report why it can't be opened. */
 async function resolveOpen(request: OpenRequest, handlers: ResolveHandlers): Promise<void> {
   const label = isRepoRequest(request) ? request.path || request.repo : request.path
@@ -115,6 +131,7 @@ async function resolveOpen(request: OpenRequest, handlers: ResolveHandlers): Pro
       }
       return
     }
+    if ((body['error'] === 'outside-projects' || body['error'] === 'no-root') && (await openPlanByPath(request.path))) return
     if (body['error'] === 'outside-projects') {
       const folder = typeof body['folder'] === 'string' ? body['folder'] : folderOf(request.path, body['kind'])
       if (typeof body['worktreeOf'] === 'string') {

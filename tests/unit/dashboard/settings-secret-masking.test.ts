@@ -10,6 +10,7 @@ import { parse, stringify } from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mergeConfigs } from '../../../src/lib/config-yaml.js';
+import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../src/lib/internal-token.js';
 
 const disk = vi.hoisted(() => {
   const { mkdtempSync } = require('node:fs') as typeof import('node:fs');
@@ -89,10 +90,10 @@ function useDiskWithEnvironment(yaml: Record<string, unknown>, env: { apiKeys?: 
   });
 }
 
-async function call(method: string, path: string, body?: unknown) {
+async function call(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}) {
   const request = HttpServerRequest.fromWeb(new Request(`http://127.0.0.1:3011${path}`, {
     method,
-    headers: { 'content-type': 'application/json', origin: 'http://127.0.0.1:3011' },
+    headers: { 'content-type': 'application/json', origin: 'http://127.0.0.1:3011', ...extraHeaders },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }));
   const response = await Effect.runPromise(Effect.scoped(
@@ -200,12 +201,40 @@ describe('settings secret masking (PAN-5695)', () => {
     expect(storedApiKeys().openrouter).toBe(fresh);
   });
 
-  it('reports provider env conflicts with their values masked', async () => {
-    conflictsMock.mockReturnValue(Effect.succeed([{ key: 'ANTHROPIC_AUTH_TOKEN', userValue: 'sk-ant-CANARY-user-0123456789', proposedValue: 'sk-ant-CANARY-proposed-0123456789', source: '/x' }]));
-    const res = await call('GET', '/api/settings/provider-env-conflicts?model=claude-sonnet-5-5');
-    expect(res.status).toBe(200);
-    expect(res.text).not.toContain(CANARY);
-    expect(res.json.conflicts[0].userValue).toMatch(/^\u2022{8}/);
+  describe('POST /api/settings/provider-env-conflicts (PAN-6288)', () => {
+    const credentialHeaders = { [INTERNAL_TOKEN_HEADER]: 'pan-6288-settings-internal-token' };
+
+    beforeEach(() => {
+      conflictsMock.mockClear();
+      process.env.OVERDECK_INTERNAL_TOKEN = 'pan-6288-settings-internal-token';
+      _resetInternalTokenCacheForTests();
+    });
+    afterEach(() => {
+      delete process.env.OVERDECK_INTERNAL_TOKEN;
+      _resetInternalTokenCacheForTests();
+    });
+
+    it('reports provider env conflicts with their values masked', async () => {
+      conflictsMock.mockReturnValue(Effect.succeed([{ key: 'ANTHROPIC_AUTH_TOKEN', userValue: 'sk-ant-CANARY-user-0123456789', proposedValue: 'sk-ant-CANARY-proposed-0123456789', source: '/x' }]));
+      const res = await call('POST', '/api/settings/provider-env-conflicts', { model: 'claude-sonnet-5-5' }, credentialHeaders);
+      expect(res.status).toBe(200);
+      expect(res.text).not.toContain(CANARY);
+      expect(res.json.conflicts[0].userValue).toMatch(/^\u2022{8}/);
+    });
+
+    it('refuses with no credential and calls detectProviderEnvConflicts never', async () => {
+      conflictsMock.mockReturnValue(Effect.succeed([]));
+      const res = await call('POST', '/api/settings/provider-env-conflicts', { model: 'claude-sonnet-5-5' });
+      expect(res.status).toBe(401);
+      expect(conflictsMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses an invalid model and calls detectProviderEnvConflicts never', async () => {
+      conflictsMock.mockReturnValue(Effect.succeed([]));
+      const res = await call('POST', '/api/settings/provider-env-conflicts', { model: 'bad model!' }, credentialHeaders);
+      expect(res.status).toBe(400);
+      expect(conflictsMock).not.toHaveBeenCalled();
+    });
   });
 
   it('refuses an unknown tracker key name', async () => {

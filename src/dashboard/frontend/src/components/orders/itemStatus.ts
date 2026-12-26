@@ -8,7 +8,7 @@
  */
 import type { OrderBookItem } from '@overdeck/contracts';
 
-import { evaluateOrderDispatchEligibility } from '../../../../../lib/orders/eligibility.js';
+import { evaluateOrderDispatchEligibility, type OrderReleaseState } from '../../../../../lib/orders/eligibility.js';
 import { IN_FLIGHT_STATES } from '../../lib/pipeline-state';
 import type { DerivedIssueState } from '../../types';
 import type { OrderBookProgressItemView, OrderBookView } from './types';
@@ -25,6 +25,7 @@ export interface ItemStatus {
 type ProgressItem = Required<Pick<OrderBookProgressItemView, 'issue' | 'closed' | 'parked' | 'terminal'>> & {
   lane: OrderBookItem['lane'];
   order: number;
+  merged?: true;
 };
 
 /** Facts about the whole book that every row's status reads. Build once per render. */
@@ -35,6 +36,8 @@ export interface OrderBookContext {
   /** Upper-case ids of this book's issues that occupy a pipeline slot. */
   inFlight: ReadonlySet<string>;
   prerequisiteTerminal: ReadonlyMap<string, boolean>;
+  /** PAN-6944: cached release evidence by `releasePrereqKey`. */
+  releaseStates: ReadonlyMap<string, OrderReleaseState>;
   progressItems: ProgressItem[];
   flywheelRunning: boolean;
 }
@@ -60,6 +63,7 @@ export function orderBookContext(
       closed: value?.closed ?? false,
       parked: value?.parked ?? false,
       terminal: value?.terminal ?? false,
+      ...(value?.merged ? { merged: true as const } : {}),
     };
   });
   return {
@@ -67,6 +71,7 @@ export function orderBookContext(
     derived,
     inFlight,
     prerequisiteTerminal: new Map(Object.entries(book.prerequisiteTerminal ?? {}).map(([issue, terminal]) => [issue.toUpperCase(), terminal])),
+    releaseStates: new Map(Object.entries(book.releaseStates ?? {})),
     progressItems,
     flywheelRunning,
   };
@@ -76,13 +81,13 @@ function progressItemFor(context: OrderBookContext, issue: string): ProgressItem
   return context.progressItems.find((entry) => entry.issue.toUpperCase() === issue.toUpperCase());
 }
 
-/** Prerequisites that neither this book's progress nor the server's prerequisite facts call terminal. */
+/** Prerequisites that neither this book's progress (terminal or merged) nor the server's prerequisite facts call met. */
 export function unmetPrerequisites(context: OrderBookContext, item: OrderBookItem): string[] {
   return item.prereqs
     .map((prereq) => prereq.toUpperCase())
     .filter((prereq) => {
       const own = progressItemFor(context, prereq);
-      if (own?.terminal) return false;
+      if (own?.terminal || own?.merged) return false;
       return context.prerequisiteTerminal.get(prereq) !== true;
     });
 }
@@ -122,6 +127,7 @@ export function itemStatus(context: OrderBookContext, item: OrderBookItem): Item
     issueId: item.issue,
     inFlightIssues: context.inFlight,
     prerequisiteTerminal: context.prerequisiteTerminal,
+    releaseStates: context.releaseStates,
   });
   const unmet = (key: string) => eligibility.conditions.some((condition) => condition.key === key && !condition.met);
 
@@ -130,6 +136,8 @@ export function itemStatus(context: OrderBookContext, item: OrderBookItem): Item
     const ids = unmetPrerequisites(context, item);
     return waiting(`Waiting for ${(ids.length > 0 ? ids : item.prereqs.map((prereq) => prereq.toUpperCase())).join(', ')}`);
   }
+  const release = eligibility.conditions.find((condition) => condition.key === 'release-prerequisites' && !condition.met);
+  if (release) return waiting(release.detail);
   if (unmet('prd-reverified')) return waiting('PRD needs a re-check first');
   if (unmet('lane-slot')) {
     if (item.lane === 'B') return waiting('Waiting its turn');

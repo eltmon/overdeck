@@ -1,0 +1,135 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T17:19:39.583Z",
+    "updated": "2026-12-24T17:19:39.583Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7212: The \"Live updates are delayed\" banner pushes the whole page down, so clicks and drags miss"
+  },
+  "plan": {
+    "id": "pan-7212",
+    "title": "The \"Live updates are delayed\" banner pushes the whole page down, so clicks and drags miss",
+    "status": "active",
+    "uid": "764720e2-551d-46c6-97c7-667908c25fe5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-24T17:19:39.583Z",
+    "updated": "2026-12-24T17:19:39.583Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7212",
+        "label": "PAN-7212",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "PR #7257 moved the connection state into the top bar, and PR #7264 limited its words to windows from 1500 px, because in narrower ones they cut the breadcrumb. From 1280 to 1499 px, a common laptop width, a lost connection is only a small sign.",
+      "Proposal": "From 1280 to 1499 px the words cover the token rate in the agents button while the connection is not live. The rate says nothing about now at that time, and the button keeps its size, so nothing moves. The operator decided on 2026-12-24 to keep the notices in the top bar.",
+      "NonGoals": "- No change from 1500 px, where the words have their own slot\n- No words below 1280 px: the sign, its tooltip, its panel and the line under the message box say it there\n- No words from 1280 to 1499 px when the token rate is switched off in Appearance\n- No toast and no banner\n- No new setting"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Cover the token rate instead of making a new slot from 1280 px.",
+        "rationale": "The bar has no free room there: a slot of its own cut the breadcrumb and turned main red (PAN-7263)."
+      },
+      {
+        "summary": "No PRD.",
+        "rationale": "One small item in a finished design; the issue and PR #7257 describe it."
+      }
+    ],
+    "items": [
+      {
+        "id": "connection-words-narrower",
+        "title": "Show the connection words over the token rate from 1280 to 1499 px",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:19:39.583Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-7212.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/frontend/src/App/AppHealthHosts.render-count.test.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx",
+            "src/dashboard/frontend/src/components/ConnectionStatus.tsx",
+            "src/dashboard/frontend/src/components/SystemHealthPill.tsx",
+            "src/dashboard/frontend/tests/fixtures/token-rate.ts",
+            "src/dashboard/frontend/tests/pan-7208-token-rate.spec.ts",
+            "src/dashboard/frontend/tests/pan-7212-notices-in-place.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/topbar/AgentsMenu.test.tsx src/App/AppHealthHosts.render-count.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "AgentsMenu.test.tsx and AppHealthHosts.render-count.test.tsx pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/App/AppHealthHosts.tsx publish the shown phase in the store useShownConnection (src/dashboard/frontend/src/components/ConnectionStatus.tsx). In src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx show its words over the token rate from 1280 to 1499 px, and give the number room for its widest value. Cover it in the unit tests and in the browser specs pan-7212-notices-in-place and pan-7208-token-rate, which CI runs. Update docs/DASHBOARD-ARCHITECTURE.md and add changelog.d/pan-7212.md."
+        },
+        "items": [
+          {
+            "id": "connection-words-narrower.ac1",
+            "title": "Given a window of 1280 or 1440 px, when the updates are delayed, the server restarts or it is offline, the agents button shows \"Updates delayed\", \"Restarting…\" or \"Offline\" in place of the token rate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connection-words-narrower.ac2",
+            "title": "Given a window of 1600 px, the words show in their own slot and the token rate stays visible; at 1000 and 375 px no words show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connection-words-narrower.ac3",
+            "title": "When the connection goes and comes back, no control of the top bar, the conversation list, the page or the message box changes its position or size, at 1600, 1440, 1280, 1000 and 375 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connection-words-narrower.ac4",
+            "title": "When the token rate changes from its widest value \"999k/min\" to \"—\", the agents button keeps its width and the breadcrumb is not cut at 1280 and 1500 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connection-words-narrower.ac5",
+            "title": "When the connection is live again, the token rate shows again, and the accessible name of the agents button names the rate the whole time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7212-the-live-updates-are-delayed-banner-pushes-the-whole-page-down-so-clicks-and-drags-miss.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  },
+  "status": "active"
+}

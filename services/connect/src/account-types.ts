@@ -24,4 +24,8 @@ export interface AccountBinding {
    * (retried, and after a day the socket reconnects and re-verifies).
    */
   deviceStatus?(deviceId: string): Promise<{ active: boolean; tokenHash?: string }>;
+  /** PAN-6957: redeems an owner-check code from account.overdeck.ai; an older account Worker makes the call throw. */
+  redeemConnectCode?(input: { code: string; codeVerifier: string; redirectUri: string; state: string }): Promise<
+    { ok: true; userId: string; githubLogin: string } | { ok: false; error: 'invalid_request' | 'invalid_grant' | 'access_denied' }
+  >;
 }

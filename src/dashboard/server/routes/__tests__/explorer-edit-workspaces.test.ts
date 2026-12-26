@@ -44,7 +44,7 @@ function deps(branch: string, opts: { missing?: boolean } = {}): EditWorkspacePr
     listProjects: async () => [{ key: 'p', config: { name: 'p', path: '/p', github_repo: 'o/r' } as ProjectConfig }],
     gh: async (args) =>
       args[1] === 'list'
-        ? { stdout: JSON.stringify([{ number: 4, url: 'https://github.com/o/r/pull/4', state: 'OPEN' }]) }
+        ? { stdout: JSON.stringify([{ number: 4, url: 'https://github.com/o/r/pull/4', state: 'OPEN', isCrossRepository: false }]) }
         : { stdout: JSON.stringify({ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: 'abc', state: 'OPEN', isDraft: false }) },
     sleep: async () => {},
   };

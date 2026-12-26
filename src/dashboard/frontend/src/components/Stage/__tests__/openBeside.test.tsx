@@ -230,6 +230,21 @@ describe('Stage openBeside (PAN-5287)', () => {
     expect(collectLeafIds(savedLayout())).toEqual([agent, codeD?.paneId])
   })
 
+  it('raises fileOpenSeq by 2 opening the same file twice; opening the browser does not raise it (PAN-7073)', () => {
+    usePanesStore.getState().ensureHome(DECK)
+    const agent = addAgent()
+    usePanesStore.getState().setActivePane(DECK, agent)
+    renderStage()
+
+    const before = useWorkDockStore.getState().byDeck[DECK]?.fileOpenSeq ?? 0
+    fireEvent.click(screen.getByRole('button', { name: 'open a.ts' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'open a.ts' })[0])
+    expect(useWorkDockStore.getState().byDeck[DECK]?.fileOpenSeq).toBe(before + 2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'open browser' }))
+    expect(useWorkDockStore.getState().byDeck[DECK]?.fileOpenSeq).toBe(before + 2)
+  })
+
   it('openDock writes the dock store', () => {
     usePanesStore.getState().ensureHome(DECK)
     const agent = addAgent()

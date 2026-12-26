@@ -99,9 +99,9 @@ export async function resumeYieldedAgents(maxToResume: number): Promise<string[]
     if (resumed.length >= maxToResume) break;
 
     const memVerdict = await assessMemoryPressure();
-    if (memVerdict.band !== 'ok') {
+    if (memVerdict.band !== 'ok' || memVerdict.availableBytes === null) {
       logDeaconEvent(
-        `[preemption] resumeYieldedAgents: memory gate (${memVerdict.band}), availMB=${Math.round(memVerdict.availableBytes / 1048576)}`
+        `[preemption] resumeYieldedAgents: memory gate (${memVerdict.band}), availMB=${memVerdict.availableBytes === null ? 'unknown' : Math.round(memVerdict.availableBytes / 1048576)}`
         + `${memVerdict.loadPerCore == null ? '' : `, load/core=${memVerdict.loadPerCore.toFixed(2)}`}; deferring remaining yielded agents`,
       );
       break;

@@ -5,7 +5,7 @@
  */
 
 import { Effect } from 'effect';
-import { LinearClient } from '@linear/sdk';
+import type { LinearClient } from '@linear/sdk';
 import type {
   Issue,
   IssueFilters,
@@ -18,6 +18,7 @@ import type {
 } from './interface.js';
 import { IssueNotFoundError, TrackerAuthError } from './interface.js';
 import { LinearApiError } from '../errors.js';
+import { createLinearClient } from './linear-client.js';
 
 // Map Linear state types to our normalized states. Linear's SDK documents
 // `state.type` as one of triage/backlog/unstarted/started/completed/canceled,
@@ -48,12 +49,19 @@ function linearCall<A>(
 ): Effect.Effect<A, LinearApiError> {
   return Effect.tryPromise({
     try: thunk,
-    catch: (cause) => {
+    catch: (error) => {
       const message =
-        (cause as { message?: string } | undefined)?.message ?? String(cause);
-      return new LinearApiError({ operation, message, cause });
+        (error as { message?: string } | undefined)?.message ?? String(error);
+      // The SDK keeps what went wrong in `raw`; the network's own errors must stay readable as such.
+      const raw = (error as { raw?: unknown } | undefined)?.raw;
+      return new LinearApiError({ operation, message, cause: raw instanceof Error ? raw : error });
     },
   });
+}
+
+/** Linear answers a question about an issue it does not know with this error. Any other failure says nothing about the issue. */
+function notFoundOr(error: LinearApiError, id: string): IssueNotFoundError | LinearApiError {
+  return /\bentity not found\b/i.test(error.message) ? new IssueNotFoundError({ id, tracker: 'linear' }) : error;
 }
 
 interface RawListedIssueNode {
@@ -66,16 +74,49 @@ interface RawListedIssueNode {
   dueDate?: string | null;
   createdAt: string;
   updatedAt: string;
-  state?: { type?: string | null } | null;
+  state?: { type?: string | null; name?: string | null } | null;
   assignee?: { name?: string | null } | null;
   labels?: { nodes?: Array<{ name?: string | null }> | null } | null;
+  /** Asked for by CHILD_ISSUES_QUERY only. */
+  trashed?: boolean | null;
 }
 
 /** PAN-6442: one request for an issue with its state, assignee and labels inlined (as listIssues does). */
 const GET_ISSUE_QUERY = `query GetIssue($id: String!) {
   issue(id: $id) {
     id identifier title description url priority dueDate createdAt updatedAt
-    state { type } assignee { name } labels { nodes { name } }
+    state { type name } assignee { name } labels { nodes { name } }
+  }
+}`;
+
+/**
+ * PAN-7137: a parent's direct children, with their relations inlined. Archived
+ * ones are included, because Linear archives old finished issues by itself.
+ */
+const CHILD_ISSUES_QUERY = `query ChildIssues($id: String!, $first: Int!, $after: String) {
+  issue(id: $id) {
+    children(first: $first, after: $after, includeArchived: true) {
+      nodes {
+        id identifier title description url priority dueDate createdAt updatedAt trashed
+        state { type name } assignee { name } labels { nodes { name } }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
+/** PAN-7137: one more than an epic read shows, so its caller can tell that more exist. */
+const MAX_CHILD_ISSUES = 101;
+
+const ISSUES_PER_REF_REQUEST = 50;
+
+/** PAN-7396: archived ones included, because Linear archives old finished issues by itself. */
+const ISSUES_BY_REF_QUERY = `query IssuesByRef($filter: IssueFilter, $first: Int!) {
+  issues(filter: $filter, first: $first, includeArchived: true) {
+    nodes {
+      id identifier title description url priority dueDate createdAt updatedAt
+      state { type name } assignee { name } labels { nodes { name } }
+    }
   }
 }`;
 
@@ -112,6 +153,10 @@ interface RawListIssuesResponse {
   } | null;
 }
 
+interface RawChildIssuesResponse {
+  issue?: { children?: RawListIssuesResponse['issues'] } | null;
+}
+
 export class LinearTracker implements IssueTracker {
   readonly name: TrackerType = 'linear';
   private client: LinearClient;
@@ -124,7 +169,7 @@ export class LinearTracker implements IssueTracker {
         message: 'API key is required',
       });
     }
-    this.client = new LinearClient({ apiKey });
+    this.client = createLinearClient(apiKey);
     this.defaultTeam = options?.team;
   }
 
@@ -159,7 +204,7 @@ export class LinearTracker implements IssueTracker {
         issues(filter: $filter, first: $first, after: $after) {
           nodes {
             id identifier title description url priority dueDate createdAt updatedAt
-            state { type } assignee { name } labels { nodes { name } }
+            state { type name } assignee { name } labels { nodes { name } }
           }
           pageInfo { hasNextPage endCursor }
         }
@@ -207,14 +252,37 @@ export class LinearTracker implements IssueTracker {
           ? Effect.succeed(issue)
           : Effect.fail(new IssueNotFoundError({ id, tracker: 'linear' })),
       ),
-      // Map any underlying API error to IssueNotFoundError when it looks like a
-      // genuine "missing" rather than a transport failure. The old code did
-      // this unconditionally; we preserve the legacy behaviour for the not-found
-      // case but allow the typed LinearApiError to escape in other situations.
-      Effect.catchTag('LinearApiError', () =>
-        Effect.fail(new IssueNotFoundError({ id, tracker: 'linear' })),
-      ),
+      Effect.catchTag('LinearApiError', (error) => Effect.fail(notFoundOr(error, id))),
     );
+  }
+
+  /**
+   * PAN-7396: many issues in one request per 50, by reference. An issue Linear
+   * does not know is absent from the result. A failed request fails the read,
+   * and says nothing about the issues. Linear-only (not on IssueTracker).
+   */
+  getIssuesByRef(refs: readonly string[]): Effect.Effect<Map<string, Issue>, LinearApiError> {
+    const self = this;
+    return linearCall('getIssuesByRef', async () => {
+      const found = new Map<string, Issue>();
+      for (let offset = 0; offset < refs.length; offset += ISSUES_PER_REF_REQUEST) {
+        const numbersByTeam = new Map<string, number[]>();
+        for (const ref of refs.slice(offset, offset + ISSUES_PER_REF_REQUEST)) {
+          const [, team, number] = /^([A-Z][A-Z0-9]*)-(\d+)$/i.exec(ref) ?? [];
+          if (team && number) numbersByTeam.set(team.toUpperCase(), [...numbersByTeam.get(team.toUpperCase()) ?? [], Number(number)]);
+        }
+        if (numbersByTeam.size === 0) continue;
+        const filter = { or: [...numbersByTeam].map(([team, numbers]) => ({ team: { key: { eq: team } }, number: { in: numbers } })) };
+        const response = await self.client.client.rawRequest<RawListIssuesResponse, Record<string, unknown>>(
+          ISSUES_BY_REF_QUERY,
+          { filter, first: ISSUES_PER_REF_REQUEST },
+        );
+        const nodes = response.data?.issues?.nodes;
+        if (!Array.isArray(nodes)) throw new Error('Incomplete Linear issues response');
+        for (const node of nodes) found.set(node.identifier.toUpperCase(), self.normalizeListedIssue(node));
+      }
+      return found;
+    });
   }
 
   /**
@@ -239,6 +307,7 @@ export class LinearTracker implements IssueTracker {
           ? Effect.succeed(result)
           : Effect.fail(new IssueNotFoundError({ id, tracker: 'linear' })),
       ),
+      Effect.catchTag('LinearApiError', (error) => Effect.fail(notFoundOr(error, id))),
     );
   }
 
@@ -464,9 +533,43 @@ export class LinearTracker implements IssueTracker {
     );
   }
 
-  getChildIssues(_parentId: string): Effect.Effect<Issue[], never> {
-    // Linear does not expose parent-child issue hierarchy via its public API
-    return Effect.succeed([]);
+  /**
+   * PAN-7137: the direct children, open and closed, at most 101. One raw request
+   * per page; the SDK's relation walk costs three more requests per child (PAN-2880).
+   */
+  getChildIssues(parentId: string): Effect.Effect<Issue[], IssueNotFoundError | LinearApiError> {
+    const self = this;
+    return linearCall('getChildIssues', async () => {
+      if (!isLinearIssueId(parentId)) return null;
+      const nodes: RawListedIssueNode[] = [];
+      let after: string | null = null;
+      do {
+        const first = Math.min(MAX_CHILD_ISSUES - nodes.length, 50);
+        const response: { data?: RawChildIssuesResponse } = await self.client.client.rawRequest<RawChildIssuesResponse, Record<string, unknown>>(
+          CHILD_ISSUES_QUERY,
+          { id: parentId, first, after },
+        );
+        if (response.data?.issue === null) return null;
+        const page: RawListIssuesResponse['issues'] = response.data?.issue?.children;
+        if (!page?.nodes || !Array.isArray(page.nodes)) {
+          throw new Error('Incomplete Linear child issues response');
+        }
+        nodes.push(...page.nodes);
+        after = page.pageInfo?.hasNextPage && page.pageInfo.endCursor ? page.pageInfo.endCursor : null;
+      } while (after !== null && nodes.length < MAX_CHILD_ISSUES);
+      return nodes.filter((node) => !node.trashed).map((node) => self.normalizeListedIssue(node));
+    }).pipe(
+      Effect.flatMap((issues) =>
+        issues
+          ? Effect.succeed(issues)
+          : Effect.fail(new IssueNotFoundError({ id: parentId, tracker: 'linear' })),
+      ),
+      // Linear answers an unknown identifier with this error, not with a null issue.
+      Effect.catchIf(
+        (error) => error._tag === 'LinearApiError' && error.message.startsWith('Entity not found: Issue'),
+        () => Effect.fail(new IssueNotFoundError({ id: parentId, tracker: 'linear' })),
+      ),
+    );
   }
 
   /** Map a raw-GraphQL listed node (relations already inlined) — no lazy SDK loads. */
@@ -477,6 +580,10 @@ export class LinearTracker implements IssueTracker {
       title: node.title,
       description: node.description ?? '',
       state: this.mapState(node.state?.type ?? 'backlog'),
+      // PAN-7108: the tracker's own status name, for a kept ticket's honest display.
+      ...(node.state?.name ? { rawState: node.state.name } : {}),
+      // PAN-7137: a cancelled ticket is closed, and its reader says so.
+      ...(node.state?.type === 'canceled' || node.state?.type === 'duplicate' ? { canonicalState: 'canceled' as const } : {}),
       labels: node.labels?.nodes?.flatMap((label) => (label.name ? [label.name] : [])) ?? [],
       assignee: node.assignee?.name ?? undefined,
       url: node.url,
@@ -507,6 +614,8 @@ export class LinearTracker implements IssueTracker {
       title: linearIssue.title,
       description: linearIssue.description ?? '',
       state: this.mapState(state?.type ?? 'backlog'),
+      // PAN-7108: the tracker's own status name, for a kept ticket's honest display.
+      ...(state?.name ? { rawState: state.name } : {}),
       labels: labels?.nodes?.map((l: any) => l.name) ?? [],
       assignee: assignee?.name,
       url: linearIssue.url,

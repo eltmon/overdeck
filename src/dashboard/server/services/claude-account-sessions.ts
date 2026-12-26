@@ -85,7 +85,8 @@ const defaultDeps: StrandedDeps = {
   readLaunchAccount: (key) => readClaudeLaunchAccount(key),
   readTranscriptEvidence: (path) => readTranscriptAccountEvidence(path),
   isAtTurnBoundary: (key) => isSessionAtTurnBoundary(key),
-  sequencerAgentId: async () => (await import('../../../lib/backlog/sequencer-agent.js')).SEQUENCER_AGENT_ID,
+  // PAN-1999: per-project sequencers match on role === 'sequencer'; this id covers the legacy global run.
+  sequencerAgentId: async () => (await import('../../../lib/backlog/sequencer-agent.js')).LEGACY_SEQUENCER_AGENT_ID,
 };
 
 /** Written by `stranded-move` (WI-6); read here so a key that moved off the live inventory still shows its last failure. */

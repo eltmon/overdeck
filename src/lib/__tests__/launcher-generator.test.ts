@@ -414,6 +414,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_GIT_TRAILERS=0
       case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac
       _OVERDECK_TRAILER_OFF=""
+      _OVERDECK_PUSH_OFF=""
       _OVERDECK_GUARD_ROOT="$(cd '/workspace/project' 2>/dev/null && pwd -P)"
       [ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT='/workspace/project'
       _OVERDECK_GUARD_COMMON="$(cd '/workspace/project' 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _OVERDECK_GUARD_COMMON=""
@@ -564,6 +565,13 @@ describe('generateLauncherScript', () => {
           esac
         done
         set -- -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifexists=addIfDifferent" -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifmissing=add" "\\$@"
+      fi
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_push_common="\\$(_overdeck_common_dir "\\$@")"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_push_common:"*) echo "Overdeck refused git push: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
       fi
       _overdeck_push_refuse() {
         echo "Overdeck refused git push: \\$1 Agents may push only their own branch: never --force, never a remote delete, never the default branch. If this push is needed, stop and ask the operator." >&2
@@ -842,6 +850,14 @@ describe('generateLauncherScript', () => {
         if [ -n "\\$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="\\$_ogs_arg"; break; fi
         _overdeck_gh_cmd="\\$_ogs_arg"
       done
+      _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
+      fi
       _overdeck_gh_api_method() {
         _ogm_method=""; _ogm_fields=0; _ogm_next=""
         for _ogm_arg in "\\$@"; do
@@ -1255,6 +1271,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_GIT_TRAILERS=0
       case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac
       _OVERDECK_TRAILER_OFF=""
+      _OVERDECK_PUSH_OFF=""
       _OVERDECK_GUARD_ROOT="$(cd '/workspace/project' 2>/dev/null && pwd -P)"
       [ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT='/workspace/project'
       _OVERDECK_GUARD_COMMON="$(cd '/workspace/project' 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _OVERDECK_GUARD_COMMON=""
@@ -1405,6 +1422,13 @@ describe('generateLauncherScript', () => {
           esac
         done
         set -- -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifexists=addIfDifferent" -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifmissing=add" "\\$@"
+      fi
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_push_common="\\$(_overdeck_common_dir "\\$@")"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_push_common:"*) echo "Overdeck refused git push: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
       fi
       _overdeck_push_refuse() {
         echo "Overdeck refused git push: \\$1 Agents may push only their own branch: never --force, never a remote delete, never the default branch. If this push is needed, stop and ask the operator." >&2
@@ -1683,6 +1707,14 @@ describe('generateLauncherScript', () => {
         if [ -n "\\$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="\\$_ogs_arg"; break; fi
         _overdeck_gh_cmd="\\$_ogs_arg"
       done
+      _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
+      fi
       _overdeck_gh_api_method() {
         _ogm_method=""; _ogm_fields=0; _ogm_next=""
         for _ogm_arg in "\\$@"; do
@@ -1755,6 +1787,56 @@ describe('generateLauncherScript', () => {
         done
         _overdeck_gh_api_files "\\$@"
       }
+      _overdeck_gh_refuse_text() {
+        echo "Overdeck does not show a reviewer GitHub comments, reviews or issue text through gh: anyone can write them. Run: pan review discussion <number>   (an issue or a pull request; --repo <owner/name> for another repository). It shows the text of the accounts Overdeck trusts and says how much it left out. For other fields, ask gh for them by name, without body, comments and reviews: gh pr view <number> --json headRefOid,mergeable"
+        echo "Overdeck refused this gh read. Its output says what to run instead." >&2
+        exit 1
+      }
+      _overdeck_gh_json_fields() {
+        _ogj_next=0
+        for _ogj_arg in "\\$@"; do
+          if [ "\\$_ogj_next" = 1 ]; then _ogj_next=0; printf ',%s,' "\\$_ogj_arg"; continue; fi
+          case "\\$_ogj_arg" in --json) _ogj_next=1 ;; --json=*) printf ',%s,' "\\\${_ogj_arg#--json=}" ;; esac
+        done | tr -d '\\\\042 '
+      }
+      _overdeck_gh_check_review_read() {
+        _ogt_comments=0; _ogt_page=1
+        for _ogt_arg in "\\$@"; do
+          case "\\$_ogt_arg" in
+            --help|-h) return 0 ;;
+            --comments|--comments=*|-c*|-wc*) _ogt_comments=1 ;;
+            --web|-w) _ogt_page=0 ;;
+          esac
+        done
+        case "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" in
+          status:*|project:item-list) _overdeck_gh_refuse_text ;;
+          pr:view|pr:list|pr:status|issue:view|issue:list|issue:status|search:*)
+            _ogt_fields="\\$(_overdeck_gh_json_fields "\\$@")"
+            case "\\$_overdeck_gh_sub:\\$_ogt_comments" in view:1) _overdeck_gh_refuse_text ;; esac
+            case "\\$_ogt_fields" in *,comments,*|*,reviews,*|*,latestReviews,*) _overdeck_gh_refuse_text ;; esac
+            case "\\$_overdeck_gh_cmd:\\$_ogt_fields" in issue:*,body,*|search:*,body,*) _overdeck_gh_refuse_text ;; esac
+            case "\\$_overdeck_gh_sub:\\$_ogt_page:\\$_ogt_fields" in view:1:) _overdeck_gh_refuse_text ;; esac ;;
+          api:*)
+            _ogt_path="\\$(_overdeck_gh_api_path)"
+            case "\\$_ogt_path" in
+              */graphql/)
+                case "\\$(_overdeck_gh_api_query "\\$@")" in
+                  *overdeck-unreadable-body*) _overdeck_gh_refuse_text ;;
+                  *mutation*) ;;
+                  *body*) _overdeck_gh_refuse_text ;;
+                esac
+                return 0 ;;
+            esac
+            [ "\\$(_overdeck_gh_api_method "\\$@")" = GET ] || return 0
+            case "\\$_ogt_path" in
+              */repos/*/*/contents/*|*/repos/*/*/git/*|*/repos/*/*/compare/*|*/repos/*/*/branches/*|*/repos/*/*/actions/*) ;;
+              */comments/*|*/reviews/*|*/timeline/*|*/discussions/*) _overdeck_gh_refuse_text ;;
+              */issues/[0-9]*/labels/*|*/issues/[0-9]*/assignees/*|*/issues/[0-9]*/events/*|*/issues/[0-9]*/reactions/*) ;;
+              */issues/*|*/events/*) _overdeck_gh_refuse_text ;;
+            esac ;;
+        esac
+      }
+      if [ "\\$OVERDECK_GH_METERED" != "1" ]; then _overdeck_gh_check_review_read "\\$@"; fi
       if [ -n "\\$_overdeck_gh_cmd" ] && [ "\\$_overdeck_gh_cmd" != api ]; then
         _oga_hit="\\$(GH_NO_UPDATE_NOTIFIER=1 "\\$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d '\\042\\047\\134' | while IFS= read -r _oga_line; do
           case "\\$_oga_line" in "co: pr checkout"|" "*) continue ;; esac

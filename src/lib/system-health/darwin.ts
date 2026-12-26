@@ -31,12 +31,10 @@ export interface DarwinCollectorAdapters {
   now(): number;
 }
 
-export type DarwinAvailableMemorySource = 'activity-monitor' | 'free-inactive-speculative';
-
 export interface ParsedDarwinVmStat {
   pageSizeBytes: number;
+  /** Undefined when vm_stat did not print one of the counters the sum needs. */
   availableMemoryBytes?: number;
-  availableSource?: DarwinAvailableMemorySource;
   swap?: SwapCounters;
 }
 
@@ -63,14 +61,20 @@ export function parseDarwinMemoryPressure(content: string): number | null {
   return null;
 }
 
-const ACTIVITY_MONITOR_PAGE_NAMES = [
-  'Anonymous pages',
-  'Pages purgeable',
-  'Pages wired down',
-  'Pages occupied by compressor',
-];
+/**
+ * PAN-7076: the pages new work can get without swapping or compressing apps,
+ * the macOS counterpart of Linux MemAvailable:
+ * - `Pages free`: vm_stat prints it without the speculative pages.
+ * - `File-backed pages`: the file cache. XNU counts speculative (read-ahead)
+ *   pages in it too, so adding `Pages speculative` would count them twice.
+ * - `Pages purgeable`: app memory the app marked as discardable.
+ * App (anonymous), wired and compressed pages are not in it. Like the page
+ * cache in MemAvailable, file-backed pages include mapped program code and
+ * unwritten changes to mapped files, which vm_stat does not report separately.
+ */
+const AVAILABLE_PAGE_NAMES = ['Pages free', 'File-backed pages', 'Pages purgeable'];
 
-export function parseDarwinVmStat(content: string, totalMemoryBytes?: number): ParsedDarwinVmStat | null {
+export function parseDarwinVmStat(content: string): ParsedDarwinVmStat | null {
   const pageSizeMatch = content.match(/page size of\s+(\d+)\s+bytes/i);
   if (!pageSizeMatch) return null;
   const pageSizeBytes = Number(pageSizeMatch[1]);
@@ -84,67 +88,32 @@ export function parseDarwinVmStat(content: string, totalMemoryBytes?: number): P
     if (Number.isFinite(value)) pages.set(match[1]!.trim(), value);
   }
 
-  let availableMemoryBytes: number | undefined;
-  let availableSource: DarwinAvailableMemorySource | undefined;
-
-  if (totalMemoryBytes != null && totalMemoryBytes > 0 && ACTIVITY_MONITOR_PAGE_NAMES.every((name) => pages.has(name))) {
-    // PAN-4267: this is the formula Activity Monitor uses (used = anonymous -
-    // purgeable + wired + compressor); it agrees with what an operator sees
-    // on-screen, unlike the free+inactive+speculative sum below.
-    const anonymous = pages.get('Anonymous pages')!;
-    const purgeable = pages.get('Pages purgeable')!;
-    const wired = pages.get('Pages wired down')!;
-    const compressor = pages.get('Pages occupied by compressor')!;
-    const usedBytes = (anonymous - purgeable + wired + compressor) * pageSizeBytes;
-    availableMemoryBytes = Math.max(0, totalMemoryBytes - usedBytes);
-    availableSource = 'activity-monitor';
-  } else {
-    const availablePageNames = ['Pages free', 'Pages inactive', 'Pages speculative'];
-    const availablePages = availablePageNames.every((name) => pages.has(name))
-      ? availablePageNames.reduce((sum, name) => sum + pages.get(name)!, 0)
-      : undefined;
-    if (availablePages != null) {
-      availableMemoryBytes = availablePages * pageSizeBytes;
-      availableSource = 'free-inactive-speculative';
-    }
-  }
-
   const swapIn = pages.get('Swapins');
   const swapOut = pages.get('Swapouts');
 
   return {
     pageSizeBytes,
-    availableMemoryBytes,
-    availableSource,
+    availableMemoryBytes: AVAILABLE_PAGE_NAMES.every((name) => pages.has(name))
+      ? AVAILABLE_PAGE_NAMES.reduce((sum, name) => sum + pages.get(name)!, 0) * pageSizeBytes
+      : undefined,
     swap: swapIn == null || swapOut == null ? undefined : { pagesIn: swapIn, pagesOut: swapOut },
   };
 }
 
-export interface ComputeDarwinAvailableMemoryBytesInput {
-  pressureOutput: string | null;
-  vmStatOutput: string | null;
-  totalMemoryBytes: number;
-}
-
 /**
- * PAN-4267: the one macOS available-memory calculation shared by the header
- * collector and the deacon memory governor, so they can no longer disagree.
- * Prefers memory_pressure's free percentage, falls back to vm_stat.
+ * PAN-4267, PAN-7076: the one macOS available-memory calculation, shared by the
+ * health collector (header, spawn guard, history) and `readProcMemory` (memory
+ * governor, gate queue, machine load), so two readers never disagree. Null means
+ * unknown: vm_stat did not answer, left out a counter, or printed a sum that
+ * cannot be true. There is no second formula to fall back to.
  */
-export function computeDarwinAvailableMemoryBytes({
-  pressureOutput,
-  vmStatOutput,
-  totalMemoryBytes,
-}: ComputeDarwinAvailableMemoryBytesInput): number | null {
-  if (pressureOutput != null) {
-    const freePercent = parseDarwinMemoryPressure(pressureOutput);
-    if (freePercent != null) return Math.round(totalMemoryBytes * freePercent / 100);
-  }
-  if (vmStatOutput != null) {
-    const vmStat = parseDarwinVmStat(vmStatOutput, totalMemoryBytes);
-    if (vmStat?.availableMemoryBytes != null) return vmStat.availableMemoryBytes;
-  }
-  return null;
+export function computeDarwinAvailableMemoryBytes(
+  vmStatOutput: string | null,
+  totalMemoryBytes: number,
+): number | null {
+  const availableBytes = vmStatOutput == null ? undefined : parseDarwinVmStat(vmStatOutput)?.availableMemoryBytes;
+  if (availableBytes == null || availableBytes <= 0 || !(availableBytes <= totalMemoryBytes)) return null;
+  return availableBytes;
 }
 
 export function parseDarwinPressureLevel(content: string): DarwinMemoryPressureLevel | null {
@@ -229,6 +198,7 @@ const defaultAdapters: DarwinCollectorAdapters = {
     const { stdout } = await execFileAsync(command, [...args], {
       encoding: 'utf-8',
       timeout: timeoutMs,
+      killSignal: 'SIGKILL', // PAN-7055: a paging host may not run a SIGTERM handler
     });
     return stdout;
   },
@@ -266,15 +236,11 @@ export function createDarwinHostHealthCollector(
         ? null
         : parseDarwinMemoryPressure(pressureOutput);
       const totalMemoryBytes = adapters.totalMemoryBytes();
-      const vmStat = vmStatOutput == null ? null : parseDarwinVmStat(vmStatOutput, totalMemoryBytes);
+      const vmStat = vmStatOutput == null ? null : parseDarwinVmStat(vmStatOutput);
       const swapUsage = swapOutput == null ? null : parseDarwinSwapUsage(swapOutput);
       const cpuInfo = adapters.cpus();
       const cpuCounters = aggregateDarwinCpuCounters(cpuInfo);
-      const availableMemoryBytes = computeDarwinAvailableMemoryBytes({
-        pressureOutput,
-        vmStatOutput,
-        totalMemoryBytes,
-      });
+      const availableMemoryBytes = computeDarwinAvailableMemoryBytes(vmStatOutput, totalMemoryBytes);
       const usedMemoryBytes = Number.isFinite(totalMemoryBytes) && availableMemoryBytes != null
         ? Math.max(totalMemoryBytes - availableMemoryBytes, 0)
         : null;
@@ -301,7 +267,7 @@ export function createDarwinHostHealthCollector(
           ? unavailable('Used memory cannot be derived.')
           : available(usedMemoryBytes),
         availableMemoryBytes: availableMemoryBytes == null
-          ? unavailable('Available memory is unavailable.')
+          ? unavailable('vm_stat gave no usable reading of available memory.')
           : available(availableMemoryBytes),
         memoryUsedPercent: usedMemoryBytes == null
           ? unavailable('Memory utilization cannot be derived.')

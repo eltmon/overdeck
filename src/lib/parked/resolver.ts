@@ -30,6 +30,7 @@ import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import type { AgentState } from '../agents.js';
 import { isIssueClosed } from '../cloister/issue-closed.js';
 import { readOpenOperatorDecision, type OperatorDecision } from '../cloister/operator-decision.js';
+import { operatorPushFix, readOperatorPushWait, type OperatorPushWait } from '../cloister/operator-push-wait.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { existsSync } from 'fs';
 import { join } from 'path';
@@ -97,6 +98,8 @@ export interface ParkedSignals {
   now: number;
   /** PAN-4383: the open `pan ask` decision in the issue's workspace journal. */
   openOperatorDecision?: OperatorDecision | null;
+  /** PAN-7128: the open operator-push wait: the operator pushes next, so the issue is gated, not idle. */
+  operatorPushWait?: OperatorPushWait | null;
   /** PAN-4371 — advisory Jev turn-end reading, keyed by agent id, for idle-running rows. */
   turnEndByAgentId?: ReadonlyMap<string, TurnEndAssessment>;
 }
@@ -204,6 +207,10 @@ export function classifyParked(s: ParkedSignals): ParkedRow[] {
         `${d.agentId} asked the operator: ${d.question.length > 160 ? `${d.question.slice(0, 159)}…` : d.question}`,
         `answer it from the dashboard Needs-you, or run pan tell ${d.agentId} "<answer>"`,
         { gate: 'operator-decision', questionId: d.questionId, agentId: d.agentId });
+    }
+    if (s.operatorPushWait) {
+      push('operator-gate', isoOr(s.operatorPushWait.at, s.now), operatorPushFix(issueId, s.operatorPushWait),
+        'push the branch and open the pull request; Overdeck starts the review', { gate: 'operator-push' });
     }
   }
 
@@ -331,11 +338,12 @@ export async function resolveParkedPopulation(options: ResolveParkedOptions = {}
     }
     const workspace = (agentsByIssue.get(issueId) ?? []).find((agent) => agent.workspace)?.workspace;
     const openOperatorDecision = workspace ? readOpenOperatorDecision(workspace) : null;
+    const operatorPushWait = workspace ? readOperatorPushWait(workspace) : null;
 
     // PAN-4371 — only agents the idle-running classifier would actually flag
     // trigger a turn-end read, so no other live agent's transcript is touched.
     // PAN-4383: an open operator decision suppresses idle-running, so skip it.
-    const idleEligible = issueClosed === true || openOperatorDecision
+    const idleEligible = issueClosed === true || openOperatorDecision || operatorPushWait
       ? []
       : live.filter((agent) => {
           if (IDLE_EXEMPT_ROLES.has(String(agent.role ?? ''))) return false;
@@ -359,6 +367,7 @@ export async function resolveParkedPopulation(options: ResolveParkedOptions = {}
       issueClosed,
       now,
       openOperatorDecision,
+      operatorPushWait,
       turnEndByAgentId,
     });
   };

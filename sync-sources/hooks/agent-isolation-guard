@@ -33,10 +33,18 @@ POLICY="${OVERDECK_ISOLATION_POLICY:-}"
 jq -e '.version == 1 and (.allowWrite | type == "array") and (.denyWrite | type == "array")' "$POLICY" >/dev/null 2>&1 \
   || deny "isolation policy file is invalid"
 
-TARGET=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' 2>/dev/null)
+# Read the path as Claude Code does before it writes (PAN-6288): strip what JavaScript's
+# trim() strips, then expand a leading "~" or "~/". "~user" stays a relative path.
+TARGET=$(printf '%s' "$INPUT" | jq -r '
+  def ws: "[\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
+  (.tool_input.file_path // .tool_input.notebook_path // empty) | gsub("\\A" + ws + "|" + ws + "\\z"; "")' 2>/dev/null)
 [ -n "$TARGET" ] || deny "the tool call names no file path"
 
 case "$TARGET" in
+  "~" | "~/"*)
+    [ -n "${HOME:-}" ] || deny "HOME is not set, so $TARGET cannot be resolved"
+    TARGET="$HOME${TARGET#"~"}"
+    ;;
   /*) ;;
   *)
     CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)

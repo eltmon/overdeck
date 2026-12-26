@@ -32,6 +32,9 @@ const mocks = vi.hoisted(() => ({
   removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
 }));
 
+// PAN-7304: the reaper asks the tracker once more right before it deletes.
+vi.mock('../issue-closed.js', () => ({ confirmClosedForRemoval: vi.fn(async () => null) }));
+
 vi.mock('../../tmux.js', () => ({
   killSession: vi.fn(() => Effect.void),
   listSessionNames: vi.fn(() => Effect.succeed([])),
@@ -156,7 +159,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
   it('reaps a squash-merged issue whose branch tips equal the merged PR head', async () => {
     await reapIssueResidue(projectPath, ISSUE);
 
-    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
     expect(existsSync(workspacePath)).toBe(false);
     expect(hasLocalBranch(projectPath)).toBe(false);
     expect(hasRemoteBranch(projectPath)).toBe(false);
@@ -266,7 +269,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
 
       await reapIssueResidue(projectPath, ISSUE);
 
-      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
       expect(existsSync(workspacePath)).toBe(false);
       expect(hasLocalBranch(projectPath)).toBe(false);
     });
@@ -325,7 +328,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
 
       await reapIssueResidue(projectPath, ISSUE);
 
-      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
       expect(existsSync(workspacePath)).toBe(false);
     });
 
@@ -351,7 +354,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
 
       await reapIssueResidue(projectPath, ISSUE);
 
-      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
       expect(existsSync(workspacePath)).toBe(false);
     });
   });

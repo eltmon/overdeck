@@ -285,10 +285,6 @@ export class RallyTracker implements IssueTracker {
         if (artifact === undefined) return Effect.fail(new IssueNotFoundError({ id, tracker: 'rally' }));
         return Effect.succeed(self.normalizeIssue(artifact));
       }),
-      // Preserve legacy behaviour: convert generic API failures to not-found.
-      Effect.catchTag('TrackerError', () =>
-        Effect.fail(new IssueNotFoundError({ id, tracker: 'rally' })),
-      ),
     );
   }
 

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-import { resolveTerminalAttachTarget, type TerminalAttachTargetDeps } from '../terminal-service.js';
+import { herdrGaveNoAnswer, resolveTerminalAttachTarget, type TerminalAttachTargetDeps } from '../terminal-service.js';
 
 function deps(overrides: Partial<TerminalAttachTargetDeps> = {}): TerminalAttachTargetDeps {
   return {
@@ -14,6 +14,7 @@ function deps(overrides: Partial<TerminalAttachTargetDeps> = {}): TerminalAttach
     tmuxSessionExists: vi.fn(async () => false),
     isRespawnPending: vi.fn(() => false),
     waitForRespawn: vi.fn(async () => false),
+    backendDown: vi.fn(async () => false),
     sleep: vi.fn(async () => {}),
     ...overrides,
   };
@@ -29,6 +30,25 @@ describe('resolveTerminalAttachTarget', () => {
   it('attaches to a tmux session when Herdr holds nothing', async () => {
     const d = deps({ listTmuxSessions: vi.fn(async () => ['conv-x']) });
     await expect(resolveTerminalAttachTarget('conv-x', 95_000, d)).resolves.toEqual({ kind: 'tmux' });
+  });
+
+  it('is backend-down, not missing, while Herdr does not answer (PAN-7053)', async () => {
+    await expect(resolveTerminalAttachTarget('conv-x', 95_000, deps())).resolves.toEqual({ kind: 'missing' });
+    const down = deps({ backendDown: vi.fn(async () => true) });
+    await expect(resolveTerminalAttachTarget('conv-x', 95_000, down)).resolves.toEqual({ kind: 'backend-down' });
+  });
+
+  it('a legacy tmux session still attaches while Herdr does not answer', async () => {
+    const d = deps({ backendDown: vi.fn(async () => true), listTmuxSessions: vi.fn(async () => ['conv-x']) });
+    await expect(resolveTerminalAttachTarget('conv-x', 95_000, d)).resolves.toEqual({ kind: 'tmux' });
+  });
+
+  it('counts only an unanswered Herdr probe on a Herdr host as down', async () => {
+    const probe = (kind: 'indeterminate' | 'absent') => async () => (kind === 'absent' ? { kind } : { kind, reason: 'refused' });
+    const host = (name: 'herdr' | 'tmux') => async () => name;
+    expect(await herdrGaveNoAnswer('conv-x', { backendName: host('herdr'), probe: probe('indeterminate') })).toBe(true);
+    expect(await herdrGaveNoAnswer('conv-x', { backendName: host('herdr'), probe: probe('absent') })).toBe(false);
+    expect(await herdrGaveNoAnswer('conv-x', { backendName: host('tmux'), probe: probe('indeterminate') })).toBe(false);
   });
 
   it('re-resolves the Herdr terminal after a respawn instead of falling to tmux', async () => {

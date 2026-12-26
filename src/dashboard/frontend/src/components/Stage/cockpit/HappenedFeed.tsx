@@ -6,10 +6,10 @@
  * without changing this surface.
  */
 
-import { useQuery } from '@tanstack/react-query'
 import { useActivityQuery } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { useDerivedIssueState } from '../../../lib/store'
 import { planCountsOf } from './StatusNarrative'
+import { usePlanQuery } from '../../xbrief/usePlanQuery'
 
 interface FeedLine {
   at: string
@@ -43,14 +43,7 @@ const ROLE_VERB: Record<string, { doing: string; done: string }> = {
 export function HappenedFeed({ issueId }: { issueId: string }) {
   const activity = useActivityQuery(issueId)
   const issue = useDerivedIssueState(issueId)
-  const plan = useQuery<{ plan?: { items?: Array<{ status: string }> } }>({
-    queryKey: ['plan', issueId],
-    queryFn: async () => {
-      const res = await fetch(`/api/workspaces/${issueId}/plan`)
-      if (!res.ok) return {}
-      return res.json()
-    },
-  })
+  const plan = usePlanQuery(issueId)
 
   const counts = planCountsOf(plan.data?.plan?.items ?? [])
   const progressBadge = counts ? `${counts.done} of ${counts.total}` : null

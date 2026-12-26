@@ -812,7 +812,8 @@ code (run 3 failed with `pan serve`: `unknown option '--no-open'`).
 - The host deacon's orphan reaper kills any host `node … dist/dashboard/server.js`
   older than 120 s that is not the port owner, including a deliberate peer test
   dashboard (run 2 died mid-provisioning). Later runs started the peer server
-  through a symlink whose path does not match.
+  through a symlink whose path does not match. Since PAN-7008 the reaper takes only
+  servers with its own `OVERDECK_HOME` and API port, so a peer needs no symlink.
 - A failed provisioning rolled back cleanly every time it was reached (runs 3, 4
   and 5): the machine was destroyed, the record removed and remote-state saved
   `error` (FR-13).

@@ -62,7 +62,8 @@ check depends on `door`:
 
 - The path must be absolute and ≤4096 characters.
 - The extension must be `.md`, `.mdx`, or `.markdown` — anything else
-  rejects with `PanRpcError` code `UNSUPPORTED_FILE_TYPE`.
+  rejects with `PanRpcError` code `UNSUPPORTED_FILE_TYPE`. The one
+  exception is an xBRIEF plan (PAN-7058, below).
 - The path is `realpath`'d (so a symlink that resolves outside the
   allowlist is caught, not just a lexical prefix check). For a **write**,
   the realpath must land inside a write root — a registered project root
@@ -94,6 +95,27 @@ textarea gets the `readonly` attribute and ignores change events, the Save
 button is disabled, Ctrl/Cmd+S sends no write, and a note
 (`data-testid="editor-pane-readonly-note"`) reads "Read-only — this file is
 outside the registered project roots."
+
+### xBRIEF plans (PAN-7058)
+
+The door also answers a `.json` file that is an xBRIEF document, under the
+same roots and size limit. `recognize` (`packages/xbrief/model.mjs`) decides
+from the **real** path and the content: a file named `*.xbrief.json` or
+`*.vbrief.json`, or one whose top level has an `xBRIEFInfo` or `vBRIEFInfo`
+header. The item status files under `.pan/continues/` share the name and are not
+plans. Every other `.json` file rejects with `UNSUPPORTED_FILE_TYPE`, so the
+door never returns a settings or credentials file, also not through a link
+named like a plan. An invalid file with a plan's name is answered, because the
+viewer shows its JSON with the reason.
+
+`writeFileAtPath` replaces a plan only with a valid plan of the same version
+(`INVALID_PLAN` otherwise) and only with `expectedMtimeMs`: there is no
+Overwrite for a plan. It writes a temporary file and renames it over the plan.
+
+`XBriefFile.tsx` (opened through `lib/xbriefFileStore.ts`, mounted by
+`XBriefFileHost` in `main.tsx`) shows these plans over the window. A plan in an
+explorer root opens in a code pane instead, see "Plan viewer" in
+`docs/DASHBOARD-ARCHITECTURE.md`.
 
 ## Who can call this door
 

@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-import { needsYouItems } from '../../components/activityFeed/needsYou';
+import { decisionItem } from '../../test-utils/needsYouItem';
 import { NeedsYouSection } from '../../components/activityFeed/NeedsYouSection';
 import { fetchFleetNeedsYou, fleetDecisions, unreachableMachineDecisions, useDecisions } from '../useDecisions';
 
 /** Needs you, fed by the real hook. */
 function NeedsYou() {
-  return <NeedsYouSection items={needsYouItems(useDecisions(), [])} now={new Date('2026-12-19T12:00:00.000Z')} />;
+  return <NeedsYouSection items={useDecisions().map(decisionItem)} dismissed={[]} now={new Date('2026-12-19T12:00:00.000Z')} />;
 }
 
 const MACHINES = [{

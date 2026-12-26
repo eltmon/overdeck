@@ -8,339 +8,214 @@
 # happen in a commit whose message includes an issue reference matching
 # ([A-Z]+-[0-9]+|#[0-9]+).
 #
+# One Node process compares every commit (PAN-7178). Git is asked once per ratchet
+# file for the commits to audit, and once each for all parents and all contents.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
-MODE=last
 RANGE=""
 if [[ "${1:-}" == "--range" && -n "${2:-}" && $# -eq 2 ]]; then
-  MODE=range
   RANGE="$2"
 elif [[ $# -ne 0 ]]; then
   echo "usage: bash scripts/lint-ratchet-audit.sh [--range <base>..<head>]" >&2
   exit 2
 fi
 
-CIRCULAR_BASELINE="scripts/circular-deps-baseline.txt"
-EFFECT_DIAG_BASELINE="scripts/effect-diagnostics-baseline.txt"
-EFFECT_FACADES_BASELINE="scripts/effect-facades-baseline.txt"
-HARNESS_BRANCHES_BASELINE="scripts/harness-branches-baseline.txt"
-REACT_COMPILER_SKIP_BASELINE="scripts/react-compiler-skip-baseline.txt"
-MANUAL_MEMO_BASELINE="scripts/manual-memo-baseline.txt"
-TMUX_PROBE_BASELINE="scripts/tmux-session-exists-baseline.txt"
-TEST_WALL_CLOCK_BASELINE="scripts/test-wall-clock-baseline.txt"
-ESLINT_ALLOWLIST="eslint-any-allowlist.json"
-ESLINT_COMPILER_ALLOWLIST="eslint-react-compiler-allowlist.json"
-ISSUE_REF_RE='([A-Z]+-[0-9]+|#[0-9]+)'
+exec node - "$RANGE" <<'NODE'
+const { spawnSync } = require('node:child_process')
 
-declare -A seen_commits
+const range = process.argv[2]
+const ISSUE_REF_RE = /[A-Z]+-[0-9]+|#[0-9]+/
 
-# JSON allowlists are arrays of paths (eslint-any-allowlist.json,
-# eslint-react-compiler-allowlist.json). Removing an entry is free; adding one
-# is an increase.
-json_allowlist_at() {
-  local file="$1" rev="$2"
-  { git show "$rev:$file" 2>/dev/null || true; } |
-    node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{if(!d.trim())return;JSON.parse(d).forEach(p=>console.log(p))})" |
-    sort -u
+// Each ratchet file with the function that lists what a commit raised in it.
+// The order is the order of the report.
+const RATCHETS = [
+  { file: 'eslint-any-allowlist.json', raised: addedPaths('allowlist') },
+  { file: 'eslint-react-compiler-allowlist.json', raised: addedPaths('react-compiler allowlist') },
+  { file: 'scripts/circular-deps-baseline.txt', raised: addedCycles },
+  { file: 'scripts/effect-diagnostics-baseline.txt', raised: addedFindings },
+  // Rows are "<shape> <count> <path>" (PAN-3958), compared by <shape> <path>.
+  { file: 'scripts/effect-facades-baseline.txt', raised: raisedCounts('effect facades baseline', 3) },
+  // Rows are "<count> <path>", compared by <path>.
+  { file: 'scripts/harness-branches-baseline.txt', raised: raisedCounts('harness branches baseline', 2) },
+  { file: 'scripts/react-compiler-skip-baseline.txt', raised: raisedCounts('react-compiler skip baseline', 2) },
+  { file: 'scripts/manual-memo-baseline.txt', raised: raisedCounts('manual-memo baseline', 2) },
+  { file: 'scripts/tmux-session-exists-baseline.txt', raised: raisedCounts('tmux sessionExists baseline', 2) },
+  { file: 'scripts/test-wall-clock-baseline.txt', raised: raisedCounts('test wall-clock baseline', 2) },
+  { file: 'scripts/fetch-limit-baseline.txt', raised: raisedCounts('fetch limit baseline', 2) },
+]
+
+function git(args, input) {
+  const result = spawnSync('git', args, { input, maxBuffer: 1024 ** 3, stdio: ['pipe', 'pipe', 'inherit'] })
+  if (result.error) throw result.error
+  return { ok: result.status === 0, out: result.stdout }
 }
 
-circular_baseline_at() {
-  local rev="$1"
-  { git show "$rev:$CIRCULAR_BASELINE" 2>/dev/null || true; } | grep -v '^[[:space:]]*$' | sort -u
+function mustGit(args, input) {
+  const { ok, out } = git(args, input)
+  if (!ok) {
+    console.error(`✖ ratchet audit: git ${args[0]} failed`)
+    process.exit(1)
+  }
+  return out
 }
 
-parent_circular_baseline_at() {
-  for parent in "$@"; do
-    circular_baseline_at "$parent"
-  done | sort -u
+const nonBlankLines = (text) => text.split('\n').filter((line) => line.trim() !== '')
+const rowsOf = (text) => [...new Set(nonBlankLines(text).filter((line) => !/^\s*#/.test(line)))].sort()
+
+// The raised() functions take the commit's content, the contents its parents
+// have, and the commit. The first version of a file is an initialization, not
+// an increase, except for the circular baseline.
+
+// JSON allowlists are arrays of paths. Removing one is free; adding one is an increase.
+function addedPaths(label) {
+  const paths = (text) => (text.trim() ? JSON.parse(text).map(String) : [])
+  return (text, parentTexts) => {
+    if (parentTexts.length === 0) return []
+    const old = new Set(parentTexts.flatMap(paths))
+    return [...new Set(paths(text))].filter((path) => !old.has(path)).sort().map((path) => `${label} added: ${path}`)
+  }
 }
 
-effect_diag_baseline_at() {
-  local rev="$1"
-  { git show "$rev:$EFFECT_DIAG_BASELINE" 2>/dev/null || true; } |
-    sed -E '/^[[:space:]]*(#|$)/d' | sort -u
+function addedFindings(text, parentTexts) {
+  if (parentTexts.length === 0) return []
+  const old = new Set(parentTexts.flatMap(rowsOf))
+  return rowsOf(text).filter((row) => !old.has(row)).map((row) => `effect diagnostics baseline added: ${row}`)
 }
 
-parent_effect_diag_baseline_at() {
-  for parent in "$@"; do
-    effect_diag_baseline_at "$parent"
-  done | sort -u
-}
-
-# Usage: json_allowlist_increases_for_commit <file> <label> <commit> <parents...>
-json_allowlist_increases_for_commit() {
-  local file="$1" label="$2" commit="$3"
-  shift 3
-  local parent has_parent_allowlist=false
-  for parent in "$@"; do
-    if git cat-file -e "$parent:$file" 2>/dev/null; then
-      has_parent_allowlist=true
-      break
-    fi
-  done
-  # The first allowlist is an initialization, not a ratchet increase.
-  if [[ "$has_parent_allowlist" != true ]]; then
-    return 0
-  fi
-
-  local old_file new_file
-  old_file=$(mktemp)
-  new_file=$(mktemp)
-  for parent in "$@"; do
-    json_allowlist_at "$file" "$parent"
-  done | sort -u > "$old_file"
-  json_allowlist_at "$file" "$commit" > "$new_file"
-  comm -13 "$old_file" "$new_file" | sed "s|^|$label added: |"
-  rm -f "$old_file" "$new_file"
-}
-
-effect_diag_baseline_increases_for_commit() {
-  local commit="$1"
-  shift
-  local parent has_parent_baseline=false
-  for parent in "$@"; do
-    if git cat-file -e "$parent:$EFFECT_DIAG_BASELINE" 2>/dev/null; then
-      has_parent_baseline=true
-      break
-    fi
-  done
-  # The first baseline is an initialization, not a ratchet increase. Subsequent
-  # additions compare against it and require an issue reference.
-  if [[ "$has_parent_baseline" != true ]]; then
-    return 0
-  fi
-
-  local old_file new_file
-  old_file=$(mktemp)
-  new_file=$(mktemp)
-  parent_effect_diag_baseline_at "$@" > "$old_file"
-  effect_diag_baseline_at "$commit" > "$new_file"
-  comm -13 "$old_file" "$new_file" | sed 's/^/effect diagnostics baseline added: /'
-  rm -f "$old_file" "$new_file"
-}
-
-effect_facades_baseline_at() {
-  local rev="$1"
-  { git show "$rev:$EFFECT_FACADES_BASELINE" 2>/dev/null || true; } |
-    sed -E '/^[[:space:]]*(#|$)/d' | sort -u
-}
-
-# Rows are "<shape> <count> <path>" (PAN-3958). Compare by <shape> <path>: a
-# lowered count is free; a raised count or a new row is an increase. Across a
-# merge commit's parents the highest count per key is the old value.
-effect_facades_baseline_increases_for_commit() {
-  local commit="$1"
-  shift
-  local parent has_parent_baseline=false
-  for parent in "$@"; do
-    if git cat-file -e "$parent:$EFFECT_FACADES_BASELINE" 2>/dev/null; then
-      has_parent_baseline=true
-      break
-    fi
-  done
-  # The first baseline is an initialization, not a ratchet increase.
-  if [[ "$has_parent_baseline" != true ]]; then
-    return 0
-  fi
-
-  local old_file new_file
-  old_file=$(mktemp)
-  new_file=$(mktemp)
-  for parent in "$@"; do
-    effect_facades_baseline_at "$parent"
-  done > "$old_file"
-  effect_facades_baseline_at "$commit" > "$new_file"
-  awk '
-    FILENAME == ARGV[1] {
-      if (NF >= 3) { key = $1 " " $3; if (!(key in old) || $2 + 0 > old[key] + 0) old[key] = $2 }
-      next
+// A lowered count is free; a raised count or a new row is an increase. Across a
+// merge commit's parents the highest count per key is the old value.
+function raisedCounts(label, fields) {
+  const parse = (row) => {
+    const parts = row.trim().split(/\s+/)
+    if (parts.length < fields) return null
+    return fields === 3
+      ? { key: `${parts[0]} ${parts[2]}`, count: Number.parseFloat(parts[1]) || 0 }
+      : { key: parts[1], count: Number.parseFloat(parts[0]) || 0 }
+  }
+  return (text, parentTexts) => {
+    if (parentTexts.length === 0) return []
+    const old = new Map()
+    for (const row of parentTexts.flatMap(rowsOf)) {
+      const parsed = parse(row)
+      if (parsed) old.set(parsed.key, Math.max(parsed.count, old.get(parsed.key) ?? parsed.count))
     }
-    NF >= 3 {
-      key = $1 " " $3
-      if (!(key in old) || $2 + 0 > old[key] + 0) print "effect facades baseline increased: " $0
-    }
-  ' "$old_file" "$new_file"
-  rm -f "$old_file" "$new_file"
+    return rowsOf(text).filter((row) => {
+      const parsed = parse(row)
+      return parsed && !(parsed.count <= old.get(parsed.key))
+    }).map((row) => `${label} increased: ${row}`)
+  }
 }
 
-count_path_baseline_at() {
-  local file="$1" rev="$2"
-  { git show "$rev:$file" 2>/dev/null || true; } |
-    sed -E '/^[[:space:]]*(#|$)/d' | sort -u
-}
+// A cycle whose files were only renamed replaces the old line for free.
+function addedCycles(text, parentTexts, commit) {
+  const cycles = (value) => [...new Set(nonBlankLines(value))].sort()
+  const now = cycles(text)
+  const before = [...new Set(parentTexts.flatMap(cycles))].sort()
+  const added = now.filter((cycle) => !before.includes(cycle))
+  // The rename map walks the whole history; only an added cycle needs it.
+  if (added.length === 0) return []
+  const removed = before.filter((cycle) => !now.includes(cycle))
 
-# Rows are "<count> <path>" (harness branches PAN-4562; tmux sessionExists
-# PAN-5652; React Compiler skips
-# and manual memo PAN-4561). Compare by <path>: a lowered count is free; a
-# raised count or a new row is an increase. Across a merge commit's parents
-# the highest count per path is the old value.
-# Usage: count_path_baseline_increases_for_commit <file> <label> <commit> <parents...>
-count_path_baseline_increases_for_commit() {
-  local file="$1" label="$2" commit="$3"
-  shift 3
-  local parent has_parent_baseline=false
-  for parent in "$@"; do
-    if git cat-file -e "$parent:$file" 2>/dev/null; then
-      has_parent_baseline=true
-      break
-    fi
-  done
-  # The first baseline is an initialization, not a ratchet increase.
-  if [[ "$has_parent_baseline" != true ]]; then
-    return 0
-  fi
+  const renameEdges = new Map()
+  for (const line of mustGit(['log', '--format=', '--name-status', '--find-renames', commit]).toString().split('\n')) {
+    const [status, from, to] = line.split('\t')
+    if (!/^R\d*$/.test(status) || !from || !to) continue
+    const destinations = renameEdges.get(from) ?? new Set()
+    destinations.add(to)
+    renameEdges.set(from, destinations)
+  }
 
-  local old_file new_file
-  old_file=$(mktemp)
-  new_file=$(mktemp)
-  for parent in "$@"; do
-    count_path_baseline_at "$file" "$parent"
-  done > "$old_file"
-  count_path_baseline_at "$file" "$commit" > "$new_file"
-  awk -v label="$label" '
-    FILENAME == ARGV[1] {
-      if (NF >= 2) { key = $2; if (!(key in old) || $1 + 0 > old[key] + 0) old[key] = $1 }
-      next
-    }
-    NF >= 2 {
-      key = $2
-      if (!(key in old) || $1 + 0 > old[key] + 0) print label " increased: " $0
-    }
-  ' "$old_file" "$new_file"
-  rm -f "$old_file" "$new_file"
-}
-
-circular_baseline_increases_for_commit() {
-  local commit="$1"
-  shift
-  local old_file new_file added_file removed_file renames_file
-  old_file=$(mktemp)
-  new_file=$(mktemp)
-  added_file=$(mktemp)
-  removed_file=$(mktemp)
-  renames_file=$(mktemp)
-  parent_circular_baseline_at "$@" > "$old_file"
-  circular_baseline_at "$commit" > "$new_file"
-  comm -13 "$old_file" "$new_file" > "$added_file"
-  comm -23 "$old_file" "$new_file" > "$removed_file"
-  git log --format= --name-status --find-renames "$commit" > "$renames_file"
-  node - "$removed_file" "$added_file" "$renames_file" <<'NODE'
-const fs = require('fs')
-const [removedPath, addedPath, renamesPath] = process.argv.slice(2)
-const lines = (path) => fs.readFileSync(path, 'utf8').split('\n').filter(Boolean)
-const removed = lines(removedPath)
-const added = lines(addedPath)
-const renameEdges = new Map()
-
-for (const line of lines(renamesPath)) {
-  const [status, from, to] = line.split('\t')
-  if (!/^R\d*$/.test(status) || !from || !to) continue
-  const destinations = renameEdges.get(from) ?? new Set()
-  destinations.add(to)
-  renameEdges.set(from, destinations)
-}
-
-function followsRename(from, to) {
-  if (from === to) return true
-  const pending = [from]
-  const seen = new Set(pending)
-  while (pending.length > 0) {
-    const current = pending.pop()
-    for (const next of renameEdges.get(current) ?? []) {
-      if (next === to) return true
-      if (!seen.has(next)) {
-        seen.add(next)
-        pending.push(next)
+  function followsRename(from, to) {
+    if (from === to) return true
+    const pending = [from]
+    const seen = new Set(pending)
+    while (pending.length > 0) {
+      const current = pending.pop()
+      for (const next of renameEdges.get(current) ?? []) {
+        if (next === to) return true
+        if (!seen.has(next)) {
+          seen.add(next)
+          pending.push(next)
+        }
       }
     }
+    return false
   }
-  return false
+
+  const increases = []
+  for (const addition of added) {
+    const addedFiles = addition.split(' > ')
+    const migratedIndex = removed.findIndex((candidate) => {
+      const removedFiles = candidate.split(' > ')
+      return removedFiles.length === addedFiles.length &&
+        removedFiles.some((path, index) => path !== addedFiles[index]) &&
+        removedFiles.every((path, index) => followsRename(path, addedFiles[index]))
+    })
+    if (migratedIndex >= 0) removed.splice(migratedIndex, 1)
+    else increases.push(`circular baseline added: ${addition}`)
+  }
+  return increases
 }
 
-for (const addition of added) {
-  const addedPaths = addition.split(' > ')
-  const migratedIndex = removed.findIndex((candidate) => {
-    const removedPaths = candidate.split(' > ')
-    return removedPaths.length === addedPaths.length &&
-      removedPaths.some((path, index) => path !== addedPaths[index]) &&
-      removedPaths.every((path, index) => followsRename(path, addedPaths[index]))
+// Every commit that touched a ratchet file, in the order it is audited. A range
+// git cannot resolve audits nothing; git prints why.
+const commits = new Set()
+for (const { file } of RATCHETS) {
+  const { out } = git(range ? ['rev-list', '--reverse', range, '--', file] : ['log', '-1', '--format=%H', '--', file])
+  for (const commit of out.toString().split('\n').filter(Boolean)) commits.add(commit)
+}
+
+const parentsOf = new Map()
+const contents = new Map()
+if (commits.size > 0) {
+  const list = `${[...commits].join('\n')}\n`
+  for (const line of mustGit(['rev-list', '--parents', '--no-walk=unsorted', '--stdin'], list).toString().split('\n').filter(Boolean)) {
+    const [commit, ...parents] = line.split(' ')
+    parentsOf.set(commit, parents)
+  }
+  const revisions = new Set([...commits].flatMap((commit) => [commit, ...(parentsOf.get(commit) ?? [])]))
+  const objects = [...revisions].flatMap((revision) => RATCHETS.map(({ file }) => `${revision}:${file}`))
+
+  // Ask for the blob ids first, then read each different blob once.
+  const ids = mustGit(['cat-file', '--batch-check=%(objectname)'], `${objects.join('\n')}\n`).toString().split('\n')
+  const blobs = new Map()
+  const wanted = [...new Set(ids.filter((id) => /^[0-9a-f]+$/.test(id)))]
+  const output = wanted.length > 0 ? mustGit(['cat-file', '--batch'], `${wanted.join('\n')}\n`) : Buffer.alloc(0)
+  let offset = 0
+  for (const id of wanted) {
+    const headerEnd = output.indexOf('\n', offset)
+    const size = Number(output.toString('utf8', offset, headerEnd).split(' ')[2])
+    blobs.set(id, output.toString('utf8', headerEnd + 1, headerEnd + 1 + size))
+    offset = headerEnd + 1 + size + 1
+  }
+  objects.forEach((object, index) => { if (blobs.has(ids[index])) contents.set(object, blobs.get(ids[index])) })
+}
+
+for (const commit of commits) {
+  const parents = parentsOf.get(commit) ?? []
+  if (parents.length === 0) {
+    console.log(`⚠ ratchet audit: cannot see parent of ${commit.slice(0, 12)} — skipping (pre-push range mode is the primary gate)`)
+    continue
+  }
+
+  const increases = RATCHETS.flatMap(({ file, raised }) => {
+    const text = contents.get(`${commit}:${file}`)
+    const parentTexts = parents.map((parent) => contents.get(`${parent}:${file}`)).filter((value) => value !== undefined)
+    // Without the file, or with the content of a parent, nothing was raised.
+    return text === undefined || parentTexts.includes(text) ? [] : raised(text, parentTexts, commit)
   })
-  if (migratedIndex >= 0) {
-    removed.splice(migratedIndex, 1)
-  } else {
-    console.log(`circular baseline added: ${addition}`)
-  }
+  if (increases.length === 0) continue
+
+  const message = mustGit(['log', '-1', '--format=%B', commit]).toString()
+  if (ISSUE_REF_RE.test(message)) continue
+
+  const subject = mustGit(['log', '-1', '--format=%s', commit]).toString().trimEnd()
+  console.log(`✖ ratchet audit: commit ${commit.slice(0, 12)} (${subject}) increases a ratchet without an issue reference`)
+  for (const increase of increases) console.log(increase)
+  console.log('A ratchet increase must reference an issue — amend the commit message with e.g. PAN-XXXX.')
+  process.exit(1)
 }
+
+console.log('✓ ratchet audit passed (no unaudited ESLint/compiler/memo/circular/Effect/harness-branch/tmux-probe/test-wall-clock ratchet increases)')
 NODE
-  rm -f "$old_file" "$new_file" "$added_file" "$removed_file" "$renames_file"
-}
-
-commit_has_issue_ref() {
-  local commit="$1"
-  grep -Eq "$ISSUE_REF_RE" <<< "$(git log -1 --format=%B "$commit")"
-}
-
-audit_commit() {
-  local commit="$1"
-
-  if [[ -n "${seen_commits[$commit]:-}" ]]; then
-    return 0
-  fi
-  seen_commits["$commit"]=1
-
-  if ! git rev-parse -q --verify "$commit^" >/dev/null; then
-    echo "⚠ ratchet audit: cannot see parent of ${commit:0:12} — skipping (pre-push range mode is the primary gate)"
-    return 0
-  fi
-
-  local parents
-  read -r -a parents <<< "$(git rev-list --parents -n 1 "$commit" | cut -d' ' -f2-)"
-
-  local increases
-  increases=$(
-    json_allowlist_increases_for_commit "$ESLINT_ALLOWLIST" "allowlist" "$commit" "${parents[@]}"
-    json_allowlist_increases_for_commit "$ESLINT_COMPILER_ALLOWLIST" "react-compiler allowlist" "$commit" "${parents[@]}"
-    circular_baseline_increases_for_commit "$commit" "${parents[@]}"
-    effect_diag_baseline_increases_for_commit "$commit" "${parents[@]}"
-    effect_facades_baseline_increases_for_commit "$commit" "${parents[@]}"
-    count_path_baseline_increases_for_commit "$HARNESS_BRANCHES_BASELINE" "harness branches baseline" "$commit" "${parents[@]}"
-    count_path_baseline_increases_for_commit "$REACT_COMPILER_SKIP_BASELINE" "react-compiler skip baseline" "$commit" "${parents[@]}"
-    count_path_baseline_increases_for_commit "$MANUAL_MEMO_BASELINE" "manual-memo baseline" "$commit" "${parents[@]}"
-    count_path_baseline_increases_for_commit "$TMUX_PROBE_BASELINE" "tmux sessionExists baseline" "$commit" "${parents[@]}"
-    count_path_baseline_increases_for_commit "$TEST_WALL_CLOCK_BASELINE" "test wall-clock baseline" "$commit" "${parents[@]}"
-  )
-
-  if [[ -z "$increases" ]]; then
-    return 0
-  fi
-
-  if commit_has_issue_ref "$commit"; then
-    return 0
-  fi
-
-  local subject
-  subject=$(git log -1 --format=%s "$commit")
-  echo "✖ ratchet audit: commit ${commit:0:12} ($subject) increases a ratchet without an issue reference"
-  echo "$increases"
-  echo "A ratchet increase must reference an issue — amend the commit message with e.g. PAN-XXXX."
-  exit 1
-}
-
-commits_for_file() {
-  local file="$1"
-  if [[ "$MODE" == "range" ]]; then
-    git rev-list --reverse "$RANGE" -- "$file"
-  else
-    git log -1 --format=%H -- "$file"
-  fi
-}
-
-for file in "$ESLINT_ALLOWLIST" "$ESLINT_COMPILER_ALLOWLIST" "$CIRCULAR_BASELINE" "$EFFECT_DIAG_BASELINE" "$EFFECT_FACADES_BASELINE" "$HARNESS_BRANCHES_BASELINE" "$REACT_COMPILER_SKIP_BASELINE" "$MANUAL_MEMO_BASELINE" "$TMUX_PROBE_BASELINE" "$TEST_WALL_CLOCK_BASELINE"; do
-  while IFS= read -r commit; do
-    [[ -z "$commit" ]] && continue
-    audit_commit "$commit"
-  done < <(commits_for_file "$file")
-done
-
-echo "✓ ratchet audit passed (no unaudited ESLint/compiler/memo/circular/Effect/harness-branch/tmux-probe/test-wall-clock ratchet increases)"

@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
 
 import type { Conversation } from '../../../CommandDeck/ConversationList'
-import { fetchConversations } from '../../../CommandDeck/ConversationList'
+import { fetchConversations } from '../../../../lib/conversationListFetch'
 import { selectPanesForWorkspace, usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 
 export interface AttachTarget {

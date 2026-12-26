@@ -50,8 +50,8 @@
  * with an inserted separator-only command row, in the test file).
  */
 
-import { looksLikeHarnessFooterHint } from '../pane-choice-menu.js';
-import type { SelectorKey } from '../terminal-backends/agent-pane-io.js';
+import { looksLikeHarnessFooterHint } from '../pane-footer-hint.js';
+import type { SelectorKey } from '../terminal-backends/selector-key.js';
 
 export type PermissionChoice = 'allow-once' | 'allow-always' | 'deny';
 

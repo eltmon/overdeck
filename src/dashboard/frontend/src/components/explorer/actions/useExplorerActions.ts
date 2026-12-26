@@ -22,6 +22,7 @@ import { toast } from 'sonner'
 
 import { usePanesStore } from '../../../lib/panesStore'
 import { draftKey, useCodeDrafts } from '../code/code-drafts'
+import { planPathsIn, usePlanDrafts } from '../../xbrief/planDrafts'
 import { codeSaveQueue } from '../code/useCodePaneSave'
 import { useEditWorkspaceStore } from '../edit/edit-workspace-store'
 import { ensureEditRoot } from '../edit/edit-workspace-switch'
@@ -129,6 +130,11 @@ export function createExplorerActions(deps: ExplorerActionsDeps): ExplorerAction
 
     const drafts = useCodeDrafts.getState()
     for (const key of affected) drafts.rekey(key, draftKey(rootId, rewritePath(splitDraftKey(key).path, from, to)))
+
+    const plans = usePlanDrafts.getState()
+    for (const path of planPathsIn(plans.drafts, rootId)) {
+      if (isAtOrUnder(path, from)) plans.rekey(draftKey(rootId, path), draftKey(rootId, rewritePath(path, from, to)))
+    }
 
     const panes = usePanesStore.getState()
     for (const [deck, deckPanes] of Object.entries(panes.panesByWorkspace)) {

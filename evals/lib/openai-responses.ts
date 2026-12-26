@@ -1,4 +1,4 @@
-import { CLIPROXY_AUTH_TOKEN, CLIPROXY_BASE_URL } from '../../src/lib/cliproxy.js';
+import { CLIPROXY_BASE_URL, ensureCliproxyClientKey } from '../../src/lib/cliproxy.js';
 import type { EvalModelConfig } from './eval-model.js';
 import type { ScenarioMessage } from './prompt-harness.js';
 import { usageFromOpenAI, type EvalUsage, type OpenAIUsageLike } from './eval-usage.js';
@@ -24,9 +24,10 @@ export async function callOpenAIResponses(
   prompt: { system: string; messages: ScenarioMessage[] },
   env: Record<string, string | undefined>,
   fetchImpl: typeof fetch = fetch,
+  readCliproxyKey: () => Promise<string> = ensureCliproxyClientKey,
 ): Promise<OpenAIResponsesCall> {
   const base = config.openaiVia === 'cliproxy' ? CLIPROXY_BASE_URL : OPENAI_API_BASE_URL;
-  const token = config.openaiVia === 'cliproxy' ? CLIPROXY_AUTH_TOKEN : env['OPENAI_API_KEY'];
+  const token = config.openaiVia === 'cliproxy' ? await readCliproxyKey() : env['OPENAI_API_KEY'];
 
   const body: Record<string, unknown> = {
     model: config.apiModel,

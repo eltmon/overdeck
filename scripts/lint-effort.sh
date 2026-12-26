@@ -21,7 +21,7 @@
 # xhigh/max), a fixed string agy prints, not Overdeck's resolved reasoning
 # effort (PAN-6468 D2).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 # Excluded entirely: the canonical enum definition, and the per-model/
 # per-harness CAPABILITY DATA files (backend, not UI) whose 'low'..'max'
@@ -57,25 +57,26 @@ for f in "${EXCLUDE_FILES[@]}"; do
   glob_args+=(-g "!$f")
 done
 
-count_for() {
-  local file="$1" total=0 n
-  for pattern in "${PATTERNS[@]}"; do
-    n=$(rg -c --no-heading "$pattern" "$file" 2>/dev/null || true)
-    total=$((total + ${n:-0}))
-  done
-  echo "$total"
-}
-
 matched=$(rg -l --type ts "${glob_args[@]}" \
   -e "${PATTERNS[0]}" -e "${PATTERNS[1]}" -e "${PATTERNS[2]}" -e "${PATTERNS[3]}" \
   src packages/*/src 2>/dev/null || true)
 
 all_files=$(printf '%s\n' "${!BASELINE[@]}" $matched | sed '/^$/d' | sort -u)
 
+# One rg per pattern counts the matching lines of every file (PAN-7178).
+mapfile -t files <<< "$all_files"
+declare -A counts=()
+for pattern in "${PATTERNS[@]}"; do
+  while IFS= read -r row; do
+    [[ -z "$row" ]] && continue
+    counts["${row%:*}"]=$(( ${counts["${row%:*}"]:-0} + ${row##*:} ))
+  done < <(rg -c --no-heading --with-filename -e "$pattern" -- "${files[@]}" 2>/dev/null || true)
+done
+
 fail=0
 while IFS= read -r file; do
   [[ -z "$file" ]] && continue
-  count=$(count_for "$file")
+  count="${counts["$file"]:-0}"
   allowed="${BASELINE[$file]:-}"
   if [[ -z "$allowed" ]]; then
     echo "✖ $file has $count effort-fallback/enum-copy match(es) but is not in BASELINE." >&2

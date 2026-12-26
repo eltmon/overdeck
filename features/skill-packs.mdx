@@ -33,6 +33,7 @@ Changes apply at the next launch; a running agent keeps the skills it launched w
 |---|---|---|---|---|---|---|
 | `mattpocock` | `mattpocock/skills` | fork `eltmon/skills`, `--ref v1.2.3` (`6acc160`) | `claude-plugin` | 24 / 1 | No. 2 template scripts are copied, never run by Overdeck | `--ref` required |
 | `pstack` | poteto's pstack in `cursor/plugins` | fork `eltmon/plugins` at `ae5650f` (default ref) | `claude-plugin`, plugin root `harness/pstack/claude-code` | 51 / 7 | No | `agents/` not applied |
+| `tstack` | `t3dotgg/tstack` | fork `eltmon/tstack` at `b4260d8` (default ref) | `plain` | 4 / 6 | No. `pr-wait` is copied, never run by Overdeck | MIT; opt-in skills open, watch or merge PRs |
 | `gstack` | `garrytan/gstack` | fork `eltmon/gstack`, `--ref main` (pack mode) | `gstack-runtime` | 22 / 14 | Yes: `bash setup --pack-root …` at add, update and sync; skill scripts when you invoke a skill | needs bun; upstream commits fail the pack-mode check |
 | gstack browser runtime | `garrytan/gstack` | the same render | part of `gstack-runtime` | 9 / 9 (browser / browser-opt-in) | Yes: `bun install`, five compiled binaries, Chromium download (about 1 GB on disk) | second consent: `pan skills pack browser gstack` |
 | `deft` | `deftai/directive` | fork `eltmon/directive`, `--ref <ref>` (default branch `master`) | `deft-readonly` | 7 / 0 | No | host notice in every mounted skill |
@@ -57,6 +58,7 @@ Search on the Skills page matches a pack's id, its name, its author and its alia
 | `sageox` | SageOx | `ox` |
 | `gstack` | Garry Tan | `garrytan`, `garry tan` |
 | `pstack` | poteto | `poteto`, `pstack` |
+| `tstack` | Theo Browne | `theo`, `t3`, `t3dotgg`, `tstack` |
 | `atlassian` | Atlassian | `jira`, `confluence`, `rovo` |
 | `remotion` | Remotion | `remotion-dev` |
 | `hyperframes` | HeyGen | `heygen` |
@@ -194,7 +196,7 @@ Adding a pack trusts this commit and enables nothing. Turn it on with: pan skill
 
 Adding a pack trusts the resolved commit and turns nothing on. In a terminal, Overdeck asks `Trust this commit? [y/N]`. Without a terminal, pass `--yes`; otherwise nothing is written. The pack id must match `[a-z0-9][a-z0-9-]*` and cannot be a core skill name. Overdeck picks the adapter itself (the known-pack default, else `claude-plugin` when the repo has `.claude-plugin/plugin.json`, otherwise `plain`); pass `--adapter plain|claude-plugin|deft-readonly|gstack-runtime` to choose. See [Authoring a skill pack](/guides/skill-pack-authoring) for what makes a repository a valid pack. A repository cannot register a pack by committing a file; only `pan skills pack add` or the dashboard's **Add…** (after you trust the previewed commit) can.
 
-For a known pack (`mattpocock`, `pstack`, `gstack`, `deft`, `sageox`, `atlassian`, `remotion`, `hyperframes`, `openmontage`, `video-use`) the url is optional. `pstack`, `sageox`, `atlassian` and the four video packs also have a default ref, so for example `pan skills pack add pstack` is enough; the others need `--ref`.
+For a known pack (`mattpocock`, `pstack`, `tstack`, `gstack`, `deft`, `sageox`, `atlassian`, `remotion`, `hyperframes`, `openmontage`, `video-use`) the url is optional. `pstack`, `tstack`, `sageox`, `atlassian` and the four video packs also have a default ref, so for example `pan skills pack add pstack` is enough; the others need `--ref`.
 
 `pan skills pack list` ends with the known packs that are not added, each with the exact command that adds it, and each group's members that are not added with `run pan skills pack add --group <name>`:
 
@@ -212,7 +214,7 @@ video  remotion, hyperframes, openmontage, video-use  (built-in)
 
 The Skills page (`/skills`) lists **Available packs** under Skill packs: each pack group with members you have not added (for example `video` with `group · 4 packs not added`), then each known pack you have not added, with its source and disclosure.
 
-The dashboard adds a known pack only when it has a default ref and adding it builds nothing. Those packs, `remotion`, `hyperframes`, `openmontage`, `video-use`, `pstack` and `atlassian`, show an **Add…** button, and so does a group whose missing members are all among them. The other known packs show their CLI command instead: `mattpocock`, `deft` and `gstack` need a ref you choose, and adding `sageox` or `gstack` builds code on this machine. A config group member that is not a known pack makes its group CLI-only.
+The dashboard adds a known pack only when it has a default ref and adding it builds nothing. Those packs, `remotion`, `hyperframes`, `openmontage`, `video-use`, `pstack`, `tstack` and `atlassian`, show an **Add…** button, and so does a group whose missing members are all among them. The other known packs show their CLI command instead: `mattpocock`, `deft` and `gstack` need a ref you choose, and adding `sageox` or `gstack` builds code on this machine. A config group member that is not a known pack makes its group CLI-only.
 
 **Add…** opens a dialog that previews each pack in turn: source and commit, adapter, license, skills and opt-in skills, executables, MCP servers, the Not applied list, and the disclosure. Nothing is registered until you press **Trust and add**. The dashboard then adds each previewed pack at its previewed commit, one at a time. A pack that is already added is skipped. If a pack's ref moved since the preview, nothing is written for it; the dialog says "The pack changed since the preview.", previews it again and waits for another **Trust and add**. Adding turns nothing on: turn packs on with their switches under Skill packs.
 
@@ -260,7 +262,7 @@ pan skills pack update mattpocock            # re-resolve the ref
 pan skills pack update mattpocock --ref v1.3.0
 ```
 
-`update` prints the preview again with the skills added, removed, and changed since the trusted commit, plus any capabilities that are new. It moves the trusted commit only after you confirm. `pan skills pack list` shows `update available` only for a pack pinned to a tag or branch; a ref that is a 40-character commit never shows it (`packUpdateAvailable` in `src/lib/skill-packs/sources.ts`). `pstack`, `sageox`, `atlassian` and the four video packs default to commit refs, so to move them, run `pan skills pack update <id> --ref <new commit or branch>`. `--offline` skips that network check.
+`update` prints the preview again with the skills added, removed, and changed since the trusted commit, plus any capabilities that are new. It moves the trusted commit only after you confirm. `pan skills pack list` shows `update available` only for a pack pinned to a tag or branch; a ref that is a 40-character commit never shows it (`packUpdateAvailable` in `src/lib/skill-packs/sources.ts`). `pstack`, `tstack`, `sageox`, `atlassian` and the four video packs default to commit refs, so to move them, run `pan skills pack update <id> --ref <new commit or branch>`. `--offline` skips that network check.
 
 ### Fork-first policy
 
@@ -272,6 +274,7 @@ Known packs come from operator-controlled forks under `github.com/eltmon/`. A fo
 |---|---|---|---|---|
 | `eltmon/skills` | `mattpocock/skills` | No | `gh repo sync eltmon/skills`; for a tag, push the upstream tag to the fork from a fork clone (`git fetch upstream --tags`, `git push origin <tag>`) | `pan skills pack update mattpocock --ref <tag>` |
 | `eltmon/plugins` | `cursor/plugins` | No | `gh repo sync eltmon/plugins` | `pan skills pack update pstack --ref <commit>` |
+| `eltmon/tstack` | `t3dotgg/tstack` | No | `gh repo sync eltmon/tstack` | `pan skills pack update tstack --ref <commit>` |
 | `eltmon/directive` | `deftai/directive` | No | `gh repo sync eltmon/directive` (default branch `master`) | `pan skills pack update deft --ref <ref>`, then `pan skills deft status` |
 | `eltmon/gstack` | `garrytan/gstack` | Yes: pack mode | merge in a fork clone, see below | `pan skills pack update gstack` |
 | `eltmon/ox` | `sageox/ox` | Yes: host-managed mode | rebase `overdeck/host-managed` onto the newest upstream tag as new `-v<tag>` branches (never force-push the old ones); ledger in [docs/SAGEOX-FORK.md](https://github.com/eltmon/overdeck/blob/main/docs/SAGEOX-FORK.md) | `pan skills pack update sageox --ref <new head>` (rebuilds `ox`), `pan doctor` |
@@ -372,6 +375,54 @@ A few pstack skills name Cursor model ids (`arena`, `architect`, `setup-pstack`)
 `agents/` is not applied, so `poteto-mode`'s delegations to `pstack:poteto-agent` and `pstack:comment-sicko` fall back to `general-purpose`. `poteto-mode`'s shipping and babysit playbooks open and merge PRs with `gh` and run `scripts/watch-pr/watch-pr`; Overdeck never runs these scripts, and inside an Overdeck issue the pipeline owns PRs and merges.
 
 Codex receives the same Claude Code build; the fork has no Codex-specific build.
+
+### tstack
+
+`tstack` is Theo Browne's set of PR workflow skills (`t3dotgg/tstack`, MIT), mounted from the operator's fork `https://github.com/eltmon/tstack`, pinned to `b4260d8`. Re-pin with `pan skills pack update tstack --ref <commit>`.
+
+```bash
+pan skills pack add tstack
+```
+
+```
+Pack tstack
+  Source       https://github.com/eltmon/tstack @ b4260d887cf22bd26617cdf86847138577d46414 (b4260d8)
+  Adapter      plain
+  License      MIT
+  Skills       10 (6 opt-in: babysit-pr, council, full-send, full-stop, sol-loop, takeover)
+  Executables  skills/babysit-pr/scripts/pr-wait
+  Not applied  executables (1), project-mutating skills (6)
+Adding a pack trusts this commit and enables nothing. Turn it on with: pan skills set --pack tstack on
+Trusted tstack @ b4260d8.
+```
+
+```bash
+pan skills set --pack tstack on                              # global: on
+pan skills set --pack tstack off                             # global: undo
+
+pan skills set --pack tstack on --project <key>               # project: on
+pan skills set --pack tstack inherit --project <key>          # project: undo
+
+pan skills set --pack tstack on --issue <id>                  # issue: on
+pan skills set --pack tstack inherit --issue <id>              # issue: undo
+```
+
+Four skills turn on with the pack: `file-pr`, `modernize`, `catch-up` and `leaving-pr-comments`. Six skills are opt-in; turning the pack on never turns them on:
+
+- `full-send`: takes a change to a merged PR unattended: proves it, reviews it, files it, babysits it and merges it.
+- `full-stop`: the same as `full-send`, but stops when the PR is ready for you to merge.
+- `takeover`: finishes someone else's PR, branch or agent thread.
+- `babysit-pr`: watches a PR through CI and review bots and fixes findings. Outside T3 Code it runs `scripts/pr-wait`, which polls `gh pr checks` every 20 seconds; inside a managed agent the agent `gh` shim refuses the same read within 30 seconds, so `pr-wait` can be refused. Wait with `pan pr wait` or the `wait_pull_request` MCP tool instead.
+- `sol-loop`: reviews a change with a GPT Sol subagent in a loop.
+- `council`: gets review from three models from different providers.
+
+These overlap Overdeck's own pipeline: inside an Overdeck issue, review, the merge door and `pan pr wait` own PRs and merges.
+
+`full-send` uses `sol-loop`, `file-pr` and `babysit-pr`; `full-stop` uses `full-send`; `takeover` uses `modernize`, `file-pr`, `babysit-pr` and `leaving-pr-comments`; `file-pr`, `babysit-pr`, `modernize` and `catch-up` use `leaving-pr-comments`; `catch-up` can hand off to `modernize`. Turn on the skills an opt-in skill uses when you turn it on, for example `pan skills set tstack/babysit-pr on` with `tstack/full-send`. `file-pr` continues with `babysit-pr` only when you also ask it to babysit the PR.
+
+`council` and `sol-loop` need a harness that can run subagents on other providers' models; tstack's README names T3 Code's `delegate_task`.
+
+`gstack` also has a skill named `modernize`; the agent sees them as `gstack:modernize` and `tstack:modernize`.
 
 ### gstack
 

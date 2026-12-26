@@ -13,17 +13,20 @@ export interface ToolBodyLoader {
   key: string;
   /** PAN-5211: `sequence` lets the server find a row that came from a disk page (`?seq=`). */
   load: (entryId: string, sequence?: number) => Promise<WorkLogEntry>;
+  /** PAN-7375: the URL of picture `index` of a row's `pictures`. */
+  pictureUrl: (entryId: string, index: number, sequence?: number) => string;
 }
 
 export const ToolBodyLoaderContext = createContext<ToolBodyLoader | null>(null);
 
 /** A loader for `<basePath>/<toolUseId><query>`, the conversations or agents tool-body route. */
 export function toolBodyLoaderFor(basePath: string, query = ''): ToolBodyLoader {
+  const queryWith = (sequence?: number) => (sequence === undefined ? query : `${query}${query ? '&' : '?'}seq=${sequence}`);
   return {
     key: `${basePath}${query}`,
+    pictureUrl: (entryId, index, sequence) => `${basePath}/${encodeURIComponent(entryId)}/pictures/${index}${queryWith(sequence)}`,
     load: async (entryId, sequence) => {
-      const seq = sequence === undefined ? '' : `${query ? '&' : '?'}seq=${sequence}`;
-      const response = await fetchWithTimeout(`${basePath}/${encodeURIComponent(entryId)}${query}${seq}`);
+      const response = await fetchWithTimeout(`${basePath}/${encodeURIComponent(entryId)}${queryWith(sequence)}`);
       if (!response.ok) throw new Error(`Failed to load tool output (${response.status})`);
       return (await response.json() as { entry: WorkLogEntry }).entry;
     },

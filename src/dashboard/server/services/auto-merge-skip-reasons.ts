@@ -79,7 +79,30 @@ export function recordSchedulerOutcomes(
   }
 }
 
-/** The latest completed pass's skips, oldest first. */
+/**
+ * PAN-7164: an abandoned pass is not a quiet one. The project it was reading and
+ * every project after it were not scheduled, so each gets a project-wide skip,
+ * which the merge-train board shows as a notice. Skips of earlier projects stay.
+ * The next pass that completes clears it (`recordSchedulerOutcomes`).
+ */
+export function recordAbandonedPass(
+  unfinished: readonly string[],
+  timeoutMs: number,
+  deps: { now?: () => number } = {},
+): string {
+  const reason = `the auto-merge pass was given up after ${Math.round(timeoutMs / 1000)} s`
+    + (unfinished[0] ? ` while it read ${unfinished[0]}` : '')
+    + '; nothing is auto-merged here until a pass completes';
+  const at = new Date((deps.now ?? Date.now)()).toISOString();
+  for (const projectKey of unfinished) {
+    const key = `project:${projectKey}`;
+    if (latestSkips.get(key)?.reason === reason) continue;
+    latestSkips.set(key, { issueId: projectKey, projectKey, reason, at, scope: 'project' });
+  }
+  return reason;
+}
+
+/** The latest completed pass's skips, plus an abandoned pass's projects, oldest first. */
 export function listNotScheduledAutoMerges(): NotScheduledAutoMerge[] {
   return [...latestSkips.values()].sort((a, b) => a.at.localeCompare(b.at) || a.issueId.localeCompare(b.issueId));
 }

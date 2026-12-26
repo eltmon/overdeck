@@ -125,7 +125,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Build
         run: bun run build

@@ -5,7 +5,7 @@
  * `verification.failed`. These cases run the real activity logger against an
  * in-memory store with the production at-most-once `appendOnce` contract and
  * check what reaches it: one entry per failure (with the stuck reason when it
- * escalated), one needs-you when feedback was not delivered, nothing for a CI
+ * escalated), nothing for a CI
  * test job (which announces itself), and nothing twice across ticks or a
  * deacon restart.
  */
@@ -105,7 +105,7 @@ describe('surfaceVerificationFailures', () => {
     );
   });
 
-  it('announces a needs-you once when the feedback could not be delivered', async () => {
+  it('leaves feedback that could not be delivered to the undelivered-feedback patrol (PAN-7274)', async () => {
     failed(2, { failedCheck: 'empty-changeset', cycleCount: 1, summary: 'Branch has no implementation', undelivered: 'Feedback delivery to agent-pan-5766 failed: pane is gone' });
 
     await surfaceVerificationFailures(NOW);
@@ -113,7 +113,6 @@ describe('surfaceVerificationFailures', () => {
 
     expect(rows().map((row) => row.message)).toEqual([
       'Verification failed for PAN-5766 at empty-changeset',
-      'PAN-5766 needs you: Feedback delivery to agent-pan-5766 failed: pane is gone',
     ]);
   });
 

@@ -15,7 +15,7 @@ import { presenceForPaneState, type BackendPane } from '@overdeck/contracts';
 import type { Agent } from '../../types';
 import { cn } from '../../lib/utils';
 import { githubCompareUrl, trackerIssueUrl } from '../../lib/issueLinks';
-import { PHASES, phaseLabel, type Phase, type PhaseStepState } from '../../lib/simple/phases';
+import { PHASES, phaseLabel, planSkippedReason, type Phase, type PhaseStepState } from '../../lib/simple/phases';
 import { isEndedAgent } from '../../lib/agentConversation';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
@@ -44,6 +44,7 @@ import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
 import { PickupSection, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
+import { navigateToGatherPrs } from '../workspace/openMainWorkspace';
 import { pickupStageFor } from '../backlog/pickupStatus';
 import { AcceptancePanel } from '../factory-results';
 
@@ -62,7 +63,7 @@ export interface IssueDrawerDetailsProps {
 const HEADING_CLASS = 'mb-[8px] text-[13px] font-semibold text-foreground';
 const OPEN_BUTTON_CLASS = 'text-[12px] text-primary-ink hover:underline';
 
-function noAgentOutcome(phase: Phase, state: PhaseStepState): string {
+function noAgentOutcome(phase: Phase, state: PhaseStepState, skippedReason: string): string {
   if (phase === 'done') {
     if (state === 'done') return 'Closed out';
     if (state === 'current') return 'Merged. Close-out pending.';
@@ -73,6 +74,7 @@ function noAgentOutcome(phase: Phase, state: PhaseStepState): string {
     case 'current': return 'Next';
     case 'attention': return 'Needs a look';
     case 'pending': return 'Not started';
+    case 'skipped': return `Skipped. ${skippedReason}`;
   }
 }
 
@@ -100,9 +102,10 @@ function pickPhasePane(panes: readonly BackendPane[], phase: Phase): BackendPane
   return candidates.find((pane) => presenceForPaneState(pane.state) === 'active') ?? candidates[0];
 }
 
-function PipelineRow({ phase, state, agent, pane, now, cost, onOpenAgentConversation }: {
+function PipelineStepRow({ phase, state, skippedReason, agent, pane, now, cost, onOpenAgentConversation }: {
   phase: Phase;
   state: PhaseStepState;
+  skippedReason: string;
   agent: Agent | undefined;
   pane: BackendPane | undefined;
   now: Date;
@@ -114,7 +117,7 @@ function PipelineRow({ phase, state, agent, pane, now, cost, onOpenAgentConversa
   const paneIsLive = pane !== undefined && presenceForPaneState(pane.state) === 'active';
   let outcomeText: string;
   if (!agent && !pane) {
-    outcomeText = noAgentOutcome(phase, state);
+    outcomeText = noAgentOutcome(phase, state, skippedReason);
   } else if (agent?.paused === true) {
     outcomeText = 'Paused';
   } else if (agent && !isEndedAgent(agent)) {
@@ -204,7 +207,7 @@ export function IssueDrawerDetails({
   // is folded in here rather than inside its own workRunning check — the
   // derived issue state already reflects that liveness.
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
-    || derived?.state === 'working';
+    || (derived?.state === 'working' && derived.agentLive === true);
   const [costsOpen, setCostsOpen] = useState(false);
   const costsData = useIssueCostsQuery(issueId).data;
   const sessions = costsData?.sessions ?? [];
@@ -213,7 +216,8 @@ export function IssueDrawerDetails({
     .filter((entry) => entry.agentId === agentId || entry.sessionId === agentId)
     .reduce((sum, entry) => sum + (entry.cost ?? 0), 0);
   const totalCost = costsData?.resolvedTotalCost ?? costsData?.totalCost ?? 0;
-  const pr = usePrQuery(issueId).data?.pr ?? null;
+  const prQuery = usePrQuery(issueId);
+  const pr = prQuery.data?.pr ?? null;
   const mergeOid = typeof pr?.mergeCommit === 'string' ? pr.mergeCommit : pr?.mergeCommit?.oid;
   const createPrHref = githubCompareUrl(trackerIssueUrl(issueId, issue?.url), derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`);
   // PAN-5310: a closed issue has nothing left to open a PR for or to release.
@@ -239,10 +243,11 @@ export function IssueDrawerDetails({
               {PHASES.map((phase) => {
                 const agent = pickPhaseAgent(agents, phase);
                 return (
-                  <PipelineRow
+                  <PipelineStepRow
                     key={phase}
                     phase={phase}
                     state={rail[phase]}
+                    skippedReason={planSkippedReason(derived?.plan)}
                     agent={agent}
                     pane={pickPhasePane(panes, phase)}
                     now={now}
@@ -343,7 +348,7 @@ export function IssueDrawerDetails({
               <span className="text-success-foreground">+{pr.additions}</span> <span className="text-destructive-foreground">−{pr.deletions}</span> · {pr.changedFiles} file{pr.changedFiles === 1 ? '' : 's'}
               {mergeOid ? <> · merged as <span className="font-mono-ui text-foreground">{mergeOid}</span></> : null}
             </p>
-          ) : createPrHref && !issueClosed ? (
+          ) : createPrHref && !issueClosed && !prQuery.isError ? (
             <a data-testid="drawer-details-create-pr" href={createPrHref} target="_blank" rel="noreferrer" className="mt-[6px] inline-block text-[12px] text-primary-ink hover:underline">Create PR</a>
           ) : null}
           <DeftDeliveryChip issueId={issueId} />
@@ -401,6 +406,14 @@ export function IssueDrawerDetails({
               No workspace yet. Overdeck creates it when the first agent starts.
             </p>
           ) : null}
+          <button
+            type="button"
+            data-testid="issue-gather-prs"
+            className={cn(OPEN_BUTTON_CLASS, 'mt-[6px]')}
+            onClick={() => navigateToGatherPrs(issueId)}
+          >
+            Gather PRs from other projects
+          </button>
           <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </section>
         {skillsAvailable ? (

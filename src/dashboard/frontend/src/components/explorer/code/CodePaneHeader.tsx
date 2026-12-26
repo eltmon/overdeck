@@ -28,6 +28,8 @@ export interface CodePaneHeaderProps {
   /** Show Edit / Preview; defaults to markdown files only. */
   previewable?: boolean
   view: CodePaneView
+  /** The names of the two views, when they are not Edit and Preview (an xBRIEF plan: JSON and Plan). */
+  viewLabels?: Record<CodePaneView, string>
   onView(view: CodePaneView): void
   wordWrap: 'on' | 'off'
   onToggleWrap(): void
@@ -124,7 +126,7 @@ export function CodePaneHeader(props: CodePaneHeaderProps) {
               className={`${styles.subTab} ${view === v ? styles.subTabActive : ''}`}
               onClick={() => onView(v)}
             >
-              {v === 'edit' ? 'Edit' : 'Preview'}
+              {props.viewLabels?.[v] ?? (v === 'edit' ? 'Edit' : 'Preview')}
             </button>
           ))}
         </div>

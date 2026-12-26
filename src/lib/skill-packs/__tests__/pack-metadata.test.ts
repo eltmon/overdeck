@@ -56,6 +56,12 @@ describe('resolvePackAlias (D-4)', () => {
     expect(resolvePackAlias('impeccable', ['impeccable'])).toEqual({ ok: true, id: 'impeccable' });
   });
 
+  it('resolves Theo Browne and the t3 aliases to tstack (PAN-6964)', () => {
+    for (const name of ['theo', 'T3', 't3dotgg', 'tstack', 'Theo Browne']) {
+      expect(resolvePackAlias(name, ['tstack', 'pstack']), name).toEqual({ ok: true, id: 'tstack' });
+    }
+  });
+
   it('answers none when no registered pack has the name', () => {
     expect(resolvePackAlias('poteto', [])).toEqual({ ok: false, reason: 'none', candidates: [] });
     expect(resolvePackAlias('nobody', ['pstack'])).toEqual({ ok: false, reason: 'none', candidates: [] });

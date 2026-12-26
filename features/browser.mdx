@@ -157,7 +157,9 @@ streams the rendered document like any other page.
 
 Copy and cut place page text on the viewing device's clipboard. Rich paste can send text and HTML
 back to the page. Drop up to 20 files, totalling at most 100 MiB, onto the stream to deliver them to
-the page. **⋯ → Dictate into page** types speech into the focused field.
+the page. Dropped files wait in `~/.overdeck/browser/staging/` for 60 seconds and are then
+deleted. Files you give a page's file picker are never written to disk. **⋯ → Dictate into page**
+types speech into the focused field.
 
 ## Screenshots and recordings
 
@@ -226,6 +228,16 @@ Only one person or agent sends input to a tab at a time. The first pane that ope
 control. Another pane on the same tab watches: it sees the page but its clicks and keys are not
 sent. **Take control** in any pane moves control to that pane; **Release control** gives it up.
 
+A click, tap or key on a page you only watch shows why it did nothing, with **Take control**
+beside it when you may use it. The ignored input is not sent later. **Dismiss** or Escape keeps
+you watching. With the keyboard, Tab to the page and press Enter.
+
+If the pane in control closes or loses its connection, the tab waits five seconds for it to come
+back. Then, if one other pane that can operate the tab is still open, that pane gets control. With
+several such panes open, nobody gets it until you press **Take control** in one of them.
+**Release control** is deliberate, so control never comes back by itself after it. Clicks made
+while nobody has control are not sent later.
+
 When an agent controls a tab, a blue strip names it: "Work agent ACME-42 is using this tab. Your
 clicks and keys are paused." **Take control** hands the tab back to you.
 
@@ -236,6 +248,7 @@ tab in your pane, not on a hidden copy, so you watch every step.
 
 - **Who can act.** An agent can read a tab while you control it. To click or type it needs the tab:
   its first action makes it the tab's agent, unless you control the tab; then it is told to ask you.
+  A pane that got control back after another pane closed counts as you.
   **Take control** pauses the agent at once; **Release control** lets it continue.
 - **What you see.** The blue strip names the agent, a blue badge on the toolbar shows who drives
   the tab, and a blue arrow with the agent's name moves to each spot just before the agent clicks.
@@ -584,7 +597,9 @@ returns to Select. **Copy markup** copies the PNG; **Add as note** opens the not
 Mode.", "Open a page first.", "Design Mode doesn't work on PDFs.", "This page didn't load, so there is
 nothing to select.", "Design Mode needs a loaded page." or "Design Mode couldn't start on this page".
 It ends, with a message, when another viewer or an agent takes control, when you release control,
-or when no one controls the tab for 30 seconds. Reloading the dashboard keeps it on.
+or when no one controls the tab for 30 seconds. Reloading the dashboard keeps it on, unless the
+reload takes longer than five seconds and another open pane gets control first; Design Mode then
+continues in that pane.
 
 **Send now** in the note editor (or Ctrl/Cmd+Enter) adds the note and opens **Send to** for it;
 **Send all** in the notes tray opens it for every note you have not sent. See
@@ -676,7 +691,7 @@ touches, so a dev server on the machine's `localhost` works from the phone.
 machine it says "<machine> is offline. The page comes back when it reconnects." and reconnects by
 itself. Back, Forward, Reload and the address field are at the bottom; type a URL or words to search
 with the engine set in **Settings → Browser**. **Take control** appears when someone else controls the
-tab.
+tab. A tap on the page also says why nothing happened.
 
 **Touch.** A tap clicks, a double tap double-clicks, a press and hold opens the page's context menu
 (copy, paste, links, images, Back, Forward, Reload), and a one-finger drag scrolls. Pinch zoom is not

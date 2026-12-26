@@ -1,4 +1,6 @@
 import { startProjectCiRefill } from '../../../lib/overdeck/project-ci-fill.js';
+import { readProjectCi } from './github-wait/project-ci-view.js';
+import { keptCi } from './kept-answers-start.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 
 let resolveProjectionReady!: () => void;
@@ -42,7 +44,7 @@ export async function startProjectCiRefillAfterProjectionReady(
 ): Promise<ReturnType<typeof setInterval> | null> {
   if ((deps.isPeer ?? isPeerDashboardProcess)()) return null;
   await (deps.whenReady ?? whenEventStoreProjectionReady)();
-  return (deps.start ?? startProjectCiRefill)(intervalMs, { initialDelayMs: PROJECT_CI_REFILL_INITIAL_DELAY_MS });
+  return (deps.start ?? startProjectCiRefill)(intervalMs, { initialDelayMs: PROJECT_CI_REFILL_INITIAL_DELAY_MS, knownCi: readProjectCi, kept: keptCi() });
 }
 
 export function resetEventStoreProjectionReadyForTests(): void {

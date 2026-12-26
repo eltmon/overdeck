@@ -233,4 +233,14 @@ describe('ConversationPermissionCard', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Deny' })).not.toBeDisabled());
     expect(screen.queryByText('Confirming…')).toBeNull();
   });
+
+  it('shows how long the prompt has waited, and warns once it is over an hour old (PAN-7057)', async () => {
+    setFeed({ ...SHORT, since: new Date(Date.now() - 22 * 3_600_000).toISOString() });
+    renderCard();
+    expect((await screen.findByTestId('permission-wait')).textContent).toBe('Waiting for approval, 22 h');
+    expect(screen.getByTestId('permission-late').textContent).toContain('may have changed');
+    act(() => setFeed({ ...SHORT, since: new Date(Date.now() - 5.5 * 60_000).toISOString() }));
+    await waitFor(() => expect(screen.getByTestId('permission-wait').textContent).toBe('Waiting for approval, 5 min'));
+    expect(screen.queryByTestId('permission-late')).toBeNull();
+  });
 });

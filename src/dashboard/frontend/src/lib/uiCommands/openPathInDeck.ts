@@ -7,6 +7,7 @@
 
 import { toast } from 'sonner'
 import { refNoticeText, shortCommitId, uiOpenSummary, type UiOpenResolution } from '@overdeck/contracts'
+import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs'
 import { openCodePane } from '../../components/explorer/openCodePane'
 import { useActiveDock } from '../../components/dock/activeDock'
 import { useWorkDockStore } from '../../components/dock/workDockStore'
@@ -22,7 +23,9 @@ export function openPathInDeck(resolution: UiOpenResolution, navigation: Pick<De
   const dock = useWorkDockStore.getState()
   if (kind === 'file') {
     // The active code pane sets the dock scope, so a file needs no override.
-    openCodePane(deckKey, { rootId, path: relPath, line, column })
+    // An xBRIEF plan shows in the plan viewer, also in a tab left on its JSON (PAN-7058).
+    const view = isXbriefName(relPath) && line === undefined ? 'preview' : undefined
+    openCodePane(deckKey, { rootId, path: relPath, line, column, view })
     dock.openDock(deckKey, { tab: 'files', reveal: { rootId, path: relPath } })
   } else {
     const current = useActiveDock.getState().current

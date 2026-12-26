@@ -9,7 +9,8 @@
  */
 import { useQuery } from '@tanstack/react-query';
 
-import { fetchConversations } from '../components/CommandDeck/ConversationList';
+import { fetchConversations } from '../lib/conversationListFetch';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 import { selectAgents, useDashboardStore } from '../lib/store';
 
 export function isOverdeckBusy(
@@ -27,7 +28,7 @@ export function useOverdeckBusy(): boolean {
   const { data: conversations = [] } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('conversations', 10_000),
   });
   return isOverdeckBusy(agents, Array.isArray(conversations) ? conversations : []);
 }

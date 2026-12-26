@@ -409,6 +409,7 @@ export async function snapshotWorkspaceHeads(
   // Dynamic import: project-repos → projects sits above this low-level module
   // in the layering; a static edge here would risk a require cycle.
   const { resolveWorkspaceRepoRoots } = await import('./project-repos.js');
+  const { layoutOfRoot } = await import('./workspace-root-layout.js');
   const gitEnvFor = resolveGitEnv ?? (await import('./git/trusted-git-env.js')).workspaceRootGitEnv;
   const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
   // PAN-3254: a degraded polyrepo resolution would snapshot the wrapper repo,
@@ -416,23 +417,38 @@ export async function snapshotWorkspaceHeads(
   // anchor then false-drifts forever (426 review cycles on MIN-901). No
   // snapshot → consumers take their conservative unreadable/skip path.
   if (roots.some(root => root.degradedPolyrepo)) return undefined;
-  const isPolyrepo = roots.some(root => root.isPolyrepo);
+  // PAN-6944: a members workspace is composite too (`service@<sha> deploy@<sha>`),
+  // and its key-to-head map must be complete and ordered: a missing or
+  // unreadable member throws, so no partial anchor can back an approval that
+  // never saw that member move.
+  const composite = roots.some(root => layoutOfRoot(root) !== 'single');
+  const members = roots.some(root => layoutOfRoot(root) === 'members');
+  const incomplete = (repoKey: string, why: string): Error =>
+    new Error(`Cannot snapshot the heads of ${issueId}: member ${repoKey} ${why}; every member worktree must be present and readable`);
   const heads: string[] = [];
   for (const root of roots) {
     // PAN-5932: a root with no `.git` entry is not a worktree (a metadata-only
     // dir); git there would read the enclosing repository's HEAD.
-    if (!existsSync(join(root.dir, '.git'))) continue;
+    if (!existsSync(join(root.dir, '.git'))) {
+      if (members) throw incomplete(root.repoKey, `has no worktree at ${root.dir}`);
+      continue;
+    }
     let env: NodeJS.ProcessEnv;
     try {
       env = await gitEnvFor(issueId, root);
-    } catch {
+    } catch (error) {
+      if (members) throw incomplete(root.repoKey, `is not a trusted worktree (${error instanceof Error ? error.message : String(error)})`);
       return undefined;
     }
     try {
       const { stdout } = await execAsync('git rev-parse HEAD', { cwd: root.dir, encoding: 'utf-8', timeout: 10_000, env });
       const sha = stdout.trim();
-      if (sha) heads.push(isPolyrepo ? `${root.repoKey}@${sha}` : sha);
-    } catch { /* unreadable root — omit from the snapshot */ }
+      if (sha) heads.push(composite ? `${root.repoKey}@${sha}` : sha);
+      else if (members) throw incomplete(root.repoKey, 'has no HEAD');
+    } catch (error) {
+      // Unreadable root: omitted from a single or wrapper snapshot; a members snapshot throws.
+      if (members) throw error instanceof Error && error.message.startsWith('Cannot snapshot') ? error : incomplete(root.repoKey, 'has an unreadable HEAD');
+    }
   }
   return heads.length > 0 ? heads.join(' ') as HeadAnchor : undefined;
 }

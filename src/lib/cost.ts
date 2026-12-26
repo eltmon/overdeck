@@ -99,6 +99,9 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   // rates mirror Anthropic's standard ratios (read 0.1×, write-5m 1.25×, write-1h 2× of input).
   { provider: 'anthropic', model: 'claude-fable-5-1', inputPer1k: 0.010, outputPer1k: 0.050, cacheReadPer1k: 0.00025, cacheWrite5mPer1k: 0.0125, cacheWrite1hPer1k: 0.020, currency: 'USD' },
   { provider: 'anthropic', model: 'claude-fable-5', inputPer1k: 0.010, outputPer1k: 0.050, cacheReadPer1k: 0.001, cacheWrite5mPer1k: 0.0125, cacheWrite1hPer1k: 0.020, currency: 'USD' },
+  // Anthropic - Opus 5.6 (December 2026): same rates as Opus 5.5 — $4/M input, $20/M output,
+  // $0.20/M cache read, $5/M 5m and $8/M 1h cache write.
+  { provider: 'anthropic', model: 'claude-opus-5-6', inputPer1k: 0.004, outputPer1k: 0.020, cacheReadPer1k: 0.0002, cacheWrite5mPer1k: 0.005, cacheWrite1hPer1k: 0.008, currency: 'USD' },
   // Anthropic - Opus 5.5 (September 2026): $4/M input, $20/M output; cache
   // reads use the model-specific 0.05x rate, while writes remain 1.25x/2x input.
   { provider: 'anthropic', model: 'claude-opus-5-5', inputPer1k: 0.004, outputPer1k: 0.020, cacheReadPer1k: 0.0002, cacheWrite5mPer1k: 0.005, cacheWrite1hPer1k: 0.008, currency: 'USD' },
@@ -109,6 +112,9 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   { provider: 'anthropic', model: 'claude-opus-4-8', inputPer1k: 0.005, outputPer1k: 0.025, cacheReadPer1k: 0.0005, cacheWrite5mPer1k: 0.00625, cacheWrite1hPer1k: 0.01, currency: 'USD' },
   // Anthropic - 4.7 series
   { provider: 'anthropic', model: 'claude-opus-4-7', inputPer1k: 0.005, outputPer1k: 0.025, cacheReadPer1k: 0.0005, cacheWrite5mPer1k: 0.00625, cacheWrite1hPer1k: 0.01, currency: 'USD' },
+  // Anthropic - Sonnet 5.6 (December 2026): same rates as Sonnet 5.5 — $2/M input, $10/M output,
+  // $0.10/M cache read, $2.50/M 5m and $4/M 1h cache write.
+  { provider: 'anthropic', model: 'claude-sonnet-5-6', inputPer1k: 0.002, outputPer1k: 0.010, cacheReadPer1k: 0.0001, cacheWrite5mPer1k: 0.0025, cacheWrite1hPer1k: 0.004, currency: 'USD' },
   // Anthropic - Sonnet 5.5 (2026-09-28): same rates as Sonnet 5, except cache
   // reads, which Anthropic cut from $0.20/M to $0.10/M on 2026-10-07.
   { provider: 'anthropic', model: 'claude-sonnet-5-5', inputPer1k: 0.002, outputPer1k: 0.010, cacheReadPer1k: 0.0001, cacheWrite5mPer1k: 0.0025, cacheWrite1hPer1k: 0.004, currency: 'USD' },
@@ -268,7 +274,7 @@ export function calculateCost(usage: TokenUsage, pricing: ModelPricing): number 
 
   // Long-context pricing tiers, keyed on total input tokens:
   // inputTokens + cacheReadTokens + cacheWriteTokens.
-  // Sonnet 4.6, Sonnet 5 and Sonnet 5.5 include their full 1M context at standard pricing.
+  // Sonnet 4.6, Sonnet 5, Sonnet 5.5 and Sonnet 5.6 include their full 1M context at standard pricing.
   const totalInputTokens = usage.inputTokens
     + (usage.cacheReadTokens || 0)
     + (usage.cacheWriteTokens || 0);

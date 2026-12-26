@@ -72,7 +72,7 @@ export function LiveCounter({
         gap: 1,
         transition: 'background 600ms ease-out',
         background: bigJump
-          ? 'color-mix(in srgb, var(--primary) 8%, transparent)'
+          ? 'color-mix(in srgb, var(--activity) 8%, transparent)'
           : 'transparent',
         borderRadius: 4,
         padding: '0 2px',

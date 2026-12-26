@@ -1,0 +1,217 @@
+{
+  "version": "1",
+  "issueId": "PAN-7139",
+  "created": "2026-12-24T15:57:08.607Z",
+  "updated": "2026-12-24T16:27:36.079Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "epic-pr-facts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T15:57:08.607Z",
+      "doneAt": "2026-12-24T15:58:18.968Z"
+    },
+    "epic-pr-facts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:58:18.968Z"
+    },
+    "epic-pr-facts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:58:18.968Z"
+    },
+    "epic-pr-facts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:58:18.968Z"
+    },
+    "epic-pr-facts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:58:18.968Z"
+    },
+    "epic-page-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T15:58:19.577Z",
+      "doneAt": "2026-12-24T16:09:43.312Z"
+    },
+    "epic-page-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:43.312Z"
+    },
+    "epic-page-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:43.312Z"
+    },
+    "epic-page-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:43.312Z"
+    },
+    "epic-page-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:43.312Z"
+    },
+    "epic-page-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:43.312Z"
+    },
+    "epic-page-core.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:43.312Z"
+    },
+    "epic-found": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T16:09:43.967Z",
+      "doneAt": "2026-12-24T16:12:49.862Z"
+    },
+    "epic-found.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:12:49.862Z"
+    },
+    "epic-found.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:12:49.862Z"
+    },
+    "epic-found.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:12:49.862Z"
+    },
+    "epic-found.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:12:49.862Z"
+    },
+    "epic-found.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:12:49.862Z"
+    },
+    "epic-waits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T16:12:50.479Z",
+      "doneAt": "2026-12-24T16:13:10.258Z"
+    },
+    "epic-waits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:13:10.258Z"
+    },
+    "epic-waits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:13:10.258Z"
+    },
+    "epic-waits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:13:10.258Z"
+    },
+    "epic-waits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:13:10.258Z"
+    },
+    "epic-waits.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:13:10.258Z"
+    },
+    "epic-attach": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T16:13:10.805Z",
+      "doneAt": "2026-12-24T16:16:42.566Z"
+    },
+    "epic-attach.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:16:42.566Z"
+    },
+    "epic-attach.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:16:42.566Z"
+    },
+    "epic-attach.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:16:42.566Z"
+    },
+    "epic-attach.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:16:42.566Z"
+    },
+    "epic-attach.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:16:42.566Z"
+    },
+    "epic-section": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T16:16:43.226Z",
+      "doneAt": "2026-12-24T16:20:53.634Z"
+    },
+    "epic-section.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:20:53.634Z"
+    },
+    "epic-section.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:20:53.634Z"
+    },
+    "epic-section.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:20:53.634Z"
+    },
+    "epic-section.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:20:53.634Z"
+    },
+    "epic-section.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:20:53.634Z"
+    },
+    "epic-ways-in": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T16:20:54.319Z",
+      "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-ways-in.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-ways-in.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-ways-in.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-ways-in.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-proof-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T16:23:10.471Z",
+      "doneAt": "2026-12-24T16:27:36.078Z"
+    },
+    "epic-proof-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:27:36.078Z"
+    },
+    "epic-proof-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:27:36.078Z"
+    },
+    "epic-proof-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:27:36.078Z"
+    },
+    "epic-proof-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:27:36.078Z"
+    },
+    "epic-proof-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:27:36.078Z"
+    }
+  }
+}

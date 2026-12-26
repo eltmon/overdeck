@@ -1,0 +1,129 @@
+{
+  "version": "1",
+  "issueId": "PAN-6258",
+  "created": "2026-12-22T02:22:36.896Z",
+  "updated": "2026-12-22T03:22:17.496Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "lane-ref-resolver": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T02:22:36.896Z",
+      "doneAt": "2026-12-22T02:56:08.042Z"
+    },
+    "lane-ref-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:56:08.042Z"
+    },
+    "lane-ref-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:56:08.042Z"
+    },
+    "lane-ref-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:56:08.042Z"
+    },
+    "fence-stop-one-name": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T02:56:14.558Z",
+      "doneAt": "2026-12-22T03:13:58.148Z"
+    },
+    "reap-door-one-name": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T03:10:42.444Z",
+      "doneAt": "2026-12-22T03:14:23.043Z"
+    },
+    "fence-stop-one-name.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:13:58.148Z"
+    },
+    "fence-stop-one-name.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:13:58.148Z"
+    },
+    "fence-stop-one-name.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:13:58.148Z"
+    },
+    "fence-stop-one-name.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:13:58.148Z"
+    },
+    "reap-door-one-name.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:14:23.043Z"
+    },
+    "reap-door-one-name.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:14:23.043Z"
+    },
+    "reap-door-one-name.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:14:23.043Z"
+    },
+    "owner-refuses-conv-name": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T03:14:27.560Z",
+      "doneAt": "2026-12-22T03:15:03.606Z"
+    },
+    "owner-refuses-conv-name.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:15:03.606Z"
+    },
+    "owner-refuses-conv-name.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:15:03.606Z"
+    },
+    "owner-refuses-conv-name.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:15:03.606Z"
+    },
+    "home-reap-one-name": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T03:15:08.886Z",
+      "doneAt": "2026-12-22T03:21:54.886Z"
+    },
+    "docs-conv-prefix-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T03:16:08.298Z",
+      "doneAt": "2026-12-22T03:22:17.496Z"
+    },
+    "home-reap-one-name.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:21:54.886Z"
+    },
+    "home-reap-one-name.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:21:54.886Z"
+    },
+    "home-reap-one-name.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:21:54.886Z"
+    },
+    "home-reap-one-name.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:21:54.886Z"
+    },
+    "docs-conv-prefix-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:22:17.496Z"
+    },
+    "docs-conv-prefix-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:22:17.496Z"
+    },
+    "docs-conv-prefix-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:22:17.496Z"
+    }
+  }
+}

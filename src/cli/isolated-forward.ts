@@ -15,6 +15,7 @@
 import { readFile } from 'node:fs/promises';
 
 import { dashboardFetch, isIsolatedAgentContext } from '../lib/dashboard-client/agent-credential.js';
+import { isQuestionForm } from './commands/ask-question.js';
 
 export const FORWARDED_JOB_LOST_EXIT = 75;
 
@@ -77,6 +78,8 @@ export async function maybeForwardIsolatedVerb(argv: readonly string[] = process
   const env = deps.env ?? process.env;
   // Help needs no operator rights, and the dashboard's argv policy refuses `--help` (PAN-6197).
   if (!isIsolatedAgentContext(env) || argv.length === 0 || argv[0]!.startsWith('-') || isHelpRequest(argv)) return null;
+  // PAN-7201: a question that does not stop the agent is asked with the agent's own token.
+  if (isQuestionForm(argv)) return null;
   const call = deps.fetch ?? ((path: string, init?: RequestInit) => dashboardFetch(path, init, env));
   const out = deps.stdout ?? ((text: string) => void process.stdout.write(text));
   const err = deps.stderr ?? ((text: string) => void process.stderr.write(text));

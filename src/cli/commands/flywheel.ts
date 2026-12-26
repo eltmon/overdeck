@@ -207,7 +207,9 @@ export function formatFlywheelStatus(status: FlywheelDerivedStatus, nowMs = Date
   lines.push(`  policies   auto-pickup ${p.auto_pickup_backlog ? 'on' : 'off'} · require UAT ${p.require_uat_before_merge ? 'on' : 'off'} · merge train ${p.merge_train_enabled ? 'on' : 'off'}`);
   if (status.orderBook) {
     const b = status.orderBook;
-    lines.push(`  order book ${b.name} (${b.id}) · ${b.landed}/${b.total} landed`);
+    // PAN-6956: the items the page labels "Starts next"; absent when the dashboard did not answer.
+    const startable = b.startable ? ` · starts next ${b.startable.length ? b.startable.join(',') : 'none'}` : '';
+    lines.push(`  order book ${b.name} (${b.id}) · ${b.status} · ${b.landed}/${b.total} landed${startable}`);
   }
   if (status.inFlight.length) {
     // The loop's own tick list is the count that matters while it runs; with

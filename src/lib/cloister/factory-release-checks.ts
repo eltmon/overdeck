@@ -24,6 +24,7 @@
  * stored, and it is never interpreted.
  */
 
+import { requiresMergeSet } from '../merge-set.js';
 import type { ProjectConfig } from '../projects.js';
 import { redactSensitiveText } from '../secret-redaction.js';
 
@@ -179,11 +180,15 @@ function parseEnvironment(name: string, raw: RawEnvironment | null | undefined):
  * single-repository GitHub projects are supported (else `unsupported-layout`).
  * At most 10 environments and 10 checks per environment are read; an
  * environment with an invalid check or recovery URL is kept, marked `invalid`.
+ * PAN-6944: given `issueId`, an issue that merges through a merge set
+ * (`requiresMergeSet`: it spans registered projects) is `unsupported-layout`
+ * too, since one PR's merge commit does not say it landed. A failed
+ * membership read throws.
  */
-export function resolveReleaseVerificationConfig(project: ProjectConfig | null): ReleaseVerificationConfig {
+export function resolveReleaseVerificationConfig(project: ProjectConfig | null, issueId?: string): ReleaseVerificationConfig {
   const raw = project?.verification?.release;
   if (!project || raw?.enabled !== true) return { enabled: false };
-  if (!project.github_repo || project.workspace?.type === 'polyrepo') {
+  if (!project.github_repo || project.workspace?.type === 'polyrepo' || (issueId !== undefined && requiresMergeSet(issueId, project))) {
     return { enabled: false, reason: 'unsupported-layout' };
   }
   const environments =

@@ -22,6 +22,7 @@ import { Effect } from 'effect';
 import { EFFORT_LEVELS, isEffortLevel } from '@overdeck/contracts';
 
 import { exitCli } from '../exit.js';
+import { readApprovalWaits } from '../approval-waits.js';
 import { resolveIssueId } from '../../lib/issue-id.js';
 import type { RuntimeName } from '../../lib/runtimes/types.js';
 import { isAlive as livenessIsAlive, isConfirmedDead, type LivenessVerdict } from '../../lib/agents/liveness.js';
@@ -76,6 +77,8 @@ export interface WorkerCliDeps {
   env: NodeJS.ProcessEnv;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  /** PAN-7057: who waits for approval; absent ⇒ nobody is marked. */
+  approvalWaits?: () => Promise<ReadonlyMap<string, string>>;
   /** PAN-4651: the fleet calls behind `--machine`; absent ⇒ the defaults. */
   remote?: RemoteWorkerCliDeps;
 }
@@ -105,6 +108,7 @@ export function defaultWorkerCliDeps(): WorkerCliDeps {
     readStdin: readAllStdin,
     stdinIsTTY: () => Boolean(process.stdin.isTTY),
     env: process.env,
+    approvalWaits: () => readApprovalWaits(),
     stdout: (text) => { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); },
     stderr: (text) => { process.stderr.write(text.endsWith('\n') ? text : `${text}\n`); },
   };
@@ -405,7 +409,7 @@ export async function workerReportCommand(
   }
 }
 
-function livenessLabel(verdict: LivenessVerdict): string {
+export function livenessLabel(verdict: LivenessVerdict): string {
   if (verdict.alive) return 'running';
   return isConfirmedDead(verdict) ? 'stopped' : 'unknown';
 }
@@ -418,6 +422,7 @@ export async function workerListCommand(
     ...(options.issue ? { issueId: resolveIssueId(options.issue) } : {}),
     ...(options.parent ? { parentId: options.parent } : {}),
   });
+  const waits = listings.length > 0 ? await deps.approvalWaits?.() : undefined;
   const rows = await Promise.all(listings.map(async (listing) => ({
     id: listing.id,
     issue: listing.facts?.issueId ?? null,
@@ -425,6 +430,7 @@ export async function workerListCommand(
     name: listing.facts?.name ?? null,
     readOnly: listing.facts?.readOnly ?? null,
     state: livenessLabel(await deps.isAlive(listing.id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const)),
+    approvalWait: waits?.get(listing.id) ?? null,
     latestReport: listing.latestReport ? { seq: listing.latestReport.seq, status: listing.latestReport.status, at: listing.latestReport.at } : null,
   })));
 
@@ -442,7 +448,7 @@ export async function workerListCommand(
       row.id,
       row.issue ?? '-',
       row.parent ?? '-',
-      row.state,
+      row.approvalWait && row.state !== 'stopped' ? row.approvalWait : row.state,
       row.latestReport ? `#${row.latestReport.seq} ${row.latestReport.status}` : '-',
     ]),
   ];

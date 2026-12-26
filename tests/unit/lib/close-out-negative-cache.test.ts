@@ -52,6 +52,8 @@ vi.mock('node:child_process', async (importOriginal) => {
   }
   (execFileStub as unknown as Record<PropertyKey, unknown>)[promisify.custom] =
     (cmd: string, args: string[]): Promise<{ stdout: string; stderr: string }> => {
+      // The checkout's origin: the repository the lookup names (PAN-6285).
+      if (cmd === 'git') return Promise.resolve({ stdout: 'https://github.com/acme/demo.git\n', stderr: '' });
       if (cmd !== 'gh') return Promise.reject(new Error(`unexpected execFile: ${cmd}`));
       state.ghCalls.push(args);
       if (state.ghShouldReject) return Promise.reject(Object.assign(new Error('gh: connection reset'), { stderr: 'connection reset' }));

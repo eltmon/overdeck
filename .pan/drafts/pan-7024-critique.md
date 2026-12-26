@@ -1,0 +1,9 @@
+plan-digest: 83f09e383ef831fec99a591d24dae522366a16d017c7274573544de7d319e284
+
+## blocks-the-design: Ten-minute limit does not bound the run
+
+PRD WI-2, lines 227-244, sends one SIGINT at ten minutes and releases the slot only when Playwright calls the returned teardown. Playwright 1.63.0 waits for its teardown tasks after SIGINT (`node_modules/.bun/playwright@1.63.0/node_modules/playwright/lib/runner/index.js`, lines 6133-6190, 6379-6383); its default `globalTimeout` is zero (same file's config resolution, line 514). A stalled worker or teardown can therefore keep the run and slot alive past ten minutes. The queue then treats even a live owner as stale after 25 minutes (`src/lib/cloister/quality-gate-admission.ts`, lines 290-296), recreating uncounted CPU use. The probe with a successful `afterAll` does not cover this case. Specify a bounded shutdown escalation, including descendant cleanup, and test a worker or teardown that does not finish after SIGINT. Make the stated hold bound match the enforced bound.
+
+## blocks-the-design: Mixed file filters understate the memory footprint
+
+PRD WI-1, lines 142-151, counts only argv entries resolving to existing `.spec.ts` files. Playwright treats file arguments as OR filters (`node_modules/.bun/playwright@1.63.0/node_modules/playwright/lib/common/index.js`, lines 2088-2104). Thus `playwright test tests/route-teardown.spec.ts tests/pan-52` can run many specs with four workers, while `busyWorkers` returns one because it ignores the directory or partial-path filter. That stores the four-worker peak under `playwright:workers-1` and can admit later four-worker runs using a one-worker estimate. Follow the existing conservative filter classification in `tests/vitest-cpu-admission.ts`, lines 56-71: if any file filter is not a named existing spec, use the full worker count. Add a mixed-filter test.

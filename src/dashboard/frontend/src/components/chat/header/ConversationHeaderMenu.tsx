@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import type { useConversationMutations } from '../../CommandDeck/useConversationMutations';
 import { PullRequestMenuItems } from '../../CommandDeck/PullRequestMenuItems';
+import { LinkIssueMenuItem } from '../LinkIssueDialog';
 import { useConfirm } from '../../DialogProvider';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../../shared/ContextMenu';
 import { PullHereButton, runsHere } from '../ConversationMachineBanner';
@@ -410,6 +411,7 @@ export function ConversationHeaderMenu({
           Regenerate title
         </MenuItemButton>
         <PullRequestMenuItems conversation={conversation} mutations={convMutations} onClose={onClose} />
+        <LinkIssueMenuItem conversation={conversation} onClose={onClose} />
 
         {/* Group 4 — hand the work somewhere else. */}
         <MenuSeparator />

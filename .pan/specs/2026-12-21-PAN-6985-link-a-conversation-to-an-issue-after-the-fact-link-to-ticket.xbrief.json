@@ -1,0 +1,609 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T18:51:41Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6985: Link a conversation to an issue after the fact (Link to ticket…)",
+    "updated": "2026-12-21T19:11:47.019Z"
+  },
+  "plan": {
+    "id": "pan-6985",
+    "title": "Link a conversation to an issue after the fact (Link to ticket…)",
+    "status": "running",
+    "uid": "9f003817-6807-4e96-b0e9-26c742216762",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-21T18:51:41Z",
+    "updated": "2026-12-21T19:11:47.019Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6985",
+        "label": "PAN-6985",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6979",
+        "label": "PAN-6979 (parent)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6985.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "issue-link",
+      "dashboard",
+      "route",
+      "isolation"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-facing feature as the issue prescribes it: a write route, the UI that calls it and the docs that explain it. The subsystem count is inflated by top-level doc files (each docs/*.md, features/*.mdx and changelog.d file counts as its own subsystem) and by the six gate tables (route scopes, no-loss matrix, telemetry list and doc, two fences) that any new route must update in one commit. The issue was already split from PAN-6979; splitting the UI from the route would ship a route nothing calls, or a menu item that answers 404.",
+      "canonicalFilename": "2026-12-21-PAN-6985-link-a-conversation-to-an-issue-after-the-fact-link-to-ticket.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A conversation shows on an issue page only if it was linked when it started (--issue, or started in the workspace). A past conversation that worked on a ticket from elsewhere cannot be gathered onto that ticket: no route, UI or CLI sets or clears conversations.issue_id on an existing row.",
+      "Proposal": "Add PATCH /api/conversations/:name/issue with body { issueId: string | null }, modeled on the move route. A new synchronous door (src/lib/overdeck/conversation-issue-link.ts) validates the key with parseIssueId, refuses vault copies, released rows, lanes and agent-/planning-/specialist- rows with 409, stores the key in upper case in issue_id only, clears the list enrichment cache and emits conversation.issue-linked. The route (new file routes/conversation-issue-link.ts) is operator-only: scope operate, every isolated agent credential gets 403 in the handler, and both the isolated fence and the link fence refuse it. A 'Link to ticket…' item in the conversation row menu and the header menu opens a dialog with a key field, Link and Unlink, and a sentence stating that review feedback may be delivered to the conversation. Docs list every effect a link has.",
+      "NonGoals": "- No feature flag, environment variable or default-off setting\n- No CLI verb (pan conversation link) and no MCP tool\n- No change to the tab right-click menu (ConversationActionMenu.tsx)\n- No tracker lookup, project registry check or issue-existence check on the key\n- The door never writes cwd, project_key, the tmux session, conversation_files or the transcript\n- No re-attribution of past cost events\n- No change to which conversations the issue page lists (archived rows stay off it)\n- No refusal added to the linked-machine proxy; the owner machine's own route decides\n- No change to conversation-reads.ts (it is at 973 of 1000 allowed lines)\n- No file-size allowlist raise\n- The frontend does not read agent state; a singleton agent row the prefix rule misses is refused by the server (409) and the dialog shows the error"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Stored key is the trimmed key in upper case (pan-6985 → PAN-6985)",
+        "rationale": "Every reader compares case-insensitively (UPPER(c.issue_id), same()), and upper case is what the UI shows; handleConversationCreate stores the key as given, so normalizing on the new door is the safe superset."
+      },
+      {
+        "summary": "The route uses validateOrigin and the frontend sends a plain JSON fetch",
+        "rationale": "The issue models the route on PATCH /move, which uses validateOrigin with a plain fetch; no CLI verb calls the route, so the internal-token Origin rule needs no work."
+      },
+      {
+        "summary": "Every isolated agent credential gets 403 in the handler, isolation on or off; operator conversations and the Flywheel may call it",
+        "rationale": "Work and plan tokens carry operate, so the scope alone does not keep them out, and an agent that links itself widens its own-issue reach in the isolated fence. issue-members.ts set the same precedent (PAN-6944)."
+      },
+      {
+        "summary": "The isolated fence refuses the route outright and the link fence refuses it for agent actors",
+        "rationale": "Without a rule the isolated fence lets a conversation PATCH its own /issue (it is its own allowed target), and the link fence would allow it by provenance; the issue says operator-only."
+      },
+      {
+        "summary": "Event literal is conversation.issue-linked with a hyphen, exactly as the issue names it",
+        "rationale": "The issue's decided design names it; neighbouring events use underscores, but renaming it would contradict the issue text."
+      },
+      {
+        "summary": "Archived rows are accepted; same-value links answer 200 with no write and no event",
+        "rationale": "Gathering past conversations is the point of the issue, and the move route treats a no-op the same way."
+      },
+      {
+        "summary": "The item goes only in the row ⋮ menu and the header ⋯ menu, not the tab right-click menu",
+        "rationale": "The issue names those two menus; adding a third is scope the operator did not ask for."
+      },
+      {
+        "summary": "Handler and route live in new files; conversation-reads.ts is untouched",
+        "rationale": "conversation-reads.ts is 973 lines against the 1000-line ceiling with no allowlist row, so the move handler's neighbourhood cannot grow."
+      }
+    ],
+    "items": [
+      {
+        "id": "issue-linked-event",
+        "title": "Add the conversation.issue-linked domain event and its reducer case",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T18:51:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6985",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/event-reducers.ts",
+            "packages/contracts/src/__tests__/conversation-issue-linked.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/conversation-issue-linked.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-issue-linked.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In packages/contracts/src/events.ts, after ConversationMovedEvent (search 'export const ConversationMovedEvent'), add ConversationIssueLinkedEvent: type Schema.Literal(\"conversation.issue-linked\"), sequence SequenceNumber, timestamp Schema.String, payload { conversationName: Schema.String, issueId: Schema.NullOr(Schema.String) }, plus its exported type. Add it to the DomainEvent union right after ConversationMovedEvent. In packages/contracts/src/event-reducers.ts, after case 'conversation.moved', add case 'conversation.issue-linked' returning { ...state, conversationsListRevision: state.conversationsListRevision + 1 }. New test copies packages/contracts/src/__tests__/conversation-schedules-changed.test.ts."
+        },
+        "items": [
+          {
+            "id": "issue-linked-event.ac1",
+            "title": "Given INITIAL_READ_MODEL_STATE, when applyEvent receives a conversation.issue-linked event with payload { conversationName: 'c', issueId: 'PAN-1' }, then it returns a state whose conversationsListRevision is one higher and which otherwise equals the input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-linked-event.ac2",
+            "title": "The DomainEvent schema accepts a conversation.issue-linked event whose payload issueId is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-link-door",
+        "title": "Add the linkConversationIssue door that sets or clears conversations.issue_id",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T18:51:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6985",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "issue-link-route",
+            "issue-link-docs"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/conversations.ts",
+            "src/lib/overdeck/conversation-issue-link.ts",
+            "src/lib/overdeck/__tests__/conversation-issue-link.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-issue-link.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-issue-link.test.ts passes",
+            "lint:changed exits 0 (file-size guard included)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add setConversationIssueId(name, issueId | null) after setConversationProjectKey in src/lib/overdeck/conversations.ts (one UPDATE of issue_id only). Create src/lib/overdeck/conversation-issue-link.ts exporting IssueLinkResult and linkConversationIssue(name, body, deps = {}) that runs, in order: 404 when getConversationByName is null; 409 with conversationWriteRefusalBody's body when it is non-null; 409 code 'lane-conversation' when laneRole !== null; 409 code 'pipeline-conversation' when the name matches /^(agent|planning|specialist|strike|inspect)-/ or deps.hasAgentState(name) is true (default: getAgentState(name) !== null, imported from ../agents/agent-state-read.js, the leaf module); 400 when body has no own issueId key or it is neither string nor null; 400 'Invalid ticket key: <trimmed>' when parseIssueId(trimmed) is null; 200 with the row and no write when the upper-cased value equals the current one (null equals null); otherwise setConversationIssueId(name, next), deps.invalidateListEnrichmentCache?.(), emitOnly conversation.issue-linked inside try/catch, and 200 with the reread row. Exact messages are in the PRD. Tests use tests/helpers/overdeck-test-db.ts and mock dashboard/server/event-store.js with an emitOnly spy."
+        },
+        "items": [
+          {
+            "id": "issue-link-door.ac1",
+            "title": "Given a local conversation, when linkConversationIssue receives { issueId: ' pan-7 ' }, then it returns 200, persists issue_id 'PAN-7', and listConversations returns that row with issueId 'PAN-7'; a later { issueId: null } returns 200 and persists NULL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-door.ac2",
+            "title": "A link preserves every other column of the raw conversations row (cwd, project_key, tmux_session) and every conversation_files row unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-door.ac3",
+            "title": "The door rejects a vault copy (code vault-browse-copy), a released row (code conversation-released), a lane (code lane-conversation), rows named agent-, planning-, specialist-, strike- and inspect-, and a row for which hasAgentState returns true (code pipeline-conversation) with status 409, and leaves issue_id unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-door.ac4",
+            "title": "The door rejects { issueId: 'not a key' }, { issueId: 42 } and {} with status 400, and returns 404 for an unknown name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-door.ac5",
+            "title": "A changed link emits exactly one conversation.issue-linked event with { conversationName, issueId } and calls invalidateListEnrichmentCache once; repeating the same link emits nothing and does not call it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-link-route",
+        "title": "Add the PATCH /api/conversations/:name/issue route and its no-loss row",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T18:51:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6985",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversation-issue-link.ts",
+            "src/dashboard/server/routes/__tests__/conversation-issue-link-route.test.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/conversation-issue-link-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-issue-link-route.test.ts passes",
+            "no-loss-matrix.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. New src/dashboard/server/routes/conversation-issue-link.ts on the conversation-kickoff.ts pattern: createConversationIssueLinkRouteLayer(deps = { credential: resolveRequestCredential }) adds PATCH /api/conversations/:name/issue that answers 403 when validateOrigin fails, 403 { code: 'agent-token' } when deps.credential(request) is an isolated agent credential (isIsolatedAgentCredential), otherwise decodes :name, reads the JSON body and returns linkConversationIssue(name, body, { invalidateListEnrichmentCache: invalidateConversationListEnrichmentCache }) as status and body. Export conversationIssueLinkRouteLayer and register it in server.ts after conversationKickoffRouteLayer. Add the NO_LOSS_MATRIX row 'PATCH /api/conversations/:name/issue' (WRITE, door linkConversationIssue) after the /move row. Route test uses the conversation-kickoff-route.test.ts harness with Origin http://localhost:3011."
+        },
+        "items": [
+          {
+            "id": "issue-link-route.ac1",
+            "title": "Given an operator credential, when the route receives PATCH /api/conversations/<name>/issue with { issueId: 'PAN-9' }, then it returns 200 and getEnrichedConversationList returns that row with issueId 'PAN-9'; { issueId: null } then returns 200 and the listed row has issueId null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-route.ac2",
+            "title": "The route returns 409 for a vault copy, a lane row and an agent- row, and 400 for { issueId: 'bad key' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-route.ac3",
+            "title": "Given an isolated agent token (role work, agentKind agent), the route returns 403 with code agent-token and the row's issue_id stays unchanged; a conversation-role token returns 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-route.ac4",
+            "title": "The no-loss matrix check accepts a WRITE row for PATCH /api/conversations/:name/issue naming linkConversationIssue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-link-gates",
+        "title": "Register the route in route scopes, telemetry and both agent fences",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T18:51:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6985",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/link-fence.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "route-scopes, no-loss-matrix, telemetry-client-route and telemetry-docs tests pass",
+            "isolated-agent-fence, link-fence and route-auth-policy tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4; all of it in one commit, because the route-scopes test needs the telemetry entry and both fence tests fail on an unclassified operate row and on a class with no row. Add { method: 'PATCH', path: '/api/conversations/:name/issue', scope: 'operate' } with a PAN-6985 comment after the POST /kickoff row in route-scopes.ts. Add \"/api/conversations/:name/issue\" to TELEMETRY_CLIENT_ROUTES right before \"/api/conversations/:name/kickoff\", and the same path in the client_route row of docs/TELEMETRY.md right before /api/conversations/:name/kickoff. In isolated-agent-fence.ts add CONVERSATION_ISSUE_LINK_PATH = /^\\/api\\/conversations\\/[^/]+\\/issue\\/?$/ and, just before the CONVERSATION_PREFIX branch, return ISOLATED_FENCED for any non-GET/HEAD method that matches; add a header bullet. Classify it 'fenced' in ISOLATED_ROUTE_CLASS and add a self-target test. In link-fence.ts add the same pattern and return AGENT_FENCED for it right after the OPEN_ROUTES check; name it in the header. Classify it 'refused' in LINK_AGENT_ROUTE_CLASS and add a provenance test."
+        },
+        "items": [
+          {
+            "id": "issue-link-gates.ac1",
+            "title": "requiredScopeFor('PATCH', '/api/conversations/x/issue') returns 'operate', and the route-scopes test accepts /api/conversations/:name/issue as a TELEMETRY_CLIENT_ROUTES entry that docs/TELEMETRY.md also contains",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-gates.ac2",
+            "title": "Given isolation on and an isolated conversation token for pan-1-chat, isolatedAgentFence returns ISOLATED_FENCED for PATCH /api/conversations/pan-1-chat/issue and null for PATCH /api/conversations/pan-1-chat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-gates.ac3",
+            "title": "Given a machine credential with an agent actor and a conversation its own machine started, linkActorFence returns AGENT_FENCED for PATCH /api/conversations/<name>/issue; with actor 'operator' it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-gates.ac4",
+            "title": "Given the new ROUTE_SCOPES row, the ISOLATED_ROUTE_CLASS check accepts it as fenced, the LINK_AGENT_ROUTE_CLASS check accepts it as refused, and route-auth-policy.test.ts accepts the route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-issue-dialog",
+        "title": "Add the Link to ticket dialog, its menu item component and its host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:51:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6985",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/LinkIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/LinkIssueDialog.test.tsx",
+            "src/dashboard/frontend/src/main.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/LinkIssueDialog.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "LinkIssueDialog.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, on the LinkPullRequestDialog.tsx pattern. New components/chat/LinkIssueDialog.tsx exports canLinkConversationToIssue(conv) (false for origin vault or linked, a truthy releasedTo, laneRole or laneKey, or a name starting agent-, planning-, specialist-, strike- or inspect-), useLinkIssueDialogStore { target, open, close }, openLinkIssueDialog(target), LinkIssueMenuItem({ conversation, onClose }) (null when canLink is false; else a MenuItemButton with the lucide Ticket icon, label 'Link to ticket…', data-testid conversation-menu-link-ticket, that opens the dialog then calls onClose), LinkIssueDialogHost and LinkIssueDialog. The Modal is titled 'Link to ticket'; it shows 'Linked to <KEY>' or 'Not linked to a ticket', an input labeled 'Ticket key' (placeholder PAN-123, prefilled, focused), the effects sentences verbatim from the PRD (ending 'Its task and done tools act on this ticket.'), a Link submit button (disabled while busy or empty) and an Unlink button only when linked. Requests are PATCH /api/conversations/<encoded name>/issue with Content-Type application/json and { issueId } (trimmed text, or null for Unlink). On 2xx invalidate ['conversations'], toast success and close; on error keep it open and show the server error in role=alert. Mount <LinkIssueDialogHost /> in main.tsx after <LinkPullRequestDialogHost />."
+        },
+        "items": [
+          {
+            "id": "link-issue-dialog.ac1",
+            "title": "canLinkConversationToIssue returns false for origin linked, origin vault, a releasedTo value, a laneRole, a laneKey and names agent-x, planning-x, specialist-x, strike-x and inspect-x, and returns true for a plain local row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-issue-dialog.ac2",
+            "title": "When the user types 'PAN-7' and presses Link, the dialog sends PATCH /api/conversations/<name>/issue with body { issueId: 'PAN-7' }; on a linked row, Unlink sends { issueId: null }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-issue-dialog.ac3",
+            "title": "When the server answers 400 { error: 'Invalid ticket key: x' }, the dialog stays open and renders that text in a role=alert element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-issue-dialog.ac4",
+            "title": "The dialog renders the sentences stating that review feedback for the ticket may be delivered to this conversation and that its task and done tools act on this ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-issue-menus",
+        "title": "Show Link to ticket… in the conversation row menu and the header menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:51:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6985",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.linkIssue.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx src/components/chat/header/__tests__/ConversationHeaderMenu.linkIssue.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationRow.linked.test.tsx passes",
+            "ConversationHeaderMenu.linkIssue.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In ConversationRow.tsx add <LinkIssueMenuItem conversation={conv} onClose={() => setMenuOpen(false)} /> right after the <ScheduleMenuItem …/> inside the non-linked branch of the overflow menu. In ConversationHeaderMenu.tsx add <LinkIssueMenuItem conversation={conversation} onClose={onClose} /> right after <PullRequestMenuItems …/> inside the !native group. Extend ConversationRow.linked.test.tsx (linked fixture: item absent; local row origin 'local', name conv-x: item present) and add ConversationHeaderMenu.linkIssue.test.tsx using the ConversationHeaderMenu.openInWork.test.tsx harness (local row: present; origin linked: absent)."
+        },
+        "items": [
+          {
+            "id": "link-issue-menus.ac1",
+            "title": "Given a linked-machine row (origin 'linked'), when its ⋮ menu opens, then no element with data-testid conversation-menu-link-ticket renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-issue-menus.ac2",
+            "title": "Given a local row, when its ⋮ menu opens, then 'Link to ticket…' renders, and clicking it opens the Link to ticket dialog for that conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-issue-menus.ac3",
+            "title": "The conversation header ⋯ menu renders 'Link to ticket…' for a local row and renders no such item for an origin 'linked' row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-link-docs",
+        "title": "Document linking a conversation to a ticket and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:51:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6985",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/AGENT-ISOLATION.md",
+            "changelog.d/pan-6985.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '### Linking a conversation to a ticket' features/conversations.mdx",
+            "grep -n '## Linking a conversation to an issue (PAN-6985)' docs/WORKSPACES-AND-PROJECTS.md",
+            "grep -n 'PATCH /api/conversations/:name/issue' docs/AGENT-ISOLATION.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "all three greps find their text"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. features/conversations.mdx: a '### Linking a conversation to a ticket' section after '### Issue links' explaining Link to ticket… in the row ⋮ menu and header ⋯ menu, Link and Unlink, the rows where the item is missing (another machine's conversations, Session Vault copies, conversations continued on another device, lanes, pipeline agent conversations), and in plain words effects 1-5, 7, 9 and 11 of the PRD's 'What a link changes' list. docs/WORKSPACES-AND-PROJECTS.md: a '## Linking a conversation to an issue (PAN-6985)' section before '## No-loss discipline' with the route, body, refusal codes, stored form, the operator-only rule and both fences, and all twelve effects with their file paths. changelog.d/pan-6985.md: the #### New entry given verbatim in the PRD. docs/AGENT-ISOLATION.md: after the sentence beginning 'GET /api/issues/:id/members (PAN-6944)', add the PRD's sentence stating that PATCH /api/conversations/:name/issue is fenced for every target (the caller included), refused in the handler for isolated tokens even with isolation off, and refused by the link fence for a linked machine's agent actor."
+        },
+        "items": [
+          {
+            "id": "issue-link-docs.ac1",
+            "title": "features/conversations.mdx contains a '### Linking a conversation to a ticket' section that names the Link to ticket… item and Unlink, and states that review feedback for the ticket may be delivered to the linked conversation and that its task and done tools act on the ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-docs.ac2",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains a '## Linking a conversation to an issue (PAN-6985)' section naming PATCH /api/conversations/:name/issue, feedback-target.ts, flywheel-startable-watch.ts, handoff-successors.ts and self-workflow.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-docs.ac4",
+            "title": "docs/AGENT-ISOLATION.md contains a sentence stating that PATCH /api/conversations/:name/issue is fenced for every target, the caller itself included, and refused in the handler for isolated agent tokens even with isolation off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-link-docs.ac3",
+            "title": "changelog.d/pan-6985.md exists with a '#### New' heading and a bullet linking issue #6985, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "issue-linked-event",
+        "to": "issue-link-door",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-link-door",
+        "to": "issue-link-route",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-link-route",
+        "to": "issue-link-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "link-issue-dialog",
+        "to": "link-issue-menus",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

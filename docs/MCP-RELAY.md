@@ -60,7 +60,7 @@ The dashboard side of the relay lives in the MIT-licensed tree and shares no cod
 | --- | --- |
 | `src/lib/config-yaml/mcp-config.ts`, `src/lib/mcp/public-mcp.ts`, `public-mcp-write.ts` | `mcp.public.relay: { enabled, hostname }`; the hostname is lowercased and kept only when it matches `RELAY_HOSTNAME_RE`. `isPublicIngressOpen('relay')` holds when `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid hostname all hold. `savePublicMcpRelay` writes the block; enabling also sets `mcp.public.enabled: true`. |
 | `src/dashboard/server/public-ingress.ts` | The relay socket tag (`markRelaySocket`) and `publicIngressOf`, which reads the tag before any header. |
-| `src/dashboard/server/relay-ingress-guard.ts` | `setupRelayIngressGuard`, the first raw Node handler: every upgrade on a relay socket gets 403 and reaches no other upgrade listener. |
+| `src/dashboard/server/relay-ingress-guard.ts` | `setupRelayIngressGuard`, the first upgrade route (`upgrade-dispatcher.ts`): every upgrade on a relay socket gets 403 and reaches no other handler. |
 | `src/lib/mcp/relay/client-hello.ts` | `readClientHello`: SNI and ALPN from the first bytes (at most 16 KiB and 64 records). |
 | `src/lib/mcp/relay/tls-ingress.ts` | `acceptRelayStream` and the certificate slot. |
 | `src/lib/mcp/relay/tunnel-client.ts` | `RelayTunnelClient`, `resolveRelayControlUrl`, `defaultRelaySocketFactories`. |
@@ -303,7 +303,7 @@ The gateway's own pages send `Referrer-Policy: same-origin`, never `no-referrer`
 
 A machine token is accepted as 1 to 512 base64url characters, whatever its prefix. A token is refreshed only with the `client_id` it was issued to.
 
-**Flows and codes.** A sign-in in progress is a flow in gateway memory for 15 minutes, bound to the browser by the cookie `__Host-odg_flow=<flow id>.<nonce>` (`Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=900`; the flow keeps only the nonce's SHA-256). A newer sign-in in the same browser replaces the cookie, and the older one fails its next step. A gateway code lives 60 seconds and is used once. At most 10,000 flows and 10,000 codes exist at a time.
+**Flows and codes.** A sign-in in progress is a flow in gateway memory for 15 minutes, bound to the browser by the cookie `__Host-odg_flow=<flow id>.<nonce>` (`Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=900`; the flow keeps only the nonce's SHA-256). A newer sign-in in the same browser replaces the cookie, and the older one fails its next step. A gateway code lives 60 seconds and is used once. An expired flow or code is refused at once and leaves memory within 15 seconds: a sweep runs every 15 seconds while the gateway holds any flow or code, so the email of an abandoned sign-in does not wait for another request (PAN-7122). At most 10,000 flows and 10,000 codes exist at a time.
 
 **Sign-in sequence.**
 

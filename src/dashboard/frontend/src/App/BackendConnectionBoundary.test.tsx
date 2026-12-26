@@ -164,7 +164,7 @@ describe('BackendConnectionBoundary', () => {
         vi.advanceTimersByTime(FULL_QUERY_REFRESH_COALESCE_MS);
       });
       expect(invalidate).toHaveBeenCalledTimes(1);
-      expect(invalidate).toHaveBeenCalledWith();
+      expect(invalidate).toHaveBeenCalledWith({});
     });
 
     it('does not refetch on a delayed-only blip', () => {

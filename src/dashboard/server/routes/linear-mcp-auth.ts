@@ -107,12 +107,16 @@ function withConversationUrls(intervention: LinearMcpAuthIntervention): LinearMc
   };
 }
 
+/** The body of `GET /api/linear-mcp-auth`; `page-status.ts` watches it too (PAN-7177). */
+export async function linearMcpAuthStatus(): Promise<LinearMcpAuthIntervention> {
+  return withConversationUrls(withIssueUrls(await resolveLinearMcpAuthIntervention()));
+}
+
 const getLinearMcpAuthRoute = HttpRouter.add(
   'GET',
   '/api/linear-mcp-auth',
   httpHandler(Effect.gen(function* () {
-    const intervention = yield* Effect.promise(() => resolveLinearMcpAuthIntervention());
-    return jsonResponse(withConversationUrls(withIssueUrls(intervention)));
+    return jsonResponse(yield* Effect.promise(() => linearMcpAuthStatus()));
   })),
 );
 

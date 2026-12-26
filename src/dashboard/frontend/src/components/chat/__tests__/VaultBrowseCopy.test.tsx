@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComposerFooter } from '../ComposerFooter';
 
 import { ConversationRow } from '../../CommandDeck/ConversationRow';
+import { threadRowOf } from '../../CommandDeck/__tests__/threadRowFixture';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import type { ConversationMutations } from '../../CommandDeck/useConversationMutations';
 import { installEffortDefaultFetchMock } from '../../../test-utils/strictFetchMock';
@@ -95,7 +96,7 @@ const mutations: ConversationMutations = {
 };
 
 function renderRow(conv: Conversation, variant: 'flat' | 'nested') {
-  render(<ConversationRow conv={conv} variant={variant} isSelected={false} onSelect={vi.fn()} mutations={mutations} />);
+  render(<ConversationRow row={threadRowOf(conv, { variant })} isSelected={false} onSelect={vi.fn()} mutations={mutations} />);
 }
 
 describe('ConversationRow owner badge (PAN-4436)', () => {

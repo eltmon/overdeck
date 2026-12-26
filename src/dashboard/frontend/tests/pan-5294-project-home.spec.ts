@@ -93,7 +93,7 @@ const FEATURES = [
 ];
 
 async function routeFixedAnswers(page: Page): Promise<void> {
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: FEATURES }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: FEATURES }));
   await page.route('**/api/conversations', async (route) => {
     if (route.request().method() === 'POST') {
       return route.fulfill({ json: { id: 9001, name: 'pw-created', title: 'Agent' } });

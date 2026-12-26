@@ -22,13 +22,23 @@ import { pauseOutcomeNotice, toastPauseOutcome, unpauseOutcomeNotice } from '../
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '../../lib/connectionState';
 import { selectActiveAgentForIssue, selectBackendPanes, selectDerivedIssueState, selectIssueByIdentifier, useDashboardStore } from '../../lib/store';
 import type { WorkspaceInfo } from '../../lib/workspace-types';
+import { navigateToEpic } from '../epics/openEpic';
 import { DEFT_ISSUES_QUERY_KEY, useDeftIssueSummary } from '../deft/queries';
 import { STATUS_LABELS, type Agent, type Issue, type WorkAgentLifecycle } from '../../types';
 
 export type IssueActionDialogState = {
   key: IssueActionKey;
   action: IssueActionEntry;
+  /** PAN-6398: the existing book an epic's preview targets; absent for a new book. */
+  orderBookTarget?: { bookId: string; bookName: string };
 } | null;
+
+const EPIC_TITLE_RE = /^\s*\[EPIC\]/i;
+
+/** PAN-6398 D-8: the menu's cheap epic check, the `detectIsEpic` rule (label `epic` or an `[EPIC]` title prefix). */
+export function isEpicIssue(title: string | undefined, labels: readonly string[] | undefined): boolean {
+  return EPIC_TITLE_RE.test(title ?? '') || (labels ?? []).some((label) => label.toLowerCase() === 'epic');
+}
 
 export type IssueActionSubmenuOption = {
   key: string;
@@ -71,6 +81,10 @@ export type UseIssueActionsResult = IssueActionLayout & {
     endpoint?: string,
   ) => void;
   createOrderBookForIssue: (name: string) => Promise<void>;
+  /** The single-issue add to an existing book. */
+  addIssueToOrderBook: (bookId: string) => void;
+  /** PAN-6398: "Add to order book" previews the epic's children instead of adding the epic. */
+  isEpic: boolean;
   isActionPending: (key: IssueActionKey) => boolean;
 };
 
@@ -146,6 +160,8 @@ function disabledReasonForAction(action: IssueActionEntry) {
       return 'Re-run review is available while review, test, or merge work is active or failed.';
     case 'viewPr':
       return 'No pull request URL is available yet.';
+    case 'openEpicPage':
+      return 'Only an epic has an epic page.';
     case 'addToOrderBook':
       return 'Available only for open issues that are not already in a non-complete order book.';
     case 'open':
@@ -185,10 +201,14 @@ const artifactTabs: Partial<Record<IssueActionKey, string>> = {
   tasks: 'tasks',
 };
 
-function destructiveMessage(action: IssueActionEntry, issueId: string) {
+function destructiveMessage(action: IssueActionEntry, issueId: string, state: IssueActionState) {
   switch (action.key) {
     case 'closeOut':
-      return `Close out ${issueId}?\n\nThis final cleanup archives workspace artifacts, cleans up agent state and workspace resources, and closes the tracker issue.`;
+      // PAN-7108: a kept ticket's status is the tracker's to write, so close-out
+      // leaves it alone rather than closing it.
+      return state.derived?.ticket
+        ? `Close out ${issueId}?\n\nThis final cleanup archives workspace artifacts and cleans up agent state and workspace resources. Leave the ticket open: the tracker owns its status.`
+        : `Close out ${issueId}?\n\nThis final cleanup archives workspace artifacts, cleans up agent state and workspace resources, and closes the tracker issue.`;
     case 'destroyWorkspace':
       return `Destroy the workspace for ${issueId}?\n\nThis removes workspace resources but leaves the issue record intact.`;
     case 'resetIssue':
@@ -261,6 +281,8 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
 
   const { isDeft } = useDeftIssueSummary(issueId);
 
+  const isEpic = isEpicIssue(issue?.title, issue?.labels);
+
   const state: IssueActionState = useMemo(() => {
     const workspaceInfo = workspace ?? { exists: false, issueId, path: undefined };
     return {
@@ -282,8 +304,9 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       orderBooksLoaded: orderBooksQuery.isSuccess,
       isInActiveOrderBook,
       isDeftPipeline: isDeft,
+      isEpic,
     };
-  }, [agent, derived, isDeft, isInActiveOrderBook, issue, issueId, lifecycle, orderBooksQuery.isSuccess, panes, workspace]);
+  }, [agent, derived, isDeft, isEpic, isInActiveOrderBook, issue, issueId, lifecycle, orderBooksQuery.isSuccess, panes, workspace]);
 
   const phase = useMemo(() => deriveIssueActionPhase(state), [state]);
 
@@ -436,6 +459,10 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       if (url) window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
+    if (action.key === 'openEpicPage') {
+      navigateToEpic(issueId);
+      return;
+    }
 
     // PAN-4198 (D9): "Open planning session" is navigation, not a POST — the
     // drawer's conversation tab is where the live planning agent renders.
@@ -453,7 +480,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     if (action.kind === 'destructive') {
       const confirmed = await confirm({
         title: action.label,
-        message: destructiveMessage(action, issueId),
+        message: destructiveMessage(action, issueId, state),
         confirmLabel: action.label,
         variant: 'destructive',
         requiredText: action.label,
@@ -500,7 +527,9 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
             ...activeOrderBooks.map((book) => ({
               key: book.id,
               label: book.name,
-              invoke: () => addIssueToOrderBook(book.id),
+              invoke: isEpic
+                ? () => setActiveDialog({ key: action.key, action, orderBookTarget: { bookId: book.id, bookName: book.name } })
+                : () => addIssueToOrderBook(book.id),
             })),
             { key: 'new', label: '+ New book…', invoke },
           ]
@@ -512,7 +541,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
             }))
           : undefined,
     };
-  }), [activeOrderBooks, addIssueToOrderBook, isActionPending, runAction, state, submitDialogAction, writeBlocked]);
+  }), [activeOrderBooks, addIssueToOrderBook, isActionPending, isEpic, runAction, state, submitDialogAction, writeBlocked]);
 
   const layout = useMemo<IssueActionLayout>(() => {
     const byKey = new Map(all.map((view) => [view.action.key, view]));
@@ -542,6 +571,8 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     closeDialog: () => setActiveDialog(null),
     submitDialogAction,
     createOrderBookForIssue,
+    addIssueToOrderBook,
+    isEpic,
     isActionPending,
   };
 }

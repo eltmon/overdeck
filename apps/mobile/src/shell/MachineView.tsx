@@ -8,6 +8,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Component, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { ImageLightboxHost } from '../../../../src/dashboard/frontend/src/components/chat/ImageLightbox';
+import { NeedsYouSync } from '../../../../src/dashboard/frontend/src/components/NeedsYouSync';
+import { PageStatusSync } from '../../../../src/dashboard/frontend/src/components/PageStatusSync';
 import { DialogProvider } from '../../../../src/dashboard/frontend/src/components/DialogProvider';
 import MobileApp from '../../../../src/dashboard/frontend/src/components/mobile/MobileApp';
 import { installQueryRecovery } from '../../../../src/dashboard/frontend/src/lib/queryRecovery';
@@ -115,6 +117,9 @@ export function MachineView({ label, onMachines, notice }: MachineViewProps) {
             }
           />
         </PhoneErrorBoundary>
+        {/* PAN-7177: a machine without the combined read answers 404, and its feeds are polled as before. */}
+        <NeedsYouSync />
+        <PageStatusSync />
         <ImageLightboxHost />
         <UpdatingBanner />
       </DialogProvider>

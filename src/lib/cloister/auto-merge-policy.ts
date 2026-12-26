@@ -8,6 +8,7 @@
  *   3. global `flywheel.require_uat_before_merge`
  */
 import { resolveProjectFromIssueSync, getProjectSync } from '../projects.js';
+import { resolveIssueMembers } from '../workspace-manager/issue-members.js';
 
 export type ProjectAutoMergeDefault = 'auto' | 'hold' | undefined;
 
@@ -16,8 +17,13 @@ export function polyrepoAutoMergeOptedIn(project: { auto_merge_polyrepo?: unknow
   return project?.auto_merge_polyrepo === true;
 }
 
-/** {@link polyrepoAutoMergeOptedIn} for the issue's project; false when no project claims it. */
+/**
+ * {@link polyrepoAutoMergeOptedIn} for the issue's project; false when no project claims it.
+ * PAN-6944: an issue that spans registered projects needs every project's opt-in. A failed membership read throws.
+ */
 export function issuePolyrepoAutoMergeOptedIn(issueId: string): boolean {
+  const members = resolveIssueMembers(issueId);
+  if (members && members.length > 1) return members.every((member) => polyrepoAutoMergeOptedIn(member.config));
   const project = resolveProjectFromIssueSync(issueId);
   return polyrepoAutoMergeOptedIn(project ? getProjectSync(project.projectKey) : null);
 }
@@ -58,11 +64,28 @@ export function projectAutoMergeDefault(
   return d === 'auto' || d === 'hold' ? d : undefined;
 }
 
-/** Resolve the per-project auto-merge default for an issue, or undefined. */
+/**
+ * Resolve the per-project auto-merge default for an issue, or undefined.
+ * PAN-6944: for an issue that spans registered projects every project's own
+ * policy applies: `hold` when any project holds, `auto` when every project is
+ * `auto`, else undefined (the global setting decides). A membership record
+ * that cannot be read holds.
+ */
 export function getProjectAutoMergeDefault(issueId: string): ProjectAutoMergeDefault {
   const project = resolveProjectFromIssueSync(issueId);
   if (!project) return undefined;
   const config = getProjectSync(project.projectKey);
   const d = config?.auto_merge_default;
-  return d === 'auto' || d === 'hold' ? d : undefined;
+  const home: ProjectAutoMergeDefault = d === 'auto' || d === 'hold' ? d : undefined;
+  if (home === 'hold') return home;
+  let members: ReturnType<typeof resolveIssueMembers>;
+  try {
+    members = resolveIssueMembers(issueId);
+  } catch {
+    return 'hold';
+  }
+  if (!members || members.length < 2) return home;
+  const defaults = members.map((member) => projectAutoMergeDefault(member.config));
+  if (defaults.includes('hold')) return 'hold';
+  return defaults.every((value) => value === 'auto') ? 'auto' : undefined;
 }

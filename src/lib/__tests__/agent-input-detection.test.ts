@@ -279,6 +279,44 @@ Press enter to confirm · esc to go back`)
   })
 })
 
+// PAN-6975 — the screen codex-cli 0.179 renders in a fresh CODEX_HOME whose project has untrusted hooks.
+describe('Codex hooks review prompt', () => {
+  const screen = [
+    '',
+    '  Hooks need review',
+    '  2 hooks are new or changed.',
+    '  Hooks can run outside the sandbox after you trust them.',
+    '',
+    '',
+    '› 1. Review hooks',
+    '  2. Trust all and continue',
+    "  3. Continue without trusting (hooks won't run)",
+    '',
+    '  enter confirm · esc skip',
+    '',
+    '',
+  ].join('\n')
+
+  it('is detected as a pending prompt and parses into its three options', () => {
+    const detection = detectAwaitingInputFromPane(screen)
+    expect(detection?.reason).toBe('tool_permission')
+    const parsed = parseCodexApprovalPrompt(detection!.prompt)
+    expect(parsed?.header).toBe('Hooks need review')
+    expect(parsed?.detail).toContain('2 hooks are new or changed.')
+    expect(parsed?.options.map((o) => o.label)).toEqual([
+      'Review hooks',
+      'Trust all and continue',
+      "Continue without trusting (hooks won't run)",
+    ])
+  })
+
+  it('is not detected once output follows the menu', () => {
+    const answered = `${screen}\n${Array.from({ length: 20 }, (_, i) => `• worked on step ${i}`).join('\n')}`
+    expect(detectAwaitingInputFromPane(answered)).toBeNull()
+    expect(detectAwaitingInputFromPane(`${screen}\n• worked on step 0`)).toBeNull()
+  })
+})
+
 describe('normalizeAwaitingInputPrompt', () => {
   it('truncates oversized prompt text from non-pane sources', () => {
     const normalized = normalizeAwaitingInputPrompt('x'.repeat(2_500))

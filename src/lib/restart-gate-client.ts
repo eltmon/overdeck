@@ -12,6 +12,10 @@
  * one requester is granted the claim and performs the restart, and every other
  * requester in that epoch skips its own restart step.
  *
+ * One caller sets a limit (PAN-7054): `pan restart --full` passes `maxWaitMs`,
+ * because it promises to end. When the limit passes, the request is withdrawn
+ * and the outcome is `timed-out`; an approval that landed meanwhile still wins.
+ *
  * *Involuntary* restarts — crash recovery, watchdog respawn, supervisor
  * restart-on-death — are never gated and never call this module.
  *
@@ -40,6 +44,8 @@ export const RESTART_GATE_POLL_INTERVAL_MS = 5_000;
 const RESTART_GATE_UNHEALTHY_FALLBACK_MS = 60_000;
 /** How often the blocked requester reprints a short "still waiting" heartbeat. */
 const WAIT_HEARTBEAT_MS = 60_000;
+/** With `maxWaitMs`: how much longer an approved request may wait for its claim (a claim lapses after 5 minutes). */
+const APPROVED_CLAIM_GRACE_MS = 6 * 60_000;
 /** Per-call HTTP budget while polling — short, because the loop retries. */
 const GATE_CALL_TIMEOUT_MS = 5_000;
 /** Per-call HTTP budget on the `--now` bypass, which must never wait on the gate. */
@@ -104,6 +110,8 @@ export interface RestartGateWaitOptions extends RestartGateHttpOptions {
    * does so only after the gate agrees to withdraw the request.
    */
   readonly shouldYield?: () => Promise<string | null>;
+  /** PAN-7054: give up after this long without an approval. Absent: wait without limit. */
+  readonly maxWaitMs?: number;
 }
 
 export type RestartGateOutcome =
@@ -112,7 +120,9 @@ export type RestartGateOutcome =
   /** Skip the restart: another requester's approved restart already covered this one. */
   | { readonly proceed: false; readonly reason: 'satisfied'; readonly detail: string }
   /** Skip the restart: a newer `pan reload` replaced this one and the gate withdrew its request (PAN-4888). */
-  | { readonly proceed: false; readonly reason: 'superseded'; readonly detail: string };
+  | { readonly proceed: false; readonly reason: 'superseded'; readonly detail: string }
+  /** `maxWaitMs` passed with no approval, and the gate dropped the request (PAN-7054). */
+  | { readonly proceed: false; readonly reason: 'timed-out'; readonly detail: string };
 
 /**
  * One gate HTTP call. `absent` means the endpoint 404s (a server build without
@@ -198,7 +208,7 @@ export function restartGateRequesterId(
  * it in a log file days later, or in a terminal they did not start, so it names
  * what the gate is and both ways to release it.
  */
-export function restartGateWaitLines(request: RestartGateRequest, pendingCount: number): string[] {
+export function restartGateWaitLines(request: RestartGateRequest, pendingCount: number, maxWaitMs?: number): string[] {
   const others = Math.max(0, pendingCount - 1);
   const company = others === 1
     ? ' One other restart request is waiting too, and a single approval releases both.'
@@ -211,7 +221,10 @@ export function restartGateWaitLines(request: RestartGateRequest, pendingCount: 
   return [
     'Waiting for operator approval before restarting the dashboard.',
     `A dashboard restart asked for by a deploy or a CLI command now waits for you, so it cannot interrupt live work. This request is "${request.reason}".${company}${build}`,
-    'To let it run, either click "Restart now" in the banner at the top of any dashboard view, or run `pan restart --now` in a terminal. Nothing else is needed, and there is no timeout — this command waits until you do one of them.',
+    'To let it run, either click "Restart now" in the banner at the top of any dashboard view, or run `pan restart --now` in a terminal. Nothing else is needed'
+      + (maxWaitMs === undefined
+        ? ', and there is no timeout — this command waits until you do one of them.'
+        : `. This command gives up after ${Math.round(maxWaitMs / 60_000)} minutes without an approval.`),
   ];
 }
 
@@ -243,8 +256,32 @@ export async function waitForRestartApproval(
   let registered = false;
   let inEpoch = false;
   let heldText: string | null = null;
+  let unreachableAnnounced = false;
 
   while (true) {
+    if (options.maxWaitMs !== undefined && !inEpoch && Date.now() - waitStartedAt >= options.maxWaitMs) {
+      const withdrawal = registered ? await withdrawRestartGateRequest(request.requesterId, options) : 'withdrawn';
+      if (withdrawal !== 'kept') {
+        return {
+          proceed: false,
+          reason: 'timed-out',
+          detail: unhealthySince !== null || !registered
+            ? `the dashboard did not take the restart request within ${Math.round(options.maxWaitMs / 60_000)} minutes`
+            : `nobody approved the restart within ${Math.round(options.maxWaitMs / 60_000)} minutes`,
+        };
+      }
+      inEpoch = true; // an approval landed since the last poll: claim it below
+    }
+    if (options.maxWaitMs !== undefined && Date.now() - waitStartedAt >= options.maxWaitMs + APPROVED_CLAIM_GRACE_MS) {
+      // The other requester's restart may have finished since the last poll.
+      const last = await gatePost<RestartGatePollResponse>('/api/restart-gate/requests', request, options, GATE_CALL_TIMEOUT_MS);
+      if (last.kind === 'ok' && last.payload.status === 'satisfied') {
+        return { proceed: false, reason: 'satisfied', detail: 'another approved requester already restarted the dashboard' };
+      }
+      // The gate drops an epoch whose requesters stop polling, so leaving is safe.
+      return { proceed: false, reason: 'timed-out', detail: `the restart was approved but could not run: ${heldText ?? 'another restart holds the claim'}` };
+    }
+
     if (options.shouldYield && !inEpoch) {
       const detail = await options.shouldYield();
       if (detail) {
@@ -273,6 +310,11 @@ export async function waitForRestartApproval(
     }
 
     if (poll.kind === 'unavailable') {
+      if (!unreachableAnnounced) {
+        // PAN-7054: this branch used to loop without printing anything.
+        unreachableAnnounced = true;
+        log(`Could not ask the dashboard for restart approval yet (${poll.detail}); trying again every ${Math.round(pollIntervalMs / 1000)}s.`);
+      }
       if (await dashboardIsHealthy(options)) {
         unhealthySince = null;
       } else {
@@ -332,7 +374,7 @@ export async function waitForRestartApproval(
 
     if (!announced) {
       announced = true;
-      for (const line of restartGateWaitLines(request, poll.payload.pendingCount)) log(line);
+      for (const line of restartGateWaitLines(request, poll.payload.pendingCount, options.maxWaitMs)) log(line);
     } else if (Date.now() - lastHeartbeatAt >= WAIT_HEARTBEAT_MS) {
       lastHeartbeatAt = Date.now();
       const waitedMin = Math.round((Date.now() - waitStartedAt) / 60_000);

@@ -337,6 +337,7 @@ async function requestReviewInProcess(issueId: string): Promise<ReviewRequestOut
     case 'already-merged':
       return { requested: false, noReviewNeeded: true, reason: outcome.message };
     case 'follow-up-unreadable':
+    case 'pull-request-unreadable':
       return { requested: false, reason: outcome.error };
     case 'already-passed':
       return { requested: false, noReviewNeeded: true, reason: 'the PR is approved at its current head' };
@@ -345,6 +346,9 @@ async function requestReviewInProcess(issueId: string): Promise<ReviewRequestOut
     case 'circuit-breaker':
       return { requested: false, reason: `the re-review limit is reached (${outcome.autoRequeueCount} requests)` };
     case 'dirty-workspace':
+    case 'external-worktree':
+    case 'awaiting-push':
+    case 'not-converging':
       return { requested: false, reason: outcome.error };
     case 'no-workspace':
       return { requested: false, reason: 'the workspace does not exist' };

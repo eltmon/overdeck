@@ -15,9 +15,9 @@ export const USER_TOKEN_TTL_MS = 10 * 60_000;
 
 export type ReadGhToken = () => Promise<string>;
 
-/** Local to this machine, so it is recorded at cost 0 and never gated. */
+/** Local to this machine, so it is recorded at cost 0 and never gated. The host is named: `gh`'s default can be another, and its token must not go to github.com. */
 async function execGhAuthToken(): Promise<string> {
-  const { stdout } = await execFileAsync('gh', ['auth', 'token'], {
+  const { stdout } = await execFileAsync('gh', ['auth', 'token', '--hostname', 'github.com'], {
     encoding: 'utf-8', timeout: 10_000, env: { ...process.env, OVERDECK_GH_METERED: '1' },
   });
   return stdout;

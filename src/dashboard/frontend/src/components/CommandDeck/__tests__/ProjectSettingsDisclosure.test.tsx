@@ -154,6 +154,10 @@ describe('ProjectSettingsDisclosure', () => {
           return Response.json({ value: mergeTrainValue, effective: mergeTrainValue === null ? mergeTrainEffective : mergeTrainValue !== 'disabled' });
         })();
       }
+      // PAN-7108: per-project status_owner setting.
+      if (method === 'GET' && url === '/api/projects/overdeck/status-owner') {
+        return Response.json({ value: 'overdeck', tracker: null });
+      }
       if (method === 'GET' && url === '/api/projects/overdeck/version-sync') {
         if (versionSyncLoadFails) return Response.json({ error: 'registry unavailable' }, { status: 503 });
         return Response.json({ config: versionSyncConfig, lastOutcome: versionShipOutcome });

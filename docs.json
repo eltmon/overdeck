@@ -154,6 +154,7 @@
               "configuration/effort",
               "configuration/terminal-backend",
               "configuration/memory-governor",
+              "configuration/network",
               "configuration/jev",
               "configuration/semgrep",
               "configuration/computer-use",

@@ -38,6 +38,11 @@ vi.mock('../../../../../lib/git/trusted-git-env.js', () => ({
   workspaceRootGitEnv: async () => ({ ...process.env }),
   workspaceGitEnvFor: () => async () => ({ ...process.env }),
 }));
+// `existsSync` is always true here, so the real lookup would read a config file that is not there.
+vi.mock('../../../../../lib/tracker-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/tracker-utils.js')>()),
+  resolveGitHubPullRequestRepo: () => ({ owner: 'eltmon', repo: 'overdeck' }),
+}));
 vi.mock('../../../../../lib/git-activity.js', () => ({ listGitOperations: vi.fn(() => []) }));
 vi.mock('../../../../../lib/agents/tier-table.js', () => ({
   DEFAULT_TIERED_EXECUTION_CONFIG: { enabled: false, tiers: [], subscription: 'all' },
@@ -103,6 +108,8 @@ vi.mock('../../../../../lib/github-app.js', () => ({
   verifyAppCanMerge: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock('../../../../../lib/merge-set.js', () => ({
+  // PAN-6944: these tests have no membership record, so only the umbrella half of the merge-set predicate applies.
+  requiresMergeSet: (_issueId: string, config?: { workspace?: { type?: string; repos?: unknown } } | null) => config?.workspace?.type === 'polyrepo' && !!config.workspace.repos,
   ensureMergeSetForIssue: vi.fn(() => ({ repos: [{ targetBranch: 'main', forge: 'github', artifactUrl: PR_URL }] })),
   getMergeSet: vi.fn(() => ({ repos: [{ targetBranch: 'main', forge: 'github', artifactUrl: PR_URL }] })),
 }));
@@ -213,7 +220,7 @@ describe('triggerMerge server rebase escalation', () => {
       stderr: '',
     }));
     mocks.execFile.mockImplementation(async (file, args) => {
-      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       if (file === 'git' && args[0] === 'merge-base') throw new Error('branch is behind');
       return { stdout: '', stderr: '' };
     });
@@ -333,7 +340,7 @@ describe('triggerMerge server rebase escalation', () => {
     const PUSHED = 'd'.repeat(40);
     mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
     mocks.execFile.mockImplementation(async (file, args) => {
-      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       if (file === 'git' && args[0] === 'rev-parse') return { stdout: `${PUSHED}\n`, stderr: '' };
       return { stdout: '', stderr: '' };
     });
@@ -348,7 +355,7 @@ describe('triggerMerge server rebase escalation', () => {
   it('pins a manual up-to-date merge to the head the merge gate passed', async () => {
     mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
     mocks.execFile.mockImplementation(async (file, args) => {
-      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       if (file === 'git' && args[0] === 'rev-parse') return { stdout: `${HEAD_SHA}\n`, stderr: '' };
       return { stdout: '', stderr: '' };
     });
@@ -488,7 +495,7 @@ describe('triggerMerge server rebase escalation', () => {
         ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL },
       });
       mocks.execFile.mockImplementation(async (file, args) => {
-        if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+        if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
         if (file === 'git' && args[0] === 'merge-base') throw new Error('branch is behind');
         if (file === 'git' && args[0] === 'rev-parse') return { stdout: `${args[1] === 'HEAD' ? worktree : remote}\n`, stderr: '' };
         return { stdout: '', stderr: '' };
@@ -541,7 +548,7 @@ describe('triggerMerge server rebase escalation', () => {
       gitHeads(HEAD_SHA, HEAD_SHA);
       let remoteReads = 0;
       mocks.execFile.mockImplementation(async (file, args) => {
-        if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+        if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
         if (file === 'git' && args[0] === 'merge-base') return { stdout: '', stderr: '' };
         if (file === 'git' && args[0] === 'rev-parse' && args[1] === 'HEAD') return { stdout: `${HEAD_SHA}\n`, stderr: '' };
         if (file === 'git' && args[0] === 'rev-parse') {
@@ -679,6 +686,9 @@ describe('triggerMerge server rebase escalation', () => {
   describe('a manual merge that hands its rebase to the work agent', () => {
     const PUSHED = '9'.repeat(40);
     let pushed = false;
+    /** The agent pushes from this clone, so the ref moves here at once; or from another one, which only a fetch shows. */
+    let pushesFromHere = true;
+    const branchFetches = () => mocks.exec.mock.calls.filter(([command]) => command === 'git fetch origin feature/pan-3110').length;
     const commands = () => [
       ...mocks.exec.mock.calls.map(([command]) => command),
       ...mocks.execFile.mock.calls.map(([file, args]) => `${file} ${args.join(' ')}`),
@@ -687,11 +697,13 @@ describe('triggerMerge server rebase escalation', () => {
 
     beforeEach(() => {
       pushed = false;
+      pushesFromHere = true;
       mocks.rebaseFeatureBranch.mockReturnValue(Effect.fail({ message: 'conflict', conflictedFiles: ['src/conflict.ts'] }));
       mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
-      // The agent pushes its resolution by the time the wait's first poll fetches.
+      // The agent pushes its resolution by the wait's first poll.
       mocks.exec.mockImplementation(async (command) => {
-        if (command === 'git fetch origin' && mocks.messageAgent.mock.calls.length > 0) pushed = true;
+        const asked = mocks.messageAgent.mock.calls.length > 0;
+        if (asked && command === (pushesFromHere ? 'git rev-parse origin/feature/pan-3110' : 'git fetch origin feature/pan-3110')) pushed = true;
         return { stdout: /git rev-parse (HEAD|origin\/)/.test(command) ? `${pushed ? PUSHED : HEAD_SHA}\n` : '', stderr: '' };
       });
       mocks.getPullRequestState.mockImplementation(async () => pullRequestState(pushed ? { headSha: PUSHED } : {}));
@@ -705,6 +717,28 @@ describe('triggerMerge server rebase escalation', () => {
       expect(mocks.agentPushRefusal).toHaveBeenCalledWith(expect.any(Function), { reviewedHead: HEAD_SHA, newHead: PUSHED, targetBranch: 'main' });
       expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: PUSHED }));
+    });
+
+    it('asks the remote once a minute for a push made in another clone (PAN-7396)', async () => {
+      pushesFromHere = false;
+      const resultPromise = triggerMerge('PAN-3110');
+      await vi.advanceTimersByTimeAsync(5000);
+      const before = branchFetches();
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(branchFetches()).toBe(before);
+      await vi.advanceTimersByTimeAsync(5000);
+
+      expect(await resultPromise).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    });
+
+    it('sees a push made in another clone just before the agent stopped (PAN-7396)', async () => {
+      pushesFromHere = false;
+      const resultPromise = triggerMerge('PAN-3110');
+      await vi.advanceTimersByTimeAsync(4000);
+      mocks.isAlive.mockResolvedValue({ alive: false, reason: 'session-missing' });
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(await resultPromise).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
     });
 
     it('refuses a push that is more than the reviewed head rebased: no stamp, no merge, the run fails', async () => {

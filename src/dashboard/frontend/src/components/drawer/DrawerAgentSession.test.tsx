@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Agent } from '../../types';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { useDashboardStore } from '../../lib/store';
+import { useConnectionState } from '../../lib/connectionState';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { DrawerAgentSession, pickDefaultDrawerAgent, pickDefaultSessionId, sortIssueAgents } from './DrawerAgentSession';
 import { agentDisplayName } from '../../lib/agentConversation';
@@ -48,6 +49,14 @@ vi.mock('../CommandDeck/styles/command-deck.module.css', () => ({
     viewToggleBtnActive: 'viewToggleBtnActive',
   },
 }));
+
+// PAN-6397 FR-16: the empty states below assume a live snapshot has applied.
+beforeEach(() => {
+  useConnectionState.setState({ liveSnapshot: true });
+});
+afterEach(() => {
+  useConnectionState.setState({ liveSnapshot: false });
+});
 
 function agent(overrides: Partial<Agent> & { id: string }): Agent {
   return {
@@ -138,6 +147,15 @@ describe('pickDefaultSessionId (PAN-6824)', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [other], 'PAN-1')).toBe('agent-work');
   });
 
+  it('takes the conversation that wrote the commits before a reviewer, never before a work agent (PAN-7324)', () => {
+    const author = {
+      ...linkedConversation({ name: '20261224-41cb', issueId: 'PAN-2', sessionAlive: false }),
+      issueWork: { reasons: ['commits' as const], pullRequests: [7], alsoWorkedOn: ['PAN-2'] },
+    };
+    expect(pickDefaultSessionId([agent({ id: 'agent-review', role: 'review' })], [author], 'PAN-1')).toBe('20261224-41cb');
+    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [author], 'PAN-1')).toBe('agent-work');
+  });
+
   it('prefers any agent over an ended conversation, and an ended conversation over nothing', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [ended], 'PAN-1')).toBe('agent-work');
     expect(pickDefaultSessionId([], [ended], 'PAN-1')).toBe('20261218-3353');
@@ -208,6 +226,27 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     rerender(tab({ ...chat, isWorking: false }));
     expect(screen.getByTestId('drawer-no-agent-pr-notice')).toHaveTextContent('switch --detach');
     expect(screen.getByRole('button', { name: 'Start agent' })).toBeInTheDocument();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  it('shows no no-agent PR notice or Start CTA for a visited conversation before a live snapshot (PAN-6397 FR-16)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': {
+          issueId: 'PAN-1', state: 'in-review',
+          pr: { url: 'https://github.com/o/r/pull/7', number: 7, reviewState: 'review-requested', checks: 'green', mergeable: true },
+          prOutsidePipeline: { prNumber: 7, fix: 'Run `git -C /hoff switch --detach`.', worktreePath: '/hoff' },
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    useConnectionState.setState({ liveSnapshot: false });
+    const chat = linkedConversation({ name: '20261219-9035', issueId: null, isWorking: false });
+    render(
+      <DrawerAgentSession view="conversation" agents={[]} conversations={[chat]} agentId={chat.name}
+        onSelectAgent={vi.fn()} issueId="PAN-1" layout="conversation-header" />,
+    );
+    expect(screen.queryByTestId('drawer-no-agent-pr-notice')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
     useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
   });
 
@@ -486,6 +525,26 @@ describe('DrawerAgentSession conversation-header layout', () => {
     expect(screen.getByTestId('drawer-agent-status')).toHaveTextContent('active');
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByTestId('conversation-panel')).toHaveTextContent('agent-pan-1');
+  });
+
+  it('separates the facts, with no separator at the start or the end', () => {
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        layout="conversation-header"
+        agents={[agent({ id: 'agent-pan-1', role: 'work' }), agent({ id: 'agent-pan-1-review', role: 'review' })]}
+        agentId="agent-pan-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+
+    const meta = screen.getByTestId('drawer-agent-meta');
+    const text = meta.textContent ?? '';
+    expect(text.startsWith('active')).toBe(true);
+    expect(text.endsWith('·')).toBe(false);
+    const facts = meta.children.length;
+    const separators = meta.querySelectorAll('[aria-hidden]');
+    expect(separators.length).toBe(facts - 1);
   });
 
   it('a single agent has a plain name and no menu button', () => {
@@ -769,5 +828,45 @@ describe('DrawerAgentSession pinned agent-request card (PAN-5541 WI-6b)', () => 
       />,
     );
     expect(screen.getAllByTestId('pinned-agent-requests')).toHaveLength(1);
+  });
+});
+
+describe('DrawerAgentSession before a live snapshot (PAN-6397 FR-16)', () => {
+  afterEach(() => {
+    useDashboardStore.setState({ bootstrapComplete: false } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  it.each(['toolbar', 'conversation-header'] as const)('shows Loading agents… and no empty state in the %s layout', (layout) => {
+    useConnectionState.setState({ liveSnapshot: false });
+    render(
+      <DrawerAgentSession view="conversation" layout={layout} agents={[]} agentId={null} issueId="PAN-1" onSelectAgent={vi.fn()} />,
+    );
+
+    expect(screen.getByTestId('drawer-tab-panel-conversation')).toHaveTextContent('Loading agents…');
+    expect(screen.queryByText('No agent has run on this issue yet')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nothing here yet/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
+  });
+
+  it.each(['toolbar', 'conversation-header'] as const)('still loads when the store is bootstrapped from the cache (%s)', (layout) => {
+    useConnectionState.setState({ liveSnapshot: false });
+    useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
+    render(
+      <DrawerAgentSession view="terminal" layout={layout} agents={[]} agentId={null} issueId="PAN-1" onSelectAgent={vi.fn()} />,
+    );
+
+    expect(screen.getByText('Loading agents…')).toBeInTheDocument();
+    expect(screen.queryByText('No agent has run on this issue yet')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nothing here yet/)).not.toBeInTheDocument();
+  });
+
+  it('shows the existing empty state once a live snapshot has applied', () => {
+    useConnectionState.setState({ liveSnapshot: true });
+    render(
+      <DrawerAgentSession view="conversation" agents={[]} agentId={null} issueId="PAN-1" onSelectAgent={vi.fn()} />,
+    );
+
+    expect(screen.queryByText('Loading agents…')).not.toBeInTheDocument();
+    expect(screen.getByText('Nothing here yet — no agent has started on this issue.')).toBeInTheDocument();
   });
 });

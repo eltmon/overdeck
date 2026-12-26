@@ -96,6 +96,8 @@ export async function replayDeferredReviewVerdict(
 
   const data = entry.data ?? {};
   const runId = typeof data.runId === 'string' && data.runId ? data.runId : null;
+  // PAN-7335: an earlier replay found verification still running and held the verdict; its pass records it.
+  if (readPipelineJournal(workspacePath).findLast((later) => (later.type === entry.type || later.type === 'review.verdict-held') && (later.data?.runId ?? null) === runId)?.type === 'review.verdict-held') return null;
   const status = VERDICT_STATUSES.find((candidate) => candidate === data.status);
   if (!status) {
     console.warn(`[deacon-lite] ${issueId}: deferred verdict entry has no valid status — not replaying it`);
@@ -165,7 +167,8 @@ export async function replayDeferredReviewVerdict(
   if (appended.some((journalEntry) => journalEntry.type === 'review.verdict')) {
     return `recoverStalledReviews: recorded the deferred ${status} review verdict for ${issueId}`;
   }
-  if (appended.some((journalEntry) => journalEntry.type === 'review.verdict-deferred')) return null;
+  // PAN-7335: held, because verification of the commit still runs; its pass records it.
+  if (appended.some((journalEntry) => journalEntry.type === 'review.verdict-deferred' || journalEntry.type === 'review.verdict-held')) return null;
 
   const stderr = String((failure as { stderr?: unknown } | null)?.stderr ?? '').trim();
   const detail = failure

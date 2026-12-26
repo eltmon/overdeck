@@ -1,0 +1,466 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T00:29:51Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6257: Browser host: two more file routes read a path after a separate check (file-chooser staging, drop)",
+    "updated": "2026-12-22T00:41:56.927Z"
+  },
+  "plan": {
+    "id": "pan-6257",
+    "title": "Browser host: two more file routes read a path after a separate check (file-chooser staging, drop)",
+    "status": "running",
+    "uid": "004fed4b-394e-4266-9a30-dc0fd079442b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-22T00:29:51Z",
+    "updated": "2026-12-22T00:41:56.927Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6257",
+        "label": "PAN-6257",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6231",
+        "label": "PAN-6231",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6245",
+        "label": "#6245",
+        "type": "pr"
+      }
+    ],
+    "tags": [
+      "security",
+      "browser",
+      "agent-isolation",
+      "toctou"
+    ],
+    "narratives": {
+      "Problem": "The file-chooser upload route, the drop route and the browser-bridge upload staging write person- or machine-supplied bytes under ~/.overdeck/tmp, which every isolated agent can write. They open the staging path with 'w' (follows a planted symlink, so the dashboard can be made to write into any file the user owns) and later read the path again (readFile, or Chromium for drops), so an agent can swap the entry and feed the page a secret's bytes.",
+      "Proposal": "Add src/lib/browser/upload-staging.ts: a staging root at <OVERDECK_HOME>/browser/staging (outside every sharedWritableRoots entry), exclusive 0700 folder creation and exclusive 'wx' 0600 file creation. The file-chooser route buffers parts in memory and never touches disk. The drop route and the bridge stage under the private root with exclusive creates; Chromium still receives paths for drops. streamFilesToDir becomes a wrapper over a generic streamFileParts so the limit counting stays in one place. Docs and changelog describe where each path stages files.",
+      "NonGoals": "- Changing who can read staged files (no new denyRead entry; isolated agents could read ~/.overdeck/tmp before and can read ~/.overdeck/browser/staging now)\n- Guarding against an operator agents.isolation.allow_write entry that covers ~/.overdeck/browser\n- Limiting non-isolated agents, which run with the dashboard user's rights\n- An OVERDECK_HOME that itself lies under /tmp or another agent-writable root\n- Changing the Playwright 50 MiB buffer limit versus the file-chooser route's 100 MiB limit\n- Sweeping staging folders left by a dashboard crash\n- Agent captures and downloads under ~/.overdeck/tmp/browser-captures and browser-downloads\n- Any new flag, config setting, route or dependency\n- A /proc/self/fd handle-location check for dropped files (the dashboard never reads them back; Chromium does)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "File chooser buffers uploads in memory instead of staging them on disk",
+        "rationale": "The issue names 'buffer in memory' as an accepted fix; the page receives buffers anyway and the old code already held the whole upload in memory after readFile, so this removes the path and the race with no new memory class."
+      },
+      {
+        "summary": "Drop keeps path delivery and moves staging to <OVERDECK_HOME>/browser/staging with exclusive creates",
+        "rationale": "CDP Input.dispatchDragEvent takes paths that Chromium opens itself up to 60 s later, so no handle can be kept; a root outside every isolated agent's allowWrite list is the only location fix. ~/.overdeck/browser/import-tmp is the existing precedent."
+      },
+      {
+        "summary": "Include the browser-bridge upload staging (browser-bridge-client.ts stageUploads) as its own item",
+        "rationale": "It has the identical write-side flaw (writeFile follows a planted link under ~/.overdeck/tmp) and the same helper fixes it; leaving it would require a near-identical follow-up issue."
+      },
+      {
+        "summary": "No handle-location (/proc/self/fd) verification for drop files",
+        "rationale": "The dashboard never reads dropped files back; Chromium opens them by path later, so a check on the dashboard's write handle proves nothing about that open. The private root plus O_EXCL create is the defense."
+      }
+    ],
+    "items": [
+      {
+        "id": "staging-helper",
+        "title": "Add upload-staging.ts: private staging root, exclusive folder and file creation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:29:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6257",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "drop-staging",
+            "chooser-memory",
+            "bridge-staging"
+          ],
+          "files_scope": [
+            "src/lib/browser/upload-staging.ts",
+            "src/lib/browser/__tests__/upload-staging.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/upload-staging.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "upload-staging.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/browser/upload-staging.ts exactly as in PRD WI-1: browserStagingRoot() = join(getOverdeckHome(), 'browser', 'staging'); newStagingDirPath(prefix, root = browserStagingRoot()) = join(root, `${prefix}-${randomUUID()}`); makeStagingDir(dir) = mkdir(dirname(dir), { recursive: true, mode: 0o700 }) then mkdir(dir, { mode: 0o700 }) (non-recursive, so EEXIST on an existing entry); createStagedFile(path) = open(path, 'wx', 0o600). Only node:fs/promises. Write src/lib/browser/__tests__/upload-staging.test.ts with the five tests in PRD WI-1, using a real mkdtemp tree for filesystem tests and a pure '/home/me/.overdeck' path (not the mkdtemp home, which sits under the agent-writable /tmp) for the sharedWritableRoots test. Restore process.env.OVERDECK_HOME after each test."
+        },
+        "items": [
+          {
+            "id": "staging-helper.ac1",
+            "title": "Given OVERDECK_HOME=/home/me/.overdeck, browserStagingRoot() returns /home/me/.overdeck/browser/staging and path.relative(r, root) starts with '..' for every r in sharedWritableRoots('/home/me/.overdeck', [])",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "staging-helper.ac2",
+            "title": "makeStagingDir creates a folder with mode 0700, and a second makeStagingDir on the same path rejects with code EEXIST",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "staging-helper.ac3",
+            "title": "Given a symlink at the target path pointing to outside/target.txt, createStagedFile rejects with EEXIST and outside/target.txt preserves its original content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "staging-helper.ac4",
+            "title": "createStagedFile on a fresh path creates a 0600 file holding the bytes written through the returned handle, and on an existing regular file rejects with EEXIST leaving its content unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drop-staging",
+        "title": "Drop route stages files under ~/.overdeck/browser/staging with exclusive creates",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:29:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6257",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/browser-drop.ts",
+            "src/dashboard/server/routes/browser-stream.ts",
+            "src/dashboard/server/routes/__tests__/browser-drop.test.ts",
+            "src/lib/browser/tab-drop.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-drop.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "browser-drop.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In browser-stream.ts streamFilesToDir replace Effect.promise(() => open(path, 'w')) with Effect.promise(() => createStagedFile(path)) (import from ../../../lib/browser/upload-staging.js). In browser-drop.ts replace `const dir = join(browserUploadsDir(), randomUUID()); yield* Effect.promise(() => mkdir(dir, { recursive: true }));` with `const dir = newStagingDirPath('drop'); yield* Effect.promise(() => makeStagingDir(dir));`, dropping the browserUploadsDir and randomUUID imports; keep the non-recursive mkdir(folder) for <index>.d and the rename. Update header comments in browser-drop.ts (lines 3-4) and tab-drop.ts (line 6) to name ~/.overdeck/browser/staging. In browser-drop.test.ts change line 112's expected prefix to join(home, 'browser', 'staging'), assert join(home, 'tmp', 'browser-uploads') does not exist after the 204, and add an assertion that after the 21-file 413 the staging root holds no entries. Do not delete browserUploadsDir here (chooser-memory does)."
+        },
+        "items": [
+          {
+            "id": "drop-staging.ac1",
+            "title": "Given a valid ticket, POST drop returns 204 and the last Input.dispatchDragEvent's data.files[0] starts with <home>/browser/staging/drop-",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-staging.ac2",
+            "title": "A successful drop creates nothing under <home>/tmp/browser-uploads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-staging.ac3",
+            "title": "After a 21-file drop returns 413 drop_too_large, <home>/browser/staging contains no entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-staging.ac4",
+            "title": "streamFilesToDir in browser-stream.ts opens each part file only through createStagedFile; the diff contains no open(path, 'w') call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chooser-memory",
+        "title": "File-chooser upload route buffers parts in memory and never writes to disk",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:29:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6257",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/browser-stream.ts",
+            "src/dashboard/server/__tests__/browser-upload-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/browser-upload-route.test.ts src/dashboard/server/routes/__tests__/browser-drop.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "browser-upload-route.test.ts passes",
+            "browser-drop.test.ts still passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In browser-stream.ts add the generic streamFileParts(request, limits, openPart) with the PartReceiver<A> interface ({ write, finish, close }) exactly as the PRD snippet shows, keeping the existing per-chunk limit checks and parser allowance comments. Re-express streamFilesToDir as a wrapper whose receiver creates dir/<index> with createStagedFile and returns { name, mimeType, path }. Replace receiveFiles with a memory receiver: write copies each chunk with Buffer.from(chunk) into an array, finish returns { name, mimeType, buffer: Buffer.concat(chunks) }. In uploadRoute remove the dir, the acquireUseRelease with mkdir/rm, and call receiveFiles(request) with the same flatMap/map/catch. Delete the browserUploadsDir export and any import that becomes unused. Update the header (lines 21-25) to say parts stream into memory and never to disk. In browser-upload-route.test.ts remove the browserUploadsDir import and uploadsLeft helper; record during answerFileChooser whether <home>/tmp/browser-uploads or <home>/browser/staging exists and assert both are absent; keep name/type/bytes assertions; add a 2 MiB byte-for-byte test (buffer.equals). Give the streamFilesToDir wrapper today's typed signature (request: HttpServerRequest.HttpServerRequest, dir: string, limits: { maxFiles; maxFileBytes; maxTotalBytes })."
+        },
+        "items": [
+          {
+            "id": "chooser-memory.ac1",
+            "title": "Given a two-file upload, the route returns 204 and answerFileChooser receives both files' names, content types and bytes in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chooser-memory.ac2",
+            "title": "The route creates nothing under <home>/tmp/browser-uploads or <home>/browser/staging, checked while answerFileChooser runs and after every response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chooser-memory.ac3",
+            "title": "answerFileChooser receives a 2 MiB uploaded file whose buffer.equals(original) returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chooser-memory.ac4",
+            "title": "The route still returns 409 chooser_gone, 404 tab_not_found and 413 upload_too_large for 21 files, an oversize file and an oversize body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chooser-memory.ac5",
+            "title": "git grep -n browserUploadsDir -- src returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bridge-staging",
+        "title": "Browser-bridge upload bytes are staged under ~/.overdeck/browser/staging with exclusive creates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:29:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6257",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/browser-bridge-client.ts",
+            "src/dashboard/server/services/__tests__/browser-bridge-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/browser-bridge-client.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "browser-bridge-client.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (follow its snippet exactly). In browser-bridge-client.ts set defaultBridgedRunDeps.stagingRoot to () => browserStagingRoot() and update the BridgedRunDeps.stagingRoot doc comment and the header (lines 10-11). In runChecked build directory with newStagingDirPath('bridge', deps.stagingRoot()) and declare `let ownsDirectory = false`; inside the inner try, when request.uploads is non-empty call makeStagingDir(directory) and then set ownsDirectory = true, then call stageUploads, then the operation, so any staging rejection (EEXIST on an existing folder, or on a duplicate index+name file) answers 500 browser_operation_failed via agentErrorAnswer and the activity entry is still emitted; the outer finally removes the folder only when ownsDirectory is true. stageUploads no longer creates the folder and writes each file with createStagedFile(file), handle.writeFile(bytes), handle.chmod(0o600), handle.close() in a finally. Remove imports that become unused; keep rm. Tests: default stagingRoot() equals join(home, 'browser', 'staging'); staged folder name starts with 'bridge-'; duplicate index+name frame answers 500 with one activity entry and no leftover folder; a pre-existing folder at the path newStagingDirPath returns (partial vi.mock of upload-staging.js with a module-level fixedDir reset in afterEach) answers 500, act is not called and its keep.txt survives with its content."
+        },
+        "items": [
+          {
+            "id": "bridge-staging.ac1",
+            "title": "Given OVERDECK_HOME=<home>, defaultBridgedRunDeps.stagingRoot() returns <home>/browser/staging",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-staging.ac2",
+            "title": "A bridged upload stages a 0600 file holding the frame's bytes in a folder whose name starts with bridge-, and that folder no longer exists after the call returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-staging.ac3",
+            "title": "stageUploads creates each file through createStagedFile, runChecked creates the folder through makeStagingDir, and the outer finally removes the folder only after this call created it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-staging.ac4",
+            "title": "Given a frame with two uploads sharing index 0 and name shot.png, runBridgedRequest resolves with status 500 and error browser_operation_failed, act is not called, one activity entry is emitted and the staging root contains no entries afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-staging.ac5",
+            "title": "Given a folder already exists at the path newStagingDirPath returns and holds keep.txt, runBridgedRequest resolves with status 500 browser_operation_failed, act is not called and keep.txt preserves its content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document where browser uploads, drops and bridged uploads are staged",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:29:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6257",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/AGENT-ISOLATION.md",
+            "features/browser.mdx",
+            "changelog.d/pan-6257.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. docs/BROWSER-ARCHITECTURE.md: the File chooser bullet (~line 497) says the route reads parts into memory and hands them to the page as buffers, nothing on disk; the bridge paragraph (~line 1067) names ~/.overdeck/browser/staging/bridge-<uuid>/; add a sentence that dropped files wait in ~/.overdeck/browser/staging/drop-<uuid>/ for 60 s because Chromium reads them by path. docs/AGENT-ISOLATION.md: add a 'Staging (PAN-6257).' bullet after 'Write roots (PAN-6043 D-16)' with the text in the PRD. features/browser.mdx 'Copy, paste, drop and dictation': add the two sentences in the PRD. Create changelog.d/pan-6257.md with the #### Fixed entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/BROWSER-ARCHITECTURE.md no longer contains 'tmp/browser-uploads' or 'tmp/browser-bridge' and names ~/.overdeck/browser/staging for drops and bridged uploads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/AGENT-ISOLATION.md contains a 'Staging (PAN-6257)' bullet stating chooser uploads stay in memory and staged files are created exclusively outside every isolated agent's write roots",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/browser.mdx contains a sentence saying dropped files wait in ~/.overdeck/browser/staging/ for 60 seconds and file-picker files are never written to disk",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6257.md exists with one '#### Fixed' bullet linking #6257, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "staging-helper",
+        "to": "drop-staging",
+        "type": "blocks"
+      },
+      {
+        "from": "staging-helper",
+        "to": "chooser-memory",
+        "type": "blocks"
+      },
+      {
+        "from": "staging-helper",
+        "to": "bridge-staging",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-staging",
+        "to": "chooser-memory",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-22-PAN-6257-browser-host-two-more-file-routes-read-a-path-after-a-separate-check-file-chooser-staging-drop.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

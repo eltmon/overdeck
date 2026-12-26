@@ -14,9 +14,11 @@ import { getTransport, type PanRpcProtocolClient } from '../wsTransport'
 import { installLeaderTracking, leaderRole } from './leaderTab'
 import { revealBrowserTab } from './revealBrowserTab'
 import { openPathInDeck } from './openPathInDeck'
+import { useXbriefFileStore } from '../xbriefFileStore'
 
 export const UI_COMMANDS_CHANNEL = 'overdeck.ui-commands'
 export const FOLLOWER_WAIT_MS = 750
+const KNOWN_COMMANDS: ReadonlySet<string> = new Set(['open-path', 'open-xbrief', 'reveal-browser-tab'])
 
 export function useUiCommands(navigation: Pick<DeckNavigation, 'openInDeck'>): void {
   const navigationRef = useRef(navigation)
@@ -38,6 +40,7 @@ export function useUiCommands(navigation: Pick<DeckNavigation, 'openInDeck'>): v
       handled.add(command.id)
       try {
         if (command.type === 'reveal-browser-tab') revealBrowserTab(command, navigationRef.current)
+        else if (command.type === 'open-xbrief') useXbriefFileStore.getState().open({ path: command.path })
         else openPathInDeck(command.resolution, navigationRef.current)
       } catch (error) {
         console.warn(`[ui-commands] ${command.type} failed`, error)
@@ -51,7 +54,7 @@ export function useUiCommands(navigation: Pick<DeckNavigation, 'openInDeck'>): v
     }
 
     const onCommand = (command: UiCommand) => {
-      if ((command.type !== 'open-path' && command.type !== 'reveal-browser-tab') || handled.has(command.id)) return
+      if (!KNOWN_COMMANDS.has(command.type) || handled.has(command.id)) return
       const role = leaderRole()
       if (role === 'leader') return act(command)
       if (role === 'fallback') {

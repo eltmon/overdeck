@@ -154,7 +154,7 @@ describe('companion terminal routes', () => {
   });
 
   it('returns Codex unavailable reasons as readable states', async () => {
-    for (const reason of ['cli-unsupported', 'session-not-started']) {
+    for (const reason of ['cli-unsupported', 'cli-cannot-attach', 'session-not-started']) {
       lifecycle.open.mockResolvedValueOnce({ status: 'unavailable', kind: 'codex-resume-remote', reason, message: 'explained' });
       const response = await post(OPEN, {});
       expect(response.status).toBe(200);

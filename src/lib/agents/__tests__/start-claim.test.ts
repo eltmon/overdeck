@@ -16,6 +16,7 @@ import {
   START_CLAIM_STALE_MS,
   START_LAUNCH_HUNG_MS,
   startClaimPath,
+  withAgentStartClaim,
 } from '../start-claim.js';
 
 const AGENT = 'agent-pan-5243';
@@ -122,6 +123,22 @@ describe('isAgentStartInFlight (PAN-6068)', () => {
     await expect(isAgentStartInFlight(AGENT, { isPidAlive: () => false })).resolves.toBe(false);
     writeForeignClaim(4242, new Date(Date.now() - START_CLAIM_STALE_MS - 1).toISOString());
     await expect(isAgentStartInFlight(AGENT, { isPidAlive: () => true })).resolves.toBe(false);
+  });
+});
+
+describe('withAgentStartClaim (PAN-6982)', () => {
+  it('holds the claim for the whole launch and releases it when the launch settles', async () => {
+    const result = await withAgentStartClaim(AGENT, async () => {
+      await expect(isAgentStartInFlight(AGENT)).resolves.toBe(true);
+      const second = await withAgentStartClaim(AGENT, async () => 'second').catch((error: unknown) => error);
+      expect(second).toBeInstanceOf(AgentAlreadyRunningError);
+      return 'launched';
+    });
+    expect(result).toBe('launched');
+    await expect(isAgentStartInFlight(AGENT)).resolves.toBe(false);
+
+    await expect(withAgentStartClaim(AGENT, async () => { throw new Error('launch failed'); })).rejects.toThrow('launch failed');
+    expect(existsSync(startClaimPath(AGENT))).toBe(false);
   });
 });
 

@@ -33,6 +33,7 @@ import { getLink, type MachineLink } from '../../lib/anywhere/link-store.js';
 import type { ChannelMarker } from './channel-peer.js';
 import { WS_LINKED_RPC_PHONE_SCOPE } from './route-scopes.js';
 import { credentialScopes } from './routes/dashboard-auth.js';
+import { onUpgrade, requestPathname } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, type UpgradeAuthResult } from './ws-auth.js';
 
 const LINKED_PATH = /^\/ws\/linked\/([^/]+)\/(rpc|terminal)$/;
@@ -59,10 +60,6 @@ const defaultDeps: LinkedWebSocketDeps = {
   channelOf: channelOfIncoming,
   timeoutMs: LINKED_UPGRADE_TIMEOUT_MS,
 };
-
-function pathnameOf(request: IncomingMessage): string {
-  return new URL(request.url ?? '', 'http://localhost').pathname;
-}
 
 /** The owner's upgrade request: same handshake, link token, operator stamp, no Origin; a non-empty `ceiling` adds `x-overdeck-link-ceiling` (PAN-4887). */
 export function ownerUpgradeRequest(request: IncomingMessage, kind: 'rpc' | 'terminal', token: string, ceiling: readonly AccessTokenScope[] | null = null): string {
@@ -186,26 +183,18 @@ async function relayUpgrade(
   joinSockets(socket, owner);
 }
 
-/** Handle `/ws/linked/<env>/(rpc|terminal)` upgrades on `server`; every other listener skips them. */
+/** Handle `/ws/linked/<env>/(rpc|terminal)` upgrades on `server`. */
 export function setupLinkedWebSocket(server: Server, overrides: Partial<LinkedWebSocketDeps> = {}): void {
   const deps = { ...defaultDeps, ...overrides };
-  const originalOn = server.on.bind(server);
-  server.on = function (event: string, listener: (...args: unknown[]) => void) {
-    if (event === 'upgrade') {
-      const wrapped = (request: IncomingMessage, socket: Socket, head: Buffer) => {
-        if (LINKED_PATH.test(pathnameOf(request))) return;
-        (listener as (req: IncomingMessage, socket: Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
-    return originalOn(event, listener as never);
-  } as typeof server.on;
 
-  originalOn('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {
-    const match = LINKED_PATH.exec(pathnameOf(request));
-    if (!match) return;
-    relayUpgrade(request, socket, head, match, deps).catch((error: unknown) => {
-      if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
-    });
+  onUpgrade(server, {
+    name: 'setupLinkedWebSocket',
+    takes: (request) => LINKED_PATH.test(requestPathname(request)),
+    handle: (request, socket, head) => {
+      const match = LINKED_PATH.exec(requestPathname(request))!;
+      relayUpgrade(request, socket, head, match, deps).catch((error: unknown) => {
+        if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
+      });
+    },
   });
 }

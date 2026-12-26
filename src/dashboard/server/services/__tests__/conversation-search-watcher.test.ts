@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import type { EmbeddingsDbHandle } from '../../../../lib/database/conversation-e
 import type { ConversationEmbeddingProvider } from '../../../../lib/conversation-search/embedding-provider.js';
 import { getConversationSearchHealth, resetConversationSearchHealthForTests } from '../../../../lib/conversation-search/health.js';
 import { indexConversationSearch } from '../../../../lib/conversation-search/indexer.js';
-import { ConversationDirectoryWatcher, isInterruptedPollError } from '../conversation-directory-watcher.js';
+import { ConversationDirectoryWatcher, FULL_SCAN_EVERY, isInterruptedPollError, QUIET_PROJECT_AFTER_MS } from '../conversation-directory-watcher.js';
 import { ConversationSearchWatcher, startConversationSearchWatcher, stopConversationSearchWatcher, syncConversationSearchWatcher, type ConversationSearchWatcherOptions } from '../conversation-search-watcher.js';
 import { createConversationSearchActivityTracker } from '../conversation-search-activity.js';
 
@@ -300,6 +300,72 @@ describe('conversation search watcher', () => {
       expect(events.some((event) => event.endsWith('.json'))).toBe(false);
       await watcher.close();
       expect(watcher.activeSubscriptionCount).toBe(0);
+    } finally {
+      await watcher.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves quiet projects to every 20th scan, but sees their new sessions at once (PAN-7176)', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'overdeck-conversation-watch-quiet-'));
+    const old = new Date(Date.now() - QUIET_PROJECT_AFTER_MS - 60_000);
+    const project = (name: string) => { mkdirSync(join(root, name, 'session', 'subagents'), { recursive: true }); return join(root, name); };
+    const active = project('active');
+    const quiet = project('quiet');
+    const activeFile = join(active, 'a.jsonl');
+    const oldFile = join(quiet, 'q.jsonl');
+    const oldNested = join(quiet, 'session', 'subagents', 'n.jsonl');
+    for (const path of [activeFile, oldFile, oldNested]) writeFileSync(path, '{}\n');
+    for (const path of [oldFile, oldNested, quiet]) utimesSync(path, old, old);
+
+    // The timer never fires: the test runs every scan itself.
+    const watcher = new ConversationDirectoryWatcher([root], 60 * 60_000);
+    let events: string[] = [];
+    watcher
+      .on('add', (path) => events.push(`add ${path}`))
+      .on('change', (path) => events.push(`change ${path}`))
+      .on('unlink', (path) => events.push(`unlink ${path}`));
+    const scan = async () => { events = []; await watcher['scan'](true); return events.sort(); };
+    try {
+      await watcher.ready; // Scan 1, full.
+      expect(await scan()).toEqual([]);
+
+      // An append leaves the project dir's mtime as it was: only the active project is seen now.
+      appendFileSync(activeFile, '{"more":true}\n');
+      appendFileSync(oldNested, '{"more":true}\n');
+      expect(await scan()).toEqual([`change ${activeFile}`]);
+
+      // The next full scan finds the quiet one, once.
+      const seen: string[] = [];
+      for (let done = 3; done <= FULL_SCAN_EVERY; done += 1) seen.push(...await scan());
+      expect(seen).toEqual([`change ${oldNested}`]);
+
+      // Quiet again; a new session in it, and a removed project, are seen by the next scan.
+      utimesSync(oldNested, old, old);
+      for (let done = 0; done < FULL_SCAN_EVERY; done += 1) await scan();
+      const fresh = join(quiet, 'fresh.jsonl');
+      writeFileSync(fresh, '{}\n');
+      expect(await scan()).toEqual([`add ${fresh}`]);
+      rmSync(quiet, { recursive: true });
+      expect(await scan()).toEqual([`unlink ${fresh}`, `unlink ${oldFile}`, `unlink ${oldNested}`].sort());
+    } finally {
+      await watcher.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('sees the first transcript of a project dir that was empty at the scan before (PAN-7176)', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'overdeck-conversation-watch-empty-'));
+    mkdirSync(join(root, 'new'));
+    const watcher = new ConversationDirectoryWatcher([root], 60 * 60_000);
+    const added: string[] = [];
+    watcher.on('add', (path) => added.push(path));
+    try {
+      await watcher.ready;
+      const first = join(root, 'new', 'first.jsonl');
+      writeFileSync(first, '{}\n');
+      await watcher['scan'](true);
+      expect(added).toEqual([first]);
     } finally {
       await watcher.close();
       rmSync(root, { recursive: true, force: true });

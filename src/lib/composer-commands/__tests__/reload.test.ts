@@ -118,6 +118,20 @@ describe('composer reload', () => {
     }));
   });
 
+  it('reports unchanged as a completed info activity with the command output', async () => {
+    const path = join(home, 'build.log');
+    await writeFile(path, 'Nothing to deploy: the dashboard already runs the tip of origin/main.');
+    await reportComposerReloadProgress('unchanged', 'reload-123', path);
+    expect(emit).toHaveBeenLastCalledWith(expect.objectContaining({
+      id: 'reload-123:unchanged',
+      status: 'completed',
+      level: 'info',
+      audience: 'diagnostic',
+      message: 'Nothing to deploy. The dashboard was not rebuilt or restarted; the activity details say why.',
+      output: 'Nothing to deploy: the dashboard already runs the tip of origin/main.',
+    }));
+  });
+
   it('leaves terminal reloads unchanged', async () => {
     vi.stubEnv('OVERDECK_COMPOSER_RELOAD_ACTIVITY', '');
     await reportComposerReloadProgress('building');

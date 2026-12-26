@@ -175,6 +175,7 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
     onSuccess: (data, issueId) => {
       const first = data.outcomes?.[0];
       if (first?.result === 'merged') toast.success(`Merged ${first.issueId} to main`);
+      else if (first?.result === 'queued') toast.info(`${first.issueId}: ${first.reason}`);
       else toast.warning(`${first?.issueId ?? issueId} did not merge: ${first?.reason ?? 'unknown'}`);
       invalidate();
     },

@@ -1,7 +1,8 @@
 /**
  * Hide paths from `git status` with owner blocks in an exclude file
- * (PAN-4852 WI-9). Deft, SageOx, the workspace sync-output hide (PAN-5395) and
- * the sandbox mount-point hide (PAN-6162, owner `isolation`) share this
+ * (PAN-4852 WI-9). Deft, SageOx, the workspace sync-output hide (PAN-5395),
+ * the sandbox mount-point hide (PAN-6162, owner `isolation`) and the review
+ * files in a worktree Overdeck does not own (PAN-7003, owner `review`) share this
  * module, because a worktree has only one `core.excludesFile`.
  *
  * Two scopes, chosen by where `root` lives:
@@ -21,21 +22,18 @@
  * first rebuild here carries that file's Deft patterns into a `deft` block, so
  * repointing `core.excludesFile` never un-hides them.
  *
- * Async only: every git call goes through execFile. Config writes go through `editGitConfig`, which
+ * Async only: every git call here reads, through execFileRead. Config writes go through `editGitConfig`, which
  * keeps the config file's inode (PAN-6734).
  */
-import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
+import { execFileRead } from '../spawn-helper/client.js';
 import { editGitConfig } from './config-in-place.js';
 
-const execFileAsync = promisify(execFile);
-
-export type ExcludeOwner = 'deft' | 'sageox' | 'sync' | 'isolation';
+export type ExcludeOwner = 'deft' | 'sageox' | 'sync' | 'isolation' | 'review' | 'plan';
 
 export interface ExcludeTarget {
   scope: 'worktree' | 'common';
@@ -51,8 +49,9 @@ const LEGACY_DEFT_HEADER = /^# overdeck:deft \S+$/;
 const GLOBAL_COPY_HEADER = '# overdeck: copy of the global excludes file';
 const BLOCK_LINE = /^# overdeck:([a-z]+) (begin|end)$/;
 
+/** Only reads: config writes go through `editGitConfig`. */
 async function git(root: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
-  return (await execFileAsync('git', args, { cwd: root, ...(env ? { env } : {}) })).stdout;
+  return (await execFileRead('git', args, { cwd: root, ...(env ? { env } : {}) })).stdout;
 }
 
 /** `git config <scope> --get <key>`, or null when unset. */

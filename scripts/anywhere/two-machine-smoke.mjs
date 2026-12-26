@@ -110,8 +110,8 @@
 //        and B's dev server running (B restarted if it is down), prints
 //        `HOLD a=<url> b=<url> dev=<port> conversation=@<B>/smoke-desk` for browser checks,
 //        and cleans up on SIGINT or SIGTERM (exit 0). Servers start through
-//        .tmp/anywhere-node/serve.js, a symlink to dist/dashboard/server.js, so the host's
-//        orphan reaper (it matches dist/dashboard/server.js) leaves a held server alone.
+//        .tmp/anywhere-node/serve.js, a symlink to dist/dashboard/server.js, so the orphan
+//        reaper of a host older than PAN-7008 leaves a held server alone.
 //
 // Not in CI (D-4645-22): it binds two LAN-visible ports for about two minutes.
 import { execFile, spawn } from 'node:child_process';
@@ -135,8 +135,8 @@ const NODE_ROOT = resolve(repo, '.tmp', 'anywhere-node');
 const NODE = resolve(NODE_ROOT, 'bin', 'node');
 /**
  * --hold (PAN-4774 WI-7): the servers start through this symlink to SERVER, because the
- * host's orphan reaper matches `dist/dashboard/server.js` in a command line and would
- * kill a held server after 120 s.
+ * orphan reaper of a host older than PAN-7008 kills any `dist/dashboard/server.js`
+ * process after 120 s.
  */
 const SERVE = resolve(NODE_ROOT, 'serve.js');
 const HOLD = process.argv.includes('--hold');

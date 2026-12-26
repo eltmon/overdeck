@@ -1,0 +1,125 @@
+{
+  "version": "1",
+  "issueId": "PAN-7379",
+  "created": "2026-12-26T18:09:55.471Z",
+  "updated": "2026-12-26T18:09:55.471Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "change-notes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "change-notes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "change-notes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "change-notes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "change-notes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "change-notes": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "agent-lists.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "agent-lists.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "agent-lists.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "agent-lists.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "agent-lists.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "agent-lists.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "agent-lists.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "agent-lists": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "remote-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "remote-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "remote-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "remote-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "remote-list": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "full-look.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "full-look.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "full-look.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "full-look.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "full-look.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "full-look": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "list-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "list-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    },
+    "list-docs": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:09:55.470Z"
+    }
+  }
+}

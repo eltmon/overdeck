@@ -8,7 +8,7 @@ import { callTool, connectClient, fakeApi, resultJson, resultText } from './harn
 
 const SCOPES = ['read:state', 'operate'];
 
-/** `METHOD path` for every one of the ten tools, with the `ROUTE_SCOPES` placeholder syntax (`:id`, `:issue`). */
+/** `METHOD path` for every one of the eleven tools, with the `ROUTE_SCOPES` placeholder syntax (`:id`, `:issue`). */
 const ROUTE_PATTERNS: Record<string, { method: string; path: string }> = {
   list_order_books: { method: 'GET', path: '/api/orders' },
   get_order_book: { method: 'GET', path: '/api/orders/:id' },
@@ -20,6 +20,7 @@ const ROUTE_PATTERNS: Record<string, { method: string; path: string }> = {
   update_order_book_issue: { method: 'PATCH', path: '/api/orders/:id/items/:issue' },
   remove_order_book_issue: { method: 'DELETE', path: '/api/orders/:id/items/:issue' },
   start_order_book: { method: 'POST', path: '/api/orders/:id/start' },
+  add_order_book_epic: { method: 'POST', path: '/api/orders/from-epic' },
 };
 
 describe('MCP order-book tools (PAN-5598 WI-3, WI-4)', () => {
@@ -136,6 +137,25 @@ describe('MCP order-book tools (PAN-5598 WI-3, WI-4)', () => {
       path: '/api/orders/b/items',
       body: { items: [{ issue: 'PAN-1', lane: 'B' }, { issue: 'PAN-2', lane: 'B' }] },
     }]);
+  });
+
+  it('add_order_book_epic sends dryRun false by default and true when asked (PAN-6398)', async () => {
+    const api = fakeApi({ 'POST /api/orders/from-epic': { status: 200, json: { epic: 'PAN-6139' } } });
+    const client = await connectClient(api, SCOPES, true);
+    await callTool(client, 'add_order_book_epic', { epic: 'PAN-6139' });
+    await callTool(client, 'add_order_book_epic', { epic: 'PAN-6139', book: '2026-12-01-book', dryRun: true });
+    expect(api.calls).toEqual([
+      { method: 'POST', path: '/api/orders/from-epic', body: { epic: 'PAN-6139', dryRun: false } },
+      { method: 'POST', path: '/api/orders/from-epic', body: { epic: 'PAN-6139', bookId: '2026-12-01-book', dryRun: true } },
+    ]);
+  });
+
+  it('add_order_book_epic without epic returns an error and sends nothing (PAN-6398)', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, SCOPES, true);
+    const result = await callTool(client, 'add_order_book_epic', { dryRun: true });
+    expect(result.isError).toBe(true);
+    expect(api.calls).toEqual([]);
   });
 
   it('mcp-add-warnings.ac1: a route warning reaches the tool result with warnings as the first key', async () => {

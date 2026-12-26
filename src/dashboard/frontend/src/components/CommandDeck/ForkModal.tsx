@@ -129,7 +129,7 @@ interface ForkModalProps {
 }
 
 export function ForkModal({ conversation, initialMode, initialFocus, initialLaunchModel, onConfirm, onClose, isPending }: ForkModalProps) {
-  const { groups, compactionModel } = useAvailableModels();
+  const { groups, compactionModel, handoffAuthorModel } = useAvailableModels();
   const defaultModel = getDefaultConversationModel() || FALLBACK_DEFAULT_CONVERSATION_MODEL;
   const { data: registeredProjects = [] } = useQuery({
     queryKey: ['registered-projects'],
@@ -161,6 +161,9 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
 
   const [launchModel, setLaunchModel] = useState(initialLaunchModel || conversation.model || defaultModel);
   const [summaryModel, setSummaryModel] = useState(compactionModel);
+  // PAN-7121: the server picks the author unless the operator does; this only shows its choice.
+  const [pickedAuthorModel, setPickedAuthorModel] = useState<string | undefined>();
+  const shownAuthorModel = pickedAuthorModel ?? handoffAuthorModel ?? conversation.model ?? '';
   const [includeThinkingInSummary, setIncludeThinkingInSummary] = useState(false);
   // PAN-4499 D13: --skill/--pack/--hold tokens are parsed out of the composer
   // text wherever they appear and never reach the Focus field.
@@ -291,7 +294,7 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
                 undefined,
                 handoffFocusValue,
                 isHandoffFork && !freshStart ? handoffAuthor : undefined,
-                isHandoffFork && !freshStart && handoffAuthor === 'external' ? summaryModel : undefined,
+                isHandoffFork && !freshStart && handoffAuthor === 'external' ? pickedAuthorModel : undefined,
                 undefined,
                 projectKey || undefined,
                 isHandoffFork && (handoffSkills.length > 0 || handoffPacks.length > 0 || handoffHold || freshStart)
@@ -577,11 +580,18 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
                 {handoffAuthor === 'external' && (
                   <div className={formStyles.field}>
                     <ModelHarnessPicker
-                      model={summaryModel}
-                      onModelChange={setSummaryModel}
+                      model={shownAuthorModel}
+                      onModelChange={setPickedAuthorModel}
                       groups={groups}
                       modelLabel="Authoring model"
                     />
+                    <p className={formStyles.hint}>
+                      {pickedAuthorModel
+                        ? 'Picked for this handoff.'
+                        : handoffAuthorModel
+                          ? 'Your Handoff author model from Settings.'
+                          : "This conversation's own model. Set a default in Settings → Conversations."}
+                    </p>
                     <p className={formStyles.hint}>
                       The model and harness that read the source transcript and emit the
                       handoff document. Cheaper models work fine; use a larger model for

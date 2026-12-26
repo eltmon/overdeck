@@ -61,6 +61,14 @@ export function navigateToWorkspace(workspaceId: string): void {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** PAN-7144: a `/workspace/<id>` id that names a ticket by its key, so a ticket with no workspace yet has a page too. */
+export const TICKET_ROUTE_PREFIX = 'ticket:';
+
+/** Open a ticket's page with the "Gather PRs by key" panel open. */
+export function navigateToGatherPrs(issueId: string): void {
+  navigateToWorkspace(`${TICKET_ROUTE_PREFIX}${issueId.toUpperCase()}`);
+}
+
 /**
  * Open a project's main checkout from its Home: the project's primary checkout
  * lives there, not as a row in the Workspaces rail.

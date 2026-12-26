@@ -5,6 +5,9 @@ import { fetchWithTimeout } from '../../lib/apiFetch';
 
 const EMPTY_CONVERSATIONS: Conversation[] = [];
 
+/** PAN-7121: the server removed this failed handoff; reading it again cannot help. */
+class RemovedHandoffError extends Error {}
+
 /** Deep links resolve independently of the enriched sidebar list, including archived rows. */
 export function usePriorityConversation(id: string | null | undefined, list = EMPTY_CONVERSATIONS) {
   const listed = list.find((conversation) => String(conversation.id) === id || conversation.name === id);
@@ -13,11 +16,15 @@ export function usePriorityConversation(id: string | null | undefined, list = EM
     enabled: !!id && !listed,
     queryFn: async ({ signal }): Promise<Conversation> => {
       const response = await fetchWithTimeout(`/api/conversations/${encodeURIComponent(id!)}`, { signal });
+      if (response.status === 410) {
+        const body = await response.json().catch(() => null) as { error?: string } | null;
+        throw new RemovedHandoffError(`Handoff failed: ${body?.error ?? 'the conversation was removed.'}`);
+      }
       if (!response.ok) throw new Error(response.status === 404
         ? 'Conversation not found.' : 'Could not load this conversation. Please try again.');
       return response.json();
     },
-    retry: 5,
+    retry: (failureCount, error) => !(error instanceof RemovedHandoffError) && failureCount < 5,
     retryDelay: 700,
   });
   const conversations = useMemo(() => listed || !query.data ? list : [...list, query.data], [list, listed, query.data]);

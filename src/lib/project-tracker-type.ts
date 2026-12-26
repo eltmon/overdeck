@@ -38,3 +38,41 @@ export function isPrefixOnlyProject(project: ProjectConfig): boolean {
     && !project.gitlab_repo
     && project.workspace?.type !== 'polyrepo';
 }
+
+export type WorkflowTracker = 'jira' | 'linear' | 'rally';
+
+/** The tracker with its own ticket workflow that a project names, wherever its code lives. */
+export function namedWorkflowTracker(project: ProjectConfig): WorkflowTracker | null {
+  const named = project.tracker ?? (project.rally_project ? 'rally' : undefined);
+  return named === 'jira' || named === 'linear' || named === 'rally' ? named : null;
+}
+
+/**
+ * The tracker that holds a project's tickets although its code may be on
+ * GitHub, or null when `github_repo` decides. `tracker: jira` always does
+ * (PAN-5152). Linear and Rally do once the project says `status_owner: tracker`
+ * (PAN-7293): there are projects with `tracker: linear` and a `github_repo`
+ * whose issues are on GitHub (PAN-2449), and only the setting tells them apart.
+ */
+export function ticketTrackerOutsideGitHub(project: ProjectConfig): WorkflowTracker | null {
+  const named = namedWorkflowTracker(project);
+  return named === 'jira' || project.status_owner === 'tracker' ? named : null;
+}
+
+/**
+ * PAN-7293: the project names Linear or Rally, but its issue ids are read as
+ * issues of `github_repo`, because nothing says that the tickets are elsewhere.
+ * Reads stay that way (there are such projects with their issues on GitHub);
+ * a write asks `githubIssueWriteRefusal` (tracker/github-issue-write.ts) first.
+ */
+export function trackerConflict(project: ProjectConfig): { tracker: 'linear' | 'rally'; repo: string } | null {
+  const named = namedWorkflowTracker(project);
+  if (!project.github_repo || named === null || named === 'jira' || ticketTrackerOutsideGitHub(project)) return null;
+  return { tracker: named, repo: project.github_repo };
+}
+
+/** The contradiction and both ways out, in one sentence. */
+export function trackerConflictSentence(key: string, conflict: { tracker: 'linear' | 'rally'; repo: string }): string {
+  const name = conflict.tracker === 'linear' ? 'Linear' : 'Rally';
+  return `${key} names ${name} as its tracker, but Overdeck reads its issues from GitHub (${conflict.repo}): set \`tracker: github\` if the issues are on GitHub, or \`status_owner: tracker\` if the tickets are in ${name}.`;
+}

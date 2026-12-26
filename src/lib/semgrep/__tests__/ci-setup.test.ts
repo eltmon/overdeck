@@ -245,7 +245,7 @@ describe('runSemgrepCiSetup (PAN-4592)', () => {
 
   it('returns an already open pull request without creating a worktree', async () => {
     const existing = 'https://github.com/eltmon/overdeck/pull/42';
-    const h = harness({ answers: { 'gh pr list': { stdout: JSON.stringify([{ url: existing }]) } } });
+    const h = harness({ answers: { 'gh pr list': { stdout: JSON.stringify([{ url: `${existing}9`, isCrossRepository: true }, { url: existing, isCrossRepository: false }]) } } });
 
     const result = await runSemgrepCiSetup({ projectKey: 'overdeck' }, h.deps);
 

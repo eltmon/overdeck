@@ -1,23 +1,21 @@
 
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const runRoot = process.env.OVERDECK_TEST_HOME_ROOT ?? join(tmpdir(), `pan-test-root-${process.pid}`);
+const runRoot = process.env.OVERDECK_TEST_HOME_ROOT ?? join(tmpdir(), `pt-${process.pid}`);
 process.env.OVERDECK_TEST_HOME_ROOT = runRoot;
 
 const workerId = process.env.VITEST_POOL_ID ?? '0';
-const overdeckHome = join(runRoot, `worker-${workerId}`);
+// Vitest starts a new process for every test file, so each file gets an empty
+// home of its own. Files used to share the home of their pool slot, and state one
+// left behind failed the next: an internal token (PAN-4881), a GitLab pause
+// (PAN-5824), a GitHub pause (PAN-7302). Emptying the slot's home is not enough:
+// Vitest gives the slot to the next file before the last process has ended.
+const overdeckHome = join(runRoot, `worker-${process.pid}`);
 
 process.env.OVERDECK_HOME = overdeckHome;
 mkdirSync(overdeckHome, { recursive: true });
-// Every test file in this pool slot shares this home, and the internal-token
-// file wins over OVERDECK_INTERNAL_TOKEN (PAN-4628). Start each file without
-// one, so a file that minted a token cannot 401 the next file (PAN-4881).
-rmSync(join(overdeckHome, 'internal-token'), { force: true });
-// Likewise a GitLab pause a file's fake 429 recorded would stop the next file's
-// fake GitLab calls (PAN-5824).
-rmSync(join(overdeckHome, 'gitlab-quota', 'pause.json'), { force: true });
 
 // HOME is a temp dir too, so code that writes under the home directory (e.g.
 // the Claude Code pre-trust into ~/.claude.json, PAN-3905) never reaches the

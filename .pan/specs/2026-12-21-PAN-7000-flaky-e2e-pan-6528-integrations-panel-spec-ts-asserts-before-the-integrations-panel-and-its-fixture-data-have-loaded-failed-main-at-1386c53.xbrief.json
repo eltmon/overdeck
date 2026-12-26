@@ -1,0 +1,527 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T17:15:43Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7000: Flaky e2e: pan-6528-integrations-panel.spec.ts asserts before the integrations panel and its fixture data have loaded (failed main at 1386c53)",
+    "updated": "2026-12-21T17:23:43.480Z"
+  },
+  "plan": {
+    "id": "pan-7000",
+    "title": "Flaky e2e: pan-6528-integrations-panel.spec.ts asserts before the integrations panel and its fixture data have loaded (failed main at 1386c53)",
+    "status": "running",
+    "uid": "f1a20c7a-586d-4f81-8aef-a3ef0019687a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T17:15:43Z",
+    "updated": "2026-12-21T17:23:43.480Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7000",
+        "label": "PAN-7000",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flaky-test",
+      "e2e",
+      "playwright",
+      "settings",
+      "frontend"
+    ],
+    "metadata": {
+      "workflow": {
+        "id": "fix",
+        "version": 1,
+        "digest": "sha256:c1e3568985c00c6e67e0007cb93b2ec8359dfcd4cff236fb6837c0ef887db917",
+        "resolved": {
+          "id": "fix",
+          "version": 1,
+          "title": "Fix",
+          "source": "builtin",
+          "stages": [
+            {
+              "id": "reproduce",
+              "title": "Reproduce the problem",
+              "kind": "plan-item",
+              "after": [],
+              "approval": null,
+              "mandatory": false
+            },
+            {
+              "id": "implement",
+              "title": "Implement",
+              "kind": "pipeline",
+              "after": [
+                "reproduce"
+              ],
+              "approval": null,
+              "mandatory": true
+            },
+            {
+              "id": "review",
+              "title": "Review",
+              "kind": "pipeline",
+              "after": [
+                "implement"
+              ],
+              "approval": null,
+              "mandatory": true
+            },
+            {
+              "id": "test",
+              "title": "Test",
+              "kind": "pipeline",
+              "after": [
+                "review"
+              ],
+              "approval": null,
+              "mandatory": true
+            }
+          ],
+          "approvals": [],
+          "operatorStartRequired": false,
+          "requiresOwner": false,
+          "budget": {},
+          "requiredScenarios": []
+        }
+      },
+      "canonicalFilename": "2026-12-21-PAN-7000-flaky-e2e-pan-6528-integrations-panel-spec-ts-asserts-before-the-integrations-panel-and-its-fixture-data-have-loaded-failed-main-at-1386c53.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pan-6528-integrations-panel.spec.ts failed twice on 2026-12-21 under CI load (keyboard test: panel never attached in 60 s; populated 1440 light: panel text not found after the panel was visible). A planning repro under CPU load (20 failures) showed the panel is UNMOUNTED by an ancestor, not slow to load: (1) the spec closes /ws/rpc with no snapshot cache, so one /api/health probe over 3 s or two failed /api/version polls make BackendConnectionBoundary swap the whole route for the first-load screen; (2) SettingsPage swaps the whole page to its error view when a background refetch fails even after it loaded.",
+      "Proposal": "Seed an empty pan-snapshot-cache-v1 in the spec (the repo's documented pattern) so degraded mode keeps the route mounted; add data-state loading|ready|error|idle to IntegrationsPanel and wait on it before asserting fixture text (default 5 s expect timeout, nothing raised); make SettingsPage keep a loaded page mounted when a refetch fails (pure settingsPageView helper); prove with a before/after load run (26 tests x 20 = 520); document the rule in docs/TESTING.md.",
+      "NonGoals": "- No raised timeouts, no Playwright retries, no .skip/.only/skipIf in the spec\n- No stubbing of /api/health or /api/version\n- No change to BackendConnectionBoundary, connectionState.ts, the 3 s health probe timeout or the /api/version poll\n- No migration of the 17 other specs that close /ws/rpc without a snapshot (follow-up)\n- No fix for the 'Missing queryFn: [\"settings\"]' error seen once while Settings was unmounted (recorded in concerns.md)\n- No new shared e2e fixture helper; the seed is inlined in this spec\n- No change to SettingsPage's spinner or error markup, or to the first-load-failure error view"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Root cause taken as ancestor unmounts (first-load screen; Settings error view on refetch failure), not slow data",
+        "rationale": "Planning repro under 16 CPU burners: all 20 failure snapshots showed the first-load screen or a detached/remounted panel; none showed 'Loading integrations…' stuck or a slow fixture response."
+      },
+      {
+        "summary": "Fix mechanism 1 by seeding pan-snapshot-cache-v1, not by stubbing health endpoints",
+        "rationale": "It is the documented pattern (conventions.md, project-home.ts, pan-4523) and stubbing /api/health or /api/version changes build-drift and version UI."
+      },
+      {
+        "summary": "Keep the issue's data-state ready signal and wait on it with the default 5 s expect timeout",
+        "rationale": "The issue's acceptance requires an observable ready state; once unmounts are removed the fulfilled route renders well inside 5 s, so no timeout is raised."
+      },
+      {
+        "summary": "Include the SettingsPage refetch-failure fix (product change) in this issue",
+        "rationale": "It is the second reproduced unmount path, it violates the PAN-4279 'degraded mode never hides mounted content' rule, and without it the 520/520 under-load acceptance is not reachable; the change is one condition plus a tested pure helper."
+      },
+      {
+        "summary": "Define 'under CPU load' as BURN=nproc*2/3 busy loops with --workers=8 --repeat-each=20",
+        "rationale": "This load reproduced the failures in planning on a 24-core machine; the same command is used before and after so the counts compare."
+      },
+      {
+        "summary": "Use the built-in fix workflow with a reproduce stage item",
+        "rationale": "No .pan/workflows.json exists; the issue asks for before/after pass counts, which the reproduce-baseline item produces before any change."
+      }
+    ],
+    "items": [
+      {
+        "id": "reproduce-baseline",
+        "title": "Baseline load run of the unmodified pan-6528 spec",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T17:15:43Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "spike",
+          "issueLabel": "pan-7000",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && mkdir -p test-results && rm -rf test-results/pan-7000-load && BURN=$(( $(nproc) * 2 / 3 )); PIDS=\"\"; for i in $(seq 1 \"$BURN\"); do timeout 7200 sh -c 'while :; do :; done' & PIDS=\"$PIDS $!\"; done; npx playwright test tests/pan-6528-integrations-panel.spec.ts --workers=8 --repeat-each=20 --trace=retain-on-failure --reporter=line --output=test-results/pan-7000-load > test-results/pan-7000-load.log 2>&1; echo \"exit=$?\"; kill $PIDS 2>/dev/null; grep -a -E \"[0-9]+ (passed|failed|flaky|interrupted|did not run)\" test-results/pan-7000-load.log | tail -4"
+          ],
+          "expected_outputs": [
+            "the Playwright summary line '<n> passed' / '<m> failed' for 520 tests",
+            "failure tally by error-context.md signature"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "NFR-1"
+          ],
+          "stage": "reproduce"
+        },
+        "narrative": {
+          "Action": "Before any source change, on a clean tree, run the PRD's 'Load run' script (its literal text is this item's verify_command) with the Bash tool's run_in_background: true; it takes 20-60 minutes and the foreground cap is 600 s. Classify each failure by the PRD Glossary's failure signature from src/dashboard/frontend/test-results/pan-7000-load/*/error-context.md: first-load (snapshot contains \"Can't reach the Overdeck server\"), settings-error (main shows \"Error: ...\" with no Settings sections), never-attached (Timeout waiting for locator('[data-component=\"anywhere-integrations-panel\"]') with neither of those), other. Commit with git commit --allow-empty, subject 'test(dashboard): PAN-7000 baseline load run of the pan-6528 spec', body lines 'baseline: <passed>/520 passed' and 'signatures: first-load=<a> settings-error=<b> never-attached=<c> other=<d>', trailer 'Item: reproduce-baseline'. Decision rule: if the baseline passes 520/520, rerun once with BURN=$(nproc) and record both runs. test-results/ is gitignored; commit nothing from it."
+        },
+        "items": [
+          {
+            "id": "reproduce-baseline.ac1",
+            "title": "Given the unmodified spec and a fresh npm run build, when the load run script completes, then a commit with trailer 'Item: reproduce-baseline' records a body line matching 'baseline: <n>/520 passed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reproduce-baseline.ac2",
+            "title": "Given the baseline run's error-context.md files, when they are classified, then the same commit body contains a line 'signatures: first-load=<a> settings-error=<b> never-attached=<c> other=<d>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reproduce-baseline.ac3",
+            "title": "Given the baseline commit, when git show --stat runs on it, then it shows no file changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-keep-loaded-on-refetch-error",
+        "title": "SettingsPage keeps a loaded page mounted when a background refetch fails",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T17:15:43Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7000",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/settingsPageView.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/__tests__/settingsPageView.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "settingsPageView.test.ts: 4 tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In SettingsPage.tsx add the exported pure function settingsPageView({ loading, hasFormData, hasVoiceFormData }): 'loading' | 'error' | 'ready' (loading first; 'error' when either form never loaded; else 'ready') with the PRD's doc comment. Replace the two early returns (spinner at the 'if (isLoading || voiceSettingsLoading)' branch and the error view at 'if (error || voiceSettingsError || !formData || !voiceFormData)') with a call: view === 'loading' -> spinner; view === 'error' || !formData || !voiceFormData -> the error view. Keep both markups and the error message expression byte-for-byte. Add src/components/Settings/__tests__/settingsPageView.test.ts with the four named cases from the PRD. Do not read source files in the test."
+        },
+        "items": [
+          {
+            "id": "settings-keep-loaded-on-refetch-error.ac1",
+            "title": "Given loading: true with both forms loaded, when settingsPageView runs, then it returns 'loading'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-keep-loaded-on-refetch-error.ac2",
+            "title": "Given hasFormData: false or hasVoiceFormData: false with loading: false, when settingsPageView runs, then it returns 'error'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-keep-loaded-on-refetch-error.ac3",
+            "title": "Given both forms loaded, when settingsPageView runs, then it returns 'ready', and grep -n \"if (error || voiceSettingsError\" src/dashboard/frontend/src/components/Settings/SettingsPage.tsx prints nothing because the error-view branch now reads settingsPageView instead of the query errors",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-keep-loaded-on-refetch-error.ac4",
+            "title": "Given the diff of SettingsPage.tsx, when the spinner and error-view JSX are compared with origin/main, then both render the same markup and the same 'Error: <message>' expression",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-data-state",
+        "title": "IntegrationsPanel exposes data-state loading|ready|error|idle",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T17:15:43Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7000",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IntegrationsPanel.test.tsx passes including 4 new data-state tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. After the useQuery call in IntegrationsPanel(), derive const panelState = isLoading ? 'loading' : error ? 'error' : data ? 'ready' : 'idle' (same order as the render branches) and put data-state={panelState} on the root <div data-component=\"anywhere-integrations-panel\">. Add one sentence to the module header naming the values and that e2e specs wait on it. In IntegrationsPanel.test.tsx add the four named tests from the PRD (loading with a never-resolving fetch; ready on 200; error on 500; error on 403). Render output otherwise unchanged."
+        },
+        "items": [
+          {
+            "id": "panel-data-state.ac1",
+            "title": "Given a fetch that never resolves, when the panel renders, then its root element has data-state=\"loading\" and still renders 'Loading integrations…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-data-state.ac2",
+            "title": "Given a 200 response, when the query settles, then the root element has data-state=\"ready\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-data-state.ac3",
+            "title": "Given a 500 or a 403 response, when the query settles, then the root element has data-state=\"error\" and the existing error text renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spec-seed-snapshot-and-wait-ready",
+        "title": "pan-6528 spec seeds a snapshot cache and waits on the panel data-state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T17:15:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7000",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6528-integrations-panel.spec.ts --workers=4 --reporter=line",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "26 passed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 in the spec only. (1) Add readonly state: 'ready' | 'error' to Fixture; 'error' for denied (403) and error (500), 'ready' for the rest. (2) In openPanel's addInitScript also write localStorage 'pan-snapshot-cache-v1' = JSON of { data: { sequence: 1, timestamp, specialists: [], backendPanes: [], derivedIssueStates: [], issues: [], agents: [] }, timestamp, issuesStripped: false } built in Node from NOW and passed as an argument, with the PRD's comment. (3) Replace the positional delayMs with an options object { delayMs = 0, settle = true }; when settle, after the theme assertions run await expect(panel).toHaveAttribute('data-state', fixture.state) with the default timeout. (4) Loading test: openPanel(..., { delayMs: 3_000, settle: false }); assert data-state 'loading' first, then data-state 'ready' with the existing { timeout: 15_000 }, then the Acme text. (5) Header comment sentence. Do not change scrollIntoViewIfNeeded({ timeout: 60_000 }), waitForTimeout(300) or test.setTimeout(120_000); add no retries/skip/only/skipIf."
+        },
+        "items": [
+          {
+            "id": "spec-seed-snapshot-and-wait-ready.ac1",
+            "title": "Given the updated spec, when grep runs on it, then 'pan-snapshot-cache-v1' appears at least once and \"toHaveAttribute('data-state'\" appears at least 3 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-seed-snapshot-and-wait-ready.ac2",
+            "title": "Given git diff origin/main on the spec, when it is inspected, then it adds no .skip, .only, skipIf or retries, and the only added timeout: is the existing 15_000 moved onto the loading test's data-state 'ready' wait",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-seed-snapshot-and-wait-ready.ac3",
+            "title": "Given a fresh npm run build, when the spec runs once with --workers=4, then Playwright reports 26 passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-seed-snapshot-and-wait-ready.ac4",
+            "title": "Given the denied and error fixtures, when openPanel settles, then it waits for data-state=\"error\" and the existing error texts render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verify-under-load",
+        "title": "After load run: the spec passes 520/520 under the same load",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T17:15:43Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7000",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && mkdir -p test-results && rm -rf test-results/pan-7000-load && BURN=$(( $(nproc) * 2 / 3 )); PIDS=\"\"; for i in $(seq 1 \"$BURN\"); do timeout 7200 sh -c 'while :; do :; done' & PIDS=\"$PIDS $!\"; done; npx playwright test tests/pan-6528-integrations-panel.spec.ts --workers=8 --repeat-each=20 --trace=retain-on-failure --reporter=line --output=test-results/pan-7000-load > test-results/pan-7000-load.log 2>&1; echo \"exit=$?\"; kill $PIDS 2>/dev/null; grep -a -E \"[0-9]+ (passed|failed|flaky|interrupted|did not run)\" test-results/pan-7000-load.log | tail -4"
+          ],
+          "expected_outputs": [
+            "Playwright summary '520 passed' with no failed or flaky"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "After settings-keep-loaded-on-refetch-error, panel-data-state and spec-seed-snapshot-and-wait-ready are committed, run the same load run script (this item's verify_command) with run_in_background: true and the same BURN as the baseline. Implementation checkpoint, if the summary is not '520 passed': classify by failure signature. first-load -> the WI-3 seed is not reaching the page (check localStorage pan-snapshot-cache-v1 has sequence and a string timestamp before navigation), fix and rerun. settings-error after Settings had rendered (panel found then detached) -> WI-1's branch still reads error, fix and rerun. settings-error on first load, or never-attached, or other -> do not change timeouts; run pan ask PAN-7000 with the signature, count and snapshot paths, options 'File a separate issue' / 'Extend PAN-7000', and wait. On 520 passed, commit with git commit --allow-empty, subject 'test(dashboard): PAN-7000 after load run of the pan-6528 spec', body 'after: 520/520 passed' plus the baseline line, trailer 'Item: verify-under-load'; put both counts in the PR description."
+        },
+        "items": [
+          {
+            "id": "verify-under-load.ac1",
+            "title": "Given WI-1, WI-2 and WI-3 committed and a fresh build, when the PRD load run completes, then Playwright reports 520 passed and 0 failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-under-load.ac2",
+            "title": "Given the passing run, when the item commit is made, then its body contains 'after: 520/520 passed' and the baseline count from reproduce-baseline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-under-load.ac3",
+            "title": "Given the PR for PAN-7000, when its description is read, then it states both the baseline and after pass counts out of 520",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-testing-guide",
+        "title": "TESTING.md rule for snapshot seeding and data-state waits; changelog fragment",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T17:15:43Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7000",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            "changelog.d/pan-7000.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. In docs/TESTING.md, Dashboard UI Testing -> data-testid Convention -> Rules, add one bullet right after the isolated-dashboard fixture bullet: a spec that closes /ws/rpc also seeds pan-snapshot-cache-v1 with addInitScript, because without a snapshot one /api/health probe over 3 s or two failed /api/version polls make BackendConnectionBoundary replace the whole route with the first-load screen ('Can't reach the Overdeck server') and located elements detach (PAN-7000); and wait on a component's own load state (the Integrations panel's data-state: loading, ready, error, idle) before asserting fixture text. Add changelog.d/pan-7000.md with the exact '#### Fixed' bullet from the PRD. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-testing-guide.ac1",
+            "title": "Given docs/TESTING.md, when the Dashboard UI Testing rules are read, then one bullet names pan-snapshot-cache-v1, the first-load screen, and the panel's data-state values loading, ready, error and idle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-testing-guide.ac2",
+            "title": "Given changelog.d/pan-7000.md, when npm run lint:docs runs, then it exits 0 and the file has exactly one '#### Fixed' heading with a bullet linking issue #7000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "reproduce-baseline",
+        "to": "settings-keep-loaded-on-refetch-error",
+        "type": "blocks"
+      },
+      {
+        "from": "reproduce-baseline",
+        "to": "panel-data-state",
+        "type": "blocks"
+      },
+      {
+        "from": "reproduce-baseline",
+        "to": "spec-seed-snapshot-and-wait-ready",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-data-state",
+        "to": "spec-seed-snapshot-and-wait-ready",
+        "type": "blocks"
+      },
+      {
+        "from": "spec-seed-snapshot-and-wait-ready",
+        "to": "verify-under-load",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-keep-loaded-on-refetch-error",
+        "to": "verify-under-load",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

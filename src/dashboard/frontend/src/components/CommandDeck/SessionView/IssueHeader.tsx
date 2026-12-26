@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import {
   ExternalLink, AlertTriangle, Package,
-  CheckCircle2, Loader2, AlertCircle, CircleDot,
+  CheckCircle2, Loader2, AlertCircle, CircleDot, Minus,
 } from 'lucide-react';
+import { planSkippedReason } from '../../../lib/simple/phases';
 import { isIssueStuck } from '../../../lib/pipeline-state';
 import { ActivitySparkline, type SparklineEvent } from '../ActivitySparkline';
 import {
@@ -25,23 +26,26 @@ interface IssueHeaderProps {
   url?: string;
 }
 
-type StageStatus = 'done' | 'current' | 'pending' | 'failed' | 'running';
+type StageStatus = 'done' | 'current' | 'pending' | 'failed' | 'running' | 'skipped';
 
 interface StagePillProps {
   label: string;
   stage: StageStatus;
+  /** What the tooltip says instead of the stage's name. */
+  note?: string;
   isLast?: boolean;
 }
 
 const STAGE_CONFIG: Record<StageStatus, { bg: string; border: string; text: string; icon: React.ElementType; glow?: string }> = {
   done:    { bg: 'color-mix(in srgb, var(--success) 12%, transparent)', border: 'var(--success)', text: 'var(--success)', icon: CheckCircle2 },
   current: { bg: 'color-mix(in srgb, var(--warning) 15%, transparent)', border: 'var(--warning)', text: 'var(--warning)', icon: Loader2, glow: '0 0 12px color-mix(in srgb, var(--warning) 40%, transparent)' },
-  running: { bg: 'color-mix(in srgb, var(--primary) 15%, transparent)', border: 'var(--primary)', text: 'var(--primary)', icon: Loader2, glow: '0 0 12px color-mix(in srgb, var(--primary) 40%, transparent)' },
+  running: { bg: 'color-mix(in srgb, var(--activity) 15%, transparent)', border: 'var(--activity)', text: 'var(--activity)', icon: Loader2, glow: '0 0 12px color-mix(in srgb, var(--activity) 40%, transparent)' },
   failed:  { bg: 'color-mix(in srgb, var(--destructive) 12%, transparent)', border: 'var(--destructive)', text: 'var(--destructive)', icon: AlertCircle },
   pending: { bg: 'transparent', border: 'var(--border)', text: 'var(--muted-foreground)', icon: CircleDot },
+  skipped: { bg: 'transparent', border: 'var(--border)', text: 'var(--muted-foreground)', icon: Minus },
 };
 
-function StagePill({ label, stage, isLast }: StagePillProps) {
+function StagePill({ label, stage, note, isLast }: StagePillProps) {
   const cfg = STAGE_CONFIG[stage];
   const Icon = cfg.icon;
   const isActive = stage === 'current' || stage === 'running';
@@ -49,7 +53,7 @@ function StagePill({ label, stage, isLast }: StagePillProps) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
       <span
-        title={`${label}: ${stage}`}
+        title={`${label}: ${note ?? stage}`}
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -95,16 +99,22 @@ function StagePill({ label, stage, isLast }: StagePillProps) {
 function deriveStageStatuses(
   derived: DerivedIssueState | undefined,
   planning: PlanningStageData | undefined,
-): Array<{ label: string; stage: StageStatus }> {
+): Array<{ label: string; stage: StageStatus; note?: string }> {
   const state = derived?.state;
   const merged = state === 'merged';
   const hasPlan = planning?.hasPrd === true || planning?.hasState === true;
   const reviewing = state === 'in-review' || state === 'changes-requested';
   const pastReview = merged || state === 'ready';
 
-  const planStage: StageStatus = merged || hasPlan || state === 'planned' || state === 'working' || reviewing || pastReview
-    ? 'done'
-    : 'pending';
+  // PAN-7198: Plan reads done only when a plan exists.
+  const planSkipped = derived?.plan === 'missing' || derived?.plan === 'unrecorded';
+  const planStage: StageStatus = planSkipped
+    ? 'skipped'
+    : derived?.plan === 'planning'
+      ? 'running'
+      : merged || hasPlan || state === 'planned' || state === 'working' || reviewing || pastReview
+        ? 'done'
+        : 'pending';
 
   const workStage: StageStatus = reviewing || pastReview
     ? 'done'
@@ -138,7 +148,7 @@ function deriveStageStatuses(
         : 'pending';
 
   return [
-    { label: 'Plan', stage: planStage },
+    { label: 'Plan', stage: planStage, ...(planSkipped ? { note: planSkippedReason(derived?.plan) } : {}) },
     { label: 'Work', stage: workStage },
     { label: 'Review', stage: reviewStage },
     { label: 'Checks', stage: checksStage },
@@ -239,7 +249,7 @@ export function IssueHeader({ issueId, title, url }: IssueHeaderProps) {
                     display: 'block',
                     width: `${ac.percent}%`,
                     height: '100%',
-                    background: ac.percent === 100 ? 'var(--success)' : 'var(--primary)',
+                    background: ac.percent === 100 ? 'var(--success)' : 'var(--activity)',
                     borderRadius: 2,
                     transition: 'width 0.3s ease',
                   }}
@@ -277,7 +287,7 @@ export function IssueHeader({ issueId, title, url }: IssueHeaderProps) {
         }}
       >
         {stageStatuses.map((s, i) => (
-          <StagePill key={s.label} label={s.label} stage={s.stage} isLast={i === stageStatuses.length - 1} />
+          <StagePill key={s.label} label={s.label} stage={s.stage} note={s.note} isLast={i === stageStatuses.length - 1} />
         ))}
       </div>
 

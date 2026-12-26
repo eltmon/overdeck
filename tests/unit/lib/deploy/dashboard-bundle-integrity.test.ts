@@ -74,4 +74,11 @@ describe('dashboardServerBootFailure', () => {
 
     expect(dashboardServerBootFailure(serverPath)).toContain('Dashboard bundle missing');
   });
+
+  it('passes a bundle whose only missing package is lazily imported (PAN-7119)', () => {
+    const serverPath = makeDeployment('lazy-optional', 'real');
+    writeFileSync(serverPath, 'import { Effect } from "effect";\nexport const thumbs = () => import("playwright");\nexport { Effect };\n');
+
+    expect(dashboardServerBootFailure(serverPath)).toBeNull();
+  });
 });

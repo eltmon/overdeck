@@ -144,32 +144,44 @@ describe('answerAdoptionInFlight (PAN-4995)', () => {
 
 describe('findOpenPipelinePr', () => {
   const projectPath = '/nonexistent/project-for-pan-4605';
+  const repositoryOf = async () => 'acme/demo';
 
   it('skips drafts and other branches and maps headRefOid', async () => {
     const gh = vi.fn(async () => JSON.stringify([
-      { number: 5, url: 'https://github.com/acme/demo/pull/5', headRefName: 'feature/pan-1', headRefOid: 'd'.repeat(40), isDraft: true },
-      { number: 6, url: 'https://github.com/acme/demo/pull/6', headRefName: 'Feature/PAN-1', headRefOid: 'e'.repeat(40), isDraft: false },
-      { number: 7, url: 'https://github.com/acme/demo/pull/7', headRefName: 'feature/pan-1', headRefOid: 'f'.repeat(40), isDraft: false },
+      { number: 5, url: 'https://github.com/acme/demo/pull/5', headRefName: 'feature/pan-1', headRefOid: 'd'.repeat(40), isDraft: true, isCrossRepository: false },
+      { number: 6, url: 'https://github.com/acme/demo/pull/6', headRefName: 'Feature/PAN-1', headRefOid: 'e'.repeat(40), isDraft: false, isCrossRepository: false },
+      { number: 7, url: 'https://github.com/acme/demo/pull/7', headRefName: 'feature/pan-1', headRefOid: 'f'.repeat(40), isDraft: false, isCrossRepository: false },
     ]));
 
-    const lookup = await findOpenPipelinePr('PAN-1', { projectPath, gh });
+    const lookup = await findOpenPipelinePr('PAN-1', { projectPath, repositoryOf, gh });
 
     expect(lookup).toEqual({
       kind: 'found',
       pr: { issueId: 'PAN-1', number: 7, headRef: 'feature/pan-1', headSha: 'f'.repeat(40), repo: 'acme/demo' },
     });
     expect(gh).toHaveBeenCalledWith(
-      ['pr', 'list', '--head', 'feature/pan-1', '--state', 'open', '--limit', '10', '--json', 'number,url,headRefName,headRefOid,isDraft'],
+      ['pr', 'list', '--repo', 'acme/demo', '--head', 'feature/pan-1', '--state', 'open', '--limit', '100', '--json', 'number,url,headRefName,headRefOid,isDraft,isCrossRepository'],
       projectPath,
     );
   });
 
+  it('picks the own PR past a fork PR listed first, and none when only forks have one (PAN-6285)', async () => {
+    const row = { headRefName: 'feature/pan-1', headRefOid: 'f'.repeat(40), isDraft: false };
+    const fork = { ...row, number: 9, url: 'https://github.com/acme/demo/pull/9', isCrossRepository: true };
+    const own = { ...row, number: 7, url: 'https://github.com/acme/demo/pull/7', isCrossRepository: false };
+
+    await expect(findOpenPipelinePr('PAN-1', { projectPath, repositoryOf, gh: async () => JSON.stringify([fork, own]) }))
+      .resolves.toMatchObject({ kind: 'found', pr: { number: 7 } });
+    await expect(findOpenPipelinePr('PAN-1', { projectPath, repositoryOf, gh: async () => JSON.stringify([fork]) }))
+      .resolves.toEqual({ kind: 'none' });
+  });
+
   it('returns none for an empty listing', async () => {
-    await expect(findOpenPipelinePr('PAN-1', { projectPath, gh: async () => '[]' })).resolves.toEqual({ kind: 'none' });
+    await expect(findOpenPipelinePr('PAN-1', { projectPath, repositoryOf, gh: async () => '[]' })).resolves.toEqual({ kind: 'none' });
   });
 
   it('returns error when gh rejects', async () => {
-    await expect(findOpenPipelinePr('PAN-1', { projectPath, gh: async () => { throw new Error('HTTP 502'); } }))
+    await expect(findOpenPipelinePr('PAN-1', { projectPath, repositoryOf, gh: async () => { throw new Error('HTTP 502'); } }))
       .resolves.toEqual({ kind: 'error', message: 'HTTP 502' });
   });
 });

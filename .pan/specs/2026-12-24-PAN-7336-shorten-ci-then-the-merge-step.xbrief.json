@@ -1,0 +1,759 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T16:31:33Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7336: Shorten CI, then the merge step: an approved pull request waits 10 minutes (conversation: 9)"
+  },
+  "plan": {
+    "id": "pan-7336",
+    "title": "Shorten CI, then the merge step: an approved pull request waits 10 minutes (conversation: 9)",
+    "status": "running",
+    "uid": "8a45ec66-fb4f-4db1-ad67-8331c4914b6b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-24T16:31:33Z",
+    "updated": "2026-12-24T16:31:33Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7336",
+        "label": "PAN-7336",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7336#issuecomment-8038779088",
+        "label": "Measurement and proposal",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7336#issuecomment-8039422714",
+        "label": "Decision and conditions",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7363",
+        "label": "Pull request of part B",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "ci",
+      "merge",
+      "flywheel"
+    ],
+    "narratives": {
+      "Problem": "An approved pull request waits about 10 minutes for its merge. Measured on 2026-12-24: a CI run takes 19.7 min (median), a third of it waiting for one of 40 runners. After \"approved and green\" the merge takes another 5.6 min, and 5.0 of them are our own window to cancel, which starts only when CI is green.",
+      "Proposal": "Three parts. A: the 5-minute window starts at the approval, while CI runs. B: fewer jobs and runner minutes per CI run, without dropping a test. C: frontend shards by path, as issue 7360. The lead conversation decided on 2026-12-24: A and B as two pull requests, C after B is measured. B was started before this plan was written: its items describe what was agreed, and their state is that of pull request 7363. A was planned here before any code. Conditions for A: a full 5 minutes to cancel, visible in the dashboard from the approval on, and a new push or a withdrawn approval starts the window again. Conditions for B: main and the batch branches always run everything, and clean-install also runs when anything changes that goes into the dependencies of the published package.",
+      "NonGoals": "- No test is dropped, and no check becomes optional on main.\n- The branch protection and the rulesets on GitHub are not changed.\n- The window to cancel is not shortened below 5 minutes, and nothing merges before every check is green.\n- No new setting, flag or environment variable.\n- The root test shards are not rebalanced: the speed of the machine changes their times more than the split does.\n- `test` does not report without a runner of its own: the last shard would have to vouch for the others.\n- Path-based frontend shards are not built here (issue 7360)."
+    },
+    "metadata": {
+      "sizeJustification": "Two pull requests that ship on their own: B (the ci-* items) and A (the window-* items). They stay in one plan because the issue, its measurement and its goal are one. C is already an issue of its own (7360)."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "ci-path-check",
+        "title": "B: one path check decides which jobs a pull request can skip",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7336",
+          "files_scope": [
+            ".github/workflows/ci.yml",
+            "tests/unit/ci-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "ci-workflow.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": true,
+          "foundationFor": [
+            "ci-positive-proof",
+            "ci-measure"
+          ],
+          "inspectionDepth": "deep"
+        },
+        "narrative": {
+          "Action": "The first step of the job `integrations` in .github/workflows/ci.yml says which paths changed (dorny/paths-filter) and replaces the job bare-host-changes. mobile-android runs when the phone app or something it bundles changed; clean-install when a manifest, the lockfile, a build configuration or a script changed. The condition of both is `!cancelled() && (github.event_name != 'pull_request' || <output> != 'false')`. The flake lane runs only outside pull requests."
+        },
+        "items": [
+          {
+            "id": "ci-path-check.ac1",
+            "title": "Given a push to main or a batch branch, when the workflow runs, then no job is skipped by its paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-path-check.ac2",
+            "title": "Given a pull request whose path check gives no answer, when mobile-android and clean-install are evaluated, then both run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-path-check.ac3",
+            "title": "Given any file that the phone app imports, also through the dashboard frontend, when the test computes the imports, then the `mobile` filter matches it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-path-check.ac4",
+            "title": "Given a change of any package.json, bun.lock, a build configuration, a script or .github/, when the filter runs, then clean-install runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-positive-proof",
+        "title": "B: the check `test` stays a positive proof",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7336",
+          "files_scope": [
+            ".github/workflows/ci.yml",
+            "tests/unit/ci-workflow.test.ts",
+            "src/lib/ci/checks-rule.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "ci-workflow.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": true,
+          "foundationFor": [
+            "ci-measure"
+          ],
+          "inspectionDepth": "deep"
+        },
+        "narrative": {
+          "Action": "The job `test` reads toJSON(needs) and is green only when every job it needs concluded success. The one exception is a skipped mobile-android on a pull request whose path check succeeded and said \"false\". The check test-e2e goes, because neither branch protection nor a ruleset nor the repository requires it; the protection is not changed."
+        },
+        "items": [
+          {
+            "id": "ci-positive-proof.ac1",
+            "title": "Given any needed job with result failure, cancelled or skipped, when the script of `test` runs, then it exits non-zero",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-positive-proof.ac2",
+            "title": "Given a skipped mobile-android, when the event is a push, or the path check failed or gave no \"false\", then the script exits non-zero",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-positive-proof.ac3",
+            "title": "Given a new job in the workflow, when it is neither in `needs` of `test` nor in the list of own checks, then ci-workflow.test.ts fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-positive-proof.ac4",
+            "title": "Given a failed shard, when ci-check-run-failures.ts reads the log of `test`, then it reports the shard and not `test`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-join-jobs",
+        "title": "B: join small jobs and drop the double prompt check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7336",
+          "files_scope": [
+            ".github/workflows/ci.yml",
+            "scripts/run-lint-group.mjs",
+            "scripts/check-prompt-change-trailer.sh",
+            "tests/unit/ci-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts",
+            "node scripts/run-lint-group.mjs --list"
+          ],
+          "expected_outputs": [
+            "ci-workflow.test.ts passes",
+            "the list names every step of `npm run lint` once"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "lint-group (core) also runs lint:skills. test-browser also runs the Anywhere two-machine test, also after a red browser spec. The job \"Prompt change trailer gate\" goes, because `npm run lint` runs the same script in lint-group (core)."
+        },
+        "items": [
+          {
+            "id": "ci-join-jobs.ac1",
+            "title": "Given the groups of scripts/run-lint-group.mjs, when they are compared with the matrix of lint-group, then both are equal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-join-jobs.ac2",
+            "title": "Given no origin/main to compare with, when check-prompt-change-trailer.sh runs, then it exits 1 and says why",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-join-jobs.ac3",
+            "title": "Given a red browser spec, when test-browser goes on, then the Anywhere two-machine test still runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-pack-subject",
+        "title": "B: pack the bare-host package where it is installed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7336",
+          "files_scope": [
+            ".github/actions/bare-host-subject/action.yml",
+            ".github/workflows/ci.yml",
+            "tests/unit/ci-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "ci-workflow.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "The composite action .github/actions/bare-host-subject unpacks the shared build and packs @overdeck/core in bare-host-linux, bare-host-macos, npx-replace-linux and the spawner canary. dist no longer packs it, so every job that waits for dist starts earlier."
+        },
+        "items": [
+          {
+            "id": "ci-pack-subject.ac1",
+            "title": "Given a checkout without an install, when the action packs the package, then it exits 0 and package.json in the package is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-pack-subject.ac2",
+            "title": "Given a pull request, when bare-host-linux, bare-host-macos and npx-replace-linux run on CI, then all three pass with the package they packed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-docs",
+        "title": "B: the documents describe the new jobs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7336",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/TESTING.md",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "docs/ANYWHERE-RELEASE-CHECKLIST.md",
+            "evals/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Update the CI sections of docs/PIPELINE-GATES.md and docs/TESTING.md, the job name in the two Anywhere documents and the prompt gate in evals/README.md. The limit is 40 jobs at once, not 20."
+        },
+        "items": [
+          {
+            "id": "ci-docs.ac1",
+            "title": "Given the documents, when they are searched for test-e2e-anywhere, bare-host-changes and prompt-gate, then no document names them as current jobs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-docs.ac2",
+            "title": "Given docs/PIPELINE-GATES.md, when a reader looks for a skipped job, then it says which paths run mobile-android and clean-install and when `test` accepts the skip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-measure",
+        "title": "B: measure the shorter run and post it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-7336",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [],
+          "expected_outputs": [
+            "a comment on the issue with the measured table"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "After the merge of B: check on the first pull requests that touch neither the frontend nor a manifest that mobile-android and clean-install are skipped and `test` is green. After at least two working days repeat the measurement of the issue (run time, waits, runner minutes) and post it on the issue beside the expected values: 19.8 to 16.3 min median, 29.1 to 23.0 min in the slowest tenth, 120 to 111 runner minutes."
+        },
+        "items": [
+          {
+            "id": "ci-measure.ac1",
+            "title": "Given a merged pull request without frontend or manifest changes, when its CI run is read, then both jobs report SKIPPED and `test` reports SUCCESS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-measure.ac2",
+            "title": "Given at least 40 finished CI runs after the merge, when they are measured, then the issue shows median, slowest tenth and runner minutes beside the expected values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-at-approval",
+        "title": "A: the 5-minute window starts at the approval, while CI runs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7336",
+          "files_scope": [
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/dashboard/server/services/auto-merge-waits-for-forge.ts",
+            "src/dashboard/server/routes/merge-train.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": true,
+          "foundationFor": [
+            "window-restarts",
+            "window-visible",
+            "window-docs"
+          ],
+          "inspectionDepth": "deep",
+          "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "Today auto-merge-scheduler.ts schedules only pull requests whose checks are green, and the door postAutoMergeSchedulePayload in routes/merge-train.ts asks the gate for `ready`. Let both accept a pull request that is approved at its head and lacks only what the forge has not finished: checks pending or not started, or mergeability not computed. That is the rule `waitsForForge` of auto-merge-executor.ts; move it to a shared module and use it in all three places. Red checks, a draft, changes requested and a conflict refuse as today. The executor already keeps a due row waiting for its checks (PAN-7238); it stays the only place that merges, and only through the full gate."
+        },
+        "items": [
+          {
+            "id": "window-at-approval.ac1",
+            "title": "Given a pull request approved at its head whose checks still run, when the scheduler passes, then a pending row exists with this head and scheduledMergeAt 5 minutes later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-at-approval.ac2",
+            "title": "Given red checks, a draft, changes requested, a conflict or an approval of an older head, when the scheduler passes, then no row is created and the skip reason names it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-at-approval.ac3",
+            "title": "Given a row whose 5 minutes are over while checks still run, when the executor ticks, then it merges nothing and keeps the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-at-approval.ac4",
+            "title": "Given that row, when every check is green, then the next executor tick merges it without a second window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-restarts",
+        "title": "A: a new push or a withdrawn approval starts the window again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7336",
+          "files_scope": [
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/lib/cloister/approval-at-head.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "auto-merge-executor.test.ts passes with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "A new push is covered: the executor blocks a row whose head moved, and the scheduler re-arms it. A withdrawn approval is not: processDueEntries reads only due rows, so an approval that is withdrawn and given again within the 5 minutes keeps the old time. On every tick the executor also looks at the pending rows that are not due, through the cached approval at the head (cachedApprovalAtHead, no forge read), and blocks a row whose approval is gone, so that the scheduler arms a new one. Implementation checkpoint: a withdrawal and a new approval between two looks are visible only through the time of the approval. If the gate facts can carry the time of the newest approval at the head, block a due row whose approval is newer than its scheduledAt. Fallback if they cannot: subscribe to onApprovalAtHeadChanged and block the row at the change to \"not approved\"."
+        },
+        "items": [
+          {
+            "id": "window-restarts.ac1",
+            "title": "Given a pending row, when the approval is withdrawn before the 5 minutes are over, then the row is blocked at the next tick and nothing merges",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-restarts.ac2",
+            "title": "Given an approval that is withdrawn and given again within the 5 minutes, when the old time is reached, then nothing merges, and the new row has a full 5 minutes from the second approval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-restarts.ac3",
+            "title": "Given a new push during the window, when the new head is approved, then the new row has a full 5 minutes from that approval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-restarts.ac4",
+            "title": "Given pending rows that are not due, when the executor ticks, then it makes no additional forge read for them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-visible",
+        "title": "A: the dashboard shows the window from the approval on",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7336",
+          "files_scope": [
+            "src/dashboard/server/services/merge-train-board.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/CarStatusPill.tsx",
+            "src/dashboard/server/services/__tests__/merge-train-board.test.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/CarStatusPill.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-train-board.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/merge-train/train/__tests__/CarStatusPill.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "a screenshot shows both states of the pill"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "The board gives a pending row the state `cooldown` with mergeAt and the row id for Cancel. With item window-at-approval that happens while CI still runs. When the time is over and checks still run, the pill must say what it waits for instead of 0:00, and Cancel must stay. Read docs in /pan-style-guide before the change; no new colour."
+        },
+        "items": [
+          {
+            "id": "window-visible.ac1",
+            "title": "Given a pending row while CI runs, when the board renders, then the car shows the countdown and Cancel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-visible.ac2",
+            "title": "Given a pending row whose time is over while CI runs, when the board renders, then the pill says that it waits for its checks and Cancel is still offered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-visible.ac3",
+            "title": "Given a click on Cancel in either state, when the request returns, then the row is cancelled and nothing merges this head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-docs",
+        "title": "A: the documents and the changelog say when the window starts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7336",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/MERGE-TRAIN.md",
+            "changelog.d/pan-7336.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Update the auto-merge sections of docs/MERGE-WORKFLOW.md and docs/MERGE-TRAIN.md and the header of auto-merge-scheduler.ts; add changelog.d/pan-7336.md, because a merge comes about 5 minutes earlier."
+        },
+        "items": [
+          {
+            "id": "window-docs.ac1",
+            "title": "Given the two documents, when the start of the window is described, then they say \"from the approval\" and name the two events that start it again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-docs.ac2",
+            "title": "Given changelog.d/pan-7336.md, when lint:docs runs, then the entry passes and says that approved pull requests merge about 5 minutes earlier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-by-path",
+        "title": "C: decide on path-based frontend shards",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "decision",
+          "issueLabel": "pan-7336",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [],
+          "expected_outputs": [
+            "a decision recorded on issue 7360"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "C has its own issue with the numbers: https://github.com/eltmon/overdeck/issues/7360. It is decided when B is measured, and it is not built under this issue."
+        },
+        "items": [
+          {
+            "id": "frontend-by-path.ac1",
+            "title": "Given the measurement of B, when the lead conversation decides, then issue 7360 records build or close with the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-by-path.ac2",
+            "title": "Given that decision, when this issue closes, then no path-based frontend shard was built under it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ci-positive-proof",
+        "to": "ci-join-jobs",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-join-jobs",
+        "to": "ci-pack-subject",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-pack-subject",
+        "to": "ci-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-path-check",
+        "to": "ci-positive-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-path-check",
+        "to": "ci-measure",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-positive-proof",
+        "to": "ci-measure",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-join-jobs",
+        "to": "ci-measure",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-pack-subject",
+        "to": "ci-measure",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-measure",
+        "to": "frontend-by-path",
+        "type": "blocks"
+      },
+      {
+        "from": "window-at-approval",
+        "to": "window-restarts",
+        "type": "blocks"
+      },
+      {
+        "from": "window-at-approval",
+        "to": "window-visible",
+        "type": "blocks"
+      },
+      {
+        "from": "window-restarts",
+        "to": "window-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "window-visible",
+        "to": "window-docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

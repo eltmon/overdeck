@@ -1,6 +1,7 @@
 import { renameSync, writeFileSync } from 'node:fs';
 
 import { runAcceptanceAfterVerification } from './factory-verification.js';
+import { markVerificationWorkerReviewable } from './verification-worker-supervisor.js';
 import {
   runVerificationForIssueInProcess,
   type VerificationRunnerOptions,
@@ -13,6 +14,7 @@ type WorkerRequest = {
   workspaceInfo: WorkspaceInfo;
   logPrefix: string;
   options: Pick<VerificationRunnerOptions, 'syncTargetBranch' | 'skipPlanChecklist'>;
+  runId: string;
   resultPath: string;
 };
 
@@ -32,7 +34,7 @@ try {
     request.workspacePath,
     request.workspaceInfo,
     request.logPrefix,
-    request.options,
+    { ...request.options, onQuickChecksPassed: () => markVerificationWorkerReviewable(request.issueId, request.runId) },
   );
   writeResult(request.resultPath, result);
   // PAN-6513: after the result exists, so review is not delayed; observe-only, never rejects.

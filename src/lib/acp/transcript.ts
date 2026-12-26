@@ -126,7 +126,8 @@ export async function readOwedAcpPrompts(path: string): Promise<ReadonlyArray<Ow
 export class AcpTranscriptWriter {
   private pending: Promise<void> = Promise.resolve();
 
-  constructor(private readonly path: string) {}
+  /** `redact` runs on every serialized line; it must keep the line valid JSON. */
+  constructor(private readonly path: string, private readonly redact: (line: string) => string = (line) => line) {}
 
   append(entry: AcpTranscriptEntryInput): Promise<void> {
     const completeEntry: AcpTranscriptEntry = {
@@ -143,7 +144,7 @@ export class AcpTranscriptWriter {
     };
     this.pending = this.pending.then(async () => {
       await mkdir(dirname(this.path), { recursive: true });
-      await appendFile(this.path, `${JSON.stringify(completeEntry)}\n`, "utf-8");
+      await appendFile(this.path, `${this.redact(JSON.stringify(completeEntry))}\n`, "utf-8");
     });
     return this.pending;
   }

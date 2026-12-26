@@ -9,11 +9,14 @@ vi.mock('../../lib/wsTransport', () => ({
 }))
 const openPathInDeck = vi.fn()
 vi.mock('../../lib/uiCommands/openPathInDeck', () => ({ openPathInDeck: (...args: unknown[]) => openPathInDeck(...args) }))
+const readFileAtPath = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/fileAtPath', () => ({ readFileAtPath }))
 const toastError = vi.hoisted(() => vi.fn())
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: toastError }) }))
 
 import { TestDeckNavigationProvider } from '../frame/deck/deckNavigation'
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore'
+import { useXbriefFileStore } from '../../lib/xbriefFileStore'
 import { OpenPathHost } from './OpenPathHost'
 
 function json(body: unknown, status = 200): Response {
@@ -34,6 +37,7 @@ function renderAt(url: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   useAddProjectDialog.getState().hide()
+  useXbriefFileStore.getState().close()
 })
 
 afterEach(() => {
@@ -63,6 +67,27 @@ describe('OpenPathHost', () => {
     await user.click(screen.getByRole('button', { name: 'Add project' }))
     expect(useAddProjectDialog.getState()).toMatchObject({ open: true, mode: 'existing', initialPath: '/x/y' })
     expect(openPathInDeck).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['outside every project', { error: 'outside-projects', kind: 'file' }],
+    ['with no explorer root', { error: 'no-root', projectKey: 'demo' }],
+  ])('opens a plan %s in the plan viewer (PAN-7058)', async (_label, answer) => {
+    fetchMock.mockResolvedValue(json(answer, 404))
+    readFileAtPath.mockResolvedValue({ text: '{}' })
+    renderAt('/open?path=%2Fx%2Fmy%20plan.json')
+    await waitFor(() => expect(useXbriefFileStore.getState().target).toEqual({ path: '/x/my plan.json' }))
+    expect(screen.queryByText(/Add it as a project/)).toBeNull()
+    expect(toastError).not.toHaveBeenCalled()
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('still offers the folder as a project for a .json file that is not a plan', async () => {
+    fetchMock.mockResolvedValue(json({ error: 'outside-projects', kind: 'file' }, 404))
+    readFileAtPath.mockRejectedValue(new Error('Unsupported file type'))
+    renderAt('/open?path=%2Fx%2Fpackage.json')
+    expect(await screen.findByText(/isn.t in a project\. Add it as a project\?/)).toBeInTheDocument()
+    expect(useXbriefFileStore.getState().target).toBeNull()
   })
 
   it('uses the server-provided repo-root folder, not the file’s immediate parent', async () => {

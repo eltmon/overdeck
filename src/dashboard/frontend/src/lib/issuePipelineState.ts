@@ -55,7 +55,8 @@ export function derivePipelineState(input: PipelineStateInput): PipelineState {
 
   switch (derived.state) {
     case 'merged':
-      return 'merged';
+      // PAN-7108: a kept ticket Overdeck already closed out completes the phase rail.
+      return derived.ticket?.closedOut ? 'done' : 'merged';
     case 'closed':
       return 'done';
     case 'ready':

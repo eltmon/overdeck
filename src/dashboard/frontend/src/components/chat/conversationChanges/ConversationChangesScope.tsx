@@ -30,7 +30,7 @@ export interface StageChangeActions {
   repoPathOfAbs(absPath: string): string | null;
   /** The dock's Changes diff view on `target`, stepping through `list` (D2-6). */
   openDiff(target: DockDiffTarget, list: readonly DockDiffTarget[]): void;
-  openBeside(rootPath: string, line?: number): void;
+  openBeside(rootPath: string, line?: number, view?: 'edit' | 'preview'): void;
   /** The Files tab with the path revealed. */
   reveal(rootPath: string): void;
   /** The Files tab filtered to this conversation's files (D2-7). */
@@ -61,7 +61,7 @@ function trimSlash(path: string): string {
 /** The query and the diff-window action both mounts share. */
 function useScopeChanges(conversation: Conversation, rootId: string | null) {
   const enabled = hasConversationChanges(conversation);
-  const { data } = useConversationChanges(conversation, 'conversation', { rootId, enabled });
+  const { data } = useConversationChanges(conversation, 'conversation', { rootId, enabled, live: false });
   const changes = enabled ? (data ?? null) : null;
   const openDiffWindow = useMemo(
     () => (filePath?: string) => openConversationDiffWindow(conversation, { filePath, rootId }),
@@ -90,8 +90,8 @@ function StageChangesScope({ conversation, deck, children }: { conversation: Con
         return absPath.startsWith(prefix) && absPath.length > prefix.length ? absPath.slice(prefix.length) : null;
       },
       openDiff: (target, list) => openDock({ tab: 'changes', changesScope: 'conversation', diff: target, diffList: list }),
-      openBeside: (rootPath, line) => {
-        openBeside(line === undefined ? { rootId, path: rootPath } : { rootId, path: rootPath, line });
+      openBeside: (rootPath, line, view) => {
+        openBeside({ rootId, path: rootPath, ...(line === undefined ? {} : { line }), ...(view ? { view } : {}) });
       },
       reveal: (rootPath) => openDock({ tab: 'files', reveal: { rootId, path: rootPath } }),
       showInFiles: () => openDock({ tab: 'files', filesFilter: 'mine' }),

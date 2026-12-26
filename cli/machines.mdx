@@ -599,7 +599,11 @@ What it does, in order:
    `~/.overdeck/runtime` (`npm install --prefix`, no `sudo`) and runs itself again from there.
    Every path the service uses points into that copy. A machine that already has that version
    skips the install.
-2. **Starts the dashboard.** A dashboard already running from this install is left alone.
+   The dashboard itself then runs from a copy of that runtime under
+   `~/.overdeck/dashboard-copies`, so an update of the runtime never replaces the files of the
+   dashboard that is running.
+2. **Starts the dashboard.** A dashboard already running from this install and build is left
+   alone; one running an older dashboard copy is replaced.
    Otherwise it starts one and waits up to two minutes for it. If a dashboard from another
    checkout held the port, it is replaced and the output says so.
 3. **Installs the service.** On Linux, the systemd user unit `overdeck-supervisor.service`:

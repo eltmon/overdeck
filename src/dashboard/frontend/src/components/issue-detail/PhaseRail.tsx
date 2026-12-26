@@ -29,6 +29,8 @@ export interface PhaseRailProps {
   /** The phase whose conversation/detail is currently open (highlighted). */
   activePhase?: Phase | null;
   onSelectPhase?: (phase: Phase) => void;
+  /** Tooltip of a skipped phase (`planSkippedReason`). */
+  skippedReason?: string;
   className?: string;
 }
 
@@ -37,6 +39,7 @@ const ACCENT: Record<PhaseStepState, string> = {
   current: 'bg-signal-review',
   attention: 'bg-destructive',
   pending: 'bg-muted opacity-60',
+  skipped: 'bg-muted opacity-60',
 };
 
 const NAME_TONE: Record<PhaseStepState, string> = {
@@ -44,9 +47,18 @@ const NAME_TONE: Record<PhaseStepState, string> = {
   current: 'text-signal-review-foreground',
   attention: 'text-destructive-foreground',
   pending: 'text-muted-foreground',
+  skipped: 'text-muted-foreground',
 };
 
-export function PhaseRail({ rail, agents, meta, activePhase, onSelectPhase, className }: PhaseRailProps) {
+const STATE_TEXT: Record<PhaseStepState, string> = {
+  done: 'done',
+  current: 'in progress',
+  attention: 'needs a look',
+  pending: 'queued',
+  skipped: 'skipped',
+};
+
+export function PhaseRail({ rail, agents, meta, activePhase, onSelectPhase, skippedReason, className }: PhaseRailProps) {
   return (
     <div
       data-component="phase-rail"
@@ -55,7 +67,8 @@ export function PhaseRail({ rail, agents, meta, activePhase, onSelectPhase, clas
       {PHASES.map((phase, i) => {
         const state = rail[phase];
         const agent = agents?.[phase];
-        const metaText = meta?.[phase] ?? (state === 'done' ? 'done' : state === 'current' ? 'in progress' : state === 'attention' ? 'needs a look' : 'queued');
+        // A date on a phase that did not happen would contradict it.
+        const metaText = (state === 'skipped' ? undefined : meta?.[phase]) ?? STATE_TEXT[state];
         // Clickable whenever a handler exists and the phase isn't explicitly
         // conversation-less — shells decide what a click means with no agent
         // (drawer: no-op; cockpit: falls back to the phase's default view).
@@ -67,6 +80,7 @@ export function PhaseRail({ rail, agents, meta, activePhase, onSelectPhase, clas
             data-phase={phase}
             data-state={state}
             disabled={!clickable}
+            title={state === 'skipped' ? skippedReason : undefined}
             onClick={() => clickable && onSelectPhase?.(phase)}
             className={cn(
               'relative min-w-0 px-3 pb-2 pt-2.5 text-left transition-colors',

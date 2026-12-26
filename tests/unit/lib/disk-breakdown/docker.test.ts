@@ -54,6 +54,15 @@ describe('parseDockerSystemDfVerbose', () => {
     });
   });
 
+  it('gives a volume that outlived its workspace a row of its own, with its date (PAN-7308)', () => {
+    const kept = { volume: 'myn-gauntlet_pgdata', project: 'myn-gauntlet', issueId: 'ABC-1', what: 'Postgres data', keptAt: '2026-12-01T00:00:00.000Z' };
+    const sources = parseDockerSystemDfVerbose(FIXTURE, NOW, [kept]);
+    expect(sources.find((source) => source.id === 'docker:volume-kept:myn-gauntlet_pgdata')).toMatchObject({
+      label: 'Postgres data · myn-gauntlet_pgdata', bytes: 700e6, issueId: 'ABC-1', candidateAction: 'remove-kept-volume', keptUntil: '2026-12-08T00:00:00.000Z',
+    });
+    expect(sources.find((source) => source.id === 'docker:volumes-named:myn-gauntlet')).toMatchObject({ bytes: 300e6, count: 1 });
+  });
+
   it('counts an N/A volume size as 0 bytes', () => {
     expect(sourceOf('docker:volumes-named:none')).toMatchObject({ bytes: 0, count: 1, candidateAction: null });
   });

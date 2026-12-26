@@ -18,6 +18,7 @@ import {
 } from './defaultConversationModel';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { shortModelLabel } from '../../lib/model-names';
+import { readSettings } from '../../lib/settingsRead';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
 import {
   HARNESS_OPTIONS,
@@ -66,18 +67,20 @@ const EFFORT_WITHOUT_XHIGH = EFFORT_LEVELS.filter((level) => level !== 'xhigh');
 const EFFORT_UP_TO_HIGH = EFFORT_LEVELS.filter((level) => compareEffort(level, 'high') <= 0);
 
 /** @deprecated Use string — exported for backward compatibility only. */
-export type ClaudeModelId = 'claude-fable-5-2' | 'claude-fable-5-1' | 'claude-fable-5' | 'claude-opus-5-5' | 'claude-opus-5' | 'claude-opus-4-8' | 'claude-opus-4-7' | 'claude-opus-4-6' | 'claude-sonnet-5-5' | 'claude-sonnet-5' | 'claude-sonnet-4-6' | 'claude-haiku-5-5' | 'claude-haiku-4-5-20251001';
+export type ClaudeModelId = 'claude-fable-5-2' | 'claude-fable-5-1' | 'claude-fable-5' | 'claude-opus-5-6' | 'claude-opus-5-5' | 'claude-opus-5' | 'claude-opus-4-8' | 'claude-opus-4-7' | 'claude-opus-4-6' | 'claude-sonnet-5-6' | 'claude-sonnet-5-5' | 'claude-sonnet-5' | 'claude-sonnet-4-6' | 'claude-haiku-5-5' | 'claude-haiku-4-5-20251001';
 
 /** Effort levels for known Anthropic models. Kept for backward compatibility. */
 export const MODEL_EFFORT_SUPPORT: Record<ClaudeModelId, readonly string[]> = {
   'claude-fable-5-2': EFFORT_LEVELS,
   'claude-fable-5-1': EFFORT_LEVELS,
   'claude-fable-5': EFFORT_LEVELS,
+  'claude-opus-5-6': EFFORT_LEVELS,
   'claude-opus-5-5': EFFORT_LEVELS,
   'claude-opus-5': EFFORT_LEVELS,
   'claude-opus-4-8': EFFORT_LEVELS,
   'claude-opus-4-7': EFFORT_LEVELS,
   'claude-opus-4-6': EFFORT_WITHOUT_XHIGH,
+  'claude-sonnet-5-6': EFFORT_LEVELS,
   'claude-sonnet-5-5': EFFORT_LEVELS,
   'claude-sonnet-5': EFFORT_LEVELS,
   'claude-sonnet-4-6': EFFORT_WITHOUT_XHIGH,
@@ -114,10 +117,12 @@ const FALLBACK_GROUPS: ModelGroup[] = [
       { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (1M context)', provider: 'anthropic', costDisplay: formatCost(24), costPer1MTokens: 24, effortLevels: EFFORT_LEVELS },
       { id: 'claude-fable-5-1', label: 'Claude Fable 5.1 (1M context)', provider: 'anthropic', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
       { id: 'claude-fable-5', label: 'Claude Fable 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-opus-5-6', label: 'Claude Opus 5.6 (1M context)', provider: 'anthropic', costDisplay: formatCost(12), costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
       { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(12), costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
       { id: 'claude-opus-5', label: 'Claude Opus 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15, effortLevels: EFFORT_LEVELS },
       { id: 'claude-opus-4-8', label: 'Claude Opus 4.8 (1M context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15, effortLevels: EFFORT_LEVELS },
       { id: 'claude-opus-4-7', label: 'Claude Opus 4.7 (1M context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
       { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
       { id: 'claude-sonnet-5', label: 'Claude Sonnet 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
       { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (200K context)', provider: 'anthropic', costDisplay: formatCost(9), costPer1MTokens: 9, effortLevels: EFFORT_WITHOUT_XHIGH },
@@ -291,6 +296,9 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   useEffect(() => {
     async function loadModels() {
       try {
+        // Before the wait below, so that both share one GET /api/settings (PAN-7369).
+        const settingsRead = readSettings();
+        settingsRead.catch(() => {}); // handled by allSettled, which attaches later
         await ensureDefaultConversationModel();
         const [availRes, orRes, settingsRes] = await Promise.allSettled([
           fetch('/api/settings/available-models').then((r) => r.json()) as Promise<
@@ -307,18 +315,18 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             models: Array<{ id: string; name: string; promptCostPer1M: number | null; supportsThinking: boolean }>;
             favorites: string[];
           }>,
-          fetch('/api/settings').then((r) => r.json()) as Promise<{
+          settingsRead as Promise<{
             models?: {
               provider_harnesses?: Partial<Record<string, Harness | ''>>;
               provider_default_harnesses?: Partial<Record<string, Harness>>;
             };
             experimental?: { showHarnessModelPermutations?: boolean };
-          }>,
+          } | null>,
         ]);
 
         const avail = availRes.status === 'fulfilled' ? availRes.value : {};
         const orData = orRes.status === 'fulfilled' ? orRes.value : { models: [], favorites: [] };
-        if (settingsRes.status === 'fulfilled') {
+        if (settingsRes.status === 'fulfilled' && settingsRes.value) {
           const defaults = settingsRes.value.models?.provider_default_harnesses ?? {};
           const overrides = settingsRes.value.models?.provider_harnesses ?? {};
           const nextProviderHarnesses: ProviderHarnesses = {};

@@ -1,0 +1,456 @@
+{
+  "version": "1",
+  "issueId": "PAN-7110",
+  "created": "2026-12-23T15:10:41.032Z",
+  "updated": "2026-12-23T21:55:38.514Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T19:12Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-23T19:12:41.467Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T19:20Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-23T19:20:23.611Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T19:43Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-23T19:43:30.485Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T20:17Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-23T20:17:14.852Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T20:31Z] review-agent → CHANGES-REQUESTED — seq 5",
+      "timestamp": "2026-12-23T20:31:25.104Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T20:31Z] coderabbit → FINDINGS — seq 6",
+      "timestamp": "2026-12-23T20:31:31.238Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T21:28Z] ci-monitor → FAILED — seq 7",
+      "timestamp": "2026-12-23T21:28:30.814Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-23T21:30:45.842Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T21:55Z] review-agent → CHANGES-REQUESTED — seq 8",
+      "timestamp": "2026-12-23T21:55:38.514Z"
+    }
+  ],
+  "items": {
+    "baseline": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T15:10:41.032Z",
+      "doneAt": "2026-12-23T15:17:47.951Z"
+    },
+    "baseline.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:17:47.951Z"
+    },
+    "baseline.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:17:47.951Z"
+    },
+    "baseline.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:17:47.951Z"
+    },
+    "extract-types-and-menu": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T15:17:56.934Z",
+      "doneAt": "2026-12-23T15:38:08.862Z"
+    },
+    "extract-types-and-menu.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:38:08.862Z"
+    },
+    "extract-types-and-menu.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:38:08.862Z"
+    },
+    "extract-types-and-menu.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:38:08.862Z"
+    },
+    "extract-types-and-menu.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:38:08.862Z"
+    },
+    "archived-read": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T15:38:24.007Z",
+      "doneAt": "2026-12-23T15:46:28.583Z"
+    },
+    "archived-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:46:28.583Z"
+    },
+    "archived-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:46:28.583Z"
+    },
+    "archived-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:46:28.583Z"
+    },
+    "archived-read.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:46:28.583Z"
+    },
+    "archived-read.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:46:28.583Z"
+    },
+    "thread-layout": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T15:51:53.921Z",
+      "doneAt": "2026-12-23T16:00:16.889Z"
+    },
+    "thread-layout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:00:16.889Z"
+    },
+    "thread-layout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:00:16.889Z"
+    },
+    "thread-layout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:00:16.889Z"
+    },
+    "thread-layout.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:00:16.889Z"
+    },
+    "thread-layout.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:00:16.889Z"
+    },
+    "open-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T16:00:24.979Z",
+      "doneAt": "2026-12-23T16:07:09.556Z"
+    },
+    "open-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:07:09.556Z"
+    },
+    "open-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:07:09.556Z"
+    },
+    "open-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:07:09.556Z"
+    },
+    "row-content": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T16:16:30.932Z",
+      "doneAt": "2026-12-23T16:28:05.036Z"
+    },
+    "row-content.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:28:05.036Z"
+    },
+    "row-content.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:28:05.036Z"
+    },
+    "row-content.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:28:05.036Z"
+    },
+    "row-content.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:28:05.036Z"
+    },
+    "row-content.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:28:05.036Z"
+    },
+    "thread-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T17:05:57.472Z",
+      "doneAt": "2026-12-23T17:25:40.642Z"
+    },
+    "thread-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:25:40.642Z"
+    },
+    "thread-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:25:40.642Z"
+    },
+    "thread-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:25:40.642Z"
+    },
+    "thread-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:25:40.642Z"
+    },
+    "thread-list.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:25:40.642Z"
+    },
+    "archived-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T17:25:47.885Z",
+      "doneAt": "2026-12-23T17:31:22.155Z"
+    },
+    "archived-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:22.155Z"
+    },
+    "archived-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:22.155Z"
+    },
+    "archived-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:22.155Z"
+    },
+    "archived-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:22.155Z"
+    },
+    "archived-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:22.155Z"
+    },
+    "details-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T17:31:29.610Z",
+      "doneAt": "2026-12-23T17:37:41.090Z"
+    },
+    "details-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:37:41.090Z"
+    },
+    "details-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:37:41.090Z"
+    },
+    "details-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:37:41.090Z"
+    },
+    "details-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:37:41.090Z"
+    },
+    "tree-keys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T17:37:47.560Z",
+      "doneAt": "2026-12-23T17:44:20.891Z"
+    },
+    "tree-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:44:20.891Z"
+    },
+    "tree-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:44:20.891Z"
+    },
+    "tree-keys.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:44:20.891Z"
+    },
+    "tree-keys.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:44:20.891Z"
+    },
+    "select-mode": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T17:44:27.745Z",
+      "doneAt": "2026-12-23T17:48:34.190Z"
+    },
+    "select-mode.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:48:34.190Z"
+    },
+    "select-mode.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:48:34.190Z"
+    },
+    "select-mode.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:48:34.190Z"
+    },
+    "phone-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T17:48:41.061Z",
+      "doneAt": "2026-12-23T17:55:41.260Z"
+    },
+    "phone-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:55:41.260Z"
+    },
+    "phone-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:55:41.260Z"
+    },
+    "phone-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:55:41.260Z"
+    },
+    "phone-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:55:41.260Z"
+    },
+    "browser-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T17:55:42.523Z",
+      "doneAt": "2026-12-23T18:29:20.113Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T18:00:43.771Z",
+      "doneAt": "2026-12-23T18:02:59.134Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:02:59.134Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:02:59.134Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:02:59.134Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:02:59.134Z"
+    },
+    "docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:02:59.134Z"
+    },
+    "browser-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:29:20.113Z"
+    },
+    "browser-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:29:20.113Z"
+    },
+    "browser-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:29:20.113Z"
+    },
+    "browser-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:29:20.113Z"
+    },
+    "browser-proof.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:29:20.113Z"
+    },
+    "speed-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T18:29:30.453Z",
+      "doneAt": "2026-12-23T18:31:35.149Z"
+    },
+    "speed-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:31:35.149Z"
+    },
+    "speed-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:31:35.149Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T19:12:41Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7110\n\nPull request: https://github.com/eltmon/overdeck/pull/7127 (head `be1f0c33`)\n\nSource: check_run:test-frontend\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158861070873/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51412794853/job/158861070873  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T19:20:23Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7110\n\n# Review — PAN-7110\n## Verdict: CHANGES REQUESTED — on the phone, tapping the pulsing \"click to answer\" mark of a waiting conversation does nothing\n\nFive blockers, all small. A sixth, the red CI job, was fixed by a commit pushed during this review. The layout, the archived read, the open state, the keyboard and the speed work are sound.\n\n## Context\n- Run ID: agent-pan-7110-review-be1f0c33\n- Manifest: `.pan/review/agent-pan-7110-review-be1f0c33/context.json`\n- Branch / workspace: `feature/pan-7110`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7110`, PR #7127\n- HEAD reviewed: 39038954ac129cd9f0545a6d213191c228ab3f86. The full review was done at be1f0c331cb61d57bfcf59efcd827e62436b8260, the dispatched HEAD. Two commits arrived during it; they change two test files and the continue file, and were reviewed as a diff\n- Base / prior cycle SHA: ced55e16f318418aa74e2fd8743dc63806cdf780 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness] The needs-you mark on the phone is a dead button — `src/dashboard/frontend/src/components/mobile/MobileConversationThreads.tsx:151`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-11; exposed control with a no-op handler)\n- Trigger and changed-code connection: a conversation with `pendingInputCount > 0` (question, plan approval, pane choice) in the phone list. `resolveConversationStatus` returns `pending-input`, and `ConversationStatusSlot` then always draws `AwaitingInputIndicator` with an `onClick`. That is a real `<button>` labelled \"Question waiting — click to answer\" which calls `stopPropagation()` and then the handler. This PR passes `noop` for both handlers.\n- Expected / observed / impact: a tap should open the conversation. Nothing happens, and the row's own tap is swallowed. Before this PR the whole phone row was one button, so every tap on it opened the conversation. The dead spot is the one pulsing element on exactly the rows that wait for the operator.\n- Evidence: runtime probe in a scratch folder, rendering `MobileConversations` with one `askUserQuestion` row: label `Question waiting — click to answer`, `onOpen` calls after tapping the mark = 0, after tapping the row = 1. The probe's row was hand-built with `pendingInputCount: 1` and no `approvalWaitingSince`; `conversation-list.ts` fills those two fields separately, but no live server row was captured. No existing test covers it; the 44 px check in the browser spec selects only `button[aria-expanded]`.\n- Fix: pass handlers that open the conversation (`() => onOpen(conversationRouteKey(conv))`) for both props, or draw the mark without a button on the phone. Add a test that taps the mark.\n\n### [requirements] At the narrowest column width a conversation can no longer be starred from the list — `src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css:189`\n- Severity: !\n- Classification / requirement scope: implementation defect caused by a wrong premise in the PRD; in_pr_scope (FR-8 \"favorite … keep working\"; D-19)\n- Trigger and changed-code connection: the left column at 240 px, its minimum and a width this issue tests. The container rule for 245 px or less hides `.wide`, which includes Favorite.\n- Expected / observed / impact: D-19 hides Settle, Favorite and Beside because \"the menu has them\". The menu has Settle and Beside, but no Favorite item, in `ConversationRowMenu.tsx`, `TriageMenuItems.tsx` or the other menu parts. So no row can be starred or unstarred from the list at that width; the open conversation's header menu still can. `features/conversations.mdx` tells users the opposite: \"Settle, Favorite and Open beside move into the menu only.\"\n- Evidence: the shipped CSS in Chromium. At 240 px Favorite is hidden; at 264 px it is shown. On `main` the star was a control on the row with no width rule.\n- Same cause on touch screens: `@media (hover: none)` (line 179) hides everything but ⋮, and the menu has neither Stop nor Favorite. WI-6 asked only for ⋮ to be always visible.\n- Fix: add Favorite or Unfavorite to the row menu, and Stop for live rows, or keep those buttons visible. Correct D-19.\n\n### [requirements] Selecting a conversation breaks every thread's shared edge and spine — `src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx:522`, `styles/conversation-thread.module.css:251`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-1; WI-11 \"`--pad` becomes 28 px, as in the mockup's `.picking`\")\n- Trigger and changed-code connection: Select, Shift click, or Ctrl click without a beside opener, while any open thread is in the list. Only the root row gets `.picking`, so only the root moves 22 px right. Its successors, lanes, bar and spine stay at 6 px.\n- Expected / observed / impact: in the mockup the rule is `.picking .row{--pad:28px}`, set on the panel, so every row moves together and only roots draw the box. Here the root's mark and spine no longer meet the next member's, and the root looks nested under its own successors. FR-1 promises one spine and one left edge at any chain length.\n- Evidence: the shipped CSS file rendered in Chromium with the classes the components set. Not picking: root and successor marks both at x=28, spine at 26. Picking: root mark at x=50 and spine at 48; successors still at 28 and 26. The unit test only counts checkboxes, and neither the browser spec nor `comparison.md` covers select mode.\n- Fix: apply the 28 px pad to every row while a selection exists (for example a class on the rows element, which also avoids a new prop on the memoized rows). Keep the checkbox on roots. Assert the shared x position in the browser spec with a selection active.\n\n### [requirements] None of the nine new frontend test files runs in CI — `scripts/frontend-test-subset.txt:1`\n- Severity: !\n- Classification / requirement scope: validation gap; in_pr_scope (PRD \"Repo rules that apply\": \"New must-run unit tests go in `scripts/frontend-test-subset.txt`, sorted\")\n- Trigger and changed-code connection: CI's `test-frontend` job runs only the files in that list. This branch does not touch it.\n- Expected / observed / impact: these files are missing: `ConversationDetailsCard.test.tsx`, `ConversationList.archived.test.tsx`, `ConversationList.keys.test.tsx`, `ConversationList.select.test.tsx`, `ConversationList.threads.test.tsx`, `ConversationRowContent.test.tsx`, `conversation-thread.test.ts`, `useThreadOpenState.test.ts` (all in `src/components/CommandDeck/__tests__/`) and `src/components/mobile/__tests__/MobileConversationThreads.test.tsx`. They are the main proof for most acceptance criteria. Coverage also went backwards: the `preferredSuccessorId` tests ran in CI inside `conversation-tree.test.ts`, and their replacement does not. A green CI run says nothing about these 94 tests.\n- Evidence: exact-line lookup of each added test path in the list; `package.json` `test:frontend-subset`; `.github/workflows/ci.yml` `test-frontend`. All nine pass locally at this HEAD (94 tests).\n- Fix: add the nine paths in sorted position.\n\n### [requirements] The mockup comparison is of an older build, and the PR says it must be redone before merge — `docs/design/pan-7110/comparison.md:15`\n- Severity: !\n- Classification / requirement scope: validation gap; in_pr_scope (WI-13). The criterion is met as worded, because every row names a difference and a reason. This blocks because the branch itself sets the retake as a condition of merging, and an approval would release it\n- Trigger and changed-code connection: the last commits changed the lane line, side branch and linked row after the screenshots were taken.\n- Expected / observed / impact: the file states that its screenshots predate those fixes and that the 320 px Broadsheet dark and 390 px phone grids \"are to be retaken … before this PR merges\". Every one of its 32 rows ends \"screenshot to retake\", and the PR body repeats it. The Ledger rows also carry a broken phrase (\"different, except Latest titles stay…\").\n- Evidence: the document, and the PR body section \"Before merge: screenshots and browser proof\".\n- Fix: retake the two named grids on the fixed build, and rewrite the rows to describe the current build.\n\n## Non-blocking Findings\n\n- **Fixed during this review: stale `ConversationRow` props in two test files.** At be1f0c33 CI job 158861070873 (`test-frontend`) failed 10 tests in `TriageMenuItems.test.tsx` and `VaultBrowseCopy.test.tsx` with `Cannot read properties of undefined (reading 'conv')`. Commit 64ca62414cf builds those rows with `threadRowOf` and keeps the behavior assertions.\n\n- **~ A stalled lane shows an unexplained red icon.** `ConversationStatusSlot.tsx`, case `stalled`, draws an `aria-hidden` glyph with no tooltip, because \"the stalled text badge on the meta line carries the accessible label\". A lane has no meta line, so nothing on the row says \"Stalled\", for sighted or screen-reader users. Probe text of a stalled lane: `Builder 1`, the key, the model, and no status. Before this PR the lane row said \"Waiting on agent — no activity since…\". Give the glyph the `status.label` tooltip and accessible name, as column B does. In the same way a lane's spawn error text is no longer on the row or in the details card; it is still in the conversation pane.\n- **~ Specification concern: other lane signals have no home.** The table \"Where every signal goes\" sends the pull request mark, the schedule chip and the machine chip to the meta line, but WI-6 gives lanes a single line without one. The code follows WI-6, so these marks left lane rows. Machine is in the details card; pull request and schedule are not. Decide in the PRD, or add them to the card.\n- **~ The row's accessible name hides its state.** `aria-label={title}` on the `treeitem` replaces the name from its content, so a screen reader hears the title without Working, Needs you or Latest. The old row had no `aria-label`. Drop it, or include the status and the tag.\n- **~ \"Full name and details\" is missing from linked rows' menu.** `ConversationRowMenu.tsx` excludes `origin === 'linked'`, although WI-9 names no exception and the card has a Machine fact for them. Hover and `i` still open it.\n- **? A hover card can open for a row that is gone.** The 550 ms timer in `ConversationDetailsCard.tsx` keeps the row element. If a scroll unmounts the row first, React sends no pointer leave and the card would be placed from an empty rectangle, near the window's top left. Checking `anchor.isConnected` in the timer closes it. From reading only, not reproduced.\n- **? The hover group may cover a clicked row's title.** `.row:focus-within > .acts` also matches mouse focus, where the mockup uses `:focus-visible`. Matters only if focus stays on the row after a click; not checked live.\n- **? Details card status.** It is computed with `usageLimited: false` and from the raw list, so a limited row can read \"Working\" or \"Idle\" in the card.\n- **Nits.** `latestSuccessorId` is now used only by its test, and its comment says \"until it draws threads\". `ConversationRow.tsx:252` still uses `styles.linkedRowOffline`, whose CSS this PR removed. `after.json` keeps the note \"Measured on the UI before the thread design\".\n- **Stub findings from the manifest.** `ConversationRowContent.tsx:87` `return null` is a lane without a badge, which is correct. The two no-op handlers in `ConversationRowContent.test.tsx` are test props. The real no-op handler is the first blocker, which the scan missed.\n\nCodeRabbit posted no findings; Semgrep is absent.\n\n## Coverage\n\n### Changed files (85)\n| Files | Result |\n| --- | --- |\n| `conversation-archived-children.ts` (route and lib), `conversation-select.ts`, `conversation-list.ts`, `conversations.ts`, `server.ts`, `route-scopes.ts`, `telemetry.ts` | Reviewed, no defect |\n| `conversation-archived-children-route.test.ts`, `route-scopes-phone.test.ts`, `no-loss-matrix.ts` | Reviewed |\n| `conversation-thread.ts`, `conversation-tree.ts`, `useThreadOpenState.ts`, `useArchivedChildren.ts`, `conversation-api.ts`, `laneBadge.ts` | Reviewed; one dead export |\n| `ConversationList.tsx`, `ConversationRow.tsx`, `ConversationThreadRow.tsx`, `VirtualConversationRows.tsx`, `conversation-thread.module.css` | Reviewed; select-mode blocker |\n| `MobileConversationThreads.tsx`, `MobileConversations.tsx` | Reviewed; dead mark blocker |\n| `ConversationRowContent.tsx`, `ConversationRowMenu.tsx`, `ConversationDetailsCard.tsx`, `ConversationStatusSlot.tsx`, `conversationStatus.ts`, `conversationMeta.ts`, `ConversationProviderTag.tsx`, `LinkedConversationRow.tsx`, `PullRequestBadge.tsx`, `ConversationsSection.tsx`, `useConversationMutations.ts`, `index.css` | Reviewed; advisories above |\n| `conversation-types.ts` | Reviewed; compared with the old definitions, only `archivedChildCount` is new |\n| Removed: `ConversationMetaLine.tsx`, `fallbackBadge.ts` and its test, `conversation-successors.module.css`, classes of `command-deck.module.css` | Checked that no remaining source uses a removed class, except `linkedRowOffline` above |\n| 9 new and 8 changed frontend unit test files, `threadRowFixture.ts` | New files read and run; changed files read as diffs; all 17 run and pass. `TriageMenuItems.test.tsx` and `VaultBrowseCopy.test.tsx`, changed by the later commit, also read and run |\n| Browser specs, profiling specs and `conversation-thread-rows.ts` | Reviewed; not run here |\n| `baseline.json`, `after.json`, `comparison.md` | Compared; comparison is a blocker |\n| Docs, style guide, dev skill, changelog, telemetry doc | Reviewed; the narrow-width menu claim is false |\n| `circular-deps-baseline.txt`, `manual-memo-baseline.txt` | Reviewed; both only drop |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | PRD read; spec and continue are planning records, used for the criteria |\n\n### Dimensions\n- **Correctness:** traced layout rules 1 to 11, critic and refused-link parents, parent cycles, closed members with a hidden selection, retry and refetch keys, key handling with unmounted rows, and phone taps.\n- **Security:** the new route checks origin, uses a bound parameter and asks for `read:conversations`, the same as the list. The isolated-agent fence refuses unlisted reads by default. No new injection, path or secret exposure found.\n- **Performance:** the count is one correlated subquery on `conversations_parent_idx`; the read is one indexed query. Rows stay virtualized and memoized. Measured medians: load 778.2 to 714.6 ms (0.92x), scroll 510.0 to 419.6 ms (0.82x), mounted rows 18 to 19.\n- **Requirements and UX:** matrix below.\n\n### Acceptance criteria\n\"Local\" means the named test passed locally (see Verification for which commit). \"CI pending\" means the browser spec had no result yet.\n\n| Item | Criteria | Status | Evidence |\n| --- | --- | --- | --- |\n| baseline | widths; medians of 5 with row and DOM counts; exclude line | Met | `baseline.json`, first line of the spec |\n| extract-types-and-menu | unchanged assertions; menu order; list under 1000 lines; no new cycle | Met | item commit, menu diff (Select and details were added by later items), CI `lint` green, list is 702 lines |\n| thread-layout | chain, main line, lanes and critics, hidden selection, archived states | Met | `conversation-thread.test.ts`, local only |\n| archived-read | count and read agree; index; 404; phone scope; archived lane | Met | route test and `route-scopes-phone.test.ts`, local |\n| open-state | stored names; nested member persists; archived line not stored | Met | `useThreadOpenState.test.ts`, local only |\n| row-content | signal table; fallback sentence; Continued link; activity words; lane line | Met for members and branches; stalled and failed words absent on lanes (advisory) | `ConversationRowContent.test.tsx`, local only; probe |\n| thread-list | one edge, one Latest; poll isolation and bar move; close persists; existing behavior; Enter, Space and summary | Unmet: Favorite is lost at 240 px, and threads break while selecting; the rest met | CSS probes, list and row tests (local) |\n| archived-rows | no request while closed; one on open; error and Retry; click opens; none on Favorites | Met | `ConversationList.archived.test.tsx`, local only |\n| details-card | sources; lane facts; 550 ms; pinned and Escape | Met | `ConversationDetailsCard.test.tsx`, local only |\n| tree-keys | End over 300 rows; Right; Left; inner controls keep keys | Met | `ConversationList.keys.test.tsx`, local only |\n| select-mode | boxes on roots only; Select item; Escape | Met as worded; the layout breaks (blocker above) | `ConversationList.select.test.tsx`, local only |\n| phone-list | chain; cross-project root; archived tap; 44 px and no sideways scroll | First three met; last unverified | mobile test, local only; browser spec, CI pending |\n| browser-proof | one x position; widths; at most 45 rows; states covered; comparison table | Widths met by the JSON files; comparison table present but stale (blocker above); the rest unverified | CI `test-e2e` pending; that job runs the new spec |\n| speed-proof | same measurements; ratios within 1.15 and in the PR body | Met | `after.json`, PR body |\n| docs | the five named pages and the changelog | Met | diffs; CI `lint` green; one false sentence (Favorite blocker) |\n\nNon-goals: none violated. No flag, setting, unread mark, phone menu or unarchive action was added.\n\n## Verification\n- CI on the current HEAD had only just started, so nothing there is verified yet.\n- CI on be1f0c33, last read before the branch moved. Failed: `test-frontend` (cause fixed since). Pending: `test-e2e`. Passed: `build (22)`, `lint` with all four groups (including `lint-group (effect)`, which covers the Effect diagnostics), all four `test-shard` jobs, `test-browser`, `bare-host-linux`, `bare-host-macos`, `integrations`, `mobile-android`, clean install.\n- `overdeck/test`: verification gate passed (install and typecheck; tests run on CI).\n- Ran the nine new frontend test files (94 tests), the eight changed ones (293 tests) and the two server files (14 tests): all passed. These ran at be1f0c33; the later commits do not touch their sources. At the current HEAD the two repaired files pass as well (25 tests).\n- Scratch probes, outside the repository: the phone mark tap, stalled and spawn-failed lanes, row positions with and without `.picking`, and the hover buttons at 240 px, 264 px and on touch. The CSS probes used the shipped CSS file with hand-written row markup, not the built dashboard.\n- Not run: the full suite, the browser specs and any live dashboard.\n\n## Scope Note\nCI had not finished on the current HEAD when this verdict was written. A failure there is a separate finding.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7110/.pan/review/agent-pan-7110-review-be1f0c33/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7110 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T19:43:30Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7110\n\nPull request: https://github.com/eltmon/overdeck/pull/7127 (head `39038954`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158889859097/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51416604811/job/158889859097  \n*(No log excerpt available.)*\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158874240437/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51416604811/job/158874240437  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T20:17:14Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7110\n\nPull request: https://github.com/eltmon/overdeck/pull/7127 (head `941597ec`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158912759424/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51423183573/job/158912759424  \n*(No log excerpt available.)*\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158897200552/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51423183573/job/158897200552  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T20:31:25Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7110\n\n# Review — PAN-7110\n## Verdict: CHANGES REQUESTED — Rename on a lane shows no input and leaves the row without its actions\n\nAll code findings from the first review are fixed. Four blockers remain: two product defects that review missed, one red browser spec, and the comparison document, whose update exists only as an uncommitted change.\n\n## Context\n- Run ID: agent-pan-7110-review-39038954\n- Manifest: `.pan/review/agent-pan-7110-review-39038954/context.json`\n- Branch / workspace: `feature/pan-7110`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7110`, PR #7127\n- HEAD reviewed: 941597ece4c7ec63877fa7acf4a78a247ad37722. The dispatch named 39038954, but the branch moved to the fix commits 00761b89d89 and 941597ece4c before this verdict. This report judges the newer HEAD.\n- Base / prior cycle SHA: ced55e16f318418aa74e2fd8743dc63806cdf780 / be1f0c331cb61d57bfcf59efcd827e62436b8260 (full review; report in `.pan/review/agent-pan-7110-review-be1f0c33/review.md`)\n- Three files have uncommitted changes in the workspace (`comparison.md`, the thread spec, the continue file). They are not part of the reviewed HEAD.\n\n## Prior blockers\n| Finding at be1f0c33 | Status at 941597ec |\n| --- | --- |\n| Phone needs-you mark was a dead button | Fixed: the mark is no longer a button, the row's tap opens the conversation, and a test covers it |\n| Favorite unreachable at 240 px; Stop and Favorite on touch | Fixed: both are in the row menu, with tests; the docs match |\n| Select mode broke the shared edge | Fixed: the padding applies to every row through the rows element |\n| Nine new test files not in CI | Fixed: all nine are listed, and `test-frontend` passes |\n| Comparison made on an older build | Open: see blocker 4 |\n\nThe advisories on the stalled lane label, details card facts, accessible row name, limited status, hover timer on a removed row and mouse focus are fixed too.\n\n## Blocking Findings\n\n### [correctness] Renaming a lane does nothing and removes the row's actions — `src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx:184`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (signal table: \"Rename input: in place of the title\"; FR-8). Raised by CodeRabbit, confirmed here.\n- Trigger and changed-code connection: ⋮, then Rename, on a lane row. `ConversationRow` sets `editingName`, passes the input as `titleSlot` and hides the hover group. The new `lane` branch of `ConversationRowContent` never draws `titleSlot`.\n- Expected / observed / impact: an input should replace the key. No input appears, so nothing can commit or cancel the edit. The row loses its ⋮, Stop and Favorite buttons until it unmounts. On `main` the input was drawn for every row kind.\n- Evidence: probe on the real list. Successor: input shown. Lane: no input, and no ⋮ button left.\n- Fix: draw `titleSlot` in place of the key in the lane branch, and add a test that renames a lane.\n- Why it was missed: the first review checked the rename input on member rows only.\n\n### [correctness] The details card names the wrong source when an earlier source is archived — `src/dashboard/frontend/src/components/CommandDeck/ConversationDetailsCard.tsx:92`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (criterion: \"the titles of all its sources in order\"; FR-10, D-9). Raised by CodeRabbit, confirmed here.\n- Trigger and changed-code connection: chain A, B, C with A archived, so A is not in the list. Open C's card. `sourcePath` reaches the missing A through B, but labels it with the stored parent of C.\n- Expected / observed / impact: \"A, B\". The card shows B twice and never names A. Archiving the first conversation of a chain is ordinary use, and the card exists to give this path.\n- Evidence: probe on the real list: `Title B > Title B > Continued from the line above`.\n- Fix: keep the conversation whose parent is being resolved and use its `originalParentLabel` or `parentConversationName`. Add a test with a missing first source.\n\n### [requirements] CI `test-e2e` fails on this issue's own browser spec — `src/dashboard/frontend/tests/pan-7110-conversation-thread.spec.ts:119`\n- Severity: !\n- Classification / requirement scope: validation gap; in_pr_scope (browser-proof)\n- Trigger and changed-code connection: the select-mode step added in 00761b89d89 looks for the ⋮ button of row `guide` and times out after 10 s.\n- Expected / observed / impact: 335 passed, 1 failed, 4 did not run. The four are the rest of this file: the Ledger look, title widths, the 45-row limit and the phone list. The required `test` job is red.\n- Evidence: job 158897200552 at 941597ec. At 39038954 this file was not among the failures, so the new step is what breaks.\n- Likely cause, not verified: with 21 lanes open at 320 px, `guide` sits below the mounted window, so its row does not exist. If so, the uncommitted change, which clicks the title of the same row, fails in the same way.\n- Fix: select a row that is certainly mounted, or scroll `guide` into view first, and get a green run.\n\n### [requirements] The committed comparison still describes the old build — `docs/design/pan-7110/comparison.md:15`\n- Severity: !\n- Classification / requirement scope: validation gap; in_pr_scope (WI-13)\n- Trigger and changed-code connection: at this HEAD all 32 rows still say \"screenshot to retake\", and the file and PR body make the retake a condition of merging.\n- Expected / observed / impact: an uncommitted rewrite says the screenshots were retaken at 941597ec and calls the states \"same\". It looks complete, but only committed content can be approved.\n- Evidence: `git show HEAD:docs/design/pan-7110/comparison.md`; workspace diff.\n- Fix: commit it, and update the \"Before merge\" section of the PR body. It says the thread spec checks select mode, so commit it together with a passing spec.\n\n## Non-blocking Findings\n\nCodeRabbit's other findings, each checked by reading the code:\n- **~ Selection docs are wrong for the main list.** `features/conversations.mdx` lists Ctrl or Cmd click as a way to select. The left column always passes `onOpenBeside`, so that click opens beside. Name Shift click and **Select**.\n- **~ A pending hover can unpin a card.** Pressing `i` within 550 ms of the pointer reaching a title pins the card; the timer then calls `show(…, false)`. Clear the timer when pinning.\n- **~ Closing a parent hides a selected archived row.** `hidden` holds live rows only, so D-6 does not cover archived ones. The PRD does not say whether it should.\n- **~ The card can say Idle while the row says Needs you.** It gets the raw list, without the agent-request and pane-choice overlays.\n- **~ A tall card can run past a short window.** `.details` has no `max-height` or scroll.\n- **~ On the phone, a parent with only archived children has no toggle for assistive technology.** Its summary is empty and the chevron is `aria-hidden`. Touch works.\n- **~ Linked rows have no \"Full name and details\" item,** and the docs do not say so. Repeated from the first review.\n- **? Archived rows can be up to 30 s stale** when the count returns to an earlier value after a restore. Narrow case.\n- **? Verification commands in the planning spec** use the root Vitest config. Planning record only; no product effect.\n\nNew: on the phone, Continued, the pull request number and a builder's verdict are now plain text, because they were smaller than 44 px. The uncommitted comparison lists this; the PR body should too.\n\nStub findings from the manifest are unchanged and harmless: a lane without a badge returns null, and two test props are no-ops. Semgrep is absent.\n\n## Coverage\n\n### Changed files\n- The first review covered 85 files at be1f0c33. Its ledger still applies to every file not listed here.\n- Read in full as a diff from be1f0c33: `ConversationDetailsCard.tsx`, `ConversationList.tsx`, `ConversationRow.tsx`, `ConversationRowContent.tsx`, `ConversationRowMenu.tsx`, `ConversationStatusSlot.tsx`, `ConversationThreadRow.tsx`, `VirtualConversationRows.tsx`, `conversation-thread.ts`, `conversation-thread.module.css`, `MobileConversationThreads.tsx`, the unit tests changed with them, `TriageMenuItems.test.tsx`, `VaultBrowseCopy.test.tsx`, `frontend-test-subset.txt`, `features/conversations.mdx`, `after.json`, and the specs `pan-2355`, `pan-5045`, `pan-6600`, `pan-6610` and `pan-7110`.\n- Not read in full: the one-line note change in `pan-7110-list-baseline.spec.ts` and the continue file.\n\n### Dimensions\n- **Correctness:** two defects above. The other changes behave as intended.\n- **Security:** no server, route or scope change since the first review, which found none.\n- **Performance:** one class on the rows element replaces a per-row class; no new per-row work or request.\n- **Requirements and UX:** below.\n\n### Acceptance criteria\n| Item | Status | Evidence |\n| --- | --- | --- |\n| baseline, extract-types-and-menu, thread-layout, open-state, speed-proof | Met | First review; `test-frontend`, `build` and `lint` pass at this HEAD |\n| archived-read | Met | `test-shard` jobs pass at this HEAD |\n| row-content | Met for the listed criteria; the rename input is missing on lanes | Probe, blocker 1 |\n| thread-list | Met, except rename on a lane | `test-frontend` passes; probe |\n| archived-rows, tree-keys, select-mode | Met | Tests now run in CI and pass |\n| details-card | Sources criterion unmet with a missing first source; the rest met | Probe, blocker 2 |\n| phone-list | Threads, cross-project root and archived tap met; 44 px and no sideways scroll unverified at this HEAD | `test-frontend`; the phone browser test did not run |\n| browser-proof | Unverified at this HEAD; comparison stale | Blockers 3 and 4 |\n| docs | Met, with the selection sentence to correct | Diff |\n\nNon-goals: none violated.\n\n## Verification\n- `gh pr checks 7127` at 941597ec. Failed: `test-e2e`, and `test`, which depends on it. Passed: `build (22)`, `lint` with all four groups (including Effect diagnostics), `test-frontend`, all four `test-shard` jobs, `test-browser`, `bare-host-linux`, `bare-host-macos`, `integrations`, `mobile-android`, clean install.\n- Scratch probe outside the repository: rename on a successor and a lane, and the source path with an archived first source.\n- Not run: the full suite, the browser specs and any live dashboard. The retaken screenshots were not inspected.\n\n## Scope Note\nThe work agent was still editing during this review. The next request should come after its changes are committed and `test-e2e` is green.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7110/.pan/review/agent-pan-7110-review-39038954/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7110 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 6,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-23T20:31:31Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7110 (PR #7127)\n\nCodeRabbit posted 11 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5037932443 · .pan/specs/2026-12-23-PAN-7110-conversation-list-draw-successors-as-one-thread-with-lanes-and-archived-children-design-b-of-pan-6953.xbrief.json:185 [Minor]: Use the frontend configuration for frontend verification.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932443\n- Thread 5037932447 · features/conversations.mdx:130 [Minor]: Document the linked-row menu exception.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932447\n- Thread 5037932451 · features/conversations.mdx:141 [Minor]: Remove Ctrl/Cmd-click from the selection instructions.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932451\n- Thread 5037932458 · src/dashboard/frontend/src/components/CommandDeck/conversation-thread.ts:210 [Minor]: Preserve selected archived rows when a member closes.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932458\n- Thread 5037932469 · src/dashboard/frontend/src/components/CommandDeck/ConversationDetailsCard.tsx:63 [Minor]: Do not let a pending hover timer replace a pinned card.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932469\n- Thread 5037932477 · src/dashboard/frontend/src/components/CommandDeck/ConversationDetailsCard.tsx:92 [Minor]: Use the current ancestor's metadata for a missing parent.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932477\n- Thread 5037932491 · src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx:686 [Minor]: Give the details card the same pending-input overlays as the rows.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932491\n- Thread 5037932501 · src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx:190 [Minor]: Render `titleSlot` when a lane is being renamed.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932501\n- Thread 5037932511 · src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css:232 [Minor]: Bound the details card height and allow it to scroll.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932511\n- Thread 5037932524 · src/dashboard/frontend/src/components/CommandDeck/useArchivedChildren.ts:35 [Minor]: Refetch archived children when the cached count entry is reused.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932524\n- Thread 5037932537 · src/dashboard/frontend/src/components/mobile/MobileConversationThreads.tsx:134 [Major]: Keep an accessible toggle when the summary is empty.\n  https://github.com/eltmon/overdeck/pull/7127#discussion_r5037932537\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7127/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7110 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7127 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 7,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T21:28:30Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7110\n\nPull request: https://github.com/eltmon/overdeck/pull/7127 (head `d7d0d0a9`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158959462426/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51436999316/job/158959462426  \n*(No log excerpt available.)*\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158944313797/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51436999316/job/158944313797  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 8,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T21:55:38Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7110\n\n# Review — PAN-7110\n## Verdict: CHANGES REQUESTED — renaming a lane at the default column width shows a 37 px input, about four characters\n\nOne blocker, a small CSS fix. Everything else from the second review is fixed. `test-e2e` has not finished on the newest commit, so it also has to pass before an approval.\n\n## Context\n- Run ID: agent-pan-7110-review-d7d0d0a9\n- Manifest: `.pan/review/agent-pan-7110-review-d7d0d0a9/context.json`\n- Branch / workspace: `feature/pan-7110`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7110`, PR #7127\n- HEAD reviewed: e4f2f5902e6d97f5a0d330ed604f148cc7f3e9ed. The dispatch named d7d0d0a9d3375898a4a660c7ad3c05311df60ecc; one commit followed during the review. It changes only the thread browser spec and the continue file, so product findings hold for both.\n- Base / prior cycle SHA: ced55e16f318418aa74e2fd8743dc63806cdf780 / 941597ece4c7ec63877fa7acf4a78a247ad37722\n\n## Prior blockers\n| Finding at 941597ec | Status |\n| --- | --- |\n| Rename on a lane showed no input and removed the actions | Partly fixed: the input appears, Enter commits, the actions return. It is too narrow to use: see below |\n| Details card named the wrong source for an archived first source | Fixed, with a test |\n| `test-e2e` failed on the thread spec | It failed again at d7d0d0a9, line 148, on the same unmounted `guide` row. e4f2f590 selects the thread's root instead, which the later steps need mounted anyway. CI result pending |\n| Committed comparison described the old build | Fixed: all 32 states rewritten from screenshots taken at 941597ec; the PR body matches |\n\nThe CodeRabbit findings listed as advisories last time are fixed too: selection and linked-row docs, the hover timer against a pinned card, the archived row under a closed member, status overlays in the card, the card's height, the phone toggle without a summary, and stale archived rows.\n\n## Blocking Findings\n\n### [correctness] The lane rename input is too narrow to use at normal column widths — `src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx:191`\n- Severity: !\n- Classification / requirement scope: implementation defect, incomplete fix of the previous blocker; in_pr_scope (signal table: the rename input takes the title's place; FR-8)\n- Trigger and changed-code connection: ⋮, then Rename, on a lane, with the left column at its default 264 px. At 400 px or less `.key` takes its own full line (`flex: 1 0 calc(100% - 12px); order: -1`). The input that replaces it has no such rule, so it is squeezed onto the second line between the role, the badge and the model, which also grows.\n- Expected / observed / impact: the input should have the key's line. Measured in the built dashboard:\n\n| Column | Lane with a badge | Lane without a badge | Successor |\n| --- | --- | --- | --- |\n| 264 px (default) | 37 px | 58 px | 216 px |\n| 320 px | 65 px | 86 px | 272 px |\n| 420 px | 194 px | 237 px | 372 px |\n\n  At the default width a lane titled \"Stop the server during an export…\" shows only \"Stop\" while it is edited. The user cannot read or check what they type.\n- Evidence: Playwright run against the built dashboard with this issue's fixture, plus a screenshot. The new unit test passes because its DOM has no layout.\n- Fix: in the 400 px container rule, give the input in `.laneLine` the same flex and order as `.key`. Assert a minimum input width in the browser spec.\n\n## Non-blocking Findings\n- **~ An archived row can appear on the Favorites tab.** The new rule for a selected archived row in `conversation-thread.ts` does not check `showArchived`. Open the archived line of a favorite whose only children are archived, select one, then switch to Favorites: the line is gone but the row stays (probe). D-7 and the thread-layout criterion say no archived rows there. The effect is one extra row that the user has open, so it does not block. Return early when `showArchived` is false.\n- **? The CI failure at d7d0d0a9 passed locally,** according to the PR body. The spec depends on how many rows the environment mounts, so prefer rows that the test itself has scrolled to.\n- **Stub findings from the manifest** are unchanged and harmless: a lane without a badge returns null, and two test props are no-ops.\n\nCodeRabbit has no findings newer than 941597ec. Semgrep is absent.\n\n## Coverage\n\n### Changed files\n- The ledgers of the first review (be1f0c33) and second review (941597ec) still apply to files not listed here.\n- Read in full as a diff from 941597ec: `ConversationDetailsCard.tsx`, `ConversationList.tsx`, `ConversationRowContent.tsx`, `conversation-thread.ts`, `conversation-thread.module.css`, `useArchivedChildren.ts`, `MobileConversationThreads.tsx`, their three changed test files, `pan-7110-conversation-thread.spec.ts`, `features/conversations.mdx`.\n- `comparison.md`: read the text and counted the 32 states. The screenshots themselves were not inspected.\n- The continue file is a planning record and was not reviewed.\n\n### Dimensions\n- **Correctness:** one defect. Also tested: the card's new status overlay does not cause a render loop when a row has a pending request, and it shows \"Needs your input\" like the row. The ⋮ button takes the click on lanes and successors at 264, 320 and 420 px.\n- **Security:** no server, route or scope change since the first review, which found none.\n- **Performance:** the overlay is computed only while the card is open. `staleTime: 0` can add a read when an open archived line is mounted again; a closed line still sends none.\n- **Requirements and UX:** below.\n\n### Acceptance criteria\n| Item | Status | Evidence |\n| --- | --- | --- |\n| baseline, extract-types-and-menu, open-state, speed-proof | Met | Earlier reviews; `lint` and `build` pass |\n| thread-layout | Met, except the Favorites case above | `conversation-thread.test.ts`; probe |\n| archived-read | Met | All `test-shard` jobs passed at d7d0d0a9; same source |\n| row-content, thread-list | Met, except a usable rename on lanes | `test-frontend` passed at d7d0d0a9; browser measurement |\n| archived-rows, details-card, tree-keys, select-mode | Met | Same CI run |\n| phone-list | Unit criteria met; 44 px and no sideways scroll not confirmed by CI at this HEAD | Phone browser test did not run at d7d0d0a9; pending now |\n| browser-proof | Comparison met; browser assertions pending | `test-e2e` pending at e4f2f590 |\n| docs | Met | Diff; `lint` passes |\n\nNon-goals: none violated.\n\n## Verification\n- `gh pr checks 7127` at e4f2f590, read just before this report. Passed: `build (22)`, `lint` with all four groups (including Effect diagnostics), `test-browser`, `test-shard` 2/4, `integrations`, `mobile-android`, clean install. Pending: `test-e2e`, `test-frontend`, `test-shard` 1/4, 3/4 and 4/4, `bare-host-linux`, `bare-host-macos`.\n- At d7d0d0a9: only `test-e2e` failed (job 158944313797: 335 passed, 1 failed, 4 did not run). `test-frontend` and all shards passed.\n- Scratch probes outside the repository: the details card with a pending request, the Favorites case, and the rename and ⋮ measurements in a real browser against this workspace's built dashboard.\n- Not run: the full suite and the repository's browser specs.\n\n## Scope Note\nThis is the third cycle. The remaining product fix is a few lines of CSS. If it lands and `test-e2e` is green, I know of nothing else that should hold this PR.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7110/.pan/review/agent-pan-7110-review-d7d0d0a9/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7110 -m \"Fixed review issues\"`"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

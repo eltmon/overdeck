@@ -231,7 +231,6 @@ async function newContext(): Promise<BrowserContext> {
       if (path === '/api/costs/stream') return json({ events: [], byIssue: {}, count: 0 });
       if (path === '/api/activity') return json([]);
       if (path === '/api/decisions') return json([]);
-      if (path === '/api/confirmations') return json([]);
       return json({});
     };
   }, { snapshotFixture: snapshot, queuesFixture: queues });

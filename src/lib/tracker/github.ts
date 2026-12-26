@@ -18,6 +18,7 @@ import type {
 } from './interface.js';
 import { IssueNotFoundError, TrackerAuthError } from './interface.js';
 import { GitHubApiError } from '../errors.js';
+import { listedChildNumbers } from '../epics/listed-children.js';
 import { createMeteredOctokit } from '../github-quota/octokit-meter.js';
 
 /**
@@ -62,6 +63,68 @@ const confirmedGitHubLabels = new Set<string>();
 
 export function _resetConfirmedGitHubLabelsForTests(): void {
   confirmedGitHubLabels.clear();
+}
+
+/** PAN-7137: one more than an epic read shows, so its caller can tell that more exist. */
+const MAX_CHILD_ISSUES = 101;
+const LISTED_CHILDREN_PER_REQUEST = 50;
+const SUB_ISSUES_PER_PAGE = 100;
+
+interface ListedChildNode {
+  databaseId: number | null;
+  number: number;
+  title: string;
+  state: string;
+  stateReason: string | null;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+  author: { login: string } | null;
+  assignees: { nodes: Array<{ login: string }> };
+  labels: { nodes: Array<{ name: string }> };
+}
+
+type ListedChildrenData = { repository: Record<string, ListedChildNode | null> | null };
+
+/** One alias per number. Only integers from `listedChildNumbers` reach the query text. */
+function listedChildrenQuery(numbers: readonly number[]): string {
+  const fields = numbers.map((number) => `    i${number}: issue(number: ${number}) { ...Child }`).join('\n');
+  return `fragment Child on Issue {
+  databaseId number title state stateReason url createdAt updatedAt
+  author { login } assignees(first: 1) { nodes { login } } labels(first: 50) { nodes { name } }
+}
+query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+${fields}
+  }
+}`;
+}
+
+/**
+ * The answer inside a GraphQL error whose every part is NOT_FOUND: a listed
+ * number that is a pull request or does not exist fails its own alias only.
+ */
+function partialListedChildren(error: unknown): ListedChildrenData | null {
+  const { data, errors } = (error ?? {}) as { data?: ListedChildrenData | null; errors?: Array<{ type?: string }> };
+  return data?.repository && errors?.length && errors.every((entry) => entry.type === 'NOT_FOUND') ? data : null;
+}
+
+/** A GraphQL issue in the REST shape that `normalizeIssue` reads. */
+function restIssueFromListedChild(node: ListedChildNode) {
+  return {
+    id: node.databaseId ?? node.number,
+    number: node.number,
+    title: node.title,
+    body: '',
+    state: node.state.toLowerCase(),
+    state_reason: node.stateReason?.toLowerCase() ?? null,
+    labels: node.labels.nodes,
+    user: node.author,
+    assignee: node.assignees.nodes[0] ?? null,
+    html_url: node.url,
+    created_at: node.createdAt,
+    updated_at: node.updatedAt,
+  };
 }
 
 export class GitHubTracker implements IssueTracker {
@@ -388,9 +451,64 @@ export class GitHubTracker implements IssueTracker {
     );
   }
 
-  getChildIssues(_parentId: string): Effect.Effect<Issue[], never> {
-    // GitHub Issues does not support hierarchical parent-child relationships
-    return Effect.succeed([]);
+  /**
+   * PAN-7137: the native sub-issues, or the issues the body lists when it names
+   * more of them (the rule of `epicProgressByIssue`, so the count and the list
+   * agree). Open and closed, at most 101. A child in another repository has the
+   * ref `owner/repo#n`.
+   */
+  getChildIssues(parentId: string): Effect.Effect<Issue[], IssueNotFoundError | GitHubApiError> {
+    const issueNumber = parseIssueNumber(parentId);
+    if (isNaN(issueNumber)) return Effect.succeed([]);
+
+    return octokitToProgram('getChildIssues', parentId, async () => {
+      const { data: parent } = await this.octokit.issues.get({ owner: this.owner, repo: this.repo, issue_number: issueNumber });
+      const native = parent.sub_issues_summary?.total ?? 0;
+      const listed = listedChildNumbers(parent.body, issueNumber);
+      if (listed.length > native) return this.readListedChildren(listed.slice(0, MAX_CHILD_ISSUES));
+      return native > 0 ? this.readSubIssues(issueNumber) : [];
+    }).pipe(
+      Effect.map((rows) => rows.map((row) => ({ ...this.normalizeIssue(row), ref: this.childRef(row) }))),
+    );
+  }
+
+  private async readSubIssues(issueNumber: number): Promise<any[]> {
+    const rows: any[] = [];
+    for (let page = 1; rows.length < MAX_CHILD_ISSUES; page++) {
+      const { data } = await this.octokit.request('GET /repos/{owner}/{repo}/issues/{issue_number}/sub_issues', {
+        owner: this.owner, repo: this.repo, issue_number: issueNumber, per_page: SUB_ISSUES_PER_PAGE, page,
+      });
+      rows.push(...data);
+      if (data.length < SUB_ISSUES_PER_PAGE) break;
+    }
+    return rows.slice(0, MAX_CHILD_ISSUES);
+  }
+
+  private async readListedChildren(numbers: readonly number[]): Promise<any[]> {
+    const rows: any[] = [];
+    for (let start = 0; start < numbers.length; start += LISTED_CHILDREN_PER_REQUEST) {
+      const chunk = numbers.slice(start, start + LISTED_CHILDREN_PER_REQUEST);
+      const data = await this.octokit
+        .graphql<ListedChildrenData>(listedChildrenQuery(chunk), { owner: this.owner, name: this.repo })
+        .catch((error: unknown) => {
+          const partial = partialListedChildren(error);
+          if (!partial) throw error;
+          return partial;
+        });
+      for (const number of chunk) {
+        const node = data.repository?.[`i${number}`];
+        if (node) rows.push(restIssueFromListedChild(node));
+      }
+    }
+    return rows;
+  }
+
+  /** `#12` in this repository, `owner/repo#12` in another one. A body-listed child is always in this one. */
+  private childRef(row: { number: number; repository_url?: string }): string {
+    const repository = row.repository_url?.split('/repos/')[1];
+    return !repository || repository.toLowerCase() === `${this.owner}/${this.repo}`.toLowerCase()
+      ? `#${row.number}`
+      : `${repository}#${row.number}`;
   }
 
   private normalizeIssue(ghIssue: any): Issue {
@@ -403,6 +521,10 @@ export class GitHubTracker implements IssueTracker {
       title: ghIssue.title,
       description: ghIssue.body ?? '',
       state: this.mapStateFromGitHub(ghIssue.state, labels),
+      // PAN-7137: a ticket closed as not planned or duplicate is cancelled, not done.
+      ...(ghIssue.state === 'closed' && ['not_planned', 'duplicate'].includes(ghIssue.state_reason)
+        ? { canonicalState: 'canceled' as const }
+        : {}),
       labels,
       author: ghIssue.user?.login,
       assignee: ghIssue.assignee?.login,

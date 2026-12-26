@@ -1066,7 +1066,9 @@ describe('parseConversationMessages', () => {
     const result = await parseConversationMessages('/fake/session.jsonl');
 
     expect(result.messages.map((m) => m.text)).toEqual(['Third', 'First', 'Second']);
-    expect(result.messages.map((m) => m.sequence)).toEqual([0, 1, 2]);
+    // A sequence is the byte offset of the record's line.
+    const lineBytes = Buffer.byteLength(`${makeJsonlLine(lines[0]!)}\n`);
+    expect(result.messages.map((m) => m.sequence)).toEqual([0, lineBytes, 2 * lineBytes]);
   });
 
   it('maintains stable ordering across a compact boundary', async () => {
@@ -1159,7 +1161,8 @@ describe('parseConversationMessages', () => {
 
     // Sequence should be monotonically increasing in emission order
     const sequences = result.messages.map((m) => m.sequence);
-    expect(sequences).toEqual([0, 2, 3, 4, 6]);
+    expect(sequences).toHaveLength(5);
+    expect(sequences).toEqual([...sequences].sort((a, b) => a! - b!));
   });
 
   it('does not advance byteOffset past a partial trailing line on incremental read', async () => {

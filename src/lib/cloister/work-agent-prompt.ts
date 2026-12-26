@@ -6,6 +6,8 @@ import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { buildDeftWorkAgentPrompt } from '../deft/kickoff.js';
 import { extractTeamPrefix, findProjectByPath, findProjectByTeam } from '../projects.js';
 import { resolveVerificationTestsMode } from './verification-tests-mode.js';
+import { issuePushPolicy } from '../projects/push-policy.js';
+import { inlinePlanPending } from '../planning/inline-plan.js';
 import { getReadableWorkspacePanPaths, readWorkspaceContext, readFeedback, writeWorkspaceContext, resolvePlanningDraftPath } from '../pan-dir/index.js';
 import { findPlanSync, readWorkspacePlanSync, readPlanSync, readWorkspacePlan } from '../xbrief/io.js';
 import { createActiveSlice, getDispatchableItems } from '../xbrief/dag.js';
@@ -17,6 +19,8 @@ import type { IssueTracker, TrackerType } from '../tracker/interface.js';
 import type { TrackersConfig } from '../config.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
+import { buildMemberProjectsContext, buildTaskCheckoutsContext } from './work-agent-prompt-members.js';
+import { buildReleaseConsumeContext } from './work-agent-prompt-release.js';
 
 export interface WorkAgentPromptContext {
   issueId: string;
@@ -60,7 +64,8 @@ export async function buildWorkAgentPrompt(ctx: WorkAgentPromptContext): Promise
       featureContextStr = featureContext;
     }
 
-    polyrepoContextStr = buildPolyrepoContext(issueId, ctx.workspacePath);
+    // PAN-6944: a spanning issue also gets its member table ('' otherwise).
+    polyrepoContextStr = [buildPolyrepoContext(issueId, ctx.workspacePath), buildMemberProjectsContext(issueId, ctx.workspacePath)].filter(Boolean).join('\n');
     pendingFeedbackStr = await readPendingFeedback(ctx.workspacePath);
   }
 
@@ -84,6 +89,10 @@ export async function buildWorkAgentPrompt(ctx: WorkAgentPromptContext): Promise
       // "the suite runs on CI" only where it does, `npx vitest` only for vitest.
       TESTS_ON_CI: projectRunsTestsOnCi(ctx.projectRoot),
       USES_VITEST: usesVitest(ctx.workspacePath) || (ctx.projectRoot ? usesVitest(ctx.projectRoot) : false),
+      // PAN-7128: push_policy: operator — commit locally, never push, finish with pan done.
+      OPERATOR_PUSH: issuePushPolicy(issueId) === 'operator',
+      // PAN-7326: the small path — this agent plans the issue itself until its plan is finalized.
+      INLINE_PLAN: ctx.env === 'LOCAL' && await inlinePlanPending(ctx.workspacePath),
     },
   }));
 }
@@ -131,11 +140,15 @@ async function buildActiveSliceContext(workspacePath: string, issueId: string): 
       // PAN-1517: swarmRuntime is gone — no synthesisOutputs to pass.
       synthesisOutputs: undefined,
     });
+    const checkouts = buildTaskCheckoutsContext(issueId, workspacePath, doc.plan);
+    const releases = buildReleaseConsumeContext(issueId, workspacePath, doc.plan);
     return [
       '## Active xBRIEF Slice (Canonical Task Graph)',
       '',
       slice.prompt,
       '',
+      ...(checkouts ? [checkouts, ''] : []),
+      ...(releases ? [releases] : []),
       '_The merged xBRIEF is the canonical task authority._',
     ].join('\n');
   } catch {

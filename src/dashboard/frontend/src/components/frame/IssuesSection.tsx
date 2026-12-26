@@ -70,6 +70,8 @@ export function IssuesSection({ selectedProject }: { selectedProject: string | n
             projectKey={selectedProjectData.key}
             name={selectedProjectData.name}
             features={visibleFeatures}
+            scan={selectedProjectData.scan}
+            keptAt={selectedProjectData.keptAt}
             selectedFeature={selectedFeature}
             onSelectFeature={actions.handleSelectFeature}
             selectedProject={selectedProject}

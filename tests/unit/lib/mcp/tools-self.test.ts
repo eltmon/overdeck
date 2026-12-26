@@ -195,7 +195,10 @@ describe('MCP self tools (PAN-4927 W-SELF1)', () => {
       expect(api.calls).toEqual([]);
 
       const agent = await connectClient(api, ['tell'], true);
-      expect((await agent.listTools()).tools.map((tool) => tool.name)).toContain('memory_add');
+      const agentTools = (await agent.listTools()).tools;
+      expect(agentTools.map((tool) => tool.name)).toContain('memory_add');
+      const memoryAddTool = agentTools.find((tool) => tool.name === 'memory_add');
+      expect(memoryAddTool?.description).toContain('nothing was saved (a git-ignored project store');
     });
 
     it('records exactly POST /api/self/memory/facts with the given body', async () => {
@@ -330,6 +333,25 @@ describe('task_done itemIds (PAN-5118)', () => {
     const api = fakeApi({});
     const client = await connectClient(api, ['tell'], true);
     const result = await callTool(client, 'task_done', { itemId: 'item-a', itemIds: ['item-b'] });
+    expect(result.isError).toBe(true);
+    expect(api.calls).toEqual([]);
+  });
+
+  it('posts evidence or result with the ids (PAN-7128)', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, ['tell'], true);
+    await callTool(client, 'task_done', { itemIds: ['study', 'study.ac1'], evidence: '/notes/study.md' });
+    await callTool(client, 'task_done', { itemId: 'pick', result: 'Keep SQLite' });
+    expect(api.calls).toEqual([
+      { method: 'POST', path, body: { itemIds: ['study', 'study.ac1'], evidence: '/notes/study.md' } },
+      { method: 'POST', path, body: { itemId: 'pick', result: 'Keep SQLite' } },
+    ]);
+  });
+
+  it('refuses evidence and result together, with no call (PAN-7128 ac2)', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, ['tell'], true);
+    const result = await callTool(client, 'task_done', { itemId: 'pick', evidence: '/a.md', result: 'x' });
     expect(result.isError).toBe(true);
     expect(api.calls).toEqual([]);
   });

@@ -13,12 +13,14 @@
 
 export type MergeBatchOutcome =
   | { issueId: string; result: 'merged' }
+  /** PAN-7238: accepted, but it waits for its checks or for another merge; it merges by itself. */
+  | { issueId: string; result: 'queued'; reason: string }
   | { issueId: string; result: 'failed'; reason: string }
   | { issueId: string; result: 'skipped' };
 
 export interface MergeBatchDeps {
   /** Merge one issue to main. Resolves ok:false (never throws) on a clean failure. */
-  merge: (issueId: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  merge: (issueId: string) => Promise<{ ok: true; queued?: string } | { ok: false; reason: string }>;
   log?: (msg: string) => void;
 }
 
@@ -37,7 +39,10 @@ export async function shipMergeBatch(
     }
     try {
       const r = await deps.merge(issueId);
-      if (r.ok) {
+      if (r.ok && r.queued) {
+        log(`[merge-batch] ${issueId} queued: ${r.queued}`);
+        out.push({ issueId, result: 'queued', reason: r.queued });
+      } else if (r.ok) {
         log(`[merge-batch] merged ${issueId}`);
         out.push({ issueId, result: 'merged' });
       } else {

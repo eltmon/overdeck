@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import type { SetupInstallTargets } from '../src/components/home/useSetupInstalls';
 import { startIsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { isGet, nextResponse } from './fixtures/next-response.js';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(120_000);
@@ -78,10 +79,15 @@ test('Set up installs Herdr and tmux in place and explains the Docker Desktop st
 
       const job = targets[target].job;
       if (job.state !== 'running') throw new Error(`Expected a running ${target} install`);
+      const report = nextResponse(page, isGet('/api/prerequisites'), async (response) => {
+        const { checks } = await response.json() as { checks: Array<{ id: string; found: boolean }> };
+        return checks.some((check) => check.id === target && check.found);
+      });
       targets[target].job = {
         state: 'succeeded', trigger: job.trigger, startedAt: job.startedAt, finishedAt: new Date().toISOString(),
       };
-      await expect(row).toContainText(ready, { timeout: 10_000 });
+      await report;
+      await expect(row).toContainText(ready);
       await expect(row.locator('code')).toHaveCount(0);
     }
 

@@ -43,7 +43,7 @@ describe('conversation embedding provider', () => {
 
     const result = await provider.embed(['alpha', 'beta']);
 
-    expect(createOpenAI).toHaveBeenCalledWith({ apiKey: 'sk-test' });
+    expect(createOpenAI).toHaveBeenCalledWith({ apiKey: 'sk-test', fetch: expect.any(Function) });
     expect(embedMany).toHaveBeenCalledWith({ model: embeddingModel, values: ['alpha', 'beta'] });
     expect(result.model).toBe('text-embedding-3-large');
     expect(result.tokenCount).toBe(12);
@@ -88,7 +88,7 @@ describe('conversation embedding provider', () => {
 
     expect(provider.enabled).toBe(true);
     await provider.embed(['x']);
-    expect(createOpenAI).toHaveBeenCalledWith({ apiKey: 'sk-central' });
+    expect(createOpenAI).toHaveBeenCalledWith({ apiKey: 'sk-central', fetch: expect.any(Function) });
     expect(provider.apiKeySource).toEqual({ kind: 'settings' });
   });
 

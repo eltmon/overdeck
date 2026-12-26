@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "issueId": "PAN-7005",
+  "created": "2026-12-23T06:48:49.805Z",
+  "updated": "2026-12-23T07:09:43.776Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "commit-route-orders-dir": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7005",
+      "claimedAt": "2026-12-23T06:48:49.805Z",
+      "doneAt": "2026-12-23T07:09:43.775Z"
+    },
+    "commit-route-orders-dir.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:09:43.775Z"
+    },
+    "commit-route-orders-dir.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:09:43.775Z"
+    },
+    "commit-route-orders-dir.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:09:43.775Z"
+    },
+    "commit-route-orders-dir.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:09:43.775Z"
+    }
+  }
+}

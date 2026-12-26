@@ -28,14 +28,16 @@ const FAKE_AGENTS_DIR_LISTING = vi.hoisted(() => ({
 
 const AGENT_PREFIXES = ['agent-', 'planning-', 'conv-', 'strike-', 'inspect-'];
 const SINGLETON_AGENT_IDS = new Set(['flywheel-orchestrator', 'sequencer-runner']);
+// PAN-1999: every per-project sequencer, sequencer-<projectKey>, is a singleton too.
+const isSingletonForTest = (lower: string): boolean => SINGLETON_AGENT_IDS.has(lower) || lower.startsWith('sequencer-');
 const isQualifiedAgentIdForTest = (input: string): boolean => {
   const lower = input.toLowerCase();
-  return SINGLETON_AGENT_IDS.has(lower) || AGENT_PREFIXES.some(p => lower.startsWith(p));
+  return isSingletonForTest(lower) || AGENT_PREFIXES.some(p => lower.startsWith(p));
 };
 
 const resolveAgentTargetSyncForTest = (target: string): string => {
   const lower = target.toLowerCase();
-  if (SINGLETON_AGENT_IDS.has(lower)) return lower;
+  if (isSingletonForTest(lower)) return lower;
   if (isQualifiedAgentIdForTest(target)) return lower;
   return `agent-${lower}`;
 };

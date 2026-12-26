@@ -99,17 +99,19 @@ function writeSpecForIssueSync(
   };
 }
 
-function findSpecByIssueSync(projectRoot: string, issueId: string): PanSpecEntry | null {
+/** Every readable `.pan/specs` entry of the issue, by filename ascending. The first one is the selected spec. */
+function listSpecsByIssueSync(projectRoot: string, issueId: string): PanSpecEntry[] {
   const upperIssueId = issueId.toUpperCase();
   const { specsDir } = getProjectPanPaths(projectRoot);
-  if (!existsSync(specsDir)) return null;
+  if (!existsSync(specsDir)) return [];
   let filenames: string[];
   try {
     filenames = readdirSync(specsDir);
   } catch {
-    return null;
+    return [];
   }
   filenames.sort();
+  const entries: PanSpecEntry[] = [];
   for (const filename of filenames) {
     const parts = parseXBriefFilename(filename);
     if (!parts) continue;
@@ -118,7 +120,7 @@ function findSpecByIssueSync(projectRoot: string, issueId: string): PanSpecEntry
     const document = readSpecFileSync(path);
     if (!document) continue;
     const status = (document.status ?? 'proposed') as PanSpecStatus;
-    return {
+    entries.push({
       path,
       filename,
       issueId: parts.issueId,
@@ -126,9 +128,13 @@ function findSpecByIssueSync(projectRoot: string, issueId: string): PanSpecEntry
       date: parts.date,
       status,
       document: { ...document, status } as PanSpecDocument,
-    };
+    });
   }
-  return null;
+  return entries;
+}
+
+function findSpecByIssueSync(projectRoot: string, issueId: string): PanSpecEntry | null {
+  return listSpecsByIssueSync(projectRoot, issueId)[0] ?? null;
 }
 
 export interface FoundXBrief {
@@ -182,13 +188,20 @@ function findLegacyXBriefByIssue(projectRoot: string, issueId: string): FoundXBr
   return null;
 }
 
+/**
+ * Every xBRIEF of the issue: all its `.pan/specs` entries, else the one legacy
+ * lifecycle xBRIEF. The first entry is the one `findXBriefByIssueSync` returns.
+ */
+export function listXBriefsByIssueSync(projectRoot: string, issueId: string): FoundXBrief[] {
+  const specs = listSpecsByIssueSync(projectRoot, issueId);
+  if (specs.length > 0) return specs.map(specEntryToFound);
+  const legacy = findLegacyXBriefByIssue(projectRoot, issueId);
+  return legacy ? [legacy] : [];
+}
+
 /** Find the issue's xBRIEF: its `.pan/specs` entry first, else a legacy lifecycle xBRIEF. Throws on an I/O failure. */
 export function findXBriefByIssueSync(projectRoot: string, issueId: string): FoundXBrief | null {
-  const spec = findSpecByIssueSync(projectRoot, issueId);
-  if (spec) {
-    return specEntryToFound(spec);
-  }
-  return findLegacyXBriefByIssue(projectRoot, issueId);
+  return listXBriefsByIssueSync(projectRoot, issueId)[0] ?? null;
 }
 
 function ensurePanSpecForIssue(projectRoot: string, found: FoundXBrief): EnsurePanSpecResult {

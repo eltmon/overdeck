@@ -9,55 +9,8 @@
  * must not import useDecisions (lint:circular).
  */
 import { useSyncExternalStore } from 'react';
-import { nearLimitWindows, type PlanUsageSnapshot, type PlanUsageWindow } from '@overdeck/contracts';
 
-export interface PlanUsageAlert {
-  provider: string;
-  providerName: string;
-  window: PlanUsageWindow;
-}
-
-export interface PlanUsageAlertDecision {
-  id: string;
-  source: 'agent';
-  label: string;
-  kinds: ReadonlyArray<string>;
-  since: string;
-  blocking: false;
-  planUsageAlert: PlanUsageAlert;
-}
-
-const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
-
-function windowWords(window: PlanUsageWindow): string {
-  return window.kind === 'scoped' || window.kind === 'pool' ? window.label : window.label.toLowerCase();
-}
-
-/** "Claude weekly at 84%". */
-export function planUsageAlertTitle(alert: PlanUsageAlert): string {
-  return `${alert.providerName} ${windowWords(alert.window)} at ${Math.round(alert.window.usedPercent)}%`;
-}
-
-export function planUsageAlertDecisions(
-  snapshot: PlanUsageSnapshot | null,
-  warnPercent: number,
-  dismissed: ReadonlySet<string>,
-): PlanUsageAlertDecision[] {
-  return nearLimitWindows(snapshot, warnPercent)
-    .filter((near) => !dismissed.has(near.id))
-    .map((near) => {
-      const planUsageAlert = { provider: near.provider, providerName: PROVIDER_NAMES[near.provider] ?? near.provider, window: near.window };
-      return {
-        id: near.id,
-        source: 'agent' as const,
-        label: planUsageAlertTitle(planUsageAlert),
-        kinds: ['planUsageAlert'],
-        since: snapshot?.generatedAt ?? '',
-        blocking: false as const,
-        planUsageAlert,
-      };
-    });
-}
+export { planUsageAlertDecisions, planUsageAlertTitle, type PlanUsageAlert } from '@overdeck/contracts';
 
 // ─── Dismissals (localStorage by row id) ───────────────────────────────────────
 

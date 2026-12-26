@@ -21,7 +21,7 @@
  * changes and is cached for the life of the process.
  */
 import { createReadStream } from 'node:fs';
-import { open, readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -31,7 +31,7 @@ import { getOverdeckHome } from '../paths.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { claudeProjectDir } from '../runtimes/storage/claude-code.js';
 import type { HarnessName } from '../runtimes/types.js';
-import { parseSessionIndex } from '../session-history.js';
+import { readSessionIndexFile } from '../session-history.js';
 import { isSupersededConversation } from './conversation-clear-chain.js';
 import {
   isAgentConversationName,
@@ -216,8 +216,8 @@ function isEligible(conv: LegacyConversation): conv is EligibleConversation {
 
 async function readIndexedSessionIds(conv: EligibleConversation, deps: ForkAdoptionDeps): Promise<string[]> {
   const indexPath = join(deps.overdeckHome(), 'agents', conv.tmuxSession, 'sessions.json');
-  const text = await readFile(indexPath, 'utf8').catch(() => '');
-  return parseSessionIndex(text).map((entry) => entry.sessionId);
+  // PAN-7176: an index reaches 10 MB and every poll reads it, so parse only what was appended.
+  return (await readSessionIndexFile(indexPath)).entries.map((entry) => entry.sessionId);
 }
 
 /**

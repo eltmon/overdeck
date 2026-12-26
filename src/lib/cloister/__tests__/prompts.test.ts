@@ -270,6 +270,29 @@ optional:
       })
     );
 
+    it.effect('lists research and decision kinds, how they close, and forbids skipping pan task done (PAN-7128)', () =>
+      Effect.gen(function* () {
+        const planning = yield* renderPrompt({
+          name: 'planning',
+          vars: {
+            ISSUE_ID: 'PAN-7128',
+            ISSUE_ID_LOWER: 'pan-7128',
+            ISSUE_TITLE: 'Commitless items',
+            ISSUE_URL: 'https://example.test/PAN-7128',
+            ISSUE_DESCRIPTION: 'x',
+            VERSION: '0.0.0',
+            MODEL_AUTHOR: 'agent:test',
+          },
+        });
+        expect(planning).toContain('"design" | "spike" | "research" | "decision"');
+        expect(planning).toContain('--evidence <path>');
+        expect(planning).toContain('--result "<text>"');
+        expect(planning).toContain('may be `[]`');
+        expect(planning).toContain('Never tell the work agent to skip `pan task done`');
+        expect(planning).toContain('`push_policy`');
+      })
+    );
+
     it.effect('renders MEMORY_CONTEXT in role prompt templates and hides it when empty', () =>
       Effect.gen(function* () {
         const memoryContext = '<overdeck-memory-context>durable context</overdeck-memory-context>';

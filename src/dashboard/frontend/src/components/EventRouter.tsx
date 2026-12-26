@@ -11,7 +11,7 @@
  *
  * Degraded mode (PAN-4279): EventRouter never shows a blocking overlay. It
  * feeds the connection store (`streamLive`, `serverReachable` via
- * `/api/health` probes, `lastLiveAt`) and the one `DegradedModeBanner` reports
+ * `/api/health` probes, `lastLiveAt`) and the health dot in the top bar (`ConnectionStatus.tsx`) reports
  * the outage. Bootstrap is bounded by `bootstrapTimeoutMs()` — `BOOTSTRAP_TIMEOUT_MS`
  * in the browser, `NATIVE_BOOTSTRAP_TIMEOUT_MS` in the phone app (PAN-6156
  * D-7: a 5+ MB snapshot over a relay can be slower than the browser's
@@ -308,6 +308,8 @@ export function EventRouter() {
           void seedActivityFeedFromApi()
           bootstrapComplete = true
           stopFallbackPoller()
+          // The snapshot proves that the server answers; a probe still under way must not deny it.
+          probeSeq += 1
           connection.setServerReachable(true)
           connection.setStreamLive(true)
           const needsReplay = coordinator.completeSnapshotRecovery(snapshot.sequence)
@@ -475,7 +477,7 @@ export function EventRouter() {
       unsubscribe?.()
       unsubscribe = getTransport().subscribe(
         (client) =>
-          (client as PanRpcProtocolClient)[WS_METHODS.subscribeDomainEvents]({}) as unknown as Stream.Stream<DomainEvent, Error>,
+          (client as PanRpcProtocolClient)[WS_METHODS.subscribeDomainEvents]({ needsYou: true }) as unknown as Stream.Stream<DomainEvent, Error>,
         (event) => handleEvent(event as DomainEvent),
         {
           // PAN-5767: never re-issued by the transport after a silent reconnect —

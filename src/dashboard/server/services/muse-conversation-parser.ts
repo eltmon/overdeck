@@ -1,11 +1,13 @@
 /** Muse's durable root-session events projected into the dashboard chat feed. */
 import { readFile, stat } from 'node:fs/promises';
+import { startConversationWork } from '../../../lib/conversation-work.js';
 import type { ChatMessage } from '@overdeck/contracts';
 import type { ParseResult } from './conversation/types.js';
 import { parseMuseRecords, museTimestamp, summarizeMuseRecords } from '../../../lib/cost-parsers/muse-parser.js';
 
 export async function parseMuseConversationMessages(sessionFile: string): Promise<ParseResult> {
   const [raw, info] = await Promise.all([readFile(sessionFile, 'utf8'), stat(sessionFile)]);
+  const endWork = startConversationWork('parseMuseConversationMessages', sessionFile);
   const records = parseMuseRecords(raw);
   const messages: ChatMessage[] = [];
   let streaming = false;
@@ -32,6 +34,7 @@ export async function parseMuseConversationMessages(sessionFile: string): Promis
     }
   }
   const usage = summarizeMuseRecords(records, sessionFile);
+  endWork();
   return {
     messages, workLog: [], byteOffset: info.size, streaming, lastTurnCompletedAt,
     totalCost: usage?.cost_v2 ?? 0,

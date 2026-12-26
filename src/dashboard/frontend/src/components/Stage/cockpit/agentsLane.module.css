@@ -41,8 +41,8 @@
 .tile.work { color: var(--info-foreground); border-color: color-mix(in srgb, var(--info) 32%, transparent); background: color-mix(in srgb, var(--info) 8%, transparent); }
 .tile.review { color: var(--signal-review-foreground); border-color: color-mix(in srgb, var(--signal-review) 32%, transparent); background: color-mix(in srgb, var(--signal-review) 8%, transparent); }
 .tile.ver { color: var(--info-foreground); border-color: color-mix(in srgb, var(--info) 32%, transparent); background: color-mix(in srgb, var(--info) 8%, transparent); }
-.tile.ok { color: #fff; background: var(--success); border-color: var(--success); }
-.tile.bad { color: #fff; background: var(--destructive); border-color: var(--destructive); }
+.tile.ok { color: var(--success-ink, #fff); background: var(--success); border-color: var(--success); }
+.tile.bad { color: var(--destructive-ink, #fff); background: var(--destructive); border-color: var(--destructive); }
 .tile.pending { color: var(--muted-foreground); }
 
 .body { flex: 1; min-width: 0; }

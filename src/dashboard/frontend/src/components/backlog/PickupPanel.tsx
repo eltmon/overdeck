@@ -105,8 +105,8 @@ function turnHint(gate: 'auto' | 'promote' | 'vetoed', inSequence: boolean, rank
 
 export function PickupPanel({ issueId, pickup, stage, host, onReadPlan, onOpenIssueBrowser }: PickupPanelProps) {
   const planningLive = usePlanningLive(issueId);
-  const { facts, busy, inSequence, rank, autoPickupBacklog, activeBookMember } = pickup;
-  const status = pickupStatus(facts, { stage, rank, autoPickupBacklog, activeBookMember });
+  const { facts, busy, inSequence, rank, autoPickupBacklog, activeBookMember, constraint } = pickup;
+  const status = pickupStatus(facts, { stage, rank, autoPickupBacklog, activeBookMember, constraint });
 
   const verdict = (
     <div>

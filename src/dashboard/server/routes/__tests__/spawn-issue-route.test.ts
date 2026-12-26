@@ -11,8 +11,11 @@
  * - An operator-confirmed override passes `--host` to the child.
  * - PAN-5983: a request interrupted mid-spawn keeps the in-flight claim until
  *   its child exits, and then frees it.
+ * - PAN-7059: the check after a rebuild reads a container listing that began
+ *   after the rebuild. These cases use the real health read; `docker` is a
+ *   script that prints a file, so no real Docker is called.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -26,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   stackHealthy: { value: true },
   spawnPanCommandDetached: vi.fn(),
   projectPath: { value: '' },
+  dockerProject: { value: false },
+  rebuild: vi.fn(async (_issueId: string): Promise<void> => { throw new Error('stack rebuild failed'); }),
 }));
 
 vi.mock('../../../../lib/activity-logger.js', async (importOriginal) => ({
@@ -56,15 +61,17 @@ vi.mock('../../../../lib/work-agent-lifecycle.js', () => ({
 }));
 vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/projects.js')>()),
-  resolveProjectFromIssueSync: () => null,
-  getProjectSync: () => null,
+  resolveProjectFromIssueSync: () => (mocks.dockerProject.value ? { projectKey: 'fixture' } : null),
+  getProjectSync: () => (mocks.dockerProject.value
+    ? { name: 'fixture', path: mocks.projectPath.value, workspace: { docker: { compose_template: 'infra/template' } } }
+    : null),
 }));
 vi.mock('../../../../lib/xbrief/io.js', async (importOriginal) => {
   const { Effect: E } = await import('effect');
   return {
     ...(await importOriginal<typeof import('../../../../lib/xbrief/io.js')>()),
-    findPlan: () => E.succeed('/plans/pan-777.xbrief.json'),
-    readPlan: () => E.succeed({ plan: { id: 'pan-777', items: [{ id: '1' }] } }),
+    findPlan: (workspacePath: string) => E.succeed(`${workspacePath}/plan.xbrief.json`),
+    readPlan: (planPath: string) => E.succeed({ plan: { id: /feature-([a-z]+-\d+)/.exec(planPath)?.[1], items: [{ id: '1' }] } }),
   };
 });
 vi.mock('../../../../lib/xbrief/factory-recipes.js', async (importOriginal) => ({
@@ -85,17 +92,21 @@ vi.mock('../../services/system-health-service.js', async (importOriginal) => ({
 }));
 vi.mock('../../../../lib/workspace/stack-restore.js', () => ({ restoreReclaimedStackForSpawn: async () => null }));
 vi.mock('../../../../lib/workspace/disk-cost.js', () => ({ resolveIssueStackDiskHold: async () => null }));
-vi.mock('../../../../lib/workspace/stack-health.js', async () => {
+vi.mock('../../../../lib/workspace/stack-health.js', async (importOriginal) => {
   const { Effect: E } = await import('effect');
+  const actual = await importOriginal<typeof import('../../../../lib/workspace/stack-health.js')>();
   return {
-    getWorkspaceStackHealth: () => E.sync(() => (mocks.stackHealthy.value
-      ? { healthy: true, reasons: [] }
-      : { healthy: false, reasons: ['No Docker containers found for workspace stack pan-777'] })),
+    ...actual,
+    getWorkspaceStackHealth: (...args: Parameters<typeof actual.getWorkspaceStackHealth>) => (mocks.dockerProject.value
+      ? actual.getWorkspaceStackHealth(...args)
+      : E.sync(() => (mocks.stackHealthy.value
+        ? { healthy: true, reasons: [] }
+        : { healthy: false, reasons: ['No Docker containers found for workspace stack pan-777'] }))),
   };
 });
 vi.mock('../../../../lib/agents/spawn-prep.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/agents/spawn-prep.js')>()),
-  assertWorkspaceStackHealthyForSpawn: async () => { throw new Error('stack rebuild failed'); },
+  assertWorkspaceStackHealthyForSpawn: mocks.rebuild,
 }));
 vi.mock('../../../../lib/workspaces/start-gate-git.js', () => ({
   resolveStartGateGit: async () => null,
@@ -128,6 +139,8 @@ const { resetAgentStartsInFlight } = await import('../agents/spawn-helpers.js');
 const { EventStoreService } = await import('../../services/domain-services.js');
 const { IssueLifecycle } = await import('../../services/issue-lifecycle.js');
 const { ReadModelService } = await import('../../read-model.js');
+const { recordDockerContainerLifecycleSnapshot, resetCachedDockerContainerLifecycleSnapshotForTests } = await import('../../../../lib/docker-stats.js');
+const { resetHostToolsForTests, setHostToolFinderForTests } = await import('../../../../lib/host-tools.js');
 
 const ISSUE = 'PAN-777';
 
@@ -227,5 +240,89 @@ describe('spawnIssueAgentForRoute', () => {
     const accepted = await Effect.runPromise(route(consentRequest, true));
     expect(accepted.status).toBe(200);
     expect(mocks.spawnPanCommandDetached).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the stack check after a rebuild (PAN-7059)', () => {
+  const CONCURRENT = ['PAN-6948', 'PAN-7012', 'PAN-7048'];
+  const running = new Set<string>();
+  let psFile: string;
+
+  const writePs = () => writeFileSync(psFile, [...running]
+    .map((issue) => `${JSON.stringify({ ID: issue, Names: `overdeck-feature-${issue.toLowerCase()}-dev-1`, Status: 'Up 1 second' })}\n`)
+    .join(''));
+  const start = (issueId: string) => Effect.runPromise(route({ issueId }, false));
+
+  beforeEach(() => {
+    resetAgentStartsInFlight();
+    const root = mkdtempSync(join(tmpdir(), 'pan-spawn-route-'));
+    mocks.projectPath.value = root;
+    mocks.dockerProject.value = true;
+    for (const issue of CONCURRENT) {
+      mkdirSync(join(root, 'workspaces', `feature-${issue.toLowerCase()}`, '.devcontainer'), { recursive: true });
+    }
+    running.clear();
+    psFile = join(root, 'docker-ps.jsonl');
+    writePs();
+    writeFileSync(join(root, 'docker'), `#!/bin/sh\ncat '${psFile}'\n`, { mode: 0o755 });
+    setHostToolFinderForTests(() => join(root, 'docker'));
+    resetCachedDockerContainerLifecycleSnapshotForTests();
+    // The collector's last poll, from before any rebuild.
+    recordDockerContainerLifecycleSnapshot([], new Date(Date.now() - 5_000).toISOString());
+    mocks.spawnPanCommandDetached.mockReset().mockResolvedValue('activity-1');
+    mocks.rebuild.mockReset().mockImplementation(async (issueId) => {
+      running.add(issueId);
+      writePs();
+    });
+  });
+
+  afterEach(() => {
+    mocks.dockerProject.value = false;
+    resetAgentStartsInFlight();
+    resetHostToolsForTests();
+    resetCachedDockerContainerLifecycleSnapshotForTests();
+    rmSync(mocks.projectPath.value, { recursive: true, force: true });
+  });
+
+  it('starts when the cached container list is from before the rebuild', async () => {
+    const response = await start('PAN-6948');
+    expect(mocks.rebuild).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(200);
+  });
+
+  it('starts when a list that began before the rebuild is recorded after it', async () => {
+    mocks.rebuild.mockImplementation(async (issueId) => {
+      const pollBegan = new Date(Date.now() - 2_000).toISOString();
+      running.add(issueId);
+      writePs();
+      recordDockerContainerLifecycleSnapshot([], pollBegan);
+    });
+    expect((await start('PAN-6948')).status).toBe(200);
+  });
+
+  it('starts three issues that need a rebuild at the same time, each on its first attempt', async () => {
+    const responses = await Promise.all(CONCURRENT.map(start));
+    expect(responses.map((response) => response.status)).toEqual([200, 200, 200]);
+    expect(mocks.spawnPanCommandDetached).toHaveBeenCalledTimes(3);
+  });
+
+  it('still refuses a stack that has no containers after the rebuild, with the same message', async () => {
+    mocks.rebuild.mockResolvedValue(undefined);
+    const response = await start('PAN-6948');
+    expect(response.status).toBe(422);
+    expect(readJson(response)).toMatchObject({
+      error: 'Workspace docker stack for PAN-6948 is not healthy: No Docker containers found for workspace stack pan-6948',
+      stackHealth: { healthy: false },
+    });
+    expect(mocks.spawnPanCommandDetached).not.toHaveBeenCalled();
+  });
+
+  it('answers a failed docker ps as a retryable stack refusal that names the failure', async () => {
+    mocks.rebuild.mockImplementation(async () => { writeFileSync(join(mocks.projectPath.value, 'docker'), '#!/bin/sh\nexit 1\n'); });
+    const response = await start('PAN-6948');
+    expect(response.status).toBe(422);
+    const body = readJson(response);
+    expect(body['error']).toContain('Could not list Docker containers for workspace stack pan-6948');
+    expect(body).toMatchObject({ stackHealth: { healthy: false } });
   });
 });

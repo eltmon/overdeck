@@ -69,7 +69,7 @@ export async function runComposerReload(
   };
 }
 
-type ReloadPhase = 'building' | 'awaiting-approval' | 'restarting' | 'completed' | 'failed' | 'superseded';
+type ReloadPhase = 'building' | 'awaiting-approval' | 'restarting' | 'completed' | 'failed' | 'superseded' | 'unchanged';
 const PHASE_MESSAGES: Record<ReloadPhase, string> = {
   building: 'Reload started: preparing the dashboard build.',
   'awaiting-approval': 'The dashboard build is ready. Use the restart banner to put it live.',
@@ -77,6 +77,7 @@ const PHASE_MESSAGES: Record<ReloadPhase, string> = {
   completed: 'Reload completed successfully.',
   failed: 'Reload failed. Check the activity details for the command output.',
   superseded: 'A newer reload replaced this one. It builds a newer origin/main and asks for approval itself; this build was discarded.',
+  unchanged: 'Nothing to deploy. The dashboard was not rebuilt or restarted; the activity details say why.',
 };
 
 /** Reloads whose approval request is in the feed. One CLI process reports every phase of its reload. */
@@ -95,7 +96,7 @@ export async function reportComposerReloadProgress(
 async function reportProgress(phase: ReloadPhase, activityId?: string, logPath?: string): Promise<void> {
   if (!activityId) return;
   let output: string | undefined;
-  if (logPath && (phase === 'failed' || phase === 'completed' || phase === 'superseded')) {
+  if (logPath && (phase === 'failed' || phase === 'completed' || phase === 'superseded' || phase === 'unchanged')) {
     const handle = await open(logPath, 'r').catch(() => undefined);
     if (handle) {
       try {
@@ -111,7 +112,7 @@ async function reportProgress(phase: ReloadPhase, activityId?: string, logPath?:
   // Each phase is a durable, idempotent entry, including across dashboard boots.
   await emitActivityEntryOncePortable({
     id: `${activityId}:${phase}`, source: 'dashboard', command: '/pan reload',
-    status: phase === 'completed' || phase === 'superseded' ? 'completed' : phase === 'failed' ? 'failed' : 'running',
+    status: phase === 'completed' || phase === 'superseded' || phase === 'unchanged' ? 'completed' : phase === 'failed' ? 'failed' : 'running',
     level: phase === 'failed' ? 'error' : phase === 'completed' ? 'success' : 'info',
     audience: phase === 'failed' || phase === 'awaiting-approval' ? 'feed' : 'diagnostic',
     ...(phase === 'awaiting-approval' ? { needsYou: true } : {}),

@@ -14,6 +14,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { HOME, PROJECT_KEY, openSeededHome, type HomeSeed } from './fixtures/project-home.js';
+import { boxesInOneFrame } from './fixtures/one-frame-boxes.js';
 
 test.setTimeout(120_000);
 // Headless Chromium hides scrollbars, which would let the width sweep pass on broken code.
@@ -157,14 +158,20 @@ test('a failed creation shows its error inside the box and keeps the text', asyn
 
 test('the box pushes the page down, and its list covers the page', async ({ page }) => {
   await openHome(page);
-  const factsTop = async () => (await page.locator(HOME).getByRole('group', { name: 'Project facts' }).boundingBox())!.y;
+  const home = page.locator(HOME);
+  const facts = home.getByRole('group', { name: 'Project facts' });
+  // Relative to Home: the delayed-updates banner moves all of Home down 35 px about 3 s after load (PAN-7031).
+  const factsTop = async () => {
+    const boxes = await boxesInOneFrame(page, { home, facts });
+    return boxes.facts.y - boxes.home.y;
+  };
   const before = await factsTop();
   await buttonOf(page).click();
-  const box = (await boxOf(page).boundingBox())!;
-  const after = await factsTop();
+  const opened = await boxesInOneFrame(page, { home, facts, box: boxOf(page) });
+  const after = opened.facts.y - opened.home.y;
   // 18 px is the box's top margin.
-  expect(Math.abs(after - before - box.height - 18)).toBeLessThan(1);
-  expect(after).toBeGreaterThanOrEqual(box.y + box.height);
+  expect(Math.abs(after - before - opened.box.height - 18)).toBeLessThan(1);
+  expect(opened.facts.y).toBeGreaterThanOrEqual(opened.box.y + opened.box.height);
 
   await page.keyboard.type('slack');
   await expect(boxOf(page).getByRole('listbox', { name: 'Suggestions' })).toBeVisible();

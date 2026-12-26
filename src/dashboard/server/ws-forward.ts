@@ -19,6 +19,7 @@ import { createWebSocketStream, type WebSocket, WebSocketServer } from 'ws';
 import type { ChannelMarker } from './channel-peer.js';
 import { isForwardablePort, refusedForwardPorts } from './forward-ports.js';
 import { AGENT_FENCED, AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
+import { atPath, onUpgrade } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket, type UpgradeAuthResult } from './ws-auth.js';
 
 export const FORWARD_PATH = '/ws/forward';
@@ -78,27 +79,17 @@ async function handleForwardUpgrade(request: IncomingMessage, socket: Socket, he
   });
 }
 
-/** Handle `/ws/forward` upgrades on `server`; every other upgrade listener skips them. */
+/** Handle `/ws/forward` upgrades on `server`. */
 export function setupForwardWebSocket(server: Server, overrides: Partial<ForwardWebSocketDeps> = {}): void {
   const deps = { ...defaultDeps, ...overrides };
   const wss = new WebSocketServer({ noServer: true });
-  const isForward = (request: IncomingMessage) => new URL(request.url ?? '', 'http://localhost').pathname === FORWARD_PATH;
-  const originalOn = server.on.bind(server);
-  server.on = function (event: string, listener: (...args: unknown[]) => void) {
-    if (event === 'upgrade') {
-      const wrapped = (request: IncomingMessage, socket: Socket, head: Buffer) => {
-        if (isForward(request)) return;
-        (listener as (req: IncomingMessage, socket: Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
-    return originalOn(event, listener as never);
-  } as typeof server.on;
-
-  originalOn('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {
-    if (!isForward(request)) return;
-    handleForwardUpgrade(request, socket, head, wss, deps).catch((error: unknown) => {
-      if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
-    });
+  onUpgrade(server, {
+    name: 'setupForwardWebSocket',
+    takes: atPath(FORWARD_PATH),
+    handle: (request, socket, head) => {
+      handleForwardUpgrade(request, socket, head, wss, deps).catch((error: unknown) => {
+        if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
+      });
+    },
   });
 }

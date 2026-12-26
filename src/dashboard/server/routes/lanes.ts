@@ -26,8 +26,9 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/u
 
 import { listFlyMachines } from '../../../lib/anywhere/fly/machine-store.js';
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';
+import { laneNameOfRef, laneRefOfName } from '../../../lib/lanes/lane-ref.js';
 import { launchLane, type LaneLaunchDeps, type LocalLanePlacement, type RemoteLaneTarget } from '../../../lib/lanes/launch.js';
-import { LaneReapError, reapLane } from '../../../lib/lanes/reap.js';
+import { LaneReapError, reapLane, type LaneReapOptions, type LaneReapResult } from '../../../lib/lanes/reap.js';
 import { markRemoteLaneArchived, readRemoteLane } from '../../../lib/lanes/remote-lanes.js';
 import { LaneLaunchError, type LaneLaunchRequest } from '../../../lib/lanes/types.js';
 import { invalidateLaneViews, listLaneViews, type LaneViewFilter } from '../../../lib/lanes/views.js';
@@ -91,6 +92,8 @@ export interface LaneRouteDeps extends Pick<FleetSpawnDeps, 'resolveTarget' | 'p
   /** The conversation stop door: stop the runtime, then mark the row ended. */
   stopLocal: (conv: LegacyConversation) => Promise<void>;
   now: () => Date;
+  /** Reap a local lane; `ref` resolves to the lane once (laneRefOfName). Defaults to reapLane. */
+  reapLocal?: (ref: string, options: LaneReapOptions) => Promise<LaneReapResult>;
 }
 
 export const defaultLaneRouteDeps = (): LaneRouteDeps => {
@@ -154,7 +157,7 @@ export async function handleRemoteLaneReap(
   if (!remote) return null;
   const owner = await ownerLinkOf(remote.facts.environmentId, deps);
   if (!owner.ok) return owner.response;
-  const answer = await postWorkDoor(deps, owner.link, `/api/machines/work/lanes/${encodeURIComponent(name)}/reap`, options, caller);
+  const answer = await postWorkDoor(deps, owner.link, `/api/machines/work/lanes/${encodeURIComponent(laneRefOfName(name))}/reap`, options, caller);
   if (answer.status === 200) {
     if (!options.keep) await markRemoteLaneArchived(name, deps.now().toISOString());
     invalidateRemoteLaneCaches();
@@ -167,6 +170,24 @@ export async function handleRemoteLaneReap(
     return jsonResponse({ removed: false, archived: true, parkedPatch: null, warnings: [warning] });
   }
   return jsonResponse(answer.json, { status: answer.status });
+}
+
+/** `POST /api/lanes/:name/reap` (PAN-6258: one resolved name picks the lane and is the lane reaped). */
+export async function handleLaneReap(
+  rawName: string,
+  options: { park: boolean; keep: boolean },
+  caller: FleetCaller,
+  deps: LaneRouteDeps = defaultLaneRouteDeps(),
+): Promise<HttpServerResponse.HttpServerResponse> {
+  const name = laneNameOfRef(rawName);
+  if (!getConversationByName(name)?.laneKey) {
+    const remote = await handleRemoteLaneReap(name, options, caller, deps);
+    if (remote) return remote;
+  }
+  const reapLocal = deps.reapLocal ?? ((ref: string, opts: LaneReapOptions) => reapLane(ref, opts, { archive: conversationArchiveDependencies }));
+  const result = await reapLocal(laneRefOfName(name), options);
+  invalidateLaneViews();
+  return jsonResponse(result);
 }
 
 const LANE_ERROR_STATUSES: ReadonlySet<number> = new Set([400, 403, 404, 409, 429, 503]);
@@ -369,13 +390,7 @@ const reapLaneRoute = HttpRouter.add(
     const options = { park: body.park === true, keep: body.keep === true };
     return yield* Effect.promise(async () => {
       try {
-        if (!getConversationByName(name)?.laneKey) {
-          const remote = await handleRemoteLaneReap(name, options, caller);
-          if (remote) return remote;
-        }
-        const result = await reapLane(name, options, { archive: conversationArchiveDependencies });
-        invalidateLaneViews();
-        return jsonResponse(result);
+        return await handleLaneReap(name, options, caller);
       } catch (error: unknown) {
         return errorResponse(error, 'reap');
       }
@@ -391,7 +406,7 @@ const stopLaneRoute = HttpRouter.add(
     const originCheck = validateOrigin(request);
     if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
     const rawName = (yield* HttpRouter.params)['name'] ?? '';
-    const name = rawName.startsWith('conv-') ? rawName.slice('conv-'.length) : rawName;
+    const name = laneNameOfRef(rawName);
     const sender = (request.headers as Record<string, string | string[] | undefined>)[SENDER_HEADER];
     const caller = fleetCaller(resolveRequestCredential(request), Array.isArray(sender) ? sender[0] : sender);
     if (!caller) return jsonResponse({ error: `invalid ${SENDER_HEADER} header` }, { status: 400 });

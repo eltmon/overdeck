@@ -118,7 +118,7 @@ This sends the held kickoff exactly once. A second `pan handoff start` on the sa
 
 ## Fresh start
 
-Use `--fresh` when you want a clean conversation that only borrows the source's defaults (project, cwd, model, effort) — not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link. The focus becomes the successor's first message verbatim, instead of being handed to an author.
+Use `--fresh` when you want a clean conversation that only borrows the source's defaults (project, cwd, model, effort) — not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link. The focus becomes the successor's first message, instead of being handed to an author. As with every handoff, Overdeck adds one note: open pull requests on `feature/<issue>` or `feature/<issue>-<anything>`, because no other branch is reviewed. A focus that starts with `/` gets no note.
 
 ```bash
 pan handoff self --fresh build a new Dwarf Fortress fort
@@ -157,7 +157,7 @@ A blank `--title` falls back to the default naming above.
 
 ## Authoring modes
 
-`--author external` (default) spawns a separate authoring session that reads the source JSONL transcript and writes the handoff document. The source conversation is never contacted — its context stays clean, and the source can be ended. Use `--author-model` and `--author-harness` to choose the authoring model and harness independently of the source and of the new conversation. Cheaper models work well for routine handoffs; reach for a larger model when the conversation has nuance the document needs to preserve.
+`--author external` (default) spawns a separate authoring session that reads the source JSONL transcript and writes the handoff document. The source conversation is never contacted — its context stays clean, and the source can be ended. The authoring model is `--author-model` when given, else `conversations.handoff_author_model`, else the source conversation's own model; `pan handoff` prints which one it used. The source model is checked first: if Claude Code cannot run it, its provider is off, or its sign-in or key is missing, the handoff is refused before anything is created, and the message says how to continue. `--author-harness` is ignored: the author harness is provider-default-only (PAN-1984). Cheaper models work well for routine handoffs; reach for a larger model when the conversation has nuance the document needs to preserve.
 
 `--author source` asks the live source agent to write the handoff document in-conversation. This adds the prompt and the doc to the source's transcript (polluting its context) and uses whatever model the source is currently running. It can still be the right choice when the source agent has live state — open files, recent commands, in-flight reasoning — that a transcript reader would miss.
 
@@ -175,7 +175,15 @@ Common fallback reasons:
 
 ## Output
 
-Successful handoffs print the new conversation id, tmux session, model, harness, dashboard link, and handoff doc path. Fallbacks print the same new conversation details plus a yellow fallback notice.
+`pan handoff` prints the new conversation's id and link as soon as the server creates it, then waits for the session. Waiting can take minutes, so run the command once and keep that id.
+
+While a handoff is in progress, a repeat with the same source conversation, working directory and focus is refused (`handoff-in-progress`). No new conversation is created, and the message names the running one: wait for it. A different focus or directory is accepted.
+
+To see whether a handoff is still running, look at the printed conversation. Do not use `pgrep -f "pan handoff"`: it cannot match, because the process is `node …/dist/cli/index.js handoff`.
+
+Successful handoffs print the new conversation id, tmux session, model, harness, dashboard link, and handoff doc path. An external handoff also prints `Author model: <model> (<why>)`, where `<why>` is `--author-model`, `conversations.handoff_author_model` or the source conversation's model. Fallbacks print the same new conversation details plus a yellow fallback notice.
+
+If the new session cannot start and nothing ran or was written for it, Overdeck removes the new conversation: `pan handoff` prints `Handoff failed: <reason>` and `No conversation was kept.`, names a handoff document that was already written, and exits 1.
 
 ## See also
 

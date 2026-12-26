@@ -8,6 +8,8 @@ import {
   resolveCiHead,
   type ProjectCiGhApi,
 } from '../ci/project-ci-github.js';
+import { gitHubLocalState } from '../github-state/local-state.js';
+import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
 
 type Project = { key: string; config: ProjectConfig };
@@ -24,13 +26,57 @@ interface WorkflowRun {
 
 interface ProjectCiFillState {
   fingerprints: Map<string, string>;
+  /** PAN-7396: what each project's local state said before its last fill. */
+  filled: Map<string, Filled>;
+  /** PAN-7419: settled fills survive a restart, under what the local state said of the branch. */
+  kept?: Pick<KeptAnswers<unknown>, 'get' | 'set' | 'delete'>;
 }
 
-export function createProjectCiFillState(): ProjectCiFillState {
-  return { fingerprints: new Map() };
+interface KeptFill { record: string | null; fingerprint: string }
+
+interface Filled {
+  branch: string;
+  /** The CI record that others keep, as it was at the last look. */
+  record: string | null;
+  /** A suite had not finished, or the fill failed: the next look fills again. */
+  open: boolean;
 }
 
-function projectionFingerprint(observation: HeadObservation): string {
+type KnownCi = (projectKey: string) => Pick<HeadObservation, 'repo' | 'branch' | 'headSha' | 'suites'> | null;
+
+/**
+ * Whether anything about the project's CI moved since its last fill. Without a
+ * local GitHub state nobody can tell, so it is filled. While the local state
+ * does not know the branch, nothing is asked: a pulse is.
+ */
+function needsFill(project: Project, state: ProjectCiFillState, knownCi: KnownCi | undefined): Omit<Filled, 'open'> | false {
+  const repo = project.config.github_repo!;
+  const local = gitHubLocalState();
+  if (!local) return { branch: '', record: null };
+  const known = local.defaultBranch(repo);
+  if (!known) {
+    void local.refresh({ repository: repo });
+    return false;
+  }
+  const record = knownCi?.(project.key) ?? null;
+  const now = { branch: JSON.stringify(known.value), record: record && projectionFingerprint(record) };
+  let last = state.filled.get(project.key);
+  const saved = last ? null : state.kept?.get(`fill:${project.key}`, now.branch)?.value as KeptFill | undefined;
+  if (saved) {
+    state.filled.set(project.key, last = { branch: now.branch, record: saved.record, open: false });
+    state.fingerprints.set(project.key, saved.fingerprint);
+  }
+  if (!last || last.open || last.branch !== now.branch) return now;
+  const recordMoved = now.record !== last.record && now.record !== state.fingerprints.get(project.key);
+  last.record = now.record;
+  return recordMoved ? now : false;
+}
+
+export function createProjectCiFillState(kept?: ProjectCiFillState['kept']): ProjectCiFillState {
+  return { fingerprints: new Map(), filled: new Map(), ...(kept ? { kept } : {}) };
+}
+
+function projectionFingerprint(observation: Pick<HeadObservation, 'repo' | 'branch' | 'headSha' | 'suites'>): string {
   const suites = Object.entries(observation.suites)
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([suiteId, suite]) => [
@@ -116,6 +162,8 @@ export async function fillAllProjectCi(
     projects?: Project[];
     state?: ProjectCiFillState;
     now?: () => string;
+    /** The dashboard's own CI record, which webhooks and the state reader keep. */
+    knownCi?: KnownCi;
   } = {},
 ): Promise<number> {
   const append = deps.append ?? appendDomainEventAsync;
@@ -125,20 +173,35 @@ export async function fillAllProjectCi(
 
   for (const project of projects) {
     if (!project.config.github_repo) continue;
+    const due = needsFill(project, state, deps.knownCi);
+    if (!due) continue;
     const observation = await fillProjectCiObservation(project, {
       ghApi: deps.ghApi,
       now: deps.now,
     });
+    const settled = observation !== null && Object.values(observation.suites).every((suite) => suite.status === 'completed');
+    state.filled.set(project.key, { ...due, open: !settled });
     if (!observation) continue;
 
     const fingerprint = projectionFingerprint(observation);
-    if (state.fingerprints.get(project.key) === fingerprint) continue;
+    // A red or unfinished CI is read again after a start. The next look compares the record with the
+    // fingerprint too, so the record as it was before this fill will do.
+    const green = Object.values(observation.suites).every((suite) => suite.status === 'completed' && ['success', 'skipped', 'neutral'].includes(suite.conclusion ?? ''));
+    const keep = (): void => {
+      if (green && due.branch !== '') state.kept?.set(`fill:${project.key}`, due.branch, { record: due.record, fingerprint } satisfies KeptFill);
+      else state.kept?.delete(`fill:${project.key}`);
+    };
+    if (state.fingerprints.get(project.key) === fingerprint) {
+      keep();
+      continue;
+    }
     if (await append({
       type: 'project.ci_head_observed',
       timestamp: observation.observedAt,
       payload: observation,
     })) {
       state.fingerprints.set(project.key, fingerprint);
+      keep();
       appended += 1;
     }
   }
@@ -150,6 +213,8 @@ export function startProjectCiRefill(
   intervalMs: number,
   deps: {
     fill?: () => Promise<number>;
+    knownCi?: KnownCi;
+    kept?: ProjectCiFillState['kept'];
     warn?: (message: string) => void;
     setIntervalFn?: typeof setInterval;
     /**
@@ -159,8 +224,8 @@ export function startProjectCiRefill(
     initialDelayMs?: number;
   } = {},
 ): ReturnType<typeof setInterval> {
-  const state = createProjectCiFillState();
-  const fill = deps.fill ?? (() => fillAllProjectCi({ state }));
+  const state = createProjectCiFillState(deps.kept);
+  const fill = deps.fill ?? (() => fillAllProjectCi({ state, ...(deps.knownCi ? { knownCi: deps.knownCi } : {}) }));
   const warn = deps.warn ?? ((message: string) => console.warn(message));
   let running = false;
 

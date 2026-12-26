@@ -291,6 +291,13 @@ describe('Sending… bubble Cancel (PAN-5237)', () => {
     expect(cancelButton()).toBeNull();
   });
 
+  it('reads Sent once the server has the message, and still offers Cancel (PAN-7275)', () => {
+    const { container } = render(<UserMessageRow message={pending({ sendPhase: 'in-flight', sendRoute: 'conversation', received: true })} />);
+    expect(screen.queryByText(/Sending…/)).toBeNull();
+    expect(cancelButton()!.parentElement).toHaveTextContent('Sent · Cancel');
+    expect(container.querySelector('svg[style*="spin"]')).toBeNull();
+  });
+
   it('an in-flight conversation-route bubble renders Cancel', () => {
     render(<UserMessageRow message={pending({ sendPhase: 'in-flight', sendRoute: 'conversation' })} />);
     expect(cancelButton()).not.toBeNull();

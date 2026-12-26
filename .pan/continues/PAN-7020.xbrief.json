@@ -1,0 +1,159 @@
+{
+  "version": "1",
+  "issueId": "PAN-7020",
+  "created": "2026-12-22T01:57:16.915Z",
+  "updated": "2026-12-22T04:05:44.515Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wire-launched-at": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7020",
+      "claimedAt": "2026-12-22T01:57:16.915Z",
+      "doneAt": "2026-12-22T02:10:48.506Z"
+    },
+    "wire-launched-at.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:10:48.506Z"
+    },
+    "wire-launched-at.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:10:48.506Z"
+    },
+    "wire-launched-at.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:10:48.506Z"
+    },
+    "list-count-server": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7020",
+      "claimedAt": "2026-12-22T02:11:11.344Z",
+      "doneAt": "2026-12-22T02:53:12.248Z"
+    },
+    "list-count-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:53:12.248Z"
+    },
+    "list-count-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:53:12.248Z"
+    },
+    "list-count-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:53:12.248Z"
+    },
+    "list-count-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:53:12.248Z"
+    },
+    "list-status-marker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7020",
+      "claimedAt": "2026-12-22T02:53:26.463Z",
+      "doneAt": "2026-12-22T03:04:22.870Z"
+    },
+    "list-status-marker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:04:22.870Z"
+    },
+    "list-status-marker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:04:22.870Z"
+    },
+    "list-status-marker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:04:22.870Z"
+    },
+    "list-status-marker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:04:22.870Z"
+    },
+    "waiting-strip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7020",
+      "claimedAt": "2026-12-22T03:04:34.400Z",
+      "doneAt": "2026-12-22T03:17:30.059Z"
+    },
+    "waiting-strip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:17:30.059Z"
+    },
+    "waiting-strip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:17:30.059Z"
+    },
+    "waiting-strip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:17:30.059Z"
+    },
+    "waiting-strip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:17:30.059Z"
+    },
+    "reveal-entry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7020",
+      "claimedAt": "2026-12-22T03:17:40.768Z",
+      "doneAt": "2026-12-22T03:37:50.350Z"
+    },
+    "reveal-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:37:50.350Z"
+    },
+    "reveal-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:37:50.350Z"
+    },
+    "reveal-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:37:50.350Z"
+    },
+    "reveal-entry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:37:50.350Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7020",
+      "claimedAt": "2026-12-22T03:38:01.283Z",
+      "doneAt": "2026-12-22T03:40:18.672Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:40:18.672Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:40:18.672Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:40:18.672Z"
+    },
+    "playwright-uat": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7020",
+      "claimedAt": "2026-12-22T03:40:28.965Z",
+      "doneAt": "2026-12-22T04:05:44.515Z"
+    },
+    "playwright-uat.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:05:44.515Z"
+    },
+    "playwright-uat.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:05:44.515Z"
+    },
+    "playwright-uat.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:05:44.515Z"
+    },
+    "playwright-uat.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:05:44.515Z"
+    }
+  }
+}

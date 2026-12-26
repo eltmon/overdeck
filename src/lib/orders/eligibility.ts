@@ -1,4 +1,4 @@
-import type { OrderBook } from '@overdeck/contracts';
+import type { OrderBook, OrderBookItem, ReleasePrereq } from '@overdeck/contracts';
 
 import type { OrderBookProgress } from './types.js';
 
@@ -7,6 +7,7 @@ export type OrderEligibilityConditionKey =
   | 'pickup-posture'
   | 'lane-slot'
   | 'prerequisites'
+  | 'release-prerequisites'
   | 'prd-reverified';
 
 export interface OrderEligibilityCondition {
@@ -18,7 +19,7 @@ export interface OrderEligibilityCondition {
 export interface OrderDispatchEligibility {
   eligible: boolean;
   overrideUsed: boolean;
-  code?: 'off-book' | 'book-draining' | 'lane-b-busy' | 'lane-a-full' | 'prerequisite-unmet' | 'reverify-required';
+  code?: 'off-book' | 'book-draining' | 'lane-b-busy' | 'lane-a-full' | 'prerequisite-unmet' | 'release-unmet' | 'reverify-required';
   message?: string;
   conditions: OrderEligibilityCondition[];
 }
@@ -29,7 +30,54 @@ export interface EvaluateOrderDispatchInput {
   issueId: string;
   inFlightIssues: ReadonlySet<string>;
   prerequisiteTerminal?: ReadonlyMap<string, boolean>;
+  /** PAN-7353: what each unmet prerequisite still waits for, keyed by upper-case id, for the refusal. */
+  prerequisiteWaits?: ReadonlyMap<string, string>;
+  /**
+   * PAN-6944: the release-evidence read for each release triple, keyed by `releasePrereqKey`.
+   * A triple with no entry is waiting. `readReleaseEvidence` results fit this type as they are.
+   */
+  releaseStates?: ReadonlyMap<string, OrderReleaseState>;
   offBook?: boolean;
+}
+
+/** The state of one release prerequisite, as the evidence read reported it (see release-prereqs.ts). */
+export type OrderReleaseState =
+  | { state: 'satisfied' }
+  | { state: 'waiting'; reason?: string }
+  | { state: 'refused'; reason: string }
+  | { state: 'error'; reason: string };
+
+/** The map key for one release triple: `<project>:<ISSUE>:<tag>`. */
+export function releasePrereqKey(prereq: ReleasePrereq): string {
+  return `${prereq.project}:${prereq.issue.toUpperCase()}:${prereq.tag}`;
+}
+
+/**
+ * PAN-6944 Appendix B: true when every required release triple has a matching evidence entry
+ * (same project, issue and tag). No requirements pass.
+ */
+export function releasesSatisfied(
+  required: OrderBookItem['releasePrereqs'],
+  evidence: ReadonlyArray<ReleasePrereq>,
+): boolean {
+  if (!required || required.length === 0) return true;
+  const have = new Set(evidence.map(releasePrereqKey));
+  return required.every((prereq) => have.has(releasePrereqKey(prereq)));
+}
+
+/** The first release triple that does not hold, with the operator-facing reason. */
+function unmetRelease(
+  required: OrderBookItem['releasePrereqs'],
+  states: ReadonlyMap<string, OrderReleaseState> | undefined,
+): string | undefined {
+  for (const prereq of required ?? []) {
+    const state = states?.get(releasePrereqKey(prereq));
+    if (state?.state === 'satisfied') continue;
+    if (state?.state === 'error') return `Cannot read ${prereq.project} tags: ${state.reason}`;
+    if (state?.state === 'refused') return `${prereq.project} tag ${prereq.tag} is refused: ${state.reason}`;
+    return `Waiting for ${prereq.project} tag ${prereq.tag}`;
+  }
+  return undefined;
 }
 
 export function evaluateOrderDispatchEligibility(input: EvaluateOrderDispatchInput): OrderDispatchEligibility {
@@ -54,12 +102,17 @@ export function evaluateOrderDispatchEligibility(input: EvaluateOrderDispatchInp
     };
   }
 
-  const terminalByIssue = new Map(input.progress.items.map((progress) => [progress.issue.toUpperCase(), progress.terminal]));
+  const terminalByIssue = new Map(input.progress.items.map(
+    (progress) => [progress.issue.toUpperCase(), progress.terminal || progress.merged === true],
+  ));
   for (const [issue, terminal] of input.prerequisiteTerminal ?? []) {
     if (!terminalByIssue.has(issue.toUpperCase())) terminalByIssue.set(issue.toUpperCase(), terminal);
   }
   const unmetPrereq = item.prereqs.find((prereq) => terminalByIssue.get(prereq.toUpperCase()) !== true);
   const prereqsMet = unmetPrereq === undefined;
+  const wait = unmetPrereq ? input.prerequisiteWaits?.get(unmetPrereq.toUpperCase()) : undefined;
+  const hasReleasePrereqs = (item.releasePrereqs?.length ?? 0) > 0;
+  const releaseUnmet = hasReleasePrereqs ? unmetRelease(item.releasePrereqs, input.releaseStates) : undefined;
   const otherInFlight = input.book.items.filter((candidate) =>
     candidate.issue.toUpperCase() !== issueId
     && input.inFlightIssues.has(candidate.issue.toUpperCase()),
@@ -91,8 +144,15 @@ export function evaluateOrderDispatchEligibility(input: EvaluateOrderDispatchInp
     {
       key: 'prerequisites',
       met: prereqsMet,
-      detail: unmetPrereq ? `Prerequisite ${unmetPrereq.toUpperCase()} is not terminal.` : 'Every prerequisite is landed or parked.',
+      detail: unmetPrereq
+        ? `Prerequisite ${unmetPrereq.toUpperCase()} ${wait ?? 'is not terminal'}.`
+        : 'Every prerequisite is landed or parked.',
     },
+    ...(hasReleasePrereqs ? [{
+      key: 'release-prerequisites' as const,
+      met: releaseUnmet === undefined,
+      detail: releaseUnmet ?? 'Every required release tag is verified.',
+    }] : []),
     {
       key: 'prd-reverified',
       met: prdReverified,
@@ -114,7 +174,16 @@ export function evaluateOrderDispatchEligibility(input: EvaluateOrderDispatchInp
       eligible: false,
       overrideUsed: false,
       code: 'prerequisite-unmet',
-      message: `Issue ${issueId} cannot start because prerequisite ${unmetPrereq.toUpperCase()} has not landed or been parked.`,
+      message: `Issue ${issueId} cannot start because prerequisite ${unmetPrereq.toUpperCase()} ${wait ?? 'has not landed or been parked'}.`,
+      conditions,
+    };
+  }
+  if (releaseUnmet) {
+    return {
+      eligible: false,
+      overrideUsed: false,
+      code: 'release-unmet',
+      message: `Issue ${issueId} cannot start: ${releaseUnmet}.`,
       conditions,
     };
   }

@@ -82,7 +82,7 @@ const MOCK_ISSUES = [
 ];
 
 async function mockApi(page) {
-  await page.route('**/api/issues/resource-allocated', async (route) => {
+  await page.route('**/api/issues/resource-allocated*', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_ISSUES) });
   });
   await page.route('**/api/registered-projects', async (route) => {
@@ -104,7 +104,7 @@ async function mockApi(page) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: 'test' }) });
   });
   // PAN-1696: the merge-train surfaces read the aggregate namespace now.
-  await page.route('**/api/merge-train/generations', async (route) => {
+  await page.route('**/api/merge-train/generations?view=members', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
   });
   await page.route('**/api/merge-train/queues', async (route) => {

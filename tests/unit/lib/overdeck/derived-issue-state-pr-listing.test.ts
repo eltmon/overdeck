@@ -54,16 +54,21 @@ import {
 } from '../../../../src/lib/overdeck/derived-issue-state.js';
 
 const listing = (...branches: string[]) =>
-  JSON.stringify(branches.map((headRefName, index) => ({ number: index + 1, state: 'OPEN', headRefName })));
+  JSON.stringify(branches.map((headRefName, index) => ({ number: index + 1, state: 'OPEN', headRefName, isCrossRepository: false })));
 
 const closedListing = (...numbers: number[]) =>
-  JSON.stringify(numbers.map((number) => ({ number, state: 'MERGED' })));
+  JSON.stringify(numbers.map((number) => ({ number, state: 'MERGED', isCrossRepository: false })));
 
 function pendingFor(state: 'open' | 'closed') {
   return gh.pending.find((call) => {
     const i = call.args.indexOf('--state');
     return i !== -1 && call.args[i + 1] === state;
   });
+}
+
+/** The request door (PAN-7396) and the skip gate each take a few turns before `gh` starts. */
+async function untilPending(state: 'open' | 'closed'): Promise<void> {
+  for (let turn = 0; turn < 5 && !pendingFor(state); turn += 1) await vi.advanceTimersByTimeAsync(0); // turn-count-ok: fake clock, gh is a stub
 }
 
 /**
@@ -73,7 +78,7 @@ function pendingFor(state: 'open' | 'closed') {
  * in `gh.pending` first.
  */
 async function answerGh(state: 'open' | 'closed', stdout: string): Promise<void> {
-  if (!pendingFor(state)) await vi.advanceTimersByTimeAsync(0);
+  await untilPending(state);
   const next = pendingFor(state);
   if (!next) throw new Error(`no gh ${state} spawn is pending`);
   gh.pending.splice(gh.pending.indexOf(next), 1);
@@ -82,7 +87,7 @@ async function answerGh(state: 'open' | 'closed', stdout: string): Promise<void>
 }
 
 async function failGh(state: 'open' | 'closed'): Promise<void> {
-  if (!pendingFor(state)) await vi.advanceTimersByTimeAsync(0);
+  await untilPending(state);
   const next = pendingFor(state);
   if (!next) throw new Error(`no gh ${state} spawn is pending`);
   gh.pending.splice(gh.pending.indexOf(next), 1);
@@ -138,6 +143,7 @@ describe('listRepoPullRequestsStaleOk (PAN-3925)', () => {
     // read's idle TTL has not, so only the open read refreshes.
     expect(branchesOf(await listRepoPullRequestsStaleOk(repo))).toEqual(['feature/pan-1']);
     expect(branchesOf(await listRepoPullRequestsStaleOk(repo))).toEqual(['feature/pan-1']);
+    await untilPending('open');
     expect(gh.calls).toBe(3);
     expect(gh.pending).toHaveLength(1);
 
@@ -193,7 +199,7 @@ describe('listRepoPullRequestsStaleOk (PAN-3925)', () => {
   });
 
   it('combines a reopened PR: the open read that settles later wins over a stale closed row (PAN-5042)', async () => {
-    const openRow = (number: number) => ({ number, state: 'OPEN', headRefName: `feature/pan-${number}` });
+    const openRow = (number: number) => ({ number, state: 'OPEN', headRefName: `feature/pan-${number}`, isCrossRepository: false });
 
     const first = listRepoPullRequestsStaleOk(repo);
     // First combined read: PR 1 open, PR 7 and PR 5 closed. The open read
@@ -229,7 +235,7 @@ describe('readRepoPullRequests closed-listing consistency (PAN-5042 FR-6)', () =
     vi.useRealTimers();
   });
 
-  const openRow = (number: number) => ({ number, state: 'OPEN', headRefName: `feature/pan-${number}` });
+  const openRow = (number: number) => ({ number, state: 'OPEN', headRefName: `feature/pan-${number}`, isCrossRepository: false });
 
   it('re-reads the closed listing when a PR drops out of the open set, even inside the idle TTL (ac1)', async () => {
     const first = readRepoPullRequests(repo);

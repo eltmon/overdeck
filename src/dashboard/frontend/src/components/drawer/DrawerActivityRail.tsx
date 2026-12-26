@@ -4,7 +4,7 @@ import { cn } from '../../lib/utils';
 import { useDrawerData, type DrawerActivityItem, type DrawerActivityPhase } from './useDrawerData';
 
 const PHASE_DOT_CLASSES = {
-  work: 'bg-primary',
+  work: 'bg-activity',
   review: 'bg-signal-review',
   ship: 'bg-warning',
   done: 'bg-success',

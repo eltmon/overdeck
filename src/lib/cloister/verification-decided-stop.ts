@@ -52,7 +52,11 @@ export async function readVerifiedHead(
   issueId: string,
   workspacePath: string,
 ): Promise<{ relation: VerificationHeadRelation; short: string | undefined }> {
-  const current = await snapshotWorkspaceHeads(issueId, workspacePath);
+  // PAN-6944: a members snapshot throws on a missing member; that reads as an unreadable head here.
+  const current = await snapshotWorkspaceHeads(issueId, workspacePath).catch((err: unknown) => {
+    if (repoRoots.some((root) => root.layout === 'members')) return undefined;
+    throw err;
+  });
   // PAN-6772: the classification's git runs through each root's registered git dir.
   const trusted = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath).catch(() => null);
   const relation = trusted ? await classifyVerificationHead(trusted, launchHead, current) : 'unknown';

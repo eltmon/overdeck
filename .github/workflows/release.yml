@@ -50,6 +50,7 @@ jobs:
           contracts_v=$(node -p "require('./packages/contracts/package.json').version")
           okf_v=$(node -p "require('./packages/okf/package.json').version")
           timelapse_v=$(node -p "require('./packages/timelapse/package.json').version")
+          xbrief_v=$(node -p "require('./packages/xbrief/package.json').version")
           notes_path=".release/${tag}.md"
 
           fail=0
@@ -71,6 +72,10 @@ jobs:
           fi
           if [ "$timelapse_v" != "$expected" ]; then
             echo "::error::packages/timelapse/package.json version is $timelapse_v, expected $expected."
+            fail=1
+          fi
+          if [ "$xbrief_v" != "$expected" ]; then
+            echo "::error::packages/xbrief/package.json version is $xbrief_v, expected $expected."
             fail=1
           fi
           if [ ! -f "$notes_path" ]; then
@@ -111,7 +116,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -323,6 +328,11 @@ jobs:
     runs-on: ubuntu-latest
     # PAN-6593: above the 75-minute visibility window plus ~8 min of builds and the publishes.
     timeout-minutes: 120
+    outputs:
+      # PAN-6997: packages the wait step could not confirm on npm (a secondary
+      # package with no Trusted Publisher, or an unconfirmed publish error),
+      # for the release job to append to the GitHub Release notes.
+      not_published_notes: ${{ steps.wait.outputs.not_published_notes }}
     steps:
       - uses: actions/checkout@v4
 
@@ -363,7 +373,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Build
         run: bun run build
@@ -408,26 +418,40 @@ jobs:
       # PAN-6403: @overdeck/okf publishes last. Trusted Publishing works only for
       # a package that already exists on npm, so until its one-time bootstrap
       # (docs/RELEASING.md) --skip-unpublished warns and skips, instead of
-      # failing a release whose other packages are already out.
+      # failing a release whose other packages are already out. PAN-6997:
+      # --secondary also tolerates a publish failure (for example no Trusted
+      # Publisher, ENEEDAUTH): the step only warns, and the release goes
+      # ahead without this package.
       - name: Publish okf viewer to npm
         env:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
-        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --skip-unpublished packages/okf
+        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --secondary --skip-unpublished packages/okf
 
       # PAN-6672: @overdeck/timelapse publishes after okf. Until its one-time
       # bootstrap (docs/RELEASING.md) --skip-unpublished warns and skips.
+      # PAN-6997: --secondary also tolerates a publish failure the same way.
       - name: Publish timelapse to npm
         env:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
-        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --skip-unpublished packages/timelapse
+        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --secondary --skip-unpublished packages/timelapse
+
+      # PAN-6949: @overdeck/xbrief publishes last, under the same rules: skipped
+      # with a warning until its one-time bootstrap (docs/RELEASING.md), and a
+      # missing Trusted Publisher only warns.
+      - name: Publish xbrief to npm
+        env:
+          NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
+        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --secondary --skip-unpublished packages/xbrief
 
       # PAN-6593: one wait for every package, after every publish, so npm's
       # automated reviews (about 55 minutes for v0.96.4) overlap instead of
-      # adding up. Packages the publish steps skipped as unpublished are skipped.
+      # adding up. Packages the publish steps recorded as unpublished, failed
+      # or unconfirmed (PAN-6997) are skipped and listed as not published.
       - name: Wait for npm to make the packages installable
+        id: wait
         run: |
           TGZ=$(ls "$RUNNER_TEMP"/release/*.tgz)
-          bash scripts/npm-publish-retry-safe.sh --mode wait --state-dir "$RUNNER_TEMP/npm-publish-state" "$TGZ" packages/contracts apps/desktop packages/okf packages/timelapse
+          bash scripts/npm-publish-retry-safe.sh --mode wait --state-dir "$RUNNER_TEMP/npm-publish-state" "$TGZ" packages/contracts apps/desktop packages/okf packages/timelapse packages/xbrief
 
       # The deprecate step is dropped intentionally: it required a long-lived
       # NPM_TOKEN and OIDC trusted publishing only covers publish, not metadata
@@ -461,19 +485,29 @@ jobs:
           pattern: desktop-*
           merge-multiple: true
 
+      # PAN-6997: the npm job lists packages this release did not publish
+      # (for example a secondary package with no Trusted Publisher); append
+      # them to a copy of the committed notes.
       - name: Resolve release notes
+        env:
+          NOT_PUBLISHED_NOTES: ${{ needs.npm.outputs.not_published_notes }}
         run: |
           notes=".release/${GITHUB_REF_NAME}.md"
           if [ ! -f "$notes" ]; then
             echo "::error::Release notes $notes are missing. 'pan release stable' must commit them before tag push."
             exit 1
           fi
+          cp "$notes" "$RUNNER_TEMP/release-notes.md"
+          if [ -n "$NOT_PUBLISHED_NOTES" ]; then
+            printf '\n%s\n' "$NOT_PUBLISHED_NOTES" >> "$RUNNER_TEMP/release-notes.md"
+            echo "::warning::The release notes list npm packages this release did not publish."
+          fi
           echo "Using committed release notes: $notes"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1
         with:
-          body_path: .release/${{ github.ref_name }}.md
+          body_path: ${{ runner.temp }}/release-notes.md
           prerelease: ${{ needs.classify.outputs.prerelease }}
           files: |
             artifacts/*

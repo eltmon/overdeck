@@ -9,6 +9,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   runGh: vi.fn(),
   lookupPullRequestForBranch: vi.fn(),
+  adoptedHomePullRequest: vi.fn<(issueId: string) => number | null>(() => null),
+}));
+
+vi.mock('../../workspace-manager/issue-members.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../workspace-manager/issue-members.js')>()),
+  adoptedHomePullRequest: mocks.adoptedHomePullRequest,
 }));
 
 vi.mock('../../github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
@@ -68,5 +74,17 @@ describe('PR branch probe (PAN-6442)', () => {
 
     expect(probedBranches()).toEqual(['feature/pan-6442', 'strike/pan-6442']);
     expect(viewedPr()).toBe('11');
+  });
+
+  it('an adopted home reads the adopted PR, not a PR on feature/ (PAN-7123)', async () => {
+    mocks.adoptedHomePullRequest.mockReturnValue(42);
+    branchPrs({ 'feature/pan-6442': { number: 10, state: 'OPEN', mergedAt: null } });
+
+    await fetchIssuePullRequest('PAN-6442');
+    await fetchIssuePullRequest('PAN-6442', { preferBranch: 'feature/pan-6442' });
+
+    expect(probedBranches()).toEqual([]);
+    expect(mocks.runGh.mock.calls.map(([args]) => (args as string[])[2])).toEqual(['42', '42']);
+    mocks.adoptedHomePullRequest.mockReturnValue(null);
   });
 });

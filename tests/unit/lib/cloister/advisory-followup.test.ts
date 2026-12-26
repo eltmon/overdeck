@@ -10,6 +10,8 @@ import {
   fileAdvisoryFollowups,
   type AdvisoryFollowupDeps,
 } from '../../../../src/lib/cloister/advisory-followup.js';
+import { fetchPullRequestSettlementFacts } from '../../../../src/lib/cloister/coderabbit-ingestion.js';
+import { NetworkPausedError } from '../../../../src/lib/network/network-call.js';
 import type { PipelineJournalEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
 
 const WS = '/projects/overdeck/workspaces/feature-pan-1';
@@ -165,6 +167,58 @@ describe('fileAdvisoryFollowups', () => {
     expect(outcome).toMatchObject({ outcome: 'needs-you', reason: expect.stringContaining('duplicate check') });
     expect(deps.createIssue).not.toHaveBeenCalled();
     expect(appendedTypes(deps)).toEqual(['feedback.followup_failed']);
+  });
+
+  // PAN-7396: GitHub was not reached, so nothing is decided; the patrol asks again.
+  it.each(['findExisting', 'createIssue'] as const)('records nothing when %s got no answer from GitHub', async (call) => {
+    const deps = harness([candidate(900, [thread(11)]), MERGED], {
+      [call]: vi.fn(async () => { throw new NetworkPausedError('api.github.com', 'offline', 0); }),
+    });
+
+    const [outcome] = await fileAdvisoryFollowups('PAN-1', WS, deps);
+
+    expect(outcome).toMatchObject({ outcome: 'forge-unreadable' });
+    expect(appendedTypes(deps)).toEqual([]);
+    expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
+  });
+
+  it('decides nothing when the connection is lost during the settlement read and back for the search (PAN-7422)', async () => {
+    let connected = false;
+    const gh = async (args: string[]): Promise<string> => {
+      if (!connected) throw new Error('Command failed: gh api\nerror connecting to api.github.com');
+      return args.some((arg) => arg.includes('/comments')) ? JSON.stringify({ in_reply_to_id: 11, login: 'eltmon' }) : '';
+    };
+    const journal = [candidate(900, [thread(11, 'src/a.ts')]), MERGED];
+    const deps = harness(journal, {
+      fetchFacts: vi.fn((repo: string, pr: number, since: string) => fetchPullRequestSettlementFacts(repo, pr, since, gh)),
+    });
+
+    await expect(fileAdvisoryFollowups('PAN-1', WS, deps)).resolves.toEqual([
+      { dedupKey: 'coderabbit-feedback:pan-1:900', outcome: 'forge-unreadable' },
+    ]);
+    expect(deps.createIssue).not.toHaveBeenCalled();
+    expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
+    expect(deps.appendEntry).not.toHaveBeenCalled();
+
+    connected = true;
+    await expect(fileAdvisoryFollowups('PAN-1', WS, deps)).resolves.toEqual([
+      { dedupKey: 'coderabbit-feedback:pan-1:900', outcome: 'settled' },
+    ]);
+  });
+
+  it('goes on with the next pull request when one got no answer (PAN-7422)', async () => {
+    const deps = harness([
+      candidate(900, [thread(11)]), candidate(901, [thread(12)], {}, { prNumber: 43 }), MERGED,
+    ], {
+      fetchFacts: vi.fn(async (_repo: string, pr: number) => {
+        if (pr === 42) throw new NetworkPausedError('api.github.com', 'offline', 0);
+        return NO_FACTS;
+      }),
+    });
+    await expect(fileAdvisoryFollowups('PAN-1', WS, deps)).resolves.toMatchObject([
+      { dedupKey: 'coderabbit-feedback:pan-1:900', outcome: 'forge-unreadable' },
+      { dedupKey: 'coderabbit-feedback:pan-1:901', outcome: 'filed' },
+    ]);
   });
 
   it('raises Needs-you naming the missing Issues permission when the App is refused', async () => {

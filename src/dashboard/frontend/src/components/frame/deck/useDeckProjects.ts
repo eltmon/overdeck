@@ -7,10 +7,12 @@
  * `useSessionTreeSubscription` patches that entry with live deltas.
  */
 
-import { useMemo, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProjectSessionTree, SessionNode } from '@overdeck/contracts';
 import { fetchProjects, type ProjectData } from '../../CommandDeck/projectsData';
+import { usePageStatusPolling } from '../../../lib/pageStatusPush';
+import { startVisiblePoll } from '../../../lib/visiblePoll';
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode';
 
 export async function fetchAllSessionTrees(projectKeys: string[]): Promise<ProjectSessionTree[]> {
@@ -27,30 +29,86 @@ export const sessionTreesQueryKey = (projectNamesKey: string) => ['session-trees
 /** Comma-joined project names: the session-tree query's identity. */
 export const projectNamesKeyOf = (projects: readonly ProjectData[]) => projects.map(p => p.name).join(',');
 
+const EMPTY_TREES: ProjectSessionTree[] = [];
+
 export interface DeckProjects {
   projects: ProjectData[];
   projectsWithSessions: ProjectData[];
   sessionTreeMap: Record<string, ProjectSessionTree>;
   isLoading: boolean;
   isFetched: boolean;
+  /**
+   * PAN-6397 FR-15: true once the session trees have answered (or there are no
+   * projects to ask about, or the request failed), and no project's first tree
+   * is still outstanding (PAN-7164). Until then features carry
+   * no sessions, so Home must not call any of them stalled or agentless.
+   */
+  sessionTreesLoaded: boolean;
 }
 
-export function useDeckProjects(): DeckProjects {
+/** The sidebar's durations move on this often. */
+const DURATION_TICK_MS = 30_000;
+
+/**
+ * The trees with the durations of `now`. The server gives a duration as of its read, and announces no change for it
+ * (PAN-7355). An ended session keeps the one it has, and so does a session whose duration is not known (0 or null).
+ */
+export function withCurrentDurations(trees: ProjectSessionTree[], now: number): ProjectSessionTree[] {
+  return trees.map((tree) => ({
+    ...tree,
+    features: tree.features.map((feature) => ({
+      ...feature,
+      sessions: feature.sessions.map((session) => {
+        const seconds = Math.floor((now - Date.parse(session.startedAt)) / 1000);
+        return session.duration && !session.endedAt && seconds > session.duration ? { ...session, duration: seconds } : session;
+      }),
+    })),
+  }));
+}
+
+/**
+ * `poll: false` reads the shared entries without a refresh interval of its own:
+ * the sidebar's observer already refreshes them on every page (PAN-6396).
+ */
+export function useDeckProjects({ poll = true }: { poll?: boolean } = {}): DeckProjects {
+  const queryClient = useQueryClient();
+  const projectPolling = usePageStatusPolling('deckProjects', 30_000);
+  const treePolling = usePageStatusPolling('sessionTrees', 30_000);
   const { data: projects = [], isLoading, isFetched } = useQuery({
     queryKey: ['command-deck-projects'],
     queryFn: fetchProjects,
-    refetchInterval: 30000,
+    // PAN-7251: after a server start the projects are scanned one by one, so ask more often until all were.
+    ...projectPolling,
+    refetchInterval: poll ? (query) => (query.state.data?.some((project) => project.scan === 'waiting') ? 5_000 : projectPolling.refetchInterval) : false,
   });
 
   // ── Session Tree (PAN-821) ───────────────────────────────────────────────────
   // Fetch all session trees in a single request to avoid N+1 HTTP waterfall
   const projectNamesKey = useMemo(() => projectNamesKeyOf(projects), [projects]);
-  const { data: sessionTrees = [] } = useQuery({
+  // keepPreviousData: a project-set change keeps the last sessions until the
+  // new set answers, so rows do not drop their agents meanwhile (PAN-6397).
+  const { data: sessionTreeData, isError: sessionTreesError } = useQuery({
     queryKey: sessionTreesQueryKey(projectNamesKey),
     queryFn: () => fetchAllSessionTrees(projects.map(p => p.name)),
     enabled: projects.length > 0,
-    refetchInterval: 30_000,
+    ...treePolling,
+    refetchInterval: poll ? treePolling.refetchInterval : false,
+    placeholderData: keepPreviousData,
   });
+  // Not beside a poll: each write to the cache starts its interval again, so the poll would never run.
+  const countsOn = poll && treePolling.refetchInterval === false;
+  useEffect(() => {
+    if (!countsOn) return;
+    return startVisiblePoll(() => {
+      const queryKey = sessionTreesQueryKey(projectNamesKey);
+      const held = queryClient.getQueryState<ProjectSessionTree[]>(queryKey);
+      if (held?.data) queryClient.setQueryData(queryKey, withCurrentDurations(held.data, Date.now()), { updatedAt: held.dataUpdatedAt });
+    }, DURATION_TICK_MS);
+  }, [countsOn, projectNamesKey, queryClient]);
+  const sessionTrees = sessionTreeData ?? EMPTY_TREES;
+  // PAN-7164: a tree marked stale with no date has not been read yet, so its features' missing sessions say nothing.
+  const sessionTreesRead = sessionTreeData !== undefined && !sessionTreeData.some((tree) => tree.stale?.since === null);
+  const sessionTreesLoaded = isFetched && (projects.length === 0 || sessionTreesRead || sessionTreesError);
 
   const sessionTreeDataRef = useRef<Record<string, ProjectSessionTree>>({});
   const sessionTreeMap = useMemo(() => {
@@ -112,5 +170,5 @@ export function useDeckProjects(): DeckProjects {
     return result;
   }, [projects, sessionTreeMap]);
 
-  return { projects, projectsWithSessions, sessionTreeMap, isLoading, isFetched };
+  return { projects, projectsWithSessions, sessionTreeMap, isLoading, isFetched, sessionTreesLoaded };
 }

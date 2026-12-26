@@ -14,6 +14,9 @@
  * environment above breaks the CLI import chain (PAN-3286 WI-9).
  */
 import { describe, expect, it } from 'vitest';
+// PAN-7229: these two load most of the frontend. Loaded here, that takes none of a test's 5 s.
+import { ConversationPanel } from '../../../src/dashboard/frontend/src/components/chat/ConversationPanel.js';
+import { LeftColumn } from '../../../src/dashboard/frontend/src/components/frame/LeftColumn.js';
 import { TAB_PATHS, getTabFromPath, normalizeCurrentRoute } from '../../../src/dashboard/frontend/src/App/routes.js';
 
 // Route-table check: every tab that existed on origin/main before PAN-1990
@@ -64,8 +67,11 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
   it('PAN-1990 and PAN-3411 add workspace routes without removing any tab', () => {
     // +3 workspace routes, +1 for `usage`, which replaced `costs` (PAN-6056),
     // +1 for `bots` (PAN-6218), +4 for the Work views (PAN-6510: pipeline, kanban
-    // and metrics relocated, plus `loop` from PAN-6143), +1 for the Work view Feedback (PAN-6522).
-    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 10);
+    // and metrics relocated, plus `loop` from PAN-6143), +1 for the Work view Feedback (PAN-6522),
+    // +1 for the All workspaces page (PAN-6979), +1 for the epic page (PAN-7139).
+    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 12);
+    expect(TAB_PATHS.epic).toBe('/epics');
+    expect(TAB_PATHS.workspaces).toBe('/workspaces');
     expect(TAB_PATHS.bots).toBe('/bots');
     expect(TAB_PATHS.feedback).toBe('/work/feedback');
     expect(TAB_PATHS.workspace).toBe('/workspace');
@@ -91,8 +97,7 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
   it('Sidebar nav item affordance relocated: Sidebar -> LeftColumn + WorkspacesSection (PAN-5293)', async () => {
     // PAN-5293 deleted components/Sidebar.tsx; its nav, project rail and
     // workspace-registry rail live in the left column. The successors resolve:
-    const column = await import('../../../src/dashboard/frontend/src/components/frame/LeftColumn.js');
-    expect(typeof column.LeftColumn).toBe('function');
+    expect(typeof LeftColumn).toBe('function');
     const nav = await import('../../../src/dashboard/frontend/src/components/frame/LeftNav.js');
     expect(typeof nav.LeftNav).toBe('function');
     const workspaces = await import('../../../src/dashboard/frontend/src/components/frame/WorkspacesSection.js');
@@ -112,8 +117,8 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
   });
 
   it('vBRIEF viewer affordance resolves (kanban card + drawer entry points)', async () => {
-    const viewer = await import('../../../src/dashboard/frontend/src/components/xbrief/XBriefViewer.js');
-    expect(typeof viewer.XBriefViewer).toBe('function');
+    const viewer = await import('../../../src/dashboard/frontend/src/components/xbrief/IssuePlanPanel.js');
+    expect(typeof viewer.IssuePlanPanel).toBe('function');
     const drawer = await import('../../../src/dashboard/frontend/src/components/drawer/DrawerSecondaryPanels.js');
     expect(typeof drawer.DrawerPlanPanel).toBe('function');
   });
@@ -123,16 +128,17 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
     // already removed before PAN-1990 (docs/COMMAND-DECK-RESTORATION.md).
     // This row exists so the historical affordance is accounted for rather
     // than silently dropped from the inventory.
-    const relocated = 'components/drawer/DrawerSecondaryPanels.tsx (DrawerPlanPanel) + components/xbrief/XBriefViewer.tsx';
+    const relocated = 'components/drawer/DrawerSecondaryPanels.tsx (DrawerPlanPanel) + components/xbrief/IssuePlanPanel.tsx';
     expect(relocated.length).toBeGreaterThan(0);
   });
 
   it('conversations panel entry points resolve', async () => {
     const list = await import('../../../src/dashboard/frontend/src/components/CommandDeck/ConversationList.js');
     expect(typeof list.ConversationList).toBe('function');
-    expect(typeof list.fetchConversations).toBe('function');
-    const panel = await import('../../../src/dashboard/frontend/src/components/chat/ConversationPanel.js');
-    expect(typeof panel.ConversationPanel).toBe('function');
+    // PAN-7177: every reader of the list shares this one fetch.
+    const read = await import('../../../src/dashboard/frontend/src/lib/conversationListFetch.js');
+    expect(typeof read.fetchConversations).toBe('function');
+    expect(typeof ConversationPanel).toBe('function');
   });
 
   it('cost view affordance relocated: Costs page -> Usage page (PAN-6056)', async () => {

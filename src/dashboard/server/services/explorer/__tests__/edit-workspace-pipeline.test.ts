@@ -41,7 +41,7 @@ function harness(opts: {
     ghCalls.push(args);
     if (args[0] === 'pr' && args[1] === 'list') {
       const state = opts.editPrState ?? null;
-      return { stdout: JSON.stringify(state ? [{ number: 3, url: 'https://github.com/o/r/pull/3', state }] : []) };
+      return { stdout: JSON.stringify(state ? [{ number: 3, url: 'https://github.com/o/r/pull/3', state, isCrossRepository: false }] : []) };
     }
     if (args[0] === 'issue' && args[1] === 'create') {
       order.push('issue');

@@ -1,0 +1,725 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T18:37:03Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6984: Find a ticket's PRs and branches by key across every registered project's forge",
+    "updated": "2026-12-21T18:53:43.777Z"
+  },
+  "plan": {
+    "id": "pan-6984",
+    "title": "Find a ticket's PRs and branches by key across every registered project's forge",
+    "status": "running",
+    "uid": "edfd9698-bc52-4a10-add6-e9120f24edbc",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-21T18:37:03Z",
+    "updated": "2026-12-21T18:53:43.777Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6984",
+        "label": "PAN-6984",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6984.md",
+        "label": "PRD draft (.pan/drafts/pan-6984.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6979",
+        "label": "PAN-6979 (parent, builds the UI)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "tickets",
+      "forge",
+      "github",
+      "gitlab",
+      "read-only",
+      "api"
+    ],
+    "narratives": {
+      "Problem": "Given a ticket key (Jira ABC-123, Linear MIN-7, GitHub PAN-12), the operator wants every PR and branch that names it across every registered project's forge, from the key alone and without a tracker connection. Nothing searches by key today; #6979's ticket page needs this result.",
+      "Proposal": "A pure key matcher (ticket-key.ts), a dependency-injected search (ticket-work-search.ts, findTicketWork) over one TicketWorkSource per registered listing repo, GitHub and GitLab sources that read through the metered doors (runGh gh api graphql; gitLabCall/:fullpath REST), remote branches from git ls-remote, and a read-only GET /api/tickets/:key/work route with its scope, no-loss and telemetry rows. Every forge answer is re-filtered with the matcher. Failures are per source. The PRD .pan/drafts/pan-6984.md holds the exact types, queries and rows.",
+      "NonGoals": "- No UI (#6979 builds it).\n- No attaching, adopting or linking of PRs or conversations (#6983, #6985).\n- No feature flag, environment variable or setting.\n- No cache, background polling or webhook use.\n- No Rally ids or custom issue_pattern keys; they answer 400.\n- No review, check or mergeable state in the result.\n- No full PR-history read to find a deleted-branch PR that names the key nowhere else.\n- No git fetch and no write of any kind (checkout, database, tracker, membership record).\n- No change to src/dashboard/server/isolated-agent-fence.ts.\n- No new GitHub quota caller; use the existing ui caller.\n- No use of gh pr list with the commits JSON field (exceeds the GraphQL node limit).\n- No search of read-only polyrepo members."
+    },
+    "autoDecisions": [
+      {
+        "summary": "GitHub source uses gh api graphql (search + aliased branch query) instead of gh pr list --json ...,commits --limit 50.",
+        "rationale": "Live probe 2026-12-21: gh pr list with commits at limit 50 is refused (\"requests up to 505,050 possible nodes which exceeds the maximum limit of 500,000\"). The custom queries were verified live at cost 1 point each and return full commit messages."
+      },
+      {
+        "summary": "GitLab commit messages come from merge_requests/<iid>/commits, not git log over a fetched head.",
+        "rationale": "A fetch writes the registered checkout, which contradicts the issue's own \"never writes anything\" rule; the API read keeps the search read-only."
+      },
+      {
+        "summary": "Polyrepo projects get one source per writable member repo via projectListingRepos; result rows are per listing repo and carry repoKey.",
+        "rationale": "A polyrepo root is a wrapper directory, so ls-remote and PR reads there fail (concerns.md PAN-5789); MIN, the issue's own example, is a polyrepo project."
+      },
+      {
+        "summary": "The 4-at-once limit and 20 s budget apply per source (listing repo).",
+        "rationale": "A ten-member polyrepo project would otherwise share one 20 s budget across ten forge reads."
+      },
+      {
+        "summary": "GitHub quota caller is the existing ui caller.",
+        "rationale": "It is an operator-triggered interface read; during a quota pause it yields a per-source error instead of competing with merges, and no new caller means no telemetry-domain churn."
+      },
+      {
+        "summary": "commitMessageScope: \"candidate-prs\" is a top-level result field.",
+        "rationale": "The issue requires the result to say commit messages are matched only on PRs already found; forge PR search does not index commit messages."
+      },
+      {
+        "summary": "The response omits PR bodies and commit messages; it returns matchedBy and link facts.",
+        "rationale": "Keeps the payload small; #6979 links to the PR for detail."
+      },
+      {
+        "summary": "The handler refuses isolated agent credentials (403) itself; the fence file is not edited.",
+        "rationale": "Matches routes/issue-members.ts; the fence already denies unlisted GETs while isolation is on (PAN-6231)."
+      },
+      {
+        "summary": "Source code is split into ticket-github-source.ts, ticket-gitlab-source.ts, ticket-remote-branches.ts and ticket-forge-sources.ts.",
+        "rationale": "Lets the two forge sources be built in parallel; the issue named a single file."
+      },
+      {
+        "summary": "Ticket key grammar is ^[A-Za-z][A-Za-z0-9_]*-\\d+$; boundary is no ASCII letter or digit before and no digit after.",
+        "rationale": "Jira project keys may contain digits and underscores; the boundary is the issue's stated rule."
+      },
+      {
+        "summary": "GitHub search quotes the key in q.",
+        "rationale": "Live 2026-12-21: unquoted PAN-69 matched 77 PRs, quoted 13; the key grammar has no quote character."
+      },
+      {
+        "summary": "GitLab reads commits only for search rows that name the key nowhere else, at most 10 per search.",
+        "rationale": "GitLab search is fuzzy (MIN-7 returned MIN-896 and MIN-729 live) and GitLab.com allows 100 requests a minute per user, shared with merges (PAN-5680); this is the issue's own commit-message fallback."
+      },
+      {
+        "summary": "A GitLab listing repo with no resolvable slug still gets a working source named by its repoKey.",
+        "rationale": "resolveGitLabRepoTarget returns null for any checkout with two remotes (MYN frontend has glab-base and origin) while glab :fullpath still resolves it."
+      }
+    ],
+    "items": [
+      {
+        "id": "ticket-key-matcher",
+        "title": "Add parseTicketKey and ticketKeyPattern in src/lib/tickets/ticket-key.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:37:03Z",
+        "metadata": {
+          "issueLabel": "pan-6984",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/tickets/ticket-key.ts",
+            "tests/unit/lib/tickets/ticket-key.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-key.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ticket-key.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6984.md WI-1 exactly: create src/lib/tickets/ticket-key.ts exporting ParsedTicketKey, parseTicketKey(text) (trim, regex ^([A-Za-z][A-Za-z0-9_]*)-(\\d+)$, uppercase prefix and key, else null), ticketKeyPattern(key) (case-insensitive RegExp, no g flag, lookbehind (?<![A-Za-z0-9]) and lookahead (?!\\d), key regex-escaped) and textNamesTicket(text, key). Add tests/unit/lib/tickets/ticket-key.test.ts with one it() per FR-1 and FR-2 example."
+        },
+        "items": [
+          {
+            "id": "ticket-key-matcher.ac1",
+            "title": "Given the text \" abc-123 \", parseTicketKey returns { key: \"ABC-123\", prefix: \"ABC\", number: 123 }; given \"F29698\", \"ABC-\", \"-123\", \"ABC-12a\" or \"ABC 123\" it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-key-matcher.ac2",
+            "title": "Given key ABC-123, ticketKeyPattern rejects \"ABC-12\", \"ABC-1234\", \"XABC-123\" and \"9ABC-123\" and matches \"feature/abc-123-login\", \"ABC-123: fix\", \"[ABC-123]\" and \"bugfix_ABC-123\" (asserted in ticket-key.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-key-matcher.ac3",
+            "title": "Calling textNamesTicket twice in a row on the same matching text returns true both times (the pattern carries no lastIndex state).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-work-search",
+        "title": "Add findTicketWork, the result types and ticketHomeFor in src/lib/tickets/ticket-work-search.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:37:03Z",
+        "metadata": {
+          "issueLabel": "pan-6984",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "github-ticket-source",
+            "gitlab-ticket-source",
+            "ticket-forge-sources",
+            "ticket-work-route"
+          ],
+          "files_scope": [
+            "src/lib/tickets/ticket-work-search.ts",
+            "tests/unit/lib/tickets/ticket-work-search.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-work-search.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ticket-work-search.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 exactly. Create src/lib/tickets/ticket-work-search.ts with the exported types from the PRD \"Result shape (exact)\" section verbatim (TicketMatchField, TicketCandidatePr, TicketSearchPage, TicketSourceCallOptions, TicketWorkSource, TicketPrMatch, TicketSourceWork, TicketHome, TicketWorkResult, TicketWorkDeps) plus findTicketWork(key, deps) and ticketHomeFor(prefix, projects). It imports ticket-key.ts, withConcurrencyLimit from ../concurrency.js and type-only ProjectConfig; it imports nothing from the source modules. Each per-source task catches its own error; each source races a setTimeout(budget) cleared in finally; every source call gets { timeoutMs: remaining() }, and remaining() throws \"timed out after <N>s\" once the deadline has passed so no source call starts after the budget ends. Strip body, commitMessages and commitsTruncated from returned PRs. Write tests/unit/lib/tickets/ticket-work-search.test.ts with the nine named cases in WI-2, two fake sources (github-shaped and gitlab-shaped), and vi.useFakeTimers for the timeout case (never a real delay)."
+        },
+        "items": [
+          {
+            "id": "ticket-work-search.ac1",
+            "title": "Given a GitHub-shaped and a GitLab-shaped fake source whose PRs each name ABC-123 in only the head branch, title, body or one commit message, findTicketWork returns each PR with matchedBy equal to exactly [\"branch\"], [\"title\"], [\"body\"] or [\"commit\"].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-work-search.ac2",
+            "title": "Given candidates and branches that name only ABC-12, ABC-1234 or XABC-123, findTicketWork(\"ABC-123\") returns no PR for them and does not list those branches in branchesWithoutPr.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-work-search.ac3",
+            "title": "Given one source whose candidatePullRequests rejects and one that never settles, the result still contains the healthy source's PRs, the failing row has a one-line error, and after advancing fake timers 20000 ms the hung row has error \"timed out after 20s\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-work-search.ac4",
+            "title": "Given six sources that wait on deferred promises, no more than 4 have been called at once (asserted with an in-flight counter).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-work-search.ac5",
+            "title": "ticketHomeFor returns { projectKey } for a prefix one project claims and an error string naming every claimant for a shared prefix or \"No registered project owns the prefix\" for an unowned one; findTicketWork resolves (never rejects) in both error cases.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-remote-branches",
+        "title": "Add readRemoteBranches over git ls-remote --heads origin in src/lib/tickets/ticket-remote-branches.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:37:03Z",
+        "metadata": {
+          "issueLabel": "pan-6984",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/tickets/ticket-remote-branches.ts",
+            "tests/unit/lib/tickets/ticket-remote-branches.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-remote-branches.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ticket-remote-branches.test.ts passes"
+          ],
+          "traces": [
+            "FR-12",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Export GitExec, parseLsRemoteHeads(stdout) and readRemoteBranches(repoPath, timeoutMs, exec = defaultGitExec). The default exec is promisified async execFile(\"git\", args, { cwd, timeout, encoding: \"utf-8\", maxBuffer: 16 MiB }) with args exactly [\"ls-remote\", \"--heads\", \"origin\"]. Never fetch, never execSync. Write the test with a fake exec."
+        },
+        "items": [
+          {
+            "id": "ticket-remote-branches.ac1",
+            "title": "Given ls-remote output with two refs/heads lines, one malformed line and one refs/tags line, parseLsRemoteHeads returns exactly the two branch names, sorted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-remote-branches.ac2",
+            "title": "readRemoteBranches calls the exec with args [\"ls-remote\", \"--heads\", \"origin\"], cwd equal to the repo path and timeout equal to the given budget.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-remote-branches.ac3",
+            "title": "When the exec rejects, readRemoteBranches rejects with the same error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github-ticket-source",
+        "title": "Add the GitHub TicketWorkSource over gh api graphql in src/lib/tickets/ticket-github-source.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:37:03Z",
+        "metadata": {
+          "issueLabel": "pan-6984",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/tickets/ticket-github-source.ts",
+            "tests/unit/lib/tickets/ticket-github-source.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-github-source.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ticket-github-source.test.ts passes"
+          ],
+          "traces": [
+            "FR-10",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 and the \"GraphQL queries (verified live 2026-12-21)\" section. Export GitHubTicketSourceInput, createGitHubTicketSource(input, deps) and buildBranchQuery(count). Run every call as runGh([\"api\",\"graphql\",\"-f\",`query=${QUERY}`, \"-f\", ...vars], { caller: \"ui\", timeout: opts.timeoutMs, maxBuffer: 16 MiB, onSuccess: readGraphqlRateLimit }). Search q is `repo:${repository} is:pr \"${key}\"` (key quoted, D-14), first: 50, truncated when issueCount > 50. Branch lookups go in chunks of 20 aliased b0..b19 with -f b<i>=<branch>, first: 5, states [OPEN, MERGED, CLOSED]. Every untrusted value is passed only through -f (never -F, never interpolated into the query text). Do not use gh pr list with the commits field: it exceeds the GraphQL node limit (D-1). Map OPEN/MERGED/CLOSED to open/merged/closed; commitsTruncated = totalCount > nodes.length."
+        },
+        "items": [
+          {
+            "id": "github-ticket-source.ac1",
+            "title": "candidatePullRequests(\"ABC-123\") on repository acme/web calls runGh once with args containing \"-f\" and 'q=repo:acme/web is:pr \"ABC-123\"' and options caller \"ui\", and returns PRs mapped to state open/merged/closed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-ticket-source.ac2",
+            "title": "A branch named \"--evil\" or \"@file\" reaches runGh only as the single argument \"b0=--evil\" (or \"b0=@file\") directly after \"-f\", and the query text contains neither branch name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-ticket-source.ac3",
+            "title": "pullRequestsForBranches with 25 branches makes exactly two runGh calls (20 aliases, then 5) and returns a Map keyed by each original branch name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-ticket-source.ac4",
+            "title": "A search response with issueCount 51 returns truncated: true, and a PR whose commits.totalCount exceeds its node count returns commitsTruncated: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gitlab-ticket-source",
+        "title": "Add the GitLab TicketWorkSource over the :fullpath MR API in src/lib/tickets/ticket-gitlab-source.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:37:03Z",
+        "metadata": {
+          "issueLabel": "pan-6984",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/tickets/ticket-gitlab-source.ts",
+            "tests/unit/lib/tickets/ticket-gitlab-source.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-gitlab-source.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ticket-gitlab-source.test.ts passes"
+          ],
+          "traces": [
+            "FR-11",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Export GitLabTicketSourceInput, GitLabRepoGet and createGitLabTicketSource(input, deps). The default get mirrors defaultGlabMrListingApi in src/lib/overdeck/gitlab-mr-rows.ts: tryGitLabRepoApi(repoPath, (p) => `projects/${p}/${apiPath}`) first, else gitLabCall({ op: \"GET merge_requests\", fallbackCaller: \"ui\" }, () => execFileAsync(\"glab\", [\"api\", `projects/:fullpath/${apiPath}`], { cwd: repoPath, timeout: timeoutMs, ... })). Search merge_requests?search=<encoded KEY>&state=all&per_page=50; per-branch merge_requests?source_branch=<encoded>&state=all&per_page=5 (at most 4 at once, commitMessages []); commits merge_requests/<iid>/commits?per_page=100 only for search rows whose source_branch, title and description do not name the key (textNamesTicket), at most 10 per search, 4 at once; more than 10 such rows sets truncated (D-15, GitLab burst limit). Map rows per WI-5 with a local row interface (description, source_project_id, target_project_id). Never git fetch or git log (D-2)."
+        },
+        "items": [
+          {
+            "id": "gitlab-ticket-source.ac1",
+            "title": "candidatePullRequests(\"ABC-123\") requests \"merge_requests?search=ABC-123&state=all&per_page=50\", reads \"merge_requests/<iid>/commits?per_page=100\" only for a returned MR that names ABC-123 in none of source_branch, title and description, and sets that MR's commitMessages to the commit rows' message fields.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-ticket-source.ac2",
+            "title": "When pullRequestsForBranches([\"feature/abc-123\"]) runs, the fake get receives \"merge_requests?source_branch=feature%2Fabc-123&state=all&per_page=5\" and no commits path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-ticket-source.ac3",
+            "title": "Row mapping returns state open for \"opened\", closed for \"closed\" and \"locked\", merged for \"merged\", and isCrossRepository true when source_project_id differs from target_project_id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-ticket-source.ac4",
+            "title": "Given twelve search rows that name the key nowhere else, the source makes exactly 10 commit reads and returns truncated: true; a search returning 50 rows also sets truncated: true; a commits read returning 100 rows sets commitsTruncated: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-forge-sources",
+        "title": "Build one TicketWorkSource per registered listing repo in src/lib/tickets/ticket-forge-sources.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:37:03Z",
+        "metadata": {
+          "issueLabel": "pan-6984",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/tickets/ticket-forge-sources.ts",
+            "tests/unit/lib/tickets/ticket-forge-sources.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-forge-sources.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ticket-forge-sources.test.ts passes"
+          ],
+          "traces": [
+            "FR-13",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Export buildTicketWorkSources(deps) with defaults projects = listProjectsAsync, githubSlug = gitHubRepoForListing (src/lib/overdeck/github-listing-repos.ts), gitlabSlug = (p) => resolveGitLabRepoTarget(p).then((t) => t?.projectPath ?? null). Include only projects with github_repo or gitlab_repo. Use projectListingRepos(config.path, { projectConfig: () => config, forgeOf: () => inferProjectForge(config) ?? \"github\" }) so a polyrepo project yields its writable members and never its wrapper root. Non-polyrepo projects use the configured slug for their forge. An unresolved GitHub slug yields a failed source (repository = repoKey, methods reject with \"Cannot read the GitHub repository from the origin remote of <repoPath>\"). An unresolved GitLab slug yields a working GitLab source with repository = repoKey (glab :fullpath still resolves; resolveGitLabRepoTarget returns null for any checkout with two remotes, e.g. MYN frontend). Dedupe by `${forge}:${slug.toLowerCase()}`, or `gitlab-path:${repoPath}` for a GitLab source without a slug; first in registry order wins. Never call listProjectsSync."
+        },
+        "items": [
+          {
+            "id": "ticket-forge-sources.ac1",
+            "title": "Given a single-repo project with github_repo acme/web, buildTicketWorkSources returns one source with forge github, repository \"acme/web\" and projectKey equal to the project key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-forge-sources.ac2",
+            "title": "Given a polyrepo project with two writable members, it returns two sources whose repoKey values are the member names and none whose repo path is the wrapper root.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-forge-sources.ac3",
+            "title": "Given a project with neither github_repo nor gitlab_repo, it returns no source for it; given two projects naming the same repository, it returns one source carrying the first project's key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-forge-sources.ac4",
+            "title": "Given a GitHub member whose slug resolves to null, it returns a source whose repository equals its repoKey and whose candidatePullRequests rejects with a message naming the repo path; given a GitLab member whose slug resolves to null, it returns a working GitLab source whose repository equals its repoKey.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-work-route",
+        "title": "Serve GET /api/tickets/:key/work with its scope, no-loss and telemetry rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:37:03Z",
+        "metadata": {
+          "issueLabel": "pan-6984",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/tickets.ts",
+            "src/dashboard/server/routes/__tests__/tickets.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/tickets.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both vitest runs exit 0",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-14",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7 exactly, modelled on src/dashboard/server/routes/issue-members.ts lines 391-420 and its test helper (routes/__tests__/issue-members.test.ts lines 63-78). Export TicketWorkRouteDeps, createTicketWorkRouteLayer(deps) and ticketWorkRouteLayer. Default findWork = (key) => withGitHubCaller(\"ui\", () => findTicketWork(key, { sources: () => buildTicketWorkSources(), projects: listProjectsAsync })). Handler order: isolated agent credential -> 403; parseTicketKey null -> 400 { error: \"Invalid ticket key\" }; else 200 with findWork(parsed.key). Add the exact rows from WI-7 to server.ts, route-scopes.ts, no-loss-matrix.ts, packages/contracts/src/telemetry.ts (route and the new \"tickets\" area, both kept sorted) and both docs/TELEMETRY.md rows. Do not edit src/dashboard/server/isolated-agent-fence.ts."
+        },
+        "items": [
+          {
+            "id": "ticket-work-route.ac1",
+            "title": "GET /api/tickets/abc-123/work returns 200 with the body the injected findWork resolved, and findWork received \"ABC-123\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-work-route.ac2",
+            "title": "GET /api/tickets/ABC/work, /api/tickets/ABC-12a/work and /api/tickets/F29698/work each returns 400 with { error: \"Invalid ticket key\" }, and findWork receives no call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-work-route.ac3",
+            "title": "An isolated agent token (role work) gets 403 and findWork is never called; isolatedAgentFence returns \"isolated-fenced\" for GET /api/tickets/ABC-123/work from that token with isolation on; requiredScopeFor(\"GET\", \"/api/tickets/ABC-123/work\") returns \"read:state\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-work-route.ac4",
+            "title": "Running npx vitest on route-scopes.test.ts, no-loss-matrix.test.ts, telemetry-client-route.test.ts and telemetry-docs.test.ts exits 0 with the /api/tickets/:key/work route and the tickets area present in every list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-work-docs",
+        "title": "Document ticket work search in docs/WORKSPACES-AND-PROJECTS.md, changelog.d and the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T18:37:03Z",
+        "metadata": {
+          "issueLabel": "pan-6984",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-6984.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"## Finding a ticket's work\" docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints exactly one heading line"
+          ],
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8. Add the section \"## Finding a ticket's work (PAN-6984)\" to docs/WORKSPACES-AND-PROJECTS.md immediately before \"## Disk floor and in-flight reservations (PAN-4961)\", covering every point WI-8 lists (route and scope, key grammar with the ABC-12/XABC-123 examples, which repos are searched, per-forge reads, 4-at-once and 20 s, every result field, commitMessageScope candidate-prs, the deleted-branch limit D-13, the GitLab commit-read rule D-15, read-only polyrepo members not searched D-16, writes nothing, #6979 builds the UI). Create changelog.d/pan-6984.md with the exact #### New bullet from WI-8. Add one tickets/ bullet to the src/lib/ list in .overdeck/context/codebase/architecture.md without changing its last-verified line. The text must match the shipped behavior of the other items."
+        },
+        "items": [
+          {
+            "id": "ticket-work-docs.ac1",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains exactly one \"## Finding a ticket's work (PAN-6984)\" heading, placed before \"## Disk floor and in-flight reservations (PAN-4961)\", and the section names GET /api/tickets/:key/work, read:state, commitMessageScope and the ABC-12 near-miss example.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-work-docs.ac2",
+            "title": "The new section contains the statement that a merged PR whose branch was deleted and whose title, body and comments do not name the key is not found, and that read-only polyrepo members are not searched.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-work-docs.ac3",
+            "title": "changelog.d/pan-6984.md has one \"#### New\" heading with one bullet linking #6984, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ticket-key-matcher",
+        "to": "ticket-work-search",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-key-matcher",
+        "to": "ticket-work-route",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-work-search",
+        "to": "github-ticket-source",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-work-search",
+        "to": "gitlab-ticket-source",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-remote-branches",
+        "to": "github-ticket-source",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-remote-branches",
+        "to": "gitlab-ticket-source",
+        "type": "blocks"
+      },
+      {
+        "from": "github-ticket-source",
+        "to": "ticket-forge-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-ticket-source",
+        "to": "ticket-forge-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-forge-sources",
+        "to": "ticket-work-route",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-work-search",
+        "to": "ticket-work-route",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-work-route",
+        "to": "ticket-work-docs",
+        "type": "informs"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One read-only feature of 22 files. The 8 subsystems are mostly mandatory contract rows for a single new route: route-scopes.ts, the no-loss matrix (tests/unit/lib/overdeck), the telemetry route and area lists (packages/contracts) and docs/TELEMETRY.md must all change together with the route or the http-route-lists gate fails, plus server.ts registration, the new src/lib/tickets module with its tests, and the required docs and changelog entry. Splitting the route rows from the route would leave main red; the library is already its own items. The parent #6979 was already split into #6983, #6984 and #6985.",
+      "canonicalFilename": "2026-12-21-PAN-6984-find-a-ticket-s-prs-and-branches-by-key-across-every-registered-project-s-forge.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

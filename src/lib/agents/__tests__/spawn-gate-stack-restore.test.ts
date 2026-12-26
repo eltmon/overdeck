@@ -14,8 +14,7 @@ const mocks = vi.hoisted(() => ({
   restoreReclaimedStackForSpawn: vi.fn(),
   ensureUiContainersRunning: vi.fn(),
   getWorkspaceStackHealth: vi.fn(),
-  collectDockerContainerLifecycleSnapshot: vi.fn(),
-  recordDockerContainerLifecycleSnapshot: vi.fn(),
+  listDockerContainersSince: vi.fn(),
   resolveIssueStackDiskHold: vi.fn(),
   rebuildWorkspaceStack: vi.fn(),
   emitActivityEntry: vi.fn(),
@@ -30,12 +29,7 @@ vi.mock('../../workspace/stack-restore.js', () => ({
 vi.mock('../../workspace/stack-health.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../workspace/stack-health.js')>()),
   getWorkspaceStackHealth: mocks.getWorkspaceStackHealth,
-  collectDockerContainerLifecycleSnapshot: mocks.collectDockerContainerLifecycleSnapshot,
-}));
-
-vi.mock('../../docker-stats.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../docker-stats.js')>()),
-  recordDockerContainerLifecycleSnapshot: mocks.recordDockerContainerLifecycleSnapshot,
+  listDockerContainersSince: mocks.listDockerContainersSince,
 }));
 
 vi.mock('../../workspace/disk-cost.js', async (importOriginal) => ({
@@ -120,6 +114,22 @@ describe('spawn gate restores a reclaimed stack first (PAN-5623)', () => {
   });
 });
 
+describe('spawn gate never rebuilds on an old container list (PAN-7059)', () => {
+  it('reads a new list first, and leaves a stack that turns out to be running alone', async () => {
+    mocks.restoreReclaimedStackForSpawn.mockResolvedValue(undefined);
+    mocks.getWorkspaceStackHealth
+      .mockReturnValueOnce(Effect.succeed(UNHEALTHY))
+      .mockReturnValue(Effect.succeed(HEALTHY));
+    const before = Date.now();
+
+    await assertWorkspaceStackHealthyForSpawn('MIN-1153', 'work', false, workspace);
+
+    const { listedSince } = mocks.getWorkspaceStackHealth.mock.calls[1]![1] as { listedSince: number };
+    expect(listedSince).toBeGreaterThanOrEqual(before);
+    expect(mocks.rebuildWorkspaceStack).not.toHaveBeenCalled();
+  });
+});
+
 describe('spawn gate starts the ui profile for test spawns (PAN-6449)', () => {
   it('ac1: calls restoreReclaimedStackForSpawn then ensureUiContainersRunning before the health read, for role test', async () => {
     mocks.restoreReclaimedStackForSpawn.mockResolvedValue(undefined);
@@ -155,9 +165,23 @@ describe('spawn gate starts the ui profile for test spawns (PAN-6449)', () => {
     expect((warnCalls[0]![0] as { message: string }).message).toMatch(/^workspace-ui-start-failed:/);
   });
 
+  it('reads health from a listing that began after the ui containers started (PAN-7059)', async () => {
+    mocks.restoreReclaimedStackForSpawn.mockResolvedValue(undefined);
+    mocks.ensureUiContainersRunning.mockResolvedValue({ kind: 'started', started: ['ui'] });
+    mocks.listDockerContainersSince.mockResolvedValue({ containers: FRESH, beganAt: '2026-12-23T02:28:00.000Z' });
+    const before = Date.now();
+
+    await assertWorkspaceStackHealthyForSpawn('MIN-1152', 'test', false, workspace);
+
+    expect(mocks.listDockerContainersSince).toHaveBeenCalledOnce();
+    expect(mocks.listDockerContainersSince.mock.calls[0]![0]).toBeGreaterThanOrEqual(before);
+    expect(mocks.getWorkspaceStackHealth).toHaveBeenCalledWith('MIN-1152', { workspacePath: workspace, containers: FRESH });
+  });
+
   it('ac4: calls ensureUiContainersRunning again after a successful rebuild, before resolving', async () => {
     mocks.restoreReclaimedStackForSpawn.mockResolvedValue(undefined);
     mocks.getWorkspaceStackHealth
+      .mockReturnValueOnce(Effect.succeed(UNHEALTHY))
       .mockReturnValueOnce(Effect.succeed(UNHEALTHY))
       .mockReturnValue(Effect.succeed(HEALTHY));
     mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: true }));

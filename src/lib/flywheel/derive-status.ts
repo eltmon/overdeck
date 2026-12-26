@@ -53,6 +53,13 @@ import {
   FLYWHEEL_FRESHNESS_LIVE_MS,
 } from './constants.js';
 import { findLastTick, resolveNeedsYouItems, type TickMarkerMessage } from './tick-marker.js';
+import {
+  fetchDashboardOrderBook,
+  openOrderItemIds,
+  readActiveOrderBookView,
+  summarizeOrderBook,
+  type ActiveOrderBookView,
+} from './order-book-summary.js';
 import { derivePreviousRun, type PreviousRunDeps } from './previous-run.js';
 import {
   activityFrom,
@@ -134,7 +141,23 @@ export interface DeriveFlywheelStatusDeps {
   /** The issue's open `strike/<id>` PR; null when none is open (PAN-4752). */
   readStrikePr?: (projectPath: string, issueId: string) => DerivedPrState | null | Promise<DerivedPrState | null>;
   policies?: () => FlywheelPolicies | Promise<FlywheelPolicies>;
+  /** Overrides the whole order-book summary; when set, the readers below are not called. */
   runningBook?: (panDir: string) => FlywheelOrderBookSummary | null | Promise<FlywheelOrderBookSummary | null>;
+  /**
+   * PAN-6956: the active book's facts, read in a process whose shared issue
+   * service runs (the dashboard sets it). With it, `orderBook.startable` is
+   * computed here from the same derived states as the page.
+   */
+  readOrderBookView?: (panDir: string) => Promise<ActiveOrderBookView | null>;
+  /** PAN-6956: without `readOrderBookView`, ask the dashboard; `undefined` when it does not answer. */
+  fetchDashboardOrderBook?: () => Promise<FlywheelOrderBookSummary | null | undefined>;
+  /**
+   * PAN-6395: the startable book items (in order) that no hard dependency or busy
+   * conflict zone holds back, judged together (`startableWithoutWaits`, given the
+   * project root). With it, `orderBook.startable` matches `pan backlog next`'s start
+   * list. The dashboard sets it.
+   */
+  startableWithoutWaits?: (ids: readonly string[], projectRoot: string) => Promise<string[]>;
   /** Active GitHub rate-limit pauses (PAN-6698). */
   readGitHubPauses?: () => FlywheelGitHubStatus['pauses'] | Promise<FlywheelGitHubStatus['pauses']>;
   /** The project's default-branch CI state; null when it is unknown (PAN-6698). */
@@ -305,8 +328,8 @@ async function defaultReadOperatorDecisionOpen(workspacePath: string): Promise<b
 }
 
 async function defaultIssueCost(issueId: string): Promise<number | null> {
-  const { getCostForIssueAggregate } = await import('../overdeck/cost-sync.js');
-  return getCostForIssueAggregate(issueId)?.totalCost ?? null;
+  const { getIssueTotalCost } = await import('../overdeck/cost-sync.js');
+  return getIssueTotalCost(issueId);
 }
 
 async function defaultReadGateQueue(): Promise<QualityGateQueueSnapshot> {
@@ -403,21 +426,59 @@ async function defaultPolicies(): Promise<FlywheelPolicies> {
   };
 }
 
+/** The local read, without `startable`: a CLI fallback when the dashboard does not answer. */
 async function defaultRunningBook(panDir: string): Promise<FlywheelOrderBookSummary | null> {
-  const { listBooks, computeBookProgress, backfillUnknownOrderIssues } = await import('../orders/resolver.js');
-  const { currentOrderBook, isBookFinished } = await import('../orders/phase.js');
-  let books;
-  try {
-    books = listBooks(panDir);
-  } catch {
-    return null;
+  const view = await readActiveOrderBookView(panDir);
+  return view ? summarizeOrderBook(view) : null;
+}
+
+/**
+ * PAN-6956: the order-book summary. In the dashboard (`readOrderBookView`
+ * set), the book items without a derived state yet get one here, so
+ * `startable` and `landed` read the same states as the page. Elsewhere the
+ * dashboard's own summary wins; the local read is the fallback.
+ */
+async function orderBookSummary(
+  panDir: string,
+  projectRoot: string,
+  deps: DeriveFlywheelStatusDeps,
+  known: { states: ReadonlyMap<string, DerivedIssueState>; panes: readonly BackendPane[] | null },
+): Promise<FlywheelOrderBookSummary | null> {
+  if (deps.runningBook) return deps.runningBook(panDir);
+  if (!deps.readOrderBookView) {
+    const served = await (deps.fetchDashboardOrderBook ?? fetchDashboardOrderBook)();
+    return served !== undefined ? served : defaultRunningBook(panDir);
   }
-  await backfillUnknownOrderIssues(books);
-  // The active book, by the rule dispatch and the orders API use (PAN-5599): running, else the first unfinished ready book.
-  const book = currentOrderBook(books, (candidate) => isBookFinished(computeBookProgress(candidate)));
-  if (!book) return null;
-  const progress = computeBookProgress(book);
-  return { id: book.id, name: book.name, status: book.status, landed: progress.landed, total: progress.total };
+  const view = await deps.readOrderBookView(panDir);
+  if (!view) return null;
+  const states = new Map([...known.states].map(([id, entry]) => [id.toUpperCase(), entry.state as string]));
+  const missing = openOrderItemIds(view).filter((id) => !states.has(id));
+  if (missing.length > 0) {
+    try {
+      const [issues, panes] = await Promise.all([
+        (deps.readTrackerIssues ?? defaultReadTrackerIssues)(missing),
+        known.panes ?? (deps.listPanes ?? defaultListPanes)(),
+      ]);
+      const loaded = await (deps.loadStates ?? defaultLoadStates)(projectRoot, missing, { issues, panes });
+      for (const [id, entry] of loaded) states.set(id.toUpperCase(), entry.state);
+    } catch {
+      // Unknown states leave `startable` unknown, never a guess and never a failed status.
+      return summarizeOrderBook(view);
+    }
+  }
+  return withoutWaitingItems(summarizeOrderBook(view, states), projectRoot, deps);
+}
+
+/** PAN-6395: drop the startable items a dependency or a busy zone holds back. A failed read keeps the list. */
+async function withoutWaitingItems(
+  summary: FlywheelOrderBookSummary,
+  projectRoot: string,
+  deps: DeriveFlywheelStatusDeps,
+): Promise<FlywheelOrderBookSummary> {
+  const filter = deps.startableWithoutWaits;
+  if (!filter || !summary.startable || summary.startable.length === 0) return summary;
+  const startable = await filter(summary.startable, projectRoot).catch(() => summary.startable!);
+  return { ...summary, startable };
 }
 
 async function defaultReadGitHubPauses(): Promise<FlywheelGitHubStatus['pauses']> {
@@ -735,6 +796,7 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
       ...(pr ? { pr } : {}),
       ...(derived?.workStart ? { workStart: derived.workStart } : {}),
       ...(derived?.prOutsidePipeline ? { prOutsidePipeline: derived.prOutsidePipeline } : {}),
+      ...(derived?.operatorPush ? { operatorPush: derived.operatorPush } : {}),
       journal,
       panes: livePanesByIssue.get(id) ?? [],
       conversations,
@@ -782,7 +844,7 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
 
   const [policies, orderBook, pauses, ciState] = await Promise.all([
     (deps.policies ?? defaultPolicies)(),
-    (deps.runningBook ?? defaultRunningBook)(panDir),
+    orderBookSummary(panDir, projectRoot, deps, { states, panes: candidates.length ? panes : null }),
     attempt<FlywheelGitHubStatus['pauses']>(() => (deps.readGitHubPauses ?? defaultReadGitHubPauses)(), []),
     attempt(() => (deps.readCiState ?? defaultReadCiState)(projectRoot), null),
   ]);

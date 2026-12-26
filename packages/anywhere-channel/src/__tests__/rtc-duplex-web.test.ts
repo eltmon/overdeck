@@ -1,7 +1,7 @@
 /** PAN-4833 WI-8: `RtcDuplexWeb` over a fake browser data channel. */
 import { describe, expect, it } from 'vitest';
 
-import { RTC_HIGH_WATER_BYTES, RtcDuplexWeb } from '../rtc-duplex-web.js';
+import { RTC_HIGH_WATER_BYTES, RTC_LOW_WATER_BYTES, RtcDuplexWeb } from '../rtc-duplex-web.js';
 
 class FakeDataChannel extends EventTarget {
   readyState: RTCDataChannelState = 'open';
@@ -34,7 +34,8 @@ describe('RtcDuplexWeb', () => {
   it('configures the channel and names the peer', () => {
     const { channel, stream } = duplex();
     expect(channel.binaryType).toBe('arraybuffer');
-    expect(channel.bufferedAmountLowThreshold).toBe(256 * 1024);
+    expect(channel.bufferedAmountLowThreshold).toBe(RTC_LOW_WATER_BYTES);
+    expect(RTC_LOW_WATER_BYTES).toBe(64 * 1024);
     expect(stream.remoteAddress).toBe('rtc:0123456789abcdef');
     stream.destroy();
   });
@@ -61,6 +62,25 @@ describe('RtcDuplexWeb', () => {
     channel.dispatchEvent(new Event('bufferedamountlow'));
     await settle();
     expect(channel.sent).toEqual([Uint8Array.of(1), Uint8Array.of(2)]);
+    stream.destroy();
+  });
+
+  it('waits with 300 KiB buffered, so a slow upload still shows progress (PAN-7160)', async () => {
+    const { channel, stream } = duplex();
+    let done = false;
+    channel.bufferedAmount = 300 * 1024;
+    stream.write(Uint8Array.of(1));
+    stream.once('drain', () => { done = true; });
+    stream.write(new Uint8Array(32 * 1024));
+    await settle();
+    expect(channel.sent).toHaveLength(1);
+    expect(done).toBe(false);
+
+    channel.bufferedAmount = RTC_LOW_WATER_BYTES;
+    channel.dispatchEvent(new Event('bufferedamountlow'));
+    await settle();
+    expect(channel.sent).toHaveLength(3);
+    expect(done).toBe(true);
     stream.destroy();
   });
 

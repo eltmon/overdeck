@@ -39,6 +39,7 @@ describe('postinstall.mjs — missing pan hint', () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('pan is not on your PATH');
+    expect(result.stdout).toContain('node dist/cli/index.js install');
   });
 
   it('omits the hint when pan is already resolvable on PATH', () => {

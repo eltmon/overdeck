@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { PULL_REQUEST_UNKNOWN } from '../../../lib/forgeRead'
 import { usePrQuery, usePrDiffQuery } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { ApprovedScopeCheck } from '../../deft/ApprovedScopeCheck'
 import styles from './changedFilesView.module.css'
@@ -125,7 +126,7 @@ export function ChangedFilesView({ issueId }: { issueId: string }) {
     return <div className={styles.wrap}><div className={styles.loading}>Loading changed files…</div></div>
   }
   if (!pr.data?.pr) {
-    return <div className={styles.wrap}><div className={styles.empty}>No pull request for this issue yet.</div></div>
+    return <div className={styles.wrap}><div className={styles.empty}>{pr.isError ? PULL_REQUEST_UNKNOWN : 'No pull request for this issue yet.'}</div></div>
   }
 
   const totalAdd = pr.data.pr.additions ?? files.reduce((s, f) => s + f.additions, 0)

@@ -23,6 +23,8 @@ function deps(): AppFallbackListerDeps & {
     ghListIssues: vi.fn(async (path: string) => path.includes('labels=')
       ? [{ number: 3, state: 'closed', labels: [{ name: 'in-review' }] }]
       : [{ number: 1, labels: [{ name: 'bug' }] }, { number: 2, pull_request: {}, labels: [] }]),
+    listChangedIssuesViaApp: vi.fn().mockRejectedValue(NOT_INSTALLED),
+    ghIssuePage: vi.fn(async () => [{ number: 5, state: 'closed' as const, labels: [{ name: 'x' }] }, { number: 6, pull_request: {} }]),
     now: () => Date.now(),
   };
 }
@@ -89,5 +91,14 @@ describe('App-not-installed fallback (PAN-4264)', () => {
     other.listOpenIssuesViaApp.mockRejectedValue(new Error('GitHub API GET /repos/eltmon/overdeck/issues failed: 500 boom'));
     await expect(createAppFallbackIssueListers(other).listOpenIssues('eltmon', 'overdeck')).rejects.toThrow('500 boom');
     expect(other.ghListIssues).not.toHaveBeenCalled();
+  });
+
+  it('asks for the changed issues through gh too, one page, pull requests left out (PAN-7251)', async () => {
+    const d = deps();
+    expect(await createAppFallbackIssueListers(d).listChangedIssues('eltmon', 'krux', '2026-12-24T05:55:00.000Z'))
+      .toEqual({ complete: true, issues: [{ number: 5, state: 'closed', labels: ['x'] }] });
+    expect(d.ghIssuePage).toHaveBeenCalledWith('repos/eltmon/krux/issues?state=all&sort=updated&direction=asc&per_page=100&since=2026-12-24T05%3A55%3A00.000Z');
+    vi.mocked(d.ghIssuePage).mockResolvedValueOnce(Array.from({ length: 100 }, (_, number) => ({ number, pull_request: {} })));
+    expect((await createAppFallbackIssueListers(d).listChangedIssues('eltmon', 'krux', 'x')).complete).toBe(false);
   });
 });

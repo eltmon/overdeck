@@ -12,7 +12,7 @@
  * - Every route outside `/api` and `/events` must be declared in
  *   `UNGATED_ROUTE_POLICIES`, with no stale entries.
  * - The raw Node listeners `installRawNodeHandlers` adds must match
- *   `RAW_NODE_HANDLERS`, so a new `server.on('upgrade')` fails here.
+ *   `RAW_NODE_HANDLERS`, so a new `onUpgrade` route or `server.on('upgrade')` fails here.
  * - For hostile variants of every registered route, the gate never judges a
  *   target by a weaker scope than the route find-my-way (the router's own
  *   matcher, loaded as HttpRouter loads it) would run (PAN-5747).
@@ -22,12 +22,14 @@
  * unregistered `/api` path with 404 before it touches any service.
  */
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { layer as httpPlatformLayer } from '@effect/platform-node/NodeHttpPlatform';
+import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { Context, Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
@@ -37,7 +39,9 @@ import { CHANNEL_ONLY_SURFACES, CROSS_SITE_ALLOWLIST, REMOTE_GATE_ALLOWLIST, isG
 import { RAW_NODE_HANDLERS, UNGATED_ROUTE_POLICIES } from '../route-auth-policy.js';
 import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
 import { scopeSatisfies, type AccessTokenScope } from '../../../lib/access-tokens.js';
+import { keepFirstPageFiles } from '../static-file.js';
 import { gatePathname, requiredScopeFor, ROUTE_SCOPES } from '../route-scopes.js';
+import { upgradeFallbackCount, upgradeRouteNames } from '../upgrade-dispatcher.js';
 import { concrete, variants } from './gate-target-variants.js';
 
 const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'API_PORT', 'PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY', 'OVERDECK_DISABLE_DEACON', 'OVERDECK_ANYWHERE_SUPERVISOR'] as const;
@@ -252,6 +256,32 @@ describe('route auth policy (PAN-5687)', () => {
     expect(disagreements).toEqual([]);
   });
 
+  it('answers the files of the page inside GET *, from memory when they are kept (PAN-7369)', async () => {
+    const site = join(home, 'site');
+    await mkdir(join(site, 'assets'), { recursive: true });
+    await writeFile(join(site, 'index.html'), '<script type="module" src="/assets/index-a1.js"></script>');
+    await writeFile(join(site, 'assets', 'index-a1.js'), 'first page');
+    process.env.OVERDECK_FRONTEND_DIR = site;
+    await keepFirstPageFiles(site);
+    await rm(join(site, 'assets'), { recursive: true });
+    const ask = async (path: string) => {
+      const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+        HttpRouter.toHttpEffect(routesLayer),
+        (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request('GET', path, {}, '127.0.0.1')),
+      )).pipe(Effect.provide(Layer.mergeAll(httpPlatformLayer, nodeServicesLayer)), Effect.provide(services)));
+      return HttpServerResponse.toWeb(response as HttpServerResponse.HttpServerResponse);
+    };
+    try {
+      const kept = await ask('/assets/index-a1.js');
+      expect([kept.status, await kept.text()]).toEqual([200, 'first page']);
+      expect((await ask('/assets/gone-a1.js')).status).toBe(404);
+      expect((await ask('/..%2fsecret.js')).status).toBe(400);
+    } finally {
+      delete process.env.OVERDECK_FRONTEND_DIR;
+      await keepFirstPageFiles(site);
+    }
+  });
+
   it('accounts for every raw Node listener installRawNodeHandlers adds', async () => {
     const { installRawNodeHandlers } = await import('../server.js');
     const server = createServer();
@@ -272,6 +302,8 @@ describe('route auth policy (PAN-5687)', () => {
       for (const [event, count] of Object.entries(handler.listeners)) declared[event] = (declared[event] ?? 0) + count;
     }
     expect(added, 'declare the new listener in RAW_NODE_HANDLERS (route-auth-policy.ts)').toEqual(declared);
+    expect(upgradeRouteNames(server)).toEqual(RAW_NODE_HANDLERS.filter((handler) => handler.upgradeRoute).map((handler) => handler.name));
+    expect(upgradeFallbackCount(server), "use onUpgrade, not server.on('upgrade')").toBe(0);
     expect(onReplacements).toBe(RAW_NODE_HANDLERS.filter((handler) => handler.wrapsOn).length);
     for (const handler of RAW_NODE_HANDLERS) expect(handler.guard.trim().length, handler.name).toBeGreaterThan(10);
     server.close();

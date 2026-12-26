@@ -28,6 +28,7 @@ import type { LaneActivity } from '@overdeck/contracts';
 
 import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker/report.js';
 import type { LaneAnswering } from '../../../lib/lanes/contract.js';
+import { laneNameOfRef } from '../../../lib/lanes/lane-ref.js';
 import { launchOwnedLane, type OwnerLaneContext, type OwnerLaneResult, type OwnerLaneSpec } from '../../../lib/lanes/owner-launch.js';
 import { LaneReapError, reapLane, type LaneReapOptions, type LaneReapResult } from '../../../lib/lanes/reap.js';
 import { LaneLaunchError, type LaneGitFacts } from '../../../lib/lanes/types.js';
@@ -243,7 +244,8 @@ export async function handleWorkLaneReap(
   for (const field of ['park', 'keep'] as const) {
     if (options[field] !== undefined && typeof options[field] !== 'boolean') return badRequest(`${field} must be a boolean`);
   }
-  if (!ownLaneRow(credential, name, deps)) return unknownLane();
+  // PAN-6258: judge the lane reapLane acts on; it strips one leading conv- (laneNameOfRef).
+  if (!ownLaneRow(credential, laneNameOfRef(name), deps)) return unknownLane();
   try {
     const result = await deps.reap(name, { park: options['park'] === true, keep: options['keep'] === true });
     (deps.invalidateViews ?? invalidateLaneViews)();

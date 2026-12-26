@@ -1,0 +1,309 @@
+{
+  "version": "1",
+  "issueId": "PAN-7336",
+  "created": "2026-12-24T16:31:33Z",
+  "updated": "2026-12-24T16:57:53.518Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A and B as two pull requests, C as issue 7360 after B is measured (lead conversation, 2026-12-24).",
+      "recordedAt": "2026-12-24T16:31:33Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The flake lane reports only on main and the batch branches; test-e2e goes, because GitHub does not require it.",
+      "recordedAt": "2026-12-24T16:31:33Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The phone app bundles 648 files of the dashboard frontend, so mobile-android runs on 56% of the pull requests, not on 30% as proposed.",
+      "recordedAt": "2026-12-24T16:31:33Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The window starts at the approval for single pull requests; merge sets keep it from green on. A refusal carries `waiting` when only the forge has not finished.",
+      "recordedAt": "2026-12-24T16:35:00Z"
+    },
+    {
+      "id": "D5",
+      "summary": "One issue, one plan, one pull request (lead conversation, 2026-12-24). Moved, and therefore cancelled here: window-at-approval, window-restarts, window-visible and window-docs to PAN-7368 (https://github.com/eltmon/overdeck/issues/7368), ci-measure and frontend-by-path to PAN-7360 (https://github.com/eltmon/overdeck/issues/7360). The spec itself stays as it was finalized.",
+      "recordedAt": "2026-12-24T16:41:33Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Pull request 7363 changes .github/, so it runs every job and cannot show the skips itself.",
+      "mitigation": "ci-measure checks them on the first pull requests after the merge."
+    },
+    {
+      "id": "H2",
+      "summary": "The executor reads only due rows, so an approval that is withdrawn and given again within 5 minutes goes unnoticed today.",
+      "mitigation": "window-restarts, with a checkpoint and a fallback."
+    },
+    {
+      "id": "H3",
+      "summary": "The executor blocks a due row over running checks, because the eligibility question comes before the waiting of PAN-7238.",
+      "mitigation": "window-at-approval.ac5 asks the real eligibility and the real gate, not mocks."
+    }
+  ],
+  "resumePoint": null,
+  "items": {
+    "ci-path-check": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-path-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-path-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-path-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-path-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-join-jobs": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-join-jobs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-join-jobs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-join-jobs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-pack-subject": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-pack-subject.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-pack-subject.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-docs": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "window-at-approval": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-at-approval.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-at-approval.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-at-approval.ac3": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-at-approval.ac4": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts.ac3": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts.ac4": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-visible": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-visible.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-visible.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-visible.ac3": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-docs": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-docs.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-docs.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "ci-measure": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "ci-measure.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "ci-measure.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "frontend-by-path": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "frontend-by-path.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "frontend-by-path.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    }
+  },
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T16:25Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-24T16:25:11.976Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T16:32Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-24T16:32:31.137Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T16:45Z] verification-gate → FAILED — seq 4",
+      "timestamp": "2026-12-24T16:45:15.556Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T16:57Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-24T16:57:32.705Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T16:57Z] verification-gate → FAILED — seq 6",
+      "timestamp": "2026-12-24T16:57:35.054Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T16:57Z] coderabbit → FINDINGS — seq 7",
+      "timestamp": "2026-12-24T16:57:53.516Z"
+    }
+  ],
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T16:25:11Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7336\n\n# Review — PAN-7336\n## Verdict: CHANGES REQUESTED — the new bare-host-subject action fails in every job that uses it, so three blocking CI jobs are red on this head\n## Context\n- Run ID: agent-pan-7336-review-15eaae13\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7336/.pan/review/agent-pan-7336-review-15eaae13/context.json\n- Branch / workspace: feature/pan-7336, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7336\n- PR: https://github.com/eltmon/overdeck/pull/7363\n- HEAD reviewed: 15eaae130a4527e31c461d805cf201186f870459\n- Base / prior cycle SHA: 696fd013253e19408df8499e52c9879a6fc8f541 / none\n\nThe PR head moved during this review, to 1fd7b98d2ce497ae3f885f20c292e334e847cf7f. That commit targets the blocker below. This verdict is for 15eaae13 only; see \"Scope Note\".\n\n## Blocking Findings\n### [correctness] `npm pack` fails without an install, so no job gets the bare-host package — `.github/actions/bare-host-subject/action.yml:12`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger and changed-code connection: the change moves the packing from `dist`, which has run an install, into a composite action used by `bare-host-linux`, `npx-replace-linux`, `bare-host-macos` and `bare-host-linux-spawner-canary`. None of these runs an install, on purpose. npm runs the `prepare` script of the packed folder in spite of `--ignore-scripts`, and `prepare` is `husky && effect-language-service patch` (`package.json:195`).\n- Expected: each job packs `@overdeck/core` and runs its smoke.\n- Observed: `sh: 1: husky: not found`, `npm error code 127`. The smoke never starts.\n- Impact: the three jobs that ran are red, and the merge gate refuses a pull request with any failing check. If this reached `main`, these jobs would fail on every run, and nothing would test the packed package any more. The fourth user, the spawner canary, was skipped here (its paths did not change) and would fail in the same way.\n- Evidence:\n  - CI run 51622449964 on this exact head: `bare-host-linux` (job 159562660886), `bare-host-macos` (159562660964) and `npx-replace-linux` (159562660782) all end with the error above, in the packing step.\n  - Reproduced in a scratch folder with npm 10.9.4: the action's script on a package with the same `prepare` and no install exits 127.\n  - The last successful main run (51613414920) has all three jobs green with the packing in `dist`.\n- Fix: make `prepare` harmless for this one call, for example with empty `husky` and `effect-language-service` commands first on `PATH`, or remove the script from the checkout's manifest and restore it in the package. Do not add an install to these jobs: a bare host must not have one. `package.json` declares no bundled dependencies, so packing without `node_modules` leaves nothing out. Prove it with green `bare-host-linux`, `bare-host-macos` and `npx-replace-linux` jobs.\n\n## Non-blocking Findings\n- `~` [correctness] `bare-host-macos`, `bare-host-macos-known-bad` and `bare-host-linux-spawner-canary` now need `integrations`, and their `if:` has no `!cancelled()`. A red Hermes or OpenClaw step therefore skips them, where the old path-check job ran nothing else. `test` is red in the same case, so nothing merges, but the macOS result is missing until `integrations` is fixed.\n- `~` [docs] `docs/PIPELINE-GATES.md:373` still gives `test-e2e` as an example of a check that the test matcher recognizes, and the comment at `src/lib/ci/checks-rule.ts:73-78` says that `test` needs `test-e2e`. This PR removes that check. The matcher itself works on a name pattern (`verification-tests-mode.ts:98`), so behavior is unaffected.\n- `?` [correctness] The `install` filter covers `vite.config.ts` and `tsdown.config.ts`, but not `postcss.config.js` or `tailwind.config.js`, which the frontend build also reads. `dist` builds on every pull request, so a broken build is still caught. I found no failure that only `clean-install` would show.\n- `?` [correctness] Without `origin/main`, `scripts/check-prompt-change-trailer.sh` logs \"skipping\" and then fails only because that log text becomes an invalid merge base. The new test pins the non-zero exit, and `lint-group (core)` checks out the whole history, so CI is safe. An explicit failure would be clearer. The script is unchanged by this PR.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| `.github/actions/bare-host-subject/action.yml` | Reviewed; blocker |\n| `.github/workflows/ci.yml` | Reviewed: job graph, conditions, filters, permissions, aggregator, merged jobs |\n| `scripts/run-lint-group.mjs` | Reviewed; `lint:skills` now lands in `core`, no step is lost |\n| `tests/unit/ci-workflow.test.ts` | Reviewed and run; it does not run the packing action, so it missed the blocker |\n| `docs/PIPELINE-GATES.md` | Reviewed; one stale example, above |\n| `docs/TESTING.md`, `evals/README.md` | Reviewed; match the workflow |\n| `docs/ANYWHERE-ARCHITECTURE.md`, `docs/ANYWHERE-RELEASE-CHECKLIST.md` | Reviewed; job name is right |\n\n**Correctness.** `test` needs every remaining test job directly. Its script accepts a skipped `mobile-android` only on a pull request with a successful path check that said \"false\"; the new test runs the script for failed, cancelled and skipped results. `mobile-android` and `clean-install` run when the path check fails or gives no answer. Pushes to `main` and `uat/**` run both. The `mobile` filter covers the app's Vite aliases (`packages/`), its shared `public/` folder and its frontend imports. The two-machine test does not use ripgrep, which `test-browser` does not install. The path filter worked on this head: `macos`, `mobile` and `install` true, `smoke` false.\n\n**Security.** No new trust boundary. `integrations` takes over the read-only permissions of the deleted path-check job. `RESULTS` and `EVENT` reach the shell through `env`, not through text substitution. No secrets are involved.\n\n**Performance.** From the last successful main run: `test-browser` 190 s plus `test-e2e-anywhere` 117 s, and `lint-group (core)` 255 s plus `(skills)` 147 s. Both sums are under the 480 s budget even before the shared setup is counted once. `bare-host-linux` took 472 s there and has a 540 s budget; the PR text puts packing at about half a minute, so it fits with little margin. The expected saving in the PR text is a simulation and was not verified here.\n\n**Requirements.** The manifest lists no acceptance criteria, so the issue text is the measure.\n\n| Requirement | Status | Evidence |\n| --- | --- | --- |\n| Shorten the chain `dist`, shards, collector | Partly met | Packing left `dist`, but its new place fails |\n| Collect results without a separate queue wait | Partly met | `test-e2e` is gone; `lint` and `test` keep a runner. The issue comment explains why |\n| Look at why the merge does not start at once | Not in this PR | Analyzed in the issue; the PR says part A stays open |\n| No test is dropped; `main` runs everything | Unmet on this head | The bare-host and npx smokes cannot run |\n| `test` stays a positive proof | Met | `tests/unit/ci-workflow.test.ts` |\n\n## Verification\n- `npx vitest run tests/unit/ci-workflow.test.ts`: 31 passed.\n- `lint:source-introspection`, `lint:prompt-trailer`, `lint:docs`, `lint:file-size`, `lint:test-wall-clock`, `lint:test-turn-count`, `lint:skills`: all passed.\n- CI on 15eaae13 (run 51622449964): `dist`, `integrations`, `mobile-android` and `clean-install` passed; `bare-host-linux`, `bare-host-macos` and `npx-replace-linux` failed. `build (22)`, both lint groups and all root, frontend, e2e and browser test jobs were cancelled by the newer push, so the CI test result for this head is **unverified**. That includes the two-machine test in its new job.\n- `overdeck/test` status: passed, but it covers install and typecheck only.\n- `lint:effect-diagnostics`: not applicable; the only TypeScript change is a unit test, with no Effect or compiler configuration change.\n- CodeRabbit and Semgrep: no findings in the manifest.\n\n## Scope Note\n- Commit 1fd7b98d puts empty stand-ins for the two tools on `PATH` and adds a test that runs the action's script. I ran that script in a scratch folder and it packed the package. I did not review the commit in full, and its bare-host jobs were still queued when I looked. It needs its own review run.\n- The issue's section \"What this does not touch\" says \"Which jobs must pass\", while this PR lets a pull request skip `mobile-android` and `clean-install`. The later proposal in the issue names both skips but ends with the question \"A, B or both now?\", and I found no recorded answer. This is for the operator to confirm; it is not a blocker.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7336/.pan/review/agent-pan-7336-review-15eaae13/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7336 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T16:32:31Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7336 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with feature/pan-7336 FAILED:\n\nSync with feature/pan-7336 FAILED:\nVerification checks the PR head, and the workspace is not at it (git-failed): could not move to feature/pan-7336: Command failed: git merge --ff-only refs/remotes/origin/feature/pan-7336\nerror: The following untracked working tree files would be overwritten by merge:\n\t.pan/continues/PAN-7336.xbrief.json\nPlease move or remove them before you merge.\nAborting\n\n\n## REQUIRED: Fix the sync failure BEFORE resubmitting\n\n1. Run: `git fetch origin feature/pan-7336`\n2. Run: `git merge origin/feature/pan-7336`\n3. If git reports conflicts, resolve them and verify the merge succeeds cleanly\n4. Run the project's build and tests to verify nothing broke\n5. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7336 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 3,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T16:40:01Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7336 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 17/32 AC incomplete:\n\n### B: measure the shorter run and post it (2/2 incomplete)\n  - [ ] Given a merged pull request without frontend or manifest changes, when its CI run is read, then both jobs report SKIPPED and `test` reports SUCCESS\n  - [ ] Given at least 40 finished CI runs after the merge, when they are measured, then the issue shows median, slowest tenth and runner minutes beside the expected values\n\n### A: the 5-minute window starts at the approval, while CI runs (4/4 incomplete)\n  - [ ] Given a pull request approved at its head whose checks still run, when the scheduler passes, then a pending row exists with this head and scheduledMergeAt 5 minutes later\n  - [ ] Given red checks, a draft, changes requested, a conflict or an approval of an older head, when the scheduler passes, then no row is created and the skip reason names it\n  - [ ] Given a row whose 5 minutes are over while checks still run, when the executor ticks, then it merges nothing and keeps the row\n  - [ ] Given that row, when every check is green, then the next executor tick merges it without a second window\n\n### A: a new push or a withdrawn approval starts the window again (4/4 incomplete)\n  - [ ] Given a pending row, when the approval is withdrawn before the 5 minutes are over, then the row is blocked at the next tick and nothing merges\n  - [ ] Given an approval that is withdrawn and given again within the 5 minutes, when the old time is reached, then nothing merges, and the new row has a full 5 minutes from the second approval\n  - [ ] Given a new push during the window, when the new head is approved, then the new row has a full 5 minutes from that approval\n  - [ ] Given pending rows that are not due, when the executor ticks, then it makes no additional forge read for them\n\n### A: the dashboard shows the window from the approval on (3/3 incomplete)\n  - [ ] Given a pending row while CI runs, when the board renders, then the car shows the countdown and Cancel\n  - [ ] Given a pending row whose time is over while CI runs, when the board renders, then the pill says that it waits for its checks and Cancel is still offered\n  - [ ] Given a click on Cancel in either state, when the request returns, then the row is cancelled and nothing merges this head\n\n### A: the documents and the changelog say when the window starts (2/2 incomplete)\n  - [ ] Given the two documents, when the start of the window is described, then they say \"from the approval\" and name the two events that start it again\n  - [ ] Given changelog.d/pan-7336.md, when lint:docs runs, then the entry passes and says that approved pull requests merge about 5 minutes earlier\n\n### C: decide on path-based frontend shards (2/2 incomplete)\n  - [ ] Given the measurement of B, when the lead conversation decides, then issue 7360 records build or close with the reason\n  - [ ] Given that decision, when this issue closes, then no path-based frontend shard was built under it\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Commit each finished item with the trailer `Item: <item-id>` and push the feature branch\n4. Record each finished item and its criteria with `pan task done PAN-7336 <item-id> <item-id>.ac1 …` — it checks the pushed `Item:` trailer; never hand-edit spec or continue files\n5. ONLY THEN resubmit: pan review request PAN-7336 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
+    },
+    {
+      "seq": 4,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T16:45:15Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7336 (attempt 1/3):\n\nFailed check: plan-integrity\n\nVerification FAILED at plan-integrity (213ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7336/.overdeck/verification/2026-12-24T16-44-51-624Z-f241e542.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7336/.overdeck/verification/2026-12-24T16-44-51-624Z-f241e542.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-7336 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-7336 -m \"Fixed plan-integrity\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T16:57:32Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7336\n\nPull request: https://github.com/eltmon/overdeck/pull/7363 (head `e2e65e38`)\n\nSource: check_run:test-browser\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-browser\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159580960704/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51627855112/job/159580960704  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/browser/browser-paused-prompt.slow.test.ts\u001b[2m > \u001b[22mbrowser paused-input prompt (PAN-6952 WI-3)\u001b[2m > \u001b[22mkeyboard: Tab, Enter, Tab, Enter\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/browser/browser-paused-prompt.slow.test.ts\u001b[2m > \u001b[22mbrowser paused-input prompt (PAN-6952 WI-3)\u001b[2m > \u001b[22mkeyboard: Tab, Enter, Tab, Enter\n\u001b[31m\u001b[1mError\u001b[22m: page.screenshot: Protocol error (Page.captureScreenshot): Unable to capture screenshot\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m blankJpeg tests/e2e/browser/browser-paused-prompt.slow.test.ts:\u001b[2m77:27\u001b[22m\u001b[39m\n    \u001b[90m 75|\u001b[39m   \u001b[35mconst\u001b[39m context \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m browser\u001b[33m.\u001b[39m\u001b[34mnewContext\u001b[39m({ viewport\u001b[33m:\u001b[39m stage })\u001b[33m;\u001b[39m\n    \u001b[90m 76|\u001b[39m   \u001b[35mconst\u001b[39m page \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m context\u001b[33m.\u001b[39m\u001b[34mnewPage\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m 77|\u001b[39m   \u001b[35mconst\u001b[39m shot \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m page\u001b[33m.\u001b[39m\u001b[34mscreenshot\u001b[39m({ type\u001b[33m:\u001b[39m \u001b[32m'jpeg'\u001b[39m })\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                           \u001b[31m^\u001b[39m\n    \u001b[90m 78|\u001b[39m   \u001b[35mawait\u001b[39m context\u001b[33m.\u001b[39m\u001b[34mclose\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m 79|\u001b[39m   \u001b[35mreturn\u001b[39m shot\u001b[33m;\u001b[39m\n\n\u001b[90m \u001b[2m❯\u001b[22m openHarness tests/e2e/browser/browser-paused-prompt.slow.test.ts:\u001b[2m115:17\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m tests/e2e/browser/browser-paused-prompt.slow.test.ts:\u001b[2m282:28\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m15 passed\u001b[39m\u001b[22m\u001b[90m (16)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 6,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T16:57:35Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7336 (attempt 1/3):\n\nFailed check: test\n\nVerification FAILED at test (0ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7336/.overdeck/verification/2026-12-24T16-46-42-554Z-e2e65e38.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7336/.overdeck/verification/2026-12-24T16-46-42-554Z-e2e65e38.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-7336 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-7336 -m \"Fixed test\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 7,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-24T16:57:53Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7336 (PR #7363)\n\nCodeRabbit posted 1 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5048444697 · .github/workflows/ci.yml:808 [Minor]: Include Android test fixtures in the `mobile` filter.\n  https://github.com/eltmon/overdeck/pull/7363#discussion_r5048444697\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7363/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7336 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7363 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

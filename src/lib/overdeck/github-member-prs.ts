@@ -11,12 +11,12 @@
  * A leaf of `derived-issue-state.ts`, which owns the row-to-PR mapping and
  * passes it in as {@link GitHubRowReaders}; this module must not import it.
  */
-import type { PrChecksState } from '@overdeck/contracts';
+import type { DerivedPrChecksState } from '@overdeck/contracts';
 
 import { findProjectByPath } from '../projects.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { approvalHeads, type LoadedPr } from './gitlab-mr-listing.js';
-import { type GhPrRow, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
+import { type GhPrRow, isPartialListing, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 
 /** How `derived-issue-state.ts` reads a `gh` listing row. */
 export interface GitHubRowReaders {
@@ -37,6 +37,8 @@ export interface GitHubMemberPrOptions {
   /** The per-branch merged read; `readMergedPullRequestForBranch` when omitted. */
   readonly readMergedPullRequest?: (repoPath: string, branch: string) => Promise<GhPrRow | null>;
   readonly resolveRepos?: (issueId: string) => readonly ResolvedProjectRepo[] | null;
+  /** Receives each issue without an answer because a member listing could not be read (PAN-7396). */
+  readonly unread?: Set<string>;
 }
 
 /** True when the project is a polyrepo wrapper, whose root no forge can list. */
@@ -65,7 +67,7 @@ export function gitHubPrSources(
   }));
 }
 
-const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 2 };
+const CHECKS_RANK: Record<DerivedPrChecksState, number> = { green: 0, pending: 1, unknown: 2, red: 3 };
 
 /**
  * The issue's open member PRs as one PR: the first one's identity, the worst
@@ -79,7 +81,7 @@ const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 
  * a writable member's listing failed, so its PR's mergeability is unknown.
  */
 function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHeads'], unread: boolean): LoadedPr {
-  const checks = open.reduce<PrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
+  const checks = open.reduce<DerivedPrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
   const mergeable = open.some((next) => next.mergeable === false)
     ? false
     : unread || open.some((next) => next.mergeable === null) ? null : true;
@@ -97,7 +99,8 @@ function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHead
  */
 export function withCiNone(pr: LoadedPr, row: GhPrRow | undefined, ciNone: boolean | undefined): LoadedPr {
   if (!ciNone || pr.merged || pr.checks !== 'pending') return pr;
-  return row && (row.statusCheckRollup ?? []).length === 0 ? { ...pr, checks: 'green' } : pr;
+  // Absent means that nobody read the checks, not that none ran (PAN-7396).
+  return row?.statusCheckRollup?.length === 0 ? { ...pr, checks: 'green' } : pr;
 }
 
 /**
@@ -130,9 +133,12 @@ export async function loadGitHubMemberPrsForIssues(
 
   const readListing = options.readPullRequests ?? readRepoPullRequests;
   const indexedByRepo = new Map<string, Map<string, GhPrRow[]>>();
+  /** PAN-7425: their older finished pull requests are not read yet. */
+  const partialRepos = new Set<string>();
   await Promise.all([...uniqueRepoPaths].map(async (repoPath) => {
     const rows = await readListing(repoPath);
     if (rows === null) return;
+    if (isPartialListing(rows)) partialRepos.add(repoPath);
     const byBranch = new Map<string, GhPrRow[]>();
     for (const row of rows) {
       if (!row.headRefName) continue;
@@ -168,7 +174,10 @@ export async function loadGitHubMemberPrsForIssues(
       out.set(issueId, combineOpenPrs(open, approvalHeads(heads), unreadWritable));
       continue;
     }
-    if (unread) continue;
+    if (unread) {
+      options.unread?.add(issueId);
+      continue;
+    }
     if (!merged && options.mergedReadIds?.has(issueId)) {
       for (const source of sources) {
         const row = await readMerged(source.repoPath, source.branch);
@@ -177,6 +186,7 @@ export async function loadGitHubMemberPrsForIssues(
       }
     }
     if (merged) out.set(issueId, merged);
+    else if (sources.some((source) => partialRepos.has(source.repoPath))) options.unread?.add(issueId);
   }
   return out;
 }

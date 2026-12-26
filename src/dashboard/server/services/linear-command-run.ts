@@ -15,6 +15,7 @@ import type { IntegrationHandlerOutcome } from './integration-handlers.js';
 import { IntegrationRequestError } from './integration-requests.js';
 import { LinearApiError, type LinearActivity, type LinearAgentApi } from './linear-agent-api.js';
 import type { LinearSessionRecord, LinearSessionState, LinearSessionStore } from './linear-sessions.js';
+import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 
 /** Seconds the directory waits before re-sending a command that met a transient Linear failure (D-4). */
 export const LINEAR_RETRY_AFTER_SECONDS = 60;
@@ -33,6 +34,14 @@ export function isTransient(error: unknown): boolean {
   if (error instanceof LinearApiError) return error.code === 'unavailable';
   if (error instanceof IntegrationRequestError) return error.code === 'offline' || error.code === 'timeout' || error.code === 'upstream_unavailable';
   return false;
+}
+
+/**
+ * PAN-7396: Linear, or overdeck.ai which hands out its token, was not reached.
+ * That is no attempt: a sender keeps what it has to say and does not count it.
+ */
+export function gaveNoAnswer(error: unknown): boolean {
+  return isNoAnswer(error) || (error instanceof IntegrationRequestError && error.code === 'offline');
 }
 
 /** A project an issue identifier resolves to (its prefix is claimed in projects.yaml). */

@@ -9,7 +9,9 @@
  * Overdeck changes: the message carries the agent's id and label and the dialog's origin; any
  * viewer may take control from another viewer (D-6); the first operating viewer of an
  * unclaimed tab takes it on attach; `claimForAgent` is the seam P6 uses to make an agent the
- * controller; REST and CLI mutations run on the `system` lane (`runOnSystemLane`, FR-14).
+ * controller; REST and CLI mutations run on the `system` lane (`runOnSystemLane`, FR-14); the
+ * sole operating viewer left after an involuntary disconnect gets control back after a delay
+ * (`restoreControlLater`, PAN-6951).
  */
 import type { BrowserStreamController, BrowserStreamDialog, BrowserViewerOutput } from '@overdeck/contracts';
 import { BROWSER_STREAM_DIALOG_TEXT_LIMIT } from '@overdeck/contracts';
@@ -204,7 +206,40 @@ export const releaseControl = async (tab: ServerTab, viewer: ViewerHandle, after
   await releasing;
 };
 
-/** A viewer left: if it controlled the tab, control becomes unclaimed and the others are told. */
+/**
+ * PAN-6951: how long a tab waits for its disconnected controller before a remaining viewer gets
+ * control. A pane that reloads or is enlarged reconnects in this time and takes control on attach.
+ */
+export const CONTROL_RESTORE_DELAY_MS = 5_000;
+
+/** Tabs whose controller disconnected, with the generation that left them unclaimed. */
+const vacatedTabs = new WeakMap<ServerTab, { readonly generation: number; timer: ReturnType<typeof setTimeout> | null }>();
+
+/**
+ * PAN-6951: gives control to the sole operating viewer of a tab its controller disconnected from.
+ * Any take, release or agent claim since then changes the generation, so it cancels the restore.
+ */
+const restoreControlLater = (tab: ServerTab) => {
+  const vacated = vacatedTabs.get(tab);
+  if (!vacated) return;
+  const stillVacated = () =>
+    tab.control.controller === null && tab.control.agentId === null && tab.control.generation === vacated.generation;
+  if (vacated.timer !== null) clearTimeout(vacated.timer);
+  vacated.timer = null;
+  if (!stillVacated()) return;
+  vacated.timer = setTimeout(() => {
+    vacated.timer = null;
+    if (tab.closing || !stillVacated()) return;
+    const operating = [...tab.viewerSet].filter((viewer) => viewer.canOperate);
+    if (operating.length === 1) void takeControl(tab, operating[0]!).catch(noop);
+  }, CONTROL_RESTORE_DELAY_MS);
+  vacated.timer.unref?.();
+};
+
+/**
+ * A viewer left. If it controlled the tab, control becomes unclaimed, the others are told, and
+ * the sole operating viewer left gets control after CONTROL_RESTORE_DELAY_MS (PAN-6951).
+ */
 export const disconnectViewer = async (tab: ServerTab, viewer: ViewerHandle, afterDrain?: () => Promise<void>) => {
   const wasController = tab.control.controller === viewer.id;
   tab.viewerSet.delete(viewer);
@@ -213,6 +248,8 @@ export const disconnectViewer = async (tab: ServerTab, viewer: ViewerHandle, aft
   // Control is released at once; draining may wait on a dialog, so the others are told first.
   const disconnecting = tab.control.disconnect(viewer.id, afterDrain).catch(noop);
   broadcastControl(tab);
+  if (wasController) vacatedTabs.set(tab, { generation: tab.control.generation, timer: null });
+  restoreControlLater(tab);
   await disconnecting;
 };
 

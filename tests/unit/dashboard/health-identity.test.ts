@@ -67,4 +67,25 @@ describe('dashboard health identity', () => {
     expect(healthy.body.bootGates).toEqual(bootGates);
     expect(incoherent.body.bootGates).toEqual(bootGates);
   });
+
+  it('reports the server version in the ok answer and in both incoherent answers (PAN-7119)', async () => {
+    const readVersion = async () => '9.8.7';
+    const serverPath = '/deploy/copy/dist/dashboard/server.js';
+    const ok = await buildDashboardHealthResponse({
+      processStartedAtMs: 1_000, serverPath, statEntrypoint: async () => ({ mtimeMs: 999 }), readVersion,
+    });
+    const changed = await buildDashboardHealthResponse({
+      processStartedAtMs: 1_000, serverPath, statEntrypoint: async () => ({ mtimeMs: 1_001 }), readVersion,
+    });
+    const unreadable = await buildDashboardHealthResponse({
+      processStartedAtMs: 1_000,
+      serverPath,
+      statEntrypoint: async () => { throw new Error('ENOENT'); },
+      readVersion,
+    });
+
+    expect(ok).toMatchObject({ httpStatus: 200, body: { status: 'ok', version: '9.8.7' } });
+    expect(changed).toMatchObject({ httpStatus: 503, body: { status: 'incoherent', version: '9.8.7' } });
+    expect(unreadable).toMatchObject({ httpStatus: 503, body: { status: 'incoherent', version: '9.8.7' } });
+  });
 });

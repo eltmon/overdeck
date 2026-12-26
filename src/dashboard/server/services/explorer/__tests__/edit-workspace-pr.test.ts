@@ -35,7 +35,7 @@ function deps(config: Partial<ProjectConfig>, gh: GhRunner, branch = 'scratch/ed
 }
 
 const openCleanGh: GhRunner = async (args) => {
-  if (args[1] === 'list') return { stdout: JSON.stringify([{ number: 3, url: 'https://github.com/o/r/pull/3', state: 'OPEN' }]) };
+  if (args[1] === 'list') return { stdout: JSON.stringify([{ number: 3, url: 'https://github.com/o/r/pull/3', state: 'OPEN', isCrossRepository: false }]) };
   return { stdout: JSON.stringify({ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: 'abc', state: 'OPEN', isDraft: false }) };
 };
 
@@ -79,7 +79,7 @@ describe('createDirectPr', () => {
     const gh: GhRunner = async (args) => {
       ghCalls.push(args);
       if (args[1] === 'list') {
-        return { stdout: JSON.stringify(prState ? [{ number: 8, url: 'https://github.com/o/r/pull/8', state: prState }] : []) };
+        return { stdout: JSON.stringify(prState ? [{ number: 8, url: 'https://github.com/o/r/pull/8', state: prState, isCrossRepository: false }] : []) };
       }
       return { stdout: 'https://github.com/o/r/pull/9\n' };
     };
@@ -151,7 +151,7 @@ describe('mergeEditWorkspace and discardEditWorkspace', () => {
     const ghCalls: string[][] = [];
     const gh: GhRunner = async (args) => {
       ghCalls.push(args);
-      if (args[1] === 'list') return { stdout: JSON.stringify([{ number: 5, url: 'https://github.com/o/r/pull/5', state }]) };
+      if (args[1] === 'list') return { stdout: JSON.stringify([{ number: 5, url: 'https://github.com/o/r/pull/5', state, isCrossRepository: false }]) };
       if (args[1] === 'view') return { stdout: JSON.stringify({ ...view, headRefOid: 'head1', state, isDraft: false }) };
       return { stdout: '' };
     };
@@ -243,7 +243,7 @@ describe('mergeEditWorkspace and discardEditWorkspace', () => {
 
   it('a PR_CLOSE_FAILED leaves the workspace in place', async () => {
     const gh: GhRunner = async (args) => {
-      if (args[1] === 'list') return { stdout: JSON.stringify([{ number: 5, url: 'https://github.com/o/r/pull/5', state: 'OPEN' }]) };
+      if (args[1] === 'list') return { stdout: JSON.stringify([{ number: 5, url: 'https://github.com/o/r/pull/5', state: 'OPEN', isCrossRepository: false }]) };
       throw new Error('HTTP 502');
     };
     const { d, removeEditWorkspace } = mergeDeps(gh);
@@ -253,7 +253,7 @@ describe('mergeEditWorkspace and discardEditWorkspace', () => {
 });
 
 describe('CodeRabbit fixes on PR #5226', () => {
-  const listOpen = JSON.stringify([{ number: 5, url: 'https://github.com/o/r/pull/5', state: 'OPEN' }])
+  const listOpen = JSON.stringify([{ number: 5, url: 'https://github.com/o/r/pull/5', state: 'OPEN', isCrossRepository: false }])
   const viewClean = JSON.stringify({ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: 'head1', state: 'OPEN', isDraft: false })
   const failingList: GhRunner = async (args) => {
     if (args[1] === 'list') throw new Error('HTTP 502')

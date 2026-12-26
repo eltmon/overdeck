@@ -22,8 +22,8 @@ export type GovernorTriggerKind = 'soft-dip' | 'hard' | 'swap-psi' | 'psi-unavai
 
 export interface GovernorTrigger {
   kind: GovernorTriggerKind;
-  /** 0 for a `cpu` trigger (PAN-4311 D5). */
-  readingBytes: number;
+  /** 0 for a `cpu` trigger (PAN-4311 D5); null when macOS reported critical pressure and available memory was unknown. */
+  readingBytes: number | null;
   thresholdBytes: number;
   at: number;
   /** PAN-4311: set on a `cpu` trigger — which CPU signal crossed which threshold. */
@@ -34,7 +34,11 @@ export interface GovernorTrigger {
 
 export interface MemoryVerdict {
   band: MemoryPressureBand;
-  availableBytes: number;
+  /**
+   * PAN-7076: null when macOS gave no usable reading. `band` then repeats the last
+   * known one, so an automatic resume must check this too (`automaticResumeBand`).
+   */
+  availableBytes: number | null;
   thresholds: MemoryPressureThresholds;
   swapTotalBytes?: number;
   swapFreeBytes?: number;

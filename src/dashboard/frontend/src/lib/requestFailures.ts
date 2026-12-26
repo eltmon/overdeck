@@ -21,6 +21,16 @@ export interface RequestFailureObserverOptions {
   now?: () => number;
 }
 
+type RequestFailureReporter = (url: string, method: string, status: TelemetryRequestStatus) => void;
+
+/** The installed observer's reporter, for requests its `fetch` wrapper cannot see. */
+let activeReporter: RequestFailureReporter | null = null;
+
+/** For requests that do not go through `fetch` (XMLHttpRequest uploads). Same throttle and same event. */
+export function reportRequestFailure(url: string, method: string, status: TelemetryRequestStatus): void {
+  activeReporter?.(url, method, status);
+}
+
 const uninstallers = new WeakMap<object, () => void>();
 
 const HTTP_METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
@@ -38,6 +48,10 @@ function pathOf(url: string, host: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+function isObservedPath(path: string): boolean {
+  return path.startsWith('/api/') || path.startsWith('/events/');
 }
 
 /** PAN-5100 D-8: classifies a rejected same-origin fetch. */
@@ -86,13 +100,19 @@ export function installRequestFailureObserver(options: RequestFailureObserverOpt
     }
   }
 
+  const reporter: RequestFailureReporter = (url, method, status) => {
+    const path = pathOf(url, host);
+    if (path !== null && isObservedPath(path)) maybeReport(clientRouteOf(path), method, status);
+  };
+  activeReporter = reporter;
+
   target.fetch = (async (...args: Parameters<typeof fetch>) => {
     const [input, init] = args;
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
     const path = pathOf(url, host);
 
-    if (path === null || !(path.startsWith('/api/') || path.startsWith('/events/'))) {
+    if (path === null || !isObservedPath(path)) {
       return innerFetch(...args);
     }
 
@@ -111,6 +131,7 @@ export function installRequestFailureObserver(options: RequestFailureObserverOpt
   const uninstall = (): void => {
     target.fetch = innerFetch;
     uninstallers.delete(target);
+    if (activeReporter === reporter) activeReporter = null;
   };
   uninstallers.set(target, uninstall);
   return uninstall;

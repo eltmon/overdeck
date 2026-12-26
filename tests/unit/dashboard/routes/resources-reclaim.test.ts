@@ -85,6 +85,7 @@ import {
   type ResourceStack,
 } from '../../../../src/dashboard/server/routes/resources.js';
 import type { SystemHealthSnapshot } from '../../../../src/dashboard/server/services/system-health-service.js';
+import { readRepoPullRequestsNow } from '../../../../src/lib/overdeck/pr-listing.js';
 
 afterEach(() => {
   resetCurrentDockerStatsReaderForTests();
@@ -155,8 +156,8 @@ describe('loadClosedIssueIds is cache-first (PAN-6438)', () => {
     expect(derivedDoors.loadIssueStatesForIssues).toHaveBeenCalledTimes(2);
   });
 
-  it('deleteResourceVenvEffect still calls getDerivedIssueState for its issue', async () => {
-    // The cache says merged; the delete must still ask the authoritative door.
+  it('deleteResourceVenvEffect asks GitHub itself for its issue, not the cache', async () => {
+    // The cache says merged; a deletion needs a fresh answer (PAN-7396).
     issueServiceDerived.set('PAN-1', { issueId: 'PAN-1', state: 'merged' });
     const deleted: string[] = [];
     setReclaimProjectRootForTests('/repo');
@@ -164,7 +165,7 @@ describe('loadClosedIssueIds is cache-first (PAN-6438)', () => {
 
     const response = await Effect.runPromise(deleteResourceVenvEffect('pan-1'));
 
-    expect(derivedDoors.getDerivedIssueState).toHaveBeenCalledWith('PAN-1');
+    expect(derivedDoors.getDerivedIssueState).toHaveBeenCalledWith('PAN-1', { readMemberPullRequests: readRepoPullRequestsNow });
     expect(response.status).toBe(409);
     expect(deleted).toEqual([]);
   });

@@ -1,0 +1,351 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T16:41:33Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7368: The 5-minute window to cancel a merge starts at the approval, while CI runs"
+  },
+  "plan": {
+    "id": "pan-7368",
+    "title": "The 5-minute window to cancel a merge starts at the approval, while CI runs",
+    "status": "running",
+    "uid": "d01142e7-c856-4bd0-8876-3dff1871dcb6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-24T16:41:33Z",
+    "updated": "2026-12-24T16:41:33Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7368",
+        "label": "PAN-7368",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7336#issuecomment-8038779088",
+        "label": "Measurement",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7336",
+        "label": "PAN-7336 (part B, where this was part A)",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "merge",
+      "flywheel"
+    ],
+    "narratives": {
+      "Problem": "The merge comes 5.6 minutes after \"approved and green\" (median of 40 pull requests, 2026-12-24). 5.0 of them are our own window to cancel, which starts only when CI is green, although the approval came before the end of CI in 32 of the 40. Besides, a scheduled merge is blocked while its checks run, because the executor asks the eligibility before the gate, so the window can start a second time (PAN-7293).",
+      "Proposal": "The merge gate says `waiting` when the approval stands at the head and only the forge has not finished. The scheduler, the schedule door and the executor use that one answer; only the full gate merges. The operator has a full 5 minutes to cancel, visible from the approval on, and a new push or an approval that is withdrawn and given again starts them again. The items were planned as part A of PAN-7336 and moved here on 2026-12-24, because one issue has one plan and one pull request. The code was started after they were planned.",
+      "NonGoals": "- The window is not shortened below 5 minutes, and nothing merges before every check is green.\n- No new setting, flag or environment variable.\n- Changes that span several repositories keep their window from green on.\n- A pull request that reports no check at all is not scheduled, as today.\n- The merge train and its batches do not change."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "window-at-approval",
+        "title": "The 5-minute window starts at the approval, while CI runs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7368",
+          "files_scope": [
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/dashboard/server/routes/merge-train.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/auto-merge-eligibility.ts",
+            "src/lib/cloister/__tests__/auto-merge-eligibility.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts src/dashboard/server/services/__tests__/auto-merge-executor.test.ts src/lib/cloister/__tests__/auto-merge-eligibility.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all three test files pass with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": true,
+          "foundationFor": [
+            "window-restarts",
+            "window-visible",
+            "window-docs"
+          ],
+          "inspectionDepth": "deep",
+          "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other.",
+          "acJustification": "One answer of the merge gate is used at four places (scheduler, door, both questions of the executor); each criterion covers one of them or what it must not do."
+        },
+        "narrative": {
+          "Action": "Today auto-merge-scheduler.ts schedules only pull requests whose checks are green, and the door postAutoMergeSchedulePayload in routes/merge-train.ts asks the gate for `ready`. Let both accept a pull request that is approved at its head and lacks only what the forge has not finished: checks pending or not started, or mergeability not computed. That is the rule `waitsForForge` of auto-merge-executor.ts; move it to a shared module and use it in all three places. Red checks, a draft, changes requested and a conflict refuse as today. The executor already keeps a due row waiting for its checks (PAN-7238); it stays the only place that merges, and only through the full gate. Found while planning: processDueEntries asks isEligible before the gate, and isAutoMergeEligible refuses a pull request whose checks still run, so the executor blocks the row before it reaches the waiting of PAN-7238 (row 1203, PAN-7293, 2026-12-24 11:34 UTC). Decision: evaluateMergeReadiness marks a refusal as `waiting` when the approval is proven at the head, no hold applies and only running checks or an uncomputed mergeability is missing. The scheduler, the door and both questions of the executor accept `waiting`; only the full gate merges. Single pull requests only: a merge set keeps its window from green on, as today. The GitHub reviews are read today only for a green pull request (withForgeApprovalAtHead), and Overdeck's approvals are reviews, so the read is allowed for pending checks too, at most once per head and minute. A pull request that reports no check at all is not scheduled, as today."
+        },
+        "items": [
+          {
+            "id": "window-at-approval.ac1",
+            "title": "Given a pull request approved at its head whose checks still run, when the scheduler passes, then a pending row exists with this head and scheduledMergeAt 5 minutes later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-at-approval.ac2",
+            "title": "Given red checks, a draft, changes requested, a conflict or an approval of an older head, when the scheduler passes, then no row is created and the skip reason names it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-at-approval.ac3",
+            "title": "Given a row whose 5 minutes are over while checks still run, when the executor ticks, then it merges nothing and keeps the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-at-approval.ac4",
+            "title": "Given that row, when every check is green, then the next executor tick merges it without a second window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-at-approval.ac5",
+            "title": "Given a due row whose checks still run, when the executor asks the real eligibility and the real gate, then the row stays pending and is not blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-at-approval.ac6",
+            "title": "Given a pull request with running checks whose reviews approve nothing, when the scheduler passes again and nothing changed on the pull request for 90 seconds, then it makes no forge read for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-restarts",
+        "title": "A new push or a withdrawn approval starts the window again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7368",
+          "files_scope": [
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/forge-approval-at-head.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "auto-merge-executor.test.ts passes with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "Two rules. (1) The read of the reviews carries since when the head is approved without a gap (submittedAt of the oldest approval that stands); the facts keep it as approvedAt, and a row whose approval is newer than its scheduledAt is blocked, so that the scheduler arms a new one. (2) On every tick the executor also asks the gate for the rows inside their window, and blocks one whose head moved, whose approval is gone, whose checks are red, or that became a draft or conflicting. A failed read changes nothing before the row is due. An approval by a marker comment carries no time, so for it only rule 2 applies. (3) A merge stopped after 60 minutes of waiting gets a new window at the same head while checks run only for a newer approval; otherwise it waits for green, or it would start over again and again. A row blocked for another reason, such as a forge outage, is armed again as soon as the gate says waiting."
+        },
+        "items": [
+          {
+            "id": "window-restarts.ac1",
+            "title": "Given a pending row, when the approval is withdrawn before the 5 minutes are over, then the row is blocked within two minutes and nothing merges",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-restarts.ac2",
+            "title": "Given an approval that is withdrawn and given again within the 5 minutes, when the old time is reached, then nothing merges, and the new row has a full 5 minutes from the second approval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-restarts.ac3",
+            "title": "Given a new push during the window, when the new head is approved, then the new row has a full 5 minutes from that approval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-restarts.ac4",
+            "title": "Given rows inside their window, when the executor ticks, then it asks the gate once per row and a failed read leaves the row as it is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-restarts.ac5",
+            "title": "Given a row that was blocked after 60 minutes of waiting, when checks still run at this head and the approval is not newer than that row, then no new row is created before the checks are green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-visible",
+        "title": "The dashboard shows the window from the approval on",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7368",
+          "files_scope": [
+            "src/dashboard/server/services/merge-train-board.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/CarStatusPill.tsx",
+            "src/dashboard/server/services/__tests__/merge-train-board.test.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/CarStatusPill.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-train-board.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/merge-train/train/__tests__/CarStatusPill.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "a screenshot shows both states of the pill"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "The board gives a pending row the state `cooldown` with mergeAt and the row id for Cancel. With item window-at-approval that happens while CI still runs. When the time is over and checks still run, the pill must say what it waits for instead of 0:00, and Cancel must stay. Read docs in /pan-style-guide before the change; no new colour."
+        },
+        "items": [
+          {
+            "id": "window-visible.ac1",
+            "title": "Given a pending row while CI runs, when the board renders, then the car shows the countdown and Cancel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-visible.ac2",
+            "title": "Given a pending row whose time is over while CI runs, when the board renders, then the pill says that it waits for its checks and Cancel is still offered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-visible.ac3",
+            "title": "Given a click on Cancel in either state, when the request returns, then the row is cancelled and nothing merges this head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-docs",
+        "title": "The documents and the changelog say when the window starts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:31:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7368",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/MERGE-TRAIN.md",
+            "changelog.d/pan-7368.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Update the auto-merge sections of docs/MERGE-WORKFLOW.md and docs/MERGE-TRAIN.md and the header of auto-merge-scheduler.ts; add changelog.d/pan-7368.md, because a merge comes about 5 minutes earlier."
+        },
+        "items": [
+          {
+            "id": "window-docs.ac1",
+            "title": "Given the two documents, when the start of the window is described, then they say \"from the approval\" and name the two events that start it again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-docs.ac2",
+            "title": "Given changelog.d/pan-7368.md, when lint:docs runs, then the entry passes and says that approved pull requests merge about 5 minutes earlier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "window-at-approval",
+        "to": "window-restarts",
+        "type": "blocks"
+      },
+      {
+        "from": "window-at-approval",
+        "to": "window-visible",
+        "type": "blocks"
+      },
+      {
+        "from": "window-restarts",
+        "to": "window-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "window-visible",
+        "to": "window-docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

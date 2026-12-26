@@ -12,16 +12,22 @@
  * than the newest one is dropped instead of re-sorting. A metric with no value
  * adds nothing, and a slot with no value for a metric produces no point for it
  * (never 0).
+ *
+ * PAN-7055: `memAvailable` and `swapUsed` are host-wide GiB. Low available
+ * memory is what matters, and an average and a maximum both hide a dip, so its
+ * slots also carry the minimum. The open bucket is handed to `onBucketProgress`
+ * about once a minute, so a host that freezes loses at most the last minute;
+ * a restart inside the same slot continues that bucket.
  */
 
-export const HISTORY_METRICS = ['cpu', 'mem', 'swap', 'disk', 'agents', 'containers', 'cpuPsi', 'cost'] as const;
+export const HISTORY_METRICS = ['cpu', 'mem', 'swap', 'disk', 'agents', 'containers', 'cpuPsi', 'cost', 'memAvailable', 'swapUsed'] as const;
 export type HistoryMetric = (typeof HISTORY_METRICS)[number];
 export type HistoryRange = '1h' | '24h' | '7d';
 
 export interface ResourceHistorySample {
   timestamp?: string;
-  cpuPercent: number;
-  memoryPercent: number | null;
+  cpuPercent?: number | null;
+  memoryPercent?: number | null;
   swapPercent?: number | null;
   diskPercent?: number | null;
   runningAgents?: number | null;
@@ -31,6 +37,9 @@ export interface ResourceHistorySample {
   psiCpuSomeAvg60?: number | null;
   /** Billable token burn plus Fly compute, USD per hour; null when compute is unreadable. */
   costUsdPerHour?: number | null;
+  /** PAN-7055: host-wide available memory and used swap, GiB. */
+  memoryAvailableGib?: number | null;
+  swapUsedGib?: number | null;
 }
 
 export interface HistoryBucket {
@@ -41,12 +50,16 @@ export interface HistoryBucket {
   /** A metric with no value in the slot is absent. */
   avg: Partial<Record<HistoryMetric, number>>;
   max: Partial<Record<HistoryMetric, number>>;
+  /** Only for `memAvailable`; absent on buckets without it (PAN-7055). */
+  min?: Partial<Record<HistoryMetric, number>>;
 }
 
 export interface HistoryPoint {
   ts: string;
   value: number;
   max: number;
+  /** Smallest sample in the slot; only on `memAvailable` points. */
+  min?: number;
 }
 
 export interface HistorySeries {
@@ -56,7 +69,10 @@ export interface HistorySeries {
 
 export interface ResourceHistoryStore {
   record(sample: ResourceHistorySample, nowMs?: number): void;
-  /** Merge persisted buckets (ascending by `t`); a slot already in memory wins. */
+  /**
+   * Merge persisted buckets (ascending by `t`). A closed slot already in memory
+   * wins; the open slot continues the persisted part.
+   */
   loadBuckets(buckets: readonly HistoryBucket[]): void;
   /** Closed 5-minute buckets, ascending; for compaction. */
   closedBuckets(): readonly HistoryBucket[];
@@ -68,6 +84,8 @@ export interface ResourceHistoryStore {
 
 export interface ResourceHistoryStoreOptions {
   onBucketClosed?: (bucket: HistoryBucket) => void;
+  /** The open bucket so far, at most once a minute (PAN-7055). */
+  onBucketProgress?: (bucket: HistoryBucket) => void;
 }
 
 const MINUTE_MS = 60_000;
@@ -85,6 +103,9 @@ const RANGE_SPEC: Record<HistoryRange, { windowMs: number; resolutionMs: number;
 
 type MetricValues = Partial<Record<HistoryMetric, number>>;
 
+/** The one metric whose dips matter, so it alone keeps a minimum. */
+const MIN_METRIC = 'memAvailable' satisfies HistoryMetric;
+
 interface RawSample {
   ts: number;
   values: MetricValues;
@@ -97,6 +118,7 @@ interface Accumulator {
   sum: MetricValues;
   count: MetricValues;
   max: MetricValues;
+  min: number | undefined;
 }
 
 function round2(value: number): number {
@@ -117,6 +139,8 @@ function sampleValues(sample: ResourceHistorySample): MetricValues {
     containers: finiteOrNull(sample.dockerContainers),
     cpuPsi: finiteOrNull(sample.psiCpuSomeAvg60),
     cost: finiteOrNull(sample.costUsdPerHour),
+    memAvailable: finiteOrNull(sample.memoryAvailableGib),
+    swapUsed: finiteOrNull(sample.swapUsedGib),
   };
   const values: MetricValues = {};
   for (const metric of HISTORY_METRICS) {
@@ -127,7 +151,7 @@ function sampleValues(sample: ResourceHistorySample): MetricValues {
 }
 
 function newAccumulator(t: number): Accumulator {
-  return { t, n: 0, sum: {}, count: {}, max: {} };
+  return { t, n: 0, sum: {}, count: {}, max: {}, min: undefined };
 }
 
 function accumulate(acc: Accumulator, values: MetricValues): void {
@@ -140,6 +164,25 @@ function accumulate(acc: Accumulator, values: MetricValues): void {
     const prev = acc.max[metric];
     acc.max[metric] = prev === undefined ? value : Math.max(prev, value);
   }
+  acc.min = minOf(acc.min, values[MIN_METRIC]);
+}
+
+function minOf(a: number | undefined, b: number | undefined): number | undefined {
+  if (a === undefined) return b;
+  return b === undefined ? a : Math.min(a, b);
+}
+
+/** Continue a bucket an earlier process wrote; its averages weigh as much as its samples. */
+function resume(acc: Accumulator, bucket: HistoryBucket): void {
+  acc.n += bucket.n;
+  for (const metric of HISTORY_METRICS) {
+    const avg = bucket.avg[metric];
+    if (avg === undefined) continue;
+    acc.sum[metric] = (acc.sum[metric] ?? 0) + avg * bucket.n;
+    acc.count[metric] = (acc.count[metric] ?? 0) + bucket.n;
+    acc.max[metric] = Math.max(acc.max[metric] ?? -Infinity, bucket.max[metric] ?? avg);
+  }
+  acc.min = minOf(acc.min, bucket.min?.[MIN_METRIC] ?? bucket.avg[MIN_METRIC]);
 }
 
 function finalize(acc: Accumulator): HistoryBucket {
@@ -151,7 +194,11 @@ function finalize(acc: Accumulator): HistoryBucket {
     avg[metric] = round2((acc.sum[metric] ?? 0) / count);
     max[metric] = round2(acc.max[metric] ?? 0);
   }
-  return { t: acc.t, n: acc.n, avg, max };
+  return withMin({ t: acc.t, n: acc.n, avg, max }, acc.min);
+}
+
+function withMin(bucket: HistoryBucket, min: number | undefined): HistoryBucket {
+  return min === undefined ? bucket : { ...bucket, min: { [MIN_METRIC]: round2(min) } };
 }
 
 function emptyPoints(): Record<HistoryMetric, HistoryPoint[]> {
@@ -169,7 +216,8 @@ function toPoints(slots: readonly HistoryBucket[], maxPoints: number): Record<Hi
     for (const metric of HISTORY_METRICS) {
       const value = slot.avg[metric];
       if (value === undefined) continue;
-      points[metric].push({ ts, value, max: slot.max[metric] ?? value });
+      const min = slot.min?.[metric];
+      points[metric].push({ ts, value, max: slot.max[metric] ?? value, ...(min === undefined ? {} : { min }) });
     }
   }
   return points;
@@ -181,6 +229,15 @@ export function createResourceHistoryStore(options: ResourceHistoryStoreOptions 
   let open: Accumulator | null = null;
   let newestTs: number | null = null;
   let firstTs: number | null = null;
+  let lastWriteTs: number | null = null;
+
+  function notify(name: 'onBucketClosed' | 'onBucketProgress', bucket: HistoryBucket): void {
+    try {
+      options[name]?.(bucket);
+    } catch (error) {
+      console.warn(`[resources-history] ${name} failed:`, error instanceof Error ? error.message : String(error));
+    }
+  }
 
   function closeOpenBucket(nowTs: number): void {
     if (!open) return;
@@ -189,13 +246,8 @@ export function createResourceHistoryStore(options: ResourceHistoryStoreOptions 
     closed.push(bucket);
     const cutoff = nowTs - BUCKET_RETENTION_MS;
     while (closed.length > 0 && closed[0]!.t < cutoff) closed.shift();
-    if (options.onBucketClosed) {
-      try {
-        options.onBucketClosed(bucket);
-      } catch (error) {
-        console.warn('[resources-history] onBucketClosed failed:', error instanceof Error ? error.message : String(error));
-      }
-    }
+    lastWriteTs = nowTs;
+    notify('onBucketClosed', bucket);
   }
 
   /** Closed plus open 5-minute buckets with `t >= cutoff`, ascending. */
@@ -231,6 +283,7 @@ export function createResourceHistoryStore(options: ResourceHistoryStoreOptions 
     let sum: MetricValues = {};
     let count: MetricValues = {};
     let max: MetricValues = {};
+    let min: number | undefined;
     let n = 0;
     const flush = (): void => {
       if (hour === null) return;
@@ -239,7 +292,7 @@ export function createResourceHistoryStore(options: ResourceHistoryStoreOptions 
         const c = count[metric];
         if (c) avg[metric] = round2((sum[metric] ?? 0) / c);
       }
-      slots.push({ t: hour, n, avg, max });
+      slots.push(withMin({ t: hour, n, avg, max }, min));
     };
     for (const bucket of buckets) {
       const slot = Math.floor(bucket.t / HOUR_MS) * HOUR_MS;
@@ -249,9 +302,11 @@ export function createResourceHistoryStore(options: ResourceHistoryStoreOptions 
         sum = {};
         count = {};
         max = {};
+        min = undefined;
         n = 0;
       }
       n += bucket.n;
+      min = minOf(min, bucket.min?.[MIN_METRIC] ?? bucket.avg[MIN_METRIC]);
       for (const metric of HISTORY_METRICS) {
         const value = bucket.avg[metric];
         if (value === undefined) continue;
@@ -281,8 +336,17 @@ export function createResourceHistoryStore(options: ResourceHistoryStoreOptions 
 
       const slot = Math.floor(ts / BUCKET_MS) * BUCKET_MS;
       if (open && slot > open.t) closeOpenBucket(ts);
-      if (!open) open = newAccumulator(slot);
+      if (!open) {
+        open = newAccumulator(slot);
+        // A restart inside this slot: go on with the part that was persisted.
+        if (closed[closed.length - 1]?.t === slot) resume(open, closed.pop()!);
+      }
       accumulate(open, values);
+      lastWriteTs ??= ts;
+      if (ts - lastWriteTs >= MINUTE_MS) {
+        lastWriteTs = ts;
+        notify('onBucketProgress', finalize(open));
+      }
     },
 
     loadBuckets(buckets) {
@@ -294,6 +358,7 @@ export function createResourceHistoryStore(options: ResourceHistoryStoreOptions 
         const incoming = buckets[i];
         const existing = closed[j];
         if (incoming && incoming.t >= limit) {
+          if (open && incoming.t === open.t) resume(open, incoming);
           i += 1;
           continue;
         }
@@ -339,6 +404,7 @@ export function createResourceHistoryStore(options: ResourceHistoryStoreOptions 
       open = null;
       newestTs = null;
       firstTs = null;
+      lastWriteTs = null;
     },
   };
 }

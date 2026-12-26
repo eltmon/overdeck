@@ -38,6 +38,12 @@ describe('refuseMergedReview (PAN-5868)', () => {
     expect(listOpen).not.toHaveBeenCalled();
   });
 
+  it('does not refuse while reviews read a recorded follow-up branch that is not merged (PAN-7222)', async () => {
+    const mergedGuard = async () => ({ skip: false, reason: 'open and not merged' });
+    expect(await refuseMergedReview('PAN-5698', deps([row('feature/pan-5698-followup', 5820)], { mergedGuard, reviewBranch: () => 'feature/pan-5698-followup' }))).toBeNull();
+    expect(await refuseMergedReview('PAN-5698', deps([], { mergedGuard, reviewBranch: () => 'feature/pan-5698' }))).toEqual(REOPEN);
+  });
+
   it('names the open PR on another branch and the steps that get it reviewed', async () => {
     const refusal = await refuseMergedReview('pan-5698', deps([row('feature/pan-5698-followup', 5820)]));
 
@@ -46,12 +52,7 @@ describe('refuseMergedReview (PAN-5868)', () => {
     for (const part of [
       'PR #5820 (https://github.com/eltmon/overdeck/pull/5820)',
       'feature/pan-5698-followup',
-      'workspaces/feature-pan-5698',
-      'pan workspace create PAN-5698',
-      'git fetch origin && git merge origin/feature/pan-5698-followup',
-      'git push origin feature/pan-5698`',
-      'close PR #5820',
-      'pan review request PAN-5698',
+      'pan review request PAN-5698 --workspace <the worktree on that branch>',
     ]) expect(message).toContain(part);
     expect(message).not.toContain('Reopen the issue');
   });

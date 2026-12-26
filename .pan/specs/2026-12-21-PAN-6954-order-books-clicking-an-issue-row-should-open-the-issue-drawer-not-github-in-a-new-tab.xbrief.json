@@ -1,0 +1,223 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T04:08:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6954: Order books: clicking an issue row should open the issue drawer, not GitHub in a new tab",
+    "updated": "2026-12-21T04:10:06.584Z"
+  },
+  "plan": {
+    "id": "pan-6954",
+    "title": "Order books: clicking an issue row should open the issue drawer, not GitHub in a new tab",
+    "status": "running",
+    "uid": "74c1af37-3e14-45d5-8076-73a1df114680",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T04:08:26Z",
+    "updated": "2026-12-21T04:10:06.584Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6954",
+        "label": "PAN-6954",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6954.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "order-books",
+      "issue-drawer"
+    ],
+    "narratives": {
+      "Problem": "On the Order books page, an issue row's ID is an <a href={trackerUrl} target=\"_blank\"> (src/dashboard/frontend/src/components/orders/IssueRow.tsx lines 103-105), so a click leaves the dashboard for GitHub in a new tab, and the title (line 107) is not clickable at all. Project Home's Pipeline rows open the issue drawer through the store's openIssue since PAN-6882; order book rows should do the same.",
+      "Proposal": "Give IssueRow a required onOpenIssue(issueId) prop. BookIssueList reads useDashboardStore((s) => s.openIssue) and passes onOpenIssue={(issueId) => openIssue(issueId)}. The ID stays an anchor when a tracker URL exists: a plain click calls preventDefault and opens the drawer; a modified or middle click keeps the browser's new-tab default. With no tracker URL the ID is a button. The title becomes a <button type=\"button\"> that opens the drawer. This covers both hosts (OrderBookPage and the read-only FlywheelOrderBookCard) and landed rows. Document the behavior in configuration/order-books.mdx and changelog.d/pan-6954.md. Full detail, before/after snippets and named tests: .pan/drafts/PAN-6954.md.",
+      "NonGoals": "- Changing the Pipeline primitive components/primitives/IssueRow.tsx, Project Home, AddIssuesPanel.tsx or OrderBookIssueChip.tsx\n- Making the whole row (padding, position label, status tag) clickable; only the issue ID and title open the drawer\n- Changing drag-and-drop, lane moves, Options or Remove behavior\n- Adding an IssueDrawerAvailableContext guard, or rendering order books in the mobile app or pop-outs\n- Passing a tab or tracker URL to openIssue; the row calls openIssue with the issue ID only\n- Any store, server, contract or API change"
+    },
+    "autoDecisions": [
+      {
+        "summary": "IssueRow takes a required onOpenIssue(issueId) prop; BookIssueList reads openIssue from the store and passes it down.",
+        "rationale": "IssueRow is presentational with no store import today, and BookIssueList already reads the store. A required prop avoids a second, unclickable mode for the row's only caller."
+      },
+      {
+        "summary": "The issue ID stays an anchor to the tracker; only a plain left click is intercepted (TranscriptIssueLink pattern).",
+        "rationale": "The issue asks that Ctrl/Cmd-click or middle-click may still open the tracker; keeping the anchor preserves that and the browser's link affordances with no extra code."
+      },
+      {
+        "summary": "openIssue is called with the issue ID only, no tab and no tracker URL.",
+        "rationale": "This matches Project Home's call and the issue's acceptance wording; the drawer derives the same tracker URL from a PAN-/KRUX- ID on its own."
+      },
+      {
+        "summary": "Rows open the drawer in readOnly (Flywheel card) and on landed rows.",
+        "rationale": "The issue lists both hosts and Show landed explicitly; opening the drawer is navigation, not editing."
+      },
+      {
+        "summary": "No IssueDrawerAvailableContext guard.",
+        "rationale": "Both BookIssueList hosts render inside App's main layout, where IssueDrawer is mounted; a guard would only force a provider into the component tests."
+      },
+      {
+        "summary": "The title button hugs its text (block max-w-full truncate, no w-full).",
+        "rationale": "Keeps empty space beside a short title unclickable and keeps it a drag surface for the row, per the non-goal of making the whole row clickable."
+      }
+    ],
+    "items": [
+      {
+        "id": "row-opens-drawer",
+        "title": "Order book rows open the issue drawer from the ID and title",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:08:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/orders/BookIssueList.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "BookIssueList.test.tsx passes, including the six new tests in describe('opening the issue drawer')",
+            "npm run lint:changed exits 0",
+            "reactCompilerCoverage.ts --check exits 0 and scripts/react-compiler-skip-baseline.txt is unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "acJustification": "Five component-test and static checks plus one browser UAT check that the test role runs; the UAT proves the same single change live, so splitting it into its own item would separate the change from its proof."
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6954.md WI-1 steps 1-8 exactly. IssueRow.tsx: add `type MouseEvent` to the react import; add required prop `onOpenIssue: (issueId: string) => void`; after `const url = trackerIssueUrl(item.issue);` add `const open = () => onOpenIssue(item.issue);` and `openFromLink(event)` that returns early when `event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey`, else calls `event.preventDefault(); open();`. Put `onClick={openFromLink}` on the existing tracker <a> (keep href, target=\"_blank\", rel=\"noreferrer\" and classes). Replace the no-URL <span> with `<button type=\"button\" onClick={open}>` carrying the same classes plus `text-left`. Replace the title <div> (line 107) with `<button type=\"button\" onClick={open} className={`block max-w-full cursor-pointer truncate text-left hover:underline ${tone}`} title={title ?? item.issue}>`. Update the module header comment. BookIssueList.tsx: add `const openIssue = useDashboardStore((s) => s.openIssue);` and pass `onOpenIssue={(issueId) => openIssue(issueId)}` to <IssueRow>; add one header sentence. Tests: add describe('opening the issue drawer') to BookIssueList.test.tsx using the ChatMarkdown.issue-links.test.tsx precedent (module-scope originalOpenIssue, openIssueMock via useDashboardStore.setState, vi.spyOn(window, 'open').mockReturnValue(null), restore in afterEach) with the six named tests from the PRD. Existing tests must pass unchanged. Do not touch components/primitives/IssueRow.tsx. If, in the browser, a drag cannot start on the title button, use the PRD Decision 6 fallback (span role=button tabIndex=0 with Enter/Space onKeyDown), never draggable={false}."
+        },
+        "items": [
+          {
+            "id": "row-opens-drawer.ac1",
+            "title": "Given a BookIssueList row for PAN-1, when the ID link or the title button is plain-clicked, then openIssueMock is called once with exactly ('PAN-1') and fireEvent.click on the ID link returns false (default prevented); given an item MIN-7 with no tracker URL, the row renders no link named MIN-7 and clicking its ID button calls openIssueMock with ('MIN-7').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-opens-drawer.ac2",
+            "title": "When the PAN-1 ID link is clicked with ctrlKey, metaKey, shiftKey or altKey, or receives an auxclick with button 1, then each fireEvent returns true (not prevented), openIssueMock is not called, and the link keeps target=\"_blank\" and href=\"https://github.com/eltmon/overdeck/issues/1\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-opens-drawer.ac3",
+            "title": "When Remove: PAN-1, Options: PAN-1 (then its Cancel) or Run one at a time: PAN-1 is clicked, then openIssueMock is not called and the existing remove, options and lane-move tests still pass unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-opens-drawer.ac4",
+            "title": "Given BookIssueList rendered readOnly, clicking the PAN-3 title calls openIssueMock with ('PAN-3'); given an editable list after clicking '▸ Show 5 landed', clicking the PAN-11 ID link calls openIssueMock with ('PAN-11').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-opens-drawer.ac5",
+            "title": "IssueRow.tsx contains no import from ../../lib/store, BookIssueList.tsx reads openIssue with useDashboardStore((s) => s.openIssue), and `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` exits 0 with scripts/react-compiler-skip-baseline.txt unchanged on the branch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-opens-drawer.ac6",
+            "title": "Test role UAT in an isolated browser profile: on /orders with the December intake book selected, clicking PAN-6395's ID (or any active-book row if PAN-6395 has left the book) opens that issue's drawer, the pathname stays /orders and no new tab opens; dragging a row by its title to another position reorders it (its position label changes) and the drop does not open the drawer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-row-click",
+        "title": "Document row clicks in the order books page docs and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:08:26Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/order-books.mdx",
+            "changelog.d/pan-6954.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6954.md WI-2. In configuration/order-books.mdx, section '### The issue list', after the paragraph starting 'Every row shows the position, the issue ID, the full title, and one status.' (line ~87), append the paragraph quoted in the PRD verbatim: it says a click on a row's issue ID or title opens the issue drawer without leaving the page, also in the Flywheel page's order book card and on landed rows; that when the ID is a link (GitHub-tracked issues) Ctrl-click/Cmd-click or middle-click opens the tracker in a new tab; and that the drawer's tracker button opens the tracker for any issue. Create changelog.d/pan-6954.md with exactly the '#### Improved' block from the PRD. No bare <word> tags in MDX prose. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-row-click.ac1",
+            "title": "configuration/order-books.mdx, in the 'The issue list' section, contains the sentence \"Click a row's issue ID or title to open the issue drawer without leaving the page\" and states that Ctrl-click, Cmd-click or middle-click opens the tracker only when the issue ID is a link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-row-click.ac2",
+            "title": "changelog.d/pan-6954.md exists with exactly one '#### Improved' heading and one bullet that links https://github.com/eltmon/overdeck/issues/6954, and `npm run lint:docs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-21-PAN-6954-order-books-clicking-an-issue-row-should-open-the-issue-drawer-not-github-in-a-new-tab.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

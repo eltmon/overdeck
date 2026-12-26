@@ -10,12 +10,14 @@
  * held (FR-21): an issue opened over the page in the drawer releases the hold,
  * so "Read the plan" and Open still raise the existing dialogs there.
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useDashboardStore } from '../../lib/store';
 import { groupLoopIssues, groupLoopPrs, type LoopIssueGroup, type LoopIssueRow, type LoopPrRow, type LoopPrStage } from '../../lib/loop/groups';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { useLoopStart } from '../../lib/loop/useLoopStart';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
+import { gapsOf, needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { registerShortcut } from '../../lib/shortcuts/registry';
 import { useHomeDerivations } from '../../lib/simple/useHomeDerivations';
@@ -120,7 +122,8 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
     queueItems.map((item) => item.key),
     prRows.map((r) => r.derivation.issue.identifier),
   ];
-  const counts = [issueRows.length, queueItems.length, prRows.length];
+  const queueGaps = gapsOf(useNeedsYouGaps(), project);
+  const counts = [issueRows.length, needsYouCount(countNeedsYou(queueItems), queueGaps), prRows.length];
 
   /** The selected key, or the column's first row when the selection is gone. */
   const effectiveKey = (column: ColumnIndex): string | null => {
@@ -243,6 +246,7 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
     0: (
       <LoopIssuesColumn
         groups={issueGroups}
+        gaps={queueGaps}
         focused={focusedCol === 0}
         selectedKey={effectiveKey(0)}
         onSelect={(key) => select(0, key)}
@@ -256,6 +260,7 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
     1: (
       <LoopQueueColumn
         items={queueItems}
+        gaps={queueGaps}
         decisions={decisions}
         focused={focusedCol === 1}
         selectedKey={effectiveKey(1)}

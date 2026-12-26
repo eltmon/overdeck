@@ -17,6 +17,7 @@ import { DesktopWebviewHost } from './components/Stage/panes/browser/native/Desk
 import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, isKnownProjectKey } from './lib/lastProject';
+import { fetchRegisteredProjects } from './lib/registeredProjects';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
@@ -42,6 +43,7 @@ import {
 } from './App/api';
 import {
   getConversationRouteState,
+  getEpicRouteFromPath,
   getProjectCreatedNavigation,
   getIssueIdFromPath,
   issueRouteSurface,
@@ -53,9 +55,9 @@ import {
   TAB_PATHS,
 } from './App/routes';
 import {
-  CommandPalette,
   IssueDrawer,
   PrdViewerHost,
+  preloadCommandPalette,
   SearchModal,
   SharedConversationRoute,
   ShortcutsSheet,
@@ -68,6 +70,8 @@ import {
   XBriefViewerHost,
 } from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
+import { CommandPaletteHost } from './components/CommandPaletteHost';
+import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, type DeckNavigation } from './components/frame/deck/deckNavigation';
@@ -124,6 +128,8 @@ function showAutoStartNag(count: number, max: number): void {
 export default function App() {
   useVisualViewportVars();
   useEffect(() => {
+    // PAN-7374: a route without a palette leaves the early search box unclaimed; children's effects ran first.
+    discardUnclaimedEarlySearch();
     normalizeCurrentRoute();
     // PAN-4475: the shared-conversation route is chosen on load; a same-tab hash change into it reloads.
     const onHash = () => { if (sharedRouteCode(window.location.hash)) window.location.reload(); };
@@ -209,6 +215,9 @@ function DesktopApp() {
     handleSelectProject, openInDeck, restoreDeckRoute,
   } = useDeckHistory(setActiveTabState);
   const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
+  const [epicRouteKey, setEpicRouteKey] = useState<string | null>(() => getEpicRouteFromPath());
+  // PAN-6979: bumped when a workspace row is picked again, so its route remounts on the ticket page.
+  const [workspaceVisit, setWorkspaceVisit] = useState(0);
 
   const handleNewProject = useCallback(() => useAddProjectDialog.getState().show(), []);
 
@@ -235,6 +244,7 @@ function DesktopApp() {
   // the app-bar search to that project (PAN-1593).
   const [searchProjectPrefix, setSearchProjectPrefix] = useState<string | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  useEffect(() => preloadCommandPalette(), []); // PAN-7374: desktop only; popouts and the phone never open it.
   const [isSessionFeedSidebarOpen, setIsSessionFeedSidebarOpen] = useState(readSessionFeedSidebarOpen);
   const setSessionFeedSidebarOpen = (open: boolean) => {
     setIsSessionFeedSidebarOpen(open);
@@ -341,7 +351,10 @@ function DesktopApp() {
     setActiveTabState('workspace');
     setWorkspaceRouteId(workspaceId);
     const path = `/workspace/${encodeURIComponent(workspaceId)}`;
-    if (window.location.pathname !== path) window.history.pushState({ tab: 'workspace' }, '', path);
+    if (window.location.pathname + window.location.search !== path) {
+      window.history.pushState({ tab: 'workspace' }, '', path);
+      setWorkspaceVisit((visit) => visit + 1);
+    }
   }, []);
   const onNewWorkspace = useCallback((projectKey?: string) => { const path = projectKey ? `/workspaces/new?project=${encodeURIComponent(projectKey)}` : '/workspaces/new'; setActiveTabState('workspace-new'); window.history.pushState({ tab: 'workspace-new' }, '', path); }, []);
   const onWorkspaceViewBack = useCallback(() => {
@@ -439,6 +452,7 @@ function DesktopApp() {
       normalizeCurrentRoute();
       restoreDeckRoute();
       setWorkspaceRouteId(getWorkspaceRouteFromPath());
+      setEpicRouteKey(getEpicRouteFromPath());
       useDashboardStore.getState().syncDrawerFromUrl();
       // PAN-1234: /issues/:id must open the drawer even though the URL carries no
       // ?issue= query param. This runs after syncDrawerFromUrl so it wins.
@@ -494,13 +508,9 @@ function DesktopApp() {
   // issue's tracker repo (e.g. "eltmon/overdeck") to the dashboard deck key
   // (e.g. "od-registry") so the cockpit opens in the deck whose conversations/tree
   // actually match (PAN-2005).
-  const { data: registeredProjects = [], isSuccess: registeredProjectsLoaded, isError: registeredProjectsErrored } = useQuery<Array<{ key: string; name: string; path: string }>>({
+  const { data: registeredProjects = [], isSuccess: registeredProjectsLoaded, isError: registeredProjectsErrored } = useQuery({
     queryKey: ['registered-projects'],
-    queryFn: async () => {
-      const r = await fetch('/api/registered-projects');
-      if (!r.ok) throw new Error('Failed to fetch registered projects');
-      return r.json();
-    },
+    queryFn: fetchRegisteredProjects,
     staleTime: 60_000,
   });
   // PAN-5335 WI-5: validate a storage-restored project selection exactly once,
@@ -576,6 +586,7 @@ function DesktopApp() {
           column then the routed page. */}
       <AppChrome
         activeTab={activeTab}
+        epicKey={activeTab === 'epic' ? epicRouteKey : null}
         selectedProjectKey={selectedProjectKey}
         isSessionFeedSidebarOpen={isSessionFeedSidebarOpen}
         onToggleSessionFeedSidebar={toggleSessionFeedSidebar}
@@ -596,8 +607,11 @@ function DesktopApp() {
           onNewWorkspace={onNewWorkspace}
           onOpenUpdater={() => setIsUpdateDialogOpen(true)}
           onSelectWorkspace={onSelectWorkspace}
+          selectedWorkspaceId={activeTab === 'workspace' ? workspaceRouteId : null}
+          selectedEpicKey={activeTab === 'epic' ? epicRouteKey : null}
           onOpenShortcuts={openShortcutsSheet}
         />
+        <div className="relative flex min-w-0 flex-1" data-testid="page-host">
         <main
           data-drawer-open={drawerOpen ? 'true' : undefined}
           className="relative min-w-0 flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
@@ -611,7 +625,9 @@ function DesktopApp() {
             pendingConversationTarget={pendingConversationTarget}
             cockpitRoute={cockpitRoute}
             workspaceRouteId={workspaceRouteId}
-            onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated}
+            workspaceVisit={workspaceVisit}
+            epicRouteKey={epicRouteKey}
+            onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace}
             onProjectCreated={handleProjectCreated}
             initialSessionKey={initialSessionKey}
             onNewProject={handleNewProject}
@@ -634,6 +650,7 @@ function DesktopApp() {
           </ConversationLinkOpenerProvider>
         </main>
         {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
+        </div>
         <UiCommandsHost />
         <OpenPathHost />
         <ArchMapLinkHost />
@@ -672,9 +689,8 @@ function DesktopApp() {
       <DesktopWebLinks />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
-      {isPaletteOpen && <Suspense fallback={null}>
-        <CommandPalette
-          isOpen
+      {isPaletteOpen && (
+        <CommandPaletteHost
           initialScope={paletteInitialScope}
           onClose={() => setIsPaletteOpen(false)}
           onNavigate={(tab, issueId) => {
@@ -685,7 +701,7 @@ function DesktopApp() {
           onSelectWorkspace={onSelectWorkspace}
           onNewWorkspace={() => onNewWorkspace()}
         />
-      </Suspense>}
+      )}
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}
       <EmergencyStopOverlay />

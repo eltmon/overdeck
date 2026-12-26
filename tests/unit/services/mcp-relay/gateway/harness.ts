@@ -44,6 +44,37 @@ export function fakeScheduler(): Scheduler & { advance(ms: number): void } {
   };
 }
 
+/** A clock whose timers run: advance() runs each due callback at its own due time. */
+export function timedScheduler(): Scheduler & { advance(ms: number): void; pending(): number } {
+  let now = Date.UTC(2026, 11, 7, 12, 0, 0);
+  let nextId = 1;
+  const timers = new Map<number, { at: number; fn: () => void }>();
+  return {
+    setTimeout(fn, ms) {
+      const id = nextId++;
+      timers.set(id, { at: now + ms, fn });
+      return id;
+    },
+    clearTimeout(handle) {
+      timers.delete(handle as number);
+    },
+    now: () => now,
+    pending: () => timers.size,
+    advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        const [due] = [...timers].filter(([, timer]) => timer.at <= end).sort(([, a], [, b]) => a.at - b.at);
+        if (due === undefined) break;
+        const [id, timer] = due;
+        timers.delete(id);
+        now = timer.at;
+        timer.fn();
+      }
+      now = end;
+    },
+  };
+}
+
 export class FakeTunnels implements GatewayTunnels {
   readonly entries = new Map<string, { userId: string; shared: SharedDeclaration | null }>();
   set(hostname: string, userId: string, shared: SharedDeclaration | null): this {

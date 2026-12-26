@@ -9,6 +9,7 @@
  * Simple mode does NOT show these words — it shows USER_FACING_STATES from
  * ./userFacingState.ts, which is a projection over the same machine state.
  */
+import type { DerivedIssueState } from '@overdeck/contracts';
 import type { PipelineState } from '../issuePipelineState';
 
 export const PHASES = ['plan', 'work', 'review', 'test', 'ship', 'done'] as const;
@@ -27,8 +28,12 @@ export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase];
 }
 
-/** Visual state of one rail step. `attention` = needs a human (changes/failures). */
-export type PhaseStepState = 'done' | 'current' | 'pending' | 'attention';
+/**
+ * Visual state of one rail step. `attention` = needs a human (changes/failures).
+ * `skipped` = the issue went on without it (PAN-7198); only Plan can be skipped,
+ * because no recorded fact says that another phase did not happen.
+ */
+export type PhaseStepState = 'done' | 'current' | 'pending' | 'attention' | 'skipped';
 
 export type PhaseRailState = Record<Phase, PhaseStepState>;
 
@@ -58,8 +63,18 @@ const RAIL_BY_PIPELINE_STATE: Record<PipelineState, PhaseRailState> = {
   generic:                    { plan: P, work: P, review: P, test: P, ship: P, done: P },
 };
 
-export function phaseRailState(pipelineState: PipelineState): PhaseRailState {
-  return RAIL_BY_PIPELINE_STATE[pipelineState];
+/** PAN-7198: `plan` is the derived state's fact about a missing plan; without it, every phase behind the current one is done. */
+export function phaseRailState(pipelineState: PipelineState, plan?: DerivedIssueState['plan']): PhaseRailState {
+  const rail = RAIL_BY_PIPELINE_STATE[pipelineState];
+  if (!plan || rail.plan !== 'done') return rail;
+  if (plan !== 'planning') return { ...rail, plan: 'skipped' };
+  // A planner is live and no plan exists: work has not begun unless a work agent runs.
+  return { ...rail, plan: 'current', work: pipelineState === 'in_progress_work_idle' ? 'pending' : rail.work };
+}
+
+/** Why Plan is skipped, for tooltips. Says no more than Overdeck knows. */
+export function planSkippedReason(plan: DerivedIssueState['plan']): string {
+  return plan === 'missing' ? 'Started without a plan' : 'No plan is on record for this issue';
 }
 
 /**

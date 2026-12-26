@@ -15,11 +15,22 @@
  * destination so foreground/terminal output is unchanged.
  */
 
-import { createWriteStream, fstatSync, statSync, mkdirSync, type WriteStream } from 'fs';
+import { appendFileSync, createWriteStream, fstatSync, statSync, mkdirSync, type WriteStream } from 'fs';
 import { join } from 'path';
 import { getOverdeckHome } from '../../lib/paths.js';
 
 let installed = false;
+/** Set while the process ends: the log copy then goes to this path synchronously. */
+let syncPath: string | null = null;
+let teePath: string | null = null;
+
+/**
+ * PAN-7249: from now on write the log copy synchronously. The process is ending, and what its stream
+ * still holds would be lost. Does nothing when stdout already is the log file.
+ */
+export function writeDashboardLogSync(): void {
+  syncPath = teePath;
+}
 
 /** Absolute path the dashboard server persists its console output to. */
 export function dashboardLogPath(): string {
@@ -70,8 +81,12 @@ export function teeStreamToFile(
   let atLineStart = true;
   target.write = ((chunk: unknown, encoding?: unknown, cb?: unknown): boolean => {
     try {
-      if (atLineStart) file.write(`[${new Date().toISOString()}] `);
-      file.write(chunk as string | Uint8Array);
+      const write = (part: string | Uint8Array): void => {
+        if (syncPath !== null) appendFileSync(syncPath, part);
+        else file.write(part);
+      };
+      if (atLineStart) write(`[${new Date().toISOString()}] `);
+      write(chunk as string | Uint8Array);
       atLineStart = endsWithNewline(chunk);
     } catch {
       // Logging is best-effort — never let a log-file write break stdout/stderr.
@@ -98,6 +113,7 @@ export function initDashboardLogFile(): void {
     stream.on('error', () => { /* best-effort logging only */ });
     teeStreamToFile(process.stdout, stream);
     teeStreamToFile(process.stderr, stream);
+    teePath = logPath;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     try {

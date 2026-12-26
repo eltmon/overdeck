@@ -40,6 +40,7 @@ import {
 } from './advisory-followup-settlement.js';
 import { surfaceIssueFeedbackNeedsYou } from './feedback-target.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
+import { isNoAnswer } from '../github-quota/no-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { createIssueWithApp, isGitHubAppConfigured, isIntegrationPermissionError } from '../github-app.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
@@ -69,7 +70,9 @@ export interface AdvisoryFollowupDeps {
 export type AdvisoryFollowupOutcome =
   | { dedupKey: string; outcome: Exclude<AdvisorySettlement['outcome'], 'unsettled'> }
   | { dedupKey: string; outcome: 'filed'; issueNumber: number; issueUrl: string; recovered: boolean }
-  | { dedupKey: string; outcome: 'needs-you'; reason: string };
+  | { dedupKey: string; outcome: 'needs-you'; reason: string }
+  /** GitHub gave no answer: nothing was created or recorded (PAN-7396). */
+  | { dedupKey: string; outcome: 'forge-unreadable' };
 
 const inFlight = new Map<string, Promise<AdvisoryFollowupOutcome[]>>();
 /** Keys decided `settled` or `legacy` in this process: terminal after the merge, so never re-read. */
@@ -192,7 +195,15 @@ async function runFiler(
     ?? ((repo: string, pr: number, since: string) => fetchPullRequestSettlementFacts(repo, pr, since, ghRunner));
   for (const group of byPr.values()) {
     const since = group.map((item) => item.candidate.at).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-    const facts = await fetchFacts(group[0].data.repo, group[0].data.prNumber, since);
+    let facts: PullRequestSettlementFacts;
+    try {
+      facts = await fetchFacts(group[0].data.repo, group[0].data.prNumber, since);
+    } catch (err) {
+      if (!isNoAnswer(err)) throw err;
+      // Read as "nothing is settled", this filed or asked about settled findings. The patrol asks again.
+      for (const { data } of group) outcomes.push({ dedupKey: data.dedupKey, outcome: 'forge-unreadable' });
+      continue;
+    }
     for (const { candidate } of group) {
       const settlement = settleAdvisoryDelivery(candidate, entries, facts);
       if (settlement.outcome !== 'unsettled') {
@@ -258,6 +269,8 @@ async function fileOne(
   try {
     existing = await (deps.findExisting ?? defaultFindExisting)(tracker.owner, tracker.repo, dedupKey);
   } catch (err) {
+    // PAN-7396: GitHub was not reached, so nothing is decided and the patrol asks again.
+    if (isNoAnswer(err)) return { dedupKey, outcome: 'forge-unreadable' };
     const message = err instanceof Error ? err.message : String(err);
     return fail(`the duplicate check on ${tracker.owner}/${tracker.repo} failed (${message}), so nothing was created `
       + 'rather than risk a second issue; open one by hand from the findings below');
@@ -272,6 +285,8 @@ async function fileOne(
     });
     return filed(issue, false);
   } catch (err) {
+    // The next pass looks for the issue first, so one that was created without an answer is found.
+    if (isNoAnswer(err)) return { dedupKey, outcome: 'forge-unreadable' };
     const message = err instanceof Error ? err.message : String(err);
     if (isIntegrationPermissionError(message)) {
       return fail(`the GitHub App cannot create issues on ${tracker.owner}/${tracker.repo}: grant it Issues: Read and write `

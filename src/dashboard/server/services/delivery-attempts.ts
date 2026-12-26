@@ -7,26 +7,33 @@
  * `[startMs, endMs]`. Each source is a dependency, so tests inject fixtures:
  *
  * - cost: `cost_events` grouped by issue and account key, read on the database
- *   worker (`delivery-cost-rows-job.ts`), split into cash (`api`), plan
+ *   worker (`delivery-cost-rows-job.ts`) from the day rollup, split into cash (`api`), plan
  *   (`isPlanAccountKey`) and unknown (anything else, NULL included) (D-6);
  * - review rows: `review_run_records` (`review-run-records.ts`), and the
  *   verdict facts (`review-approved`, `review-changes-requested`) the
  *   dashboard records for every layout; single-repository reviews write only
  *   the facts;
  * - merges: `mergeCommitsSince` on `origin/<base>` and the local `<base>`,
- *   unioned by sha (D-3); a git failure leaves the merge unknown, never a 500;
+ *   unioned by sha (D-3); a git failure leaves the merge unknown, never a 500.
+ *   The log is read only for a new branch tip (`delivery-source-reuse.ts`);
  * - delivery facts: `delivery_facts` (`src/lib/cloister/delivery-facts.ts`);
+ * - timelines: `delivery_timelines` (`src/lib/cloister/delivery-timelines.ts`,
+ *   PAN-7338), the merged pull requests of an issue; a failed read gives none,
+ *   and a timeline alone does not make an issue an attempt;
  * - tracker rows: the shared issue cache (request time and closed state);
  * - release records (PAN-6518, only with `verification.release.enabled`):
  *   environment, and the seven-day regressions and rollbacks (D-10);
  * - workflow: one read of the project's `.pan/specs` directory, then only the
- *   matched specs are parsed (D-18).
+ *   matched specs are parsed (D-18), each only when its file changed.
  *
  * Attempts are sorted newest last activity first and capped at 500 before any
  * per-issue enrichment, so specs and review records are read for at most 500
  * issues. A polyrepo project, or one without a path, answers `unavailable`
  * (D-17). Every issue id from a source is post-filtered with
  * `resolveProjectFromIssueSync`, so one project's rows never come from another.
+ * PAN-6944: an issue that spans registered projects (`requiresMergeSet`) gets
+ * no merge time from this project's merge commits: one member's merge is not
+ * the issue's. A failed membership read counts as spanning.
  */
 import { Data, Effect, FileSystem } from 'effect';
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
@@ -36,12 +43,14 @@ import type {
   DeliveryMetricsResponse,
   DeliveryOutcome,
   DeliverySourceName,
+  DeliveryTimeline,
   DeliveryWindowDays,
 } from '@overdeck/contracts';
 
 import { deliveryCaptureStartedAt, listDeliveryFacts, type DeliveryFact } from '../../../lib/cloister/delivery-facts.js';
+import { listDeliveryTimelines, type DeliveryTimelineRow } from '../../../lib/cloister/delivery-timelines.js';
 import { resolveReleaseVerificationConfig } from '../../../lib/cloister/factory-release-checks.js';
-import { mergeCommitsSince, type MergeCommit } from '../../../lib/cloister/factory-release-git.js';
+import type { MergeCommit } from '../../../lib/cloister/factory-release-git.js';
 import { listReleaseRecords, type ReleaseRecord } from '../../../lib/cloister/factory-release-store.js';
 import {
   listReviewRunRecordsForIssues,
@@ -50,6 +59,7 @@ import {
 } from '../../../lib/cloister/review-run-records.js';
 import { isPlanAccountKey } from '../../../lib/costs/account-key.js';
 import { getProjectPanPaths, readSpec } from '../../../lib/pan-dir/specs.js';
+import { requiresMergeSet } from '../../../lib/merge-set.js';
 import { defaultBranchForRepo } from '../../../lib/project-repos.js';
 import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
 import { readWorkflowPin } from '../../../lib/xbrief/factory-recipes.js';
@@ -57,6 +67,7 @@ import { parseXBriefFilename, XBRIEF_FILENAME_SUFFIX } from '../../../lib/xbrief
 import type { XBriefDocument } from '../../../lib/xbrief/types.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
 import type { DeliveryCostRow, DeliveryCostRowsQuery } from './delivery-cost-rows-job.js';
+import { createMergeCommitReader, specStamp } from './delivery-source-reuse.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 
 export const DAY_MS = 86_400_000;
@@ -94,11 +105,17 @@ export interface DeliveryAttemptsDeps {
   /** Facts at or after `sinceMs`, only for `issueIds` when given. */
   listFacts(query: { issueIds?: readonly string[]; sinceMs: number }): Promise<DeliveryFact[]>;
   captureStartedAt(): Promise<number | null>;
+  /** Timelines of the project's pull requests merged in the range, oldest first. */
+  listTimelines(query: { projectKey: string; startMs: number; endMs: number }): Promise<DeliveryTimelineRow[]>;
   listReleaseRecords(projectKey: string, sinceIso: string): Promise<ReleaseRecord[]>;
   releaseEnabled(project: ProjectConfig): boolean;
+  /** PAN-6944: the issue merges through a merge set (it spans registered projects); throws on a bad record. */
+  mergesAsSet(issueId: string, project: ProjectConfig): boolean;
   trackerRows(): Promise<DeliveryTrackerRow[]>;
   /** The file names in a spec directory; read once per call (D-18). */
   listSpecFiles(specsDir: string): Promise<string[]>;
+  /** Changes when the spec file does; null when unknown, and then the spec is read. */
+  specStamp(path: string): Promise<string | null>;
   readSpecDocument(path: string): Promise<XBriefDocument>;
 }
 
@@ -118,18 +135,33 @@ function trackerRowsFromCache(): DeliveryTrackerRow[] {
   });
 }
 
+/**
+ * The cost read on the database worker. PAN-7371: the first read of the process
+ * waits until the day rollup is filled (`cost-issue-day-rollup.ts`). When the
+ * fill fails, the read goes on without it and the next read tries it again.
+ */
+export function createDeliveryCostReader(runJob: typeof runDashboardDbJob = runDashboardDbJob): DeliveryAttemptsDeps['listCostRows'] {
+  let filled = false;
+  return async (query) => {
+    if (!filled) filled = await runJob<boolean>('ensureCostIssueDayRollup').catch(() => false);
+    return runJob<DeliveryCostRow[]>('listDeliveryCostRows', query);
+  };
+}
+
 export const defaultDeliveryAttemptsDeps: DeliveryAttemptsDeps = {
   now: () => Date.now(),
   getProject: (projectKey) => getProjectSync(projectKey),
   projectOfIssue: (issueId) => resolveProjectFromIssueSync(issueId)?.projectKey ?? null,
-  listMergeCommits: (repoRoot, ref, sinceMs) => mergeCommitsSince(repoRoot, ref, sinceMs),
-  listCostRows: (query) => runDashboardDbJob<DeliveryCostRow[]>('listDeliveryCostRows', query),
+  listMergeCommits: createMergeCommitReader(),
+  listCostRows: createDeliveryCostReader(),
   listReviewActivity: async (startMs, endMs) => reviewActivityBetween(startMs, endMs),
   listReviewRecords: async (issueIds) => listReviewRunRecordsForIssues(issueIds),
   listFacts: async (query) => listDeliveryFacts(query),
   captureStartedAt: async () => deliveryCaptureStartedAt(),
+  listTimelines: async (query) => listDeliveryTimelines(query),
   listReleaseRecords: (projectKey, sinceIso) => listReleaseRecords(projectKey, { since: sinceIso }),
   releaseEnabled: (project) => resolveReleaseVerificationConfig(project).enabled,
+  mergesAsSet: (issueId, project) => requiresMergeSet(issueId, project),
   trackerRows: async () => trackerRowsFromCache(),
   listSpecFiles: (specsDir) =>
     Effect.runPromise(
@@ -138,6 +170,7 @@ export const defaultDeliveryAttemptsDeps: DeliveryAttemptsDeps = {
         return yield* fs.readDirectory(specsDir);
       }).pipe(Effect.provide(NodeFileSystem.layer)),
     ),
+  specStamp,
   readSpecDocument: (path) => Effect.runPromise(readSpec(path)),
 };
 
@@ -149,15 +182,30 @@ export function projectPrefixes(project: ProjectConfig): string[] {
   return [...new Set(prefixes)];
 }
 
+/** PAN-7371: the workflow of each spec read so far, by path, valid while the stamp is the same. */
+const keptWorkflows = new Map<string, { stamp: string; workflow: string }>();
+
+/** The workflow a spec names; the file is opened only for a new stamp. Throws when it cannot be read. */
+async function workflowOfSpec(path: string, deps: Pick<DeliveryAttemptsDeps, 'specStamp' | 'readSpecDocument'>): Promise<string> {
+  const stamp = await deps.specStamp(path); // before the read, so a later write gives another stamp
+  const kept = keptWorkflows.get(path);
+  if (stamp !== null && kept?.stamp === stamp) return kept.workflow;
+  const pin = readWorkflowPin(await deps.readSpecDocument(path));
+  const workflow = pin.status === 'pinned' ? pin.pin.id : pin.status === 'none' ? 'unpinned' : 'unknown';
+  if (stamp !== null) keptWorkflows.set(path, { stamp, workflow });
+  return workflow;
+}
+
 /**
  * The workflow of each issue from its canonical spec: the pin id, `unpinned`
  * when the spec has no pin, `unknown` when there is no spec or the pin is
- * invalid. The spec directory is listed once; only matched files are parsed.
+ * invalid. The spec directory is listed once; only matched files are parsed,
+ * and only when they changed.
  */
 export async function readWorkflows(
   specsDir: string,
   issueIds: readonly string[],
-  deps: Pick<DeliveryAttemptsDeps, 'listSpecFiles' | 'readSpecDocument'>,
+  deps: Pick<DeliveryAttemptsDeps, 'listSpecFiles' | 'specStamp' | 'readSpecDocument'>,
 ): Promise<Map<string, string>> {
   const workflows = new Map<string, string>();
   let filenames: string[];
@@ -181,8 +229,7 @@ export async function readWorkflows(
     let workflow = 'unknown';
     for (const filename of candidates) {
       try {
-        const pin = readWorkflowPin(await deps.readSpecDocument(`${specsDir}/${filename}`));
-        workflow = pin.status === 'pinned' ? pin.pin.id : pin.status === 'none' ? 'unpinned' : 'unknown';
+        workflow = await workflowOfSpec(`${specsDir}/${filename}`, deps);
         break;
       } catch {
         // An unreadable spec: try the next candidate, else the workflow stays unknown.
@@ -397,6 +444,11 @@ function groupByIssue<T extends { issueId: string }>(rows: readonly T[]): Map<st
   return groups;
 }
 
+/** A stored timeline without the columns that are not in the contract. */
+function wireTimeline({ issueId: _issue, projectKey: _project, repository: _repository, journaledAt: _journaled, ...timeline }: DeliveryTimelineRow): DeliveryTimeline {
+  return timeline;
+}
+
 function tryPromise<T>(source: string, run: () => Promise<T>): Effect.Effect<T, DeliveryAttemptsError> {
   return Effect.tryPromise({ try: run, catch: () => new DeliveryAttemptsError({ source }) });
 }
@@ -454,7 +506,19 @@ export function buildDeliveryAttempts(
     const trackerById = new Map((tracker ?? []).map((row) => [row.issueId.toUpperCase(), row]));
     const workflows = yield* Effect.promise(() => readWorkflows(getProjectPanPaths(project.path).specsDir, ids, deps));
     const recordsById = groupByIssue(yield* tryPromise('review-records', () => deps.listReviewRecords(ids)));
-    const mergedAtById = mergedAtByIssue(sources.merges);
+    const asSet = new Map<string, boolean>();
+    const mergesAsSet = (issueId: string): boolean => {
+      const id = issueId.toUpperCase();
+      if (!asSet.has(id)) {
+        try {
+          asSet.set(id, deps.mergesAsSet(id, project));
+        } catch {
+          asSet.set(id, true);
+        }
+      }
+      return asSet.get(id)!;
+    };
+    const mergedAtById = mergedAtByIssue(sources.merges.filter((merge) => !mergesAsSet(merge.issueId)));
     const releaseVerification = deps.releaseEnabled(project);
     const releaseRecords = releaseVerification
       ? yield* optional<ReleaseRecord[] | null>(() => deps.listReleaseRecords(projectKey, new Date(lookbackMs).toISOString()), null)
@@ -462,6 +526,8 @@ export function buildDeliveryAttempts(
     if (releaseVerification && releaseRecords === null) unavailableSources.push('release');
     // D-9: an issue's whole fact history, not only the facts inside the lookback.
     const factsById = groupByIssue(ids.length > 0 ? yield* tryPromise('facts', () => deps.listFacts({ issueIds: ids, sinceMs: 0 })) : []);
+
+    const timelinesById = groupByIssue(yield* optional<DeliveryTimelineRow[]>(() => deps.listTimelines({ projectKey, startMs, endMs }), []));
 
     const attempts: DeliveryAttempt[] = kept.map((entry) => {
       const trackerRow = trackerById.get(entry.issueId);
@@ -509,6 +575,7 @@ export function buildDeliveryAttempts(
         regressions: release?.regressions ?? null,
         rollbacks: release?.rollbacks ?? null,
         cost: entry.cost,
+        timelines: (timelinesById.get(entry.issueId) ?? []).map(wireTimeline),
       };
     });
 

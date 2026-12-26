@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Effect, Layer } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,7 +28,10 @@ const EventStoreTest = Layer.succeed(EventStoreService, {
   subscribe: () => Effect.succeed({ unsubscribe: () => undefined }),
 });
 
+let home: string;
 beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pan-7308-teardown-'));
+  vi.stubEnv('OVERDECK_HOME', home);
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-07-07T12:00:00Z'));
   setCurrentDockerStatsReaderForTests(() => [
@@ -62,6 +68,8 @@ afterEach(() => {
   resetCurrentDockerStatsReaderForTests();
   resetStackTeardownForTests();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true });
 });
 
 describe('stack teardown resources routes', () => {
@@ -114,10 +122,15 @@ describe('stack teardown resources routes', () => {
     expect(exec).not.toHaveBeenCalled();
   });
 
-  it('tears down only docker resources and emits reclaim activity', async () => {
+  it('tears down only docker resources, keeps the database, and emits reclaim activity', async () => {
     const exec = vi.fn(async (_file: string, args: string[]) => {
       if (args[0] === 'network' && args[1] === 'ls') return { stdout: 'feature-pan-2464_default\n', stderr: '' };
-      if (args[0] === 'volume' && args[1] === 'ls') return { stdout: 'feature-pan-2464_data\n', stderr: '' };
+      if (args[0] === 'ps') return { stdout: 'c-api\n', stderr: '' };
+      if (args[0] === 'inspect') {
+        const mounts = [['pgdata', '/var/lib/postgresql/data'], ['node_modules', '/work/node_modules']].map(([label, Destination]) => ({ Type: 'volume', Name: `feature-pan-2464_${label}`, Destination }));
+        return { stdout: JSON.stringify([{ Config: { Image: 'postgres:16', Labels: { 'com.docker.compose.project': 'feature-pan-2464' } }, Mounts: mounts.slice(0, 1) }, { Config: { Image: 'app', Labels: { 'com.docker.compose.project': 'feature-pan-2464' } }, Mounts: mounts.slice(1) }]), stderr: '' };
+      }
+      if (args[0] === 'volume' && args[1] === 'ls') return { stdout: ['pgdata', 'node_modules'].map((label) => `feature-pan-2464_${label}\tfeature-pan-2464\t${label}`).join('\n'), stderr: '' };
       return { stdout: '', stderr: '' };
     });
     setStackTeardownDockerExecForTests(exec);
@@ -128,7 +141,9 @@ describe('stack teardown resources routes', () => {
         .pipe(Effect.provide(EventStoreTest)),
     );
     const body = await readJsonBody(response);
+    // The questions before the stack goes come first; what follows changes something.
     const commands = exec.mock.calls.map(([file, args]) => [file, args]);
+    expect(commands.splice(0, 3).map(([, args]) => (args as string[])[0])).toEqual(['ps', 'inspect', 'volume']);
 
     expect(response.status).toBe(200);
     expect(body).toMatchObject({
@@ -139,7 +154,8 @@ describe('stack teardown resources routes', () => {
       diskBytes: 1800,
       removedContainers: ['c-api', 'c-worker'],
       removedNetworks: ['feature-pan-2464_default'],
-      removedVolumes: ['feature-pan-2464_data'],
+      removedVolumes: ['feature-pan-2464_node_modules'],
+      keptVolumes: ['feature-pan-2464_pgdata'],
     });
     expect(commands).toEqual([
       ['docker', ['stop', '--time', '30', 'c-api']],
@@ -148,8 +164,7 @@ describe('stack teardown resources routes', () => {
       ['docker', ['rm', '-f', 'c-worker']],
       ['docker', ['network', 'ls', '--filter', 'label=com.docker.compose.project=feature-pan-2464', '--format', '{{.Name}}']],
       ['docker', ['network', 'rm', 'feature-pan-2464_default']],
-      ['docker', ['volume', 'ls', '--filter', 'label=com.docker.compose.project=feature-pan-2464', '--format', '{{.Name}}']],
-      ['docker', ['volume', 'rm', 'feature-pan-2464_data']],
+      ['docker', ['volume', 'rm', 'feature-pan-2464_node_modules']],
     ]);
     const commandText = JSON.stringify(commands);
     expect(commandText).not.toContain('/workspaces/feature-pan-2464');

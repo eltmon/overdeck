@@ -13,6 +13,8 @@ import { isEffortLevel } from '@overdeck/contracts';
 import { getClaudePermissionFlagsString } from '../claude-permissions.js';
 import { loadConfigSync as loadYamlConfig, type RoleEffort } from '../config-yaml.js';
 import { ensureAutoApproveHookReady } from './hook-readiness.js';
+import { agentPaneNotGone, createExitProbe } from './host-exit-probe.js';
+import { inferMessageOrigin, withMessageOrigin } from './message-origin.js';
 import { resolveEffort } from './resolve-effort.js';
 import { getClaudeAuthStatus } from '../claude-auth.js';
 import { materializeAcpContextFile } from '../acp/context.js';
@@ -436,18 +438,14 @@ export async function waitForCodexAppServerReady(
 ): Promise<void> {
   const now = deps.now ?? (() => Date.now());
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolveSleep) => setTimeout(resolveSleep, ms)));
-  // PAN-3917: existence must come from the selected terminal backend. On a
-  // Herdr host a codex/ACP agent is pane-bound (no tmux session), so the tmux
-  // probe declared it "exited before readiness" while its host was starting.
-  const sessionExistsForAgent = deps.sessionExists
-    ?? (async (id: string) => (await import('../terminal-backends/launch.js')).agentPaneExists(id));
+  const sessionExited = createExitProbe(agentId, deps.sessionExists ?? agentPaneNotGone, now);
   const readStatus = deps.readStatus ?? getCodexAppServerStatus;
   const deadline = now() + timeoutSec * 1000;
   let lastState = 'unknown';
   let lastError = '';
 
   while (now() < deadline) {
-    if (!(await sessionExistsForAgent(agentId))) {
+    if (await sessionExited()) {
       throw new Error(`Codex app-server session ${agentId} exited before readiness.`);
     }
     try {
@@ -484,11 +482,7 @@ export async function waitForHostReady(
 ): Promise<void> {
   const now = deps.now ?? (() => Date.now());
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolveSleep) => setTimeout(resolveSleep, ms)));
-  // PAN-3917: existence must come from the selected terminal backend. On a
-  // Herdr host a codex/ACP agent is pane-bound (no tmux session), so the tmux
-  // probe declared it "exited before readiness" while its host was starting.
-  const sessionExistsForAgent = deps.sessionExists
-    ?? (async (id: string) => (await import('../terminal-backends/launch.js')).agentPaneExists(id));
+  const sessionExited = createExitProbe(agentId, deps.sessionExists ?? agentPaneNotGone, now);
   const readText = deps.readText ?? ((path: string) => readFileSync(path, 'utf8'));
   const pathExists = deps.pathExists ?? existsSync;
   const agentDir = getAgentDir(agentId);
@@ -504,7 +498,7 @@ export async function waitForHostReady(
       const launchError = readText(errorPath).trim();
       if (launchError) throw new Error(`${label} ${agentId} failed to start: ${launchError}`);
     }
-    if (!(await sessionExistsForAgent(agentId))) {
+    if (await sessionExited()) {
       throw new Error(`${label} session ${agentId} exited before readiness.`);
     }
 
@@ -622,7 +616,7 @@ export async function injectPiConversationMemory(
  * Pi never reads tmux input — pasting prompts there is a no-op as far as the
  * model is concerned. Throws if Pi never reached readiness within the timeout.
  */
-export async function writePiAgentPrompt(agentId: string, prompt: string, timeoutSec = 30): Promise<void> {
+export async function writePiAgentPrompt(agentId: string, prompt: string, timeoutSec = 30, caller = 'pi-agent-prompt'): Promise<void> {
   const augmentedPrompt = await injectPiPromptTimeMemory(agentId, prompt);
   const ready = await waitForPiAgentReady(agentId, timeoutSec);
   if (!ready) {
@@ -631,7 +625,7 @@ export async function writePiAgentPrompt(agentId: string, prompt: string, timeou
   try {
     // steer: Pi delivers immediately when idle and queues mid-turn; a bare
     // prompt is rejected with AgentBusyError while a run is active.
-    writePiCommand(agentId, { id: randomUUID(), type: 'prompt', message: augmentedPrompt, streamingBehavior: 'steer' });
+    await withMessageOrigin(agentId, augmentedPrompt, inferMessageOrigin(caller, {}), async () => writePiCommand(agentId, { id: randomUUID(), type: 'prompt', message: augmentedPrompt, streamingBehavior: 'steer' }));
   } catch (err) {
     if (err instanceof PiNotReady) {
       throw new Error(`Pi agent ${agentId} reader gone before prompt could be delivered: ${err.message}`);
@@ -640,7 +634,7 @@ export async function writePiAgentPrompt(agentId: string, prompt: string, timeou
   }
 }
 
-export async function writeOhmypiAgentPrompt(agentId: string, prompt: string, timeoutSec = OHMYPI_AGENT_READY_TIMEOUT_SECONDS): Promise<void> {
+export async function writeOhmypiAgentPrompt(agentId: string, prompt: string, timeoutSec = OHMYPI_AGENT_READY_TIMEOUT_SECONDS, caller = 'pi-agent-prompt'): Promise<void> {
   const augmentedPrompt = await injectPiPromptTimeMemory(agentId, prompt);
   const ready = await waitForOhmypiAgentReady(agentId, timeoutSec);
   if (!ready) {
@@ -649,7 +643,7 @@ export async function writeOhmypiAgentPrompt(agentId: string, prompt: string, ti
   try {
     // steer: omp delivers immediately when idle and queues mid-turn; a bare
     // prompt is rejected with AgentBusyError while a run is active.
-    writeOhmypiCommandSync(agentId, { id: randomUUID(), type: 'prompt', message: augmentedPrompt, streamingBehavior: 'steer' });
+    await withMessageOrigin(agentId, augmentedPrompt, inferMessageOrigin(caller, {}), async () => writeOhmypiCommandSync(agentId, { id: randomUUID(), type: 'prompt', message: augmentedPrompt, streamingBehavior: 'steer' }));
   } catch (err) {
     if (err instanceof OhmypiNotReady) {
       throw new Error(`ohmypi agent ${agentId} reader gone before prompt could be delivered: ${err.message}`);

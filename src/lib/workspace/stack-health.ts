@@ -211,6 +211,12 @@ export interface WorkspaceStackProject {
 export interface WorkspaceStackHealthOptions {
   projectConfig?: WorkspaceStackProject | null;
   containers?: DockerContainerLifecycle[];
+  /**
+   * PAN-7059: epoch ms. Requires a listing whose `docker ps` began at or after
+   * this moment. A caller that changed containers passes the time the change
+   * finished; without it the cached snapshot is used, whatever its age.
+   */
+  listedSince?: number;
   now?: Date;
   stuckCreatedThresholdMs?: number;
   emitTransitionActivity?: boolean;
@@ -439,9 +445,56 @@ export const collectDockerContainerLifecycleSnapshot = (): Effect.Effect<
       }
       return containers;
     }),
-    Effect.orElseSucceed(() => [] as DockerContainerLifecycle[]),
   );
 };
+
+export interface DockerContainerListing {
+  containers: DockerContainerLifecycle[];
+  /** When the listing's `docker ps` began. */
+  beganAt: string;
+}
+
+let listingInFlight: { beganAt: number; result: Promise<DockerContainerListing> } | null = null;
+
+/**
+ * PAN-7059: a container listing whose `docker ps` began at or after `notBefore`
+ * (epoch ms): the cached one, the one already running, or a new one, which is
+ * then cached. At most one runs at a time: a caller that finds an older one
+ * running waits for it to end and shares the next. Rejects when `docker ps`
+ * fails, and caches nothing then: a failed listing is not "no containers".
+ * A listing stamped in the same millisecond as `notBefore` qualifies: the stamp
+ * is taken before `docker ps` is spawned, so Docker reads its containers later.
+ */
+export async function listDockerContainersSince(notBefore: number): Promise<DockerContainerListing> {
+  for (;;) {
+    const cachedAt = getCachedDockerContainerLifecycleObservedAt();
+    if (cachedAt !== null && Date.parse(cachedAt) >= notBefore) {
+      return { containers: getCachedDockerContainerLifecycleSnapshot(), beganAt: cachedAt };
+    }
+    if (!listingInFlight) {
+      const began = Date.now();
+      const beganAt = new Date(began).toISOString();
+      const result = Effect.runPromise(collectDockerContainerLifecycleSnapshot())
+        .then((containers) => {
+          recordDockerContainerLifecycleSnapshot(containers, beganAt);
+          return { containers, beganAt };
+        })
+        .finally(() => { listingInFlight = null; });
+      listingInFlight = { beganAt: began, result };
+      return result;
+    }
+    if (listingInFlight.beganAt >= notBefore) return listingInFlight.result;
+    await listingInFlight.result.catch(() => undefined);
+  }
+}
+
+/** Why `docker ps` failed, on one line: execFile puts the command first and Docker's own words after it. */
+function listingFailureReason(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  if ((err as { killed?: boolean }).killed) return 'docker ps did not answer in time';
+  const lines = err.message.split('\n').map((line) => line.trim()).filter(Boolean);
+  return lines.find((line) => !line.startsWith('Command failed:')) ?? lines[0] ?? 'docker ps failed';
+}
 
 export const getWorkspaceStackHealth = (
   issueId: string,
@@ -455,23 +508,23 @@ export const getWorkspaceStackHealth = (
 
     let observedAt: string | null = null;
     let containers = options.containers;
+    let listingError: string | null = null;
 
     if (!containers) {
-      observedAt = getCachedDockerContainerLifecycleObservedAt();
-      containers = observedAt ? getCachedDockerContainerLifecycleSnapshot() : undefined;
-    }
-
-    if (!containers) {
-      const observed = options.now ?? new Date();
-      containers = yield* collectDockerContainerLifecycleSnapshot().pipe(
-        Effect.orElseSucceed(() => [] as DockerContainerLifecycle[]),
-      );
-      observedAt = observed.toISOString();
-      recordDockerContainerLifecycleSnapshot(containers, observedAt);
+      const listing = yield* Effect.promise(() => listDockerContainersSince(options.listedSince ?? 0).catch(
+        (err: unknown) => ({ error: listingFailureReason(err) }),
+      ));
+      if ('error' in listing) {
+        listingError = listing.error;
+        containers = [];
+      } else {
+        observedAt = listing.beganAt;
+        containers = listing.containers;
+      }
     }
 
     const workspacePath = options.workspacePath ?? defaultWorkspacePath(issueId, projectConfig);
-    const health = evaluateWorkspaceStackHealth(issueId, projectConfig, containers, {
+    const evaluated = evaluateWorkspaceStackHealth(issueId, projectConfig, containers, {
       now: options.now,
       stuckCreatedThresholdMs: options.stuckCreatedThresholdMs,
       stackExpected: options.stackExpected ?? isWorkspaceStackExpected(issueId, projectConfig, options.workspacePath),
@@ -480,6 +533,9 @@ export const getWorkspaceStackHealth = (
         ? { expectedStopped: new Set(openStackReclaim(readPipelineJournal(workspacePath))?.containers ?? []) }
         : {}),
     });
+    const health = listingError !== null && !evaluated.healthy
+      ? { ...evaluated, reasons: [`Could not list Docker containers for workspace stack ${normalizeIssue(issueId)}: ${listingError}`] }
+      : evaluated;
     const observedHealth = observedAt && !options.now
       ? { ...health, lastObserved: observedAt }
       : health;

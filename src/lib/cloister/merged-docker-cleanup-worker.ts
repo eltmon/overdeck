@@ -1,5 +1,6 @@
 import { emitActivityEntry } from '../activity-logger.js';
-import { getPrFacts } from './pr-facts.js';
+import { decisionRead } from '../github-state/decision-read.js';
+import { emptyPrFacts, getPrFacts } from './pr-facts.js';
 
 const RETRY_BASE_MS = 60_000;
 const RETRY_MAX_MS = 15 * 60_000;
@@ -55,7 +56,9 @@ async function drainQueue(): Promise<void> {
     entry.running = true;
     // PAN-3917: the forge says whether the PR merged. A lookup failure holds
     // the entry for retry rather than cancelling the cleanup.
-    const facts = await getPrFacts(entry.issueId);
+    const { issueId } = entry;
+    const facts = await decisionRead(() => getPrFacts(issueId, {}, { fresh: true }))
+      .catch((error: unknown) => emptyPrFacts(issueId, error instanceof Error ? error.message : String(error)));
     if (facts.merged) {
       entry.mergeVerified = false;
     } else if (entry.mergeVerified) {
@@ -72,8 +75,8 @@ async function drainQueue(): Promise<void> {
       continue;
     }
     try {
-      // Only reached once the merge is verified, so the volumes go too (PAN-5959).
-      const result = await teardownWorkspaceDockerByName(entry.issueId.toLowerCase(), { wipeVolumes: true });
+      // Only reached once the merge is verified, so the caches go too (PAN-5959, PAN-7308).
+      const result = await teardownWorkspaceDockerByName(entry.issueId.toLowerCase(), { wipeVolumes: 'caches' });
       if (result.networkRemoved) {
         queue.delete(entry.issueId);
         recordSuccess(entry.issueId, result.steps);

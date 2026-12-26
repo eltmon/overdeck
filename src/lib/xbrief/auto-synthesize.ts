@@ -5,6 +5,7 @@ import { Effect } from 'effect';
 
 import { FsError } from '../errors.js';
 import { writeSpecForIssue } from '../pan-dir/specs.js';
+import { INLINE_PLAN_TAG } from '../planning/inline-plan.js';
 import { generateXBriefFilename } from './lifecycle.js';
 import { issueIdFromWorkspacePath } from './io.js';
 import type { XBriefDocument, XBriefSubItem } from './types.js';
@@ -14,6 +15,11 @@ export interface AutoSynthesizeIssueInput {
   title: string;
   body?: string | null;
   url?: string | null;
+}
+
+export interface AutoSynthesizeOptions {
+  /** PAN-7326: mark the spec as provisional; the work agent replaces it with its own plan. */
+  inline?: boolean;
 }
 
 export interface AutoSynthesizeResult {
@@ -69,7 +75,7 @@ export function extractAcceptanceCriteriaFromIssue(title: string, body?: string 
   return [`Issue's stated fix implemented with tests`];
 }
 
-export function synthesizeMinimalXBrief(issue: AutoSynthesizeIssueInput): XBriefDocument {
+export function synthesizeMinimalXBrief(issue: AutoSynthesizeIssueInput, options: AutoSynthesizeOptions = {}): XBriefDocument {
   const issueId = issue.issueId.toUpperCase();
   const issueLabel = issueId.toLowerCase();
   const now = new Date().toISOString();
@@ -103,7 +109,7 @@ export function synthesizeMinimalXBrief(issue: AutoSynthesizeIssueInput): XBrief
       created: now,
       updated: now,
       references: issue.url ? [{ uri: issue.url, label: issueId, type: 'issue' }] : [],
-      tags: ['auto-start'],
+      tags: options.inline ? ['auto-start', INLINE_PLAN_TAG] : ['auto-start'],
       metadata: { canonicalFilename },
       narratives: {
         Problem: issue.body?.trim() || issue.title,
@@ -140,6 +146,7 @@ export function synthesizeMinimalXBrief(issue: AutoSynthesizeIssueInput): XBrief
 export const writeAutoStartXBrief = (
   workspacePath: string,
   issue: AutoSynthesizeIssueInput,
+  options: AutoSynthesizeOptions = {},
 ): Effect.Effect<AutoSynthesizeResult, FsError> =>
   Effect.gen(function* () {
     const expectedIssueId = issue.issueId.toUpperCase();
@@ -170,7 +177,7 @@ export const writeAutoStartXBrief = (
       }));
     }
 
-    const document = synthesizeMinimalXBrief(issue);
+    const document = synthesizeMinimalXBrief(issue, options);
     const canonicalFilename = document.plan.metadata?.canonicalFilename as string;
     const workspaceDocument: XBriefDocument = {
       ...document,

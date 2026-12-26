@@ -25,6 +25,7 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { appendFile } from 'node:fs/promises';
+import { guardConnections } from '../lib/connection-guard.js';
 import { getBuildInfo } from '../lib/deploy/build-info.js';
 import { dashboardCsrfTokenFor, getInternalTokenRetryingMissing } from '../lib/internal-token.js';
 import { readPlatformConfig } from '../lib/platform-lifecycle.js';
@@ -131,6 +132,8 @@ const server = http.createServer((req, res) => {
       return;
   }
 });
+
+guardConnections(server); // PAN-7249
 
 server.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EADDRINUSE') {

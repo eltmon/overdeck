@@ -22,6 +22,7 @@
 
 import { Effect, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { isCodexHooksReviewToolUseId } from '../../../lib/overdeck/conversation-delivery.js';
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
 import { generateAiTitle, getConversationRead } from '../../../lib/overdeck/conversation-reads.js';
 import { handleConversationCreate } from '../../../lib/overdeck/conversation-runtime.js';
@@ -75,8 +76,11 @@ export const triggerDeliveryDependencies: TriggerDeliveryDeps = {
   pendingInputKinds: async (conversationName) => {
     const read = await getConversationRead(conversationName, conversationReadDependencies);
     if (read.status === 404) return null;
-    const kinds = (read.body as { pendingInputKinds?: unknown } | null)?.pendingInputKinds;
-    return Array.isArray(kinds) ? kinds.filter((kind): kind is string => typeof kind === 'string') : [];
+    const body = read.body as { pendingInputKinds?: unknown; pendingAskUserQuestion?: { toolUseId?: unknown } } | null;
+    const kinds = Array.isArray(body?.pendingInputKinds) ? body.pendingInputKinds.filter((kind): kind is string => typeof kind === 'string') : [];
+    // PAN-6975: a Codex hooks review blocks no turn, so it does not hold the delivery.
+    const hooksReview = isCodexHooksReviewToolUseId(body?.pendingAskUserQuestion?.toolUseId) ? kinds.indexOf('permissionRequest') : -1;
+    return hooksReview < 0 ? kinds : kinds.filter((_, index) => index !== hooksReview);
   },
   sendMessage: async (conversationName, message) =>
     readJsonResponse(

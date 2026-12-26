@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { onTerminalFocusRequest, useTerminalFocusRequest } from '../lib/terminalFocusRequest';
 import { useTheme } from '../hooks/useTheme';
 import { useDesignLanguage } from '../hooks/useDesignLanguage';
-import { useColorTheme } from '../hooks/useColorTheme';
+import { useTerminalPalette } from '../hooks/useTerminalPalette';
 import type { TerminalPalette } from '@overdeck/contracts';
 import {
   createReconnectJitter,
@@ -19,10 +19,10 @@ import { ensureDashboardSession } from '../lib/wsTransport';
 import { DashboardSessionUnauthorizedError } from '../lib/dashboardSessionError';
 import { parseTerminalControlFrame, TERMINAL_CONTROL_PREFIX, TERMINAL_PONG_MESSAGE } from './terminal/terminalControlFrames';
 import { attachWebLinks } from '../lib/terminalWebLinks';
+import { XTerminalStatusBanner, type XTerminalConnectionStatus as ConnectionStatus } from './XTerminalStatusBanner';
 
 // xterm's ITheme keys are named identically to TerminalPalette's (PAN-4644),
-// so this is a direct pass-through — the active color theme's effective
-// terminal palette (useColorTheme) decides the actual colors.
+// so this is a direct pass-through — useTerminalPalette decides the colors.
 function xtermTheme(palette: TerminalPalette): ITheme {
   return { ...palette };
 }
@@ -81,9 +81,8 @@ interface XTerminalProps {
   focusKey?: string;
 }
 
-type ConnectionStatus = 'connected' | 'reconnecting' | 'restarting' | 'failed';
-
 const SERVER_RESTARTING_CLOSE_CODE = 4503;
+const BACKEND_DOWN_CLOSE_CODE = 4504; // Herdr did not answer (PAN-7053)
 const SESSION_NOT_FOUND_RETRY_MS = 3_000; // the single retry of a 4404 (PAN-3921)
 
 // Context menu state
@@ -116,7 +115,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
     return stored === 'dark' || stored === 'light' ? stored : 'auto';
   });
   const effectiveIsDark = themeOverride === 'auto' ? isDark : themeOverride === 'dark';
-  const palette = useColorTheme((s) => s.terminalPalette(effectiveIsDark ? 'dark' : 'light'));
+  const palette = useTerminalPalette(effectiveIsDark ? 'dark' : 'light');
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
   // Cycle auto → light → dark → auto. Without the 'auto' step the toggle was a
@@ -767,6 +766,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       }
       if (event.code === 4404) {
         term!.writeln(`\r\n\x1b[33m● Session \x1b[1m${sessionName}\x1b[0m\x1b[33m has ended.\x1b[0m`);
+        setStatusIfChanged('ended'); // the first 4404 left "reconnecting" up, and nothing retries now (PAN-7053)
         onDisconnectRef.current?.();
         return;
       }
@@ -775,7 +775,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       // patient policy as an unexpected close, but tell the operator it is planned.
       const retryStatus: ConnectionStatus = event.code === SERVER_RESTARTING_CLOSE_CODE
         ? 'restarting'
-        : 'reconnecting';
+        : event.code === BACKEND_DOWN_CLOSE_CODE ? 'backend-down' : 'reconnecting';
 
       // For normal close (1000) or unexpected close, attempt reconnection.
       // The server sends 1000 when the PTY exits, which can happen if the
@@ -919,6 +919,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
 
   const handleReconnect = () => {
     reconnectPolicy.current = null;
+    sessionNotFoundRetried.current = false;
     setStatusIfChanged('reconnecting');
     connectRef.current?.();
   };
@@ -1005,32 +1006,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
         }}
       />
 
-      {connectionStatus !== 'connected' && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-4">
-          <div
-            role="status"
-            aria-live="polite"
-            className="pointer-events-auto flex items-center gap-3 rounded-lg border border-border bg-card/90 px-4 py-2 text-sm text-muted-foreground shadow-lg backdrop-blur-sm"
-          >
-            <span>
-              {connectionStatus === 'failed'
-                ? 'Connection unavailable.'
-                : connectionStatus === 'restarting'
-                  ? 'Dashboard restarting — reconnecting automatically…'
-                  : 'Connection lost — reconnecting…'}
-            </span>
-            {connectionStatus === 'failed' && (
-              <button
-                type="button"
-                onClick={handleReconnect}
-                className="rounded-md border border-border bg-muted px-3 py-1 text-sm text-foreground transition-colors hover:bg-accent"
-              >
-                Reconnect
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      <XTerminalStatusBanner status={connectionStatus} onReconnect={handleReconnect} />
 
       {/* Context menu */}
       {contextMenu.visible && (

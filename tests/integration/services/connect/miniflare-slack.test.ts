@@ -59,6 +59,10 @@ export class AccountRpc extends WorkerEntrypoint {
   async deviceStatus() {
     return { active: true };
   }
+  // PAN-6957: any odci_ code is this account's owner check.
+  async redeemConnectCode(input) {
+    return /^odci_[0-9a-f]{64}$/.test(input.code) ? { ok: true, userId: 'u-slack', githubLogin: 'ada' } : { ok: false, error: 'invalid_grant' };
+  }
 }
 export default { fetch() { return new Response('account stub'); } };
 `;
@@ -153,6 +157,7 @@ beforeAll(async () => {
             INSTALLS: { type: 'durable-object', worker: 'overdeck-connect', exportName: 'IntegrationInstall' },
             ACCOUNT: { type: 'worker', worker: 'account-stub', exportName: 'AccountRpc' },
             PUBLIC_BASE_URL: { type: 'text', value: BASE },
+            ACCOUNT_BASE_URL: { type: 'text', value: 'https://account.test' },
             // Worker secrets in production: both providers, so Linear keeps working beside Slack.
             LINEAR_CLIENT_ID: { type: 'text', value: 'linear-client-id-test' },
             LINEAR_CLIENT_SECRET: { type: 'text', value: 'linear-client-secret-test' },
@@ -325,14 +330,19 @@ describe('Slack integration intake on real workerd (PAN-6141 WI-11)', () => {
     expect(`${installUrl.origin}${installUrl.pathname}`).toBe(`${BASE}/i/slack/install`);
     const state = installUrl.searchParams.get('state') ?? '';
 
-    const first = await req(`/i/slack/install?state=${state}`);
+    // PAN-6957: /install sends the browser to the account owner check; /owner brings it back to Slack.
+    const check = await req(`/i/slack/install?state=${state}`);
+    expect(check.status).toBe(302);
+    expect(new URL(check.headers.get('Location') ?? '').origin).toBe('https://account.test');
+    const cookie = (check.headers.get('Set-Cookie') ?? '').split(';')[0] ?? '';
+    const first = await req(`/i/slack/owner?code=odci_${'7c'.repeat(32)}&state=${state}`, { headers: { Cookie: cookie } });
     expect(first.status).toBe(302);
     const authorize = new URL(first.headers.get('Location') ?? '');
     expect(`${authorize.origin}${authorize.pathname}`).toBe('https://slack.com/oauth/v2/authorize');
     expect(authorize.searchParams.get('redirect_uri')).toBe(`${BASE}/i/slack/callback`);
 
     const from = target.frames.length;
-    const second = await req(`/i/slack/callback?code=slack-code&state=${state}`);
+    const second = await req(`/i/slack/callback?code=slack-code&state=${state}`, { headers: { Cookie: cookie } });
     expect(second.status).toBe(200);
     expect(await second.text()).toContain('Overdeck is installed in Acme.');
     await target.waitFor(isType('integration-changed'), from);

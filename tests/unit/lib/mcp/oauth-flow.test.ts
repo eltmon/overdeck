@@ -198,6 +198,14 @@ describe('the authorize page (D-11)', () => {
     expect(html.match(/<\/script>/g)).toHaveLength(1);
   });
 
+  it('tells the person to type the code into the dashboard card, not to compare it (PAN-6283)', () => {
+    const html = renderAuthorizePage({
+      nonce: 'n', requestId: 'a'.repeat(32), clientName: 'Claude', redirectHost: 'claude.ai', approvalCode: 'KQZT-MWRB', sharedAddress: false,
+    });
+    expect(html).toContain('type this code into the sign-in card in your Overdeck dashboard');
+    expect(html).not.toContain('the dashboard shows this same code');
+  });
+
   it('names the shared address only for a sign-in through it (PAN-6240)', () => {
     const page = (sharedAddress: boolean) =>
       renderAuthorizePage({ nonce: 'n', requestId: 'a'.repeat(32), clientName: 'ChatGPT', redirectHost: 'mcp.overdeck.ai', approvalCode: 'AAAA-AAAA', sharedAddress });

@@ -218,7 +218,7 @@ projects:
 
 ### Issue States
 
-Overdeck tracks and updates Linear issue states:
+Overdeck tracks and updates Linear issue states. Set the project's [ticket status owner](#who-owns-the-tickets-status) to `tracker` to leave these writes to Linear instead:
 
 | State | Description |
 |-------|-------------|
@@ -294,7 +294,7 @@ projects:
 
 ## Rally Integration
 
-Rally (CA Agile Central) is supported for enterprises using Rally for project management.
+Rally (CA Agile Central) is supported for enterprises using Rally for project management. Set the project's [ticket status owner](#who-owns-the-tickets-status) to `tracker` to leave Rally's own status transitions alone.
 
 ### Setup
 
@@ -480,11 +480,14 @@ Open **Settings → Tracker Keys**. When it shows **Connect Jira**, sign in with
 #### Connect Jira
 
 1. Sign in to overdeck.ai on this machine. A free account is enough; Settings offers **Sign in** when it is needed.
-2. Select **Connect Jira** in **Settings → Tracker Keys**. Choose your Jira site and approve access in Atlassian. Approve only a sign-in that you started yourself.
-3. Come back to Settings. The site shows **Connected** and the name you signed in with. If nothing changes, select **Check connection**.
-4. Run `pan doctor` to check the connection.
+2. Select **Connect Jira** in **Settings → Tracker Keys**. The browser first passes through overdeck.ai, which checks with GitHub that it belongs to the overdeck.ai account this machine is signed in to. Sign in to GitHub if it asks.
+3. Choose your Jira site and approve access in Atlassian. Finish in the same browser: a sign-in moved to another browser stops. A link opened by another overdeck.ai account shows "This sign-in link belongs to a different overdeck.ai account" and connects nothing.
+4. Come back to Settings. The site shows **Connected** and the name you signed in with. If nothing changes, select **Check connection**.
+5. Run `pan doctor` to check the connection.
 
 Every project on that site then uses the sign-in, and Overdeck reads and changes issues as you. Overdeck can do only what your Jira account can do; it asks for no admin access. If your organization blocks apps, an Atlassian administrator must approve Overdeck first.
+
+Atlassian offers no review for this kind of app, so Overdeck's Jira app carries no Atlassian review. Overdeck asks Atlassian for read and write access to Jira issues (`read:jira-work`, `write:jira-work`), read access to user profiles (`read:jira-user`) and offline access (`offline_access`), so it can renew the sign-in. Each sign-in reaches only the one site you choose at Atlassian.
 
 - **More than one site.** Select **Connect another site** and approve the next site. Each site has its own sign-in. Set `jira.site` on each project; a project that names no site, with no `JIRA_BASE_URL`, uses the first site you connected.
 - **From an API token.** Connecting a site that uses your API token asks before it switches, and leaves the token saved. Sites you do not connect keep the token.
@@ -558,9 +561,32 @@ Overdeck maps a Jira status to its own state by status name first, then by statu
 
 A name match is case-insensitive, and the first state in this table wins, so `In Review` reads as `in_review`. A status with no name match uses its category: To Do → `todo`, In Progress → `in_progress`, Done → `done`. Overdeck writes no workflow labels to Jira.
 
+### Who owns the ticket's status
+
+By default Overdeck writes the ticket's status at every step below: start, `pan done`, merge handoff, close-out, reopen, reset and cancel. Some teams run a status workflow of their own in Jira, Linear or Rally — a bot, an automation rule, a required transition screen — and want Overdeck to leave the ticket alone and just report against it. Set the project's **ticket status owner** to `tracker` to do that; it is supported for Jira, Linear and Rally, not for GitHub or GitLab, because those have no separate tracker-owned status to defer to.
+
+Set it from the dashboard's **Command Deck → project settings**, under **Ticket status**, or from the CLI:
+
+```bash
+pan project status-owner myapp tracker   # the tracker owns it; Overdeck stops writing
+pan project status-owner myapp overdeck  # back to the default
+pan project status-owner myapp           # print the current value, with no change
+```
+
+A project that names `tracker: linear` or `tracker: rally` and keeps its code on GitHub (`github_repo`) can use the setting too. There it also says where the tickets are: `APP-12` is then the ticket in Linear or Rally and never GitHub issue #12 of the code repository. Pull requests are still found in `github_repo`. Leave the setting alone when the project's issues are GitHub Issues.
+
+With `status_owner: tracker`:
+
+- **Stops:** every status write above. None of start, done, merge handoff, close-out, reopen, reset or cancel moves the ticket.
+- **Continues:** pull request links on Jira (at `pan done` and at close-out), the `pan done --comment` comment, and the `issue.transitioned` / `issue.closed` domain events — Overdeck still records what it did, and `issue.transitioned` still carries the state Overdeck wanted to reach. Only `issue.statusChanged`, for a kept ticket, carries `ticketStatusKept: true` instead of a status write; `issue.transitioned` and `issue.closed` carry no such marker, because neither event's payload has a status field to replace. **Exception:** a ticket gathered from existing PRs (attached through the dashboard's Gather panel, PAN-6979) gets neither the PR link nor the comment at `pan done` or close-out, even on a `status_owner: tracker` project — the gathered-ticket rule runs first and skips those paths entirely, because its own tracker workflow is expected to own everything about the ticket, not just its status.
+- **The issue page and `pan show`** read the ticket's own status from the tracker and show it next to Overdeck's "Merged" state, instead of assuming "Merged" means "Done".
+- **Close-out** still runs: it stops agents, archives the workspace and removes the issue from the pipeline, but it never asks the tracker to close anything. "Closed out in Overdeck" becomes a derived fact (no workspace, and the pipeline journal's last close-out step) rather than a tracker status, so the ticket can stay open in Jira, Linear or Rally indefinitely without Overdeck treating it as stuck.
+
+This is not shadow mode. [Shadow mode](#shadow-mode) tracks `pan start` locally instead of writing to the tracker, for one lifecycle step, on a team still evaluating Overdeck. `status_owner: tracker` is the opposite: the tracker is the one source of truth for status across every step, for a team that already has its own status workflow there and never wants Overdeck competing with it.
+
 ### Lifecycle writes
 
-Jira does not let a client set a status directly, so Overdeck posts the workflow transition that reaches the wanted status.
+Jira does not let a client set a status directly, so Overdeck posts the workflow transition that reaches the wanted status. Set the project's [ticket status owner](#who-owns-the-tickets-status) to `tracker` to skip all of this and leave Jira's own workflow alone.
 
 | Action | Target status |
 |--------|---------------|
@@ -735,6 +761,8 @@ shadow:
 
 When shadow mode applies, `pan start` records the issue as in progress in Overdeck's local shadow state, and the **Board** shows that status next to the tracker's.
 
+This differs from the project-level [ticket status owner](#who-owns-the-tickets-status) setting: shadow mode substitutes a local status for `pan start` only and is meant to be temporary, while `status_owner: tracker` leaves the tracker as the one source of truth for status across the whole lifecycle and keeps no local status of its own.
+
 ## Unified Dashboard
 
 The dashboard shows issues from all configured trackers:
@@ -760,12 +788,22 @@ projects:
     issue_prefix: APP
     tracker: linear
     linear_project: My Application
+    status_owner: tracker
     github_repo: myorg/myapp
 ```
 
-This setup requires both Linear credentials and authenticated GitHub access. Overdeck queries Linear for issue state and labels, then queries GitHub for pull-request evidence. Keep `github_repo`; removing it would hide GitHub pull requests from pipeline membership.
+Add one more line that says where the tickets are:
 
-If a Linear-tracked, GitHub-hosted project reports a GitHub Issues request such as `/repos/myorg/myapp/issues?...labels=planning` instead, check for a missing `tracker: linear`. Without that explicit setting, tracker inference may select GitHub Issues from `github_repo`. A GitHub 404 can be misleading here because private repositories also return 404 when the selected GitHub credential lacks access.
+| The tickets are in | Set | What `APP-12` is |
+| --- | --- | --- |
+| Linear or Rally | `status_owner: tracker` | The ticket. Overdeck never changes its status and never writes to GitHub issue 12. |
+| GitHub Issues | `tracker: github` | GitHub issue 12 of `github_repo` |
+
+Without that line Overdeck reads `APP-12` as GitHub issue 12, because there are projects like this whose issues are on GitHub. Before the first label, reopen, close or comment it checks once per issue that number 12 is an issue, not a pull request, and that it is the one the work was started with: the plan links it or has its title, or, without a plan, Linear has no other ticket with that id. If that is not so, or cannot be checked, Overdeck writes nothing to GitHub and says why in the activity feed. Close-out then finishes in Overdeck only and leaves GitHub issue 12 as it is; if the check itself was not possible, it stops before any cleanup, and you can run it again. The project page and `pan doctor` name such a project.
+
+This setup requires both Linear credentials and authenticated GitHub access. Keep `github_repo`; removing it would hide GitHub pull requests from pipeline membership.
+
+If a Linear-tracked, GitHub-hosted project reports a GitHub Issues request such as `/repos/myorg/myapp/issues?...labels=planning` instead, check for a missing `status_owner: tracker`. A GitHub 404 can be misleading here because private repositories also return 404 when the selected GitHub credential lacks access.
 
 Pipeline membership is refreshed in the background and cached per project. If a GitHub GraphQL call fails without returning a response (a network error, a `gh` crash, or a 30-second timeout), Overdeck retries it once after one second. If the refresh still fails, the last successful membership snapshot keeps serving the dashboard and the server log records `[pipeline-membership] refresh failed for <project>; keeping last-good snapshot:` followed by `gh`'s own error output (exit code or timeout, attempt number, and stderr), so the cause is visible without re-running the query by hand. A GraphQL response that carries only `errors` is not retried.
 

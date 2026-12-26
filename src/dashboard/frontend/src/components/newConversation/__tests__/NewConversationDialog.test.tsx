@@ -114,6 +114,7 @@ import { useDashboardStore } from '../../../lib/store';
 import { NewConversationDialogHost } from '../NewConversationDialog';
 import { openNewConversationDialog, useNewConversationDialogStore } from '../newConversationDialogStore';
 import styles from '../NewConversationDialog.module.css';
+import { readFirstMessage, resetFirstMessages } from '../../../lib/firstMessage';
 
 const PROJECTS = [
   { key: 'overdeck', name: 'Overdeck', path: '/home/me/Projects/overdeck' },
@@ -174,6 +175,8 @@ afterEach(() => {
   // records it as an unexpected request.
   cleanup();
   vi.unstubAllGlobals();
+  localStorage.clear();
+  resetFirstMessages();
 });
 
 describe('NewConversationDialog', () => {
@@ -184,6 +187,16 @@ describe('NewConversationDialog', () => {
     const dialog = await screen.findByRole('dialog', { name: 'New conversation' });
     await waitFor(() => expect((within(dialog).getByLabelText('Project') as HTMLSelectElement).value).toBe('myapp'));
     expect((screen.getByLabelText('Working directory') as HTMLInputElement).value).toBe('/home/me/Projects/myapp');
+  });
+
+  it('opens with the preset folder, issue and first message (PAN-7274)', async () => {
+    renderHost();
+    act(() => openNewConversationDialog({ projectKey: 'myapp', cwd: '/home/me/Projects/myapp/workspaces/feature-app-7', issueId: 'APP-7', message: 'Read the feedback' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New conversation' });
+    await waitFor(() => expect((within(dialog).getByLabelText('Project') as HTMLSelectElement).value).toBe('myapp'));
+    expect((screen.getByLabelText('Working directory') as HTMLInputElement).value).toBe('/home/me/Projects/myapp/workspaces/feature-app-7');
+    expect((screen.getByLabelText('First message') as HTMLTextAreaElement).value).toBe('Read the feedback');
+    expect(dialog).toHaveTextContent('APP-7');
   });
 
   it('renders five sections in order', async () => {
@@ -510,6 +523,31 @@ describe('NewConversationDialog', () => {
     expect(noContext).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(noContext);
     expect(noContext).toHaveAttribute('aria-checked', 'true');
+  });
+
+  // PAN-7143: the first message is kept in the browser until the transcript has it.
+  it('stores the first message on this machine before the route changes', async () => {
+    act(() => openNewConversationDialog());
+    renderHost();
+    fireEvent.change(await screen.findByLabelText('First message'), { target: { value: '  line one\nline two  ' } });
+    let storedAtNavigation: string | null | undefined;
+    const pushState = vi.spyOn(window.history, 'pushState').mockImplementation(() => {
+      storedAtNavigation = readFirstMessage('swift-otter')?.body ?? null;
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create conversation' }));
+    await waitFor(() => expect(pushState).toHaveBeenCalledWith({}, '', '/conv/77'));
+    expect(storedAtNavigation).toBe('line one\nline two');
+    pushState.mockRestore();
+  });
+
+  it('stores no first message when the create fails', async () => {
+    postResponse = { ok: false, body: { error: 'nope' } };
+    act(() => openNewConversationDialog());
+    renderHost();
+    fireEvent.change(await screen.findByLabelText('First message'), { target: { value: 'hello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create conversation' }));
+    await screen.findByRole('alert');
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('overdeck:first-message:'))).toEqual([]);
   });
 
   it('shows a failed create inline and stays open', async () => {

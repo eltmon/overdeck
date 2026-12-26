@@ -19,9 +19,14 @@ const parseConversationMessagesMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
+vi.mock('../../../dashboard/server/services/conversation/claude-transcript-reader.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../dashboard/server/services/conversation/claude-transcript-reader.js')>()),
+  readClaudeTranscript: async (file: string) => ({ result: await parseConversationMessagesMock(file) }),
+  withOpenToolCalls: (result: unknown) => result,
+}));
 vi.mock('../../../dashboard/server/services/conversation-service.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../dashboard/server/services/conversation-service.js')>();
-  return { ...actual, parseConversationMessages: parseConversationMessagesMock };
+  return { ...actual };
 });
 
 const { createConversation } = await import('../conversations.js');

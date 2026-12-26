@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackendPane, DerivedIssueState, OrderBook } from '@overdeck/contracts';
 
 import { deriveFlywheelStatus, freshnessFor, selectOpenStrikePr, type DeriveFlywheelStatusDeps } from '../../../../src/lib/flywheel/derive-status.js';
+import type { ActiveOrderBookView } from '../../../../src/lib/flywheel/order-book-summary.js';
 import type { LegacyConversation } from '../../../../src/lib/overdeck/conversations.js';
 import { listPanesWithBackend, loadIssueStatesForProject, readIssueFromTracker } from '../../../../src/lib/overdeck/derived-issue-state.js';
 
@@ -101,6 +102,7 @@ function baseDeps(overrides: DeriveFlywheelStatusDeps = {}): DeriveFlywheelStatu
     runningBook: () => null,
     // PAN-6698: no test reads the host's pause file or asks a running dashboard.
     readGitHubPauses: () => [],
+    fetchDashboardOrderBook: async () => undefined,
     readCiState: async () => null,
     now: () => NOW,
     ...overrides,
@@ -304,7 +306,8 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
         deps: baseDeps({ runningBook: undefined }),
       });
       expect(mockListBooks).toHaveBeenCalledWith('/repos/overdeck/.pan');
-      expect(status.orderBook).toEqual({ id: 'ready-1', name: 'Book ready-1', status: 'ready', landed: 1, total: 2 });
+      // PAN-6956: the derived phase, the word `pan orders list` prints, not the stored `ready`.
+      expect(status.orderBook).toEqual({ id: 'ready-1', name: 'Book ready-1', status: 'active', landed: 1, total: 2 });
     });
 
     it('skips a finished first ready book and reports the next ready book', async () => {
@@ -316,7 +319,7 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
         projectRoot: '/repos/overdeck',
         deps: baseDeps({ runningBook: undefined }),
       });
-      expect(status.orderBook).toEqual({ id: 'ready-b', name: 'Book ready-b', status: 'ready', landed: 0, total: 1 });
+      expect(status.orderBook).toEqual({ id: 'ready-b', name: 'Book ready-b', status: 'active', landed: 0, total: 1 });
     });
 
     it('reports no order book when only draft and complete books exist', async () => {
@@ -329,6 +332,108 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
         deps: baseDeps({ runningBook: undefined }),
       });
       expect(status.orderBook).toBeNull();
+    });
+
+    it('takes the dashboard\'s summary, startable list included, when the dashboard answers (PAN-6956)', async () => {
+      mockListBooks.mockClear();
+      const served = { id: 'ready-1', name: 'Book ready-1', status: 'active', landed: 153, total: 161, startable: ['PAN-6395'] };
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({ runningBook: undefined, fetchDashboardOrderBook: async () => served }),
+      });
+      expect(status.orderBook).toEqual(served);
+      expect(mockListBooks).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('in-process order-book summary (PAN-6956)', () => {
+    const at = '2026-12-21T08:00:00.000Z';
+    function view(): ActiveOrderBookView {
+      const items = ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4'].map((issue, index) => ({
+        issue, lane: 'A' as const, order: index + 1, prereqs: issue === 'PAN-4' ? ['PAN-1'] : [], reVerify: false, addedAt: at, addedBy: 'operator',
+      }));
+      return {
+        book: { id: 'dec', name: 'December intake', status: 'ready', settings: { laneAConcurrency: 2, posture: 'open' }, items, createdAt: at, updatedAt: at },
+        phase: 'active',
+        progress: {
+          bookId: 'dec',
+          total: 4,
+          landed: 1,
+          drained: false,
+          items: items.map((item) => ({ issue: item.issue, lane: item.lane, order: item.order, closed: item.issue === 'PAN-1', parked: false, terminal: item.issue === 'PAN-1' })),
+        },
+        prerequisiteTerminal: new Map(),
+      };
+    }
+
+    it('computes startable from the board\'s states and loads the states of open book items it lacks', async () => {
+      const loadStates = vi.fn(async (_root: string, ids: readonly string[]) => new Map(ids.map((id) => [
+        id,
+        { issueId: id, state: id === 'PAN-3' ? 'merged' : 'backlog' } as DerivedIssueState,
+      ])));
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({
+          runningBook: undefined,
+          readOrderBookView: async () => view(),
+          listWorkspaces: () => [{ issueId: 'PAN-2', workspacePath: '/ws/feature-pan-2' }],
+          loadStates: async (root, ids, opts) => (ids.includes('PAN-2')
+            ? new Map([['PAN-2', { issueId: 'PAN-2', state: 'working' } as DerivedIssueState]])
+            : loadStates(root, ids, opts)),
+        }),
+      });
+      // PAN-1 is closed, so its state is never asked for; PAN-2's came from the board.
+      expect(loadStates).toHaveBeenCalledWith('/repos/overdeck', ['PAN-3', 'PAN-4'], expect.anything());
+      expect(status.orderBook).toEqual({
+        id: 'dec',
+        name: 'December intake',
+        status: 'active',
+        // PAN-1 closed, PAN-3 merged: the page's count.
+        landed: 2,
+        total: 4,
+        // PAN-2 holds one of two slots; PAN-4's prerequisite PAN-1 has landed.
+        startable: ['PAN-4'],
+      });
+    });
+
+    it('drops a startable item a dependency or a busy zone holds back (PAN-6395)', async () => {
+      const startableWithoutWaits = vi.fn(async (ids: readonly string[]) => ids.filter((id) => id !== 'PAN-2'));
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({
+          runningBook: undefined,
+          readOrderBookView: async () => view(),
+          loadStates: async (_root, ids) => new Map(ids.map((id) => [id, { issueId: id, state: 'backlog' } as DerivedIssueState])),
+          startableWithoutWaits,
+        }),
+      });
+      expect(status.orderBook?.startable).toEqual(['PAN-3', 'PAN-4']);
+      expect(startableWithoutWaits).toHaveBeenCalledWith(['PAN-2', 'PAN-3', 'PAN-4'], expect.any(String));
+    });
+
+    it('keeps the startable list when the wait filter fails (PAN-6395)', async () => {
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({
+          runningBook: undefined,
+          readOrderBookView: async () => view(),
+          loadStates: async (_root, ids) => new Map(ids.map((id) => [id, { issueId: id, state: 'backlog' } as DerivedIssueState])),
+          startableWithoutWaits: async () => { throw new Error('sequence unreadable'); },
+        }),
+      });
+      expect(status.orderBook?.startable).toEqual(['PAN-2', 'PAN-3', 'PAN-4']);
+    });
+
+    it('leaves startable out when the book items\' states cannot be loaded', async () => {
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({
+          runningBook: undefined,
+          readOrderBookView: async () => view(),
+          loadStates: async () => { throw new Error('forge unavailable'); },
+        }),
+      });
+      expect(status.orderBook).toEqual({ id: 'dec', name: 'December intake', status: 'active', landed: 1, total: 4 });
     });
   });
 

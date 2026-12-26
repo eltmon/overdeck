@@ -1,0 +1,267 @@
+{
+  "version": "1",
+  "issueId": "PAN-6957",
+  "created": "2026-12-21T04:39:01.283Z",
+  "updated": "2026-12-21T07:03:42.643Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "account-connect-install-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T04:39:01.283Z",
+      "doneAt": "2026-12-21T05:00:19.066Z"
+    },
+    "account-connect-install-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:00:19.066Z"
+    },
+    "account-connect-install-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:00:19.066Z"
+    },
+    "account-connect-install-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:00:19.066Z"
+    },
+    "account-connect-install-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:00:19.066Z"
+    },
+    "account-connect-install-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:00:19.066Z"
+    },
+    "account-redeem-connect-code": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T05:08:07.858Z",
+      "doneAt": "2026-12-21T05:28:35.075Z"
+    },
+    "account-redeem-connect-code.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:28:35.075Z"
+    },
+    "account-redeem-connect-code.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:28:35.075Z"
+    },
+    "account-redeem-connect-code.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:28:35.075Z"
+    },
+    "connect-integration-route-refactor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T05:28:36.275Z",
+      "doneAt": "2026-12-21T05:43:12.638Z"
+    },
+    "connect-integration-route-refactor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:43:12.638Z"
+    },
+    "connect-integration-route-refactor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:43:12.638Z"
+    },
+    "connect-integration-route-refactor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:43:12.638Z"
+    },
+    "connect-state-owner-binding": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T05:43:16.775Z",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-owner-config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T06:08:29.222Z",
+      "doneAt": "2026-12-21T06:22:32.638Z"
+    },
+    "connect-owner-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:22:32.638Z"
+    },
+    "connect-owner-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:22:32.638Z"
+    },
+    "connect-owner-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:22:32.638Z"
+    },
+    "connect-owner-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T06:22:34.079Z",
+      "doneAt": "2026-12-21T06:37:23.895Z"
+    },
+    "connect-owner-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:37:23.895Z"
+    },
+    "connect-owner-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:37:23.895Z"
+    },
+    "connect-owner-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:37:23.895Z"
+    },
+    "connect-owner-helper.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:37:23.895Z"
+    },
+    "connect-owner-helper.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:37:23.895Z"
+    },
+    "jira-owner-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T06:37:24.807Z",
+      "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "jira-owner-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "jira-owner-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "jira-owner-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "jira-owner-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "slack-owner-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T06:55:13.218Z",
+      "doneAt": "2026-12-21T07:02:51.073Z"
+    },
+    "slack-owner-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:02:51.073Z"
+    },
+    "slack-owner-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:02:51.073Z"
+    },
+    "slack-owner-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:02:51.073Z"
+    },
+    "linear-owner-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T07:02:52.590Z",
+      "doneAt": "2026-12-21T07:02:59.140Z"
+    },
+    "linear-owner-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:02:59.140Z"
+    },
+    "linear-owner-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:02:59.140Z"
+    },
+    "linear-owner-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:02:59.140Z"
+    },
+    "docs-connect-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T07:03:17.001Z",
+      "doneAt": "2026-12-21T07:03:22.541Z"
+    },
+    "docs-connect-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:03:22.541Z"
+    },
+    "docs-connect-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:03:22.541Z"
+    },
+    "docs-connect-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:03:22.541Z"
+    },
+    "docs-account-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T07:03:23.563Z",
+      "doneAt": "2026-12-21T07:03:29.063Z"
+    },
+    "docs-account-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:03:29.063Z"
+    },
+    "docs-account-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:03:29.063Z"
+    },
+    "docs-account-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:03:29.063Z"
+    },
+    "docs-user-pages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T07:03:30.296Z",
+      "doneAt": "2026-12-21T07:03:36.413Z"
+    },
+    "docs-user-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:03:36.413Z"
+    },
+    "docs-user-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:03:36.413Z"
+    },
+    "changelog-entry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T07:03:37.673Z",
+      "doneAt": "2026-12-21T07:03:42.643Z"
+    },
+    "changelog-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:03:42.643Z"
+    }
+  }
+}

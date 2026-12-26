@@ -15,7 +15,7 @@ vi.mock('../../tracker-config.js', () => ({ getGitHubConfig: () => null }));
 import { handleCheckRun, handleCheckSuite } from '../../../../../lib/webhook-handlers.js';
 import { githubStateChanges, repoChangeKey } from '../changes.js';
 import { CI_CONFIRM_SPACING_MS, CI_HELD_REPAIR_MS, CI_IDLE_REPAIR_MS, CI_POLL_MS, resetCiReaderForTests } from '../ci-reader.js';
-import { COMMIT_RING_SIZE, readBranchRecord, recordCiCheck, recordCommitSuite, resetCommitRingForTests } from '../commit-ring.js';
+import { COMMIT_RING_SIZE, greenCommitsOf, readBranchRecord, recordCiCheck, recordCommitSuite, resetCommitRingForTests } from '../commit-ring.js';
 import { ciWaitOutcome } from '../predicates.js';
 import { setProjectCiReader } from '../project-ci-view.js';
 import { ciInterestKey, ciJudgementOf, existingDataSource } from '../sources.js';
@@ -183,6 +183,60 @@ describe('commit ring (PAN-6698 D-16)', () => {
     recordCommitSuite(REPO, 'main', A, suite);
     expect(listener).toHaveBeenCalledTimes(1);
     githubStateChanges.off(repoChangeKey(REPO), listener);
+  });
+});
+
+describe('greenCommitsOf (PAN-7036)', () => {
+  const identifyCiWorkflow = () => recordCiCheck(REPO, 'main', { hasCiWorkflow: true, at: NOW });
+
+  it.each([
+    ['cancelled', { status: 'completed', conclusion: 'cancelled' }],
+    ['running', { status: 'in_progress', conclusion: null }],
+    ['red', { status: 'completed', conclusion: 'failure' }],
+  ])('greenCommits lists every passed commit newest first behind a %s tip (PAN-7036)', (_label, tip) => {
+    identifyCiWorkflow();
+    const g1 = 'c'.repeat(40);
+    const g2 = 'd'.repeat(40);
+    const headSha = 'e'.repeat(40);
+    recordCommitSuite(REPO, 'main', g1, { id: '1', workflowPath: CI, status: 'completed', conclusion: 'success', createdAt: at(-30_000) });
+    recordCommitSuite(REPO, 'main', g2, { id: '2', workflowPath: CI, status: 'completed', conclusion: 'success', createdAt: at(-20_000) });
+    recordCommitSuite(REPO, 'main', headSha, { id: '3', workflowPath: CI, createdAt: at(-10_000), ...tip });
+    expect(greenCommitsOf(readBranchRecord(REPO, 'main'))).toEqual([g2, g1]);
+  });
+
+  it('greenCommits leaves out a commit whose newest CI run was cancelled or whose run was skipped (PAN-7036)', () => {
+    identifyCiWorkflow();
+    const cancelledSha = 'c'.repeat(40);
+    recordCommitSuite(REPO, 'main', cancelledSha, { id: '1', workflowPath: CI, status: 'completed', conclusion: 'success', createdAt: at(-30_000) });
+    recordCommitSuite(REPO, 'main', cancelledSha, { id: '2', workflowPath: CI, status: 'completed', conclusion: 'cancelled', createdAt: at(-30_000), updatedAt: at(-10_000) });
+    const skippedSha = 'd'.repeat(40);
+    recordCommitSuite(REPO, 'main', skippedSha, { id: '3', workflowPath: CI, status: 'completed', conclusion: 'skipped', createdAt: at(-20_000) });
+    expect(greenCommitsOf(readBranchRecord(REPO, 'main'))).toEqual([]);
+  });
+
+  it('greenCommits is empty before a read identified the CI workflow, and without one (PAN-7036)', () => {
+    const sha = 'c'.repeat(40);
+    recordCommitSuite(REPO, 'main', sha, { id: '1', workflowPath: CI, status: 'completed', conclusion: 'success' });
+    expect(greenCommitsOf(readBranchRecord(REPO, 'main'))).toEqual([]);
+
+    recordCiCheck(REPO, 'main', { hasCiWorkflow: false, at: NOW });
+    expect(greenCommitsOf(readBranchRecord(REPO, 'main'))).toEqual([]);
+  });
+
+  it('greenCommits lists a commit once after a restart whose refill returns two CI runs of it (PAN-7036)', () => {
+    identifyCiWorkflow();
+    const sha = 'c'.repeat(40);
+    recordCommitSuite(REPO, 'main', sha, { id: '1', workflowPath: CI, status: 'completed', conclusion: 'success', createdAt: at(-10_000) });
+    recordCommitSuite(REPO, 'main', sha, { id: '2', workflowPath: CI, status: 'completed', conclusion: 'success', createdAt: at(-10_000) });
+    expect(greenCommitsOf(readBranchRecord(REPO, 'main'))).toEqual([sha]);
+  });
+
+  it('greenCommits drops a commit whose CI re-run failed (PAN-7036)', () => {
+    identifyCiWorkflow();
+    const sha = 'c'.repeat(40);
+    recordCommitSuite(REPO, 'main', sha, { id: '1', workflowPath: CI, status: 'completed', conclusion: 'success', createdAt: at(-30_000) });
+    recordCommitSuite(REPO, 'main', sha, { id: '2', workflowPath: CI, status: 'completed', conclusion: 'failure', createdAt: at(-30_000), updatedAt: at(-10_000) });
+    expect(greenCommitsOf(readBranchRecord(REPO, 'main'))).toEqual([]);
   });
 });
 

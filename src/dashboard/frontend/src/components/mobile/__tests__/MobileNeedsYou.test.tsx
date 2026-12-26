@@ -9,8 +9,23 @@ import { MobileNeedsYou } from '../MobileNeedsYou';
 let decisions: Decision[] = [];
 // PAN-6220: fresh by default (loaded, live, fetched after any subject opened) so pre-existing tests keep their meaning.
 let freshness: DecisionsFreshness;
+/** What the page's own feed holds. */
+let ownSubjects: unknown[] = [];
 const fresh = (): DecisionsFreshness => ({ loaded: true, live: true, conversationsAt: Number.MAX_SAFE_INTEGER, refresh: vi.fn() });
-vi.mock('../../../lib/useDecisions', () => ({ useDecisions: () => decisions, useDecisionsFreshness: () => freshness }));
+vi.mock('../../../lib/useDecisions', () => ({ useDecisionsFreshness: () => freshness, usePendingInputSubjects: () => ownSubjects }));
+// The list as the selector gives it: each decision or waiting agent an item, without what this tab answered.
+vi.mock('../../../lib/selectors/needsYou', async () => {
+  const { useAskUserQuestionUiStore: store } = await import('../../../lib/askUserQuestionUiStore');
+  const { decisionItem } = await import('../../../test-utils/needsYouItem');
+  return {
+    useNeedsYouItems: () => {
+      const answered = store((state) => state.answeredToolUseIds);
+      return decisions
+        .filter((decision) => !answered.has(decision.pendingAskUserQuestion?.toolUseId ?? ''))
+        .map(decisionItem);
+    },
+  };
+});
 
 function auq(id: string, source: Decision['source'], toolUseId: string, labels: string[], extra: Partial<Decision> = {}): Decision {
   return {
@@ -77,6 +92,7 @@ async function answer(label: string) {
 describe('MobileNeedsYou', () => {
   beforeEach(() => {
     decisions = [];
+    ownSubjects = [];
     freshness = fresh();
     useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
   });
@@ -94,7 +110,7 @@ describe('MobileNeedsYou', () => {
   it('PAN-5208: marks only blocking rows with the Blocking dot', () => {
     decisions = [
       auq('blocker', 'agent', 'tu-b', ['Yes']),
-      auq('waiter', 'agent', 'tu-w', ['Yes'], { blocking: false }),
+      { id: 'waiter', source: 'conversation', label: 'waiter', kinds: ['heldKickoff'], since: '2026-11-01T00:00:00.000Z', blocking: false },
     ];
     const { container } = render(<MobileNeedsYou subjectId={null} />);
     const blocker = container.querySelector('[data-subject-id="blocker"] > button');
@@ -104,7 +120,7 @@ describe('MobileNeedsYou', () => {
   });
 
   it('PAN-5208: names the machine in the secondary line', () => {
-    decisions = [auq('remote', 'conversation', 'tu-r', ['Yes'], { machineLabel: 'desk' })];
+    decisions = [auq('remote', 'conversation', 'tu-r', ['Yes'], { machineLabel: 'desk', remote: true })];
     const { container } = render(<MobileNeedsYou subjectId={null} />);
     const row = container.querySelector('[data-subject-id="remote"] > button');
     expect(row?.textContent).toContain('on desk');
@@ -167,6 +183,18 @@ describe('MobileNeedsYou', () => {
     expect(container.querySelector('[data-subject-id="first"]')).toHaveAttribute('data-expanded', 'false');
     expect(container.querySelector('[data-subject-id="second"]')).toHaveAttribute('data-expanded', 'true');
     expect(screen.queryByText('This question was already answered.')).not.toBeInTheDocument();
+  });
+
+  it('shows the usage-limit entry for a session that it holds, without a loading row (PAN-7318)', () => {
+    decisions = [{
+      id: 'usage-limit-hold', source: 'agent', label: '1 agent stopped on the weekly usage limit', kinds: ['usageLimit'], since: '2026-12-24T00:00:00.000Z', blocking: true,
+      usageLimitHold: { entries: [{ id: 'held', since: '2026-12-24T00:00:00.000Z' }], run: null } as unknown as Decision['usageLimitHold'],
+    }];
+    ownSubjects = [{ agentId: 'held', source: 'conversation', kinds: ['usageLimit'], permissionRequestIds: [], since: '' }];
+    const { container } = render(<MobileNeedsYou subjectId="held" />);
+    expect(screen.getByText('1 agent stopped on the weekly usage limit')).toBeInTheDocument();
+    expect(container.querySelector('[data-component="mobile-needs-you-subject-skeleton"]')).toBeNull();
+    expect(screen.queryByText('This question was already answered.')).toBeNull();
   });
 
   it('says an unknown subject was already answered', () => {
@@ -372,6 +400,7 @@ describe('MobileNeedsYou', () => {
           measuredAt: '2026-11-06T17:00:30.000Z',
           incomplete: false,
           holders: [
+            { label: 'a volume nobody could measure', path: null, bytes: null },
             { label: '~/.overdeck/transcript-preservation', path: '/home/op/.overdeck/transcript-preservation', bytes: 53 * 1024 ** 3 },
           ],
         },

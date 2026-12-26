@@ -102,7 +102,7 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
       }),
     )
     expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ key: 'issue:PAN-12', kind: 'pending-input', ask: 'Approve the plan?', projectKey: 'od-registry' })
+    expect(items[0]).toMatchObject({ key: 'issue:PAN-12', kind: 'pending-input', ask: '2 questions. First: Approve the plan?', projectKey: 'od-registry' })
     expect(items[0].title).toContain('PAN-12')
   })
 

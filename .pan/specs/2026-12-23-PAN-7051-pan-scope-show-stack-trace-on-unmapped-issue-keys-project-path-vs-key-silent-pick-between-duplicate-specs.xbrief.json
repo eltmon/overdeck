@@ -1,0 +1,614 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T06:04:03Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7051: pan scope show: stack trace on unmapped issue keys, --project path vs key, silent pick between duplicate specs",
+    "updated": "2026-12-23T06:05:30.219Z"
+  },
+  "plan": {
+    "id": "pan-7051",
+    "title": "pan scope show: stack trace on unmapped issue keys, --project path vs key, silent pick between duplicate specs",
+    "status": "running",
+    "uid": "3af8764c-dbab-496f-9940-52678dba94a8",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T06:04:03Z",
+    "updated": "2026-12-23T06:05:30.219Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7051",
+        "label": "PAN-7051",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "xbrief",
+      "bug"
+    ],
+    "metadata": {
+      "sizeJustification": "The code change is one CLI command (scope.ts plus two small modules) and one lookup module. The subsystem count is high only because the four documentation files and the generated manifest each count as their own subsystem.",
+      "canonicalFilename": "2026-12-23-PAN-7051-pan-scope-show-stack-trace-on-unmapped-issue-keys-project-path-vs-key-silent-pick-between-duplicate-specs.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pan scope prints a stack trace for an issue key that no project claims and for a missing spec, reads a project key given to --project as a relative path without saying so, and silently picks the oldest of several specs for one issue.",
+      "Proposal": "Wrap all seven pan scope subcommands so a failure is one stderr line and exit code 1. Resolve --project as a registered key first and an existing directory second, and show absolute paths. List all specs of an issue in one scan and print a warning that names every duplicate and marks the one in use. The full brief is .pan/drafts/PAN-7051.md.",
+      "NonGoals": "- Do not change which spec any lookup selects; work agents, pan task, swarm and promotion share that rule\n- Do not delete, rename or merge duplicate specs\n- Do not guess a project from the current directory when an issue key is unmapped\n- Do not make pan scope show read the workspace's plan home, and do not change where it finds the continue state\n- Do not warn about unreadable spec files\n- Do not change the \"Move xBRIEF to ...\" help descriptions\n- Do not change --project on other pan verbs"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Warn about duplicate specs instead of selecting the newest one.",
+        "rationale": "The issue says a warning would be enough. Several other lookups select the first file by name and a test pins that; changing only scope would show a different plan from the one agents run."
+      },
+      {
+        "summary": "Accept a registered key in --project, with an existing directory as the fallback.",
+        "rationale": "The issue names this first and gives the changed message only as the minimum. Most pan verbs already take a key."
+      },
+      {
+        "summary": "A registered key wins over a directory with the same name; ./name selects the directory.",
+        "rationale": "The issue describes the path as the fallback, and ./name keeps every directory reachable."
+      },
+      {
+        "summary": "Mutating verbs warn about duplicates and proceed.",
+        "rationale": "Refusing would block pan scope for issues that work today, and the issue asks for a warning."
+      },
+      {
+        "summary": "Errors and warnings go to stderr, which moves \"No xBRIEF found\" off stdout.",
+        "rationale": "Piped stdout stays clean, and no caller in the repo reads that text."
+      },
+      {
+        "summary": "Extend the error handling and the duplicate warning to all subcommands, including list.",
+        "rationale": "The issue says the other scope verbs share the problem, and approve was seen to print a stack trace as well."
+      }
+    ],
+    "items": [
+      {
+        "id": "list-issue-specs",
+        "title": "List every spec of an issue from one directory scan",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:04:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/lifecycle-io.ts",
+            "src/lib/xbrief/__tests__/lifecycle-io.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/lifecycle-io.test.ts src/lib/xbrief/__tests__/xbrief-index.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lifecycle-io.test.ts and xbrief-index.test.ts report 0 failures",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of PRD .pan/drafts/PAN-7051.md. In src/lib/xbrief/lifecycle-io.ts turn findSpecByIssueSync into listSpecsByIssueSync (all readable matches, filename ascending) with findSpecByIssueSync as its first entry. Export listXBriefsByIssueSync (all .pan/specs entries, else the one legacy xBRIEF) and make findXBriefByIssueSync return its entry 0. Do not export a function named listXBriefsByIssue, and do not change which spec is selected."
+        },
+        "items": [
+          {
+            "id": "list-issue-specs.ac1",
+            "title": "Given two readable specs of one issue with different dates, listXBriefsByIssueSync returns both, oldest filename first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-issue-specs.ac2",
+            "title": "Given the same two specs, findXBriefByIssueSync returns the entry with the same path as entry 0 of the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-issue-specs.ac3",
+            "title": "Given one readable spec and one file that is not valid JSON, listXBriefsByIssueSync returns only the readable spec",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-issue-specs.ac4",
+            "title": "Given no .pan/specs match and one legacy vbrief/ file, listXBriefsByIssueSync returns that one legacy file, and it returns an empty array when nothing matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-option-resolver",
+        "title": "Resolve a --project value as a registered key or a directory",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:04:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/scope-project.ts",
+            "tests/unit/cli/commands/scope-project.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/scope-project.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "scope-project.test.ts reports 0 failures",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of PRD .pan/drafts/PAN-7051.md. Create src/cli/commands/scope-project.ts with resolveScopeProjectOption(value, projects, cwd) and resolveScopeProjectPath(issueId, project), using the code in the PRD. An exact registered key wins; any other value must be an existing directory resolved against cwd; otherwise throw a plain Error. Add no code to src/lib/projects.ts and do not wire the module into scope.ts in this item."
+        },
+        "items": [
+          {
+            "id": "project-option-resolver.ac1",
+            "title": "Given a value equal to a registered key, resolveScopeProjectOption returns that key and resolveProjectPath(config), even when cwd holds a directory with the same name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-option-resolver.ac2",
+            "title": "Given a relative path to an existing directory, including ./name, resolveScopeProjectOption returns the absolute path and the directory name as key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-option-resolver.ac3",
+            "title": "Given a value that is neither a key nor a directory (a missing path or a file), it throws an error that contains the absolute path tried and the registered keys, or (none) for an empty registry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-option-resolver.ac4",
+            "title": "Given an unmapped issue key and no project, resolveScopeProjectPath throws an error that contains the issue key and \"--project <key|path>\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-option-resolver.ac5",
+            "title": "Given an issue key whose prefix a registered project claims, resolveScopeProjectPath returns that project path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-line-errors",
+        "title": "Report every pan scope failure as one line and exit 1",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:04:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/scope.ts",
+            "tests/unit/cli/commands/scope-errors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/scope-errors.test.ts tests/unit/cli/commands/scope-plan-home.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "scope-errors.test.ts and scope-plan-home.test.ts report 0 failures",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of PRD .pan/drafts/PAN-7051.md. In src/cli/commands/scope.ts add the scopeAction wrapper from the PRD, which prints \"Error: <message>\" with console.error and calls exitCli(1), and wrap the actions of all seven subcommands. Replace the print-and-exit branches of showCommand and restoreCommand with thrown errors whose text holds the absolute path."
+        },
+        "items": [
+          {
+            "id": "one-line-errors.ac1",
+            "title": "Given an unmapped issue key and no --project, pan scope show prints exactly one stderr line that starts with \"Error:\" and contains the issue key, calls exitCli(1), and parseAsync does not reject",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-line-errors.ac2",
+            "title": "Given a project directory with no spec for the issue, each of show, propose, approve, complete, cancel and restore prints one \"Error: No xBRIEF found\" line on stderr that contains the absolute directory, and calls exitCli(1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-line-errors.ac3",
+            "title": "Given a spec whose status is proposed, pan scope restore prints the \"restore only works from completed/ or cancelled/\" text on stderr and calls exitCli(1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-line-errors.ac4",
+            "title": "Given an error thrown inside pan scope list, the command prints one \"Error:\" line on stderr and calls exitCli(1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wire-project-option",
+        "title": "Accept a project key or a path on all seven pan scope subcommands",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:04:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/scope.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/commands/scope-project-option.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/scope-project-option.test.ts tests/unit/cli/commands/scope-errors.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "scope-project-option.test.ts and scope-errors.test.ts report 0 failures",
+            "lint-slash-commands.sh exits 0 with no diff",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of PRD .pan/drafts/PAN-7051.md. In src/cli/commands/scope.ts delete getProjectPath, call resolveScopeProjectPath in the six issue verbs, and call resolveScopeProjectOption in listCommand before Effect.runPromise. Change the option to \"--project <key|path>\" with the PRD help text on all seven subcommands, and change the \"No projects registered\" hint. Regenerate the manifest with node scripts/generate-slash-commands.mjs --from-source."
+        },
+        "items": [
+          {
+            "id": "wire-project-option.ac1",
+            "title": "Given a registered project with a spec for ABC-123, pan scope show ABC-123 --project <key> prints that plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-project-option.ac2",
+            "title": "Given --project with a relative directory and no matching spec, the \"No xBRIEF found\" line shows the absolute path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-project-option.ac3",
+            "title": "Given --project nosuch, pan scope show and pan scope list each print one stderr line that names the absolute path tried and the registered keys, and call exitCli(1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-project-option.ac4",
+            "title": "pan scope list --project <key> shows the registered key in the PROJECT column, and --project <directory> shows the directory name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-project-option.ac5",
+            "title": "The help of all seven subcommands shows \"--project <key|path>\", and bash scripts/lint-slash-commands.sh --from-source exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "warn-duplicates-issue-verbs",
+        "title": "Warn when the issue has more than one spec",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:04:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/scope.ts",
+            "src/cli/commands/scope-duplicates.ts",
+            "tests/unit/cli/commands/scope-duplicates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/scope-duplicates.test.ts tests/unit/cli/commands/scope-errors.test.ts tests/unit/cli/commands/scope-plan-home.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "scope-duplicates.test.ts, scope-errors.test.ts and scope-plan-home.test.ts report 0 failures",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of PRD .pan/drafts/PAN-7051.md. Create src/cli/commands/scope-duplicates.ts with duplicateSpecWarning(issueId, specs, verb). In scope.ts add listScopeSpecs, which calls listXBriefsByIssueSync and prints the warning with console.error. Use it in all six issue verbs on the directory each verb reads (projectPath for show, target.planHome for the others), before any write. Mutating verbs warn and proceed. Follow the PRD fixture rule: specs for the mutating verbs go in <tmp>/workspaces/feature-abc-123/.pan/specs/ so that no git command runs."
+        },
+        "items": [
+          {
+            "id": "warn-duplicates-issue-verbs.ac1",
+            "title": "Given specs dated 2026-12-01 (5 items) and 2026-12-20 (8 items) for ABC-123, pan scope show ABC-123 prints on stderr \"2 specs found for ABC-123\", both filenames with status, updated, sequence and item count, and marks the 2026-12-01 file as shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "warn-duplicates-issue-verbs.ac2",
+            "title": "Given the same two specs, stdout of pan scope show still renders the plan of the 2026-12-01 file, so the selected spec stays the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "warn-duplicates-issue-verbs.ac3",
+            "title": "Given the same two specs, pan scope approve prints the warning, updates only the 2026-12-01 file and does not call exitCli",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "warn-duplicates-issue-verbs.ac4",
+            "title": "Given one spec, no issue verb prints anything on stderr when it succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "warn-duplicates-list",
+        "title": "Warn in pan scope list about issues with more than one spec",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:04:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/scope.ts",
+            "tests/unit/cli/commands/scope-duplicates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/scope-duplicates.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "scope-duplicates.test.ts reports 0 failures",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of PRD .pan/drafts/PAN-7051.md. In src/cli/commands/scope.ts make dedupeRows keep, between two lifecycle rows of one issue, the row whose basename sorts first with the < operator. Keep lifecycle rows ahead of workspace rows. After the table, print one stderr line for each issue with two or more lifecycle rows, naming the file the table shows. Test specs need a valid top-level status, or the index skips them."
+        },
+        "items": [
+          {
+            "id": "warn-duplicates-list.ac1",
+            "title": "Given two specs for ABC-123 where the first file by name is active and the second is proposed, the table shows the title of the first file, the same spec as pan scope show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "warn-duplicates-list.ac2",
+            "title": "Given the same two specs, pan scope list prints one stderr line that contains \"2 specs found for ABC-123\", the project key and the first filename",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "warn-duplicates-list.ac3",
+            "title": "Given one spec in .pan/specs and a copy in workspaces/feature-abc-123, pan scope list prints no warning and shows one row for the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the --project rule and the duplicate warning",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:04:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "cli/pipeline-commands.mdx",
+            "docs/XBRIEF.md",
+            "features/planning.mdx",
+            "changelog.d/pan-7051.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of PRD .pan/drafts/PAN-7051.md. State the --project rule (a registered key wins, any other value must be an existing directory, ./name forces a directory) and the duplicate-spec warning in the pan scope sections of cli/pipeline-commands.mdx, docs/XBRIEF.md and features/planning.mdx. Escape the bar in MDX table cells as <key\\|path>. Add changelog.d/pan-7051.md with a Fixed entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The pan scope section of cli/pipeline-commands.mdx shows --project <key|path> for all seven subcommands and states the key-first rule and the ./name form",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/XBRIEF.md states that pan scope uses the first spec by filename and prints a warning that lists the others",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/planning.mdx shows how to pass --project for an issue key from a shared tracker that no project claims",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-7051.md has one \"#### Fixed\" heading and links issue 7051, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "project-option-resolver",
+        "to": "wire-project-option",
+        "type": "blocks"
+      },
+      {
+        "from": "one-line-errors",
+        "to": "wire-project-option",
+        "type": "blocks"
+      },
+      {
+        "from": "list-issue-specs",
+        "to": "warn-duplicates-issue-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "wire-project-option",
+        "to": "warn-duplicates-issue-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "warn-duplicates-issue-verbs",
+        "to": "warn-duplicates-list",
+        "type": "blocks"
+      },
+      {
+        "from": "one-line-errors",
+        "to": "warn-duplicates-issue-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "one-line-errors",
+        "to": "warn-duplicates-list",
+        "type": "blocks"
+      },
+      {
+        "from": "wire-project-option",
+        "to": "warn-duplicates-list",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

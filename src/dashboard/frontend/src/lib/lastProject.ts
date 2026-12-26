@@ -102,7 +102,7 @@ export function initialProjectKey(input: {
 }
 
 /** D-5 validation: a storage-derived selection must still exist. */
-export function isKnownProjectKey(key: string, registered: ReadonlyArray<{ key: string; name: string }>): boolean {
+export function isKnownProjectKey(key: string, registered: ReadonlyArray<{ key: string; name?: string }>): boolean {
   if (key === NO_PROJECT_KEY || key === ALL_PROJECTS_KEY) return true;
   return registered.some((p) => p.key === key || p.name === key);
 }

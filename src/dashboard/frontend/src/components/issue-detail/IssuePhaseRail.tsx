@@ -7,7 +7,7 @@
 import { useMemo } from 'react';
 import { PhaseRail, type PhaseAgentInfo } from './PhaseRail';
 import { derivePipelineState } from '../../lib/issuePipelineState';
-import { phaseRailState, type Phase } from '../../lib/simple/phases';
+import { phaseRailState, planSkippedReason, type Phase } from '../../lib/simple/phases';
 import { useIssueData } from '../drawer/useDrawerData';
 import { useDashboardStore } from '../../lib/store';
 import type { Agent } from '../../types';
@@ -72,7 +72,7 @@ export default function IssuePhaseRail({ issueId, onSelectPhase, activePhase }: 
       panes,
       issueCanonicalState: issue?.state ?? issue?.status ?? null,
     });
-    return phaseRailState(pipelineState);
+    return phaseRailState(pipelineState, derived?.plan);
   }, [issue, derived, panes]);
 
   const meta = useMemo(() => {
@@ -86,7 +86,7 @@ export default function IssuePhaseRail({ issueId, onSelectPhase, activePhase }: 
 
   return (
     <div data-testid="drawer-phase-timeline">
-      <PhaseRail rail={rail} agents={agentPhaseInfo(agents)} meta={meta} onSelectPhase={onSelectPhase} activePhase={activePhase} />
+      <PhaseRail rail={rail} agents={agentPhaseInfo(agents)} meta={meta} onSelectPhase={onSelectPhase} activePhase={activePhase} skippedReason={planSkippedReason(derived?.plan)} />
     </div>
   );
 }

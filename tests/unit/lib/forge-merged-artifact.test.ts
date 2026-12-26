@@ -85,6 +85,7 @@ describe('findMergedArtifact', () => {
       // PAN-5964: the REST list filters by owner:branch, so never a fork.
       mergeCommitOid: 'abc123',
       isCrossRepository: false,
+      mergedAt: '2026-07-25T12:00:00Z',
     });
   });
 
@@ -104,6 +105,7 @@ describe('findMergedArtifact', () => {
       baseBranch: 'main',
       checksPending: false,
       checksFailed: false,
+      mergedAt: '2026-07-25T12:00:00Z',
     });
 
     const result = await getForgeAdapter('github').findMergedArtifact({
@@ -118,6 +120,7 @@ describe('findMergedArtifact', () => {
     expect(getPullRequestStateMock).toHaveBeenCalledWith('org', 'repo', 42);
     expect(listPullRequestsForHeadMock).not.toHaveBeenCalled();
     expect(result?.id).toBe('42');
+    expect(result?.mergedAt).toBe('2026-07-25T12:00:00Z');
   });
 
   it('rejects an exact GitHub App artifact from an earlier source head', async () => {
@@ -193,6 +196,7 @@ describe('findMergedArtifact', () => {
       baseRefName: 'main',
       mergeCommitOid: 'merge-commit-sha',
       isCrossRepository: false,
+      mergedAt: '2026-07-25T12:00:00Z',
     });
   });
 
@@ -284,7 +288,7 @@ describe('findMergedArtifact', () => {
         iid: 70, web_url: 'https://gitlab.com/org/repo/-/merge_requests/70', state: 'merged',
         source_branch: 'feature/min-857', target_branch: 'main', sha: currentHead,
         merge_commit_sha: 'merge-sha', squash_commit_sha: 'squash-sha',
-        source_project_id: 7, target_project_id: 7,
+        source_project_id: 7, target_project_id: 7, merged_at: '2026-07-25T12:00:00Z',
       }]),
       stderr: '',
     });
@@ -293,7 +297,7 @@ describe('findMergedArtifact', () => {
       sourceBranch: 'feature/min-857', targetBranch: 'main', repository: 'org/repo', cwd: '/tmp/repo',
     });
 
-    expect(result).toMatchObject({ baseRefName: 'main', mergeCommitOid: 'merge-sha', isCrossRepository: false });
+    expect(result).toMatchObject({ baseRefName: 'main', mergeCommitOid: 'merge-sha', isCrossRepository: false, mergedAt: '2026-07-25T12:00:00Z' });
   });
 
   it('takes the squash commit as the merge commit of a fast-forward squash MR (PAN-5990)', async () => {

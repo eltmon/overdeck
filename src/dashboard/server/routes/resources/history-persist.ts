@@ -1,17 +1,22 @@
 /**
- * PAN-5847: persistence for closed 5-minute resource history buckets at
+ * PAN-5847: persistence for 5-minute resource history buckets at
  * `<OVERDECK_HOME>/metrics/resources-history.jsonl`, so a dashboard reload keeps
  * the 24h and 7d history.
  *
- * One JSON line per closed bucket: `{"v":1,"t":<ms>,"n":<int>,"avg":{…},"max":{…}}`,
- * metrics with no value omitted. Loading skips bad lines, drops buckets older
+ * One JSON line per bucket: `{"v":1,"t":<ms>,"n":<int>,"avg":{…},"max":{…},"min":{…}}`,
+ * metrics with no value omitted; `min` holds only `memAvailable` (PAN-7055) and
+ * older lines have none. The open bucket is written about once a minute under
+ * its own `t` and again when it closes. `cpu`, `mem`, `swap`, `disk` and
+ * `cpuPsi` are percentages, `memAvailable` and `swapUsed` GiB, `cost` USD per
+ * hour. Loading skips bad lines, drops buckets older
  * than 7 days and dedupes by `t` (the last line wins, because two dashboard
- * generations can overlap during `pan reload`).
+ * generations can overlap during `pan reload`). Appends are fsynced: the last
+ * lines before a freeze are the ones an operator needs.
  *
  * Disk work runs on one serialized promise chain with `fs/promises` only. Every
  * error is logged with a `[resources-history]` prefix and never thrown.
  */
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { getOverdeckHome } from '../../../../lib/paths.js';
@@ -31,7 +36,7 @@ export interface PersistedBucketsLoad {
 }
 
 export interface HistoryPersister {
-  /** Queue one closed bucket for append. */
+  /** Queue one bucket for append. */
   append(bucket: HistoryBucket): void;
   /** Queue a rewrite of the whole file: write `${filePath}.tmp`, then rename over the file. */
   compact(buckets: readonly HistoryBucket[]): void;
@@ -76,11 +81,18 @@ function parseLine(line: string): HistoryBucket | null {
   const { t, n } = record;
   if (typeof t !== 'number' || !Number.isFinite(t)) return null;
   if (typeof n !== 'number' || !Number.isFinite(n)) return null;
-  return { t, n, avg: metricValues(record.avg), max: metricValues(record.max) };
+  const min = metricValues(record.min);
+  return {
+    t,
+    n,
+    avg: metricValues(record.avg),
+    max: metricValues(record.max),
+    ...(Object.keys(min).length > 0 ? { min } : {}),
+  };
 }
 
 function serialize(bucket: HistoryBucket): string {
-  return `${JSON.stringify({ v: 1, t: bucket.t, n: bucket.n, avg: bucket.avg, max: bucket.max })}\n`;
+  return `${JSON.stringify({ v: 1, t: bucket.t, n: bucket.n, avg: bucket.avg, max: bucket.max, min: bucket.min })}\n`;
 }
 
 export async function loadPersistedBuckets(
@@ -132,7 +144,13 @@ export function createHistoryPersister(filePath: string = resourceHistoryPath())
       const line = serialize(bucket);
       enqueue('append', async () => {
         await mkdir(dirname(filePath), { recursive: true });
-        await appendFile(filePath, line, 'utf8');
+        const handle = await open(filePath, 'a');
+        try {
+          await handle.appendFile(line, 'utf8');
+          await handle.datasync();
+        } finally {
+          await handle.close();
+        }
       });
     },
 

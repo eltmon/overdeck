@@ -284,12 +284,20 @@ export function markMergeProcessing(projectKey: string, issueId: string, process
   ).run(processing ? 'processing' : 'queued', processing ? nowIso() : null, projectKey, issueId.toUpperCase(), processing ? 'queued' : 'processing');
 }
 
-/** Get the currently processing merge for a project, or null. */
+/**
+ * Get the merge holding a project's slot, or null: the project's processing
+ * merge, else a spanning issue that reserved the slot (PAN-6944, `merge-slots.ts`).
+ */
 export function getCurrentMerge(projectKey: string): string | null {
-  const row = overdeckDb().prepare(
+  const db = overdeckDb();
+  const row = db.prepare(
     `SELECT issue_id FROM merge_queue WHERE project_key = ? AND status = 'processing' ORDER BY position ASC LIMIT 1`,
   ).get(projectKey) as { issue_id: string } | undefined;
-  return row?.issue_id ?? null;
+  if (row) return row.issue_id;
+  const reserved = db.prepare(
+    `SELECT issue_id FROM merge_slot_reservations WHERE project_key = ?`,
+  ).get(projectKey) as { issue_id: string } | undefined;
+  return reserved?.issue_id ?? null;
 }
 
 /** Advance the queue for a project after the current issue completes. */

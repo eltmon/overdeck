@@ -1,5 +1,7 @@
 import {
   compareTimelineKeys,
+  CONVERSATION_JUMP_PAGE_MAX_BYTES,
+  CONVERSATION_JUMP_PAGE_MAX_ROWS,
   CONVERSATION_PAGE_DEFAULT_LIMIT,
   CONVERSATION_PAGE_MAX_LIMIT,
   CONVERSATION_WINDOW_MAX_BYTES,
@@ -32,6 +34,8 @@ export interface WindowInput {
   workLog: readonly WorkLogEntry[];
   /** PAN-5211: byte offset of the oldest record in memory; > 0 means older history is only on disk. */
   historyStartOffset?: number;
+  /** PAN-7155: the parser that reads the older rows; Codex when absent. */
+  historyFormat?: 'claude';
 }
 
 export interface WindowedRows {
@@ -56,13 +60,15 @@ export function transcriptIdOf(stats: { dev: number; ino: number }): string {
 /**
  * FR-4 query parsing shared by the HTTP routes: `before` (cursor) and `limit`.
  * Returns null when no `before` is present, and 'invalid-cursor' for a cursor
- * that does not decode. `limit` defaults to 75 and clamps to [1, 200].
+ * that does not decode. `limit` defaults to 75 and clamps to [1, 200]. `jump=1`
+ * asks for one large page of a jump instead (PAN-7204).
  */
-export function readPageParams(params: URLSearchParams): { before: TimelineKey; limit: number } | 'invalid-cursor' | null {
+export function readPageParams(params: URLSearchParams): { before: TimelineKey; limit: number; maxBytes?: number } | 'invalid-cursor' | null {
   const rawBefore = params.get('before');
   if (rawBefore === null) return null;
   const before = decodeTimelineCursor(rawBefore);
   if (!before) return 'invalid-cursor';
+  if (params.get('jump') === '1') return { before, limit: CONVERSATION_JUMP_PAGE_MAX_ROWS, maxBytes: CONVERSATION_JUMP_PAGE_MAX_BYTES };
   const parsed = Number.parseInt(params.get('limit') ?? '', 10);
   const limit = Number.isNaN(parsed)
     ? CONVERSATION_PAGE_DEFAULT_LIMIT
@@ -80,7 +86,7 @@ export function readPageParams(params: URLSearchParams): { before: TimelineKey; 
 export type ConversationMessagesReadOptions =
   | { mode: 'window' }
   | { mode: 'all' }
-  | { mode: 'page'; before: TimelineKey; limit: number }
+  | { mode: 'page'; before: TimelineKey; limit: number; maxBytes?: number }
   | { mode: 'latest'; limit: number };
 
 export function readMessagesQuery(params: URLSearchParams): ConversationMessagesReadOptions | 'invalid-cursor' {
@@ -98,6 +104,19 @@ function timelineItems(input: WindowInput): TimelineItem[] {
   for (const entry of input.messages) items.push({ key: timelineKeyOfMessage(entry), kind: 'message', entry });
   for (const entry of input.workLog) items.push({ key: timelineKeyOfWork(entry), kind: 'work', entry });
   return items.sort((a, b) => compareTimelineKeys(a.key, b.key));
+}
+
+/**
+ * PAN-7155: a bounded conversation can hold a tool call from before its in-memory window: one that never
+ * finished, or finished after the window moved on. The rows between that call and the window are only on
+ * disk, so the call takes no part in paging, or a cursor on it would skip them. The disk page that covers
+ * its record returns it.
+ */
+function rowsInWindow(input: WindowInput): WindowInput {
+  const start = input.historyStartOffset ?? 0;
+  if (start <= 0) return input;
+  const inWindow = (row: { sequence?: number }): boolean => (row.sequence ?? start) >= start;
+  return { ...input, messages: input.messages.filter(inWindow), workLog: input.workLog.filter(inWindow) };
 }
 
 /** Work entries leave the module wire-projected. */
@@ -161,7 +180,7 @@ export function selectInitialWindow(
   transcript?: string,
   budget: WindowBudget = { maxRows: CONVERSATION_WINDOW_MAX_ROWS, maxBytes: CONVERSATION_WINDOW_MAX_BYTES },
 ): WindowedRows {
-  const items = timelineItems(input);
+  const items = timelineItems(rowsInWindow(input));
   const { taken, oldestIndex } = takeNewest(items, budget);
   const inMemory = windowOf(items, taken, oldestIndex, transcript);
   // PAN-5211 D13: a bounded conversation always has older history, on disk.
@@ -169,8 +188,10 @@ export function selectInitialWindow(
 
   // Pinned entries sit older than the cursor and never move it.
   const pinned: TimelineItem[] = [];
-  for (let i = oldestIndex - 1; i >= 0 && pinned.length < WINDOW_PINNED_OPEN_TOOLS_MAX; i--) {
-    const item = items[i]!;
+  const held = new Set<ChatMessage | WorkLogEntry>(items.map((item) => item.entry));
+  const older = [...timelineItems(input).filter((item) => !held.has(item.entry)), ...items.slice(0, oldestIndex)];
+  for (let i = older.length - 1; i >= 0 && pinned.length < WINDOW_PINNED_OPEN_TOOLS_MAX; i--) {
+    const item = older[i]!;
     if (item.kind === 'work' && isOpenTool(item.entry)) pinned.push(toWire(item));
   }
 
@@ -179,7 +200,7 @@ export function selectInitialWindow(
 
 /** PAN-6469: the newest `limit` rows, with no pinned open tools — a bounded first read for `?limit=N` without `before`. */
 export function selectNewest(input: WindowInput, limit: number, transcript?: string): WindowedRows {
-  const items = timelineItems(input);
+  const items = timelineItems(rowsInWindow(input));
   const { taken, oldestIndex } = takeNewest(items, { maxRows: limit, maxBytes: CONVERSATION_WINDOW_MAX_BYTES });
   const inMemory = windowOf(items, taken, oldestIndex, transcript);
   const window = (input.historyStartOffset ?? 0) > 0 ? { ...inMemory, hasOlder: true, bounded: true } : inMemory;
@@ -187,9 +208,37 @@ export function selectNewest(input: WindowInput, limit: number, transcript?: str
 }
 
 /** FR-4: the page of entries strictly older than `before`. */
-export function selectPageBefore(input: WindowInput, before: TimelineKey, limit: number, transcript?: string): WindowedRows {
-  const items = timelineItems(input).filter((item) => compareTimelineKeys(item.key, before) < 0);
-  const { taken, oldestIndex } = takeNewest(items, { maxRows: limit, maxBytes: CONVERSATION_WINDOW_MAX_BYTES });
+export function selectPageBefore(
+  input: WindowInput,
+  before: TimelineKey,
+  limit: number,
+  transcript?: string,
+  maxBytes = CONVERSATION_WINDOW_MAX_BYTES,
+): WindowedRows {
+  const items = timelineItems(rowsInWindow(input)).filter((item) => compareTimelineKeys(item.key, before) < 0);
+  const { taken, oldestIndex } = takeNewest(items, { maxRows: limit, maxBytes });
+  return { ...splitSorted(taken), window: windowOf(items, taken, oldestIndex, transcript) };
+}
+
+/**
+ * PAN-7155: the newest `limit` rows by position in the file. A page read from disk is a byte range, and
+ * the next page ends where this one's oldest record starts, so rows are chosen by record offset, not by
+ * time: a record with a late timestamp is not lost, and a record's rows stay on one page.
+ */
+export function selectNewestRecords(
+  input: WindowInput,
+  limit: number,
+  transcript?: string,
+  maxBytes = CONVERSATION_WINDOW_MAX_BYTES,
+): WindowedRows {
+  const items = timelineItems(input).sort((a, b) => a.key[1] - b.key[1]);
+  const newest = takeNewest(items, { maxRows: limit, maxBytes });
+  const taken = [...newest.taken];
+  let oldestIndex = newest.oldestIndex;
+  while (oldestIndex > 0 && items[oldestIndex - 1]!.key[1] === items[oldestIndex]!.key[1]) {
+    oldestIndex -= 1;
+    taken.push(toWire(items[oldestIndex]!));
+  }
   return { ...splitSorted(taken), window: windowOf(items, taken, oldestIndex, transcript) };
 }
 

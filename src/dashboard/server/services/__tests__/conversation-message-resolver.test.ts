@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe('resolveConversationMessageLocator', () => {
-  it('maps a byte offset inside a JSONL message line to the rendered message id and index', async () => {
+  it('maps a byte offset inside a JSONL message line to the rendered message id', async () => {
     const dir = makeTmpDir();
     const filePath = join(dir, 'session.jsonl');
     const first = line(message('msg-user', 'user', 'first message', '2026-06-02T01:00:00.000Z'));
@@ -47,8 +47,7 @@ describe('resolveConversationMessageLocator', () => {
 
     expect(locator).toEqual({
       messageId: 'msg-assistant',
-      messageIndex: 1,
-      sequence: 1,
+      sequence: Buffer.byteLength(first, 'utf8'),
       byteOffset: Buffer.byteLength(first, 'utf8') + 10,
     });
   });

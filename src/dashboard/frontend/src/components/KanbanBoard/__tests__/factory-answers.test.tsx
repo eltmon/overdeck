@@ -17,7 +17,7 @@ import { respondToChannelPermission } from '../../../App/api';
 import { BoardDecision } from '../factory-answers';
 
 vi.mock('../../../lib/planAction', () => ({ postPlanAction: vi.fn(async () => ({ ok: true })) }));
-vi.mock('../../../App/api', () => ({ respondToChannelPermission: vi.fn(async () => {}), fetchConfirmations: vi.fn(async () => []) }));
+vi.mock('../../../App/api', () => ({ respondToChannelPermission: vi.fn(async () => {}) }));
 vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -150,7 +150,6 @@ describe('strip-routing (PAN-6511)', () => {
   function dialogsProbeWrapper(rows: unknown[] = []) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     queryClient.setQueryData(['conv-ask-user-question'], rows);
-    queryClient.setQueryData(['confirmations'], []);
     return ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children);
   }
 

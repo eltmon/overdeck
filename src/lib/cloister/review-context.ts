@@ -15,7 +15,9 @@ import { promisify } from 'util';
 import { Effect } from 'effect';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { findPlanSync, readPlan } from '../xbrief/io.js';
+import { externalReviewPlanPath } from '../xbrief/external-review-plan.js';
 import { scanStubUi, type StubUiFinding } from './lint-stub-ui.js';
+import { formatAuthorReplies, readAuthorReplies, type AuthorReplies } from './author-replies.js';
 import { fetchCodeRabbitFindings, type CodeRabbitFinding } from './coderabbit-ingestion.js';
 import { SAST_LATEST_RELATIVE_PATH, sastFindingsForReview, type ReviewSemgrepFindings, type SastLatestRecord } from './sast-gate.js';
 import { findXBriefByIssueSync } from '../xbrief/lifecycle-io.js';
@@ -104,6 +106,8 @@ export interface ReviewContextManifest {
   policyNotes: string[];
   stubUiFindings: StubUiFinding[];
   codeRabbitFindings: CodeRabbitFinding[];
+  /** The author's replies to the last verdict, filtered and quoted (PAN-7298); null in a first round. */
+  authorReplies?: AuthorReplies | null;
   /** PAN-4590: the `sast` gate's findings and new suppressions for these heads. */
   semgrepFindings: ReviewSemgrepFindings;
   manifestPath: string;
@@ -236,7 +240,7 @@ interface PlanReviewRequirements {
 
 async function extractPlanReviewRequirements(workspace: string, issueId: string): Promise<PlanReviewRequirements> {
   // Try workspace-local spec first
-  const planPath = findPlanSync(workspace);
+  const planPath = externalReviewPlanPath(issueId, workspace) ?? findPlanSync(workspace);
   if (planPath) {
     try {
       const doc = await Effect.runPromise(readPlan(planPath));
@@ -376,7 +380,7 @@ export function formatTier1Summary(
   manifest: Pick<
     ReviewContextManifest,
     | 'issueId' | 'branch' | 'headSha' | 'repos' | 'changedFiles' | 'acceptanceCriteria' | 'nonGoals' | 'traces' | 'policyNotes' | 'stubUiFindings' | 'codeRabbitFindings' | 'diff' | 'largeChangeset'
-  > & Partial<Pick<ReviewContextManifest, 'semgrepFindings'>>,
+  > & Partial<Pick<ReviewContextManifest, 'semgrepFindings' | 'authorReplies'>>,
 ): string {
   const lines: string[] = [];
 
@@ -487,6 +491,7 @@ export function formatTier1Summary(
   }
 
   lines.push(...formatSemgrepSection(manifest.semgrepFindings));
+  lines.push(...formatAuthorReplies(manifest.authorReplies));
 
   lines.push('');
   lines.push(`Diff stat: ${manifest.diff.stat}`);
@@ -545,7 +550,9 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
   // checkout records for the root, never the root's own `.git` file; a root
   // that is no worktree of it throws here, before any git runs.
   const roots = await resolveTrustedWorkspaceRepoRoots(issueId, workspace);
-  const isPolyrepo = roots.some(root => root.isPolyrepo);
+  // PAN-6944: a members workspace is reviewed like a wrapper: every member's
+  // diff, paths prefixed by project key so equal file names stay distinct.
+  const isPolyrepo = roots.some(root => root.isPolyrepo || root.layout === 'members');
 
   const perRepo = await Promise.all(roots.map(async root => {
     const prefix = isPolyrepo ? `${root.repoKey}/` : '';
@@ -603,7 +610,7 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
     fileCount: repo.changedFiles.length,
   }));
 
-  const [planRequirements, policyNotes, codeRabbitFindings, semgrepFindings] = await Promise.all([
+  const [planRequirements, policyNotes, codeRabbitFindings, semgrepFindings, authorReplies] = await Promise.all([
     extractPlanReviewRequirements(workspace, issueId),
     readPolicyNotes(workspace),
     fetchCodeRabbitFindings({ workspace, branch: currentBranch }).catch((err) => {
@@ -611,6 +618,7 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
       return [] as CodeRabbitFinding[];
     }),
     readSemgrepFindings(workspace, new Map(perRepo.map(repo => [repo.root.repoKey, repo.headSha]))),
+    readAuthorReplies(workspace, primary.root.dir, currentBranch),
   ]);
 
   const fileCount = changedFiles.length;
@@ -642,6 +650,7 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
     stubUiFindings,
     codeRabbitFindings,
     semgrepFindings,
+    authorReplies,
     manifestPath,
   };
 

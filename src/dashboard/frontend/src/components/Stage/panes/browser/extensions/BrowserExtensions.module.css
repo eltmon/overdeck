@@ -72,6 +72,11 @@
   background: var(--foreground);
 }
 
+/* Without a color of its own the badge stands on --foreground, which is light in dark mode. */
+.badge:not([style]) {
+  color: var(--extension-badge-ink, #fff);
+}
+
 .hint {
   position: absolute;
   z-index: 31;

@@ -9,7 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ora } from 'ora';
 
 import { NOT_RUNNING } from '../machines-call.js';
-import { type StartRemoteDeps, startRemoteWorkAgent } from '../start-remote.js';
+import { markInProgress, type StartRemoteDeps, startRemoteWorkAgent } from '../start-remote.js';
+
+// PAN-7108 (WI-8, reopen-remote-gate): markInProgress checks trackerOwnsStatus itself.
+const { trackerOwnsStatusMock } = vi.hoisted(() => ({ trackerOwnsStatusMock: vi.fn(() => false) }));
+vi.mock('../../../lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: trackerOwnsStatusMock,
+}));
 
 const ENV = '3f2c1b7e-9a4d-4c2b-8e1f-0a1b2c3d4e5f';
 const PROJECT = '/home/me/Projects/overdeck';
@@ -116,5 +123,21 @@ describe('startRemoteWorkAgent (PAN-4734 WI-9)', () => {
     const { deps, run } = harness();
     await run({ model: '', dryRun: true });
     expect(deps.post).not.toHaveBeenCalled();
+  });
+});
+
+describe('markInProgress (PAN-7108, reopen-remote-gate)', () => {
+  beforeEach(() => {
+    trackerOwnsStatusMock.mockReturnValue(false);
+  });
+
+  it('prints that the ticket status was left to the tracker and makes no tracker call', async () => {
+    trackerOwnsStatusMock.mockReturnValue(true);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await markInProgress('MIN-1', false);
+
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Ticket status left to the tracker'));
+    log.mockRestore();
   });
 });

@@ -25,9 +25,30 @@ const RESERVE_RULES: Record<keyof GovernorReservesGb, ReserveRule> = {
   recovery: { pct: 0.25, floor: 12, cap: 0.35 },
 };
 
-export function computeGovernorReserveDefaultsGb(totalGb: number): GovernorReservesGb {
+/**
+ * PAN-7076: shares of RAM for a Mac under 40 GB. macOS fills memory with
+ * compressed app pages, so a small Mac in normal use has less available memory
+ * than a Linux host of the same size, and the rules above would hold it.
+ */
+const SMALL_MAC_MAX_GB = 40;
+const SMALL_MAC_RESERVE_PCT: Record<keyof GovernorReservesGb, number> = {
+  hard: 0.05,
+  soft: 0.10,
+  watch: 0.15,
+  recovery: 0.20,
+};
+
+export function computeGovernorReserveDefaultsGb(
+  totalGb: number,
+  platform: NodeJS.Platform = process.platform,
+): GovernorReservesGb {
   const result = {} as GovernorReservesGb;
+  const smallMac = platform === 'darwin' && totalGb < SMALL_MAC_MAX_GB;
   for (const key of Object.keys(RESERVE_RULES) as (keyof GovernorReservesGb)[]) {
+    if (smallMac) {
+      result[key] = SMALL_MAC_RESERVE_PCT[key] * totalGb;
+      continue;
+    }
     const rule = RESERVE_RULES[key];
     result[key] = Math.min(Math.max(rule.pct * totalGb, rule.floor), rule.cap * totalGb);
   }

@@ -1,14 +1,16 @@
 import type { BrowserStreamInput, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect, Exit, Queue, Scope } from 'effect';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ViewerOutput } from '../host-types.js';
 import { pageOrigin } from '../page-dialogs.js';
+import { CONTROL_RESTORE_DELAY_MS } from '../tab-control.js';
 import { hostHarness, settle, stopServerBrowser, type FakePage, type HostHarness } from './browser-host-fakes.js';
 
 // PAN-6038 (WI-8): JavaScript dialogs are held for the controller and shown to every viewer.
 
 afterEach(async () => {
+  vi.useRealTimers();
   await stopServerBrowser();
 });
 
@@ -152,6 +154,37 @@ describe('attaching while a dialog holds the page (PAN-6038)', () => {
     void Effect.runPromise(Scope.close(scope, Exit.void))
     await settle()
     const second = await attach(harness, snapshot.tabId)
+    const control = await second.control()
+    expect(control).toMatchObject({ controller: 'you', dialog: { type: 'confirm', message: 'Delete order 1042?' } })
+    await second.send({ type: 'dialog', accept: true })
+    expect(dialog.answers).toEqual([{ accept: true, text: undefined }])
+  })
+
+  it("lets the restored viewer answer a dialog the disconnected controller's click is blocked on (PAN-6951)", async () => {
+    const harness = hostHarness()
+    const { snapshot, page } = await openTab(harness)
+    const host = await harness.host()
+    const scope = await Effect.runPromise(Scope.make())
+    const first = await Effect.runPromise(
+      host.attachViewer({ tabId: snapshot.tabId, canOperate: true, maxWidth: 1280, maxHeight: 800, quality: 70 }).pipe(Scope.provide(scope)),
+    )
+    const cdp = harness.context.viewerCdps.get(page)!.at(-1)!
+    // The page's click handler calls confirm(): Chromium answers the release only after the dialog closes.
+    const dialog = new FakeDialog('confirm', 'Delete order 1042?')
+    cdp.hold = (method, params) => {
+      if (method !== 'Input.dispatchMouseEvent' || (params as { type?: string }).type !== 'mouseReleased') return undefined
+      page.emit('dialog', dialog)
+      return new Promise<void>(() => {})
+    }
+    void Effect.runPromise(first.input({ type: 'mouse', action: 'down', x: 5, y: 5, button: 'left', buttons: 1, clickCount: 1, modifiers: 0 }))
+    void Effect.runPromise(first.input({ type: 'mouse', action: 'up', x: 5, y: 5, button: 'left', buttons: 0, clickCount: 1, modifiers: 0 }))
+    await settle()
+    // B is already attached and watches while the blocked controller's click holds the dialog.
+    const second = await attach(harness, snapshot.tabId)
+    await second.control()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    void Effect.runPromise(Scope.close(scope, Exit.void))
+    await vi.advanceTimersByTimeAsync(CONTROL_RESTORE_DELAY_MS)
     const control = await second.control()
     expect(control).toMatchObject({ controller: 'you', dialog: { type: 'confirm', message: 'Delete order 1042?' } })
     await second.send({ type: 'dialog', accept: true })

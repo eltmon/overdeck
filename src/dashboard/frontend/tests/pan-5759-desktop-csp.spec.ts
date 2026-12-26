@@ -33,6 +33,7 @@ import type { DashboardSnapshot } from '@overdeck/contracts';
 import { dashboardScriptPolicy, servedFileEtag } from '../../../../apps/desktop/src/csp-policy';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { createEventLog, type EventLog } from './fixtures/event-log.js';
 
 test.setTimeout(60_000);
 
@@ -67,9 +68,9 @@ interface ServedDocument {
 
 interface Detectors {
   documents: ServedDocument[];
-  reports: string[];
+  reports: EventLog<string>;
   consoleHits: string[];
-  workerUrls: string[];
+  workerUrls: EventLog<string>;
 }
 
 /**
@@ -82,7 +83,7 @@ async function openWithPolicy(
   contextOptions: BrowserContextOptions = {},
 ): Promise<{ page: Page; record: Detectors; close: () => Promise<void> }> {
   const context = await browser.newContext(contextOptions);
-  const record: Detectors = { documents: [], reports: [], consoleHits: [], workerUrls: [] };
+  const record: Detectors = { documents: [], reports: createEventLog(), consoleHits: [], workerUrls: createEventLog() };
 
   // The catch-all first: Playwright gives routes registered later priority.
   await context.route('**/*', async (route, request) => {
@@ -138,7 +139,7 @@ async function expectNoViolations(page: Page, record: Detectors): Promise<void> 
   await page.waitForTimeout(SETTLE_MS);
   expect({
     violations: await violations(page),
-    reports: record.reports,
+    reports: record.reports.entries,
     consoleHits: record.consoleHits,
   }).toEqual({ violations: [], reports: [], consoleHits: [] });
 }
@@ -201,7 +202,7 @@ test('/context loads Monaco and its editor worker under the policy', async ({ br
   try {
     await page.goto(`${dashboard.baseUrl}/context`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.monaco-editor').first()).toBeVisible({ timeout: 30_000 });
-    await expect.poll(() => record.workerUrls.some((url) => url.includes('editor.worker')), { timeout: 15_000 }).toBe(true);
+    await record.workerUrls.until((url) => url.includes('editor.worker'));
     expectPolicyApplied(record);
     await expectNoViolations(page, record);
   } finally {
@@ -369,8 +370,7 @@ test.describe('negative controls: every detector fires', () => {
       });
       // The main-thread eval above also sent a report, so require one whose
       // document is the blob worker.
-      const fromBlobWorker = () => record.reports.filter((report) => /"document-uri":"blob/.test(report)).length;
-      await expect.poll(fromBlobWorker, { timeout: 15_000 }).toBeGreaterThan(0);
+      await record.reports.until((report) => /"document-uri":"blob/.test(report));
 
       // PRD D-8: the main document must not run a blob: script. PAN-6182: a blocked blob: script
       // must not start the dashboard's asset recovery either. recovery.tsx is the only code that

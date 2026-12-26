@@ -22,7 +22,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 fail=0
 
@@ -75,6 +75,19 @@ ban_pattern() {
   fi
 }
 
+# Fills `matching` with the files that match a pattern. One rg answers for the
+# whole list (PAN-7178); require_reference and ban_pattern then run only for a
+# file that breaks its rule, and print the violation.
+declare -A matching
+find_matching() {
+  local pattern="$1" file
+  shift
+  matching=()
+  while IFS= read -r file; do
+    matching["$file"]=1
+  done < <(rg -l -e "$pattern" -- "$@" 2>/dev/null || true)
+}
+
 TMUX_PROBE_BASELINE="scripts/tmux-session-exists-baseline.txt"
 TMUX_PROBE_HEADER_1="# tmux sessionExists ratchet baseline (PAN-5652). Rows: <count> <path>."
 TMUX_PROBE_HEADER_2="# Lower with: bash scripts/lint-liveness.sh --update"
@@ -104,12 +117,10 @@ tmux_probe_files() {
 # One "<count> <path>" row per importing file: its non-comment lines that name
 # sessionExists or sessionExistsSync (imports, calls and seams alike).
 tmux_probe_counts() {
-  local root="$1" file n
-  while IFS= read -r file; do
-    [[ -z "$file" ]] && continue
-    n=$(grep -E "$TMUX_PROBE_NAME" "$file" | grep -cvE '^[[:space:]]*(//|\*|/\*)' || true)
-    if (( ${n:-0} > 0 )); then echo "$n $file"; fi
-  done < <(tmux_probe_files "$root") | sort -k2
+  local root="$1"
+  { tmux_probe_files "$root" | tr '\n' '\0' | xargs -0 -r grep -HE "$TMUX_PROBE_NAME" -- || true; } \
+    | { grep -vE '^[^:]*:[[:space:]]*(//|\*|/\*)' || true; } \
+    | awk -F: '{ count[$1]++ } END { for (file in count) print count[file] " " file }' | sort -k2
 }
 
 tmux_probe_baseline_rows() { sed -E '/^[[:space:]]*(#|$)/d' "$1" | sort -k2; }
@@ -164,9 +175,11 @@ update_tmux_probe_baseline() {
 
 check_all() {
   # The oracle module must exist and export the three entry points.
-  require_reference "$LIVENESS_MODULE" 'export async function isAlive' 'liveness module'
-  require_reference "$LIVENESS_MODULE" 'export function isIdle' 'liveness module'
-  require_reference "$LIVENESS_MODULE" 'export function idleAgeMs' 'liveness module'
+  local entry module=""
+  [[ ! -f "$LIVENESS_MODULE" ]] || module="$(< "$LIVENESS_MODULE")"
+  for entry in 'export async function isAlive' 'export function isIdle' 'export function idleAgeMs'; do
+    [[ "$module" == *"$entry"* ]] || require_reference "$LIVENESS_MODULE" "$entry" 'liveness module'
+  done
 
   # PAN-3926: no synchronous liveness door. A sync probe can only ask tmux
   # (Herdr answers over an async socket), so it reads every Herdr agent dead.
@@ -177,21 +190,28 @@ check_all() {
 
   # Each migrated consumer delegates to the oracle (specifier is
   # './liveness.js' from inside src/lib/agents, '../agents/liveness.js' elsewhere)...
-  local file
+  local file oracle_import="['\"](\\./|\\.\\./)(agents/)?liveness\\.js['\"]"
+  local private_predicate='sessionExists\(|sessionExistsSync\(|pane_dead'
+  find_matching "$oracle_import" "${CONSUMERS[@]}"
   for file in "${CONSUMERS[@]}"; do
-    require_reference "$file" "['\"](\\./|\\.\\./)(agents/)?liveness\\.js['\"]" "$file"
+    [[ -n "${matching["$file"]:-}" ]] || require_reference "$file" "$oracle_import" "$file"
   done
 
   # ...and none of them keeps a private predicate.
+  find_matching "$private_predicate" "${CONSUMERS[@]}"
   for file in "${CONSUMERS[@]}"; do
-    ban_pattern "$file" 'sessionExists\(|sessionExistsSync\(|pane_dead' "$file"
+    [[ -z "${matching["$file"]:-}" ]] || ban_pattern "$file" "$private_predicate" "$file"
   done
 
   # #4109: the former tmuxActive filters read the backend-aware door and never
   # the tmux-only flag.
+  local -A through_door=()
+  find_matching "$BACKEND_DOOR_PATTERN" "${TMUX_FLAG_CONSUMERS[@]}"
+  for file in "${!matching[@]}"; do through_door["$file"]=1; done
+  find_matching "$TMUX_FLAG_READ_PATTERN" "${TMUX_FLAG_CONSUMERS[@]}"
   for file in "${TMUX_FLAG_CONSUMERS[@]}"; do
-    require_reference "$file" "$BACKEND_DOOR_PATTERN" "$file"
-    ban_pattern "$file" "$TMUX_FLAG_READ_PATTERN" "$file (reads the tmux-only tmuxActive flag)"
+    [[ -n "${through_door["$file"]:-}" ]] || require_reference "$file" "$BACKEND_DOOR_PATTERN" "$file"
+    [[ -z "${matching["$file"]:-}" ]] || ban_pattern "$file" "$TMUX_FLAG_READ_PATTERN" "$file (reads the tmux-only tmuxActive flag)"
   done
 
   # The retired idle module must not be re-imported anywhere.

@@ -31,6 +31,8 @@ const { parseSpawnGuardrailAcknowledgement, unacknowledgedSpawnGuardrailWarnings
 const { setCloisterEventStoreProvider } = await import('../event-store-provider.js');
 const deferred = await import('../deferred-handoff.js');
 
+const { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } = await import('../../network/start-hold.js');
+
 const T0 = Date.parse('2026-09-24T10:00:00.000Z');
 const MINUTE = 60_000;
 const ISSUE = 'PAN-4155';
@@ -565,5 +567,23 @@ describe('retryDeferredHandoffs', () => {
       expect(abandoned).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'gave-up' } });
       expect(appended.map((event) => event.type)).toContain('planning.failed');
     });
+  });
+});
+
+describe('after a start in low-data mode (PAN-7396)', () => {
+  beforeEach(() => beginStartHold('iPhone hotspot', T0 + 1));
+  afterEach(() => resetStartHoldForTests());
+
+  it('holds the hand-off past its window, then starts it once after the release', async () => {
+    for (let hour = 0; hour < 4; hour += 1) await tick(60);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(emitFinalFailure).not.toHaveBeenCalled();
+    expect(heldStart()?.items).toEqual([{ kind: 'handoff', id: ISSUE, label: `Start the work agent of ${ISSUE}`, issueId: ISSUE }]);
+
+    releaseStartHold();
+    spawn.mockResolvedValue({ spawned: true, agentId: 'agent-pan-4155' });
+    await tick();
+    await tick();
+    expect(spawn).toHaveBeenCalledTimes(1);
   });
 });

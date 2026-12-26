@@ -330,6 +330,27 @@ describe('reactive Cloister scheduler', () => {
     });
   });
 
+  it('records a start-door book refusal of a reactive plan spawn as a warning (PAN-6944)', async () => {
+    const refusal = Object.assign(new Error('Issue PAN-503 cannot start: Waiting for library tag v2.4.0.'), { name: 'BookStartRefusedError' });
+    vi.mocked(spawnRun).mockRejectedValueOnce(refusal);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await onIssueStateChange('PAN-503', 'in_planning');
+
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(emitActivityEntry).toHaveBeenCalledWith({
+      source: 'cloister',
+      level: 'warn',
+      audience: 'timeline',
+      message: 'PAN-503: Issue PAN-503 cannot start: Waiting for library tag v2.4.0.',
+      issueId: 'PAN-503',
+    });
+
+    logSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
   it('prefers the recorded planning model over roles.plan.autonomousModel', async () => {
     autonomousPlanMock.recordedModel = 'gpt-5.5';
 

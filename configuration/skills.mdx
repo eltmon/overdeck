@@ -61,7 +61,7 @@ skills:
 | Field | Type | Default | Writer |
 | --- | --- | --- | --- |
 | `url` | non-empty string | none; required unless the pack id is known | `pan skills pack add`, or the dashboard's **Add…** (`POST /api/skills/packs`) |
-| `ref` | non-empty string (tag, branch, or SHA) | none; `pstack`, `sageox`, `atlassian` and the video packs (`remotion`, `hyperframes`, `openmontage`, `video-use`) default it | `pan skills pack add\|update`, or the dashboard's **Add…** (`POST /api/skills/packs`) |
+| `ref` | non-empty string (tag, branch, or SHA) | none; `pstack`, `tstack`, `sageox`, `atlassian` and the video packs (`remotion`, `hyperframes`, `openmontage`, `video-use`) default it | `pan skills pack add\|update`, or the dashboard's **Add…** (`POST /api/skills/packs`) |
 | `commit` | 40 lowercase hex characters | the commit the ref resolved to | `pan skills pack add\|update`, or the dashboard's **Add…** (`POST /api/skills/packs`) |
 | `adapter` | one of `plain`, `claude-plugin`, `deft-readonly`, `gstack-runtime` | unset; resolved from `KNOWN_PACKS` or detection when absent | `pan skills pack add --adapter` only |
 | `browser` | `true` only | unset (no consent recorded) | `pan skills pack browser <id> on\|off` |
@@ -140,8 +140,12 @@ pipeline: deft
 Every write is committed in the plan home on its checked-out branch
 (normally `main`) as `chore(workspace): skill overrides for <ISSUE>` (or
 `chore(workspace): pipeline for <ISSUE>`) and pushed to that branch's
-upstream. When the push fails, the commit stays local and `pan skills set`
-prints `push pending: <reason>`.
+upstream, under the same [`commit_project_artifacts`](/configuration/projects)
+rule as order books: when it says no, the file is still written (or deleted,
+when you clear its last override) but that change stays uncommitted, and
+`pan skills set` prints the reason to stderr. When the push
+fails, the commit stays local and `pan skills set` prints `push pending:
+<reason>`.
 
 An issue file whose YAML fails to parse is read as empty, and the next
 `pan skills set --issue` rewrites the whole file with only the new value;

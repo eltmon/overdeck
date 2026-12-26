@@ -77,9 +77,13 @@ Links made before this change, in the old form (`http://localhost:3011/open?repo
 
 With only the desktop app, choose **Open in the desktop app** on the link page, and links open in the app window. See [Open code links in the app](/features/desktop-app#open-code-links-in-the-app).
 
+### xBRIEF plans
+
+`pan open <file>` shows an [xBRIEF plan](/features/planning#read-and-edit-a-plan-file) in the plan viewer. This also works for a plan in your home folder that no project contains: it opens over the dashboard, read-only unless it is inside a registered project. A position, such as `plan.xbrief.json:40`, opens a project's plan as JSON at that line. `pan open <file> --editor` still opens your external editor.
+
 ### Paths Overdeck cannot open
 
-- **A path outside every project.** `pan open` prints `<path> isn't in a registered project. Add it with: pan project add <folder>`. The `/open` link asks **Add it as a project?** and **Add project** opens the add-project dialog with that folder already chosen. The folder named is the git repository root (found with `git rev-parse --show-toplevel` in the file's parent folder), not just the file's immediate parent — so a file several directories deep in a repo still offers to register the repo's own root.
+- **A path outside every project** (except an xBRIEF plan in your home folder). `pan open` prints `<path> isn't in a registered project. Add it with: pan project add <folder>`. The `/open` link asks **Add it as a project?** and **Add project** opens the add-project dialog with that folder already chosen. The folder named is the git repository root (found with `git rev-parse --show-toplevel` in the file's parent folder), not just the file's immediate parent — so a file several directories deep in a repo still offers to register the repo's own root.
 - **A git worktree of a registered project.** When the folder's common `.git` directory matches a registered project's, the suggestion is `pan project add-target <key> --path <folder>` instead (PAN-6653): the worktree is checked out from a project you already have, so it registers as that project's target rather than as a new, unrelated project. The `/open` link shows this as a toast ("`<folder>` is a worktree of `<key>`. Register it with: `<command>`") instead of the Add-project dialog.
 - **A file inside a project's registered secondary target, or inside an active `--target-path` scratch workspace outside the project's own folder.** Both open read-only in the project's deck, under a `target:` root — see [File Explorer](/features/file-explorer#read-only-targets).
 - **A folder under a project's `workspaces/` that is not a feature or scratch workspace.** It answers `<path> is inside <project> but not in a feature or scratch workspace`.

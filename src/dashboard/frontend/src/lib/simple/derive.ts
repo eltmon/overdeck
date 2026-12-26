@@ -211,7 +211,7 @@ export function deriveSimpleIssue(
   return {
     issue,
     pipelineState,
-    rail: phaseRailState(pipelineState),
+    rail: phaseRailState(pipelineState, derived?.plan),
     display: userFacingDisplay({
       pipelineState,
       pendingInput: !!pendingInputAgent,

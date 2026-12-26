@@ -134,9 +134,13 @@ export async function handleConnectorPairing(credentialKind: CredentialKind, bod
 export async function handleConnectorNotices(credentialKind: CredentialKind): Promise<HttpServerResponse.HttpServerResponse> {
   const refused = rejectNonRoot(credentialKind);
   if (refused) return refused;
+  return noStore(jsonResponse({ notices: activeConnectorNotices() }));
+}
+
+/** The notices of connectors that are still paired. */
+export function activeConnectorNotices() {
   const active = new Set(listActiveRecordsOfKind('connector').map((record) => record.id));
-  const notices = listConnectorNotices().filter((notice) => active.has(notice.connectorId));
-  return noStore(jsonResponse({ notices }));
+  return listConnectorNotices().filter((notice) => active.has(notice.connectorId));
 }
 
 /** Dismiss a paired connector's "connected" notice (FR-15, root only). */

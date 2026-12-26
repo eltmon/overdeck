@@ -41,7 +41,7 @@ describe('classifyEntry — one case per precedence row', () => {
     ['1 question', entry({ id: 'a', state: 'blocked' }), { pendingInputKinds: ['askUserQuestion'], pendingQuestionPrompt: 'Which one?' },
       { kind: 'question', section: 'needs-you', tone: 'needs-you', label: 'question waiting', detail: 'Which one?' }],
     ['1 permission', entry({ id: 'a', state: 'blocked' }), { pendingInputKinds: ['permissionRequest'] },
-      { kind: 'permission', section: 'needs-you', tone: 'needs-you', label: 'permission prompt' }],
+      { kind: 'permission', section: 'needs-you', tone: 'needs-you', label: 'waiting for approval' }],
     ['1 plan approval', entry({ id: 'a', state: 'blocked' }), { pendingInputKinds: ['exitPlanMode'] },
       { kind: 'plan-approval', section: 'needs-you', tone: 'needs-you', label: 'plan approval' }],
     ['2 operator pause', entry({ id: 'a', pause: { by: 'operator', reason: 'lunch', since: null } }), {},

@@ -25,6 +25,8 @@ import type { Duplex } from 'node:stream';
 
 import type { BrowserTabOwner } from '@overdeck/contracts';
 
+import { guardConnections } from '../../connection-guard.js';
+
 export const LOCALHOST_LABEL_SUFFIX = '.preview.localhost';
 export const UNKNOWN_LABEL_MESSAGE = 'Unknown Overdeck localhost label.';
 const OWNER_SLUG_MAX_LENGTH = 30;
@@ -120,6 +122,7 @@ export class LocalhostLabelProxy {
     const server = http.createServer((request, response) => {
       this.handleRequest(request, response);
     });
+    guardConnections(server); // PAN-7249
     server.on('upgrade', (request, socket, head) => {
       this.handleUpgrade(request, socket, head);
     });

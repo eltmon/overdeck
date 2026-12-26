@@ -19,7 +19,7 @@
 # itself; the per-orbit fixture tests in src/lib/parked/__tests__/ assert
 # non-empty parkReason + unparkCondition for all ten.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 RESOLVER='src/lib/parked/resolver.ts'
 

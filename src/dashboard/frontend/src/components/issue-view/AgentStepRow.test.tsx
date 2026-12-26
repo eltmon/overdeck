@@ -29,7 +29,8 @@ vi.mock('lucide-react', async (importOriginal) => {
 });
 
 let runtimeById: Record<string, Partial<AgentRuntimeSnapshot>> = {};
-let costSessions: Array<{ sessionId: string; cost: number; tokenCount?: number }> = [];
+/** PAN-7320: US dollars by `issueId/agentId`, as the by-issue answer has them. */
+let agentCosts: Record<string, number> = {};
 
 vi.mock('../../lib/store', () => ({
   useDashboardStore: (selector: (state: { agentRuntimeById: typeof runtimeById }) => unknown) => (
@@ -74,8 +75,11 @@ vi.mock('../shared/ModelPicker/ModelPicker', () => ({
 }));
 
 vi.mock('../CommandDeck/ZoneCOverviewTabs/queries', () => ({
-  useIssueCostsQuery: () => ({ data: { sessions: costSessions } }),
   useWorkspaceQuery: () => ({ data: null }),
+}));
+
+vi.mock('../frame/deck/issueCostRows', () => ({
+  useAgentCost: (issueId: string | undefined, agentId: string) => agentCosts[`${issueId}/${agentId}`],
 }));
 
 vi.mock('../shared/ContextMenu', () => ({
@@ -179,7 +183,7 @@ function makeSession(overrides?: Partial<SessionNodeType>): SessionNodeType {
 describe('AgentStepRow', () => {
   beforeEach(() => {
     runtimeById = {};
-    costSessions = [];
+    agentCosts = {};
     sessionOutcome = null;
   });
 
@@ -270,7 +274,7 @@ describe('AgentStepRow', () => {
   });
 
   it('preserves all ten agent-row sections in the cockpit row surface', () => {
-    costSessions = [{ sessionId: 'agent-pan-821', cost: 1.25, tokenCount: 2000 }];
+    agentCosts = { 'PAN-821/agent-pan-821': 1.25 };
     const { container } = render(
       <AgentStepRow
         session={makeSession({
@@ -289,7 +293,7 @@ describe('AgentStepRow', () => {
     for (const section of AGENT_ROW_SECTIONS) {
       expect(container.querySelector(`[data-section="${section}"]`), section).toBeInTheDocument();
     }
-    expect(screen.getByText('$1.25 · 2k tok')).toHaveClass('cost');
+    expect(screen.getByText('$1.25')).toHaveClass('cost');
   });
 
   it('renders an approved verdict tick', () => {
@@ -513,5 +517,38 @@ describe('AgentStepRow usage-limit mark', () => {
     } finally {
       publishUsageLimitHold({ entries: [], run: null, autoResumeEnabled: true });
     }
+  });
+});
+
+describe('AgentStepRow agent cost (PAN-7320)', () => {
+  beforeEach(() => {
+    runtimeById = {};
+    agentCosts = {};
+    sessionOutcome = null;
+  });
+
+  const renderRail = (overrides?: Partial<SessionNodeType>) =>
+    render(<AgentStepRow session={makeSession(overrides)} issueId="PAN-821" density="rail" />);
+
+  it('shows the cost of a live agent in place of its running time, with the time in the tooltip', () => {
+    agentCosts = { 'PAN-821/agent-pan-821': 1.25 };
+    const { container } = renderRail();
+
+    expect(screen.getByText('$1.25')).toHaveAttribute('title', 'Cost of this agent so far. Running for 2m.');
+    expect(container.querySelector('[data-section="agent-row-duration"]')).toBeNull();
+  });
+
+  it('says only whose cost it is for an ended session', () => {
+    agentCosts = { 'PAN-821/agent-pan-821': 1.25 };
+    renderRail({ presence: 'ended', status: 'stopped' });
+
+    expect(screen.getByText('$1.25')).toHaveAttribute('title', 'Cost of this agent.');
+  });
+
+  it('shows the running time while the agent has no cost', () => {
+    const { container } = renderRail();
+
+    expect(container.querySelector('[data-section="agent-row-duration"]')).toHaveTextContent('2m');
+    expect(container.querySelector('[data-section="agent-row-cost"]')).toBeNull();
   });
 });

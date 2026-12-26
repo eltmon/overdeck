@@ -3,7 +3,7 @@ import type { AgentSnapshot } from '@overdeck/contracts'
 import { buildAgentsWorking } from '../agentsWorking'
 import { buildProjectResolver, type ConversationLike, type ResolverProject } from '../projectOf'
 
-type AgentLike = Pick<AgentSnapshot, 'id' | 'status' | 'role' | 'issueId'>
+type AgentLike = Pick<AgentSnapshot, 'id' | 'status' | 'role' | 'issueId' | 'runtime'>
 
 const projects: ResolverProject[] = [
   { key: 'od-registry', name: 'overdeck', path: '/home/u/Projects/overdeck', linearTeam: 'PAN' },
@@ -84,6 +84,26 @@ describe('buildAgentsWorking (PAN-5287 §6.6)', () => {
     const sum = Object.values(result.byRole).reduce((a, b) => a + b, 0)
     expect(sum).toBe(result.count)
     expect(result.count).toBe(9)
+  })
+
+  it('carries the ledger session id and the harness of a conversation and an agent (PAN-7208)', () => {
+    const conversations: ConversationLike[] = [
+      { name: '20261224-de65', tmuxSession: 'conv-20261224-de65', isWorking: true, harness: 'codex' },
+    ]
+    const agents = [agent('agent-pan-1', 'running', { runtime: 'claude-code' }), agent('agent-pan-2', 'running')]
+    const { rows } = buildAgentsWorking(agents, conversations, buildProjectResolver(projects, conversations))
+    expect(rows[0]).toMatchObject({ id: '20261224-de65', sessionId: 'conv-20261224-de65', harness: 'codex' })
+    expect(rows[0]).not.toHaveProperty('linked')
+    expect(rows[1]).toMatchObject({ sessionId: 'agent-pan-1', harness: 'claude-code' })
+    expect(rows[2]).toMatchObject({ sessionId: 'agent-pan-2' })
+    expect(rows[2]).not.toHaveProperty('harness')
+  })
+
+  it('marks a conversation on a linked machine (PAN-7208)', () => {
+    const conversations: ConversationLike[] = [{ name: '@desk/20261224-1a2b', tmuxSession: 'conv-20261224-1a2b', isWorking: true }]
+    const { rows } = buildAgentsWorking([], conversations, buildProjectResolver(projects, conversations))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ linked: true })
   })
 
   it('has every role key at zero when nothing is working', () => {

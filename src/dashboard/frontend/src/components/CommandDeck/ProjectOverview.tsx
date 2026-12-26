@@ -1,4 +1,5 @@
-import { useMemo, type Ref } from 'react';
+import { useState, type Ref } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDashboardStore } from '../../lib/store';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../types';
@@ -7,12 +8,23 @@ import {
   type IssueCostBreakdown,
   bucketFeaturePhase,
   groupPipelineEntries,
+  laneByIssue,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
+import { keptWords, SCAN_WORDS } from './projectScan';
 import { workLink } from '../../lib/work/workRoute';
 import { useAcceptanceProject } from '../factory-results';
 import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
-import { MergeTrain } from '../merge-train/train/MergeTrain';
+import { MergeTrainLine } from '../merge-train/train/MergeTrainLine';
+import { BacklogPanel } from '../backlog/list/BacklogPanel';
+import { writePickupLabels } from '../backlog/list/BacklogPickupMenuItems';
+import { IssueTableHead } from '../backlog/list/IssueTableHead';
+import { PICKUP_ORDER, nextIssueSort, type BacklogRow, type IssueSort } from '../backlog/list/backlogRows';
+import type { RowAction } from '../backlog/list/rowStatus';
+import { useProjectBacklog, type ProjectBacklog } from '../backlog/list/useProjectBacklog';
+import tableStyles from '../backlog/list/issueTable.module.css';
+import { openStartIssueDialog } from '../Stage/HomePane/startIssueDialogStore';
+import { openIssuePlanDialog } from '../Stage/HomePane/startIssue';
 
 export type { IssueCostBreakdown };
 // PAN-5294: the phase rule lives in pipeline-helpers so ProjectHome can read it
@@ -21,17 +33,32 @@ export { bucketFeaturePhase };
 
 interface ProjectOverviewProps {
   projectName: string;
-  /** projects.yaml key for this project — enables the merge train card (PAN-4753). */
+  /** projects.yaml key for this project — enables the merge train line (PAN-4753). */
   projectKey?: string;
   features: ProjectFeature[];
   issueCosts: Record<string, number>;
   issueCostDetails?: Record<string, IssueCostBreakdown>;
-  onSelectFeature: (feature: ProjectFeature) => void;
+  /** Open an issue (lane row, backlog row, merge train car). */
+  onOpenIssue: (issueId: string) => void;
   /** Upper-cased issue ids the project's Needs-you list names (PAN-5294 G-D6). */
   needsYouIssueIds?: ReadonlySet<string>;
   /** Attached to the In review lane so Home's In review fact can scroll to it. */
   inReviewRef?: Ref<HTMLDivElement>;
+  /** PAN-6397 FR-15: Home's agent data (the session trees) has not answered yet. */
+  agentsPending?: boolean;
+  /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
+  scan?: 'waiting' | 'failed';
+  /** With `scan`: when the rows from before the server's start were read. */
+  keptAt?: string;
+  /** FR-12: the project's issue prefixes; null while the registration loads. */
+  issuePrefixes: readonly string[] | null;
+  /** Opens the Start an issue dialog for the project (the empty line's link). */
+  onStartIssue?: () => void;
 }
+
+export const BACKLOG_LOADING = 'Loading the backlog…';
+export const BACKLOG_ERROR = 'The backlog could not be read.';
+export const BACKLOG_NONE = 'No backlog sequence for this project yet.';
 
 function derivedForFeature(
   feature: ProjectFeature,
@@ -66,50 +93,123 @@ function openFeedbackInWork(projectKey: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** PAN-6397 FR-6: "Backlog page" opens the backlog sequencer; PAN-1999: on this project. */
+function openBacklogPage(projectKey: string | null) {
+  const url = projectKey ? `/backlog?project=${encodeURIComponent(projectKey)}` : '/backlog';
+  window.history.pushState({ tab: 'backlog' }, '', url);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+/** PAN-6977: a lane of one uses the singular. Only one lane title is a plural noun. */
+const laneWords = (title: string, count: number) => (count === 1 && title === 'Parent tickets' ? 'parent ticket' : title.toLowerCase());
+
+/** FR-17: the lane counts, for example "1 building · 2 in review", empty lanes left out. */
+export function laneSummary(groups: ReadonlyArray<{ title: string; entries: readonly unknown[] }>): string {
+  const parts = groups.filter((g) => g.entries.length > 0).map((g) => `${g.entries.length} ${laneWords(g.title, g.entries.length)}`);
+  return parts.length > 0 ? parts.join(' · ') : 'nothing in flight';
+}
+
+/** PAN-7251: the counts so far, and that they are not all of them. */
+function scanSummary(groups: Parameters<typeof laneSummary>[0], scan: 'waiting' | 'failed', keptAt: string | undefined): string {
+  if (keptAt) return `${laneSummary(groups)} · ${keptWords(scan, keptAt)}`;
+  const some = groups.some((group) => group.entries.length > 0);
+  return some ? `${laneSummary(groups)} · more ${scan === 'waiting' ? 'may be loading' : 'not known'}` : SCAN_WORDS[scan].short;
+}
+
+function BacklogArea({ backlog, projectKey, filter, onClearFilter, sort, onOpenIssue, onRowAction }: {
+  backlog: ProjectBacklog;
+  projectKey: string | null;
+  filter: string;
+  onClearFilter: () => void;
+  sort: IssueSort;
+  onOpenIssue: (issueId: string) => void;
+  onRowAction: (row: BacklogRow, action: RowAction) => void;
+}) {
+  if (backlog.state === 'loading') {
+    return <div className={`${tableStyles.state} border-t border-border`} data-testid="backlog-loading">{BACKLOG_LOADING}</div>;
+  }
+  if (backlog.state === 'error') {
+    return (
+      <div className={`${tableStyles.state} border-t border-border`} data-testid="backlog-error">
+        <span>{BACKLOG_ERROR}</span>
+        <button type="button" className={tableStyles.linkButton} onClick={backlog.refetch}>Retry</button>
+      </div>
+    );
+  }
+  if (backlog.state === 'none') {
+    return (
+      <div className={`${tableStyles.state} border-t border-border`} data-testid="backlog-none">
+        <span>{BACKLOG_NONE}</span>
+        {/* PAN-1999 D-4: a project's first pass starts from the Backlog page. */}
+        <button type="button" className={tableStyles.linkButton} onClick={() => openBacklogPage(projectKey)}>Backlog page</button>
+      </div>
+    );
+  }
+  return (
+    <BacklogPanel
+      rows={backlog.rows}
+      filter={filter}
+      onClearFilter={onClearFilter}
+      sort={sort}
+      onOpenIssue={onOpenIssue}
+      onRowAction={onRowAction}
+      onOpenBacklogPage={() => openBacklogPage(projectKey)}
+    />
+  );
+}
+
 /**
- * PAN-5294 §5a — the project Home's Pipeline panel: a header with the listed
- * issue count and an Open in Work link, the lanes, then the merge train.
+ * PAN-5294 §5a, PAN-6397 — the project Home's Pipeline card: a header with
+ * the lane counts and the Work links, then one table holding the filter and
+ * column sort, the non-empty lanes, the merge train line, and the backlog.
  */
 export function ProjectOverview({
   projectKey,
   features,
   issueCosts,
-  issueCostDetails,
-  onSelectFeature,
+  onOpenIssue,
   needsYouIssueIds,
   inReviewRef,
+  agentsPending = false,
+  scan,
+  keptAt,
+  issuePrefixes,
+  onStartIssue,
 }: ProjectOverviewProps) {
   const derivedByIssueId = useDashboardStore(state => state.derivedIssueStateByIssueId);
   const acceptance = useAcceptanceProject(projectKey ?? null);
   const feedbackProjects = useFeedbackEnabledProjects(!!projectKey).projects;
   const feedbackEnabled = !!projectKey && feedbackProjects.some((project) => project.projectKey === projectKey);
+  const queryClient = useQueryClient();
+  const [filter, setFilter] = useState('');
+  const [sort, setSort] = useState<IssueSort>(PICKUP_ORDER);
 
-  const bucketedFeatures = useMemo<BucketedFeature[]>(
-    () => features.map(feature => {
-      const derived = derivedForFeature(feature, derivedByIssueId);
-      return {
-        feature,
-        derived,
-        phase: bucketFeaturePhase(feature, derived),
-      };
-    }),
-    [features, derivedByIssueId],
-  );
+  const bucketedFeatures: BucketedFeature[] = features.map(feature => {
+    const derived = derivedForFeature(feature, derivedByIssueId);
+    return { feature, derived, phase: bucketFeaturePhase(feature, derived) };
+  });
+  const groups = groupPipelineEntries(bucketedFeatures, { agentsPending });
+  const laneOf = laneByIssue(groups, { agentsPending });
+  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, laneIssueIds: new Set(laneOf.keys()), laneOf });
 
-  const listedCount = useMemo(
-    () => groupPipelineEntries(bucketedFeatures).reduce((sum, group) => sum + group.entries.length, 0),
-    [bucketedFeatures],
-  );
+  const onRowAction = (row: BacklogRow, action: RowAction) => {
+    if (action === 'start') openStartIssueDialog({ projectKey, query: row.issueId });
+    else if (action === 'plan') openIssuePlanDialog(row.issueId);
+    else if (action === 'unpark') void writePickupLabels(queryClient, row.issueId, { parked: false });
+    else onOpenIssue(row.issueId);
+  };
 
   return (
     <section aria-label="Pipeline" className="flex flex-col gap-2.5">
-      <div className="flex items-baseline gap-2.5">
-        <h3 className="text-[14px] font-semibold text-foreground">Pipeline</h3>
-        <span className="text-[12px] text-muted-foreground">{listedCount} {listedCount === 1 ? 'issue' : 'issues'}</span>
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <h3 className="shrink-0 text-[14px] font-semibold text-foreground">Pipeline</h3>
+        <span className="min-w-0 text-[12px] text-muted-foreground" data-testid="pipeline-summary">{scan ? scanSummary(groups, scan, keptAt) : laneSummary(groups)}</span>
+        {/* PAN-6977: the links keep their words on one line and wrap as whole links. */}
+        <div className="ml-auto flex flex-wrap justify-end gap-x-1">
         <button
           type="button"
           onClick={() => openInWork(projectKey ?? null)}
-          className="ml-auto rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           Open in Work
         </button>
@@ -118,7 +218,7 @@ export function ProjectOverview({
             type="button"
             data-testid="project-overview-delivery-metrics"
             onClick={() => openDeliveryMetrics(projectKey)}
-            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             Delivery metrics
           </button>
@@ -128,7 +228,7 @@ export function ProjectOverview({
             type="button"
             data-testid="project-overview-acceptance"
             onClick={() => openAcceptanceInWork(projectKey)}
-            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             Acceptance in Work
           </button>
@@ -138,33 +238,48 @@ export function ProjectOverview({
             type="button"
             data-testid="project-overview-feedback"
             onClick={() => openFeedbackInWork(projectKey)}
-            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             Feedback in Work
           </button>
         ) : null}
+        </div>
       </div>
 
-      <PipelineSection
-        entries={bucketedFeatures}
-        issueCosts={issueCosts}
-        issueCostDetails={issueCostDetails}
-        onSelectFeature={onSelectFeature}
-        needsYouIssueIds={needsYouIssueIds}
-        inReviewRef={inReviewRef}
-      />
-
-      {projectKey && (
-        <MergeTrain
-          placement="project"
-          projectKey={projectKey}
-          active
-          onNavigateIssue={(issueId) => {
-            const feature = features.find((f) => f.issueId.toUpperCase() === issueId.toUpperCase());
-            if (feature) onSelectFeature(feature);
-          }}
+      <div className={tableStyles.card} data-testid="pipeline-section">
+        <IssueTableHead
+          filter={filter}
+          onFilter={setFilter}
+          placeholder={backlog.state === 'ready' ? 'Filter the pipeline and backlog' : 'Filter the pipeline'}
+          sort={sort}
+          onSort={(key) => setSort((current) => nextIssueSort(current, key))}
+          onResetSort={() => setSort(PICKUP_ORDER)}
         />
-      )}
+        <PipelineSection
+          entries={bucketedFeatures}
+          issueCosts={issueCosts}
+          needsYouIssueIds={needsYouIssueIds}
+          inReviewRef={inReviewRef}
+          agentsPending={agentsPending}
+          scan={scan}
+          keptAt={keptAt}
+          filter={filter}
+          sort={sort}
+          nodeById={backlog.nodeById}
+          onOpenIssue={onOpenIssue}
+          onStartIssue={onStartIssue}
+        />
+        {projectKey && <MergeTrainLine projectKey={projectKey} active onNavigateIssue={onOpenIssue} />}
+        <BacklogArea
+          backlog={backlog}
+          projectKey={projectKey ?? null}
+          filter={filter}
+          onClearFilter={() => setFilter('')}
+          sort={sort}
+          onOpenIssue={onOpenIssue}
+          onRowAction={onRowAction}
+        />
+      </div>
     </section>
   );
 }

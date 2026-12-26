@@ -24,6 +24,8 @@ export const JIRA_API_BASE = 'https://api.atlassian.com/ex/jira/';
 export const JIRA_SITE_SCOPES = ['read:jira-work', 'write:jira-work', 'read:jira-user'] as const;
 export const JIRA_SCOPES = [...JIRA_SITE_SCOPES, 'offline_access'] as const;
 export const JIRA_PATHS = { install: '/i/jira/install', callback: '/i/jira/callback' } as const;
+/** PAN-6924 D-5: the page text while new Jira sign-ins are paused; the routes and the owner check (PAN-6957) share it. */
+export const JIRA_PAUSED_TEXT = 'New Jira sign-ins are paused for now. Jira sites that are already connected keep working.';
 export const JIRA_TIMEOUT_MS = 5_000;
 export const JIRA_REFRESH_TIMEOUT_MS = 4_000;
 

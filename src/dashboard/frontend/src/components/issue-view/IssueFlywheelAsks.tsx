@@ -1,9 +1,11 @@
-/** PAN-5684: the Flywheel's pending asks for one issue, above the progress card. */
+/** PAN-5684, PAN-7201: the Flywheel's pending asks, and agents' questions, for one issue, above the progress card. */
 import { AlertCircle, ExternalLink } from 'lucide-react';
 
 import { flywheelRowIssueIds, useFlywheelNeedsYouRows } from '../../lib/selectors/needsYou';
+import { questionIssueIds, useAgentQuestionFeed } from '../../lib/agentQuestions';
 import { targetHostLabel } from '../../lib/needsYouTarget';
 import type { NeedsYouRow } from '../flywheel/needsYouRows';
+import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 
 function AskRow({ row }: { row: NeedsYouRow }) {
   return (
@@ -36,13 +38,18 @@ export function IssueFlywheelAsks({ issueId, className }: { issueId: string; cla
   const rows = useFlywheelNeedsYouRows({ poll: false });
   const id = issueId.toUpperCase();
   const asks = rows.filter((row) => flywheelRowIssueIds(row).includes(id));
-  if (asks.length === 0) return null;
+  const questions = useAgentQuestionFeed({ poll: false }).questions.filter((question) => questionIssueIds(question).includes(id));
+  if (asks.length === 0 && questions.length === 0) return null;
   return (
     <section
       data-testid="issue-flywheel-asks"
-      aria-label="The Flywheel needs your decision"
+      aria-label="Needs your decision"
       className={`flex flex-col gap-2 ${className ?? ''}`}
     >
+      <AcceptRecommendations questions={questions} />
+      {questions.map((question) => (
+        <AgentQuestionCard key={question.id} question={question} />
+      ))}
       {asks.map((row) => (
         <AskRow key={row.key} row={row} />
       ))}

@@ -3,7 +3,7 @@
  * section placement (D6, D9), snooze presets (D12) and the wake label (D13).
  * No React. Every `now` is a parameter; nothing here calls Date.now().
  */
-import type { ConversationTreeNode, TreeConversation } from './conversation-tree';
+import { conversationNeedsYou, type ConversationTreeNode, type TreeConversation } from './conversation-tree';
 
 /**
  * The row fields these helpers read. A local type (like `TreeConversation`)
@@ -31,10 +31,10 @@ export function isSnoozed(conv: TriageConversation, now: number): boolean {
   return !Number.isNaN(until) && until > now;
 }
 
-/** D6 rule 1: the root or any descendant has a pending input. */
+/** D6 rule 1: the root or any descendant has a pending input or an unsent first message. */
 export function groupNeedsYou(node: ConversationTreeNode): boolean {
-  if ((node.conv.pendingInputCount ?? 0) > 0) return true;
-  return node.descendants.some((descendant) => (descendant.conv.pendingInputCount ?? 0) > 0);
+  if (conversationNeedsYou(node.conv)) return true;
+  return node.descendants.some((descendant) => conversationNeedsYou(descendant.conv));
 }
 
 /** D6: needsYou, else snoozed, else settled, else inbox — decided on the root. */

@@ -1,0 +1,154 @@
+/**
+ * PAN-7408: the notices about the network fit the window. Vitest applies no layout, so this measures
+ * boxes on an **isolated** dashboard whose `/api/network/status` is answered here.
+ *
+ * `npm run build` first. To save the pictures:
+ *   cd src/dashboard/frontend && NOTICE_SCREENSHOT_DIR=<dir> npx playwright test tests/pan-7408-network-notices.spec.ts
+ */
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { NetworkStatus } from '@overdeck/contracts';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedTokenRate, steadyLayout } from './fixtures/token-rate.js';
+
+test.setTimeout(180_000);
+
+const SHOTS = process.env.NOTICE_SCREENSHOT_DIR;
+/** Three agents at work, so that the bar is as full as the operator's. */
+const WORKING = ['Release notes draft', 'Calendar sync rollout', 'Theme contrast review'].map((title, i) => ({
+  id: i + 1, name: `rate-${i}`, tmuxSession: `conv-rate-${i}`, title, status: 'active', isWorking: true, cwd: '/tmp/pan-7408', issueId: null,
+  createdAt: '2026-12-24T08:00:00.000Z', endedAt: null, lastAttachedAt: '2026-12-24T08:00:00.000Z', sessionAlive: true, isFavorited: false,
+  model: 'claude-opus-5-5', effort: 'high',
+}));
+const NORMAL: NetworkStatus = { dataMode: { setting: 'normal', low: false, reason: null }, outages: [], gitHub: null, held: null };
+/** The longest text there is: offline, and no read since the start. */
+const OFFLINE = (): NetworkStatus => ({
+  ...NORMAL,
+  outages: [{ host: 'api.github.com', since: Date.now() - 42 * 60_000, retryAt: Date.now() + 60_000 }],
+  gitHub: { lastPulseAt: null, nextPulseAt: Date.now() + 60_000, failure: null, repositories: {} },
+});
+const HELD: NetworkStatus = {
+  ...NORMAL,
+  dataMode: { setting: 'auto', low: true, reason: 'iPhone hotspot' },
+  held: { since: 1, reason: 'iPhone hotspot', items: [{ kind: 'agent', id: 'agent-pan-12', label: 'Work agent for PAN-12', issueId: 'PAN-12' }] },
+};
+
+let dashboard: IsolatedDashboard;
+let userHome: string;
+test.beforeAll(async () => {
+  userHome = mkdtempSync(path.join(tmpdir(), 'pan-7408-home-'));
+  dashboard = await startIsolatedDashboard({ env: { HOME: userHome } });
+  seedTokenRate(dashboard.home);
+});
+test.afterAll(async () => {
+  await dashboard?.stop();
+  // The stopped server's children may still write there for a moment.
+  rmSync(userHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
+
+async function open(browser: Browser, width: number, status: NetworkStatus, url = '/'): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width, height: 844 } });
+  await context.addInitScript(() => localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false'));
+  await context.route('**/api/network/status', (route) => route.fulfill({ json: status }));
+  await context.route('**/api/conversations', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: WORKING }) : route.fallback()));
+  const page = await context.newPage();
+  await page.goto(`${dashboard.baseUrl}${url}`, { waitUntil: 'domcontentloaded' });
+  return page;
+}
+
+async function shoot(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+}
+
+test('every button of the top bar stays in the window beside the longest notice', async ({ browser }) => {
+  const page = await open(browser, 1600, OFFLINE());
+  const chip = page.getByTestId('network-status-chip');
+  await expect(chip).toContainText('GitHub data from before the start', { timeout: 30_000 });
+  await expect(page.getByTestId('low-cost-mode-pill')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('agents-menu-trigger')).toHaveAttribute('aria-label', /^3 agents working/, { timeout: 30_000 });
+  for (const width of [1600, 1440, 1366, 1280, 1152, 1024, 900, 768, 640]) {
+    await page.setViewportSize({ width, height: 844 });
+    await steadyLayout(page);
+    const seen = await page.evaluate(() => {
+      const chipBox = document.querySelector<HTMLElement>('[data-testid="network-status-chip"]')!;
+      const text = chipBox.firstChild!;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, text.textContent!.indexOf(' ·'));
+      return {
+        outside: [...document.querySelectorAll('[data-testid="topbar"] button')]
+          .filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > window.innerWidth)
+          .map((el) => el.getAttribute('aria-label') ?? el.getAttribute('title')),
+        shortened: chipBox.scrollWidth > chipBox.clientWidth,
+        shown: chipBox.getClientRects().length > 0,
+        signShown: document.querySelector('[data-testid="network-sign"] svg')!.getClientRects().length > 0,
+        sinceShows: range.getBoundingClientRect().right <= chipBox.getBoundingClientRect().right,
+      };
+    });
+    await shoot(page, `offline-${width}`);
+    expect(seen.outside, `outside the window at ${width} px`).toEqual([]);
+    // One of the two says it, never both and never none.
+    expect([seen.shown, seen.signShown], `chip and sign at ${width} px`).toEqual([width >= 900, width < 900]);
+    if (width >= 900) expect(seen.sinceShows, `"Offline since" and the time at ${width} px`).toBe(true);
+    if (width >= 1440) expect(seen.shortened, `shortened at ${width} px`).toBe(false);
+  }
+  await page.context().close();
+});
+
+test('a phone shows it at the health dot and says it in the health menu', async ({ browser }) => {
+  const page = await open(browser, 390, OFFLINE());
+  const pill = page.getByTestId('system-health-pill');
+  await expect(pill.getByTestId('network-sign').locator('svg')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('system-health-dot')).toBeVisible();
+  await expect(page.getByTestId('network-status-chip')).toBeHidden();
+  await shoot(page, 'phone-sign');
+  await pill.click();
+  const section = page.getByRole('dialog', { name: 'System health' }).getByRole('region', { name: 'Network' });
+  await expect(section).toContainText('GitHub has not answered since');
+  await expect(section).toContainText('can be out of date');
+  // Without scrolling: the menu is longer than the window.
+  await expect(section).toBeInViewport({ ratio: 1 });
+  await shoot(page, 'phone-menu');
+  await page.context().close();
+
+  const normal = await open(browser, 390, NORMAL);
+  await expect(normal.getByTestId('system-health-dot')).toBeVisible({ timeout: 30_000 });
+  await expect(normal.getByTestId('network-sign')).toHaveCount(0);
+  await normal.context().close();
+});
+
+test('/m says it in one line below its header', async ({ browser }) => {
+  const page = await open(browser, 390, OFFLINE(), '/m');
+  const line = page.getByTestId('network-line');
+  await expect(line).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Nothing needs you.')).toBeVisible({ timeout: 30_000 });
+  const button = line.getByRole('button');
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await shoot(page, 'm-line');
+  await button.click();
+  await expect(line).toContainText('Overdeck asks again by itself.');
+  await shoot(page, 'm-line-open');
+  await page.context().close();
+});
+
+test('on a phone the start notice has a row of its own', async ({ browser }) => {
+  const page = await open(browser, 390, HELD);
+  const banner = page.getByTestId('held-start-banner');
+  await expect(banner).toBeVisible({ timeout: 30_000 });
+  // A second notice, whatever this machine has set up.
+  await banner.evaluate((el) => el.insertAdjacentHTML('afterend', '<div class="flex min-w-0 flex-1 px-4 py-1"><p class="truncate text-xs">Another notice of this row</p></div>'));
+  await steadyLayout(page);
+  const boxes = await banner.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector('p')!);
+    return { width: el.getBoundingClientRect().width, textRight: range.getBoundingClientRect().right, buttonLeft: el.querySelector('button')!.getBoundingClientRect().left };
+  });
+  await shoot(page, 'phone-held');
+  expect(boxes.width).toBe(390);
+  expect(boxes.textRight).toBeLessThanOrEqual(boxes.buttonLeft);
+  await page.context().close();
+});

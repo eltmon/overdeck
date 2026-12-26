@@ -26,7 +26,7 @@
  * (non-marker-gated) migrateMemoryHomesToWorkspaces().
  */
 import { appendFile, mkdir, readdir, readFile, rename, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { readWorkspaceIdentity, resolveWorkspaceIdentityPath, writeWorkspaceIdentity } from '../memory/identity-record.js';
 import { runMemoryFtsStatement } from '../memory/fts-db.js';
 import { ensureParentDir, resolveMemoryBase, resolveMemoryRoot } from '../memory/paths.js';
@@ -206,7 +206,13 @@ export async function archiveDeadIssueWorkspaces(
   const result: ArchiveDeadIssueWorkspacesResult = { scanned: 0, archived: 0, skipped: 0, archivedIds: [] };
   for (const workspace of listWorkspaces({ kind: 'issue' })) {
     result.scanned += 1;
-    if (now - workspace.createdAt < DEAD_ROW_MIN_AGE_MS || await pathExists(workspace.path)) {
+    // PAN-7130: an unmounted disk must not read as every workspace's folder
+    // being gone — skip rather than archive when the parent is also absent.
+    if (
+      now - workspace.createdAt < DEAD_ROW_MIN_AGE_MS
+      || await pathExists(workspace.path)
+      || !(await pathExists(dirname(workspace.path)))
+    ) {
       result.skipped += 1;
       continue;
     }
@@ -380,4 +386,38 @@ export async function migrateMemoryHomesToWorkspacesOnce(): Promise<MigrateMemor
   await ensureParentDir(markerPath);
   await writeFile(markerPath, `${new Date().toISOString()}\n`, 'utf8').catch(() => {});
   return result;
+}
+
+// PAN-1990 WI-6 review fix: migration reads issue-workspace rows that
+// backfillIssueWorkspaces() creates, so it must not start until backfill has
+// SUCCEEDED — a `.catch().then()` chain (cycle 2's version of this) still
+// starts migration after a backfill rejection, causing an avoidable partial
+// scan against issue rows that were never created this boot. A skipped
+// migration here is still retried on the next boot: migrateMemoryHomesToWorkspacesOnce's
+// marker is only written once every scanned legacy home resolves, so no boot
+// can silently strand one.
+//
+// PAN-7130: the dead-row archive pass runs last, in its own try/catch — it
+// reads rows with getWorkspaceForIssue/listWorkspaces, which already skip
+// archived ones, so it must not run ahead of backfill either.
+export async function reconcileWorkspacesAtBoot(): Promise<void> {
+  try {
+    await backfillIssueWorkspaces();
+    await backfillMainWorkspaces();
+  } catch (err) {
+    console.warn('[workspaces] issue-worktree backfill failed:', (err as Error)?.message ?? err);
+    return;
+  }
+  try {
+    const result = await migrateMemoryHomesToWorkspacesOnce();
+    if (result) console.log(`[memory-migration] migrated ${result.migrated}/${result.scanned} legacy memory home(s), ${result.unresolvable.length} unresolvable`);
+  } catch (err) {
+    console.warn('[memory-migration] boot migration failed:', (err as Error)?.message ?? err);
+  }
+  try {
+    const result = await archiveDeadIssueWorkspaces();
+    if (result.archived > 0) console.log(`[workspaces] archived ${result.archived} issue workspace(s) whose folder is gone`);
+  } catch (err) {
+    console.warn('[workspaces] dead-row archive pass failed:', (err as Error)?.message ?? err);
+  }
 }

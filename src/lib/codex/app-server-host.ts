@@ -33,13 +33,14 @@ import { isEffortLevel } from '@overdeck/contracts';
 import { applyCodexPromptMemory, type CodexPromptMemoryInput, type CodexPromptMemoryResult } from './prompt-memory.js';
 import { codexLiveDropName, liveDropDir, writeLiveDrop } from '../plan-usage/live-drop.js';
 import { createWorkerTurnObserver } from './worker-turn-failure.js';
+import { CodexHostHookReview } from './app-server-host-hooks.js';
 
 type JsonRecord = Record<string, unknown>;
 
 export interface PendingAppServerRequest {
   id: string | number;
   method: string;
-  params?: unknown;
+  params?: unknown; receivedAt: string; // PAN-7057: dates an approval that waits
 }
 
 interface AppServerHostManager extends EventEmitter {
@@ -128,6 +129,7 @@ export class CodexAppServerHost {
   private exitHandling: Promise<void> = Promise.resolve();
   /** PAN-5567: `codex.permissionMode` from the managed `CODEX_HOME`; undefined without one (Codex's own config decides). */
   private readonly permissions: CodexThreadPermissions | undefined;
+  private readonly hooks = new CodexHostHookReview({ rpc: () => this.manager, cwd: () => this.options.cwd, codexHome: () => this.options.codexHome ?? codexHome(), appendEvent: (type, data) => this.appendEvent(type, data) });
 
   constructor(private readonly options: CodexAppServerHostOptions) {
     this.overdeckHome = options.overdeckHome ?? process.env.OVERDECK_HOME ?? join(homedir(), '.overdeck');
@@ -238,6 +240,7 @@ export class CodexAppServerHost {
       generation: this.generation,
       nativeEndpoint: this.nativeEndpointStatus(),
       navigationEpoch: this.navigationEpoch(),
+      hooksReview: this.hooks.current(),
     };
   }
 
@@ -276,6 +279,7 @@ export class CodexAppServerHost {
       if (name === 'interrupt') return await this.handleInterruptOp();
       if (name === 'revert' || name === 'turn-id') return await handleRewindHostOp(name, body, this.manager, (data) => this.appendEvent('op/revert', data));
       if (name === 'approval') return this.handleApprovalOp(body);
+      if (name === 'hooks-review') return await this.hooks.answer(body);
       if (name === 'user-input') return this.handleUserInputOp(body);
       return { status: 400, body: { error: `unsupported app-server op: ${name || '<missing>'}` } };
     } catch (error) {
@@ -317,6 +321,7 @@ export class CodexAppServerHost {
       memoryContextChars: memory.contextChars,
     });
     this.writePaneLine(`[user] ${content}`);
+    void this.hooks.refresh();
     await this.manager.startTurn(memory.text, {
       ...(requestedModel ? { model: requestedModel } : {}),
       ...(requestedEffort ? { effort: requestedEffort } : {}),
@@ -504,7 +509,7 @@ export class CodexAppServerHost {
       // Fail open: a request from any thread the manager did not positively
       // classify as foreign is pending until answered. Dropping one would hang
       // the turn (a sub-agent's approval, PAN-3835 review).
-      this.pendingRequests.set(String(message.id), { id: message.id, method: message.method, params: message.params });
+      this.pendingRequests.set(String(message.id), { id: message.id, method: message.method, params: message.params, receivedAt: new Date().toISOString() });
       const threadId = messageThreadId(message);
       if (threadId && this.scopeOf(threadId) === 'unknown') {
         this.writePaneLine(`[request #${message.id}] from unrecognized thread ${threadId}; showing it anyway`);

@@ -103,6 +103,21 @@ export class HerdrApiError extends Data.TaggedError('HerdrApiError')<{
   readonly cause?: unknown;
 }> {}
 
+/**
+ * The message for a failed Herdr call. A socket nothing listens on (refused
+ * after a host reboot, or missing) names the backend and the next step: the
+ * raw `connect ECONNREFUSED` reads as a fault of one conversation (PAN-7052).
+ */
+export function herdrFailureMessage(cause: HerdrApiError): string {
+  const code = (cause.cause as NodeJS.ErrnoException | undefined)?.code;
+  if (cause.code !== 'socket_error' || (code !== 'ECONNREFUSED' && code !== 'ENOENT')) return `${cause.code}: ${cause.message}`;
+  return `Herdr, the terminal backend, is not running or not accepting connections (${cause.message}). ${HERDR_DOWN_NEXT_STEP}`;
+}
+
+/** What the operator does when the Herdr session server is down. */
+export const HERDR_DOWN_NEXT_STEP =
+  'Run `pan sync` to start it; `pan doctor` shows its state.';
+
 /** The duplex the client talks to. `net.Socket` in production, a fake in tests. */
 export interface HerdrSocket {
   write(data: string): unknown;

@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createOrdersCommand,
@@ -21,7 +22,8 @@ import {
   runOrdersUnarchive,
   runOrdersUnqueue,
 } from '../../../src/cli/commands/orders.js';
-import { addItems, createBook } from '../../../src/lib/orders/writer.js';
+import { runOrdersItem } from '../../../src/cli/commands/orders-edit.js';
+import { addItems, createBook, setStatus } from '../../../src/lib/orders/writer.js';
 import type { ProjectConfig } from '../../../src/lib/projects.js';
 
 // Mock config so fetchDashboardOrderPhases never reads a real dashboard config file.
@@ -30,10 +32,11 @@ vi.mock('../../../src/lib/config.js', async (importOriginal) => ({
   getDashboardApiUrl: vi.fn(() => 'http://localhost:3011'),
 }));
 
-const { mockGetProjectSync, mockGetProjectPanPaths, mockStartFlywheelRun } = vi.hoisted(() => ({
+const { mockGetProjectSync, mockGetProjectPanPaths, mockStartFlywheelRun, mockFindProjectByPath } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn(),
   mockGetProjectPanPaths: vi.fn(),
   mockStartFlywheelRun: vi.fn(),
+  mockFindProjectByPath: vi.fn(),
 }));
 
 vi.mock('../../../src/lib/pan-dir/paths.js', async (importOriginal) => {
@@ -49,12 +52,16 @@ vi.mock('../../../src/lib/projects.js', async (importOriginal) => {
   return {
     ...actual,
     getProjectSync: mockGetProjectSync,
+    findProjectByPath: mockFindProjectByPath,
   };
 });
 
 vi.mock('../../../src/cli/commands/flywheel.js', () => ({
   startFlywheelRun: mockStartFlywheelRun,
 }));
+
+// PAN-7099: start tests that do not inject `headroomWarnings` get no lines, never the machine's real usage.
+vi.mock('../../../src/lib/plan-usage/headroom.js', () => ({ cliHeadroomWarnings: async () => [] }));
 
 const roots: string[] = [];
 const at = '2026-07-18T12:00:00.000Z';
@@ -63,34 +70,80 @@ function git(args: string[], cwd: string): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 }
 
-function gitFixture(): string {
-  const root = join(process.cwd(), `.test-orders-cli-${process.pid}-${roots.length}`);
+const TEMPLATE = join(process.cwd(), `.test-orders-cli-${process.pid}-template`);
+
+/** A repository with one pushed commit, and its origin at `<root>-origin.git`. */
+function buildRepository(root: string, options: { projectFiles?: boolean } = {}): void {
   const origin = `${root}-origin.git`;
-  roots.push(root, origin);
   mkdirSync(root, { recursive: true });
   git(['init'], root);
   git(['config', 'user.name', 'Orders CLI Test'], root);
   git(['config', 'user.email', 'orders-cli@example.com'], root);
   writeFileSync(join(root, 'README.md'), 'orders cli fixture\n', 'utf8');
   git(['add', 'README.md'], root);
+  if (options.projectFiles !== false) {
+    mkdirSync(join(root, '.pan', 'notes'), { recursive: true });
+    writeFileSync(join(root, '.pan', 'notes', 'fixture.md'), 'fixture\n', 'utf8');
+    git(['add', '.pan/notes/fixture.md'], root);
+  }
   git(['commit', '-m', 'seed'], root);
   git(['branch', '-M', 'main'], root);
   execFileSync('git', ['init', '--bare', origin], { encoding: 'utf8' });
   git(['remote', 'add', 'origin', origin], root);
   git(['push', '-u', 'origin', 'main'], root);
+}
+
+/** The repository is built once for the file and copied per test (PAN-2421). */
+function gitFixture(options: { projectFiles?: boolean } = {}): string {
+  const root = join(process.cwd(), `.test-orders-cli-${process.pid}-${roots.length}`);
+  roots.push(root, `${root}-origin.git`);
+  if (options.projectFiles === false) {
+    buildRepository(root, options);
+  } else {
+    cpSync(TEMPLATE, root, { recursive: true });
+    cpSync(`${TEMPLATE}-origin.git`, `${root}-origin.git`, { recursive: true });
+    const config = join(root, '.git', 'config');
+    writeFileSync(config, readFileSync(config, 'utf8').replace(`${TEMPLATE}-origin.git`, `${root}-origin.git`), 'utf8');
+  }
   return join(root, '.pan');
 }
+
+/** A `.pan` folder outside any repository, for tests that only read books. */
+function plainFixture(): string {
+  const root = mkdtempSync(join(tmpdir(), 'orders-cli-'));
+  roots.push(root);
+  return join(root, '.pan');
+}
+
+/**
+ * Puts a book on disk without a commit. An order command commits and pushes, about 20 git processes
+ * each, so a test runs only the commands that it is about (PAN-2421).
+ */
+async function prepareBook(panDir: string, name: string, issues: string[] = [], status?: Parameters<typeof setStatus>[2]): ReturnType<typeof createBook> {
+  let book = await createBook(panDir, { id: `2026-07-18-${name.toLowerCase().replaceAll(' ', '-')}`, name });
+  if (issues.length > 0) {
+    book = await addItems(panDir, book.id, issues.map((issue, i) => ({ issue, lane: 'A', order: i + 1, prereqs: [], reVerify: false })), 'operator', at);
+  }
+  return status ? setStatus(panDir, book.id, status) : book;
+}
+
+beforeAll(() => { buildRepository(TEMPLATE); });
+afterAll(() => {
+  for (const path of [TEMPLATE, `${TEMPLATE}-origin.git`]) rmSync(path, { recursive: true, force: true });
+});
 
 beforeEach(() => {
   mockGetProjectSync.mockReset().mockReturnValue(null);
   mockGetProjectPanPaths.mockReset().mockReturnValue(undefined);
   mockStartFlywheelRun.mockReset();
+  mockFindProjectByPath.mockReset().mockReturnValue(null);
 });
 
 afterEach(() => {
   while (roots.length) rmSync(roots.pop()!, { recursive: true, force: true });
   process.exitCode = undefined;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('pan orders commands', () => {
@@ -104,8 +157,10 @@ describe('pan orders commands', () => {
     const created = await runOrdersCreate('Refactor Campaign', deps);
     expect(created.id).toBe('2026-07-18-refactor-campaign');
 
-    await runOrdersAdd(created.id, ['PAN-1'], { lane: 'B' }, deps);
-    await runOrdersAdd(created.id, ['PAN-3'], { lane: 'B' }, deps);
+    await addItems(panDir, created.id, [
+      { issue: 'PAN-1', lane: 'B', order: 1, prereqs: [], reVerify: false },
+      { issue: 'PAN-3', lane: 'B', order: 2, prereqs: [], reVerify: false },
+    ], 'operator', at);
     const added = await runOrdersAdd(created.id, ['PAN-2'], {
       lane: 'B',
       after: 'PAN-1',
@@ -182,12 +237,13 @@ describe('pan orders commands', () => {
       'preview',
       'candidates',
       'check',
+      'add-epic',
     ]);
     for (const child of command.commands) {
       expect(child.options.map((option) => option.long)).toContain('--project');
     }
     const add = command.commands.find((child) => child.name() === 'add')!;
-    expect(add.options.map((option) => option.long)).toEqual(['--lane', '--after', '--reverify', '--prereqs', '--plan-at-pickup', '--project']);
+    expect(add.options.map((option) => option.long)).toEqual(['--lane', '--after', '--reverify', '--prereqs', '--plan-at-pickup', '--wait-for-release', '--member-project', '--project']);
     const move = command.commands.find((child) => child.name() === 'move')!;
     expect(move.options.map((option) => option.long)).toEqual(['--lane', '--order', '--project']);
     const list = command.commands.find((child) => child.name() === 'list')!;
@@ -223,17 +279,23 @@ describe('pan orders commands', () => {
     expect(logSpy).toHaveBeenCalledTimes(1);
     const printed = JSON.parse(logSpy.mock.calls[0]![0] as string) as { id: string };
     expect(printed.id).toBe(created.id);
-    // No dashboard runs in this test, so the check could not run — the one
-    // stderr line still proves the split: book on stdout, warnings on stderr.
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy.mock.calls[0]![0]).toContain('Could not check the added issues');
+    // No dashboard runs in this test, so the check could not run — one stderr
+    // line proves the split (book on stdout, warnings on stderr); the other
+    // is the PAN-6945 committed-write line from a seeded fixture.
+    const errorLines = errorSpy.mock.calls.map((call) => String(call[0]));
+    expect(errorLines).toHaveLength(2);
+    expect(errorLines.some((line) => line.includes('Could not check the added issues'))).toBe(true);
+    expect(errorLines.some((line) => /^Order book committed on main \([0-9a-f]{7}\) and pushed to origin\/main\.$/.test(line))).toBe(true);
     expect(process.exitCode).not.toBe(1);
   });
 
   it('list --json prints the books as JSON', async () => {
-    const panDir = gitFixture();
-    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
-    const created = await runOrdersCreate('JSON Campaign', deps);
+    const panDir = plainFixture();
+    const created = await prepareBook(panDir, 'JSON Campaign');
+    // The dashboard answers for this book. Otherwise the command asks a dashboard that runs on this machine,
+    // and starts the shared issue service when the answer does not match.
+    const fetchMock = vi.fn(async () => Response.json({ books: [{ id: created.id, phase: 'draft' }] }));
+    vi.stubGlobal('fetch', fetchMock);
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     const command = createOrdersCommand();
@@ -243,6 +305,7 @@ describe('pan orders commands', () => {
     const printed = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as Array<{ id: string }>;
     expect(printed.map((book) => book.id)).toContain(created.id);
     expect(exitSpy).toHaveBeenCalledWith(0);
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('resolves --project through the projects registry regardless of cwd', async () => {
@@ -288,8 +351,7 @@ describe('pan orders commands', () => {
   it('rejects queueing a non-draft book', async () => {
     const panDir = gitFixture();
     const deps = { panDir, now: () => new Date(at) };
-    const created = await runOrdersCreate('Already queued', deps);
-    await runOrdersQueue(created.id, deps);
+    const created = await prepareBook(panDir, 'Already queued', [], 'ready');
 
     await expect(runOrdersQueue(created.id, deps))
       .rejects.toThrow(`Order book ${created.id} must be draft before it can be queued`);
@@ -298,8 +360,7 @@ describe('pan orders commands', () => {
   it('unqueue moves a ready book to draft and commits', async () => {
     const panDir = gitFixture();
     const deps = { panDir, now: () => new Date(at) };
-    const created = await runOrdersCreate('Unqueueable', deps);
-    await runOrdersQueue(created.id, deps);
+    const created = await prepareBook(panDir, 'Unqueueable', [], 'ready');
 
     await expect(runOrdersUnqueue(created.id, deps)).resolves.toMatchObject({ status: 'draft' });
     expect((await runOrdersShow(created.id, deps)).status).toBe('draft');
@@ -322,9 +383,7 @@ describe('pan orders commands', () => {
   it('unarchive restores a complete book as draft', async () => {
     const panDir = gitFixture();
     const deps = { panDir, now: () => new Date(at) };
-    const created = await runOrdersCreate('Restorable', deps);
-    await runOrdersAdd(created.id, ['PAN-1'], {}, deps);
-    await runOrdersArchive(created.id, deps);
+    const created = await prepareBook(panDir, 'Restorable', ['PAN-1'], 'complete');
 
     await expect(runOrdersUnarchive(created.id, deps)).resolves.toMatchObject({ status: 'draft' });
     expect(git(['log', '-1', '--format=%s'], dirname(panDir))).toBe(`chore(orders): unarchive order book ${created.id}`);
@@ -333,12 +392,8 @@ describe('pan orders commands', () => {
   it('unarchive refuses when an issue belongs to another non-archived book', async () => {
     const panDir = gitFixture();
     const deps = { panDir, now: () => new Date(at) };
-    const old = await runOrdersCreate('Old', deps);
-    await runOrdersAdd(old.id, ['PAN-1'], {}, deps);
-    await runOrdersArchive(old.id, deps);
-    const fresh = await runOrdersCreate('Fresh', deps);
-    await runOrdersAdd(fresh.id, ['PAN-1'], {}, deps);
-    await runOrdersQueue(fresh.id, deps);
+    const old = await prepareBook(panDir, 'Old', ['PAN-1'], 'complete');
+    const fresh = await prepareBook(panDir, 'Fresh', ['PAN-1'], 'ready');
 
     await expect(runOrdersUnarchive(old.id, deps))
       .rejects.toThrow(`Order book ${old.id} cannot be restored: PAN-1 already belongs to order book ${fresh.id}`);
@@ -346,17 +401,14 @@ describe('pan orders commands', () => {
   });
 
   it('list shows active, queued #2, draft and archived', async () => {
-    const panDir = gitFixture();
+    const panDir = plainFixture();
     const deps = { panDir, now: () => new Date(at) };
     const ids: string[] = [];
-    for (const [name, issue] of [['First', 'PAN-1'], ['Second', 'PAN-2'], ['Third', 'PAN-3'], ['Fourth', 'PAN-4']] as const) {
-      const created = await runOrdersCreate(name, deps);
-      await runOrdersAdd(created.id, [issue], {}, deps);
-      ids.push(created.id);
+    for (const [name, issue, status] of [
+      ['First', 'PAN-1', 'ready'], ['Second', 'PAN-2', 'ready'], ['Third', 'PAN-3', undefined], ['Fourth', 'PAN-4', 'complete'],
+    ] as const) {
+      ids.push((await prepareBook(panDir, name, [issue], status)).id);
     }
-    await runOrdersQueue(ids[0]!, deps);
-    await runOrdersQueue(ids[1]!, deps);
-    await runOrdersArchive(ids[3]!, deps);
     const lookupWithClosed = (closed: string[]) => (requested: string[]) => new Map(requested.map((issue) => [
       issue.toUpperCase(),
       { issue: issue.toUpperCase(), open: !closed.includes(issue.toUpperCase()), parked: false },
@@ -383,16 +435,14 @@ describe('pan orders commands', () => {
 
   describe('runOrdersListPreferServer', () => {
     it('prints the server phases when the dashboard answers for the same books', async () => {
-      const otherRoot = gitFixture();
+      const otherRoot = plainFixture();
       const otherProject = { path: '/fake/server-phases-project' } as ProjectConfig;
       mockGetProjectSync.mockImplementation((key: string) => (key === 'server-phases-project' ? otherProject : null));
       mockGetProjectPanPaths.mockImplementation(() => ({ panDir: otherRoot }));
       const deps = { projectKey: 'server-phases-project', now: () => new Date(at) };
       const ids: string[] = [];
       for (const [name, issue] of [['First', 'PAN-1'], ['Second', 'PAN-2']] as const) {
-        const created = await runOrdersCreate(name, deps);
-        await runOrdersAdd(created.id, [issue], {}, deps);
-        ids.push(created.id);
+        ids.push((await prepareBook(otherRoot, name, [issue])).id);
       }
       const serverPhases = new Map<string, { phase: 'active' | 'queued'; queuePosition: number | null; finished: boolean }>([
         [ids[0]!, { phase: 'queued', queuePosition: null, finished: true }],
@@ -409,11 +459,9 @@ describe('pan orders commands', () => {
     });
 
     it('derives phases locally when the dashboard does not answer', async () => {
-      const panDir = gitFixture();
+      const panDir = plainFixture();
       const deps = { panDir, now: () => new Date(at), issueLookup: () => new Map() };
-      const created = await runOrdersCreate('Solo', deps);
-      await runOrdersAdd(created.id, ['PAN-1'], {}, deps);
-      await runOrdersQueue(created.id, deps);
+      const created = await prepareBook(panDir, 'Solo', ['PAN-1'], 'ready');
       const fetchServerPhases = vi.fn(async () => null);
 
       const { phases } = await runOrdersListPreferServer({ ...deps, fetchServerPhases });
@@ -422,11 +470,9 @@ describe('pan orders commands', () => {
     });
 
     it('derives phases locally when the server lists different book ids', async () => {
-      const panDir = gitFixture();
+      const panDir = plainFixture();
       const deps = { panDir, now: () => new Date(at), issueLookup: () => new Map() };
-      const created = await runOrdersCreate('Solo', deps);
-      await runOrdersAdd(created.id, ['PAN-1'], {}, deps);
-      await runOrdersQueue(created.id, deps);
+      const created = await prepareBook(panDir, 'Solo', ['PAN-1'], 'ready');
       const fetchServerPhases = vi.fn(async () => ({ bookIds: ['not-this-book'], phases: new Map() }));
 
       const { phases } = await runOrdersListPreferServer({ ...deps, fetchServerPhases });
@@ -572,6 +618,7 @@ describe('pan orders pushes its order-book commits', () => {
     const deps = { panDir, now: () => new Date(at), actor: 'operator' };
     commitElsewhere(panDir, 'README.md', 'moved on origin\n');
     const moved = originMain(panDir);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const created = await runOrdersCreate('Replayed', deps);
 
@@ -580,6 +627,8 @@ describe('pan orders pushes its order-book commits', () => {
     expect(git(['show', `${tip}:README.md`], originOf(panDir))).toBe('moved on origin');
     expect(git(['ls-tree', '-r', '--name-only', tip, '--', '.pan/orders'], originOf(panDir))).toContain(created.id);
     expect(git(['rev-parse', 'HEAD'], home)).toBe(tip);
+    expect(errorSpy.mock.calls.map((call) => String(call[0])))
+      .toContain(`Order book committed on main (${tip.slice(0, 7)}) and pushed to origin/main.`);
   });
 
   it('warns and leaves origin alone when local main carries a commit outside .pan/', async () => {
@@ -595,5 +644,94 @@ describe('pan orders pushes its order-book commits', () => {
 
     expect(originMain(panDir)).toBe(before);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('README.md'));
+  });
+});
+
+/**
+ * PAN-6945: `pan orders` write verbs commit and push only when
+ * `decideProjectArtifactCommit` allows it; otherwise the book stays local.
+ */
+describe('PAN-6945 commit decision', () => {
+  it('keeps create and item local and untracked when the upstream holds no project file', async () => {
+    const panDir = gitFixture({ projectFiles: false });
+    const home = dirname(panDir);
+    const origin = `${home}-origin.git`;
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    const beforeOriginMain = git(['rev-parse', 'main'], origin);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const created = await runOrdersCreate('Kept Local', deps);
+    await addItems(panDir, created.id, [{ issue: 'PAN-1', lane: 'A', order: 1, prereqs: [], reVerify: false }], 'operator', at);
+    await runOrdersItem(created.id, 'PAN-1', { prereqs: 'PAN-2' }, deps);
+
+    expect(git(['rev-parse', 'HEAD'], home)).toBe(beforeHead);
+    expect(git(['rev-parse', 'main'], origin)).toBe(beforeOriginMain);
+    const status = git(['status', '--porcelain', '--', '.pan/orders'], home);
+    expect(status.length).toBeGreaterThan(0);
+    expect(status.split('\n').every((line) => line.startsWith('??'))).toBe(true);
+    expect(errorSpy.mock.calls.some((call) =>
+      String(call[0]).includes('not committed: origin/main has no committed Overdeck project files'))).toBe(true);
+  });
+
+  it('keeps local when commit_project_artifacts is false', async () => {
+    const panDir = gitFixture();
+    const home = dirname(panDir);
+    mockFindProjectByPath.mockReturnValue({ name: 'x', path: home, commit_project_artifacts: false } as ProjectConfig);
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runOrdersCreate('Config Off', deps);
+
+    expect(git(['rev-parse', 'HEAD'], home)).toBe(beforeHead);
+    expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('commit_project_artifacts is false'))).toBe(true);
+  });
+
+  it('commits, pushes and prints the committed line while stdout stays the book JSON', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const created = await runOrdersCreate('Committed Line', deps);
+
+    const committedLines = errorSpy.mock.calls
+      .map((call) => String(call[0]))
+      .filter((line) => /^Order book committed on main \([0-9a-f]{7}\) and pushed to origin\/main\.$/.test(line));
+    expect(committedLines).toHaveLength(1);
+    expect(created.id).toBe('2026-07-18-committed-line');
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6961: keeps local and names the resolved project when the plan home is registered as another project with commit true', async () => {
+    const panDir = gitFixture();
+    const home = dirname(panDir);
+    mockGetProjectSync.mockImplementation((key: string) =>
+      (key === 'app' ? ({ name: 'app', path: '/fake/app', commit_project_artifacts: false } as ProjectConfig) : null));
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir }));
+    mockFindProjectByPath.mockReturnValue({ name: 'infra', path: home, commit_project_artifacts: true } as ProjectConfig);
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runOrdersCreate('Owner', { projectKey: 'app', now: () => new Date(at) });
+
+    expect(git(['rev-parse', 'HEAD'], home)).toBe(beforeHead);
+    expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('commit_project_artifacts is false for project app'))).toBe(true);
+  });
+
+  it('PAN-6961: commits when the resolved project is true even though the plan home is registered as another project with commit false', async () => {
+    const panDir = gitFixture();
+    const home = dirname(panDir);
+    mockGetProjectSync.mockImplementation((key: string) =>
+      (key === 'app' ? ({ name: 'app', path: '/fake/app', commit_project_artifacts: true } as ProjectConfig) : null));
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir }));
+    mockFindProjectByPath.mockReturnValue({ name: 'infra', path: home, commit_project_artifacts: false } as ProjectConfig);
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runOrdersCreate('Owner', { projectKey: 'app', now: () => new Date(at) });
+
+    expect(git(['rev-parse', 'HEAD'], home)).not.toBe(beforeHead);
   });
 });

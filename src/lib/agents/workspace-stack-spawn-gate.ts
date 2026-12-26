@@ -1,8 +1,7 @@
 import { existsSync } from 'fs';
 import { Effect } from 'effect';
 import { emitActivityEntry, emitFinalFailure, emitFinalRecovery } from '../activity-logger.js';
-import { recordDockerContainerLifecycleSnapshot } from '../docker-stats.js';
-import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth, type DockerContainerLifecycle } from '../workspace/stack-health.js';
+import { getWorkspaceStackHealth, listDockerContainersSince, type DockerContainerLifecycle } from '../workspace/stack-health.js';
 import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
 import {
@@ -43,9 +42,7 @@ async function startUiForTestSpawn(
     }
     if (result.kind !== 'started') return restored;
     try {
-      const containers = await Effect.runPromise(collectDockerContainerLifecycleSnapshot());
-      recordDockerContainerLifecycleSnapshot(containers);
-      return containers;
+      return (await listDockerContainersSince(Date.now())).containers;
     } catch {
       return undefined;
     }
@@ -194,7 +191,11 @@ export async function assertWorkspaceStackHealthyForSpawn(
   const restored = await restoreReclaimedStackForSpawn(issueId, workspacePath);
   // PAN-6449: the test role also needs its ui-profile containers (frontend, server).
   const containers = role === 'test' ? await startUiForTestSpawn(normalizedIssue, workspacePath, restored) : restored;
-  const health = await Effect.runPromise(getWorkspaceStackHealth(issueId, { workspacePath, ...(containers ? { containers } : {}) }));
+  let health = await Effect.runPromise(getWorkspaceStackHealth(issueId, { workspacePath, ...(containers ? { containers } : {}) }));
+  if (!health.healthy && !containers) {
+    // PAN-7059: a rebuild tears the stack down, so an older cached list never decides one.
+    health = await Effect.runPromise(getWorkspaceStackHealth(issueId, { workspacePath, listedSince: Date.now() }));
+  }
   if (health.healthy) {
     await clearFinalFailure(normalizedIssue, 'workspace docker stack is healthy again; the agent start goes ahead');
     spawnStackRebuildState.delete(normalizedIssue);

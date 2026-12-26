@@ -1,0 +1,1434 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T03:25:05.866Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7134: Blueprint: a third Overdeck theme with the xBRIEF viewer's look",
+    "updated": "2026-12-24T03:25:43.012Z"
+  },
+  "plan": {
+    "id": "pan-7134",
+    "title": "Blueprint: a third Overdeck theme with the xBRIEF viewer's look",
+    "status": "running",
+    "uid": "eafef378-e134-4cb6-b8e4-828df8778c0d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T03:25:05.866Z",
+    "updated": "2026-12-24T03:25:43.012Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7134",
+        "label": "PAN-7134",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "theme",
+      "design-system",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "A theme is one user-visible unit. Shipping it without the header, selection, working-color or terminal parts would show white text on white menus or running agents in the action color. About 25 of the files are one-token replacements that change no pixel in the existing themes, which a CI spec checks, and each group is its own commit.",
+      "canonicalFilename": "2026-12-24-PAN-7134-blueprint-a-third-overdeck-theme-with-the-xbrief-viewer-s-look.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck has two themes, and the operator wants a third with the look of the xBRIEF viewer. CSS values alone cannot give it: the top bar and navigation share page colors, the action color also means a machine is working, selected rows use a different style in each component, and the terminal palette does not know the theme.",
+      "Proposal": "Register the theme in one contracts module. Add header, navigation, activity and selection tokens that equal the current colors in Ledger and Broadsheet, move the named call sites to them, then define Blueprint as one CSS file plus a terminal palette. A baseline recorded before the first change proves the existing themes stay the same, and a browser spec proves contrast, menus, focus, selection and status colors in Blueprint.",
+      "NonGoals": "- Change any Ledger or Broadsheet value, or the default theme\n- Change anyone's saved theme or color theme\n- Read the theme name in a component\n- Apply Blueprint to the native phone app, God View, or the standalone xBRIEF and OKF viewers\n- Restyle Monaco, Shiki code colors or literal colors in old terminal panels\n- Change layouts, sizes or components to match the mockup\n- Repaint tmux sessions that are already open"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Plan the whole theme in one issue instead of sibling issues",
+        "rationale": "A theme that covers part of the dashboard would show running agents in the action color and break the status rules, so no slice is a releasable theme by itself."
+      },
+      {
+        "summary": "The operator already chose to build it",
+        "rationale": "PAN-7134 says the operator asked for the theme on 2026-12-23, which answers the question PAN-6953 left open."
+      },
+      {
+        "summary": "Keep the name Blueprint and the id blueprint in one registry module",
+        "rationale": "The issue asks for the name in one place. CSS selectors must repeat the id, so a test ties them to the registry."
+      },
+      {
+        "summary": "Use an --activity token instead of --info or --state-live for working states",
+        "rationale": "Those tokens are other blues and would change the existing themes."
+      },
+      {
+        "summary": "Blueprint supplies the terminal palette only when the color theme is a built-in",
+        "rationale": "A person who picked a color theme chose its terminal colors, and the issue says no saved choice changes."
+      },
+      {
+        "summary": "Prove the existing themes with computed colors in CI and pixels locally",
+        "rationale": "Pixel baselines differ by machine because of font rendering."
+      },
+      {
+        "summary": "Change three mockup text colors",
+        "rationale": "They fall below 4.5 to 1 on selected or tinted surfaces that the mockup did not measure."
+      },
+      {
+        "summary": "Leave the native phone app unchanged",
+        "rationale": "It sets no data-theme and never reads ui.theme today, so no theme choice applies there."
+      }
+    ],
+    "items": [
+      {
+        "id": "look-baseline",
+        "title": "Record the computed look of Ledger and Broadsheet",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/theme-pages.ts",
+            "src/dashboard/frontend/tests/pan-7134-theme-parity.spec.ts",
+            "docs/design/pan-7134/look-baseline.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7134-theme-parity.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7134-theme-parity.spec.ts passes against the committed look-baseline.json"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-1. Create the shared page list, the parity spec and the baseline JSON. This must be committed before any CSS or component change on the branch, or the baseline proves nothing. The spec uses its own isolated dashboard and browser contexts."
+        },
+        "items": [
+          {
+            "id": "look-baseline.ac1",
+            "title": "Given the unmodified tree at the start of the branch, when the spec runs with PAN_7134_WRITE=1, then it creates look-baseline.json with entries for all nine pages in both existing themes and both modes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-baseline.ac2",
+            "title": "Given the committed baseline, when the spec runs twice without PAN_7134_WRITE, then it passes both times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-baseline.ac3",
+            "title": "Given a required probe whose selector matches nothing, when the spec runs, then it fails and names the probe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-baseline.ac4",
+            "title": "Given a one-token color change made by hand, when the spec runs, then it fails and prints the page, theme, mode, test id, property and both values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-baseline.ac5",
+            "title": "The branch history contains this commit before any commit that updates index.css or a component file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "look-pixels",
+        "title": "Add the local before-and-after pixel comparison",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/profiling/pan-7134-look-pixels.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && node scripts/run-playwright-ci.mjs --dry-run"
+          ],
+          "expected_outputs": [
+            "the dry run lists pan-7134-look-pixels.spec.ts as excluded"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-2. Write the capture mode and the compare mode, reusing theme-pages.ts. Decode PNGs in a page canvas; add no dependency. Commit before the identity-tokens item so the baseline commit can run it."
+        },
+        "items": [
+          {
+            "id": "look-pixels.ac1",
+            "title": "Given PAN_7134_SHOTS, when the spec runs, then it creates one PNG per page, theme and mode in that folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-pixels.ac2",
+            "title": "Given two captures of the same build, when the compare mode runs, then it prints 0 differing pixels for every pair",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-pixels.ac3",
+            "title": "The CI runner dry run shows the file as excluded with its reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "theme-registry",
+        "title": "Accept blueprint in the config and the settings API from one list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/design-language.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/design-language.test.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/settings-api.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/lib/__tests__/config-yaml-ui-theme.test.ts",
+            "src/lib/__tests__/settings-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd packages/contracts && npm run build && npx vitest run --configLoader runner --config vitest.config.ts src/__tests__/design-language.test.ts",
+            "npx vitest run --configLoader runner src/lib/__tests__/config-yaml-ui-theme.test.ts src/lib/__tests__/settings-api.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "design-language.test.ts, config-yaml-ui-theme.test.ts and settings-api.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "client-theme-state",
+            "terminal-palette",
+            "appearance-picker",
+            "blueprint-tokens"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-3. Create the registry module in contracts and replace every literal ledger/broadsheet check in the config loader, settings API and settings route with isDesignLanguage and DESIGN_LANGUAGE_RULE. Rebuild contracts after editing it."
+        },
+        "items": [
+          {
+            "id": "theme-registry.ac1",
+            "title": "Given ui.theme: blueprint in config.yaml, when the config loads, then config.ui.theme resolves to blueprint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "theme-registry.ac2",
+            "title": "Given no ui.theme, when the config loads, then it defaults to broadsheet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "theme-registry.ac3",
+            "title": "Given ui.theme: xbrief, when the config loads, then it throws an error that contains ui.theme and all three allowed ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "theme-registry.ac4",
+            "title": "Given PUT /api/settings/design-language with blueprint, then saveDesignLanguage persists it; with an unknown value the route returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "client-theme-state",
+        "title": "Store and restore any registered theme in the browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/hooks/useDesignLanguage.ts",
+            "src/dashboard/frontend/src/hooks/__tests__/useDesignLanguage.test.ts",
+            "src/dashboard/frontend/index.html",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/hooks/__tests__/useDesignLanguage.test.ts"
+          ],
+          "expected_outputs": [
+            "useDesignLanguage.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-4. Validate with isDesignLanguage in the hook, and let the inline boot script in index.html apply any stored value shaped like an id without naming a theme."
+        },
+        "items": [
+          {
+            "id": "client-theme-state.ac1",
+            "title": "Given blueprint in localStorage, when the hook module loads, then it applies data-theme=\"blueprint\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-theme-state.ac2",
+            "title": "Given an unknown stored id, when the hook module loads, then it falls back to broadsheet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-theme-state.ac3",
+            "title": "Given the server returns ui.theme blueprint, when reconcileFromServer runs, then the store, the attribute and localStorage all become blueprint and the test records the write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-theme-state.ac4",
+            "title": "index.html contains no theme name other than the default",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "identity-tokens",
+        "title": "Add header, navigation, activity and selection tokens that change no pixel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/frontend/src/index.css",
+            "src/dashboard/frontend/tailwind.config.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7134-theme-parity.spec.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/__tests__/index-css-theme-scopes.test.ts src/__tests__/state-tokens-contrast.test.ts src/__tests__/overlay-tokens.test.ts"
+          ],
+          "expected_outputs": [
+            "pan-7134-theme-parity.spec.ts passes with the baseline unchanged",
+            "the three CSS token test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "blueprint-tokens",
+            "topbar-chrome",
+            "phone-chrome",
+            "nav-surface",
+            "selection-rows",
+            "activity-deck",
+            "activity-pages",
+            "appearance-picker"
+          ],
+          "parallelSafeReason": "It is the only item that edits index.css, and everything that reads its tokens waits for it."
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-5. Add the listed tokens to all four existing-theme scopes, declare them on :root as well, restate the :root and .dark action, signal and state values in those scopes byte for byte, add .chrome-control, .selected-fill, .selected-row and the activity badge utilities, and add the Tailwind colors."
+        },
+        "items": [
+          {
+            "id": "identity-tokens.ac1",
+            "title": "Given Ledger or Broadsheet in either mode, when a probe element uses each identity token, then its computed value resolves to the same color as the token it stands for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identity-tokens.ac2",
+            "title": "Given Ledger or Broadsheet nested inside another theme, then --primary, --success and every --state-* token resolves to that theme's own value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identity-tokens.ac3",
+            "title": "Given <html> with no data-theme attribute, as in the native phone app, then every new token with a var() value resolves to a valid color",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identity-tokens.ac4",
+            "title": "The parity spec passes with look-baseline.json unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blueprint-tokens",
+        "title": "Define Blueprint in light and dark",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/themes/blueprint.css",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css",
+            "src/dashboard/frontend/src/__tests__/index-css-theme-scopes.test.ts",
+            "src/dashboard/frontend/src/__tests__/state-tokens-contrast.test.ts",
+            "src/dashboard/frontend/src/__tests__/overlay-tokens.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/__tests__/index-css-theme-scopes.test.ts src/__tests__/state-tokens-contrast.test.ts src/__tests__/overlay-tokens.test.ts"
+          ],
+          "expected_outputs": [
+            "the three CSS token test files pass for three themes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-6. Write blueprint.css with the exact values in the table, import it after index.css, make the home title rule apply to every theme except Ledger, and generalize the CSS tests to three themes."
+        },
+        "items": [
+          {
+            "id": "blueprint-tokens.ac1",
+            "title": "Given the three light scopes, when the scope test runs, then it fails if any theme sets a property the other two do not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blueprint-tokens.ac2",
+            "title": "Given each unscoped .dark property, then the scope test rejects a Blueprint dark scope that omits it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blueprint-tokens.ac3",
+            "title": "Given every -foreground token in both modes, then the contrast test records at least 4.5 to 1 on page, nav, card, muted, accent, overlay and selected surfaces and on its own 8% tint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blueprint-tokens.ac4",
+            "title": "Given each id in DESIGN_LANGUAGE_IDS, then the scope test fails when no CSS scope exists for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "topbar-chrome",
+        "title": "Make the top bar read its own tokens",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx",
+            "src/dashboard/frontend/src/App/topbar/ResumeOfferButton.tsx",
+            "src/dashboard/frontend/src/components/SystemHealthPill.tsx",
+            "src/dashboard/frontend/src/components/StoppedAgentsBanner.tsx",
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx",
+            "src/dashboard/frontend/src/components/DeaconPauseToggle.tsx",
+            "src/dashboard/frontend/src/components/LowCostModePill.tsx",
+            "src/dashboard/frontend/src/components/StaleBuildChip.tsx",
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouIndicator.tsx",
+            "src/dashboard/frontend/src/components/conversation-search-indexing/ConversationSearchIndexingIndicator.tsx",
+            "src/dashboard/frontend/src/components/tts/TtsControl.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/AppChrome.test.tsx"
+          ],
+          "expected_outputs": [
+            "lint:changed completes without errors",
+            "AppChrome.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-7. Give the bar bg-chrome and border-chrome-border, and add chrome-control to each listed trigger and leaf. Never add it to an element that contains a menu."
+        },
+        "items": [
+          {
+            "id": "topbar-chrome.ac1",
+            "title": "Given the top bar, when AppChrome.test.tsx checks each menu wrapper, then it fails if a wrapper that contains a menu carries chrome-control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-chrome.ac2",
+            "title": "Given an open Agents menu in light Blueprint, then its text resolves to the page foreground, not white",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-chrome.ac3",
+            "title": "The bar renders bg-chrome and border-chrome-border, and no component file contains a theme name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-chrome",
+        "title": "Make the phone headers read the header tokens",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/brand.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/brand.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/brand.test.tsx src/components/mobile/__tests__/MobileConversations.test.tsx"
+          ],
+          "expected_outputs": [
+            "lint:changed completes without errors",
+            "brand.test.tsx and MobileConversations.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-8. Apply the chrome tokens to MobileScreenHeader and the conversation header, and give the lockup its two override tokens. Follow the checkpoint about menus rendered inside a header."
+        },
+        "items": [
+          {
+            "id": "phone-chrome.ac1",
+            "title": "Given Blueprint on /m, when the page renders, then the header background is the navy --chrome-phone value and the wordmark is white",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-chrome.ac2",
+            "title": "Given the lockup outside a chrome-control element, then each mark class falls back to its current brand color",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-chrome.ac3",
+            "title": "Given the logo sting, which is outside a header, then it renders the original brand colors in Blueprint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "nav-surface",
+        "title": "Separate the navigation surface from page cards",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/Stage/stage.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/__tests__/LeftColumn.test.tsx"
+          ],
+          "expected_outputs": [
+            "lint:changed completes without errors",
+            "LeftColumn.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-9. Re-point --card at --nav on the left column aside, give the pane tab bar the nav color, and add the active tab rail with its inert fallback."
+        },
+        "items": [
+          {
+            "id": "nav-surface.ac1",
+            "title": "Given light Blueprint, then the left column and tab bar render #f3f7fa while a page card renders #ffffff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nav-surface.ac2",
+            "title": "Given an active pane tab in Blueprint, then it shows a 2 px teal rail at its top edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nav-surface.ac3",
+            "title": "Given a theme that leaves --selection-rail unset, then the tab shadow resolves to zero size and transparent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "selection-rows",
+        "title": "Give selected rows the shared selection tokens",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumnFooter.tsx",
+            "src/dashboard/frontend/src/components/Settings/primitives/SettingsSidebarNav.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/chat/SubagentRail.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueCard.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftNav.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/__tests__/LeftNav.test.tsx src/components/frame/__tests__/LeftColumnFooter.test.tsx src/components/chat/SubagentRail.test.tsx"
+          ],
+          "expected_outputs": [
+            "lint:changed completes without errors",
+            "LeftNav, LeftColumnFooter and SubagentRail tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-10. Change only the listed call sites. Each one writes the selection token with the current style as its fallback, so the existing themes stay the same."
+        },
+        "items": [
+          {
+            "id": "selection-rows.ac1",
+            "title": "Given a selected left-column row, Settings row or conversation row in Blueprint, then it shows the mint fill and a 3 px teal rail",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "selection-rows.ac2",
+            "title": "Given a selected row under the pointer in Blueprint, then it preserves the mint fill",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "selection-rows.ac3",
+            "title": "Given a selected issue card in Blueprint, then its ring resolves to the selection rail color and not to a status color",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "selection-rows.ac4",
+            "title": "Given a theme that leaves the selection tokens unset, then each changed declaration falls back to the value it had before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-deck",
+        "title": "Move working colors in the deck and conversation to --activity",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/RoundCard.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/ReviewSummary.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/IssueHeader.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/PrDiffTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/RoleBadge.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/LiveCounter.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ActivityView/index.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ContainerNode.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "src/dashboard/frontend/src/components/chat/SubagentRail.tsx",
+            "src/dashboard/frontend/src/components/chat/SubagentTranscript.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/dividers.tsx",
+            "src/dashboard/frontend/src/components/chat/SubagentRail.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/SubagentRail.test.tsx"
+          ],
+          "expected_outputs": [
+            "lint:changed completes without errors",
+            "SubagentRail.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-11. Replace the primary token with the activity token at exactly the listed lines. Buttons, links, focus rings, switches and plain loading spinners keep --primary."
+        },
+        "items": [
+          {
+            "id": "activity-deck.ac1",
+            "title": "Given a running subagent row in Blueprint, then its dot renders the blue --activity value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-deck.ac2",
+            "title": "Given a primary button or link in the same view, then it renders the teal --primary value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-deck.ac3",
+            "title": "The commit updates only the listed lines and the test that asserts the old class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-pages",
+        "title": "Move working colors on the board, plan and issue pages to --activity",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/primitives/IssueCard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/kanban-utils.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/ResourceCard.tsx",
+            "src/dashboard/frontend/src/components/MetricsSummaryRow.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerActivityRail.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerSecondaryPanels.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefItemCard.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefHeader.tsx",
+            "src/dashboard/frontend/src/components/TasksPanel.tsx",
+            "src/dashboard/frontend/src/components/simple/parts.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "expected_outputs": [
+            "lint:changed completes without errors",
+            "IssueDrawer.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-12. Replace the primary token with the activity token at exactly the listed lines, and give the success button in simple/parts.tsx its ink token."
+        },
+        "items": [
+          {
+            "id": "activity-pages.ac1",
+            "title": "Given a running issue card on the board in Blueprint, then its accent renders the blue --activity value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-pages.ac2",
+            "title": "Given a finished plan item in Blueprint, then it renders leaf green, and an in-progress item renders blue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-pages.ac3",
+            "title": "The commit updates only the listed lines and the test that asserts the old class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "terminal-palette",
+        "title": "Give terminals the Blueprint palette on the client and the server",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/design-language.ts",
+            "packages/contracts/src/__tests__/design-language.test.ts",
+            "src/dashboard/frontend/src/hooks/useTerminalPalette.ts",
+            "src/dashboard/frontend/src/hooks/__tests__/useTerminalPalette.test.ts",
+            "src/dashboard/frontend/src/components/XTerminal.tsx",
+            "src/dashboard/frontend/src/components/XTerminal.test.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/SharedTerminalView.tsx",
+            "src/lib/color-themes/terminal-background.ts",
+            "src/lib/color-themes/__tests__/terminal-background.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd packages/contracts && npm run build && npx vitest run --configLoader runner --config vitest.config.ts src/__tests__/design-language.test.ts",
+            "npx vitest run --configLoader runner src/lib/color-themes/__tests__/terminal-background.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/hooks/__tests__/useTerminalPalette.test.ts src/components/XTerminal.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-13. Add the light and dark palettes to the registry, resolve them through designTerminalPalette in a new useTerminalPalette hook and in resolveTerminalBackground, and switch XTerminal and SharedTerminalView to the hook."
+        },
+        "items": [
+          {
+            "id": "terminal-palette.ac1",
+            "title": "Given Blueprint and a built-in color theme, when a terminal opens, then its background resolves to #f3f7fa in light and #0f1d28 in dark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-palette.ac2",
+            "title": "Given Blueprint and a user color theme, then the terminal preserves the user theme's palette",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-palette.ac3",
+            "title": "Given an open terminal, when the theme changes to Blueprint, then XTerminal applies the new palette without a remount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-palette.ac4",
+            "title": "Given Blueprint in config.yaml, then resolveTerminalBackground returns the same background the browser shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-palette.ac5",
+            "title": "Given every palette color except dark black, then design-language.test.ts rejects a value below 4.5 to 1 on its background",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "appearance-picker",
+        "title": "Offer Blueprint in Settings and Appearance",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/AppearanceSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/AppearanceSection.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/__tests__/AppearanceSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "AppearanceSection.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-14. Build the cards from the registry, use three columns on wide screens, and give every specimen a header strip and a selected row."
+        },
+        "items": [
+          {
+            "id": "appearance-picker.ac1",
+            "title": "Given the Appearance section, then it renders one card per registered theme with the registry name and description",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appearance-picker.ac2",
+            "title": "Given a click on the Blueprint card, then it sends PUT /api/settings/design-language with blueprint and updates data-theme without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appearance-picker.ac3",
+            "title": "Given a failed save, then it shows an error toast and preserves the previous theme",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blueprint-browser-proof",
+        "title": "Prove Blueprint in a real browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7134-blueprint.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7134-blueprint.spec.ts tests/pan-7134-theme-parity.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7134-blueprint.spec.ts passes in light and dark",
+            "pan-7134-theme-parity.spec.ts passes with the baseline unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-3"
+          ],
+          "acJustification": "The item is the single browser proof for Blueprint and the first combined parity run; each criterion is one test in the same two spec files.",
+          "parallelSafeReason": "It only adds one spec file and starts after every item it checks."
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-15. Write the spec with its own isolated dashboard and browser contexts. Fix a contrast failure with a token; list a literal component color by name and reason only when the same text also fails in Broadsheet."
+        },
+        "items": [
+          {
+            "id": "blueprint-browser-proof.ac1",
+            "title": "Given every page in theme-pages.ts in both modes, when the contrast sweep runs, then it fails on any text below 4.5 to 1 that is not in the named list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blueprint-browser-proof.ac2",
+            "title": "Given each top-bar menu opened in light Blueprint, then its text resolves to page tokens and never to --chrome-foreground",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blueprint-browser-proof.ac3",
+            "title": "Given keyboard focus in the top bar, left column and a dialog, then each ring records at least 3 to 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blueprint-browser-proof.ac4",
+            "title": "Given Blueprint chosen in Settings and a reload, then data-theme is blueprint before React mounts and the spec records no other value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blueprint-browser-proof.ac5",
+            "title": "Given a running card, a done badge, a selected conversation row and a terminal, then each resolves to its Blueprint token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blueprint-browser-proof.ac6",
+            "title": "Given Ledger and Broadsheet with every adoption item in place, then the parity spec passes with look-baseline.json unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mockup-comparison",
+        "title": "Compare Blueprint with the mockup page by page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/profiling/pan-7134-compare-shots.spec.ts",
+            "docs/design/pan-7134/comparison.md",
+            "docs/design/pan-7134/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && node scripts/run-playwright-ci.mjs --dry-run",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the dry run lists pan-7134-compare-shots.spec.ts as excluded",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-16. Capture both sides at desktop and phone size in light and dark, inspect the images yourself, list every difference, and run the WI-2 pixel comparison against a throwaway worktree of the look-pixels commit."
+        },
+        "items": [
+          {
+            "id": "mockup-comparison.ac1",
+            "title": "comparison.md contains one row for each page, mode and size, and marks every difference as accepted or fixed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup-comparison.ac2",
+            "title": "comparison.md records the two commit ids and shows 0 differing pixels for Broadsheet and Ledger on every page in theme-pages.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup-comparison.ac3",
+            "title": "The folder contains at most 12 images, each under 400 KB",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document Blueprint and its color rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:25:05.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7134",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/appearance.mdx",
+            "design/style-guide/STYLE-GUIDE.md",
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md",
+            "changelog.d/pan-7134.md",
+            "images/dashboard/blueprint-light.png",
+            "images/dashboard/blueprint-dark.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "lint:docs and lint:skills complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7134.md WI-17. Write the Appearance page, style guide, style-guide skill and changelog changes it lists. Do not edit .claude/skills."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "appearance.mdx shows blueprint among the accepted values and states the terminal, color theme, phone app and older-version rules",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "STYLE-GUIDE.md and SKILL.md contains both color rules: teal is the action color with blue only for a working machine, and done is leaf green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "STYLE-GUIDE.md shows when to use --activity, --nav, .chrome-control and .selected-row, and the command that updates look-baseline.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-7134.md contains one New entry that opens or links to a Blueprint screenshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "look-baseline",
+        "to": "look-pixels",
+        "type": "blocks"
+      },
+      {
+        "from": "look-pixels",
+        "to": "identity-tokens",
+        "type": "blocks"
+      },
+      {
+        "from": "look-pixels",
+        "to": "terminal-palette",
+        "type": "blocks"
+      },
+      {
+        "from": "theme-registry",
+        "to": "client-theme-state",
+        "type": "blocks"
+      },
+      {
+        "from": "theme-registry",
+        "to": "blueprint-tokens",
+        "type": "blocks"
+      },
+      {
+        "from": "client-theme-state",
+        "to": "terminal-palette",
+        "type": "blocks"
+      },
+      {
+        "from": "client-theme-state",
+        "to": "appearance-picker",
+        "type": "blocks"
+      },
+      {
+        "from": "identity-tokens",
+        "to": "blueprint-tokens",
+        "type": "blocks"
+      },
+      {
+        "from": "identity-tokens",
+        "to": "appearance-picker",
+        "type": "blocks"
+      },
+      {
+        "from": "blueprint-tokens",
+        "to": "topbar-chrome",
+        "type": "blocks"
+      },
+      {
+        "from": "blueprint-tokens",
+        "to": "phone-chrome",
+        "type": "blocks"
+      },
+      {
+        "from": "blueprint-tokens",
+        "to": "nav-surface",
+        "type": "blocks"
+      },
+      {
+        "from": "blueprint-tokens",
+        "to": "selection-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "selection-rows",
+        "to": "activity-deck",
+        "type": "blocks"
+      },
+      {
+        "from": "selection-rows",
+        "to": "activity-pages",
+        "type": "blocks"
+      },
+      {
+        "from": "topbar-chrome",
+        "to": "blueprint-browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-chrome",
+        "to": "blueprint-browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "nav-surface",
+        "to": "blueprint-browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-deck",
+        "to": "blueprint-browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-pages",
+        "to": "blueprint-browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "terminal-palette",
+        "to": "blueprint-browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "appearance-picker",
+        "to": "blueprint-browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "blueprint-browser-proof",
+        "to": "mockup-comparison",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-comparison",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

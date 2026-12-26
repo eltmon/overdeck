@@ -18,6 +18,7 @@ import { acceptFlagFor, canAcceptDodMisses, DOD_ROWS, type DodRowId } from '../.
 import { isTrackerIssueClosed } from '../../lib/cloister/issue-closed.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { sendCloseOutMembershipRefresh } from '../../lib/cloister/close-out-refresh.js';
+import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 
 async function notifyCloseOutMembershipRefresh(issueId: string): Promise<void> {
@@ -291,6 +292,21 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
     }
   }
 
+  const ctx = {
+    issueId,
+    projectPath,
+    ...(isGitHub && owner && repo && number
+      ? { github: { owner, repo, number } }
+      : {}),
+  };
+
+  // PAN-7259: what the automatic close-out would wait for. stderr, so --json stays readable.
+  // An abandoned or residue issue is closed without landed work on purpose.
+  if (!abandonReason && !residueReason) {
+    const { closeOutWarnings } = await import('../../lib/lifecycle/close-out-warnings.js');
+    for (const warning of await closeOutWarnings(ctx, canonicalState === 'done' || canonicalState === 'canceled')) console.error(chalk.yellow(`Warning: ${warning}`));
+  }
+
   // Confirmation
   if (!options.force) {
     console.log(chalk.yellow(`\nClose-out ceremony for ${issueUpper}\n`));
@@ -305,7 +321,9 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
     console.log(chalk.gray('  1. Run the Definition-of-Done gate before any cleanup'));
     console.log(chalk.gray('  2. Verify PRD is preserved and archive workspace artifacts'));
     console.log(chalk.gray('  3. Clean up workspace and agent state'));
-    console.log(chalk.gray('  4. Close the tracker issue and clear review status'));
+    console.log(chalk.gray(trackerOwnsStatus(issueUpper)
+      ? '  4. Leave the ticket open (the tracker owns its status) and clear review status'
+      : '  4. Close the tracker issue and clear review status'));
     console.log();
 
     // PAN-2628: with no TTY, readline never answers and Node exits 13 on the
@@ -341,14 +359,6 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
       return exitCli(1);
     }
   }
-
-  const ctx = {
-    issueId,
-    projectPath,
-    ...(isGitHub && owner && repo && number
-      ? { github: { owner, repo, number } }
-      : {}),
-  };
 
   const result = await Effect.runPromise(closeOut(ctx, {
     dodAcceptedRows,

@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import { draftKey, useCodeDrafts } from '../../../explorer/code/code-drafts'
 import { registerCodeEditor, resetViewStateRegistryForTests } from '../../../explorer/code/view-state-registry'
+import type { PlanPlace } from '../../../xbrief/document/DocumentViewer.jsx'
+import { usePlanDrafts } from '../../../xbrief/planDrafts'
+import { decodePlace, PLAN_WINDOW_FEATURES } from '../../../xbrief/planWindow'
 import { setPaneDirty } from '../dirtyPanes'
 import { codePaneDraftKey, CONVERSATION_WINDOW_FEATURES, openPaneWindow, PANE_WINDOW_FEATURES, paneHasUnsavedText } from '../openPaneWindow'
 
@@ -26,6 +29,7 @@ beforeEach(() => {
   localStorage.clear()
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
   useCodeDrafts.setState({ drafts: {} })
+  usePlanDrafts.setState({ drafts: {} })
   openSpy = vi.spyOn(window, 'open').mockReturnValue({} as Window)
 })
 
@@ -40,6 +44,17 @@ describe('openPaneWindow (PAN-6387)', () => {
   it('opens /popout/pane with deck and pane and the window name', () => {
     expect(openPaneWindow('proj', codePane(), { kind: 'pane' })).toBe(true)
     expect(openSpy).toHaveBeenCalledWith('/popout/pane?deck=proj&pane=p1', 'overdeck-pane-p1', PANE_WINDOW_FEATURES)
+  })
+
+  it('adds the place of a plan viewer and opens the wider plan window', () => {
+    const place: PlanPlace = { page: 'item', path: ['plan', 'items', '1'], zoom: 'fit' }
+    expect(openPaneWindow('proj', codePane(), { kind: 'pane' }, place)).toBe(true)
+    const [address, name, features] = openSpy.mock.calls[0]
+    const { pathname, searchParams } = new URL(String(address), 'http://localhost')
+    expect(pathname).toBe('/popout/pane')
+    expect([searchParams.get('deck'), searchParams.get('pane')]).toEqual(['proj', 'p1'])
+    expect(decodePlace(searchParams.get('place'))).toEqual(place)
+    expect([name, features]).toEqual(['overdeck-pane-p1', PLAN_WINDOW_FEATURES])
   })
 
   it('adds the Preview scroll ratio when the pane shows a Preview', () => {
@@ -102,6 +117,27 @@ describe('openPaneWindow (PAN-6387)', () => {
     expect(openPaneWindow('proj', codePane(), { kind: 'pane' })).toBe(false)
     expect(openSpy).not.toHaveBeenCalled()
     expect(toastMock.error).toHaveBeenCalledWith(expect.stringMatching(/^Save /))
+  })
+
+  it('refuses a tab holding edits to a copy, and tells the user how to move it', () => {
+    const key = draftKey('issue:PAN-1', 'docs/a.md')
+    usePlanDrafts.setState({ drafts: { [key]: { doc: {}, base: {}, text: '', signature: '', copy: { name: 'other.xbrief.json', base: {} } } } })
+
+    expect(openPaneWindow('proj', codePane(), { kind: 'pane' })).toBe(false)
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(toastMock.error).toHaveBeenCalledWith(
+      'a.md holds edits to the copy other.xbrief.json. Export the copy to keep them, then choose Review edits and Reset draft before opening it in a new window.',
+    )
+  })
+
+  it('a dirty code draft on the same tab still gets the Save message (D-6)', () => {
+    const key = draftKey('issue:PAN-1', 'docs/a.md')
+    useCodeDrafts.getState().loaded(key, '# A\n', 'sig-a')
+    useCodeDrafts.getState().edited(key, '# A changed\n')
+    usePlanDrafts.setState({ drafts: { [key]: { doc: {}, base: {}, text: '', signature: '', copy: { name: 'other.xbrief.json', base: {} } } } })
+
+    expect(openPaneWindow('proj', codePane(), { kind: 'pane' })).toBe(false)
+    expect(toastMock.error).toHaveBeenCalledWith('Save a.md before opening it in a new window.')
   })
 
   it('refuses a dirty editor pane', () => {

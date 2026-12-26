@@ -140,8 +140,17 @@ export async function handleSelfTaskDone(
     if (!itemId.ok) return itemId.result;
     ids = [itemId.value];
   }
+  // PAN-7128: a research or decision id closes with a document path or a written result, not both.
+  if (body['evidence'] !== undefined && body['result'] !== undefined) return badRequest('pass evidence or result, not both');
+  const closing: SelfJobArg[] = [];
+  for (const [field, max] of [['evidence', 4096], ['result', 4000]] as const) {
+    if (body[field] === undefined) continue;
+    const value = requiredBodyString(body, field, max);
+    if (!value.ok) return value.result;
+    closing.push({ flag: field, value: value.value });
+  }
   if (caller.issueId === null) return { status: 409, body: NO_ISSUE };
-  const args: SelfJobArg[] = [{ ref: caller.issueId }, ...ids.map((ref) => ({ ref })), { switch: 'json' }];
+  const args: SelfJobArg[] = [{ ref: caller.issueId }, ...ids.map((ref) => ({ ref })), ...closing, { switch: 'json' }];
   return startSelfJobAnswer(jobs, caller, 'task-done', args, {}, signal);
 }
 

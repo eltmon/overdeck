@@ -96,4 +96,57 @@ describe('agent-isolation-guard', () => {
   it('denies a payload without a file path', () => {
     expect(decision(runHook({ tool_name: 'Write', tool_input: {} }).stdout)).toBe('deny')
   })
+
+  describe('path normalisation (PAN-6288)', () => {
+    it('denies a leading ~/ path, trimmed or not, naming the resolved HOME path', () => {
+      for (const filePath of ['~/other/x', '  ~/other/x']) {
+        const result = runHook({ tool_name: 'Edit', tool_input: { file_path: filePath }, cwd: workspace })
+        expect(decision(result.stdout)).toBe('deny')
+        expect(result.stdout).toContain(join(process.env.HOME ?? '', 'other', 'x'))
+      }
+    })
+
+    it('denies a bare ~', () => {
+      expect(decision(runHook({ tool_name: 'Edit', tool_input: { file_path: '~' }, cwd: workspace }).stdout)).toBe('deny')
+    })
+
+    it('denies a leading-space or BOM/NBSP-prefixed absolute path, naming the path', () => {
+      for (const filePath of [' /etc/passwd', '\u00a0\ufeff/etc/passwd']) {
+        const result = runHook({ tool_name: 'Edit', tool_input: { file_path: filePath }, cwd: workspace })
+        expect(decision(result.stdout)).toBe('deny')
+        expect(result.stdout).toContain('/etc/passwd')
+      }
+    })
+
+    it('allows a ~/ path that expands into the workspace', () => {
+      const result = runHook({ tool_name: 'Write', tool_input: { file_path: '~/ws/a.ts' }, cwd: workspace }, policyFile, { HOME: root })
+      expect(result.stdout).toBe('')
+    })
+
+    it('allows a relative path with trailing or internal spaces', () => {
+      expect(runHook({ tool_name: 'Edit', tool_input: { file_path: 'a.ts  ' }, cwd: workspace }).stdout).toBe('')
+      expect(runHook({ tool_name: 'Edit', tool_input: { file_path: 'a b.ts' }, cwd: workspace }).stdout).toBe('')
+    })
+
+    it('treats ~bob/x as relative to the workspace, not an expansion', () => {
+      expect(runHook({ tool_name: 'Edit', tool_input: { file_path: '~bob/x' }, cwd: workspace }).stdout).toBe('')
+    })
+
+    it('denies a path of only spaces, naming no file path', () => {
+      const result = runHook({ tool_name: 'Edit', tool_input: { file_path: '   ' }, cwd: workspace })
+      expect(decision(result.stdout)).toBe('deny')
+      expect(result.stdout).toContain('names no file path')
+    })
+
+    it('denies a ~/ path when HOME is empty, naming HOME as unset', () => {
+      const result = runHook({ tool_name: 'Edit', tool_input: { file_path: '~/x' }, cwd: workspace }, policyFile, { HOME: '' })
+      expect(decision(result.stdout)).toBe('deny')
+      expect(result.stdout).toContain('HOME is not set')
+    })
+
+    it('denies a NotebookEdit whose notebook_path is a trimmed ~/ path', () => {
+      const result = runHook({ tool_name: 'NotebookEdit', tool_input: { notebook_path: '  ~/other/n.ipynb' }, cwd: workspace })
+      expect(decision(result.stdout)).toBe('deny')
+    })
+  })
 })

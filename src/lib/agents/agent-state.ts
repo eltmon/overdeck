@@ -17,6 +17,7 @@ import { readdir, writeFile as writeFileAsync, mkdir as mkdirAsync } from 'fs/pr
 import { join } from 'path';
 import { Effect } from 'effect';
 import { AGENTS_DIR, getOverdeckHome } from '../paths.js';
+import { noteAgentStateChange } from './agent-state-changes.js';
 import { FsError } from '../errors.js';
 import { emitActivityEntry } from '../activity-logger.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
@@ -30,6 +31,7 @@ import {
   registerFeedbackAgentStateReader,
 } from './agent-state-source.js';
 import type { Role } from './role.js';
+import type { PromptSender } from '../terminal-backends/types.js';
 import {
   type AgentState,
   type AgentStopCause,
@@ -151,6 +153,7 @@ export function writeAgentStateJson(state: AgentState): void {
   const stateFile = getAgentStateFilePath(state.id);
   mkdirSync(join(getOverdeckHome(), 'agents', state.id), { recursive: true });
   writeFileSync(stateFile, JSON.stringify(cleanAgentState(state), null, 2));
+  noteAgentStateChange(state.id);
 }
 
 export function saveAgentStateSync(state: AgentState): void {
@@ -253,6 +256,7 @@ export const saveAgentState = (state: AgentState): Effect.Effect<void, FsError> 
       try: () => writeFileAsync(stateFile, JSON.stringify(cleanAgentState(state), null, 2)),
       catch: (cause) => toAgentFsError('write', stateFile, cause),
     });
+    noteAgentStateChange(state.id);
     recordFeatureRegistryAgentState(state);
 
     if (oldStatus && oldStatus !== state.status) {
@@ -752,6 +756,11 @@ export interface MessageAgentRedriveOptions {
    * stopped agent (there is no running turn to interrupt).
    */
   steer?: boolean;
+  /**
+   * PAN-6286: who is sending, when it is not this process. Checked before anything happens to the
+   * target (no resume, no mail), and again by the delivery door.
+   */
+  sender?: PromptSender;
 }
 
 export interface ResumeGateContext {

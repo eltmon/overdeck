@@ -105,6 +105,7 @@ describe('setup hooks', () => {
     ['PreToolUse', 'pre-tool-hook', '.*'],
     ['PostToolUse', 'heartbeat-hook', '.*'],
     ['PostToolUse', 'permission-event-hook', '.*'],
+    ['PostToolUseFailure', 'permission-event-hook', '.*'],
     ['Stop', 'stop-hook', '.*'],
     ['Stop', 'permission-event-hook', '.*'],
     ['SubagentStop', 'subagent-stop-hook', '.*'],

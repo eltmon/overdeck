@@ -1,8 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { getHarnessBehavior, getHarness } from '@overdeck/contracts';
 import {
+  assertLaunchedOpenCodeVersion,
   buildOpenCodeAcpSpawnInput,
   OPENCODE_PRE_ALLOWED_PERMISSION,
+  openCodeRetryFromUpdate,
   resolveOpenCodeAuthMethodId,
   translateOpenCodeAcpModelId,
 } from '../opencode.js';
@@ -37,17 +40,56 @@ describe('OpenCode Go and Zen', () => {
   });
 
   it('starts a persistent ACP process with the selected binary and working directory', () => {
-    expect(buildOpenCodeAcpSpawnInput({ binaryPath: '/tools/open code' }, '/workspace', 43123, { OPENCODE_API_KEY: 'test' })).toEqual({
+    const password = randomBytes(32).toString('hex');
+    const inherited = { OPENCODE_API_KEY: 'test', OPENCODE_SERVER_PASSWORD: 'inherited', OPENCODE_SERVER_USERNAME: 'someone' };
+    expect(buildOpenCodeAcpSpawnInput({ binaryPath: '/tools/open code' }, '/workspace', { mode: 'control-server', version: '1.19.6', server: { port: 43123, password } }, inherited)).toEqual({
       command: '/tools/open code',
       args: ['acp', '--hostname', '127.0.0.1', '--port', '43123'],
       cwd: '/workspace',
       env: {
         OPENCODE_API_KEY: 'test',
         OPENCODE_PERMISSION: OPENCODE_PRE_ALLOWED_PERMISSION,
+        OPENCODE_SERVER_USERNAME: 'opencode',
+        OPENCODE_SERVER_PASSWORD: password,
       },
     });
     expect(resolveOpenCodeAuthMethodId({ protocolVersion: 1, authMethods: [{ id: 'opencode-login', name: 'Login with opencode' }] })).toBe('opencode-login');
     expect(() => resolveOpenCodeAuthMethodId({ protocolVersion: 1, authMethods: [] })).toThrow('opencode auth login');
+  });
+
+  it('starts OpenCode 2.x without the 1.x flags and policy, and never with an inherited or repeated password (PAN-7028)', () => {
+    const inherited = { OPENCODE_API_KEY: 'test', OPENCODE_SERVER_PASSWORD: 'inherited' };
+    const build = () => buildOpenCodeAcpSpawnInput({ binaryPath: '/tools/opencode' }, '/workspace', { mode: 'stdio', version: '2.6.6' }, inherited);
+    const input = build();
+    expect(input).toEqual({
+      command: '/tools/opencode',
+      args: ['acp'],
+      cwd: '/workspace',
+      env: {
+        OPENCODE_API_KEY: 'test',
+        OPENCODE_SERVER_USERNAME: 'opencode',
+        OPENCODE_SERVER_PASSWORD: expect.stringMatching(/^[0-9a-f]{64}$/),
+      },
+    });
+    expect(build().env).not.toEqual(input.env);
+  });
+
+  it('refuses an OpenCode of another major version than the one it probed (PAN-7028)', () => {
+    const running = (version: string) => ({ protocolVersion: 1 as const, agentInfo: { name: 'OpenCode', version } });
+    const launch = { mode: 'stdio', version: '2.6.6' } as const;
+    expect(() => assertLaunchedOpenCodeVersion(running('1.19.6'), launch)).toThrow('OpenCode changed from 2.6.6 to 1.19.6');
+    expect(() => assertLaunchedOpenCodeVersion(running('2.7.0'), launch)).not.toThrow();
+    expect(() => assertLaunchedOpenCodeVersion({ protocolVersion: 1 }, launch)).not.toThrow();
+  });
+
+  it('reads the provider retry OpenCode 2.x reports in a session_info_update (PAN-7028)', () => {
+    // Recorded from OpenCode 2.6.6 against a provider that answers 429.
+    const retry = { attempt: 2, nextRetryAt: '2026-12-22T06:07:41.897Z', error: { type: 'provider.rate-limit', message: 'Rate limit exceeded.' } };
+    const update = (meta: Record<string, unknown>) => openCodeRetryFromUpdate({ sessionUpdate: 'session_info_update', _meta: meta });
+    expect(update({ 'opencode/retry': retry })).toEqual({ attempt: 2, message: 'Rate limit exceeded.' });
+    expect(update({ 'opencode/retry': null })).toBeNull();
+    expect(update({})).toBeUndefined();
+    expect(openCodeRetryFromUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi' } })).toBeUndefined();
   });
 
   it('finds the official installer location without relying on the dashboard PATH', async () => {

@@ -100,6 +100,13 @@ describe('plan-usage routes (PAN-6054)', () => {
     expect(body.providers[0]!.accounts[0]!.email).toBeNull();
   });
 
+  it('POST refresh with opened=1 accepts what was read in the last 5 minutes (PAN-7177)', async () => {
+    service.refreshPlanUsage.mockResolvedValue(SNAPSHOT);
+    const { status } = await call('POST', '/api/plan-usage/refresh?opened=1');
+    expect(status).toBe(200);
+    expect(service.refreshPlanUsage).toHaveBeenCalledWith({ manual: true, minAgeMs: 300_000 });
+  });
+
   it('POST refresh starts a reset-credits read and answers while it is still pending (PAN-6058)', async () => {
     resetCredits.refreshCodexResetCredits.mockImplementation(() => new Promise<void>(() => {}));
     service.refreshPlanUsage.mockResolvedValue(SNAPSHOT);

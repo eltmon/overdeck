@@ -2,7 +2,7 @@ import type { ConfigurableProvider } from '../configurable-providers.js';
 import type { ModelId } from '../settings.js';
 import type { ModelProvider } from '../model-fallback.js';
 import type { EffortLevel } from '../model-capabilities.js';
-import { EFFORT_LEVELS } from '@overdeck/contracts';
+import { type DesignLanguage, EFFORT_LEVELS } from '@overdeck/contracts';
 import type { SubscriptionPlan, AuthMode } from '../subscription-types.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import type { BackgroundAiFeature } from '../background-ai/registry.js';
@@ -501,8 +501,7 @@ export interface UiConfig {
   color_theme?: { light?: string; dark?: string };
 }
 
-/** Overdeck Theme design language: Ledger (legacy, frozen) or Broadsheet (default). */
-export type DesignLanguage = 'ledger' | 'broadsheet';
+export type { DesignLanguage };
 
 /**
  * Complete configuration structure (YAML schema)
@@ -573,6 +572,7 @@ export interface YamlConfig {
   integrations?: import('./integrations.js').YamlIntegrationsConfig; // PAN-6147, global layer only
   browser?: import('./browser.js').YamlBrowserConfig; // PAN-6037, global layer only
   github_reader?: import('../github-state/config.js').YamlGitHubReaderConfig; // PAN-6698, global layer only
+  network?: import('../network/config.js').YamlNetworkConfig; // PAN-7396, global layer only
 
   /** Conversation-specific configuration */
   conversations?: ConversationsConfig;
@@ -827,6 +827,7 @@ export interface NormalizedConfig {
   integrations: import('./integrations.js').NormalizedIntegrationsConfig;
   browser?: import('./browser.js').NormalizedBrowserConfig; // PAN-6037; unset = DEFAULT_NORMALIZED_BROWSER
   githubReader: import('../github-state/config.js').NormalizedGitHubReaderConfig;
+  network: import('../network/config.js').NormalizedNetworkConfig;
 
   /** Enabled providers */
   enabledProviders: Set<ModelProvider>;
@@ -897,9 +898,9 @@ export interface NormalizedConfig {
     titleModel: ModelId;
     /** Fork-summary model when the fork request names none (PAN-4160). */
     forkSummaryModel: ModelId;
-    /** PAN-3860: deliberately no default — unset means the handoff pipeline
-     * must fail loudly (HandoffAuthorModelNotConfiguredError) rather than
-     * hardcode a fallback model. */
+    /** No literal default (PAN-3860). Unset means the source conversation's
+     * own model writes the handoff, resolved in
+     * conversations/handoff-author-model.ts (PAN-7121). */
     handoffAuthorModel?: ModelId;
     watchDirs: string[];
     scanMaxParallel: number | null;

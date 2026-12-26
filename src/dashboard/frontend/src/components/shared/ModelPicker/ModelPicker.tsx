@@ -87,9 +87,11 @@ export const FALLBACK_GROUPS: ModelGroup[] = [
     models: [
       { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (1M context)', provider: 'anthropic', costDisplay: formatCost(24), costPer1MTokens: 24 },
       { id: 'claude-fable-5-1', label: 'Claude Fable 5.1 (1M context)', provider: 'anthropic', costDisplay: formatCost(30), costPer1MTokens: 30 },
+      { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6 },
       { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6 },
       { id: 'claude-sonnet-5', label: 'Claude Sonnet 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6 },
       { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (200K context)', provider: 'anthropic', costDisplay: formatCost(9), costPer1MTokens: 9 },
+      { id: 'claude-opus-5-6', label: 'Claude Opus 5.6 (1M context)', provider: 'anthropic', costDisplay: formatCost(12), costPer1MTokens: 12 },
       { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(12), costPer1MTokens: 12 },
       { id: 'claude-opus-5', label: 'Claude Opus 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15 },
       { id: 'claude-opus-4-6', label: 'Claude Opus 4.6 (200K context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15 },
@@ -133,6 +135,8 @@ function isPickerHarness(value: unknown): value is Harness {
 type AvailableModelsState = {
   groups: ModelGroup[];
   compactionModel: string;
+  /** conversations.handoff_author_model; unset means the server uses the source conversation's model (PAN-7121). */
+  handoffAuthorModel?: string;
   authModes: Partial<Record<string, AuthMode>>;
   harnessPolicy: HarnessPolicyDecisions;
 };
@@ -152,6 +156,7 @@ async function loadAvailableModelsState(): Promise<AvailableModelsState> {
   availableModelsPromise = (async () => {
     let groups = FALLBACK_GROUPS;
     let compactionModel = FALLBACK_COMPACTION_MODEL;
+    let handoffAuthorModel: string | undefined;
     let authModes: Partial<Record<string, AuthMode>> = {};
     let harnessPolicy: HarnessPolicyDecisions = {};
 
@@ -166,7 +171,7 @@ async function loadAvailableModelsState(): Promise<AvailableModelsState> {
           favorites: string[];
         }>,
         fetch('/api/settings').then((r) => r.json()) as Promise<{
-          conversations?: { compaction_model?: string };
+          conversations?: { compaction_model?: string; handoff_author_model?: string };
         }>,
         fetch('/api/settings/claude-auth').then((r) => r.json()) as Promise<{
           loggedIn?: boolean;
@@ -176,6 +181,9 @@ async function loadAvailableModelsState(): Promise<AvailableModelsState> {
 
       if (settingsRes.status === 'fulfilled' && settingsRes.value?.conversations?.compaction_model) {
         compactionModel = settingsRes.value.conversations.compaction_model;
+      }
+      if (settingsRes.status === 'fulfilled' && settingsRes.value?.conversations?.handoff_author_model) {
+        handoffAuthorModel = settingsRes.value.conversations.handoff_author_model;
       }
       if (claudeAuthRes.status === 'fulfilled') {
         authModes = {
@@ -235,7 +243,7 @@ async function loadAvailableModelsState(): Promise<AvailableModelsState> {
       // keep fallback
     }
 
-    availableModelsCache = { groups, compactionModel, authModes, harnessPolicy };
+    availableModelsCache = { groups, compactionModel, ...(handoffAuthorModel ? { handoffAuthorModel } : {}), authModes, harnessPolicy };
     return availableModelsCache;
   })();
 

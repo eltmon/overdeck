@@ -44,7 +44,8 @@ const DEFAULT_MAX_RETRY_MS = 30_000;
 // interval so a hung dashboard cannot stall a patrol cycle.
 const DEFAULT_APPEND_ONCE_TIMEOUT_MS = 10_000;
 
-function internalDashboardOrigin(): string {
+/** The dashboard's loopback origin; `DASHBOARD_URL` can hold the public one. */
+export function internalDashboardOrigin(): string {
   const port = Number.parseInt(process.env['API_PORT'] ?? process.env['PORT'] ?? '3011', 10);
   return process.env['OVERDECK_INTERNAL_DASHBOARD_URL'] ?? `http://127.0.0.1:${port}`;
 }

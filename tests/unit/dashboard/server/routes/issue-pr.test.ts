@@ -163,7 +163,7 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
       body: '',
     };
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify(prJson), stderr: '' });
 
     const result = await fetchIssuePullRequest('PAN-830');
@@ -185,7 +185,7 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
       number: 830,
     });
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 900, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 900, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify({ number: 900, headRefName: 'strike/pan-830' }), stderr: '' });
 
     const result = await fetchIssuePullRequest('PAN-830', { preferBranch: 'strike/pan-830' });
@@ -214,8 +214,8 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
       mergeCommit: { oid: '6ac4a3dc11' },
     };
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 3127, state: 'CLOSED', mergedAt: null }]), stderr: '' })
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 3152, state: 'MERGED', mergedAt: '2026-07-26T12:00:00Z' }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 3127, state: 'CLOSED', mergedAt: null, isCrossRepository: false }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 3152, state: 'MERGED', mergedAt: '2026-07-26T12:00:00Z', isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify(strikePr), stderr: '' });
 
     const result = await fetchIssuePullRequest('PAN-830');
@@ -243,7 +243,7 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
       state: 'OPEN',
     };
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 3127, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 3127, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify(featurePr), stderr: '' });
 
     const result = await fetchIssuePullRequest('PAN-830');
@@ -263,7 +263,7 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
       number: 830,
     });
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockRejectedValueOnce(new Error('gh: not authenticated'));
 
     const result = await fetchIssuePullRequest('PAN-830');
@@ -281,14 +281,14 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
       number: 830,
     });
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockRejectedValueOnce(new Error('gh: secondary rate limit'));
 
     const first = await fetchIssuePullRequest('PAN-830');
     expect(first.error).toContain('secondary rate limit');
 
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify({ number: 642, state: 'OPEN' }), stderr: '' });
 
     const second = await fetchIssuePullRequest('PAN-830');
@@ -311,7 +311,7 @@ describe('fetchIssuePullRequest — GET /api/issues/:id/pr', () => {
     expect(first.error).toContain('ETIMEDOUT');
 
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify({ number: 642, state: 'OPEN' }), stderr: '' });
 
     const second = await fetchIssuePullRequest('PAN-830');
@@ -355,7 +355,7 @@ describe('fetchIssuePullRequestDiff — GET /api/issues/:id/pr/diff', () => {
       number: 830,
     });
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: 'diff --git a/foo b/foo\n+added\n', stderr: '' });
 
     const result = await fetchIssuePullRequestDiff('PAN-830');
@@ -376,7 +376,7 @@ describe('fetchIssuePullRequestDiff — GET /api/issues/:id/pr/diff', () => {
       number: 830,
     });
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockRejectedValueOnce(new Error('diff too large'));
 
     const result = await fetchIssuePullRequestDiff('PAN-830');
@@ -442,7 +442,7 @@ describe('fetchIssueCheckRuns — GET /api/issues/:id/check-runs', () => {
       ],
     };
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify(prJson), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify(checksJson), stderr: '' });
 
@@ -465,7 +465,7 @@ describe('fetchIssueCheckRuns — GET /api/issues/:id/check-runs', () => {
       number: 830,
     });
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify({ number: 642, url: 'https://github/pull/642', headRefName: 'feature/pan-830', mergeable: 'UNKNOWN', statusCheckRollup: [] }), stderr: '' })
       .mockRejectedValueOnce(new Error('gh: not authenticated'));
 

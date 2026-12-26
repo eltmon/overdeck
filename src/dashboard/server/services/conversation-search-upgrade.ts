@@ -27,6 +27,7 @@ import { createConversationEmbeddingProvider } from '../../../lib/conversation-s
 import { scanConversationFileForUpgrade, type ConversationUpgradeScanResult } from '../../../lib/conversation-search/indexer.js';
 import { sessionIdFromPath } from '../../../lib/conversation-search/transcript-paths.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
 
 /** Pause between upgrade jobs, so the `long` lane and the indexer's write lock stay available. */
 export const UPGRADE_PAUSE_MS = 250;
@@ -108,6 +109,8 @@ async function runUpgrade(
   const runStep = async (step: UpgradeIndexStep): Promise<UpgradeIndexJobValue> => {
     for (;;) {
       signal.throwIfAborted();
+      // PAN-7396: the upgrade embeds text it finds, so it waits for a normal link.
+      while (isLowData()) await deps.sleep(UPGRADE_RETRY_MS, signal);
       try {
         const result = await deps.runJob({ ...dbRef, ...step }, signal);
         if (!result.available) throw new Error(result.reason);

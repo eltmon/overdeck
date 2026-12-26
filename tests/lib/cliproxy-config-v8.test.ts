@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { buildCliproxyConfigV8, configNeedsWrite, type CliproxyConfigInput } from '../../src/lib/cliproxy-config.js';
+import {
+  buildCliproxyConfigV8,
+  configNeedsWrite,
+  LEGACY_CLIPROXY_CLIENT_KEY,
+  type CliproxyConfigInput,
+} from '../../src/lib/cliproxy-config.js';
 
-const CLIENT_TOKEN = 'overdeck-local-cliproxy-key';
+const CLIENT_TOKEN = ['test', 'client', 'key'].join('-');
 
 function input(overrides: Partial<CliproxyConfigInput> = {}): CliproxyConfigInput {
   return {
@@ -58,6 +63,10 @@ describe('buildCliproxyConfigV8 base config', () => {
     });
     expect(config.observability.logs.debug).toBe(false);
     expect(config.oauth['auth-dir']).toBe('/home/test/.overdeck/cliproxy/auth');
+  });
+
+  it('generated config sets ws-auth true', () => {
+    expect(parsed()['ws-auth']).toBe(true);
   });
 
   it('gemini key lands in api-keys.gemini', () => {
@@ -118,6 +127,29 @@ describe('buildCliproxyConfigV8 extra merge', () => {
       .toEqual(['other-key', CLIENT_TOKEN]);
     expect(parsed({ extra: { access: { 'api-keys': null } } }).access['api-keys']).toEqual([CLIENT_TOKEN]);
     expect(parsed({ extra: { access: null } }).access['api-keys']).toEqual([CLIENT_TOKEN]);
+  });
+
+  it('extra may set ws-auth false', () => {
+    expect(buildCliproxyConfigV8(input({ extra: { 'ws-auth': false } })).config['ws-auth']).toBe(false);
+  });
+
+  it('a legacy client key in extra is stripped with a warning', () => {
+    const out = buildCliproxyConfigV8(input({
+      extra: { access: { 'api-keys': [LEGACY_CLIPROXY_CLIENT_KEY, 'operator-key'] } },
+    }));
+    expect((out.config.access as Record<string, unknown>)['api-keys']).toEqual(['operator-key', CLIENT_TOKEN]);
+    expect(out.yaml).not.toContain(LEGACY_CLIPROXY_CLIENT_KEY);
+    expect(out.warnings.filter((w) => w.includes('retired shared client key'))).toEqual([
+      'config.extra.yaml lists the retired shared client key; it is no longer accepted',
+    ]);
+  });
+
+  it('a legacy v7 list-shaped api-keys holding the legacy key is stripped too', () => {
+    const out = buildCliproxyConfigV8(input({ extra: { 'api-keys': [LEGACY_CLIPROXY_CLIENT_KEY] } }));
+    expect((out.config.access as Record<string, unknown>)['api-keys']).toEqual([CLIENT_TOKEN]);
+    expect(out.warnings).toEqual([
+      'config.extra.yaml lists the retired shared client key; it is no longer accepted',
+    ]);
   });
 
   it('extra plaintext secret-key wins and becomes the active key', () => {

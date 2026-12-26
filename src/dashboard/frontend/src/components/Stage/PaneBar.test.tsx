@@ -54,6 +54,17 @@ describe('PaneBar', () => {
     expect(screen.queryByRole('menu', { name: 'All tabs' })).toBeNull()
   })
 
+  it('counts one tab in the singular (PAN-6977)', () => {
+    render(<PaneBar panes={makePanes().slice(0, 1)} activePaneId="h" onSelect={() => {}} onClose={() => {}} onAdd={() => {}} />)
+    const button = screen.getByRole('button', { name: '1 tab, list all tabs' })
+    expect(button.textContent).toBe('1 tab')
+  })
+
+  it('still counts three tabs in the plural (PAN-6977)', () => {
+    render(<PaneBar panes={makePanes()} activePaneId="h" onSelect={() => {}} onClose={() => {}} onAdd={() => {}} />)
+    expect(screen.getByRole('button', { name: '3 tabs, list all tabs' }).textContent).toBe('3 tabs')
+  })
+
   it('a long label carries its full text in title, with no scroll arrows (PAN-5295)', () => {
     const label = 'A conversation title that runs well past sixty characters long'
     const panes = [...makePanes(), { paneId: 'l', paneType: 'agent' as const, label, createdAt: 5 }]

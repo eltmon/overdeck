@@ -4,9 +4,9 @@
 // the Simulator phone pairs with and links to.
 //
 // Reaper-safe (D-6): always launched through a symlink (`<PHONE_SIM_DIR>/serve.js`), never
-// `node dist/dashboard/server.js` directly — the host's orphan reaper
-// (src/lib/cloister/orphan-dashboard-server-reaper.ts) kills any process whose command line
-// contains that literal path.
+// `node dist/dashboard/server.js` directly — before PAN-7008 the host's orphan reaper
+// (src/lib/cloister/orphan-dashboard-server-reaper.ts) killed any process with that command
+// line; it now takes only servers with its own OVERDECK_HOME and API port.
 //
 // Requires `npm run build` first. By default it picks any free 127.0.0.1 port and prints the one
 // it chose (a shared dev box can have port 3061 held by something unrelated indefinitely); pin

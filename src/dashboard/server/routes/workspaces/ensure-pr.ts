@@ -7,7 +7,9 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Effect } from 'effect';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
-import { extractNumber } from '../../../../lib/issue-id.js';
+import { issueReferenceLine } from '../../../../lib/issue-pr-reference.js';
+import { ownRepositoryRows } from '../../../../lib/pr-head-repository.js';
+import { resolveGitHubPullRequestRepo } from '../../../../lib/tracker-utils.js';
 import { findPlan } from '../../../../lib/xbrief/io.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../../../lib/review-artifact-title.js';
 
@@ -23,7 +25,7 @@ export async function buildRichPRBody(issueId: string, workspacePath: string): P
   // reachable from main and races the pipeline's verifying_on_main → close-out
   // lifecycle (the first UAT batch promote closed 2 of 3 member issues
   // mid-handoff, 2026-06-11). Overdeck's close-out owns issue closing.
-  lines.push(`**Issue:** #${extractNumber(issueId) ?? issueId}`);
+  lines.push(issueReferenceLine(issueId));
   lines.push('');
 
   // Acceptance criteria checklist from xBRIEF plan items
@@ -60,16 +62,21 @@ export async function ensurePRExists(
     const branchName = options?.branchName ?? `feature/${issueLower}`;
     const targetBranch = options?.targetBranch ?? 'main';
     const execOptions = { caller: 'merge', cwd: options?.cwd, timeout: 0, env: options?.env } as const;
+    // PAN-6285: the project's own repository, the one the merge gate reads. In a
+    // fork's checkout `gh` would otherwise pick the upstream repository.
+    const repo = resolveGitHubPullRequestRepo(issueId);
+    const repoArgs = repo ? ['--repo', `${repo.owner}/${repo.repo}`] : [];
     const title = formatReviewArtifactTitle(
       issueId,
       options?.issueTitle ?? (options?.cwd ? await readPlanIssueTitle(options.cwd) : null),
     );
 
     // Reuse an open PR for this head/base pair, or a merged PR for terminal reconciliation.
-    // A closed unmerged PR must not prevent a fresh PR for new branch commits.
+    // A closed unmerged PR must not prevent a fresh PR for new branch commits, and a
+    // fork's PR on the same branch name is never this issue's.
     try {
-      const { stdout } = await runGh(['pr', 'list', '--head', branchName, '--base', targetBranch, '--state', 'all', '--json', 'url,state', '--limit', '100'], execOptions);
-      const pullRequests = JSON.parse(String(stdout)) as Array<{ url?: string; state?: string }>;
+      const { stdout } = await runGh(['pr', 'list', ...repoArgs, '--head', branchName, '--base', targetBranch, '--state', 'all', '--json', 'url,state,isCrossRepository', '--limit', '100'], execOptions);
+      const pullRequests = ownRepositoryRows(JSON.parse(String(stdout)) as Array<{ url?: string; state?: string; isCrossRepository?: boolean }>);
       const existing = pullRequests.find(pr => pr.state === 'OPEN') ?? pullRequests.find(pr => pr.state === 'MERGED');
       if (existing?.url) return { created: false, prUrl: existing.url };
     } catch { /* no reusable PR */ }
@@ -85,7 +92,7 @@ export async function ensurePRExists(
     await writeFileAsync(bodyFile, prBody, 'utf-8');
 
     try {
-      const { stdout: rawOut } = await runGh(['pr', 'create', '--head', branchName, '--base', targetBranch, '--title', title, '--body-file', bodyFile], execOptions);
+      const { stdout: rawOut } = await runGh(['pr', 'create', ...repoArgs, '--head', branchName, '--base', targetBranch, '--title', title, '--body-file', bodyFile], execOptions);
       const createOut = String(rawOut);
       // gh pr create prints the PR URL as the last line of stdout
       const prUrl = createOut.trim().split('\n').pop()?.trim() || createOut.trim();

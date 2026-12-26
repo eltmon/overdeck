@@ -106,7 +106,7 @@ export async function sendFeedbackToAgent(
   try {
     const { messageAgent } = await import('../agents.js');
     const msg = `SPECIALIST FEEDBACK: ${fromSpecialist} reported ${feedback.feedbackType.toUpperCase()} for ${toIssueId}.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, then address the feedback and continue working. Do NOT stop at the prompt.`;
-    await messageAgent(agentSession, msg);
+    await messageAgent(agentSession, msg, 'specialist-feedback');
     console.log(`[specialist] Sent feedback from ${fromSpecialist} to ${agentSession} (file: ${fileResult.filePath})`);
     return true;
   } catch (err) {

@@ -12,17 +12,14 @@
  *
  * Any read that fails gives `'unknown'` for that container, and callers treat
  * `'unknown'` as "in use" (NFR-3). Linux only (NFR-8): elsewhere every read
- * fails and nothing is ever stopped. Docker runs through promisified
- * `execFile` with an argument array; `/proc` reads use `fs/promises` (NFR-2).
+ * fails and nothing is ever stopped. Docker runs through `execFileRead`
+ * with an argument array; `/proc` reads use `fs/promises` (NFR-2).
  */
-import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { promisify } from 'node:util';
 
 import { noteHostToolSpawnFailed, resolveHostTool } from '../host-tools.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { CONTAINER_NAME_RE } from './stack-reclaim-docker.js';
-
-const execFileAsync = promisify(execFile);
 
 const INSPECT_TIMEOUT_MS = 10_000;
 const INSPECT_FORMAT = '{{.Name}}\t{{.State.Pid}}\t{{len .ExecIDs}}';
@@ -102,7 +99,7 @@ async function defaultInspect(names: readonly string[]): Promise<string | null> 
   const docker = resolveHostTool('docker');
   if (docker === null) return null;
   try {
-    const { stdout } = await execFileAsync(docker, ['inspect', '--format', INSPECT_FORMAT, ...names], {
+    const { stdout } = await execFileRead(docker, ['inspect', '--format', INSPECT_FORMAT, ...names], {
       timeout: INSPECT_TIMEOUT_MS,
       encoding: 'utf8',
     });

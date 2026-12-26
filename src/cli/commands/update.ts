@@ -3,14 +3,26 @@
  */
 
 import { exitCli } from '../exit.js';
+import { spawn } from 'child_process';
 import chalk from 'chalk';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { isRuntimePackageRoot } from '../../lib/anywhere/connect-runtime.js';
 import { loadConfigSync } from '../../lib/config.js';
-import { getOverdeckHome, packageRoot } from '../../lib/paths.js';
+import { readDashboardCopy, updatedPackageRoot, updateRuntimeHome } from '../../lib/deploy/dashboard-copy.js';
+import { panCliInvocation } from '../../lib/pan-cli-invocation.js';
+import { packageRoot } from '../../lib/paths.js';
 import { syncCommand } from './sync.js';
 import { installOverdeckPackage, UpdateManager } from '../../lib/update-manager.js';
+
+/** Run `pan sync` with the updated CLI, its output on this terminal; rejects on a non-zero exit. */
+function runUpdatedSync(): Promise<void> {
+  const sync = panCliInvocation(['sync'], { root: updatedPackageRoot() });
+  return new Promise((resolve, reject) => {
+    const child = spawn(sync.command, sync.args, { stdio: 'inherit' });
+    child.once('error', reject);
+    child.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`pan sync exited with ${code ?? 'a signal'}`))));
+  });
+}
 
 // Get current installed version
 function getCurrentVersion(): string {
@@ -67,7 +79,8 @@ export async function updateCommand(options: {
   // Perform the update
   console.log(chalk.dim('\nUpdating Overdeck...'));
 
-  const runtimeHome = isRuntimePackageRoot(packageRoot, getOverdeckHome()) ? getOverdeckHome() : null;
+  // PAN-7119 D-12: a dashboard copy updates the install it was copied from.
+  const runtimeHome = updateRuntimeHome();
 
   try {
     await installOverdeckPackage(latestVersion, runtimeHome);
@@ -80,10 +93,15 @@ export async function updateCommand(options: {
     const config = loadConfigSync();
     if (config.sync.auto_sync) {
       console.log(chalk.dim('\nRunning auto-sync...'));
-      await syncCommand({});
+      // PAN-7119 D-12: from a dashboard copy, the updated CLI syncs its own
+      // sync-sources; this process would distribute the copy's old ones.
+      if (readDashboardCopy() !== null) await runUpdatedSync();
+      else await syncCommand({});
     }
 
-    if (runtimeHome) {
+    if (readDashboardCopy() !== null) {
+      console.log(chalk.dim(`\nRestart the dashboard to run it: ${process.execPath} ${join(updatedPackageRoot(), 'dist', 'cli', 'index.js')} restart --dashboard`));
+    } else if (runtimeHome) {
       console.log(chalk.dim(`\nRestart the dashboard to run it: ${join(runtimeHome, 'runtime', 'node_modules', '.bin', 'pan')} restart --dashboard --now`));
     } else {
       console.log(chalk.dim('\nRestart any running agents to use the new version.'));

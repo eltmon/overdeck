@@ -86,7 +86,7 @@ export function conversationMetaSlots(
     title: status.kind === 'idle' ? `Idle — last activity ${relative}`
       // The time is the last transcript activity, not the stop time (CodeRabbit 4916532512).
       : status.kind === 'ended' ? `Ended — last activity ${relative}`
-      : status.label,
+      : status.detail ?? status.label,
   };
 
   const changes = conv.changeTotals;

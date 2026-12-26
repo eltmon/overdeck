@@ -23,6 +23,7 @@
  */
 import { readFile } from 'node:fs/promises';
 
+import { permissionWaitLabel } from '@overdeck/contracts';
 import type { Command } from 'commander';
 
 import { exitCli } from '../exit.js';
@@ -301,6 +302,12 @@ function verdictCell(verdict: { verdict?: string; value?: string; defects: numbe
   return verdict.defects != null ? `${value} ${verdict.defects}` : value;
 }
 
+/** PAN-7057: a lane held by a permission prompt says so, with its age. */
+function activityCell(lane: LaneView): string {
+  if (lane.archived) return 'archived';
+  return lane.approvalWaitingSince ? permissionWaitLabel(lane.approvalWaitingSince, Date.now()).toLowerCase() : lane.activity;
+}
+
 function laneTable(lanes: LaneView[]): string[] {
   const rows = [
     ['ID', 'RUN/KEY', 'ROLE', 'MACHINE', 'ITER', 'ACTIVITY', 'REAPABLE', 'REPORT', 'FOR', 'VERDICT', 'BRANCH@SHA', 'AHEAD', 'DIRTY', 'MODEL', 'COST'],
@@ -310,7 +317,7 @@ function laneTable(lanes: LaneView[]): string[] {
       lane.role,
       lane.machine ? `${lane.machine.label}${lane.machine.reachable ? '' : ' (offline)'}` : '-',
       String(lane.iteration),
-      lane.archived ? 'archived' : lane.activity,
+      activityCell(lane),
       lane.reapable ? 'yes' : '-',
       lane.report ? `#${lane.report.seq} ${lane.report.status}` : '-',
       lane.criticOf ? `${lane.criticOf.key} i${lane.criticOf.iteration}` : '',
@@ -568,7 +575,7 @@ export async function laneShowCommand(
       const judge = lane.role === 'critic' || lane.role === 'verifier';
       const verdict = judge && lane.verdict ? lane.verdict.value : '-';
       const file = judge && lane.verdict?.file ? lane.verdict.file : '-';
-      deps.stdout(`${lane.id === null ? lane.name : `#${lane.id}`} ${lane.role} i${lane.iteration} ${lane.archived ? 'archived' : lane.activity} ${verdict} ${file}`);
+      deps.stdout(`${lane.id === null ? lane.name : `#${lane.id}`} ${lane.role} i${lane.iteration} ${activityCell(lane)} ${verdict} ${file}`);
     }
     return WORKER_EXIT.done;
   } catch (error) {

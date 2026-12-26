@@ -1,7 +1,6 @@
 /**
- * PAN-6698 WI-14: which pull requests the reader keeps current beyond their
- * listing: the ones somebody waits on, watches, or works on. The reader lists
- * every open PR, but reads mergeability and checks only for these.
+ * PAN-6698 WI-14: the pull requests whose checks the reader keeps current: the
+ * ones somebody waits on, watches, or works on. The pulse says enough about the others.
  */
 import { prStateKey } from './store.js';
 
@@ -28,6 +27,10 @@ export class InterestSet {
       if (left > 0) this.#holds.set(key, left);
       else this.#holds.delete(key);
     };
+  }
+
+  heldRepositories(): string[] {
+    return [...new Set([...this.#holds.keys()].flatMap((key) => PR_KEY.exec(key)?.[1] ?? []))];
   }
 
   heldNumbers(repository: string): number[] {

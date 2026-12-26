@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { listAttributedCommits } from '../attributed-commits.js';
+import { listAttributedCommits, newestTrailerValue } from '../attributed-commits.js';
 
 const fixtureEnv: NodeJS.ProcessEnv = (() => {
   const env: NodeJS.ProcessEnv = {
@@ -92,6 +92,21 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(home, { recursive: true, force: true });
+});
+
+describe('newestTrailerValue (PAN-7274)', () => {
+  const newest = (base: string, skip?: (value: string) => boolean) =>
+    newestTrailerValue({ repoPath: repo, key: 'Overdeck-Conversation', base, ...(skip ? { skip } : {}) });
+
+  it('reads the newest signed commit that the base does not have, a merge commit too', async () => {
+    await expect(newest(shas.one!)).resolves.toBe('conv-a');
+    await expect(newest(shas.one!, (value) => value === 'conv-a')).resolves.toBe('conv-b');
+    await expect(newest('HEAD')).resolves.toBeNull();
+  });
+
+  it('rejects an unknown base', async () => {
+    await expect(newest('origin/nope')).rejects.toThrow();
+  });
 });
 
 describe('listAttributedCommits (PAN-5281)', () => {

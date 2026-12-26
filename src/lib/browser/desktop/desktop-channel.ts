@@ -38,6 +38,8 @@ import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 
+import { guardSocket } from '../../connection-guard.js';
+
 export const DESKTOP_BROWSER_EVENTS_FD_ENV = 'OVERDECK_DESKTOP_BROWSER_EVENTS_FD';
 export const DESKTOP_BROWSER_COMMANDS_FD_ENV = 'OVERDECK_DESKTOP_BROWSER_COMMANDS_FD';
 /** How long `request(listCookies)` waits for the desktop's `cookieList`. */
@@ -130,6 +132,9 @@ export const makeDesktopBrowserChannel = (
   streams: DesktopChannelStreams,
 ): Effect.Effect<DesktopBrowserChannelShape, never, Scope.Scope> =>
   Effect.gen(function* () {
+    // PAN-7249: a command written just after the app has left fails here; the events pipe ends the channel.
+    guardSocket(streams.output);
+    guardSocket(streams.input);
     const warn = streams.warn ?? ((message: string) => console.warn(message));
     const changes = yield* PubSub.unbounded<Change>();
     const hostReadyChanges = yield* PubSub.unbounded<boolean>();
@@ -242,6 +247,8 @@ export const makeDesktopBrowserChannel = (
       }
       run(handle(event));
     });
+    // PAN-7249: readline raises an error of its input again on itself, and does not close. The app is gone.
+    lines.on('error', () => lines.close());
     lines.once('close', () => run(ended));
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
@@ -302,6 +309,7 @@ export const makeDesktopBrowserChannel = (
         );
         // The relay serves one Playwright connection; a second would see the first's sessions.
         server.on('connection', (client: WebSocket) => {
+          guardSocket(client); // PAN-7249
           if (socket !== null) {
             client.close(1008, 'one connection per desktop tab');
             return;

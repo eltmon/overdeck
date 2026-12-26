@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { LOGS_DIR, OVERDECK_HOME, packageRoot } from './paths.js';
 import { readPlatformConfig } from './platform-lifecycle.js';
 import { readActiveDashboardBundle } from './deploy/active-dashboard-bundle.js';
+import { dashboardCopyWorkingDirectory } from './deploy/dashboard-copy.js';
 import { stableSupervisorBundle } from './deploy/current-deployment.js';
 
 const SUPERVISOR_PID_PATH = join(OVERDECK_HOME, 'supervisor.pid');
@@ -67,7 +68,7 @@ export function isSupervisorRunning(): boolean {
 }
 
 export function resolveSupervisorPrimaryRepoRoot(): string {
-  return readActiveDashboardBundle()?.repoRoot ?? packageRoot;
+  return readActiveDashboardBundle()?.repoRoot ?? dashboardCopyWorkingDirectory() ?? packageRoot;
 }
 
 export function resolveSupervisorBundle(): string {

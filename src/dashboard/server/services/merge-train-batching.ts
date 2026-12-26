@@ -18,7 +18,7 @@
  * split by {@link needsHumanMerge}. Features that may merge with no click go
  * to the **window lane**, whose batches are named `uat/<prefix>-train-…` and
  * merge on the window once their combined CI is green. The others (held for
- * UAT, a Deft human-merge hold, an auto-merge the operator cancelled, or one
+ * UAT, a Deft human-merge hold, a cancelled auto-merge of the open PR, or one
  * that failed at the current head) go to the **UAT lane**, whose batches keep
  * today's names and today's semantics (the operator tests and promotes).
  *
@@ -49,9 +49,10 @@ import {
   getMergeTrainBatchWaitMinutes,
   isFlywheelRequireUatBeforeMerge,
 } from '../../../lib/overdeck/control-settings.js';
-import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
+import { autoMergeCancelledReason, latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
 import { projectLacksBatchCi } from '../../../lib/cloister/merge-route.js';
 import { cachedIssueLabels } from './auto-merge-door-policy.js';
+import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
 
 export type SelectBatch = (
   batchReadySet: readonly ReadyFeature[],
@@ -74,8 +75,8 @@ export interface BatchWindowDeps {
 export interface HumanMergeDeps extends Pick<BatchWindowDeps, 'getIssueLabels' | 'isRequireUatBeforeMerge' | 'listOpenPrs'> {
   /** PAN-4820: the Deft human-merge hold; `deftAutoMergeHold` by default. */
   deftHold?: (issueId: string) => Promise<string | null>;
-  /** The issue's newest `pending_auto_merges` row; `getLatestAutoMerge` by default. */
-  latestAutoMerge?: (issueId: string) => PendingAutoMerge | null;
+  /** The newest `pending_auto_merges` row of the issue, or of one PR; `getLatestAutoMerge` by default. */
+  latestAutoMerge?: (issueId: string, prUrl?: string | null) => PendingAutoMerge | null;
 }
 
 export type BatchLane = 'window' | 'uat';
@@ -102,10 +103,10 @@ export function laneStore(store: GenerationStorePort, lane: BatchLane): Generati
  * it with no click. The one predicate for both the lane split and the
  * auto-promote tick, matching the `mergePathOwner` reasons that mean "a human
  * merges this": held for UAT (label, project, global); a Deft human-merge
- * hold; an auto-merge the operator cancelled (only the operator re-arms it);
- * a failed or blocked auto-merge the scheduler cannot re-arm at the PR's
- * current head. A read that fails answers "a human merges this", never the
- * automatic path.
+ * hold; a cancelled auto-merge of the open PR, until someone schedules it
+ * again (a cancel of an earlier PR does not count, PAN-7352); a failed or
+ * blocked auto-merge the scheduler cannot re-arm at the PR's current head. A
+ * read that fails answers "a human merges this", never the automatic path.
  */
 export async function needsHumanMerge(
   issueId: string,
@@ -121,13 +122,15 @@ export async function needsHumanMerge(
     if (hold) return hold;
     const latestAutoMerge = deps.latestAutoMerge
       ?? (await import('../../../lib/overdeck/merge-sync.js')).getLatestAutoMerge;
-    const latest = latestAutoMerge(id);
-    if (latest?.status === 'cancelled') return 'auto-merge cancelled by the operator';
-    if (latest?.status === 'failed' || latest?.status === 'blocked') {
+    if (latestAutoMerge(id)) {
       const rows = (await (deps.listOpenPrs ?? defaultListOpenPrs)(projectPath)) ?? [];
       const row = rows.find((r) => r.headRefName === `feature/${id.toLowerCase()}`);
       const pr = { url: row?.url ?? null, headSha: row?.headRefOid ?? null };
-      if (!latestAutoMergeAllowsSchedule(latest, pr)) return `auto-merge ${latest.status} at this PR head`;
+      const latest = latestAutoMerge(id, pr.url);
+      // A pending or merging row is the scheduler's own, never a reason to wait for a person.
+      if (latest && latest.status !== 'pending' && latest.status !== 'merging' && !latestAutoMergeAllowsSchedule(latest, pr)) {
+        return latest.status === 'cancelled' ? autoMergeCancelledReason(latest) : `auto-merge ${latest.status} at this PR head`;
+      }
     }
     return null;
   } catch (err) {
@@ -218,7 +221,9 @@ export function buildSelectBatch(
   deps: BatchWindowDeps = {},
 ): SelectBatch {
   const now = deps.now ?? Date.now;
-  return async (batchReadySet, live) => {
+  return async (readySet, live) => {
+    // PAN-6944: issues with attached member projects never join a batch.
+    const batchReadySet = readySet.filter((feature) => !excludedAsSpanning(feature.issueId));
     const forgeOf = deps.forgeOf ?? (await defaultForgeOf());
     if (!batchWindowAppliesToProject(projectPath, config, { ...deps, forgeOf })) return null;
 

@@ -34,7 +34,7 @@ const deps = {
   stderr: (line: string) => { stderr.push(line); },
 };
 
-const APPROVAL = { id: 'a'.repeat(32), clientName: 'Claude', redirectHost: '127.0.0.1:53682', requestedLevel: 'read', expiresAt: '2026-11-04T12:10:00.000Z', ingress: null, clientIp: 'unknown' };
+const APPROVAL = { id: 'a'.repeat(32), clientName: 'Claude', redirectHost: '127.0.0.1:53682', requestedLevel: 'read', expiresAt: '2026-11-04T12:10:00.000Z', ingress: null, clientIp: 'unknown', fromThisMachine: true };
 
 beforeEach(() => {
   calls = [];
@@ -118,6 +118,12 @@ describe('pan mcp oauth (PAN-4945)', () => {
     // PAN-6231: the pending line leads with the id (not the code) and names the origin.
     expect(stdout[1]).toMatch(new RegExp(`^${'a'.repeat(32)} {2}Claude {2}→ 127\\.0\\.0\\.1:53682 {2}from this machine {2}wants read {2}expires `));
     expect(stdout[1]).not.toContain('KQZT-MWRB');
+  });
+
+  it('pending names another device, with its address, for a direct caller the server did not prove local (PAN-6283)', async () => {
+    answer = () => json({ approvals: [{ ...APPROVAL, fromThisMachine: false, clientIp: '192.168.1.50' }] });
+    await runMcpOAuthPending(deps);
+    expect(stdout[0]).toMatch(/from another device \(192\.168\.1\.50\)/);
   });
 
   it('pending names the product a known client stands for (PAN-6236 FR-6)', async () => {

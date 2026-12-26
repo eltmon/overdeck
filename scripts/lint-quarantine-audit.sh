@@ -5,7 +5,7 @@
 # Adding an entry must include an issue reference matching ([A-Z]+-[0-9]+|#[0-9]+).
 #
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 QUARANTINE="scripts/flaky-quarantine.txt"
 ISSUE_REF_RE='([A-Z]+-[0-9]+|#[0-9]+)'

@@ -1,0 +1,20 @@
+# PAN-7336: pack @overdeck/core from the `dist` job's build in the job that
+# installs it. In `dist` the packing held up every other job for half a minute.
+name: Pack the bare-host subject
+description: Unpack the shared build and write the package's .tgz to $RUNNER_TEMP/subject
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/restore-build
+    - shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/subject"
+        # npm runs `prepare` here in spite of --ignore-scripts, and its two tools
+        # come with an install, which a bare host must not have. They do nothing for
+        # the package, so empty ones stand in.
+        mkdir -p "$RUNNER_TEMP/no-tools"
+        for tool in husky effect-language-service; do
+          printf '#!/bin/sh\n' > "$RUNNER_TEMP/no-tools/$tool"
+          chmod +x "$RUNNER_TEMP/no-tools/$tool"
+        done
+        PATH="$RUNNER_TEMP/no-tools:$PATH" npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/subject"

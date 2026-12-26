@@ -4,8 +4,11 @@ import { Effect } from 'effect';
 import {
   checkPrompt,
   isOperatorConversation,
+  isOperatorSender,
+  promptAuthorityRefusal,
   resetPromptGuard,
   senderFromEnv,
+  senderRefusalOf,
   tokensFromLaunchMetadata,
   PROMPT_DEDUPE_WINDOW_MS,
 } from '../../../../src/lib/terminal-backends/prompt-guard.js';
@@ -34,6 +37,32 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('prompt guard — the authority check alone (PAN-6286)', () => {
+  it('answers like checkPrompt and spends no message id, so a repeat is still dropped once', () => {
+    const input = { targetId: 'w1:p2', targetTokens: WORKER_TOKENS, sender: FOREMAN, messageId: 'msg-1' };
+    expect(promptAuthorityRefusal(WORKER_TOKENS, FOREMAN)).toBeNull();
+    expect(checkPrompt(input)).toEqual({ allow: true });
+    expect(promptAuthorityRefusal(WORKER_TOKENS, FOREMAN)).toBeNull();
+    expect(checkPrompt(input)).toMatchObject({ dropped: true });
+    expect(promptAuthorityRefusal(WORKER_TOKENS, REVIEWER)).toMatch(/^agent-min-1039-review \(role review, MIN-1039\) may not prompt a worker pane/);
+  });
+
+  it('tells a refused sender from every other delivery failure', () => {
+    const verdict = checkPrompt({ targetId: 'w1:p2', targetTokens: WORKER_TOKENS, sender: REVIEWER, messageId: 'm' });
+    const reason = 'reason' in verdict ? verdict.reason : '';
+    expect(senderRefusalOf(`refused: ${reason}`)).toBe(promptAuthorityRefusal(WORKER_TOKENS, REVIEWER));
+    expect(senderRefusalOf('refused: agent_blocked')).toBeNull();
+    expect(senderRefusalOf(undefined)).toBeNull();
+  });
+
+  it('takes only the operator itself for an operator sender', () => {
+    expect(isOperatorSender(senderFromEnv({}))).toBe(true);
+    expect(isOperatorSender(OPERATOR)).toBe(false);
+    expect(isOperatorSender({ id: 'conv-operator-x' })).toBe(false);
+    expect(isOperatorSender(FOREMAN)).toBe(false);
+  });
 });
 
 describe('prompt guard — idempotence', () => {

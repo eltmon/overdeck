@@ -6,6 +6,8 @@ import type { ITurnEmitter } from '../../voice/transcription.js';
 import { createTranscriptionManager, type TranscriptionManager } from '../../voice/transcription-manager.js';
 import { createTurnQueue, type TurnQueue } from '../../voice/turn-queue.js';
 import { loadVoiceSettings, subscribeVoiceSettings } from './routes/voice.js';
+import { guardSocket } from '../../lib/connection-guard.js';
+import { atPath, onUpgrade } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket } from './ws-auth.js';
 
 function sendJson(ws: WebSocket, payload: unknown): void {
@@ -35,33 +37,23 @@ const VOICE_STOP_FINALIZE_TIMEOUT_MS = 5_000;
 
 export function setupVoiceWebSocket(server: http.Server): void {
   const wss = new WebSocketServer({ noServer: true });
-  const originalOn = server.on.bind(server);
   let activeVoiceSocket: WebSocket | null = null;
 
-  server.on = function(event: string, listener: (...args: unknown[]) => void) {
-    if (event === 'upgrade') {
-      const wrapped = (request: http.IncomingMessage, socket: import('net').Socket, head: Buffer) => {
-        const url = new URL(request.url || '', `http://${request.headers.host}`);
-        if (url.pathname === '/ws/voice') return;
-        (listener as (req: http.IncomingMessage, socket: import('net').Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
-    return originalOn(event, listener as never);
-  } as typeof server.on;
-
-  originalOn('upgrade', (request: http.IncomingMessage, socket: import('net').Socket, head: Buffer) => {
-    const url = new URL(request.url || '', `http://${request.headers.host}`);
-    if (url.pathname !== '/ws/voice') return;
-    const auth = authorizeDashboardUpgrade(request.headers, request.method ?? 'GET', 'admin', channelOfIncoming(request));
-    if (!auth.ok) {
-      rejectUpgrade(socket, auth.status, auth.message);
-      return;
-    }
-    wss.handleUpgrade(request, socket, head, (ws) => {
-      trackDeviceSocket(auth.credential, ws);
-      wss.emit('connection', ws, request);
-    });
+  onUpgrade(server, {
+    name: 'setupVoiceWebSocket',
+    takes: atPath('/ws/voice'),
+    handle: (request, socket, head) => {
+      const auth = authorizeDashboardUpgrade(request.headers, request.method ?? 'GET', 'admin', channelOfIncoming(request));
+      if (!auth.ok) {
+        rejectUpgrade(socket, auth.status, auth.message);
+        return;
+      }
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        trackDeviceSocket(auth.credential, ws);
+        guardSocket(ws); // PAN-7249
+        wss.emit('connection', ws, request);
+      });
+    },
   });
 
   wss.on('connection', (ws: WebSocket, request: http.IncomingMessage) => {

@@ -7,14 +7,16 @@
  * - path-keyed routes (`/api/agents/:id/...`): the subject is `:id` — an agent id, or a
  *   conversation's name or tmux session;
  * - session-keyed hook routes (`session_id` in the body): the server resolves the session's
- *   owner and compares it with the token. A session with no owner yet passes only when the body's
- *   own agent claim is the token's agent (a fresh session); otherwise it is refused.
+ *   owner in both the agent and conversation indexes and compares each with the token. A session
+ *   with no owner in either index passes only when the body's own agent claim is the token's agent
+ *   (a fresh session); a session owned by anyone else in either index is refused.
  * A token speaking for anyone else gets 403 `{ code: 'not-self' }`; every other credential,
  * including none, gets 401. The internal token still passes everywhere it did.
  */
 import type { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import { normalizeAgentId } from '../../../lib/agents/identity.js';
+import { assertMemorySafeSegment } from '../../../lib/memory/paths.js';
 import { getConversationByClaudeSessionId, getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { jsonResponse } from '../http-helpers.js';
 import { selfCallerFromCredential, type SelfCallerDeps } from '../self-caller.js';
@@ -92,16 +94,28 @@ export async function authorizeInternalOrSessionOwner(
   if (hasDashboardInternalToken(request)) return ok;
   const token = agentTokenIdentity(resolveRequestCredential(request));
   if (token === null) return unauthorized();
-  if (!sessionId) return notSelf();
+  if (!sessionId || !isSafeSessionId(sessionId)) return notSelf();
   if (claimedAgentId && !tokenSpeaksFor(token, claimedAgentId, deps)) return notSelf();
-  const owner = token.agentKind === 'agent'
-    ? await resolveAgentIdBySessionId(sessionId)
-    : deps.conversationNameForSession(sessionId);
+  // PAN-6287: the two indexes are independent, so read both before accepting either. A pipeline
+  // agent's own conversation row carries the agent's id as its name.
+  const agentOwner = await resolveAgentIdBySessionId(sessionId);
+  const conversationOwner = deps.conversationNameForSession(sessionId);
+  if (agentOwner && !tokenSpeaksFor(token, agentOwner, deps)) return notSelf();
+  if (conversationOwner && conversationOwner !== token.agentId) return notSelf();
   // A brand-new session may not be indexed yet when its first hook posts (session start, the
   // first memory inject). The body's own agent claim, already checked to be the token's, then
   // names the subject; the handler acts for that agent. A session owned by anyone else is refused.
-  if (!owner) return claimedAgentId ? ok : notSelf();
-  return (token.agentKind === 'agent' ? normalizedAgentId(owner) : owner) === token.agentId ? ok : notSelf();
+  return agentOwner || conversationOwner || claimedAgentId ? ok : notSelf();
+}
+
+/** PAN-6287: a session id becomes a file name, so it must be one path segment. */
+function isSafeSessionId(sessionId: string): boolean {
+  try {
+    assertMemorySafeSegment(sessionId, 'sessionId');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** A body's string field, or null. */
@@ -111,6 +125,13 @@ export function bodyString(body: Record<string, unknown>, ...keys: string[]): st
     if (typeof value === 'string' && value !== '') return value;
   }
   return null;
+}
+
+/** The body's session id under either key; null when it is absent or the two keys disagree (PAN-6287). */
+export function bodySessionId(body: Record<string, unknown>): string | null {
+  const snake = bodyString(body, 'session_id');
+  const camel = bodyString(body, 'sessionId');
+  return snake && camel && snake !== camel ? null : snake ?? camel;
 }
 
 /** Cheap pre-check before reading a body: the internal token or some agent token. */
@@ -123,18 +144,22 @@ export function hasInternalOrAgentToken(request: HttpServerRequest.HttpServerReq
  * tokens through the gate (an isolated planner's stop hook), so the handler keeps everything else
  * from widening: an agent token passes only as the `plan` agent of that issue; any other credential
  * must hold `admin`; an uncredentialed request is one the gate already trusted as local, as today.
+ * PAN-7326: the issue's own work agent also passes while `inlinePlanPending`, which the route sets
+ * only for an inline request whose spec is still provisional, so it can finalize its plan once.
  * Returns a refusal response, or null to proceed.
  */
 export function refuseCompletePlanning(
   request: HttpServerRequest.HttpServerRequest,
   issueId: string,
   callerDeps?: SelfCallerDeps,
+  options: { inlinePlanPending?: boolean } = {},
 ): HttpServerResponse.HttpServerResponse | null {
   const credential = resolveRequestCredential(request);
   if (credential === null) return null;
   if (agentTokenIdentity(credential) !== null) {
     const caller = selfCallerFromCredential(credential, callerDeps);
-    if (caller.ok && caller.caller.role === 'plan' && caller.caller.issueId?.toLowerCase() === issueId.toLowerCase()) return null;
+    const roles = options.inlinePlanPending === true ? ['plan', 'work'] : ['plan'];
+    if (caller.ok && caller.caller.role !== null && roles.includes(caller.caller.role) && caller.caller.issueId?.toLowerCase() === issueId.toLowerCase()) return null;
     return jsonResponse({ error: 'only the issue\'s own planner may complete its planning', code: 'not-self' }, { status: 403 });
   }
   if (credentialScopes(credential).includes('admin')) return null;

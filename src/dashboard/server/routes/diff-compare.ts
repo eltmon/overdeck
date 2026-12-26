@@ -29,8 +29,10 @@ import {
   validateRefShape,
   type AllowedDiffRoots,
   type CompareError,
+  type CompareResponse,
+  type CompareResult,
 } from '../../../lib/diffs/compare.js';
-import { diffOptionsFromSearchParams } from '../../../lib/diffs/diff-output.js';
+import { diffOptionsFromSearchParams, type DiffOptions } from '../../../lib/diffs/diff-output.js';
 import { configuredBaseFor, listReviewRepos } from '../../../lib/diffs/review-base.js';
 import { jsonResponse } from '../http-helpers.js';
 import { validateOrigin } from './origin-validation.js';
@@ -45,31 +47,58 @@ function failureResponse(failure: CompareError) {
   return jsonResponse(failure, { status: 400 });
 }
 
-async function handleCompare(url: URL, deps: DiffCompareRouteDependencies) {
-  const params = url.searchParams;
-  const mode = parseCompareMode(params.get('mode'));
-  if (!mode.ok) return failureResponse(mode.failure);
-  const base = validateRefShape(params.get('base'));
-  if (!base.ok) return failureResponse(base.failure);
-  const head = validateRefShape(params.get('head'));
-  if (!head.ok) return failureResponse(head.failure);
+/** The compare query, as `GET /api/diffs/compare` reads it from the URL. */
+export interface AllowedCompareQuery {
+  repo: string | null;
+  base: string | null;
+  head: string | null;
+  mode: string | null;
+  file?: string;
+  options?: DiffOptions;
+}
 
-  const repo = await resolveCompareRepo(params.get('repo'), await deps.allowedRoots());
-  if (!repo.ok) return failureResponse(repo.failure);
+/**
+ * The compare route's checks and diff, in its order: mode and ref shapes
+ * first, then the allowed-repository check, then the commits, then the diff.
+ * PAN-6944: the members route calls it for each member's registered checkout,
+ * so a member comparison goes through the same allowed-roots door.
+ */
+export async function compareAllowedRefs(query: AllowedCompareQuery, roots: AllowedDiffRoots): Promise<CompareResult<CompareResponse>> {
+  const mode = parseCompareMode(query.mode);
+  if (!mode.ok) return mode;
+  const base = validateRefShape(query.base);
+  if (!base.ok) return base;
+  const head = validateRefShape(query.head);
+  if (!head.ok) return head;
+
+  const repo = await resolveCompareRepo(query.repo, roots);
+  if (!repo.ok) return repo;
 
   const baseSha = await resolveCommit(repo.value, base.value);
-  if (!baseSha.ok) return failureResponse(baseSha.failure);
+  if (!baseSha.ok) return baseSha;
   const headSha = await resolveCommit(repo.value, head.value);
-  if (!headSha.ok) return failureResponse(headSha.failure);
+  if (!headSha.ok) return headSha;
 
-  const result = await compareRefs({
+  return compareRefs({
     repoRoot: repo.value,
     base: { ref: base.value, sha: baseSha.value },
     head: { ref: head.value, sha: headSha.value },
     mode: mode.value,
+    ...(query.file ? { file: query.file } : {}),
+    ...(query.options ? { options: query.options } : {}),
+  });
+}
+
+async function handleCompare(url: URL, deps: DiffCompareRouteDependencies) {
+  const params = url.searchParams;
+  const result = await compareAllowedRefs({
+    repo: params.get('repo'),
+    base: params.get('base'),
+    head: params.get('head'),
+    mode: params.get('mode'),
     file: params.get('file') || undefined,
     options: diffOptionsFromSearchParams(params),
-  });
+  }, await deps.allowedRoots());
   return result.ok ? jsonResponse(result.value) : failureResponse(result.failure);
 }
 

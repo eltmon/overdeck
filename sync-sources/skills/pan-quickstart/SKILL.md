@@ -42,7 +42,7 @@ Before starting, verify you have:
 pan doctor
 ```
 
-If `pan` command not found, Overdeck isn't installed yet.
+If `pan` command not found, run `npx @overdeck/core install`, which adds it to your shell PATH, then open a new terminal.
 
 #### Install Overdeck
 ```bash

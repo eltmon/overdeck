@@ -55,12 +55,12 @@ export function IssueChecksPanel({ issueId }: { issueId: string }) {
     <section data-testid="issue-checks-panel" aria-label="Checks">
       <h3 className="mb-[8px] text-[13px] font-semibold text-foreground">
         {checks.isLoading ? 'Loading checks'
-          : checks.isError ? 'Could not load checks'
-          : !data?.pr ? 'No pull request yet'
+          : !data ? 'Could not load checks'
+          : !data.pr ? 'No pull request yet'
           : summary?.total ? <>{summary.passed} of {summary.total} checks passed on <a href={data.pr.url} target="_blank" rel="noreferrer" className="font-mono-ui text-primary-ink hover:underline">#{data.pr.number}</a></>
           : 'No check runs reported'}
       </h3>
-      {data?.error ? <p className="mb-[8px] rounded-[var(--radius)] border px-[10px] py-[6px] text-[12px] badge-border-destructive badge-bg-destructive text-destructive-foreground">{data.error}</p> : null}
+      {checks.error ? <p className="mb-[8px] text-[12px] text-muted-foreground">{data ? 'These are the last known checks. The last read failed: ' : ''}{checks.error.message}</p> : null}
       {runs.map((run) => <CheckRow key={run.id || run.name} run={run} />)}
       {summary && summary.total > 0 ? (
         <p className="mt-[8px] text-[12px] text-muted-foreground">{summary.failed} failed · {summary.running} running · {summary.pending} pending · {summary.skipped} skipped</p>

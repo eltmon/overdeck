@@ -42,6 +42,7 @@ export type IssueActionKey =
   | 'cancel'
   | 'open'
   | 'viewPr'
+  | 'openEpicPage'
   | 'addToOrderBook'
   | 'tasks'
   | 'createWorkspace';
@@ -101,6 +102,8 @@ export interface IssueActionState {
   isInActiveOrderBook?: boolean;
   /** PAN-4849 — the issue runs on Deft Directive's pipeline (from GET /api/deft/issues). */
   isDeftPipeline?: boolean;
+  /** PAN-7139 — the issue is an epic, so it has an epic page. */
+  isEpic?: boolean;
 }
 
 interface ActionEntryBase<Key extends string> {
@@ -513,6 +516,7 @@ export const RESOURCE_ACTIONS: ResourceActionEntry[] = [
   { key: 'reclaim-docker-images', label: 'Prune unused images', description: 'Remove Docker images no container uses.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-docker-images'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
   { key: 'reclaim-docker-build-cache', label: 'Prune build cache', description: 'Remove Docker build cache no running build uses.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-docker-build-cache'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
   { key: 'reclaim-venv', label: 'Delete .venv', description: 'Delete a closed issue’s workspace .venv; the next run that needs it recreates it.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-venv'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'remove-kept-volume', label: 'Remove now', description: 'Remove a Docker volume that Overdeck kept after a clean-up; its data is gone for good', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['remove-kept-volume'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
   { key: 'reclaim-cache-npm', label: 'Clean npm cache', description: 'Run npm’s own cache clean; packages download again when needed.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-cache-npm'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
   { key: 'reclaim-cache-bun', label: 'Clean bun cache', description: 'Run bun’s own cache clean; packages download again when needed.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-cache-bun'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
   { key: 'reclaim-cache-uv', label: 'Clean uv cache', description: 'Run uv’s own cache clean; packages download again when needed.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-cache-uv'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
@@ -578,7 +582,8 @@ const hasReviewFailure = (state: IssueActionState) =>
 const canRecoverAgent = (state: IssueActionState) => state.agent?.status === 'stopped' || state.agent?.status === 'stuck' || state.agent?.status === 'failed' || state.agent?.status === 'dead' || state.agent?.status === 'error';
 const hasPrTarget = (state: IssueActionState) => state.hasPr === true || !!state.prUrl || !!state.workspace?.mrUrl || !!state.derived?.pr?.url;
 const canMerge = (state: IssueActionState) => derivedState(state) === 'ready' && !isMerged(state);
-const canCloseOut = (state: IssueActionState) => isMerged(state);
+// PAN-7108: a kept ticket Overdeck already closed out has nothing left to close out.
+const canCloseOut = (state: IssueActionState) => isMerged(state) && state.derived?.ticket?.closedOut !== true;
 const canCancelIssue = (state: IssueActionState) => !isMerged(state) && !isDoneOrCanceled(state);
 // PAN-4198: resuming the saved session is a work-phase move only.
 const canResumeWork = (state: IssueActionState) =>
@@ -658,6 +663,7 @@ const ISSUE_ACTION_DEFINITIONS: Omit<IssueActionEntry, 'scope'>[] = [
   { key: 'cancel', label: 'Cancel issue', description: 'Cancel this issue and clean up its unfinished run.', panVerb: null, endpoint: '/api/issues/:id/cancel', enabledWhen: canCancelIssue, phasePrimary: phasePrimary('cancel'), kind: 'destructive', group: 'danger', placement: 'menu' },
   { key: 'open', label: 'Open in editor', description: 'Open this issue’s workspace in your editor.', panVerb: 'open', endpoint: null, enabledWhen: hasWorkspace, phasePrimary: phasePrimary('open'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'viewPr', label: 'Open pull request', description: 'Open the pull request in your browser.', panVerb: null, endpoint: null, enabledWhen: hasPrTarget, phasePrimary: phasePrimary('viewPr'), kind: 'safe', group: 'inspect', placement: 'menu' },
+  { key: 'openEpicPage', label: 'Open epic page', description: 'Open one page with this epic’s tickets, pull requests and conversations.', panVerb: null, endpoint: null, enabledWhen: (state) => state.isEpic === true, phasePrimary: phasePrimary('openEpicPage'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'addToOrderBook', label: 'Add to order book', description: 'Queue this issue in an order book so the Flywheel can pick it up.', panVerb: null, endpoint: null, enabledWhen: canAddToOrderBook, phasePrimary: phasePrimary('addToOrderBook'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },
   { key: 'tasks', label: 'Show plan and tasks', description: 'Open the plan’s task checklist.', panVerb: null, endpoint: '/api/issues/:id/tasks', enabledWhen: (state) => state.hasTasks || state.hasPlan, phasePrimary: phasePrimary('tasks'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'createWorkspace', label: 'Create workspace', description: 'Create the isolated working copy (branch, folder, containers) for this issue.', panVerb: null, endpoint: '/api/workspaces', enabledWhen: (state) => !hasWorkspace(state), phasePrimary: phasePrimary('createWorkspace'), kind: 'dialog', group: 'lifecycle', placement: 'contextual' },

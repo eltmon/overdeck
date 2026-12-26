@@ -66,16 +66,20 @@ vi.mock('../verification-worker-launcher.js', () => ({
   },
 }));
 
+import { verificationResultFor } from '../early-review-admission.js';
 import { createRequestReviewPipeline, registerRequestReviewStarter } from '../request-review-pipeline.js';
+import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } from '../../network/start-hold.js';
 import { adoptSurvivingVerificationWorkers } from '../verification-boot-adoption.js';
 import { confirmResumedDispatch } from '../verification-resume-dispatch.js';
 import { recordReviewSkippedAsMerged } from '../review-merged-skip.js';
 import {
   clearVerificationDispatchOwed,
   listAdoptableVerificationWorkers,
+  markVerificationWorkerReviewable,
   readVerificationWorkerState,
   runSupervisedVerification,
 } from '../verification-worker-supervisor.js';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 /**
  * Write a worker result. A pass is journalled first with the head it verified,
@@ -218,6 +222,22 @@ afterEach(() => {
   if (previousWorkerPath === undefined) delete process.env.OVERDECK_VERIFICATION_WORKER_PATH;
   else process.env.OVERDECK_VERIFICATION_WORKER_PATH = previousWorkerPath;
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('the signal that the review may start (PAN-7335)', () => {
+  it('reaches the door once, also when it joined the worker after a restart, and only for this run', async () => {
+    const headA = commit('a');
+    const resultPath = registerLiveWorker(headA, { logPrefix: 'request-review', options: {} });
+    markVerificationWorkerReviewable('PAN-1', 'another-run');
+    expect(readVerificationWorkerState('PAN-1')?.reviewableAt).toBeUndefined();
+    markVerificationWorkerReviewable('PAN-1', 'live');
+    const onQuickChecksPassed = vi.fn();
+    expect(verificationResultFor('PAN-1', mocks.workspace)).toBeNull();
+    await joinAndFinish(resultPath, () => runSupervisedVerification('PAN-1', mocks.workspace, { isRemote: false }, 'request-review', { onQuickChecksPassed }));
+    expect(onQuickChecksPassed).toHaveBeenCalledTimes(1);
+    expect(verificationResultFor('PAN-1', mocks.workspace)).toEqual({ outcome: 'passed' });
+    expect(verificationResultFor('PAN-1', '/another/workspace')).toBeNull();
+  });
 });
 
 describe('review verification join rule (PAN-4527)', () => {
@@ -404,19 +424,19 @@ describe('an infrastructure error (PAN-5766)', () => {
 });
 
 describe('re-attaching on dashboard boot (PAN-4532)', () => {
-  it('lists running and unconsumed request-review workers only', () => {
+  it('lists running and unconsumed request-review workers only', async () => {
     const head = commit('a');
     registerLiveWorker(head, { logPrefix: 'merge-verify', options: { syncTargetBranch: false } });
-    expect(listAdoptableVerificationWorkers('request-review')).toEqual([]);
+    expect(await listAdoptableVerificationWorkers('request-review')).toEqual([]);
 
     registerLiveWorker(head, { logPrefix: 'request-review', options: {} });
-    expect(listAdoptableVerificationWorkers('request-review').map((w) => w.pid)).toEqual([LIVE_PID]);
+    expect((await listAdoptableVerificationWorkers('request-review')).map((w) => w.pid)).toEqual([LIVE_PID]);
 
     registerFinishedWorker(head);
-    expect(listAdoptableVerificationWorkers('request-review').map((w) => w.pid)).toEqual([LIVE_PID]);
+    expect((await listAdoptableVerificationWorkers('request-review')).map((w) => w.pid)).toEqual([LIVE_PID]);
 
     registerFinishedWorker(head, { outcome: 'error', message: 'boom' });
-    expect(listAdoptableVerificationWorkers('request-review')).toEqual([]);
+    expect(await listAdoptableVerificationWorkers('request-review')).toEqual([]);
   });
 
   it('a worker alive at boot dispatches review when it later writes passed, with no re-request and no new worker', async () => {
@@ -454,6 +474,25 @@ describe('re-attaching on dashboard boot (PAN-4532)', () => {
     expect(pushBranch).toHaveBeenCalledTimes(1);
     expect(mocks.launches).toHaveLength(0);
     expect(signalled).toEqual([]);
+  });
+});
+
+describe('after a start in low-data mode (PAN-7396)', () => {
+  afterEach(() => resetStartHoldForTests());
+
+  it('adopts a surviving worker only when the operator releases it, once', async () => {
+    beginStartHold('iPhone hotspot');
+    registerLiveWorker(commit('a'), { logPrefix: 'request-review', options: {} });
+    const starter = vi.fn(async () => ({ started: true as const }));
+    registerRequestReviewStarter(starter);
+
+    expect(await adoptSurvivingVerificationWorkers()).toEqual([]);
+    expect(starter).not.toHaveBeenCalled();
+    expect(heldStart()?.items).toMatchObject([{ kind: 'review', id: 'PAN-1' }]);
+
+    releaseStartHold();
+    releaseStartHold();
+    await eventually(() => expect(starter).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -529,7 +568,7 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     registerFinishedWorker(commit('a'));
     // The previous dashboard took the pass, then died before dispatching.
     expect(await review()).toEqual({ outcome: 'passed' });
-    expect(listAdoptableVerificationWorkers('request-review').map((w) => w.pid)).toEqual([LIVE_PID]);
+    expect((await listAdoptableVerificationWorkers('request-review')).map((w) => w.pid)).toEqual([LIVE_PID]);
     const { pipeline, pushBranch, dispatchReview, starter } = resumingStarter();
 
     expect(await adoptSurvivingVerificationWorkers()).toEqual(['PAN-1']);
@@ -541,7 +580,7 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     expect(mocks.launches).toHaveLength(0);
     // Dispatched: nothing is owed, and the next request on this head re-runs.
     expect(readVerificationWorkerState('PAN-1')?.dispatchOwed).toBeUndefined();
-    expect(listAdoptableVerificationWorkers('request-review')).toEqual([]);
+    expect(await listAdoptableVerificationWorkers('request-review')).toEqual([]);
     await review();
     expect(mocks.launches).toHaveLength(1);
   });

@@ -1,0 +1,267 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T19:08:13Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7408: The network notices do not fit: buttons leave the top bar, and a phone says nothing"
+  },
+  "plan": {
+    "id": "pan-7408",
+    "title": "The network notices do not fit: buttons leave the top bar, and a phone says nothing",
+    "status": "running",
+    "uid": "6cf00a9a-8f0b-4d29-a444-52a112d974c3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T19:08:13Z",
+    "updated": "2026-12-26T19:08:13Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7408",
+        "label": "PAN-7408",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7397",
+        "label": "The pull request this builds on, with the pictures",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "The browser check of pull request 7397 found three layout faults. (1) Below 640 px the top bar hides its notices, and neither the health menu nor the phone view /m says that Overdeck is offline or saves data. (2) The offline notice does not get shorter: at 1280 px beside the Low-cost mode pill it pushes two to four buttons out of the window. (3) At 390 px the start notice is one word wide beside another notice, and its text runs under a button.",
+      "Proposal": "Keep one status and one text (lib/networkStatus.ts) and show them where there is room: a sign at the health dot on a phone, a section in the health menu at every width, one line below the header of /m, and a chip whose largest width follows the window. The start notice takes a row of its own on a phone.",
+      "NonGoals": "- The words of the notices and when they show do not change.\n- No new request, no new polling, no new route.\n- The other notices of the top bar keep their behavior.\n- The start notice with its Resume button does not come to /m here.\n- No new setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "phone-top-bar",
+        "title": "At phone width the health dot shows it, and the health menu says it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T19:08:13Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7408",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/NetworkStatusChip.tsx",
+            "src/dashboard/frontend/src/components/SystemHealthPill.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/frontend/src/components/__tests__/NetworkStatus.test.tsx",
+            "src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/NetworkStatus.test.tsx"
+          ],
+          "expected_outputs": [
+            "NetworkStatus.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "NetworkStatusChip.tsx gets two more exports on the same query: NetworkSign, a small sign on the health dot that shows below 640 px only (above that the chip says it), and NetworkSection, a section of the health menu at every width with the notice's full sentence and a button to the network settings. SystemHealthPill.tsx renders the sign inside its button; AppChrome.tsx passes the section with the other sections of TopBarHealth."
+        },
+        "items": [
+          {
+            "id": "phone-top-bar.ac1",
+            "title": "Given a 390 px window and an outage of GitHub, when the page shows, then a sign is visible at the health dot and the health dot is still visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-top-bar.ac2",
+            "title": "Given that window, when the health menu is opened, then it says since when GitHub has not answered and how old the data is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-top-bar.ac3",
+            "title": "Given a normal connection, when the page shows, then neither the sign nor the section is there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-top-bar.ac4",
+            "title": "Given the sign, the section and the chip on one page, when the status is read, then one request is sent for all of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-view",
+        "title": "The phone view /m says it in one line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T19:08:13Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7408",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/NetworkStatusChip.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileApp.test.tsx",
+            "src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileApp.test.tsx"
+          ],
+          "expected_outputs": [
+            "MobileApp.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "MobileApp.tsx renders NetworkLine below its header, outside full-screen views, in the web view and in the phone app: the notice's text in one line, and its full sentence after a tap. It reads the same query as the chip."
+        },
+        "items": [
+          {
+            "id": "phone-view.ac1",
+            "title": "Given /m and an outage of GitHub, when a list shows, then one line below the header says since when Overdeck is offline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-view.ac2",
+            "title": "Given that line, when it is tapped, then the full sentence shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-view.ac3",
+            "title": "Given a normal connection, when /m shows, then there is no line and no empty room for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-view.ac4",
+            "title": "Given an open conversation on /m, when GitHub is not reachable, then the conversation keeps the full screen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notices-fit",
+        "title": "No button leaves the window, and the start notice stays readable",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T19:08:13Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7408",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/NetworkStatusChip.tsx",
+            "src/dashboard/frontend/src/components/HeldStartBanner.tsx",
+            "src/dashboard/frontend/tests/pan-7408-network-notices.spec.ts",
+            "configuration/network.mdx",
+            "docs/GITHUB-STATE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7408.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7408-network-notices.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7408-network-notices.spec.ts passes"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The chip's largest width follows the window: shortened with an ellipsis below 1440 px, full from there; its tooltip and the health menu keep the whole text. HeldStartBanner.tsx takes a row of its own below 640 px and keeps a readable width above. The Playwright spec proves the layout, because Vitest applies none. Document it in configuration/network.mdx, docs/GITHUB-STATE.md, docs/DASHBOARD-ARCHITECTURE.md and changelog.d/pan-7408.md."
+        },
+        "items": [
+          {
+            "id": "notices-fit.ac1",
+            "title": "Given the longest offline notice beside the Low-cost mode pill, when the window is 640, 768, 1024, 1152, 1280, 1366, 1440 or 1600 px wide, then every button of the top bar lies inside the window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notices-fit.ac2",
+            "title": "Given a 1440 px window, when the longest offline notice shows, then its text is not shortened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notices-fit.ac3",
+            "title": "Given a 1280 px window, when the offline notice shows, then \"Offline since\" and the time are readable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notices-fit.ac4",
+            "title": "Given a 390 px window with a second notice in the row, when the start notice shows, then it has a row of its own and its text does not run under a button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notices-fit.ac5",
+            "title": "Given changelog.d/pan-7408.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "phone-top-bar",
+        "to": "phone-view",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-view",
+        "to": "notices-fit",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-top-bar",
+        "to": "notices-fit",
+        "type": "blocks"
+      }
+    ]
+  }
+}

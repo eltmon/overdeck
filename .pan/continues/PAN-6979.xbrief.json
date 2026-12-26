@@ -1,0 +1,245 @@
+{
+  "version": "1",
+  "issueId": "PAN-6979",
+  "created": "2026-12-21T17:51:29.093Z",
+  "updated": "2026-12-23T18:37:35.811Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T17:40Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-23T17:40:21.330Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T17:43Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-23T17:43:24.580Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T18:04Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-23T18:04:09.117Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T18:04Z] review-agent → CHANGES-REQUESTED — seq 4",
+      "timestamp": "2026-12-23T18:04:24.716Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T18:37Z] review-agent → CHANGES-REQUESTED — seq 5",
+      "timestamp": "2026-12-23T18:37:29.440Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T18:37Z] coderabbit → FINDINGS — seq 6",
+      "timestamp": "2026-12-23T18:37:35.810Z"
+    }
+  ],
+  "items": {
+    "w1-member-pr-review-mergeable": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-5fed",
+      "claimedAt": "2026-12-21T17:51:29.092Z",
+      "doneAt": "2026-12-21T18:12:28.117Z"
+    },
+    "w2-ticket-conversations": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-5fed",
+      "claimedAt": "2026-12-21T18:01:46.978Z",
+      "doneAt": "2026-12-21T18:12:49.190Z"
+    },
+    "w1-member-pr-review-mergeable.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:28.117Z"
+    },
+    "w1-member-pr-review-mergeable.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:28.117Z"
+    },
+    "w1-member-pr-review-mergeable.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:28.117Z"
+    },
+    "w2-ticket-conversations.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:49.190Z"
+    },
+    "w2-ticket-conversations.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:49.190Z"
+    },
+    "w2-ticket-conversations.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:49.190Z"
+    },
+    "w2-ticket-conversations.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:49.190Z"
+    },
+    "w3-workspaces-left-column": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-5fed",
+      "claimedAt": "2026-12-22T00:40:12.717Z",
+      "doneAt": "2026-12-22T00:40:18.844Z"
+    },
+    "w3-workspaces-left-column.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:40:18.844Z"
+    },
+    "w3-workspaces-left-column.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:40:18.844Z"
+    },
+    "w3-workspaces-left-column.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:40:18.844Z"
+    },
+    "w4-ticket-workspace-page": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-5fed",
+      "claimedAt": "2026-12-22T01:15:29.391Z",
+      "doneAt": "2026-12-22T01:15:34.594Z"
+    },
+    "w4-ticket-workspace-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:34.594Z"
+    },
+    "w4-ticket-workspace-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:34.594Z"
+    },
+    "w4-ticket-workspace-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:34.594Z"
+    },
+    "w4-ticket-workspace-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:34.594Z"
+    },
+    "w5-gather-dialog": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w5-gather-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w5-gather-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w5-gather-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w5-gather-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w7-docs": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-5fed",
+      "claimedAt": "2026-12-22T01:18:08.101Z",
+      "doneAt": "2026-12-22T01:18:13.871Z"
+    },
+    "w7-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:18:13.871Z"
+    },
+    "w7-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:18:13.871Z"
+    },
+    "w7-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:18:13.871Z"
+    },
+    "w6-playwright-screenshots": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-5fed",
+      "claimedAt": "2026-12-22T01:30:31.238Z",
+      "doneAt": "2026-12-22T01:30:42.449Z"
+    },
+    "w6-playwright-screenshots.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:30:42.449Z"
+    },
+    "w6-playwright-screenshots.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:30:42.449Z"
+    },
+    "w6-playwright-screenshots.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:30:42.449Z"
+    },
+    "w6-playwright-screenshots.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:30:42.449Z"
+    },
+    "w8-live-three-repo-check": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-5fed",
+      "claimedAt": "2026-12-23T17:27:05.901Z",
+      "doneAt": "2026-12-23T17:27:19.444Z"
+    },
+    "w8-live-three-repo-check.ac3": {
+      "status": "cancelled"
+    },
+    "w8-live-three-repo-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:27:19.444Z"
+    },
+    "w8-live-three-repo-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:27:19.444Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T17:40:21Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6979\n\nPull request: https://github.com/eltmon/overdeck/pull/7125 (head `59aca972`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158798756797/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51394870578/job/158798756797  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T17:43:24Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6979 (attempt 1/3):\n\nFailed check: test\n\nVerification FAILED at test (0ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6979/.overdeck/verification/2026-12-23T17-29-53-515Z-59aca972.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6979/.overdeck/verification/2026-12-23T17-29-53-515Z-59aca972.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-6979 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-6979 -m \"Fixed test\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T18:04:09Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6979\n\nPull request: https://github.com/eltmon/overdeck/pull/7125 (head `9eaa3043`)\n\nSource: check_run:test-frontend\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158810629774/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51398255981/job/158810629774  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T18:04:24Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6979\n\n# Review — PAN-6979\n## Verdict: CHANGES REQUESTED — the new `/workspaces` tab breaks `KnowledgePage.test.tsx`, so CI `test-frontend` is red\n## Context\n- Run ID: agent-pan-6979-review-9eaa3043\n- Manifest: `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6979/.pan/review/agent-pan-6979-review-9eaa3043/context.json`\n- Branch / workspace: `feature/pan-6979`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6979`, PR #7125\n- HEAD reviewed: 9eaa30431902c27453e98643e9b07257a323b15e\n- Base / prior cycle SHA: ff18229616a34bd4999619692e7177070d698cac / none (first review cycle)\n- CodeRabbit: rate-limited, no findings. Semgrep: absent.\n\n## Blocking Findings\n\n### [correctness] The new `workspaces` tab breaks an existing test and turns required CI red — `src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx:64`\n- Severity: !\n- Classification / requirement scope: implementation defect (incomplete change); in_pr_scope\n- Trigger and changed-code connection: the PR adds `workspaces: '/workspaces'` to `TAB_PATHS` in `src/dashboard/frontend/src/App/routes.ts`. The test \"registers /knowledge without changing existing tab paths\" compares the whole map with a fixed list, and this PR did not update it. `no-loss-audit.test.ts`, which guards the same map, was updated.\n- Expected / observed / impact: required CI should pass. `test-frontend` and the aggregate `test` job failed on this HEAD, so the PR cannot merge. The failed step also skipped the desktop app tests and the resource discovery benchmark, so neither has run on this HEAD. The product route itself works.\n- Evidence: CI job 158810629774 reports `+ \"workspaces\": \"/workspaces\"` as the only difference. Reproduced locally: 1 failed, 11 passed. CI on the base commit ff1822961 succeeded.\n- Fix: add `workspaces: '/workspaces'` to the expected list in that test. In the same push, register the six unlisted test files described in the next section.\n\n## Non-blocking Findings\n\n### [requirements] Six new frontend test files never run in CI — `scripts/frontend-test-subset.txt`\n- Severity: ~ (fix together with the blocker)\n- Classification / requirement scope: validation gap; in_pr_scope\n- Trigger: CI and `npm test` run only the frontend files named in this list. These are missing: `frame/TicketWorkspacesList.test.tsx`, and in `workspace/`: `GatherTicketWork`, `LinkConversationPanel`, `TicketWorkspacePage`, `TicketWorkspacesPage` and `WorkspaceRoute` (all `.test.tsx`).\n- Impact: they hold the evidence for the W3, W4 and W5 criteria, including \"nothing is attached before the second confirmation\". They pass today, but a later regression would not turn CI red.\n- Evidence: exact-line comparison of the changed test files with the list.\n- Fix: add the six paths in sorted order.\n\n### [correctness] A ticket closed without a merge reads green \"Merged\" — `src/dashboard/frontend/src/components/frame/ticketWorkspaces.ts` (`signalFor`, `ticketWorkspaceSummary`)\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger: `finished` is true for `pipeline.state === 'closed'`, and `signalFor` returns `Merged` for every finished row. `deriveState` returns `closed` whenever the tracker issue is closed, before it looks at any PR.\n- Expected / observed / impact: a cancelled ticket should not say its PRs merged. A probe of the real function returned `{tone: 'success', text: 'Merged'}` for a closed ticket with no PR, and for a closed ticket with 1 of 3 landed, beside the text \"3 repos · 1 of 3 merged\". It affects display only and the row is correctly grouped under Finished.\n- Evidence: `tsx` probe of `ticketWorkspaceSummary`, plus static trace of `src/lib/overdeck/derived-issue-state.ts` `deriveState`.\n- Fix: use \"Closed\" with the muted tone when the state is `closed` and not every PR merged.\n\n### [correctness] A single-repo ticket always says \"Changes unavailable\" and cannot open its diff — `src/dashboard/frontend/src/components/workspace/ticketWorkspaceText.ts` (`homeOnlyMembers`)\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger: a ticket with no membership record gets `members: []`, so the page builds its row with `homeOnlyMembers`. That row never sets `comparison`. `RepositoryRow` then prints \"Changes unavailable\", disables the expander and hides \"Full review\".\n- Expected / observed / impact: the code comment says the registered checkout is passed \"for the diff\", but no path reaches it. FR-4 covers member PRs, and the earlier workspace view had no diff either, so this is a gap and not a regression. It does affect every ordinary ticket.\n- Evidence: static trace; the probe printed `comparison: undefined`.\n- Fix: supply a comparison for the home-only row, or drop the changes line and link to the issue page. NFR-3 allows only the members response's `repo`, so the clean fix is for that response to describe the home. Enabling the diff with `projects[].path` would break NFR-3; today that path is never sent.\n\n### [correctness] Clicking the open ticket's row does not leave the tools view — `src/dashboard/frontend/src/components/workspace/WorkspaceRoute.tsx`\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger: open \"Terminal and plan\" (`/workspace/<id>?view=tools`), then click that ticket's row in the left column. `onSelectWorkspace` in `App.tsx` compares only `pathname`, so it pushes nothing. The route key is unchanged, so `view` stays `tools`.\n- Impact: the row does nothing. The view's own Back button still returns to the ticket page.\n- Evidence: static trace, not reproduced in a browser.\n- Fix: include `search` in the comparison and let `WorkspaceRoute` observe the change.\n\n### [performance] The gather search runs again on every window focus — `src/dashboard/frontend/src/components/workspace/GatherTicketWork.tsx`\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger: the query sets `staleTime: 0`, and the app's default client leaves `refetchOnWindowFocus` on. Looking at a candidate PR in another tab and coming back repeats the search over every registered project (34 sources in the live check) and hides the result list until it answers. Picks are kept.\n- Evidence: static trace of the query options and `lib/queryClientOptions.ts`; quota cost not measured.\n- Fix: set `refetchOnWindowFocus: false` on this query.\n\n### [requirements] \"Guards every writer\" overstates the tracker rule — `docs/WORKSPACES-AND-PROJECTS.md`, `changelog.d/pan-6979.md`, `features/workspaces.mdx`\n- Severity: ~\n- Classification / requirement scope: documentation defect; in_pr_scope\n- Trigger: these writers do not call `trackerOwnsTicketStatus`: Jira planning abort (`src/lib/overdeck/planning-sessions.ts`, `abortPlanningForIssue`), reset and cancel (`src/lib/lifecycle/workflows.ts`), `pan reopen` (`reopen.ts`, `reopen-jira.ts`) and `pan admin tracker`.\n- Expected / observed / impact: the shipped docs and changelog say Overdeck \"never\" writes, moves or closes such a ticket. The PR description says operator verbs still write. Neither is fully right. `pan reopen`, reset, cancel and the Jira planning abort still write. Dashboard reopen, board moves with tracker sync and planning start go through `IssueLifecycle.transitionTo`, so they are now skipped. Dashboard reopen still answers \"reopened and moved to To Do\" and patches the cached status, although the tracker did not change.\n- Evidence: static trace of all tracker writers. The automatic paths (merge handoff, close-out, `pan done`, spawn) are guarded, and tests cover them.\n- Fix: choose one rule for operator verbs, document it, and make the reopen answer report a skipped write.\n\n### Smaller notes\n- `?` An unreadable membership record makes `GET /members` answer 409. `useIssueMembers` maps that to null, so the page shows a spanning ticket as an ordinary single-repo one, with no error.\n- `?` The docs say a linked-machine row matches only by issue link. `ticketConversations` also lets one match by cost record. PRD rule 3 allows this, so the docs are what differ.\n- `?` The gather plan lists only `planned` members. If a member's PR facts are still unread (up to 15 minutes, per the live check), its PR can be picked again and the confirmation list is empty. The server treats it as a harmless repeat.\n- `?` The header summary omits the design's file and line totals. The \"updated\" part never renders, because `WorkspaceRoute` does not pass `lastAccessedAt`.\n- W1's third criterion says no assertion changes in `issue-members.test.ts`. Two expected rows gained `adopted: false` for the new additive field. No existing expectation was weakened.\n\n### Manifest stub-UI candidates\nAll three are false positives. `busy` (GatherTicketWork), `linking` (TicketConversationsPanel) and `open` (TicketRepositoryTable) each have live setters.\n\n## Coverage\n\n### Changed files (66)\n| Files | Result |\n| --- | --- |\n| `src/lib/agents/spawn-prep.ts`, `src/lib/lifecycle/close-issue.ts`, `src/lib/tracker/ticket-status-owner.ts`, `src/dashboard/server/services/issue-lifecycle.ts`, `src/cli/commands/done.ts` | Reviewed with callers and every other tracker writer |\n| `src/lib/workspace-manager/member-attach.ts` | Reviewed; message change only |\n| `src/dashboard/server/routes/issue-members-status.ts`, `issue-members.ts`, `workspace-registry.ts` | Reviewed; additive response fields |\n| `App.tsx`, `App/AppRoutes.tsx`, `App/appChromeLabels.ts`, `App/routes.ts`, `Header.tsx`, `packages/contracts/src/telemetry.ts` | Reviewed; route, title and telemetry agree |\n| `frame/`: `LeftColumn`, `WorkspacesSection`, `TicketWorkspacesList`, `ticketWorkspaces`, `workspaceRows` | Reviewed |\n| `workspace/`: `TicketWorkspacePage`, `TicketRepositoryTable`, `TicketConversationsPanel`, `GatherTicketWork`, `LinkConversationPanel`, `TicketWorkspacesPage`, `WorkspaceRoute`, `WorkspaceView`, `ticketWorkspaceText` | Reviewed |\n| `chat/LinkIssueDialog.tsx`; `issue-detail/`: `AddMemberRepository`, `MemberChanges`, `useIssueConversations` | Reviewed |\n| 18 changed test files, including `tests/ticket-workspace.spec.ts` | Reviewed; the spec was not run here |\n| `docs/MERGE-WORKFLOW.md`, `docs/TELEMETRY.md`, `docs/WORKSPACES-AND-PROJECTS.md`, `features/workspaces.mdx`, `changelog.d/pan-6979.md` | Reviewed |\n| `.pan/drafts/pan-6979.md`, the two `.pan/notes` files, `.pan/continues`, `.pan/specs` | Read as requirements and evidence; not product code |\n| Four `docs/screenshots/pan-6600/*.png` | Not opened; regenerated images, no behavior |\n\n### Dimensions\n- **Correctness:** traced the status guard, member view, route handling, conversation matching and row rules. Findings above.\n- **Security:** no new route or credential path. Search and adopt keep their server-side checks. Issue, key and conversation values are URL-encoded. No local path leaves the page beyond the members response's `repo`. No reachable vulnerability found.\n- **Performance:** the registry adds one small local file read per issue row and no per-row request. The one finding is the focus refetch.\n- **Requirements:** matrix below. No feature flag or environment gate exists.\n\n### Acceptance criteria\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| W1 ac1, ac2 | Met | `issue-members-pr-view.test.ts` passed |\n| W1 ac3 | Unmet as written, non-blocking | Both suites pass, but two expectations gained `adopted: false` for an additive field |\n| W2 ac1 to ac4 | Met | `useIssueConversations.test.ts` passed; the earlier cases are unchanged |\n| W4 ac1 to ac3 | Met | `TicketWorkspacePage.test.tsx` passed locally; not in CI |\n| W4 ac4 | Met, small deviations | Commit 17ca466d460 carries the design URL; layout compared with the design comment's text and component list, not its images |\n| W3 ac1 to ac3 | Met | `TicketWorkspacesList.test.tsx` passed locally; not in CI |\n| W5 ac1 to ac4 | Met | `GatherTicketWork.test.tsx` passed locally; not in CI |\n| W6 ac1, ac2 | Met | `ticket-workspace.spec.ts` asserts both and is in the CI Playwright selection; `test-e2e` passed on this HEAD |\n| W6 ac3, ac4 | Met | Spec uses `browser.newContext` with no storage state; the note lists all 8 screenshots |\n| W7 ac1 to ac3 | Met | Both sections exist; the flag grep printed nothing |\n| W8 ac1, ac2 | Met on the committed record | I confirmed on GitHub that the three PRs merged at separate times; the API reads are the author's record |\n| W8 ac3 | Unmet, deferred | The Flywheel decided this on 2026-12-23 at 17:09 UTC, in the implementation conversation. OTC-1 is still open with `merged,verifying-on-main`. The page, docs and changelog say to close by hand |\n\n### Must-not constraints\n| Constraint | Result |\n| --- | --- |\n| 1. No flag, environment gate or capability check | Held; the only `process.env` read added is the spec's screenshot directory |\n| 2. No \"default on after live check\" step | Held |\n| 3. No layout ahead of the approved design | Held; W3 to W5 commits cite the design comment. The author discloses one addition, the \"Terminal and plan\" button, which keeps the old view reachable |\n| 4. No adoption, search or relink logic here | Held; the page calls the sibling routes. `member-attach.ts` changes only refusal text |\n| 5. No stubs of sibling routes in production code | Held; mocks are in tests only |\n| 6. No server work for linked machines; never matched by cwd or written | Held |\n| 7. No new HTTP route | Held; fields were added to two existing responses |\n| 8. No local path sent except the members response's `repo` | Held; see the single-repo finding |\n| 9. No change to the merge-set gate, merge completeness or closure rules | Gate and completeness code untouched. Closure does change for gathered Jira, Linear and Rally tickets, which get no tracker write. The Flywheel relayed this as an operator requirement on 2026-12-23 at 14:31 UTC, after the plan was written, so I treat it as authorized |\n\nThe manifest text of constraints 1 to 7 was shown in full, and I read 8 and 9 from `context.json`. The Workspaces section also lists pipeline-created issue rows, which reverses a PAN-5233 rule. The author discloses this, and the approved design shows such rows.\n\n## Verification\n- Server and CLI Vitest, 9 named files: 61 passed.\n- Frontend Vitest, 10 named files: 74 passed.\n- `tsx` probe in the scratchpad: confirmed the \"Merged\" label and the missing comparison.\n- Typecheck: reused the `overdeck/test` check on the PR head (install and typecheck passed).\n- `KnowledgePage.test.tsx` run locally: 1 failed, 11 passed (the blocker).\n- CI on this HEAD: `test-frontend` and the aggregate `test` job **failed**. Passed: all four `test-shard` jobs, `test-e2e`, `test-browser`, `build`, `lint` and its four groups.\n- `npm run lint:effect-diagnostics`: passed locally, 227 known findings and none new. CI `lint-group (effect)` also passed.\n- Not run: the full suite (by rule), and any live dashboard check. The desktop app tests and the discovery benchmark were skipped by the CI failure.\n\n## Scope Note\nThe issue's original outcome, \"merging the last one closes the issue\", is not delivered for gathered GitHub and GitLab tickets. It moved to #7123. The live-check note, a commit message and the PR call this an operator decision. The implementation conversation shows it came from the Flywheel, in a message headed \"From the Flywheel\". The operator may want to confirm it, and the note should name the right source. This is not part of the blocker.\n\nThe code findings do not need a redesign. The blocker is a one-line test update plus six list entries.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6979/.pan/review/agent-pan-6979-review-9eaa3043/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6979 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 5,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T18:37:29Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6979\n\n# Review — PAN-6979\n## Verdict: CHANGES REQUESTED — the gather panel can confirm one PR and attach another\n## Context\n- Run ID: agent-pan-6979-review-f3f12b19\n- Manifest: `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6979/.pan/review/agent-pan-6979-review-f3f12b19/context.json`\n- Branch / workspace: `feature/pan-6979`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6979`, PR #7125\n- HEAD reviewed: f3f12b19b7e6c1c8d20a84fb2384e0f6f3669688\n- Base / prior cycle SHA: ff18229616a34bd4999619692e7177070d698cac / 9eaa30431902c27453e98643e9b07257a323b15e (blocked)\n- Method: the last cycle reviewed the full diff at 9eaa3043. One commit follows it. I read that whole delta, re-checked every earlier finding, and carried the rest of the coverage forward, because the other files are unchanged.\n- CodeRabbit: none in the manifest, but it posted a review of this HEAD at 18:29 UTC. Each finding is verified below. Semgrep: absent.\n\n## Prior findings\n| Finding at 9eaa3043 | Status |\n| --- | --- |\n| **Blocker:** new tab breaks `KnowledgePage.test.tsx` | Fixed; the test pins `/workspaces` and passes locally |\n| Six new frontend tests missing from the CI list | Fixed; all 11 changed frontend unit-test files are in `scripts/frontend-test-subset.txt` |\n| Closed ticket reads green \"Merged\" | Fixed; reads \"Closed\" in the muted tone, with tests for no PR, 1 of 3 and 3 of 3 |\n| Single-repo row says \"Changes unavailable\" | Fixed; links to the PR's changes on its forge, and the page no longer handles a project path |\n| Picking the open ticket's row stays on the tools view | Fixed; the comparison includes the query string and the route remounts. Static trace; no test covers it |\n| Gather search reruns on window focus | Fixed; `refetchOnWindowFocus: false` |\n| Docs overstate the tracker rule | Partly fixed; see the first finding below |\n| Reopen claims a tracker move that did not happen | Message fixed; see the second finding below |\n| \"Updated\" never shown; linked-machine cost rule; decision source in the live-check note | Fixed |\n\n## Blocking Findings\n\n### [correctness] Confirm can attach a PR other than the one shown — `src/dashboard/frontend/src/components/workspace/GatherTicketWork.tsx` (`attach`, `confirm`, the pick checkboxes)\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-5)\n- Trigger: pick a PR and press **Attach**. While the dry run waits on the forges, the checkboxes and Search stay enabled, because they check `plan` and not `busy`. Change the pick. The earlier answer then installs its plan, and `confirm` posts the current `pickList`, not the picks that plan was made for.\n- Expected / observed / impact: FR-5 says nothing is attached without confirmation. In a probe the confirmation read \"Attach these PRs to ABC-1? web #1288\", and **Confirm** sent `{\"picks\":[{\"project\":\"deploy\",\"pr\":77}],\"dryRun\":false}`. The real adoption creates a branch and worktree and writes the membership record for a PR whose plan was never shown. The server does not tie the request to a dry run.\n- Evidence: runtime reproduction against the real component with mocked fetches, in the session scratchpad. CodeRabbit reported it, and I confirmed it independently.\n- Why the earlier review missed it: I checked the order of the two requests and the existing tests, which never change a pick while the dry run is pending.\n- Fix: store the picks with the plan and confirm exactly those. Also disable the checkboxes and Search while `busy`, or drop an answer whose picks or key have changed. Add a test that changes the pick during a pending dry run.\n\n## Non-blocking Findings\n\n### [requirements] The docs say only CLI commands still write a gathered ticket's status — `docs/WORKSPACES-AND-PROJECTS.md`, `features/workspaces.mdx`, `changelog.d/pan-6979.md`\n- Severity: ~\n- Classification / requirement scope: documentation defect; in_pr_scope\n- Trigger: the new text names \"the CLI commands whose job is to set tracker state by hand\" and lists reset, cancel and abort planning among them. Those are also dashboard actions: `/api/issues/:id/reset`, `/cancel` and `/abort-planning`. They reach `workflows.ts` and `abortPlanningForIssue`, which write to Jira without the guard. Cancel and abort planning have no matching `pan` verb in the action registry.\n- Impact: a reader could expect the dashboard's Cancel to leave a gathered Jira ticket alone, but it moves the ticket to Canceled. The operator asks for that action and \"Reset to Todo\" says what it does, so this does not break the automatic-write rule.\n- Evidence: static trace of the routes and every `trackerOwnsTicketStatus` caller.\n- Fix: say \"commands and dashboard actions that set tracker state by hand\", and name Reset, Cancel and stopping planning.\n\n### [correctness] Reopening a gathered ticket briefly shows a status its tracker does not have — `src/lib/overdeck/issue-transitions.ts`\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger: the response now says the tracker status was kept, but the code above it still writes `status: newState` (such as \"To Do\") to the issue cache and emits it in `issue.statusChanged`. The ticket page labels that value \"Jira status\".\n- Impact: display only. The tracker cache is invalidated in the same request, so the next read should correct it.\n- Evidence: static trace; duration not measured. No test covers the reopen message or `trackerStatusKept`.\n- Fix: skip the status patch when `trackerKept` is true, and add a test.\n\n### [correctness] Close-out says the tracker issue was closed when it was not — `src/lib/lifecycle/close-issue.ts`, `src/lib/lifecycle/workflows.ts`\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger: for a gathered Jira, Linear or Rally ticket, `closeIssue` returns a skipped step. `closeOut` accepts it and still reports \"Tracker issue closed and labelled\".\n- Impact: the result contradicts the skipped step beside it. The Definition-of-Done table also travels only in the close comment, so this path keeps no copy of it. Leaving out the comment is the operator's requirement.\n- Evidence: static trace of `workflows.ts` after the `closeIssue` call.\n- Fix: report \"tracker status left unchanged\" when the transition was skipped. Decide separately where the audit should live.\n\n### CodeRabbit findings confirmed by static trace, all ~\n| Finding | Note |\n| --- | --- |\n| Draft PRs can read \"Ready to merge\" | `isDraft` is dropped from the member view and registry badge, so an approved, green, conflict-free draft gets a merge link. The forge still refuses it |\n| Truncated searches look complete | `truncated` is never shown, so \"No PR or branch… names\" can appear for a partial GitHub search |\n| An ordinary ticket misses unlinked conversations in its own workspace | `members: []` gives no paths to match, although the empty state says such conversations show |\n| A failed membership read looks like an ordinary ticket | Noted last cycle. It can also show the automatic-close sentence for a gathered ticket |\n| Failed conversation and registry reads look like empty lists | The link panel ignores the query error, and the registry reader returns `[]` on an HTTP error |\n| Peek drawer does not take keyboard focus | Escape works; focus stays behind the overlay |\n| A one-member membership is not polled | `membersStatusPollInterval` needs two members, so this is rare |\n| Board move with tracker sync shows a local status as the tracker's | Same cause as the reopen finding above |\n| Reopen checks ownership twice | `?` Needs an adoption to land during the request; affects only the message |\n| Stop Planning is missing from the docs exception | Same as the first finding above |\n\nI did not accept two of its points. The `/workspaces` page's switcher sentence is unclear, but the design specifies an unscoped list page. The default-on check it asks for was dropped by operator direction.\n\n### Smaller notes carried forward\n- `?` The gather confirmation lists only `planned` members, so picking an already-adopted PR while its facts are unread gives an empty list. The server treats it as a harmless repeat.\n- `?` The header summary omits the design's file and line totals.\n\n### Manifest stub-UI candidates\nAll three are false positives. `busy`, `linking` and `open` each have live setters.\n\n## Coverage\n\n### Changed files (69)\n| Files | Result |\n| --- | --- |\n| Delta since 9eaa3043: `App.tsx`, `AppRoutes.tsx`, `ticketWorkspaces.ts`, `GatherTicketWork.tsx`, `TicketRepositoryTable.tsx`, `TicketWorkspacePage.tsx`, `WorkspaceRoute.tsx`, `WorkspaceView.tsx`, `ticketWorkspaceText.ts`, `issue-transitions.ts`, `frontend-test-subset.txt`, three test files, two docs, the changelog, the live-check note, `.pan/continues` | Reviewed this cycle |\n| Status guard: `spawn-prep.ts`, `close-issue.ts`, `ticket-status-owner.ts`, `issue-lifecycle.ts`, `done.ts`; `member-attach.ts` | Reviewed last cycle; unchanged |\n| Routes: `issue-members-status.ts`, `issue-members.ts`, `workspace-registry.ts`; `telemetry.ts` | Reviewed last cycle; unchanged |\n| Other frontend: `routes.ts`, `appChromeLabels.ts`, `Header.tsx`, `LinkIssueDialog.tsx`, `LeftColumn.tsx`, `WorkspacesSection.tsx`, `TicketWorkspacesList.tsx`, `workspaceRows.ts`, `AddMemberRepository.tsx`, `MemberChanges.tsx`, `useIssueConversations.ts`, `LinkConversationPanel.tsx`, `TicketConversationsPanel.tsx`, `TicketWorkspacesPage.tsx` | Reviewed last cycle; unchanged |\n| Remaining tests, `docs/MERGE-WORKFLOW.md`, `docs/TELEMETRY.md`, PRD, spec, UI evidence note | Reviewed last cycle; unchanged |\n| Four `docs/screenshots/pan-6600/*.png` | Not opened; regenerated images, no behavior |\n\n### Dimensions\n- **Correctness:** the delta's remount key, summary rules and link fallback are sound. The blocker is in code from the earlier commits.\n- **Security:** no new route or credential path. The page now sends no project path at all for single-repo tickets. No reachable vulnerability found.\n- **Performance:** the focus refetch is gone, and the ticket page makes one request fewer. No new cost.\n- **Requirements:** matrix below.\n\n### Acceptance criteria\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| W1 ac1, ac2 | Met | `issue-members-pr-view.test.ts` passed last cycle; code unchanged |\n| W1 ac3 | Unmet as written, non-blocking | Both suites pass, but two expectations gained `adopted: false` for an additive field |\n| W2 ac1 to ac4 | Met | `useIssueConversations.test.ts` passed last cycle; code unchanged |\n| W4 ac1 to ac3 | Met | `TicketWorkspacePage.test.tsx` passed |\n| W4 ac4 | Met, small deviations | Commit 17ca466d460 carries the design URL; layout compared with the design comment's text, not its images |\n| W3 ac1 to ac3 | Met | `TicketWorkspacesList.test.tsx` passed |\n| W5 ac1, ac3, ac4 | Met | `GatherTicketWork.test.tsx` passed |\n| W5 ac2 | Unmet for a changed pick | The request order holds, but the confirmation can name a different PR; see the blocker |\n| W6 ac1, ac2 | Met at 9eaa3043 | `ticket-workspace.spec.ts` passed in `test-e2e` there; the run on this HEAD is not finished |\n| W6 ac3, ac4 | Met | The spec makes its own context; the note lists all 8 screenshots |\n| W7 ac1 to ac3 | Met | Both sections exist; neither page nor changelog names the old flag |\n| W8 ac1, ac2 | Met on the committed record | GitHub shows the three PRs merged at separate times; the API reads are the author's record |\n| W8 ac3 | Unmet, deferred to #7123 | A Flywheel message on 2026-12-23 at 17:09 UTC decided it. The page, docs and changelog tell the operator to close by hand |\n\n### Must-not constraints\nConstraints 1 to 8 hold: no flag or default-off step, no layout ahead of the design, no sibling-issue logic or stubs, no server work for linked machines, no new HTTP route, and no local path sent except the members response's `repo`. For constraint 9, the merge-set gate and merge completeness are untouched. Closure changes only for gathered Jira, Linear and Rally tickets, which get no tracker write. The Flywheel relayed that as an operator requirement on 2026-12-23 at 14:31 UTC.\n\n## Verification\n- Frontend Vitest, 9 named files: 118 passed, including `KnowledgePage.test.tsx`.\n- Server and library Vitest, 9 named files: 110 passed.\n- Typecheck: reused the `overdeck/test` check on the PR head.\n- Probe of the pending-dry-run case: reproduced the blocker.\n- CI on this HEAD: passed `test-frontend`, all four `test-shard` jobs, `test-browser`, `build` and the lint groups, including Effect diagnostics. `test-e2e`: pending when this verdict was recorded, so unverified. It passed on 9eaa3043.\n- Not run: the full suite (by rule), and any live dashboard check.\n\n## Scope Note\nThe issue's outcome \"merging the last one closes the issue\" is not delivered for gathered GitHub and GitLab tickets. It moved to #7123. The live-check note now says the Flywheel relayed this decision and that the operator may want to confirm it. I found no direct operator message for it.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6979/.pan/review/agent-pan-6979-review-f3f12b19/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6979 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 6,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-23T18:37:35Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6979 (PR #7125)\n\nCodeRabbit posted 12 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5036900409 · src/dashboard/frontend/src/components/issue-detail/useIssueConversations.ts:108 [Minor]: Include the fallback home workspace in conversation matching.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900409\n- Thread 5036900416 · src/dashboard/frontend/src/components/workspace/GatherTicketWork.tsx:151 [Major]: Prevent a stale dry run from enabling confirmation.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900416\n- Thread 5036900427 · src/dashboard/frontend/src/components/workspace/GatherTicketWork.tsx:204 [Minor]: Show when project search results are incomplete.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900427\n- Thread 5036900445 · src/dashboard/frontend/src/components/workspace/LinkConversationPanel.tsx:37 [Minor]: Show conversation-list failures separately from empty results.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900445\n- Thread 5036900452 · src/dashboard/frontend/src/components/workspace/TicketConversationsPanel.tsx:72 [Minor]: Move keyboard focus into the peek dialog.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900452\n- Thread 5036900465 · src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx:153 [Minor]: Enable status polling for single-member ticket pages.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900465\n- Thread 5036900470 · src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx:154 [Minor]: Distinguish a failed membership read from absent membership.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900470\n- Thread 5036900478 · src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.tsx:99 [Minor]: Keep registry failures distinct from an empty workspace list.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900478\n- Thread 5036900490 · src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.tsx:100 [Minor]: Apply the selected project scope before grouping tickets.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900490\n- Thread 5036900498 · src/dashboard/server/routes/issue-members-status.ts:168 [Minor]: Preserve draft state in the PR projections.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900498\n- Thread 5036900505 · src/lib/lifecycle/close-issue.ts:87 [Minor]: Propagate the skipped transition into the close-out result.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900505\n- Thread 5036900512 · src/lib/overdeck/issue-transitions.ts:651 [Minor]: Report the ownership decision used by the tracker write.\n  https://github.com/eltmon/overdeck/pull/7125#discussion_r5036900512\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7125/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6979 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7125 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

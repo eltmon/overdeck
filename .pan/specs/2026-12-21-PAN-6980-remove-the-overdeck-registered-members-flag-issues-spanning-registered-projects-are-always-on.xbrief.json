@@ -1,0 +1,666 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T14:20:32Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6980: Remove the OVERDECK_REGISTERED_MEMBERS flag: issues spanning registered projects are always on",
+    "updated": "2026-12-21T14:32:30.155Z"
+  },
+  "plan": {
+    "id": "pan-6980",
+    "title": "Remove the OVERDECK_REGISTERED_MEMBERS flag: issues spanning registered projects are always on",
+    "status": "running",
+    "uid": "7fc4f2b7-6f27-42f5-b66c-24a604e4c0ed",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-21T14:20:32Z",
+    "updated": "2026-12-21T14:32:30.155Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6980",
+        "label": "PAN-6980",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6980.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "registered-members",
+      "feature-flag-removal",
+      "pan-6944-followup"
+    ],
+    "metadata": {
+      "sizeJustification": "About 40 files change, but every change deletes reads of one environment variable introduced by PAN-6944. The issue's acceptance is one repo-wide git grep; sibling issues would ship a half-removed flag across several PRs and leave the feature gated in between. Each item is a small mechanical deletion with explicit files and tests (PRD D-8).",
+      "canonicalFilename": "2026-12-21-PAN-6980-remove-the-overdeck-registered-members-flag-issues-spanning-registered-projects-are-always-on.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6944 shipped issues that span registered projects behind OVERDECK_REGISTERED_MEMBERS=1, off by default. The operator never asked for a flag; without it Add repository is hidden and pan workspace add-repo --project gets a 409, so the finished feature looks broken.",
+      "Proposal": "Delete the flag and all gate code (constant, error class, enabled/assert functions, maintenance option, route flagEnabled dep and 409, GET capability field, plan-lint flag branch) so every attach, book member list, release wait and plan member field works with no environment variable. Consumers stop importing the gate first (plan lint, order lists, route+picker, CLI help+manifest), then the core deletion in issue-members.ts/member-attach.ts lands last and sweeps the tests. Docs, skills and the unreleased changelog entry stop mentioning the variable. Flag-off tests are rewritten in place as always-on tests.",
+      "NonGoals": "- No change to attach, preflight, provisioning, detach, merge or close-out behavior beyond deleting the gate\n- No kill switch, replacement setting or config key of any kind\n- No edits to .pan/ historical records (PAN-6944 PRD, spec, Flywheel state)\n- No new changelog.d entry; edit changelog.d/pan-6944.md in place\n- No route scope, telemetry route list or agent-isolation fence changes\n- No deleted test without an in-place replacement; no .skip/.only"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Scope the issue's git grep acceptance with -- ':!.pan'",
+        "rationale": ".pan/ holds the PAN-6944 PRD and spec, Flywheel state, and this PRD and spec, which name the variable as history; specs are write-door only, so the literal repo-wide grep can never pass."
+      },
+      {
+        "summary": "Remove capability.registeredMembers from the members GET response instead of hard-coding true",
+        "rationale": "An always-true field is dead contract; the issue says delete the gate rather than flip the default. Route and frontend change in one item."
+      },
+      {
+        "summary": "AddMemberRepository shows Add repository whenever the members response has a non-null home",
+        "rationale": "Without the capability field the only remaining precondition for attaching is that the issue has a home project; loading and no-home states keep rendering nothing as before."
+      },
+      {
+        "summary": "Edit changelog.d/pan-6944.md in place rather than adding a new changelog entry",
+        "rationale": "PAN-6944 is unreleased (its changelog.d file still exists), so users never saw the flag and a new entry would itself have to name the variable."
+      },
+      {
+        "summary": "Without the flag, unbacked memberProjects fail as member-projects-unbacked, extra members as member-projects-mismatch, and releasePrereqs without a host record are accepted",
+        "rationale": "These are the existing flag-on outcomes; inventing a new rule would change PAN-6944 behavior beyond removing the gate."
+      },
+      {
+        "summary": "Delete the maintenance write option with the flag",
+        "rationale": "It existed only to let detach and cleanup write while the flag was off."
+      },
+      {
+        "summary": "Keep this as one issue with plan.metadata.sizeJustification",
+        "rationale": "Every change removes one symbol's reads and the acceptance is one repo-wide grep; sibling issues would leave the flag half-removed."
+      }
+    ],
+    "items": [
+      {
+        "id": "plan-lint-no-flag",
+        "title": "Plan member lint and membership context drop the registered-members flag",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:20:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6980",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/quality-lint.ts",
+            "src/lib/xbrief/plan-membership.ts",
+            "tests/unit/lib/xbrief/quality-lint-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/xbrief/quality-lint-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "quality-lint-members.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6980.md WI-1. In src/lib/xbrief/quality-lint.ts delete PlanMembershipContext.flagEnabled and, in lintPlanMembers, the whole `let flagRefused = false;` + `if (!ctx.flagEnabled) {...}` block (members-flag-off and release-flag-off), then change `if (declared.length > 1 && !flagRefused)` to `if (declared.length > 1)`. In src/lib/xbrief/plan-membership.ts drop the registeredMembersEnabled import, the flagEnabled const and the flagEnabled key in both returned objects. In tests/unit/lib/xbrief/quality-lint-members.test.ts drop host.flag and the registeredMembersEnabled mock line, and rewrite the 'registered-members flag off' describe in place as 'member lint without a host setting' with five it() calls exactly as the PRD lists (unbacked -> member-projects-unbacked; beyond record -> member-projects-mismatch; releasePrereqs without record accepted; lint bypass still rejects unbacked memberProjects with member-projects-unbacked; existing spanning plan still finalizes). Never delete an it() without its replacement; never add .skip/.only."
+        },
+        "items": [
+          {
+            "id": "plan-lint-no-flag.ac1",
+            "title": "Given a plan whose memberProjects lists checkout and deploy with no host record, when finalize runs, then it fails with rule member-projects-unbacked and no members-flag-off rule exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-lint-no-flag.ac2",
+            "title": "Given a host record with checkout and deploy ready, when the plan lists checkout, deploy and billing, then finalize fails with rule member-projects-mismatch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-lint-no-flag.ac3",
+            "title": "Given a plan whose item has releasePrereqs and no host record exists, when finalize runs, then it accepts the plan with no error issues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-lint-no-flag.ac4",
+            "title": "When finalize runs with the quality lint bypassed on an unbacked two-project memberProjects plan, then it still rejects with member-projects-unbacked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-lint-no-flag.ac5",
+            "title": "`git grep -n -E 'flagEnabled|registeredMembersEnabled|members-flag-off|release-flag-off' -- src/lib/xbrief tests/unit/lib/xbrief` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "order-lists-no-flag",
+        "title": "Order-book member projects and release waits validate without the registered-members flag",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:20:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6980",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/validate.ts",
+            "src/lib/orders/book-members.ts",
+            "src/lib/mcp/tools-orders.ts",
+            "tests/unit/lib/orders/release-validate.test.ts",
+            "tests/unit/lib/orders/book-members.test.ts",
+            "tests/unit/lib/mcp/tools-orders-members.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/release-validate.test.ts tests/unit/lib/orders/book-members.test.ts tests/unit/lib/mcp/tools-orders-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-validate.test.ts, book-members.test.ts and tools-orders-members.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. validate.ts: drop the assertRegisteredMembersEnabled import, the two assert lines in assertOrderItemLists and the flag sentence in its doc comment; in the parseReleasePrereq doc comment reduce 'checks the tag, after the flag, so a host with the flag off always hears about the flag first' to 'checks the tag'. book-members.ts: drop the issue-members import line and the `if (!registeredMembersEnabled()) return ...` early return in createMemberPlan plus its 'With OVERDECK_REGISTERED_MEMBERS off' doc paragraph, so createWorkspace always reads the current book item. tools-orders.ts: drop the flag from the module header and from MEMBER_PROJECTS_PROPERTY and RELEASE_PREREQS_PROPERTY descriptions. Tests: remove FLAG constants, env setting and restore; rewrite the flag-gate describe/it blocks in place exactly as PRD WI-2 steps 4-6 describe (same it() count, always-on assertions). The release-validate rewrite must end with the exact stored values listed in PRD WI-2 step 4 (items SVC-42, SVC-43, SVC-45 then SVC-44; SVC-42 release tag v2.5.0)."
+        },
+        "items": [
+          {
+            "id": "order-lists-no-flag.ac1",
+            "title": "Given no host setting, when `pan orders add` runs with --wait-for-release library:LIB-7:v2.4.0 or --member-project deploy, then it stores the list, and a v2.* tag still rejects with 'is not an exact tag'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-lists-no-flag.ac2",
+            "title": "Given no host setting, when add_order_book_issues sends memberProjects or releasePrereqs, then the MCP result is not an error and the stored book item contains the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-lists-no-flag.ac3",
+            "title": "Given no book holds an issue, when createWorkspace runs, then it reads the order-book index once, creates the workspace and attaches nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-lists-no-flag.ac4",
+            "title": "`git grep -n -E 'OVERDECK_REGISTERED_MEMBERS|REGISTERED_MEMBERS_FLAG|registeredMembersEnabled|assertRegisteredMembersEnabled' -- src/lib/orders src/lib/mcp/tools-orders.ts tests/unit/lib/orders tests/unit/lib/mcp` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "members-route-picker-always-on",
+        "title": "Members route attaches without the flag and the Add repository picker shows for every issue with a home",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:20:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6980",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/issue-members.ts",
+            "src/dashboard/server/routes/__tests__/issue-members.test.ts",
+            "src/dashboard/server/routes/__tests__/issue-members-blockers.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/AddMemberRepository.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/AddMemberRepository.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/MemberChanges.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issue-members.test.ts src/dashboard/server/routes/__tests__/issue-members-blockers.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/issue-detail/AddMemberRepository.test.tsx src/components/issue-detail/MemberChanges.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-members.test.ts and issue-members-blockers.test.ts pass",
+            "AddMemberRepository.test.tsx and MemberChanges.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Route: drop REGISTERED_MEMBERS_FLAG and registeredMembersEnabled imports, IssueMembersView.capability, IssueMembersRouteDeps.flagEnabled and its default, `const capability` and both uses in issueMembersView, and the POST `if (!deps.flagEnabled()) {...409 registered-members-disabled}` block; rewrite the header (delete step 4, renumber the door step to 4, 'steps 1 to 3'). Frontend AddMemberRepository.tsx: drop capability from IssueMembersResponse and set `const enabled = data !== undefined && data.home !== null;` (keep `if (!enabled && members.length === 0) return null;`), update the header. Tests: drop flagEnabled from both fakeDeps and capability from expected bodies and fixtures; rewrite the route flag-off test and the frontend flag-off test in place exactly as PRD WI-3 steps 2 and 4 describe. Route and frontend change in this one item so the button never disappears mid-branch. UAT (test role): in an isolated Playwright browser and profile, never another agent's session, open an ordinary issue on the workspace dashboard started with no member environment variable and confirm Add repository renders."
+        },
+        "items": [
+          {
+            "id": "members-route-picker-always-on.ac1",
+            "title": "Given no host setting, when the operator POSTs /api/issues/WEB-1/members with projects ['service'], then the route returns 200 and calls the attach door once, and GET /api/issues/WEB-1/members returns a body with no capability property",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-route-picker-always-on.ac2",
+            "title": "Given a members response with home 'overdeck' and no capability field, when AddMemberRepository renders, then it shows the Add repository button and the attach tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-route-picker-always-on.ac3",
+            "title": "Given a members response with home null and no members, when AddMemberRepository renders, then it renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-route-picker-always-on.ac4",
+            "title": "Given a dashboard started with no member environment variable, when an ordinary issue's page opens in an isolated Playwright browser and profile, then the Repositories section renders an Add repository button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "members-route-picker-always-on.ac5",
+            "title": "`git grep -n -E 'OVERDECK_REGISTERED_MEMBERS|registeredMembers|flagEnabled|registered-members-disabled' -- src/dashboard` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-help-manifest",
+        "title": "CLI help text drops the flag and the composer-command manifest is regenerated",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:20:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6980",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/workspace.ts",
+            "src/cli/commands/orders.ts",
+            "src/cli/commands/orders-edit.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/workspace-member-project.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/generate-slash-commands.mjs --from-source",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npx vitest run tests/unit/cli/workspace-member-project.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint-slash-commands.sh --from-source reports no drift",
+            "workspace-member-project.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Change the five option descriptions exactly as PRD WI-4 steps 1-3 give them (workspace.ts --member-project; orders.ts --wait-for-release and --member-project; orders-edit.ts --wait-for-release and --member-project), regenerate packages/contracts/src/composer-commands.generated.ts with `node scripts/generate-slash-commands.mjs --from-source` (never hand-edit), and change the mocked 409 refusal in tests/unit/cli/workspace-member-project.test.ts 'add-repo reports a refused attach and exits 1' to 'deploy has uncommitted changes' with the matching spinnerFail assertion. Also in orders-edit.ts line ~186 change the comment '(stored ones stay readable with the flag off)' to '(stored ones stay readable)'."
+        },
+        "items": [
+          {
+            "id": "cli-help-manifest.ac1",
+            "title": "When `pan workspace create --help` and `pan orders add --help` print, then the --member-project and --wait-for-release descriptions contain no environment variable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-help-manifest.ac2",
+            "title": "When `bash scripts/lint-slash-commands.sh --from-source` runs, then it exits 0 with the regenerated manifest committed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-help-manifest.ac3",
+            "title": "Given the dashboard refuses an attach with 'deploy has uncommitted changes', when add-repo runs, then it prints that text through spinnerFail and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-help-manifest.ac4",
+            "title": "`git grep -n OVERDECK_REGISTERED_MEMBERS -- src/cli packages tests/unit/cli` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-help-manifest.ac5",
+            "title": "When `git grep -n -i 'with the flag off' -- src/cli/commands/orders-edit.ts` runs, then it prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delete-gate-core",
+        "title": "Delete the registered-members gate from the membership record and the attach door",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:20:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6980",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/issue-members.ts",
+            "src/lib/workspace-manager/member-attach.ts",
+            "tests/unit/lib/issue-members.test.ts",
+            "tests/integration/registered-member-worktrees.test.ts",
+            "tests/integration/member-merge-door.test.ts",
+            "tests/integration/member-review.test.ts",
+            "tests/integration/registered-project-issue.test.ts",
+            "tests/unit/lib/member-attach-preflight.test.ts",
+            "tests/unit/lib/member-attach-provision.test.ts",
+            "tests/unit/lib/member-detach.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/issue-members.test.ts tests/unit/lib/member-attach-preflight.test.ts tests/unit/lib/member-attach-provision.test.ts tests/unit/lib/member-detach.test.ts tests/integration/registered-member-worktrees.test.ts",
+            "npx vitest run tests/integration/member-merge-door.test.ts tests/integration/member-review.test.ts tests/integration/registered-project-issue.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all eight named test files pass",
+            "typecheck exits 0",
+            "lint:changed exits 0",
+            "the two repo-wide greps print nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "acJustification": "This item carries the issue-level sweep: the two greps from the issue, the deleted-symbol grep and the prose grep, plus the always-on unit test and typecheck."
+        },
+        "narrative": {
+          "Action": "PRD WI-5. issue-members.ts: delete REGISTERED_MEMBERS_FLAG, RegisteredMembersDisabledError, registeredMembersEnabled, assertRegisteredMembersEnabled, interface UpdateIssueMembersOptions, the options parameter of updateIssueMembers and setIssueMemberEntry, `if (!options.maintenance) assertRegisteredMembersEnabled();`, and `, { maintenance: true }` in removeIssueMemberEntry; drop the flag sentence from the header and the 'Maintenance: allowed while the flag is off' doc. member-attach.ts: drop the assertRegisteredMembersEnabled import and call and the 'It works with the flag off' header sentence. Tests: remove every REGISTERED_MEMBERS_FLAG import and vi.stubEnv of it in the eight files; rewrite the issue-members.test.ts flag-off it() in place as 'writes new members with no host setting, reads them back and removes one' (PRD WI-5 step 3); delete the two flag-off lines in registered-member-worktrees.test.ts and the comment+stub in member-detach.test.ts. This item runs last because WI-1..3 stop importing these symbols, and it carries the issue's repo-wide grep acceptance (D-1 excludes .pan/)."
+        },
+        "items": [
+          {
+            "id": "delete-gate-core.ac1",
+            "title": "Given no environment stub for the feature, when issue-members.test.ts 'writes new members with no host setting, reads them back and removes one' runs, then reserve adds library, resolveIssueMembers returns service, deploy, library, and removal of deploy leaves service, library",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-gate-core.ac2",
+            "title": "Given no environment stub for the feature, when member-attach-provision.test.ts and registered-member-worktrees.test.ts attach a member, then the attach creates the member worktree and the tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-gate-core.ac3",
+            "title": "When `npm run typecheck` runs after the exports are deleted, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-gate-core.ac4",
+            "title": "When `git grep -n OVERDECK_REGISTERED_MEMBERS -- ':!.pan'` and `git grep -n registeredMembersEnabled -- ':!.pan'` run, then each prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-gate-core.ac5",
+            "title": "`git grep -n -E 'REGISTERED_MEMBERS_FLAG|RegisteredMembersDisabledError|assertRegisteredMembersEnabled|UpdateIssueMembersOptions|maintenance: true' -- src tests` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-gate-core.ac6",
+            "title": "When `git grep -n -i -E 'with the flag (on|off)|the flag is off|registered-members flag' -- src/lib/workspace-manager src/lib/orders src/lib/xbrief src/cli/commands/orders-edit.ts src/cli/commands/orders.ts src/cli/commands/workspace.ts src/dashboard/server/routes src/dashboard/frontend/src/components/issue-detail tests/unit/lib/issue-members.test.ts tests/unit/lib/member-detach.test.ts tests/unit/lib/orders tests/unit/lib/xbrief tests/unit/lib/mcp tests/integration` runs, then it prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-always-on",
+        "title": "Docs, CLI reference and the unreleased changelog describe member projects as always on",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:20:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6980",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/XBRIEF.md",
+            "configuration/progressive-polyrepo.mdx",
+            "configuration/order-books.mdx",
+            "cli/workspace-commands.mdx",
+            "cli/pipeline-commands.mdx",
+            "changelog.d/pan-6944.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git grep -n OVERDECK_REGISTERED_MEMBERS -- docs configuration cli changelog.d"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 steps 1-7: delete the 'Turn it on.' paragraph in docs/WORKSPACES-AND-PROJECTS.md and replace it with 'There is nothing to turn on: every host can attach member projects.'; delete the flag sentence and the flag-off finalize bullet in docs/XBRIEF.md (move 'or' to the new last bullet); delete the flag requirement in configuration/progressive-polyrepo.mdx (keep the link as 'See [...]'), configuration/order-books.mdx (the line ~66 prose, the `export` line in the code block, and the line ~100 paragraph 'Clearing a list works with the flag off. ...'), cli/workspace-commands.mdx ('It refuses `--remote` and `--docker`.') and the pan orders add row of cli/pipeline-commands.mdx (table pipes intact); delete 'Turn it on with `OVERDECK_REGISTERED_MEMBERS=1`.' from changelog.d/pan-6944.md. Add no new changelog file."
+        },
+        "items": [
+          {
+            "id": "docs-always-on.ac1",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md section 'Issues that span registered projects' contains 'There is nothing to turn on' and no capability.registeredMembers text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-always-on.ac2",
+            "title": "docs/XBRIEF.md contains three finalize refusal bullets for spanning plans, and none of them names a host setting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-always-on.ac3",
+            "title": "configuration/order-books.mdx contains `pan orders add` example lines with no `export` line and no 'with the flag off' sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-always-on.ac4",
+            "title": "changelog.d/pan-6944.md keeps its New and Improved bullets and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-always-on.ac5",
+            "title": "When `git grep -n OVERDECK_REGISTERED_MEMBERS -- docs configuration cli changelog.d` and `git grep -n -i -E 'with the flag (on|off)|the flag is off' -- docs/WORKSPACES-AND-PROJECTS.md docs/XBRIEF.md configuration/progressive-polyrepo.mdx configuration/order-books.mdx cli/workspace-commands.mdx cli/pipeline-commands.mdx changelog.d/pan-6944.md` run, then each prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills-always-on",
+        "title": "Distributed skills stop telling agents to set the registered-members flag",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:20:32Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6980",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-orders/SKILL.md",
+            "sync-sources/skills/pan-workspace/SKILL.md",
+            "sync-sources/skills/workspace-add-repo/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:skills",
+            "git grep -n OVERDECK_REGISTERED_MEMBERS -- sync-sources"
+          ],
+          "expected_outputs": [
+            "lint:skills exits 0",
+            "the grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "acJustification": "Three one-line deletions in prose files; two observable checks cover them."
+        },
+        "narrative": {
+          "Action": "PRD WI-7: delete the 'Both flags need OVERDECK_REGISTERED_MEMBERS=1' bullet in pan-orders/SKILL.md, the 'These verbs need ...' sentence in pan-workspace/SKILL.md, and the 'The dashboard host must run with ...' bullet in workspace-add-repo/SKILL.md."
+        },
+        "items": [
+          {
+            "id": "skills-always-on.ac1",
+            "title": "workspace-add-repo/SKILL.md contains the --project rules and the freeze-at-first-claim rule, and no host-setting bullet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-always-on.ac2",
+            "title": "`npm run lint:skills` exits 0 and `git grep -n OVERDECK_REGISTERED_MEMBERS -- sync-sources` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "plan-lint-no-flag",
+        "to": "delete-gate-core",
+        "type": "blocks"
+      },
+      {
+        "from": "order-lists-no-flag",
+        "to": "delete-gate-core",
+        "type": "blocks"
+      },
+      {
+        "from": "members-route-picker-always-on",
+        "to": "delete-gate-core",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-help-manifest",
+        "to": "delete-gate-core",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-always-on",
+        "to": "delete-gate-core",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-always-on",
+        "to": "delete-gate-core",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

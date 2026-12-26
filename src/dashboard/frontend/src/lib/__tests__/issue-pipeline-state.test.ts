@@ -85,6 +85,24 @@ describe('derivePipelineState (PAN-3917)', () => {
     expect(derivePipelineState({})).toBe('generic');
   });
 
+  // PAN-7108 (WI-14, issue-page-both-facts.ac3/ac4): a closed-out kept ticket
+  // completes the phase rail; without derived.ticket nothing changes.
+  it('merged with ticket.closedOut true completes the phase rail as done', () => {
+    expect(derivePipelineState({
+      derived: derived('merged', { ticket: { tracker: 'jira', status: 'QA', closedOut: true } }),
+    })).toBe('done');
+  });
+
+  it('merged with ticket.closedOut false stays merged', () => {
+    expect(derivePipelineState({
+      derived: derived('merged', { ticket: { tracker: 'jira', status: 'QA', closedOut: false } }),
+    })).toBe('merged');
+  });
+
+  it('merged with no ticket field renders the same as before', () => {
+    expect(derivePipelineState({ derived: derived('merged') })).toBe('merged');
+  });
+
   it('only the tracker separates canceled from done', () => {
     expect(derivePipelineState({ derived: derived('closed'), issueCanonicalState: 'canceled' })).toBe('canceled');
   });

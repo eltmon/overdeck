@@ -48,7 +48,9 @@ pan lane disk-check [--project <key> | --path <dir>]
 ```
 
 `<lane>` accepts a conversation id, a conversation name or `conv-<name>`. A lane on
-another machine has no id here: name it by its conversation name.
+another machine has no id here: name it by its conversation name. Lane doors remove one
+leading `conv-`. A machine refuses a new lane whose name starts with `conv-`; a lane row
+that already has such a name is addressed as `conv-conv-<name>`.
 
 `--machine <label|environment-id|auto>` runs the lane on that linked machine, or on the
 one Auto placement chooses for `auto` (`--needs <tag,…>` limits the choice). A lane on

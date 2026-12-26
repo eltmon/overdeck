@@ -27,6 +27,7 @@ export function getFriendlyModelName(fullModel: string | undefined | null): stri
   if (backingModel.includes('fable-5-2') || backingModel.includes('fable-5.2') || backingModel.includes('fable.5.2')) return 'Fable 5.2';
   if (backingModel.includes('fable-5-1') || backingModel.includes('fable-5.1') || backingModel.includes('fable.5.1')) return 'Fable 5.1';
   if (backingModel.includes('fable')) return 'Fable 5';
+  if (backingModel.includes('opus-5-6') || backingModel.includes('opus-5.6') || backingModel.includes('opus.5.6')) return 'Opus 5.6';
   if (backingModel.includes('opus-5-5') || backingModel.includes('opus-5.5') || backingModel.includes('opus.5.5')) return 'Opus 5.5';
   if (backingModel.includes('opus-5') || backingModel.includes('opus.5')) return 'Opus 5';
   if (backingModel.includes('opus-4-8') || backingModel.includes('opus-4.8')) return 'Opus 4.8';
@@ -35,6 +36,7 @@ export function getFriendlyModelName(fullModel: string | undefined | null): stri
   if (backingModel.includes('opus-4-5') || backingModel.includes('opus-4.5')) return 'Opus 4.5';
   if (backingModel.includes('opus-4-1')) return 'Opus 4.1';
   if (backingModel.includes('opus-4') || backingModel.includes('opus')) return 'Opus 4';
+  if (backingModel.includes('sonnet-5-6') || backingModel.includes('sonnet-5.6') || backingModel.includes('sonnet.5.6')) return 'Sonnet 5.6';
   if (backingModel.includes('sonnet-5-5') || backingModel.includes('sonnet-5.5') || backingModel.includes('sonnet.5.5')) return 'Sonnet 5.5';
   if (backingModel.includes('sonnet-5') || backingModel.includes('sonnet.5')) return 'Sonnet 5';
   if (backingModel.includes('sonnet-4-6') || backingModel.includes('sonnet-4.6')) return 'Sonnet 4.6';

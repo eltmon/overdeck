@@ -25,6 +25,7 @@ import {
   type NonIssueActionInvocation,
 } from './IssueActionGroupedBody';
 import { ActionDialogFrame } from './ActionDialogFrame';
+import { EpicOrderBookDialog } from './EpicOrderBookDialog';
 import formStyles from '../shared/ModalForm.module.css';
 import { IssueOpenInDialog } from './IssueOpenInDialog';
 import { RestartAgentDialog } from './RestartAgentDialog';
@@ -71,7 +72,7 @@ function actionButtonClass(view: IssueActionView, inline: boolean) {
     ? 'inline-flex items-center rounded-md px-2.5 py-1.5 text-xs transition-colors'
     : 'flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs transition-colors';
   if (!view.enabled) return `${base} cursor-not-allowed text-muted-foreground/55 opacity-60`;
-  if (view.action.kind === 'destructive') return `${base} text-destructive hover:bg-destructive hover:text-destructive-foreground`;
+  if (view.action.kind === 'destructive') return `${base} text-destructive hover:bg-destructive hover:text-[color:var(--destructive-ink,var(--destructive-foreground))]`;
   return `${base} text-foreground hover:bg-accent hover:text-accent-foreground`;
 }
 
@@ -278,6 +279,8 @@ export type { NonIssueActionInvocation };
 
 export type IssueActionContextMenuProps = Omit<IssueActionGroupedBodyProps, 'primitives'> & {
   'data-section'?: string;
+  /** PAN-6397: items rendered before the grouped body, followed by a separator (the backlog Pickup section). */
+  leading?: ReactNode;
 };
 
 /** Right-click presentation of the one grouped body, for ContextMenuRoot hosts. */
@@ -286,9 +289,16 @@ export function IssueActionContextMenu({
   nonIssueActions,
   defaultExplain,
   'data-section': dataSection,
+  leading,
 }: IssueActionContextMenuProps) {
   return (
     <ContextMenuContent className="w-[320px] font-sans" data-section={dataSection}>
+      {leading && (
+        <>
+          {leading}
+          <ContextMenuSeparator />
+        </>
+      )}
       <IssueActionGroupedBody
         actions={actions}
         primitives={contextMenuPrimitives}
@@ -451,6 +461,18 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
   }
 
   if (activeDialog.key === 'addToOrderBook') {
+    if (actions.isEpic && issue) {
+      const target = activeDialog.orderBookTarget ?? null;
+      return (
+        <EpicOrderBookDialog
+          epicId={issue.identifier}
+          epicTitle={issue.title}
+          target={target}
+          onClose={handleClose}
+          onAddAlone={(name) => (target ? actions.addIssueToOrderBook(target.bookId) : actions.createOrderBookForIssue(name))}
+        />
+      );
+    }
     return <NewOrderBookDialog actions={actions} onClose={handleClose} />;
   }
 

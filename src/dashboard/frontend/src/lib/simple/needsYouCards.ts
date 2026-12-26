@@ -27,11 +27,20 @@ export function issueIdOfItem(item: NeedsYouItem): string | undefined {
   return item.issueId?.toUpperCase();
 }
 
-/** The upper-case ids of every item about an issue, except Flywheel items (N-D6, PAN-5684 D10). */
+/**
+ * True when the item takes the place of its issue's own row and actions. A Flywheel item and an
+ * agent's question (PAN-7201) only ask something about the issue: their cards hold none of its
+ * actions, so the issue keeps its row beside them (PAN-5684 D10).
+ */
+export function standsForIssue(item: NeedsYouItem): boolean {
+  return item.kind !== 'flywheel' && !item.decision?.agentQuestion;
+}
+
+/** The upper-case ids of every issue an item stands for (N-D6). */
 export function coveredIssueIds(items: readonly NeedsYouItem[]): Set<string> {
   const ids = new Set<string>();
   for (const item of items) {
-    if (item.kind === 'flywheel') continue;
+    if (!standsForIssue(item)) continue;
     const id = issueIdOfItem(item);
     if (id) ids.add(id);
   }
@@ -45,7 +54,9 @@ export function simpleNeedsYouCards(
 ): SimpleNeedsYouCard[] {
   return items.map((item) => {
     const issueId = issueIdOfItem(item);
-    const derivation = issueId && item.kind !== 'flywheel' ? byIdentifier.get(issueId.toLowerCase()) : undefined;
+    // A decision (a budget hold, a push that waits) and an Activity row have their own text and buttons,
+    // which the issue's state must not replace.
+    const derivation = issueId && standsForIssue(item) && item.kind !== 'decision' && !(item.kind === 'issue' && item.row) ? byIdentifier.get(issueId.toLowerCase()) : undefined;
 
     let card: SimpleNeedsYouCardKind;
     if (derivation && derivation.display.state === 'needs-you') {

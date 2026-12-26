@@ -2,8 +2,8 @@
 name: pan-style-guide
 description: >
   Overdeck dashboard UI style guide — canonical typography, color-signal
-  semantics, badge formula, and color-restraint rules, for both the Ledger
-  (legacy) and Broadsheet (default) themes. Use whenever writing, reviewing,
+  semantics, badge formula, and color-restraint rules, for the Ledger
+  (legacy), Broadsheet (default) and Blueprint themes. Use whenever writing, reviewing,
   or mocking up dashboard frontend UI (components, badges, colors, fonts,
   status indicators, kanban cards, tree rows). Prevents the common
   violations: Inter as a font, bold/semibold outside its weight tier, pill
@@ -57,9 +57,9 @@ allowed-tools:
    `safelist` entries for classes not yet consumed by any `.tsx` file).
    Conformance is exercised by `tests/e2e/browser/styleguide-conformance.slow.test.ts`.
 
-## Themes: Ledger (legacy) vs. Broadsheet (default)
+## Themes: Ledger (legacy), Broadsheet (default) and Blueprint
 
-Overdeck ships two named design languages behind a single `ui.theme` setting
+Overdeck ships three named design languages behind a single `ui.theme` setting
 (`~/.overdeck/config.yaml`, default `broadsheet`) and a `data-theme` attribute
 on `<html>` (independent of the `.dark` class, which carries light/dark
 color-scheme — the two axes never interact). **Ledger** is the pre-PAN-3410
@@ -73,6 +73,33 @@ background in place of Ledger's noise film. Before PAN-3706 the color/
 surface/elevation/radius/texture system was accidentally shared between both
 themes (a font-only migration); it is not anymore — see "Color, surface, and
 elevation now differ by theme" below.
+
+**Blueprint** (PAN-7134) is Broadsheet's type, sizes and patterns with the
+colors of the xBRIEF viewer: navy header, white page, blue-gray navigation,
+teal actions, mint selection. Its values are in `src/dashboard/frontend/src/
+themes/blueprint.css`; the list of themes is `packages/contracts/src/
+design-language.ts`. Two rules follow from it for every component, also when
+you test in Broadsheet, where a mistake is invisible:
+
+1. **The action color is teal there, and blue means only "a machine is
+   working".** Buttons, links, focus rings, switches and plain loading
+   spinners use `--primary`. Running dots, live spinners and In Progress
+   accents use `--activity` (`bg-activity`, `text-activity`,
+   `badge-bg-activity`).
+2. **"Done" is leaf green there instead of emerald.** Text on a solid
+   signal color reads its ink, such as `var(--success-ink, <your literal>)`;
+   `bg-destructive text-destructive-foreground` and its like already do.
+
+| Role | Write | Never |
+|---|---|---|
+| Navigation surface (left column, tab bar) | `--nav` / `bg-nav` | `--nav` on a page card |
+| Top bar and phone headers | `bg-chrome border-chrome-border` on the bar, `.chrome-control` on each trigger or leaf | `.chrome-control` on an element that contains a menu |
+| Selected navigation row | `.selected-row` (with rail), `.selected-fill` (without), or `var(--selection, <today's value>)` in a CSS module | A status color for a selection |
+
+A change to a recorded element of Ledger or Broadsheet fails
+`tests/pan-7134-theme-parity.spec.ts`. If you meant it, build and record again:
+`PAN_7134_WRITE=1 npx playwright test tests/pan-7134-theme-parity.spec.ts`,
+then commit `docs/design/pan-7134/look-baseline.json`.
 
 **The theme rule for new surfaces:** author against the Broadsheet
 vocabulary (`.display-xl`, `.display-lg`, `.eyebrow`, chips, soft cards,
@@ -148,6 +175,11 @@ specificity):
 .dark[data-theme="broadsheet"], .dark [data-theme="broadsheet"]    — dark, new value
 ```
 
+Blueprint adds the same two blocks in `themes/blueprint.css`, imported right
+after `index.css`, so the contract now has six blocks across two files: a new
+theme-varying token goes into all three light scopes, and into each dark scope
+where its value differs.
+
 Same-element (`.dark[data-theme=...]`) matches `<html>` itself; descendant
 (`.dark [data-theme=...]`) matches a nested Appearance-picker specimen —
 both are required or a nested specimen inherits the wrong theme. For a
@@ -200,9 +232,9 @@ property cascades by DOM proximity and doesn't. Full mechanics: guide §4a.
 |---|---|---|
 | `--destructive` (red) | Action required — broken, stuck, failed, urgent | decoration, label backgrounds |
 | `--warning` (amber) | A **human** must act — In Review phase, awaiting approval, paused | machine activity, costs |
-| `--info`/`--primary` (blue) | A **machine** is working — running agents, In Progress | static state |
+| `--activity`/`--info` (blue) | A **machine** is working — running agents, In Progress | static state, actions (`--primary`) |
 | `--signal-review` (purple) | Specialist *activity* — review/ship/planning verbs, live convoys | the In Review *phase* (amber) |
-| `--success` (emerald) | *Outcome* — merged, done, gates passing | running agents (blue!), idle, queued |
+| `--success` (emerald, leaf green in Blueprint) | *Outcome* — merged, done, gates passing | running agents (blue!), idle, queued |
 | `--signal-cost` (cyan) | Money only, tabular numerals | token counts or any non-currency metric |
 | `--muted-foreground` | The rest state — labels, idle, Backlog/Todo | hiding live signals |
 
@@ -221,7 +253,7 @@ Each has a `-foreground` text variant (≥ 4.5:1 on every surface, enforced by
 | `--state-needs-you` (amber) | The operator must act — blocked input, operator pause, ready to merge | machine waits |
 | `--state-stuck` (red) | Stuck or broken — stale, API error, CI failed | idle agents |
 | `--state-waiting` (warm neutral) | Waiting on the pipeline or idle | anything a human must answer |
-| `--state-done` (emerald) | Finished | running agents |
+| `--state-done` (emerald, leaf green in Blueprint) | Finished | running agents |
 
 ### Color restraint (data-dense views: kanban, trees, lists)
 
@@ -295,6 +327,18 @@ compiles to no CSS — do not rebuild them from Tailwind opacity utilities.
 Both themes — these are plain CSS classes, not Tailwind utilities, so they
 render identically under Ledger and Broadsheet. Adopt them one page at a time, on pages you are already touching; there is no bulk Tailwind config
 change that fixes opacity modifiers on `var()`-based tokens globally.
+
+### Conversation tree (both themes, guide §8)
+
+The conversation list (PAN-7110): **one status mark per row** in a 14 px box, the title on
+line 1, a flowing meta line (an item that does not fit drops whole) with the model at its right
+end, and an optional one-sentence note. Successors share one left edge on a 2 px spine; lanes,
+side branches and archived rows hang on a 1 px bar one step in. **Latest** is weight 600 under
+Broadsheet through `--thread-strong-weight` (Ledger keeps 500 via the `var()` fallback); titles
+are 450 via `--thread-title-weight`. Hover actions float over the title's end. On the phone every
+row and toggle is at least 44 px. Something new shows as `UnreadMark`, a 6 px square dot with
+required hidden text, plus the strong weight on the title. Build new tree rows from `ConversationRowContent` and
+`conversation-thread.module.css`, never a second row style.
 
 ### Page-not-modal doctrine (theme-independent)
 

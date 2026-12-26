@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
 
 const tmuxMocks = vi.hoisted(() => ({
@@ -15,6 +15,7 @@ vi.mock('../../tmux.js', async () => {
   };
 });
 
+import { HOST_EXIT_CONFIRM_MS } from '../host-exit-probe.js';
 import { waitForCodexAppServerReady, waitForHostReady, waitForPromptReady } from '../runtime-command.js';
 import { shouldUseSupervisorForConversation } from '../../overdeck/conversation-runtime.js';
 
@@ -50,6 +51,89 @@ describe('waitForCodexAppServerReady', () => {
 
     await vi.advanceTimersByTimeAsync(1_500);
 
+    await assertion;
+  });
+});
+
+// PAN-7018: Herdr reads a pane as gone while only its shell runs, which is how
+// every launch looks until the shell has started the launcher.
+describe('host readiness while the pane reads as gone', () => {
+  /** Answers each probe from `answers`, then repeats the last one. */
+  const probes = (...answers: boolean[]) => {
+    let index = 0;
+    return vi.fn(async () => answers[Math.min(index++, answers.length - 1)]!);
+  };
+  const notListening = async (): Promise<{ state: string }> => {
+    throw new Error('app-server socket missing');
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-22T00:46:49Z'));
+  });
+
+  it('codex: becomes ready when the first probes find no pane', async () => {
+    const readStatus = vi.fn<() => Promise<{ state: string }>>(notListening);
+    const pending = waitForCodexAppServerReady('agent-slow-launch', 30, {
+      sessionExists: probes(false, false, false, true),
+      readStatus,
+    });
+    pending.catch(() => {});
+    await vi.advanceTimersByTimeAsync(3_000);
+    readStatus.mockResolvedValue({ state: 'ready' });
+    await vi.advanceTimersByTimeAsync(500);
+
+    await expect(pending).resolves.toBeUndefined();
+  });
+
+  it('codex: a pane seen during shell startup and then gone at the prompt is not an exit', async () => {
+    const readStatus = vi.fn<() => Promise<{ state: string }>>(notListening);
+    const pending = waitForCodexAppServerReady('agent-rc-files', 30, {
+      sessionExists: probes(true, true, false, true),
+      readStatus,
+    });
+    pending.catch(() => {});
+    await vi.advanceTimersByTimeAsync(3_000);
+    readStatus.mockResolvedValue({ state: 'ready' });
+    await vi.advanceTimersByTimeAsync(500);
+
+    await expect(pending).resolves.toBeUndefined();
+  });
+
+  it('codex: reports the exit, before the timeout, once the pane stays gone', async () => {
+    let settled = false;
+    const pending = waitForCodexAppServerReady('agent-dead', 30, {
+      sessionExists: probes(true, false),
+      readStatus: notListening,
+    }).finally(() => { settled = true; });
+    const assertion = expect(pending).rejects.toThrow('Codex app-server session agent-dead exited before readiness.');
+
+    await vi.advanceTimersByTimeAsync(HOST_EXIT_CONFIRM_MS);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(settled).toBe(true);
+    await assertion;
+  });
+
+  it('ACP: tolerates a missing pane at launch and still reports one that stays gone', async () => {
+    let published = false;
+    const pathExists = (path: string): boolean => published && path.endsWith('.sock');
+    const readText = (): string => {
+      if (!published) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      return 'value\n';
+    };
+    const slow = waitForHostReady('agent-acp-slow', 'acp', 30, { sessionExists: probes(false, false, true), pathExists, readText });
+    slow.catch(() => {});
+    await vi.advanceTimersByTimeAsync(2_000);
+    published = true;
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(slow).resolves.toBeUndefined();
+
+    published = false;
+    const dead = waitForHostReady('agent-acp-dead', 'acp', 30, { sessionExists: probes(false), pathExists, readText });
+    const assertion = expect(dead).rejects.toThrow('session agent-acp-dead exited before readiness.');
+    await vi.advanceTimersByTimeAsync(HOST_EXIT_CONFIRM_MS + 500);
     await assertion;
   });
 });

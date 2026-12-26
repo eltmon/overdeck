@@ -1,0 +1,5 @@
+plan-digest: 1882d3241c4d31e851f5c97ef7a18f39c5b0a0c88d9dbcc4d0247c8541f5fa69
+
+## blocks-the-design: Bridge cleanup deletes a directory it did not create
+
+PRD WI-4 replaces `stageUploads`'s recursive `mkdir` with `makeStagingDir`, which must reject an existing request directory with `EEXIST` (PRD lines 108–119 and 214–227). But `runChecked` already runs `rm(directory, { recursive: true, force: true })` unconditionally in its outer `finally` ([browser-bridge-client.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6257/src/dashboard/server/services/browser-bridge-client.ts), lines 125–145). The proposed change moves the staging call inside the inner `try` and leaves that cleanup unchanged. On `EEXIST`, it would return a 500 and recursively delete the pre-existing directory. This violates FR-5's stated failure behavior and can destroy another request's files if names collide. Make cleanup conditional on this call successfully creating the directory, or use a helper that returns ownership of the created directory. Add a test with an existing staging directory that verifies its contents survive the rejected create.

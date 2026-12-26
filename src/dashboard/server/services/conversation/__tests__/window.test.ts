@@ -1,6 +1,7 @@
 import {
   decodeTimelineCursor,
   encodeTimelineCursor,
+  hasToolResult,
   timelineKeyOfMessage,
   timelineKeyOfWork,
   type ChatMessage,
@@ -87,6 +88,13 @@ describe('readPageParams', () => {
     expect(readPageParams(new URLSearchParams(`before=${cursor}&limit=0`))).toMatchObject({ limit: 1 });
     expect(readPageParams(new URLSearchParams(`before=${cursor}&limit=5000`))).toMatchObject({ limit: 200 });
     expect(readPageParams(new URLSearchParams(`before=${cursor}&limit=40`))).toMatchObject({ limit: 40 });
+  });
+
+  it('answers a large page only for jump=1 (PAN-7204)', () => {
+    const cursor = encodeURIComponent(JSON.stringify([at(1), 1, 0, 'm1']));
+    expect(readPageParams(new URLSearchParams(`before=${cursor}&jump=1&limit=40`))).toEqual({ before: [at(1), 1, 0, 'm1'], limit: 2000, maxBytes: 4_194_304 });
+    expect(readPageParams(new URLSearchParams(`before=${cursor}&jump=0`))).toEqual({ before: [at(1), 1, 0, 'm1'], limit: 75 });
+    expect(readPageParams(new URLSearchParams('jump=1'))).toBeNull();
   });
 });
 
@@ -204,6 +212,17 @@ describe('selectInitialWindow (PAN-4558)', () => {
     expect(result.window.cursor).toBe(encodeTimelineCursor(timelineKeyOfMessage(message(0))));
   });
 
+  it('does not pin an old call whose result is only a picture (PAN-7375)', () => {
+    const picture = tool(1, { label: 'Read', result: '', pictures: [{ mediaType: 'image/png', bytes: 3 }] });
+    const input = alternating(300);
+
+    const result = selectInitialWindow({ ...input, workLog: input.workLog.map((w) => (w.id === 't1' ? picture : w)) });
+
+    expect(hasToolResult(picture)).toBe(true);
+    expect(hasToolResult({ ...picture, pictures: [] })).toBe(false);
+    expect(result.workLog.map((w) => w.id)).not.toContain('t1');
+  });
+
   it('pins an open tool call older than the window without moving the cursor', () => {
     const input = alternating(300);
     const openTool = tool(1, { result: undefined });
@@ -240,6 +259,13 @@ describe('selectPageBefore (PAN-4558)', () => {
     expect(page.messages.length + page.workLog.length).toBe(75);
     expect(page.window.cursor).toBe(encodeTimelineCursor(timelineKeyOfMessage(message(150))));
     expect(page.window.hasOlder).toBe(true);
+  });
+
+  it('carries as many bytes as the caller allows (PAN-7204)', () => {
+    const input: WindowInput = { messages: Array.from({ length: 40 }, (_, i) => message(i, { text: 'x'.repeat(100_000) })), workLog: [] };
+    const before = timelineKeyOfMessage(message(40));
+    expect(selectPageBefore(input, before, 2000).messages.length).toBeLessThan(10);
+    expect(selectPageBefore(input, before, 2000, undefined, 4_194_304).messages).toHaveLength(40);
   });
 
   it('pages to the start yielding every entry exactly once', () => {

@@ -105,6 +105,8 @@ export interface PendingApprovalView {
   /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
   ingress: PublicIngress | null;
   clientIp: string;
+  /** PAN-6283: the route proved the caller is on this machine (isTrustedLocalCaller); false when unknown. */
+  fromThisMachine: boolean;
 }
 export interface SignInView {
   familyId: string;
@@ -131,8 +133,9 @@ export interface McpOAuthService {
   /**
    * `ingress`: how the authorize request reached the dashboard (`publicIngressOf`), null for a
    * local request. `clientIp`: the caller's IP (`publicClientIp`), shown on the approval card.
+   * `fromThisMachine`: PAN-6283, true only when the route proved the caller is on this machine.
    */
-  authorize(params: URLSearchParams, opts?: { ingress?: PublicIngress | null; clientIp?: string }): Promise<AuthorizeOutcome>;
+  authorize(params: URLSearchParams, opts?: { ingress?: PublicIngress | null; clientIp?: string; fromThisMachine?: boolean }): Promise<AuthorizeOutcome>;
   approvalStatus(requestId: string): ApprovalStatus;
   listApprovals(): PendingApprovalView[];
   /**
@@ -176,6 +179,8 @@ interface Approval {
   /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
   ingress: PublicIngress | null;
   clientIp: string;
+  /** PAN-6283: the route proved the caller is on this machine (isTrustedLocalCaller); false when unknown. */
+  fromThisMachine: boolean;
   createdAt: number;
   expiresAt: number;
   status: 'pending' | 'approved' | 'denied';
@@ -388,7 +393,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     };
   }
 
-  async function authorize(params: URLSearchParams, opts: { ingress?: PublicIngress | null; clientIp?: string } = {}): Promise<AuthorizeOutcome> {
+  async function authorize(params: URLSearchParams, opts: { ingress?: PublicIngress | null; clientIp?: string; fromThisMachine?: boolean } = {}): Promise<AuthorizeOutcome> {
     const at = now();
     cleanup(at);
     const clientId = params.get('client_id');
@@ -427,6 +432,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       sharedAddress: client.ingress === 'gateway',
       ingress: opts.ingress ?? null,
       clientIp: opts.clientIp && opts.clientIp.length > 0 ? opts.clientIp : 'unknown',
+      fromThisMachine: opts.fromThisMachine === true && (opts.ingress ?? null) === null,
       createdAt: at,
       expiresAt: at + APPROVAL_TTL_MS,
       status: 'pending',
@@ -486,6 +492,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       sharedAddress: approval.sharedAddress,
       ingress: approval.ingress,
       clientIp: approval.clientIp,
+      fromThisMachine: approval.fromThisMachine,
     };
   }
 

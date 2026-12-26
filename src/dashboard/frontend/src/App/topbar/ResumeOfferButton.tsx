@@ -7,16 +7,18 @@
  */
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNeedsYouPolling } from '../../lib/needsYouPush';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from '../../lib/backendRestartRecovery';
 import { CAUSE_BADGE, formatClock } from '../../lib/restartRecoveryCopy';
 import { useRestartRecoveryDialogStore } from '../../lib/restartRecoveryDialogStore';
 import { resumeOfferSummary } from '../../lib/resumeOfferSummary';
 
 export function ResumeOfferButton() {
+  const polling = useNeedsYouPolling();
   const { data } = useQuery({
     queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY,
     queryFn: ({ signal }) => fetchBackendRestartRecovery(signal),
-    refetchInterval: 5000,
+    ...polling,
     retry: false,
   });
   const summary = resumeOfferSummary(data);
@@ -71,7 +73,7 @@ export function ResumeOfferButton() {
       aria-label={label}
       title={title}
       onClick={() => useRestartRecoveryDialogStore.getState().openDialog()}
-      className="inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
+      className="chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
     >
       <span
         aria-hidden="true"

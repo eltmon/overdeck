@@ -1,0 +1,183 @@
+{
+  "version": "1",
+  "issueId": "PAN-6980",
+  "created": "2026-12-21T14:33:00.216Z",
+  "updated": "2026-12-21T15:41:30.191Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "plan-lint-no-flag": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T14:33:00.216Z",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "order-lists-no-flag": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T14:47:08.556Z",
+      "doneAt": "2026-12-21T14:56:26.225Z"
+    },
+    "order-lists-no-flag.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:56:26.225Z"
+    },
+    "order-lists-no-flag.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:56:26.225Z"
+    },
+    "order-lists-no-flag.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:56:26.225Z"
+    },
+    "order-lists-no-flag.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:56:26.225Z"
+    },
+    "members-route-picker-always-on": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T14:56:40.429Z",
+      "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "members-route-picker-always-on.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "members-route-picker-always-on.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "members-route-picker-always-on.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "members-route-picker-always-on.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "cli-help-manifest": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T15:07:02.005Z",
+      "doneAt": "2026-12-21T15:10:34.383Z"
+    },
+    "cli-help-manifest.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:10:34.383Z"
+    },
+    "cli-help-manifest.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:10:34.383Z"
+    },
+    "cli-help-manifest.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:10:34.383Z"
+    },
+    "cli-help-manifest.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:10:34.383Z"
+    },
+    "cli-help-manifest.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:10:34.383Z"
+    },
+    "docs-always-on": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T15:10:41.973Z",
+      "doneAt": "2026-12-21T15:12:47.358Z"
+    },
+    "docs-always-on.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:12:47.358Z"
+    },
+    "docs-always-on.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:12:47.358Z"
+    },
+    "docs-always-on.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:12:47.358Z"
+    },
+    "docs-always-on.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:12:47.358Z"
+    },
+    "docs-always-on.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:12:47.358Z"
+    },
+    "skills-always-on": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T15:12:51.849Z",
+      "doneAt": "2026-12-21T15:15:37.962Z"
+    },
+    "skills-always-on.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:15:37.962Z"
+    },
+    "skills-always-on.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:15:37.962Z"
+    },
+    "delete-gate-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T15:15:45.988Z",
+      "doneAt": "2026-12-21T15:32:49.480Z"
+    },
+    "delete-gate-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:49.480Z"
+    },
+    "delete-gate-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:49.480Z"
+    },
+    "delete-gate-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:49.480Z"
+    },
+    "delete-gate-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:49.480Z"
+    },
+    "delete-gate-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:49.480Z"
+    },
+    "delete-gate-core.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:49.480Z"
+    },
+    "members-route-picker-always-on.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:41:30.190Z"
+    }
+  }
+}

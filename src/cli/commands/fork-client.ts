@@ -53,7 +53,12 @@ export interface ForkViaServerOptions {
   fresh?: boolean;
   /** Who is asking; defaults to the caller's own environment. */
   callerKind?: 'operator' | 'agent';
+  /** PAN-6087: called once when the server has created the conversation, before polling. Never sent. */
+  onCreated?: (conv: ForkResultConv) => void;
 }
+
+/** Which model writes the handoff document, and why (PAN-7121). */
+export interface HandoffAuthorAnswer { model: string; from: 'request' | 'setting' | 'source-conversation' }
 
 export interface ForkResultConv {
   id: number;
@@ -71,6 +76,10 @@ export interface ForkResultConv {
   status?: string;
   issueId?: string | null;
   projectKey?: string | null;
+  /** Only the POST answer carries it; forkConversationViaServer adds it after polling. */
+  handoffAuthorModel?: HandoffAuthorAnswer;
+  /** PAN-7121: the server removed the failed handoff's row. */
+  removed?: boolean;
 }
 
 export class ForkServerError extends Error {}
@@ -106,7 +115,18 @@ export async function waitForForkPipeline(
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, pollMs));
     try {
-      const g = await fetch(`${base}/api/conversations/${conv.id}`);
+      // PAN-7121 D11: poll by name; a removed row's numeric id can be reused.
+      const g = await fetch(`${base}/api/conversations/${encodeURIComponent(conv.name)}`);
+      if (g.status === 410 || g.status === 404) {
+        const reason = g.status === 410 ? ((await g.json().catch(() => ({}))) as { error?: string }).error : undefined;
+        return {
+          ...latest,
+          forkStatus: 'failed',
+          forkError: reason ?? 'the new conversation no longer exists; see the dashboard log',
+          removed: true,
+          timedOut: false,
+        };
+      }
       if (!g.ok) continue;
       latest = (await g.json()) as ForkResultConv;
     } catch {
@@ -182,10 +202,14 @@ export async function forkConversationViaServer(
     throw new ForkServerError(`Fork request rejected: ${detail}`);
   }
 
-  const created = (await res.json()) as { conversation?: ForkResultConv };
+  const created = (await res.json()) as { conversation?: ForkResultConv; handoffAuthorModel?: HandoffAuthorAnswer };
   const conv = created.conversation;
   if (!conv?.id) throw new ForkServerError('Dashboard did not return a conversation');
+  opts.onCreated?.(conv);
 
   // The server runs the fork pipeline (author + spawn) asynchronously.
-  return waitForForkPipeline(base, conv, { timeoutMs, pollMs });
+  return {
+    ...(await waitForForkPipeline(base, conv, { timeoutMs, pollMs })),
+    ...(created.handoffAuthorModel ? { handoffAuthorModel: created.handoffAuthorModel } : {}),
+  };
 }

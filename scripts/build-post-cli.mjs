@@ -14,9 +14,12 @@ import { join } from 'node:path';
 // PAN-6079: build:scripts writes the hook bundles to dist/hooks/ (gitignored).
 // It runs after build:cli because the root tsdown config cleans dist/.
 const HOOK_BUNDLES = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js'];
+// PAN-7199: CI's `dist` job, which most jobs wait for, leaves the frontend's
+// type check (over a minute) to `build (22)`. Its `npm run typecheck` checks the
+// same tsconfig, and `clean-install` still runs the whole build.
 const tasks = [
   'build:scripts',
-  'build:dashboard:frontend',
+  process.env.SKIP_FRONTEND_TYPECHECK === '1' ? 'build:dashboard:frontend:bundle' : 'build:dashboard:frontend',
   'build:dashboard:server:bundle',
   // PAN-6403: the standalone wiki viewer page (dist/okf-viewer).
   'build:okf-viewer',
@@ -90,6 +93,8 @@ try {
   // PAN-6672: check @overdeck/timelapse the same way. The root build already
   // ran build:timelapse, so --skip-build only runs the checks.
   await runTask('build:timelapse-package');
+  // PAN-6949: build @overdeck/xbrief, check its tarball and run the packed CLI.
+  await runTask('build:xbrief-package');
 } catch (error) {
   stopChildren();
   console.error(error instanceof Error ? error.message : String(error));

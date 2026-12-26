@@ -10,13 +10,14 @@
 
 import { Fragment, useState, useRef, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
+import { toastStartWarnings } from '../../lib/start-warnings';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Square, Loader2, Terminal, Pause, Play, MoreHorizontal,
   FolderOpen, FileText, Trash2, RotateCcw, Download, History,
   BookText, Copy, ClipboardCopy,
 } from 'lucide-react';
-import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
+import { DASHBOARD_RESUME_NOTE, type SessionNode as SessionNodeType } from '@overdeck/contracts';
 import { useConfirm } from '../DialogProvider';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../lib/pending-codex-spawn';
@@ -91,7 +92,7 @@ export function ZoneBActionStrip({ session, issueId, onViewTerminal }: ZoneBActi
       const res = await fetch(`/api/agents/${session.sessionId}/resume`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Resumed from dashboard' }),
+        body: JSON.stringify({ message: DASHBOARD_RESUME_NOTE }),
       });
       if (!res.ok) throw new Error('Failed to resume session');
       return res.json();
@@ -113,7 +114,7 @@ export function ZoneBActionStrip({ session, issueId, onViewTerminal }: ZoneBActi
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(lastRequestBody),
       });
-      let data = await res.json().catch(() => ({})) as { error?: string; hint?: string; blocked?: boolean; requiresAcknowledgement?: boolean; guardrails?: { warnings?: Array<{ message: string }> } };
+      let data = await res.json().catch(() => ({})) as { error?: string; hint?: string; blocked?: boolean; requiresAcknowledgement?: boolean; guardrails?: { warnings?: Array<{ message: string; informational?: true }> } };
       if (res.status === 409 && data.requiresAcknowledgement) {
         const confirmed = window.confirm((data.guardrails?.warnings ?? []).map((warning) => `• ${warning.message}`).join('\n'));
         if (!confirmed) throw new Error('Agent start canceled');
@@ -123,7 +124,7 @@ export function ZoneBActionStrip({ session, issueId, onViewTerminal }: ZoneBActi
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(lastRequestBody),
         });
-        data = await res.json().catch(() => ({})) as { error?: string; hint?: string; blocked?: boolean; guardrails?: { warnings?: Array<{ message: string }> } };
+        data = await res.json().catch(() => ({})) as { error?: string; hint?: string; blocked?: boolean; guardrails?: { warnings?: Array<{ message: string; informational?: true }> } };
       }
       if (!res.ok) {
         if (isCodexBlockedResponse(res, data)) {
@@ -137,9 +138,7 @@ export function ZoneBActionStrip({ session, issueId, onViewTerminal }: ZoneBActi
       return data;
     },
     onSuccess: async (data) => {
-      if ((data.guardrails?.warnings ?? []).length > 0) {
-        toast.success('Agent started after acknowledging system health warnings.', { duration: 6000 });
-      }
+      toastStartWarnings(data, { acknowledgedMessage: 'Agent started after acknowledging system health warnings.', duration: 6000 });
       await refreshDashboardState(queryClient);
     },
   });

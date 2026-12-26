@@ -42,7 +42,9 @@ already goes through.
   branch. Use it only for strictly serial work, when no other worker is
   running in the workspace. Only the foreman or the operator may pass it:
   `pan spawn --shared` from a worker pane exits 1. It changes only where the
-  commit lands — the foreman still pushes and runs `pan task done`.
+  commit lands — the foreman still pushes and runs `pan task done`. Under
+  `push_policy: operator` the foreman does not push: `pan task done` closes the
+  item on its local commit, and the operator pushes after `pan done`.
 
 `pan spawn` is the foreman's pane-only item worker: it has no `state.json`,
 returns only a pane id, and hands back to the foreman rather than reporting
@@ -72,10 +74,11 @@ Every worker, whichever way it was dispatched, follows the same loop:
    only the foreman or the operator passes `--steal` to override the refusal.
    A `pan spawn` worker pane claims under its own pane name
    (`OVERDECK_CLAIM_ID`, set by `pan spawn`), so its claim can be liveness-checked.
-2. Implement only that item, and run only the tests it touched, with the
-   project's test runner scoped to those files (`npx vitest run <files>` in a
-   vitest project). Never the full suite — the verification gate runs it
-   after `pan done` (PAN-3965).
+2. Implement only that item, then run the tests it touched in the
+   foreground until they are green, with the project's test runner scoped to
+   those files (`npx vitest run <files>` in a vitest project). Do not lint:
+   the foreman does it once. Never the full suite — the verification gate runs
+   it after `pan done` (PAN-3965).
 3. One commit with the trailer `Item: <item-id>`, on the worker's current
    branch — its item branch `<feature-branch>-<item-id>` (or the feature
    branch for a `--shared` pane). Add one body line `Item: <item-id>.acN`
@@ -106,7 +109,9 @@ after integration.
 - **Sequence waves.** Don't start wave N+1 items until wave N's
   file-ownership conflicts are resolved (landed, or the conflicting item is
   done).
-- **Finish once.** After every item is done and integrated:
+- **Finish once.** After every item is done and integrated, first run the
+  "once" list of "Local gates" in `roles/work.md` (tests, changed-file lint,
+  type-check) on the integrated branch. Then:
 
   ```bash
   pan done <id>

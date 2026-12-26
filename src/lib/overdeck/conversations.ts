@@ -298,6 +298,8 @@ export interface LegacyConversation {
   originalParentConversationId?: number | null;
   originalParentLabel?: string | null;
   directSuccessorCount?: number;
+  /** PAN-7110 D-7: archived direct children (`GET /api/conversations/:name/archived-children` lists them). */
+  archivedChildCount?: number;
   /** PAN-4223: run key; a run is the set of rows sharing it. Null unless the row is a lane. */
   gauntletRun: string | null;
   /** PAN-4223: the lane's short name inside its run. Null = not a lane (root or successor). */
@@ -385,7 +387,7 @@ function conversationUuidForLegacyId(id: number): string | null {
   return row?.id ?? null;
 }
 
-function rowToLegacyConversation(row: LegacyConversationRow): LegacyConversation {
+export function rowToLegacyConversation(row: LegacyConversationRow): LegacyConversation {
   const archivedAt = toIso(row.archived_at);
   return {
     id: row.legacy_id,
@@ -432,6 +434,7 @@ function rowToLegacyConversation(row: LegacyConversationRow): LegacyConversation
     originalParentConversationId: row.original_parent_legacy_id ?? null,
     originalParentLabel: row.original_parent_label ?? null,
     directSuccessorCount: row.direct_successor_count,
+    archivedChildCount: row.archived_child_count,
     gauntletRun: row.gauntlet_run ?? null,
     laneKey: row.lane_key ?? null,
     laneRole: (row.lane_role as LaneRole | null) ?? null,
@@ -491,7 +494,7 @@ export function listConversations(options?: { limit?: number; offset?: number })
 export function listIssueConversations(issueId: string): LegacyConversation[] {
   const rows = overdeckDb()
     .prepare(`${LEGACY_CONVERSATION_SELECT}
-      WHERE UPPER(c.issue_id) = ?
+      WHERE c.issue_id IN (SELECT issue_id FROM conversations WHERE UPPER(issue_id) = ?) -- PAN-7176: both sides use the index
         AND c.archived_at IS NULL
         AND c.name NOT LIKE 'agent-%'
         AND c.name NOT LIKE 'planning-%'
@@ -500,6 +503,16 @@ export function listIssueConversations(issueId: string): LegacyConversation[] {
         AND c.origin <> 'vault'
       ORDER BY c.created_at DESC`)
     .all(issueId.toUpperCase()) as LegacyConversationRow[];
+  return rows.map(rowToLegacyConversation);
+}
+
+/** PAN-7222: the conversations that run in `folder` or below it, newest first. */
+export function listConversationsInFolder(folder: string): LegacyConversation[] {
+  const rows = overdeckDb()
+    .prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE (c.cwd = ? OR substr(c.cwd, 1, length(?) + 1) = ? || '/') AND c.archived_at IS NULL AND c.origin <> 'vault'
+      ORDER BY c.created_at DESC`)
+    .all(folder, folder, folder) as LegacyConversationRow[];
   return rows.map(rowToLegacyConversation);
 }
 
@@ -564,6 +577,17 @@ export function getConversationByTmuxSession(tmuxSession: string): LegacyConvers
  */
 export function getConversationByAgentId(agentId: string): LegacyConversation | null {
   return getConversationByName(agentId) ?? getConversationByTmuxSession(agentId);
+}
+
+/** PAN-7222: the conversation that started this one: its recorded starter, else its parent. */
+export function getConversationStarter(name: string): LegacyConversation | null {
+  const row = overdeckDb()
+    .prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE c.id = (SELECT started_by_conversation_id FROM conversations WHERE name = ?)`)
+    .get(name) as LegacyConversationRow | undefined;
+  if (row) return rowToLegacyConversation(row);
+  const parent = getConversationByName(name)?.parentConversationName;
+  return parent ? getConversationByName(parent) : null;
 }
 
 /** A tmux session's own row: a post-/clear sibling over its cleared parent (PAN-3962). */
@@ -868,6 +892,11 @@ export function setConversationHarness(name: string, harness: RuntimeName): void
 /** Set (or clear, with null) the project assignment override for a conversation. */
 export function setConversationProjectKey(name: string, projectKey: string | null): void {
   overdeckDb().prepare(`UPDATE conversations SET project_key = ? WHERE name = ?`).run(projectKey, name);
+}
+
+/** PAN-6985: set or clear only the issue link; cwd, session and transcript stay as they are. */
+export function setConversationIssueId(name: string, issueId: string | null): void {
+  overdeckDb().prepare(`UPDATE conversations SET issue_id = ? WHERE name = ?`).run(issueId, name);
 }
 
 export function setConversationClaudeSessionId(name: string, claudeSessionId: string): void {

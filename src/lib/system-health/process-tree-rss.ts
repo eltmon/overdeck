@@ -12,6 +12,7 @@
  * memory governor (both pull in dashboard routes and agent state).
  */
 
+import { readdirSync, readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 
 /** Reads the parts of `/proc` the tree walk needs; injectable for tests. */
@@ -22,6 +23,11 @@ export interface ProcReader {
   readStat(pid: number): Promise<string | null>;
   /** Contents of `/proc/<pid>/status`, or null when the process is gone. */
   readStatus(pid: number): Promise<string | null>;
+  /**
+   * PAN-7218: child pids of `pid` from the kernel's own lists; [] when the process is gone,
+   * null when this kernel has no `children` files (CONFIG_PROC_CHILDREN).
+   */
+  listChildren?(pid: number): Promise<number[] | null>;
 }
 
 async function readOrNull(path: string): Promise<string | null> {
@@ -33,13 +39,39 @@ async function readOrNull(path: string): Promise<string | null> {
   }
 }
 
+/**
+ * PAN-7218: for the few files of one process. `/proc` is kernel memory, so a read takes
+ * microseconds and never waits for a disk; through the thread pool it costs ten times the CPU.
+ */
+function readNowOrNull(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function listThreads(pid: number): string[] {
+  try {
+    return readdirSync(`/proc/${pid}/task`);
+  } catch {
+    return [];
+  }
+}
+
 const defaultProcReader: ProcReader = {
   async listPids() {
     const entries = await readdir('/proc');
     return entries.filter((name) => /^\d+$/.test(name)).map(Number);
   },
   readStat: (pid) => readOrNull(`/proc/${pid}/stat`),
-  readStatus: (pid) => readOrNull(`/proc/${pid}/status`),
+  readStatus: async (pid) => readNowOrNull(`/proc/${pid}/status`),
+  async listChildren(pid) {
+    if (readNowOrNull('/proc/thread-self/children') === null) return null;
+    // Each thread lists only the children it forked itself.
+    return listThreads(pid).flatMap((tid) =>
+      readNowOrNull(`/proc/${pid}/task/${tid}/children`)?.trim().split(' ').filter(Boolean).map(Number) ?? []);
+  },
 };
 
 /**
@@ -62,19 +94,24 @@ function parseVmRssBytes(status: string): number {
 }
 
 /**
- * Sum of `VmRSS` over `rootPid` and all its descendants, in bytes. Returns
- * null off Linux or when the root's status cannot be read. Members that
- * exit during the walk are skipped.
+ * Descendants of `rootPid` from the `children` files, or null when they are unavailable. Reads
+ * only the tree's own processes. The kernel may skip a child when a sibling exits during the
+ * read, so one reading can be too low; admission then reserves more, never less.
  */
-export async function readProcessTreeRssBytes(
-  rootPid: number,
-  reader: ProcReader = defaultProcReader,
-  platform: NodeJS.Platform = process.platform,
-): Promise<number | null> {
-  if (platform !== 'linux') return null;
-  const rootStatus = await reader.readStatus(rootPid);
-  if (rootStatus === null) return null;
+async function listDescendantsByChildren(rootPid: number, reader: ProcReader): Promise<number[] | null> {
+  if (!reader.listChildren) return null;
+  const seen = new Set<number>([rootPid]);
+  for (const pid of seen) {
+    const children = await reader.listChildren(pid);
+    if (children === null) return null;
+    for (const child of children) seen.add(child);
+  }
+  seen.delete(rootPid);
+  return [...seen];
+}
 
+/** Descendants of `rootPid` by the parent pid of every process on the machine. */
+async function listDescendantsByScan(rootPid: number, reader: ProcReader): Promise<number[]> {
   const pids = await reader.listPids();
   const stats = await Promise.all(pids.map((pid) => reader.readStat(pid)));
   const children = new Map<number, number[]>();
@@ -100,6 +137,23 @@ export async function readProcessTreeRssBytes(
       queue.push(child);
     }
   }
+  return descendants;
+}
+
+/**
+ * Sum of `VmRSS` over `rootPid` and all its descendants, in bytes. Returns
+ * null off Linux or when the root's status cannot be read. Members that
+ * exit during the walk are skipped.
+ */
+export async function readProcessTreeRssBytes(
+  rootPid: number,
+  reader: ProcReader = defaultProcReader,
+  platform: NodeJS.Platform = process.platform,
+): Promise<number | null> {
+  if (platform !== 'linux') return null;
+  const rootStatus = await reader.readStatus(rootPid);
+  if (rootStatus === null) return null;
+  const descendants = await listDescendantsByChildren(rootPid, reader) ?? await listDescendantsByScan(rootPid, reader);
 
   const statuses = await Promise.all(descendants.map((pid) => reader.readStatus(pid)));
   let total = parseVmRssBytes(rootStatus);

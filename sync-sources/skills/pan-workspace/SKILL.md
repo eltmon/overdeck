@@ -87,6 +87,27 @@ pan workspace list [--kind <main|issue|scratch>] [--archived] [--json] [--all]
 - `list --kind <kind>` reads through the resolver the same way the dashboard does;
   add `--archived` to include archived rows (only meaningful together with `--kind`).
 
+## Issues that span registered projects (PAN-6944)
+
+The older issue lifecycle also attaches a second registered project to an issue.
+The issue keeps its home workspace, and each member project gets its own
+`feature/<issue>` worktree beside it.
+
+```bash
+pan workspace create <issue> --member-project <key>   # repeatable; local only, no --docker
+pan workspace add-repo <ws> --project <key>           # attach to an existing workspace
+pan workspace remove-repo <ws> --project <key>        # operator-only detach
+```
+
+- `add-repo --project <key>` attaches only when it has no repo names, `--group`
+  or `--new`, and `<key>` is not the issue's home. With the home key, or with
+  any of those arguments, `--project` keeps its old polyrepo meaning.
+- `remove-repo --project <key>` is for the operator only, to undo an attach made
+  by mistake. It refuses unless the member is clean and is not the home, with no
+  commits since creation and no claim, PR or landed member. The plan must be
+  finalized again afterwards.
+- See the `workspace-add-repo` skill for the full rules.
+
 ## The workspace quick-action band (PAN-3331)
 
 The dashboard's workspace view carries a band of three cards above its panels.

@@ -14,8 +14,10 @@ const execAsync = promisify(exec);
 export async function deriveReviewRunHead8(issueId: string, workspace: string): Promise<string> {
   try {
     const { resolvePrimaryWorkspaceRepoDir, resolveWorkspaceRepoRoots } = await import('../project-repos.js');
+    const { isKeyedRoot } = await import('../workspace-root-layout.js');
     const roots = resolveWorkspaceRepoRoots(issueId, workspace);
-    if (roots.some(root => root.isPolyrepo)) {
+    // PAN-6944: a wrapper or members workspace digests its composite anchor (a degraded wrapper keeps the probe).
+    if (roots.some(isKeyedRoot)) {
       const { snapshotWorkspaceHeads } = await import('../git-utils.js');
       const anchor = await snapshotWorkspaceHeads(issueId, workspace);
       return anchor

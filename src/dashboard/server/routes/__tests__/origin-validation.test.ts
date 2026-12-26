@@ -1,12 +1,14 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
 import { addSavedTrustedOrigin } from '../../../../lib/remote-access/trusted-origins.js';
 import {
   _resetTrustedOriginsForTests,
   getTrustedOrigins,
   invalidateTrustedOriginsCache,
+  localHttpsOrigin,
   validateOriginHeaders,
 } from '../origin-validation.js';
 
@@ -54,6 +56,18 @@ describe('getTrustedOrigins', () => {
     for (const dir of tempDirs) {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('names the HTTPS address only when Traefik fronts this server (PAN-7164)', () => {
+    makeHome('traefik:\n  enabled: true\n  domain: deck.example\n');
+    expect(localHttpsOrigin()).toBe('https://deck.example');
+    process.env['OVERDECK_TRAEFIK_ENABLED'] = '0';
+    invalidateTrustedOriginsCache();
+    expect(localHttpsOrigin()).toBeNull();
+    process.env['OVERDECK_TRAEFIK_ENABLED'] = '1';
+    process.env['OVERDECK_TRAEFIK_DOMAIN'] = 'overdeck.localhost';
+    invalidateTrustedOriginsCache();
+    expect(localHttpsOrigin()).toBe('https://overdeck.localhost');
   });
 
   it('always trusts loopback origins', () => {
@@ -195,5 +209,45 @@ describe('validateOriginHeaders with an odk_ Bearer (PAN-2351)', () => {
   it('still rejects an untrusted Origin alongside an odk_ Bearer', () => {
     expect(validateOriginHeaders({ authorization: 'Bearer odk_abc', origin: 'https://evil.example' }, 'POST'))
       .toEqual({ ok: false, error: 'Invalid origin' });
+  });
+});
+
+describe('validateOriginHeaders with the internal token (PAN-6087)', () => {
+  const token = 'test-internal-token';
+  const withToken = { [INTERNAL_TOKEN_HEADER]: token };
+  let home: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'origin-validation-token-'));
+    vi.stubEnv('OVERDECK_HOME', home);
+    vi.stubEnv('OVERDECK_INTERNAL_TOKEN', token);
+    _resetInternalTokenCacheForTests();
+    _resetTrustedOriginsForTests();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    _resetInternalTokenCacheForTests();
+    _resetTrustedOriginsForTests();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('lets a write with no Origin or Referer through', () => {
+    for (const method of ['POST', 'PATCH', 'DELETE']) {
+      expect(validateOriginHeaders(withToken, method), method).toEqual({ ok: true });
+    }
+  });
+
+  it('still reports Missing origin for a wrong token and for none', () => {
+    expect(validateOriginHeaders({ [INTERNAL_TOKEN_HEADER]: 'wrong-internal-token' }, 'POST'))
+      .toEqual({ ok: false, error: 'Missing origin' });
+    expect(validateOriginHeaders({}, 'POST')).toEqual({ ok: false, error: 'Missing origin' });
+  });
+
+  it('still rejects an untrusted Origin, and an untrusted Referer with no Origin', () => {
+    expect(validateOriginHeaders({ ...withToken, origin: 'https://evil.example' }, 'POST'))
+      .toEqual({ ok: false, error: 'Invalid origin' });
+    expect(validateOriginHeaders({ ...withToken, referer: 'https://evil.example/page' }, 'POST'))
+      .toEqual({ ok: false, error: 'Invalid referer' });
   });
 });

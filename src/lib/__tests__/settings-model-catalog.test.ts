@@ -34,12 +34,26 @@ const fable52 = {
   effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
   costPer1MTokens: 24,
 };
+const opus56 = {
+  id: 'claude-opus-5-6',
+  name: 'Claude Opus 5.6 (1M context)',
+  contextWindow: 1000000,
+  effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+  costPer1MTokens: 12,
+};
 const opus55 = {
   id: 'claude-opus-5-5',
   name: 'Claude Opus 5.5 (1M context)',
   contextWindow: 1000000,
   effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
   costPer1MTokens: 12,
+};
+const sonnet56 = {
+  id: 'claude-sonnet-5-6',
+  name: 'Claude Sonnet 5.6 (1M context)',
+  contextWindow: 1000000,
+  effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+  costPer1MTokens: 6,
 };
 const sonnet55 = {
   id: 'claude-sonnet-5-5',
@@ -157,7 +171,7 @@ const expectedPreviousCatalog = {
 function withoutOpus55<T extends { anthropic: Array<{ id: string }>; openai: Array<{ id: string }>; google: Array<{ id: string }>; meta: Array<{ id: string }>; kimi: Array<{ id: string }>; mimo: Array<{ id: string }>; minimax: Array<{ id: string }>; zai: Array<{ id: string }> }>(catalog: T): T {
   return {
     ...catalog,
-    anthropic: catalog.anthropic.filter((model) => ![fable52.id, opus55.id, sonnet55.id, haiku55.id].includes(model.id)),
+    anthropic: catalog.anthropic.filter((model) => ![fable52.id, opus56.id, opus55.id, sonnet56.id, sonnet55.id, haiku55.id].includes(model.id)),
     openai: catalog.openai.filter((model) => !gpt6AdditionIds.has(model.id)),
     google: catalog.google.filter((model) => ![geminiArgon.id, geminiNeon.id, geminiCarbon.id, geminiHydrogen.id, gemini36FlashId, gemini31FlashLiteId].includes(model.id)),
     meta: catalog.meta.filter((model) => model.id !== museWonderId && model.id !== museEmberId && model.id !== museWonderFullId),
@@ -173,8 +187,12 @@ describe('model catalog no-loss audit', () => {
     const { opencode, 'opencode-go': go, grok, ...existing } = getAvailableModelsApi();
     expect(existing.anthropic[0]).toEqual(fable52);
     expect(existing.anthropic.findIndex((model) => model.id === fable52.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-fable-5-1'));
+    expect(existing.anthropic.find((model) => model.id === opus56.id)).toEqual(opus56);
     expect(existing.anthropic.find((model) => model.id === opus55.id)).toEqual(opus55);
+    expect(existing.anthropic.findIndex((model) => model.id === opus56.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === opus55.id));
+    expect(existing.anthropic.find((model) => model.id === sonnet56.id)).toEqual(sonnet56);
     expect(existing.anthropic.find((model) => model.id === sonnet55.id)).toEqual(sonnet55);
+    expect(existing.anthropic.findIndex((model) => model.id === sonnet56.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === sonnet55.id));
     expect(existing.anthropic.findIndex((model) => model.id === sonnet55.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-sonnet-5'));
     expect(existing.anthropic.find((model) => model.id === haiku55.id)).toEqual(haiku55);
     expect(existing.anthropic.findIndex((model) => model.id === haiku55.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-haiku-4-5'));
@@ -216,7 +234,9 @@ describe('model catalog no-loss audit', () => {
     expect(opencode).toEqual([zen]);
     expect(goModels).toEqual([go]);
     expect(existing.anthropic.find((model) => model.id === fable52.id)).toEqual(fable52);
+    expect(existing.anthropic.find((model) => model.id === opus56.id)).toEqual(opus56);
     expect(existing.anthropic.find((model) => model.id === opus55.id)).toEqual(opus55);
+    expect(existing.anthropic.find((model) => model.id === sonnet56.id)).toEqual(sonnet56);
     expect(existing.anthropic.find((model) => model.id === sonnet55.id)).toEqual(sonnet55);
     expect(existing.anthropic.find((model) => model.id === haiku55.id)).toEqual(haiku55);
     expect(withoutOpus55(existing)).toEqual(expectedPreviousCatalog);

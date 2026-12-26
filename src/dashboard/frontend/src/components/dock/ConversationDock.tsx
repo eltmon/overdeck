@@ -12,6 +12,8 @@ import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useConvoDock } from '../../lib/convoDock';
 import { useDashboardStore } from '../../lib/store';
+import { isWaiting, questionIssueIds, useAgentQuestionFeed } from '../../lib/agentQuestions';
+import { AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { usePendingAgentRequestDecisions, usePendingInputSubjects } from '../../lib/useDecisions';
 import type { Issue } from '../../types';
 import type { Agent } from '../../types';
@@ -84,6 +86,7 @@ export function useLiveDockItems(): { items: DockItem[]; needsYouIds: Set<string
   const { items } = useConvoDock();
   const pendingSubjects = usePendingInputSubjects();
   const { decisions: agentRequests } = usePendingAgentRequestDecisions();
+  const { questions } = useAgentQuestionFeed({ poll: false });
   const agentsById = useDashboardStore((s) => s.agentsById);
   const issuesRaw = useDashboardStore((s) => s.issuesRaw);
 
@@ -94,8 +97,9 @@ export function useLiveDockItems(): { items: DockItem[]; needsYouIds: Set<string
       const issueId = decision.agentRequest?.issueId;
       if (issueId) ids.push(issueId.toLowerCase());
     }
+    for (const question of questions.filter(isWaiting)) ids.push(...questionIssueIds(question).map((id) => id.toLowerCase()));
     return new Set(ids.filter((id): id is string => Boolean(id)));
-  }, [pendingSubjects, agentRequests]);
+  }, [pendingSubjects, agentRequests, questions]);
 
   const allDockItems = useMemo(() => {
     const issues = (issuesRaw as Issue[]) ?? [];
@@ -185,6 +189,9 @@ export function useLiveDockItems(): { items: DockItem[]; needsYouIds: Set<string
 export function ConversationDock() {
   const { remove } = useConvoDock();
   const { items: ordered, needsYouIds } = useLiveDockItems();
+  const { questions } = useAgentQuestionFeed({ poll: false });
+  // PAN-7201: the open questions about what is docked here.
+  const asked = questions.filter((question) => questionIssueIds(question).some((id) => ordered.some((item) => item.issueId.toUpperCase() === id)));
 
   return (
     <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
@@ -193,6 +200,7 @@ export function ConversationDock() {
           Nothing docked. Hover an issue and "pop into dock" — conversations stay with you while you navigate.
         </div>
       )}
+      {asked.map((question) => <AgentQuestionCard key={question.id} question={question} />)}
       {ordered.map((item) => {
         const issueId = item.type === 'issue' ? item.issueId : item.issueId;
         const key = item.type === 'conversation' ? `${item.issueId}-${item.conversationName}` : item.issueId;

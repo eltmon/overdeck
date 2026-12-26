@@ -49,6 +49,13 @@ vi.mock('../../components/IssueActionMenu/useIssueActions', async (importOrigina
   };
 });
 
+// The real hook reads the models once per page, in the background. These tests are
+// synchronous, so its last request would leave after a test has removed its fetch stub.
+vi.mock('../../components/shared/ModelPicker/ModelPicker', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../components/shared/ModelPicker/ModelPicker')>()),
+  useAvailableModels: () => ({ groups: [], compactionModel: '', authModes: {}, harnessPolicy: {}, defaultModel: '' }),
+}));
+
 vi.mock('../../components/drawer/useDrawerData', () => ({
   useDrawerData: () => drawerDataState.current,
   useIssueData: () => drawerDataState.current,
@@ -671,7 +678,7 @@ beforeEach(() => {
     if (url.startsWith('/api/costs/stream')) {
       return Response.json({ events: [], byIssue: {}, count: 0 });
     }
-    if (url === '/api/issues/resource-allocated') return Response.json([]);
+    if (url === '/api/issues/resource-allocated?scan=1&kept=1') return Response.json([]);
     if (url.startsWith('/api/session-trees')) return Response.json({ trees: [] });
     if (url.endsWith('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf-token' });
     if (url === '/api/settings') return Response.json({ tts: { mutedIssues: [] } });

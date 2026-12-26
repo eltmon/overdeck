@@ -73,7 +73,7 @@ describe('pickup epic exclusion (PAN-2081)', () => {
       { 'PAN-2075': workable, 'PAN-2076': workable, 'PAN-2077': workable },
       new Set(['PAN-2075', 'PAN-2076', 'PAN-2077']),
     );
-    expect(pickableQueue(nodes, lk).map((n) => n.issue)).toEqual(['PAN-2076', 'PAN-2077']);
+    expect(pickableQueue({ nodes, edges: [], zones: [] }, lk).map((n) => n.issue)).toEqual(['PAN-2076', 'PAN-2077']);
   });
 
   it('computeEpicGroups returns #2075 and the five #2075 contains pairs', () => {

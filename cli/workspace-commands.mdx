@@ -44,7 +44,9 @@ pan workspace create MIN-123 --docker
 `--dry-run` shows what would be created; `--no-skills` skips installing skills and
 agents; `--project <path>` overrides the registry; `--labels <labels>` routes by
 label; `--remote` / `--local` create the workspace on a Fly.io VM or locally (see
-[Workspaces](/features/workspaces)).
+[Workspaces](/features/workspaces)). `--member-project <key>` (repeatable) also attaches
+another registered project to the issue, as a worktree beside the home workspace on the same
+feature branch. It refuses `--remote` and `--docker`.
 
 ### Docker Integration
 
@@ -133,7 +135,8 @@ list --stale`.
 ## Other workspace subcommands
 
 - `pan workspace new`, `main`, `get`, `activate`, `archive`, `relocate` - scratch and main workspaces, see [Scratch and main workspaces from the CLI](/features/workspaces#scratch-and-main-workspaces-from-the-cli)
-- `pan workspace add-repo` - add a repository to a progressive polyrepo workspace, see [Progressive polyrepo](/configuration/progressive-polyrepo)
+- `pan workspace add-repo` - add a repository to a progressive polyrepo workspace, see [Progressive polyrepo](/configuration/progressive-polyrepo). With only `--project <key>` naming a registered project other than the issue's home, it attaches that project as a member instead
+- `pan workspace remove-repo <id> --project <key>` - operator only: remove a mistakenly attached member project that is clean, has no commits since it was attached, no claimed task, no PR and no merge
 - `pan workspace update` - refresh skills, agents and rules in a workspace, see [Skills](/features/skills)
 - `pan workspace reap` - clean up orphaned Docker stacks, see [Troubleshooting](/reference/troubleshooting)
 - `pan workspace rebuild`, `render-devcontainer` - rebuild a workspace's Docker stack. A rebuild keeps the stack's named volumes, such as its database data; add `--wipe-volumes` to delete them too

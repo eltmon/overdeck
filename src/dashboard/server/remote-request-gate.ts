@@ -72,7 +72,8 @@
  *
  * `GET /events/stream` also accepts its own `OVERDECK_EVENTS_TOKEN` bearer
  * (when that variable is set), so remote SSE consumers such as an external
- * TTS sidecar keep working (PAN-2351 D-3: existing schemes keep working).
+ * TTS sidecar keep working (PAN-2351 D-3: existing schemes keep working). A
+ * request the server knows is an isolated agent's is fenced instead (PAN-7023).
  *
  * Routes keep their own checks (Origin, CSRF, internal-token-only routes); the
  * gate only decides whether an uncredentialed request may reach them at all.
@@ -102,6 +103,7 @@ import {
   dashboardDeviceTokenFromHeaders,
   ensurePeerIdentityFresh,
   hasProxyForwardingHeader,
+  isFromIsolatedPeer,
   isLoopbackPeer,
   isTrustedLocalCaller,
   resolveDashboardCredential,
@@ -255,7 +257,10 @@ export function remoteGateRejection(
   }
   // A channel request is never a trusted local caller (D-4645-10).
   if (channel !== null) return { status: 401 };
-  if (pathname === '/events/stream' && hasEventsStreamToken(headers)) return null;
+  if (pathname === '/events/stream' && hasEventsStreamToken(headers)) {
+    // PAN-7023: the stream is fenced for an isolated agent whatever bearer it presents.
+    return isFromIsolatedPeer(request) ? { status: 403, code: 'isolated-fenced' } : null;
+  }
   if (isTrustedLocalCaller(request)) {
     return isAllowedLocalHost(getHeaderFromMap(headers, 'host')) ? null : { status: 403, code: 'host-not-allowed' };
   }

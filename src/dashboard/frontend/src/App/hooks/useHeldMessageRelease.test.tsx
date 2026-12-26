@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetComposerStore, useComposerStore } from '../../lib/composerStore';
 import { UserMessageRow } from '../../components/chat/messagesTimeline/messageRows';
+import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { useHeldMessageRelease } from './useHeldMessageRelease';
 
 const CONV = '20260927-3978';
@@ -73,7 +74,7 @@ describe('held composer messages', () => {
     expect(optimistic()[0]).toMatchObject({ deliveryState: 'held', heldAt: T0.getTime() });
     render(<UserMessageRow message={optimistic()[0]!} />);
     expect(screen.getByText(/Waiting: the agent needs a permission answer first/)).toBeInTheDocument();
-    act(() => screen.getByRole('button', { name: 'Discard' }).click());
+    act(() => screen.getByRole('button', { name: 'Cancel this message' }).click());
     expect(optimistic()).toEqual([]);
   });
 
@@ -119,6 +120,20 @@ describe('held composer messages', () => {
     const stale = { name: CONV, pendingPermission: { ...PERMISSION_ROW.pendingPermission, answerable: false, signature: null } };
     await feed([stale], T0.getTime() + 4000);
     expect(messagePosts().map((body) => body.message)).toEqual(['BTW How can I launch Orca?']);
+  });
+
+  it('releases a message held after the prompt was gone, though the server pushes only changes (PAN-7177)', async () => {
+    useNeedsYouPush.setState({ pushed: true });
+    fetchMock.mockImplementation(async (url: RequestInfo | URL) => new Response(String(url).endsWith('/pending-input') ? '[]' : '{"ok":true}'));
+    await feed([], T0.getTime());
+    renderRelease();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    act(() => holdMessage('BTW How can I launch Orca?', 'orig-1'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_100); });
+    expect(messagePosts().map((body) => body.message)).toEqual(['BTW How can I launch Orca?']);
+    useNeedsYouPush.setState({ pushed: false });
   });
 
   it('the resend uses a new clientMessageId', async () => {

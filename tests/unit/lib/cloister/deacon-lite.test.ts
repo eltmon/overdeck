@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   isAlive: vi.fn(),
   deliverAgentMessage: vi.fn(async () => ({ ok: true })),
   countUnpushedCommits: vi.fn(),
+  readOpenPlanWork: vi.fn(async (_workspace: string): Promise<unknown> => null),
+  getIssuePause: vi.fn((_issueId: string): { status: string } => ({ status: 'unpaused' })),
   liveAgentInventory: vi.fn(),
   capturePaneText: vi.fn(() => ''),
   reconcileClosedIssueAgents: vi.fn(async () => [] as string[]),
@@ -28,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   recoverNeverStartedWorkAgents: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
   settleDeadAgentStates: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
   watchFlywheelLoop: vi.fn(async () => [] as string[]),
+  watchStartableOrderItems: vi.fn(async () => [] as string[]),
   surfaceVerificationDeferrals: vi.fn(async () => [] as string[]),
   surfaceVerificationFailures: vi.fn(async () => [] as string[]),
   logDeaconEvent: vi.fn(),
@@ -71,6 +74,23 @@ vi.mock('../../../../src/lib/workspaces/resolver.js', async (importOriginal) => 
 vi.mock('../../../../src/lib/workspaces/git-state.js', () => ({
   countUnpushedCommits: mocks.countUnpushedCommits,
 }));
+
+// PAN-6963: the real agent-state module, with the operator-pause read controllable.
+vi.mock('../../../../src/lib/agents/agent-state.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/agents/agent-state.js')>();
+  return { ...actual, getIssuePause: mocks.getIssuePause };
+});
+
+// PAN-6963: the plan reader for the remaining-work nudge; its own tests cover the plan read.
+vi.mock('../../../../src/lib/cloister/stuck-work-remaining.js', () => ({
+  readOpenPlanWork: mocks.readOpenPlanWork,
+}));
+
+// PAN-6963: the real journal, with the stuck-agent check's reader observable per test.
+vi.mock('../../../../src/lib/cloister/pipeline-journal.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/cloister/pipeline-journal.js')>();
+  return { ...actual, tryReadPipelineJournal: vi.fn(actual.tryReadPipelineJournal) };
+});
 
 // PAN-3917 FR-3/FR-11: liveness and pane text come from the SELECTED terminal
 // backend's inventory, never a tmux census — a Herdr-hosted agent has no tmux
@@ -147,6 +167,9 @@ vi.mock('../../../../src/lib/cloister/deferred-verification-patrol.js', async (i
 vi.mock('../../../../src/lib/cloister/flywheel-watchdog.js', () => ({
   watchFlywheelLoop: mocks.watchFlywheelLoop,
 }));
+vi.mock('../../../../src/lib/cloister/flywheel-startable-watch.js', () => ({
+  watchStartableOrderItems: mocks.watchStartableOrderItems,
+}));
 
 vi.mock('../../../../src/lib/persistent-logger.js', () => ({
   logDeaconEvent: mocks.logDeaconEvent,
@@ -173,6 +196,7 @@ const {
 } = await import('../../../../src/lib/cloister/deacon-lite.js');
 const { checkApiErrorAgents, __resetApiErrorRecoveryStateForTests } = await import('../../../../src/lib/cloister/deacon-api-recovery.js');
 const { listWorkspaces: listWorkspacesMock } = await import('../../../../src/lib/workspaces/resolver.js');
+const { tryReadPipelineJournal: tryReadPipelineJournalMock } = await import('../../../../src/lib/cloister/pipeline-journal.js');
 
 function workAgent(overrides: Partial<Record<string, unknown>> = {}) {
   return {
@@ -193,6 +217,8 @@ describe('deacon-lite', () => {
     vi.setSystemTime(new Date('2026-09-18T12:00:00.000Z'));
     vi.clearAllMocks();
     mocks.deliverAgentMessage.mockResolvedValue({ ok: true });
+    mocks.readOpenPlanWork.mockResolvedValue(null);
+    mocks.getIssuePause.mockReturnValue({ status: 'unpaused' });
     mocks.liveAgentInventory.mockResolvedValue(inventory(['agent-pan-1']));
     mocks.capturePaneText.mockReturnValue('');
     mocks.reconcileClosedIssueAgents.mockResolvedValue([]);
@@ -262,6 +288,164 @@ describe('deacon-lite', () => {
 
       expect(second).toEqual([]);
       expect(mocks.deliverAgentMessage).toHaveBeenCalledTimes(1);
+    });
+
+    describe('remaining-work trigger (PAN-6963)', () => {
+      const MINUTE = 60_000;
+      const threeOpenItems = { nextItem: { id: 'list-model', title: 'List model' }, openCount: 3, inProgress: false };
+      const midItem = { nextItem: { id: 'list-model', title: 'List model' }, openCount: 3, inProgress: true };
+      let lastWorkMs = 0;
+
+      /** isIdle as liveness.ts answers it: work activity older than the threshold, on the faked clock. */
+      function idleSinceLastWork(): void {
+        mocks.isIdle.mockImplementation((_agentId: string, thresholdMs: number, now: number) => now - lastWorkMs > thresholdMs);
+      }
+
+      function paneInState(state: 'idle' | 'done' | 'working' | 'blocked' | 'unknown', backend: 'tmux' | 'herdr' = 'herdr') {
+        return { backend, panes: [{ backend, agentId: 'agent-pan-1', paneId: 'w1:p1', terminalId: 't1', state }] };
+      }
+
+      beforeEach(() => {
+        lastWorkMs = Date.now();
+        idleSinceLastWork();
+        mocks.listAgentStates.mockReturnValue([workAgent()]);
+        mocks.countUnpushedCommits.mockResolvedValue(0);
+      });
+
+      it('nudges once, naming the next item, when idle 21 minutes with 0 unpushed commits and 3 open items', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(threeOpenItems);
+        mocks.liveAgentInventory.mockResolvedValue(paneInState('working', 'tmux'));
+        vi.advanceTimersByTime(21 * MINUTE);
+
+        const first = await checkStuckWorkAgents(Date.now());
+
+        expect(first).toEqual(['checkStuckWorkAgents: nudged agent-pan-1 (idle 20+ min, 3 open item(s), next list-model)']);
+        expect(mocks.deliverAgentMessage).toHaveBeenCalledTimes(1);
+        const message = mocks.deliverAgentMessage.mock.calls[0]?.[1] as string;
+        expect(message).toContain('`list-model`');
+        expect(message).toContain('pan task claim PAN-1 list-model');
+        expect(message).toContain('3 open item(s)');
+
+        vi.advanceTimersByTime(30 * MINUTE);
+        const second = await checkStuckWorkAgents(Date.now());
+
+        expect(second).toEqual([]);
+        expect(mocks.deliverAgentMessage).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not nudge an idle agent whose plan has no open item', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(null);
+        vi.advanceTimersByTime(21 * MINUTE);
+
+        const actions = await checkStuckWorkAgents(Date.now());
+
+        expect(actions).toEqual([]);
+        expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+      });
+
+      it('keeps the unpushed-commits message when the agent also has open items', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(threeOpenItems);
+        mocks.countUnpushedCommits.mockResolvedValue(2);
+        vi.advanceTimersByTime(21 * MINUTE);
+
+        const actions = await checkStuckWorkAgents(Date.now());
+
+        expect(actions).toEqual(['checkStuckWorkAgents: nudged agent-pan-1 (idle 20+ min, 2 unpushed commit(s))']);
+        expect(mocks.deliverAgentMessage).toHaveBeenCalledWith(
+          'agent-pan-1',
+          expect.stringContaining('2 commit(s) not pushed'),
+          'deacon-lite:checkStuckWorkAgents',
+        );
+      });
+
+      it('nudges after 5 minutes when Herdr reads the turn as ended', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(threeOpenItems);
+        mocks.liveAgentInventory.mockResolvedValue(paneInState('idle'));
+        vi.advanceTimersByTime(4 * MINUTE);
+
+        expect(await checkStuckWorkAgents(Date.now())).toEqual([]);
+
+        vi.advanceTimersByTime(2 * MINUTE);
+        const actions = await checkStuckWorkAgents(Date.now());
+
+        expect(actions).toEqual(['checkStuckWorkAgents: nudged agent-pan-1 (idle 5+ min, 3 open item(s), next list-model)']);
+        expect(mocks.countUnpushedCommits).not.toHaveBeenCalled();
+      });
+
+      it('treats a Herdr `done` pane as an ended turn', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(threeOpenItems);
+        mocks.liveAgentInventory.mockResolvedValue(paneInState('done'));
+        vi.advanceTimersByTime(6 * MINUTE);
+
+        expect(await checkStuckWorkAgents(Date.now())).toHaveLength(1);
+      });
+
+      it.each(['working', 'unknown'] as const)('waits the full 20 minutes when the pane reads %s', async (state) => {
+        mocks.readOpenPlanWork.mockResolvedValue(threeOpenItems);
+        mocks.liveAgentInventory.mockResolvedValue(paneInState(state));
+        vi.advanceTimersByTime(6 * MINUTE);
+
+        expect(await checkStuckWorkAgents(Date.now())).toEqual([]);
+        expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+      });
+
+      it('waits 20 minutes, not 5, for an agent that stopped mid-item, and says to finish it', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(midItem);
+        mocks.liveAgentInventory.mockResolvedValue(paneInState('idle'));
+        vi.advanceTimersByTime(6 * MINUTE);
+
+        expect(await checkStuckWorkAgents(Date.now())).toEqual([]);
+
+        vi.advanceTimersByTime(15 * MINUTE);
+        const actions = await checkStuckWorkAgents(Date.now());
+
+        expect(actions).toEqual(['checkStuckWorkAgents: nudged agent-pan-1 (idle 20+ min, 3 open item(s), next list-model)']);
+        const message = mocks.deliverAgentMessage.mock.calls[0]?.[1] as string;
+        expect(message).toContain('`list-model` (List model) is still in progress');
+        expect(message).not.toContain('pan task claim');
+      });
+
+      it('does not nudge an operator-paused issue', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(threeOpenItems);
+        mocks.countUnpushedCommits.mockResolvedValue(2);
+        mocks.getIssuePause.mockReturnValue({ status: 'paused' });
+        vi.advanceTimersByTime(21 * MINUTE);
+
+        expect(await checkStuckWorkAgents(Date.now())).toEqual([]);
+        expect(mocks.getIssuePause).toHaveBeenCalledWith('PAN-1');
+        expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+      });
+
+      it('does not nudge a Herdr pane waiting on a person', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(threeOpenItems);
+        mocks.countUnpushedCommits.mockResolvedValue(2);
+        mocks.liveAgentInventory.mockResolvedValue(paneInState('blocked'));
+        vi.advanceTimersByTime(21 * MINUTE);
+
+        expect(await checkStuckWorkAgents(Date.now())).toEqual([]);
+        expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+      });
+
+      it('does not nudge while a verification or review run is in flight', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(threeOpenItems);
+        vi.mocked(tryReadPipelineJournalMock).mockReturnValueOnce([
+          { at: new Date(lastWorkMs).toISOString(), type: 'review.requested', issueId: 'PAN-1' },
+        ]);
+        vi.advanceTimersByTime(21 * MINUTE);
+
+        const actions = await checkStuckWorkAgents(Date.now());
+
+        expect(actions).toEqual([]);
+        expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+      });
+
+      it('does not nudge when the pipeline journal is unreadable', async () => {
+        mocks.readOpenPlanWork.mockResolvedValue(threeOpenItems);
+        vi.mocked(tryReadPipelineJournalMock).mockReturnValueOnce(null);
+        vi.advanceTimersByTime(21 * MINUTE);
+
+        expect(await checkStuckWorkAgents(Date.now())).toEqual([]);
+      });
     });
   });
 
@@ -819,6 +1003,7 @@ describe('deacon-lite', () => {
       expect(mocks.recoverAdvisoryFollowups).not.toHaveBeenCalled();
       expect(mocks.resumeCrashedWorkAgents).not.toHaveBeenCalled();
       expect(mocks.watchFlywheelLoop).not.toHaveBeenCalled();
+      expect(mocks.watchStartableOrderItems).not.toHaveBeenCalled();
       expect(mocks.surfaceVerificationDeferrals).not.toHaveBeenCalled();
       expect(mocks.surfaceVerificationFailures).not.toHaveBeenCalled();
     });
@@ -834,6 +1019,19 @@ describe('deacon-lite', () => {
       expect(mocks.watchFlywheelLoop.mock.invocationCallOrder[0])
         .toBeLessThan(mocks.listAgentStates.mock.invocationCallOrder[0]!);
       expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] watchFlywheelLoop: sent /pan-flywheel to conv-flywheel');
+    });
+
+    it('runs the startable-item watch right after the Flywheel watchdog and logs its lines (PAN-6956)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.watchStartableOrderItems.mockResolvedValueOnce(['watchStartableOrderItems: told the Flywheel to start PAN-1']);
+
+      await runDeaconLite();
+
+      expect(mocks.watchStartableOrderItems).toHaveBeenCalledTimes(1);
+      expect(mocks.watchFlywheelLoop.mock.invocationCallOrder[0])
+        .toBeLessThan(mocks.watchStartableOrderItems.mock.invocationCallOrder[0]!);
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] watchStartableOrderItems: told the Flywheel to start PAN-1');
     });
 
     it('runs the remote reap once, last, after retryDeferredHandoffs (PAN-4295)', async () => {

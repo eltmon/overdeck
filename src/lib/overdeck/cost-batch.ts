@@ -15,9 +15,9 @@
  *   longest poll interval (100 ms), so a waiting writer always wakes up while
  *   the lock is free.
  *
- * `SqliteDatabase.transaction()` is not used: it issues a deferred `BEGIN`, and a
- * deferred transaction that reads before it writes fails with
- * SQLITE_BUSY_SNAPSHOT instead of waiting.
+ * `insertCostEventsTx` issues `BEGIN IMMEDIATE` itself so that it can measure
+ * how long it held the lock. `SqliteDatabase.transaction()` takes the same
+ * lock by default (PAN-7044).
  *
  * A request-id duplicate fills a `NULL` effort when the incoming event has one,
  * and changes nothing else (PAN-6079: the live hook's row wins the dedup).

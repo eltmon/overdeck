@@ -8,8 +8,6 @@ import {
   COMMAND_NOT_SCHEDULABLE_ERROR,
   COMMAND_WITH_ATTACHMENTS_ERROR,
   planHomeSend,
-  UPLOADS_FAILED_TOAST,
-  UPLOADS_IN_FLIGHT_TOAST,
   type HomeSendInput,
 } from '../homeSendPlan';
 
@@ -20,10 +18,25 @@ const plan = (overrides: Partial<HomeSendInput>) => planHomeSend({
   harness: 'claude-code', picked: [], draftId: DRAFT, ...overrides,
 });
 
-describe('planHomeSend: uploads (FR-17)', () => {
-  it.each(['conversation', 'talk', 'codex', 'terminal'] as const)('refuses on %s while an upload is in flight or failed', (route) => {
-    expect(plan({ route, uploading: 1 })).toEqual({ kind: 'refuse', toast: UPLOADS_IN_FLIGHT_TOAST });
-    expect(plan({ route, failed: 1 })).toEqual({ kind: 'refuse', toast: UPLOADS_FAILED_TOAST });
+describe('planHomeSend: uploads (FR-17, PAN-7160)', () => {
+  it.each(['conversation', 'talk', 'codex'] as const)('hands %s to the upload wait while an upload is in flight or failed', (route) => {
+    expect(plan({ route, uploading: 1 })).toEqual({ kind: 'uploads' });
+    expect(plan({ route, failed: 1, uploaded: [FILE] })).toEqual({ kind: 'uploads' });
+  });
+
+  it('waits for an attachment without text, except on talk', () => {
+    expect(plan({ text: ' ', uploading: 1 })).toEqual({ kind: 'uploads' });
+    expect(plan({ route: 'talk', text: ' ', uploading: 1 })).toEqual({ kind: 'noop' });
+  });
+
+  it('ignores uploads on the terminal route', () => {
+    expect(plan({ route: 'terminal', uploading: 1, failed: 1 })).toEqual({ kind: 'terminal', text: 'hello' });
+  });
+
+  it('refuses a /pan command with an unfinished or failed attachment', () => {
+    expect(plan({ text: '/pan status', uploading: 1 })).toEqual({ kind: 'refuse', error: COMMAND_WITH_ATTACHMENTS_ERROR });
+    expect(plan({ text: '/pan status', failed: 1 })).toEqual({ kind: 'refuse', error: COMMAND_WITH_ATTACHMENTS_ERROR });
+    expect(plan({ route: 'talk', text: '/pan status', uploading: 1 })).toEqual({ kind: 'uploads' });
   });
 });
 

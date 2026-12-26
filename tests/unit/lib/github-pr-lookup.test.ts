@@ -49,7 +49,7 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
     isGitHubAppConfiguredMock.mockReturnValue(true);
     appCoversRepoMock.mockResolvedValue(false);
     runGhMock.mockResolvedValue({
-      stdout: JSON.stringify([{ number: 7, state: 'OPEN', mergedAt: null, updatedAt: '2026-11-11T00:00:00Z' }]),
+      stdout: JSON.stringify([{ number: 7, state: 'OPEN', mergedAt: null, updatedAt: '2026-11-11T00:00:00Z', isCrossRepository: false }]),
     });
 
     await expect(lookupPullRequestForBranch('o', 'r', 'feature/x'))
@@ -58,7 +58,7 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
     // PAN-6442: lists branch PRs through runGh with the same arguments.
     expect(runGhMock).toHaveBeenCalledTimes(1);
     expect(runGhMock).toHaveBeenCalledWith(
-      ['pr', 'list', '--repo', 'o/r', '--head', 'feature/x', '--state', 'all', '--json', 'number,state,mergedAt,updatedAt', '--limit', '20'],
+      ['pr', 'list', '--repo', 'o/r', '--head', 'feature/x', '--state', 'all', '--json', 'number,state,mergedAt,updatedAt,isCrossRepository', '--limit', '100'],
       { fallbackCaller: 'pr-facts', timeout: 15_000 },
     );
     expect(listPullRequestsForHeadMock).not.toHaveBeenCalled();
@@ -86,25 +86,35 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
     isGitHubAppConfiguredMock.mockReturnValue(false);
     runGhMock.mockResolvedValue({
       stdout: JSON.stringify([
-        { number: 3670, state: 'CLOSED', mergedAt: null, updatedAt: '2026-09-26T00:00:00Z' },
-        { number: 4251, state: 'OPEN', mergedAt: null, updatedAt: '2026-09-20T00:00:00Z' },
+        { number: 3670, state: 'CLOSED', mergedAt: null, updatedAt: '2026-09-26T00:00:00Z', isCrossRepository: false },
+        { number: 4251, state: 'OPEN', mergedAt: null, updatedAt: '2026-09-20T00:00:00Z', isCrossRepository: false },
       ]),
     });
 
     await expect(lookupPullRequestForBranch('eltmon', 'overdeck', 'feature/pan-3668'))
       .resolves.toEqual({ number: 4251, state: 'OPEN', mergedAt: null });
     expect(runGhMock).toHaveBeenCalledWith(
-      expect.arrayContaining(['--json', 'number,state,mergedAt,updatedAt', '--limit', '20']),
+      expect.arrayContaining(['--json', 'number,state,mergedAt,updatedAt,isCrossRepository', '--limit', '100']),
       expect.anything(),
     );
+  });
+
+  it('never answers with a fork PR on the same branch name (PAN-6285)', async () => {
+    runGhMock.mockResolvedValue({
+      stdout: JSON.stringify([
+        { number: 9001, state: 'OPEN', mergedAt: null, updatedAt: '2026-12-20T00:00:00Z', isCrossRepository: true },
+        { number: 3900, state: 'MERGED', mergedAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z', isCrossRepository: false },
+      ]),
+    });
+    await expect(lookupPullRequestForBranch('o', 'r', 'feature/x')).resolves.toMatchObject({ number: 3900, state: 'MERGED' });
   });
 
   it('reports MERGED for a merged-only branch', async () => {
     isGitHubAppConfiguredMock.mockReturnValue(false);
     runGhMock.mockResolvedValue({
       stdout: JSON.stringify([
-        { number: 3670, state: 'CLOSED', mergedAt: null, updatedAt: '2026-09-26T00:00:00Z' },
-        { number: 3900, state: 'MERGED', mergedAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z' },
+        { number: 3670, state: 'CLOSED', mergedAt: null, updatedAt: '2026-09-26T00:00:00Z', isCrossRepository: false },
+        { number: 3900, state: 'MERGED', mergedAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z', isCrossRepository: false },
       ]),
     });
 

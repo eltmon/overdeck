@@ -69,7 +69,8 @@ describe('assertWorkspaceStackHealthyForSpawn — review skips the stack gate (P
       assertWorkspaceStackHealthyForSpawn('PAN-4690', 'test', false, workspace),
     ).resolves.toBeUndefined();
 
-    expect(mocks.getWorkspaceStackHealth).toHaveBeenCalledTimes(1);
+    // The snapshot read, then the new listing that confirms it (PAN-7059).
+    expect(mocks.getWorkspaceStackHealth).toHaveBeenCalledTimes(2);
     expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledTimes(1);
   });
 });

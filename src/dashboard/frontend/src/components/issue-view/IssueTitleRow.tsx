@@ -38,7 +38,7 @@ export interface IssueTitleRowProps {
 export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStatus, heading: Heading = 'h2', leading, actions, trailing }: IssueTitleRowProps) {
   return (
     <div data-component="issue-title-row" className="@container pl-[20px] pr-[16px] pt-[8px]">
-      <div data-row="meta" className="flex min-h-[30px] items-center gap-x-[10px]">
+      <div data-row="meta" className="flex min-h-[30px] flex-wrap items-center gap-x-[10px] gap-y-[4px]">
         {leading}
         <span className="shrink-0 font-mono-ui text-[12px] text-muted-foreground">{issueId}</span>
         <IssueStateBadge issueId={issueId} agents={agents} trackerStatus={trackerStatus} />

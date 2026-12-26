@@ -33,13 +33,14 @@ describe('conversation list worker costs', () => {
     list.mockReturnValue(rows);
     ledger.mockResolvedValue([['1', { cost: 7, tokens: 70 }], ['2', { cost: 0, tokens: 0 }]]);
     const first = getEnrichedConversationList(500, 0);
-    expect(getEnrichedConversationList(500, 0)).toBe(first);
+    // Two callers share one build: the same rows, and one ledger read below.
+    expect(await getEnrichedConversationList(500, 0)).toBe(await first);
     expect(await first).toEqual(rows.map((row, index) => ({
       ...row, totalCost: [7, 0, 9][index], totalTokens: [70, 0, 90][index],
       sessionAlive: false, isWorking: false, currentTool: null, isFavorited: index === 0,
       compacting: false, contextUsage: null, lastActivityAt: null, branch: 'feature/example',
       isWorktree: true, pullRequest: null, pullRequestCount: 0, pendingInputCount: 0, pendingInputKinds: [], pendingAskUserQuestion: undefined,
-      transcriptMissing: true, needsTerminal: false, providerError: null,
+      transcriptMissing: true, needsTerminal: false, firstMessageUnsent: false, runningBackgroundTaskCount: 0, newsAtMs: null, providerError: null,
       settledAt: null, settleReason: null, snoozedUntil: null, autoSettleOverride: 'inherit',
       nextScheduledRunAt: null, scheduleCount: 0,
     })));

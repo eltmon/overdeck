@@ -1,4 +1,5 @@
 import { open, stat } from 'node:fs/promises';
+import { COMPACT_BOUNDARY_MARKER, findLastRecordIn, isCompactBoundary } from '../../../../lib/transcript-last-record.js';
 import { MAX_FALLBACK_BYTES, MAX_READ_BYTES } from './types.js';
 
 // ─── Compact boundary offset cache ───────────────────────────────────────────
@@ -10,7 +11,7 @@ import { MAX_FALLBACK_BYTES, MAX_READ_BYTES } from './types.js';
  */
 const COMPACT_OFFSET_CACHE_MAX = 100;
 interface CompactOffsetEntry {
-  /** Inode the offsets belong to: a rewritten file (new inode) is rescanned from byte 0 (PAN-5812). */
+  /** Inode the offsets belong to: a rewritten file (new inode) is searched again (PAN-5812). */
   ino: number;
   boundaryOffset: number;
   scannedUpTo: number;
@@ -36,7 +37,7 @@ function setCompactOffsetCache(sessionFile: string, value: CompactOffsetEntry): 
  *
  * Uses an in-memory cache keyed by file path. When the file grows beyond
  * the cached scan position, only the new portion is scanned; a shrink or a new
- * inode (the path was rewritten) rescans the whole file. Returns 0 if no boundary found.
+ * inode (the path was rewritten) searches again from the end of the file. Returns 0 if no boundary found.
  */
 export async function findLastCompactBoundary(sessionFile: string): Promise<number> {
   const fileStats = await stat(sessionFile);
@@ -51,74 +52,16 @@ export async function findLastCompactBoundary(sessionFile: string): Promise<numb
     return cached.boundaryOffset;
   }
 
-  // No cache, a new inode or the file shrank — scan entire file in capped chunks
+  // No cache, a new inode or the file shrank — search from the end
   if (!cached || fileSize < cached.scannedUpTo) {
-    let lastBoundaryOffset = 0;
-    let scanPos = 0;
     const fh = await open(sessionFile, 'r');
+    let lastBoundaryOffset: number;
     try {
-      while (scanPos < fileSize) {
-        const toRead = Math.min(fileSize - scanPos, MAX_READ_BYTES);
-        let buf: Buffer;
-        let bytesRead: number;
-        try {
-          buf = Buffer.alloc(toRead);
-          const result = await fh.read(buf, 0, toRead, scanPos);
-          bytesRead = result.bytesRead;
-        } catch {
-          break;
-        }
-
-        if (bytesRead === 0) break;
-
-        let scanBytes = bytesRead;
-        const lastNewline = buf.lastIndexOf('\n', bytesRead - 1);
-
-        if (lastNewline !== -1) {
-          scanBytes = lastNewline + 1;
-        } else if (scanPos + bytesRead < fileSize) {
-          // No newline in chunk and more file remains — read more, capped
-          const remaining = Math.min(fileSize - scanPos, MAX_FALLBACK_BYTES);
-          const fullBuf = Buffer.alloc(remaining);
-          let fullBytesRead: number;
-          try {
-            const result = await fh.read(fullBuf, 0, remaining, scanPos);
-            fullBytesRead = result.bytesRead;
-          } catch {
-            break;
-          }
-          const fullLastNewline = fullBuf.lastIndexOf('\n', fullBytesRead - 1);
-          if (fullLastNewline !== -1) {
-            scanBytes = fullLastNewline + 1;
-            buf = fullBuf;
-          } else {
-            scanBytes = fullBytesRead;
-            buf = fullBuf;
-          }
-        }
-
-        const text = buf.toString('utf-8', 0, scanBytes);
-        let bytePos = scanPos;
-        const lines = text.split('\n');
-        for (const line of lines) {
-          if (line.trim()) {
-            try {
-              const cleanLine = line.replace(/\r$/, '');
-              const entry = JSON.parse(cleanLine);
-              if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
-                lastBoundaryOffset = bytePos;
-              }
-            } catch { /* skip invalid lines */ }
-          }
-          bytePos += Buffer.byteLength(line, 'utf-8') + 1; // +1 for \n
-        }
-
-        scanPos += scanBytes;
-      }
+      // PAN-7155: a cold lookup reads back to the boundary instead of parsing the whole transcript.
+      lastBoundaryOffset = (await findLastRecordIn(fh, fileSize, COMPACT_BOUNDARY_MARKER, isCompactBoundary))?.offset ?? 0;
     } finally {
       await fh.close();
     }
-
     setCompactOffsetCache(sessionFile, { ino, boundaryOffset: lastBoundaryOffset, scannedUpTo: fileSize });
     return lastBoundaryOffset;
   }

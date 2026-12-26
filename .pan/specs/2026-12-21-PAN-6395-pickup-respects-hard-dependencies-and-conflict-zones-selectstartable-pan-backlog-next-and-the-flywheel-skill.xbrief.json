@@ -1,0 +1,1454 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T04:19:55Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6395: Pickup respects hard dependencies and conflict zones: selectStartable, pan backlog next, and the Flywheel skill",
+    "updated": "2026-12-21T04:31:10.673Z"
+  },
+  "plan": {
+    "id": "pan-6395",
+    "title": "Pickup respects hard dependencies and conflict zones: selectStartable, pan backlog next, and the Flywheel skill",
+    "status": "proposed",
+    "uid": "ef720fae-1625-4694-9f14-a1466cabfc62",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-21T04:19:55Z",
+    "updated": "2026-12-21T04:31:10.673Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6395",
+        "label": "PAN-6395",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6393",
+        "label": "PAN-6393 (parent epic)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6395.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "backlog",
+      "pickup",
+      "flywheel",
+      "sequencing",
+      "dispatch-gate"
+    ],
+    "metadata": {
+      "sizeJustification": "The parent epic PAN-6393 already split the work into child issues and assigned WI-3 (pickup functions) and WI-4 (enforcement points) to this one issue. Splitting them further gives no parallelism: both edit src/lib/backlog/pickup.ts and src/dashboard/server/routes/backlog.ts and must serialize as one conflict zone, and the user docs cannot honestly say enforcement is live until both land. Thirteen of the scoped files are tests, and the subsystem count is driven by the required docs, the CLI manifest and the skill text, not by code breadth.",
+      "canonicalFilename": "2026-12-21-PAN-6395-pickup-respects-hard-dependencies-and-conflict-zones-selectstartable-pan-backlog-next-and-the-flywheel-skill.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "No code that decides pickup reads the backlog sequence's hard dependencies or conflict zones. isAutoPickable, pickableQueue, computeWaves, computeLanes and computeCohort in src/lib/backlog/pickup.ts read labels, the plan and the workspace only; decideAutonomousWorkDispatch checks labels, plan and release only; the Flywheel skill says 'not blocked' without defining it. So an issue whose blocker has not landed can start, and two issues that change the same code can be in flight together.",
+      "Proposal": "Add one pure selection in pickup.ts (selectStartable, explainPickup, pickupConstraint, describeWaitReason, plus helpers for blockers, effective zones, zone holders and pickup order with priority inheritance). Feed it real facts from buildClassifyLookups (isClosed from the issue service, hasLanded from a no-I/O peek of the cached PR listing, planFilesScope from spec files of sequence nodes) through a 5 s cached pickup context in a new src/lib/backlog/pickup-input.ts that also builds the active order book input. Enforce it at GET /api/backlog/next, pan backlog next, the Flywheel skill's Phase 2, and decideAutonomousWorkDispatch; expose verdicts on the sequence route and the constraint on issue-state; make pan start print one warning line without refusing. Forecast waves and lanes follow the same constraints.",
+      "NonGoals": "- No change to selectNeedsPlanning: planning a blocked issue stays allowed.\n- No refusal anywhere in pan start, the start route or the spawn path for a dependency or zone; it only warns.\n- No dependency/zone correction UI, no backlog view redesign, no focus graph (#6396, #6397).\n- No order book from an epic (#6398).\n- No change to order-book lanes, prereq meaning or evaluateOrderDispatchEligibility.\n- No route-scopes.ts row and no telemetry list change for GET /api/backlog/next.\n- .pan/parked.md does not become a code input to pickup.\n- No project picker for the Backlog page (#1999).\n- No new glob-matching code: zone/plan overlap reuses hasFileOverlap."
+    },
+    "autoDecisions": [
+      {
+        "summary": "planFilesScope returns { paths, complete } | null instead of a plain union",
+        "rationale": "The parent's effective-zone rule distinguishes a fully scoped plan (replaces AI zones) from a partially scoped one (adds to them); a union cannot carry that (PRD D-1)."
+      },
+      {
+        "summary": "hasLanded = isClosed || merged-only id from a no-I/O peek of the last settled PR listing",
+        "rationale": "Resolves the parent's WI-3 checkpoint without any per-issue or per-request process call; the PR sync sweep keeps the listing warm; falls back to isClosed (PRD D-2)."
+      },
+      {
+        "summary": "A book item whose tracker state is unknown is not a start candidate",
+        "rationale": "Starting an issue whose state cannot be read is worse than waiting one tick; the book read backfills uncached issues first (PRD D-8)."
+      },
+      {
+        "summary": "pan backlog next takes --project and --book",
+        "rationale": "The Flywheel binds books of other projects; without these flags Phase 2 could not use the command for a bound book (PRD D-10)."
+      },
+      {
+        "summary": "No route-scopes row for GET /api/backlog/next (admin by default)",
+        "rationale": "Matches PAN-6394 D-12 for every /api/backlog route; local CLI callers pass the request gate; a row would force telemetry list changes with no caller (PRD D-13)."
+      },
+      {
+        "summary": "Add a 'book-held' verdict for an active-book item the book's own rules refuse",
+        "rationale": "The parent's selection skips such an item silently; without a verdict the sequence route would have no honest answer for it (PRD D-4)."
+      },
+      {
+        "summary": "Pickup treats an issue as in flight only when work started (agent-<id> directory or open PR), not when only a planning workspace exists",
+        "rationale": "With the parent's workspace rule every planned issue would hold its zones and leave the candidates, and two zone-mates with a dependency would deadlock (PRD D-15, D-19)."
+      },
+      {
+        "summary": "A manual pan start of an unplanned waiting issue plans it and the work agent does not auto-start",
+        "rationale": "Parent AC-6 requires the auto-start gate to refuse; pan start itself is never refused and its warning tells the operator to run it again after planning (PRD D-20, D-21)."
+      },
+      {
+        "summary": "The Flywheel starts one issue per tick, the first in start",
+        "rationale": "The tick marker's pick= names one issue (PRD D-22)."
+      },
+      {
+        "summary": "The three GET routes build the pickup context fresh; only the issue-state constraint uses the 5 s cache",
+        "rationale": "A cached context would show stale state right after a gate, label or dependency edit (PRD D-11)."
+      },
+      {
+        "summary": "Keep WI-3 and WI-4 in one issue with plan.metadata.sizeJustification",
+        "rationale": "The parent epic assigned both to this issue, and they share pickup.ts and routes/backlog.ts, so splitting buys no parallelism."
+      },
+      {
+        "summary": "Wire the issue header chip to the new issue-state constraint",
+        "rationale": "FR-19 adds the field; without one consumer the new frontend keys would be dead code until #6396."
+      }
+    ],
+    "items": [
+      {
+        "id": "scopes-overlap",
+        "title": "Export scopesOverlap from the xBRIEF DAG module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/dag.ts",
+            "src/lib/xbrief/__tests__/dag.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/dag.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dag.test.ts passes including the new scopesOverlap describe",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-1. Add `export function scopesOverlap(a, b)` below `hasFileOverlap` in src/lib/xbrief/dag.ts, implemented by calling hasFileOverlap on two synthetic items exactly as the PRD snippet shows. No new glob code."
+        },
+        "items": [
+          {
+            "id": "scopes-overlap.ac1",
+            "title": "Given ['src/lib/backlog/**'] and ['src/lib/backlog/pickup.ts'], scopesOverlap returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scopes-overlap.ac2",
+            "title": "Given ['docs/**'] and ['src/a.ts'], scopesOverlap returns false, and an empty list on either side returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scopes-overlap.ac3",
+            "title": "Given the WI-1 diff, scopesOverlap delegates to hasFileOverlap and the diff contains no new regex or glob-compiling code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pr-listing-peek",
+        "title": "Add peekPullRequestIssueIds to the PR listing cache (no I/O)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/pr-listing.ts",
+            "src/lib/overdeck/__tests__/pr-listing-peek.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/pr-listing-peek.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pr-listing-peek.test.ts passes",
+            "lint:changed exits 0 (no new import cycle)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-41",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-2, D-2 and D-19. Export `peekPullRequestIssueIds(projectPath): { merged, open } | null` from src/lib/overdeck/pr-listing.ts reading only `lastRepoPullRequests`; merged excludes ids that also have an open row. Inline the feature-branch regex; never import derived-issue-state.ts (it imports pr-listing.ts). Test by mocking runGh and settling one readRepoPullRequests call, following pr-listing-repo.test.ts."
+        },
+        "items": [
+          {
+            "id": "pr-listing-peek.ac1",
+            "title": "Given a settled listing with a merged row on feature/pan-1, peekPullRequestIssueIds returns merged containing PAN-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-listing-peek.ac2",
+            "title": "Given a merged row and an open row on feature/pan-2, the result has PAN-2 in open and not in merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-listing-peek.ac3",
+            "title": "Given no settled listing for a path, peekPullRequestIssueIds returns null and the peek calls runGh zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pickup-constraints",
+        "title": "Constraint helpers in pickup.ts: blockers, effective zones, zone holders, pickup order",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/pickup.ts",
+            "src/lib/backlog/__tests__/pickup-constraints.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/pickup-constraints.test.ts src/lib/backlog/__tests__/pickup.test.ts tests/unit/lib/backlog/pickup-epics.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pickup-constraints.test.ts cases 1-9 of WI-3 pass",
+            "pickup.test.ts and pickup-epics.test.ts still pass unchanged",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-3",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "pickup-select",
+            "pickup-forecast",
+            "lookups-facts",
+            "pickup-input"
+          ],
+          "parallelSafeReason": "Parallel-safe once scopes-overlap lands: it is the only item editing pickup.ts and pickup-constraints.test.ts until pickup-select, which the DAG serializes after it."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-3, model M-1 to M-6, D-1, D-6, D-7. Add the optional ClassifyLookups members isClosed, hasLanded, planFilesScope, isWorkStarted; pickupState (M-5a: classifyIssue with inPipeline replaced by isWorkStarted); the types WaitReason, StartCandidate, StartSelection, PickupDoc; and unsatisfiedBlockers, effectiveZones, suggestedZones, zoneHolders, pickupOrder. Import isEnforcedEdge and ENFORCE_CONFIDENCE from types.ts and epicMembers from sequence-canonical.ts. Pure: no I/O. pickupOrder must terminate on a cycle through an epic."
+        },
+        "items": [
+          {
+            "id": "pickup-constraints.ac1",
+            "title": "Given an enforced edge into an epic, unsatisfiedBlockers returns that blocker for a depth-2 member, and a parked blocker is returned with stalled state 'parked'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-constraints.ac2",
+            "title": "Given a complete plan scope, effectiveZones returns the overlapping catalog zones with source 'plan' and drops an ai-inferred 0.9 entry; an operator excluded entry removes a plan zone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-constraints.ac3",
+            "title": "Given blocker B (rank 50) of A (rank 1) and unrelated C (rank 2), pickupOrder places B before C",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-constraints.ac4",
+            "title": "Given X unblocks epic E, E contains C, C unblocks X, pickupOrder returns every node exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-constraints.ac5",
+            "title": "zoneHolders names a work-started node holding its zone, drops it when hasLanded returns true, and returns no holder for a planning-only workspace (isInPipeline true, isWorkStarted false)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pickup-select",
+        "title": "selectStartable, explainPickup, pickupConstraint and describeWaitReason",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/pickup.ts",
+            "src/lib/backlog/__tests__/pickup-constraints.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/pickup-constraints.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pickup-constraints.test.ts WI-4 cases 1-8 pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "NFR-3",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "Parallel-safe after pickup-constraints: pickup.ts edits are serialized by blocks edges; no other ready item touches its files.",
+          "acJustification": "Each criterion is a separate observable outcome of one function or file; splitting the item would split one diff across items."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-4, M-7, D-4, D-5, D-14. Implement selectStartable per the M-7 pseudo-code, explainPickup with the D-4 verdict order including 'book-held', pickupConstraint ignoring slots and excluding the issue's own workspace, and describeWaitReason with the exact D-5 sentences."
+        },
+        "items": [
+          {
+            "id": "pickup-select.ac1",
+            "title": "Given A unblocks B, both pickable and A open, selectStartable returns start [A] and waiting [{issue: B, reason: {kind: 'blocked-by', blockers: ['A']}}]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-select.ac2",
+            "title": "Given X and Y pickable in one zone and nothing in flight, exactly one is in start and the other waits zone-busy with holder set to the started issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-select.ac3",
+            "title": "Given slots 1 and two free pickable issues, the second waits with kind 'no-slot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-select.ac4",
+            "title": "Given A unblocks B in one zone with B planned first (planning-only workspace), selectStartable returns start [A] and B waiting blocked-by [A], and explainPickup for B does not return 'in-flight'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-select.ac5",
+            "title": "Given a book item that allows() refuses, it is in neither start nor waiting and explainPickup returns kind 'book-held'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-select.ac6",
+            "title": "describeWaitReason returns 'Not startable yet: PAN-A must land first, and PAN-A is parked.' for a parked single blocker and each other D-5 sentence exactly",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pickup-forecast",
+        "title": "Waves, lanes and cohort follow pickup order and the constraints",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/pickup.ts",
+            "src/lib/backlog/__tests__/pickup-constraints.test.ts",
+            "src/lib/backlog/__tests__/pickup.test.ts",
+            "tests/unit/lib/backlog/pickup-epics.test.ts",
+            "src/dashboard/server/routes/backlog.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/pickup-constraints.test.ts src/lib/backlog/__tests__/pickup.test.ts tests/unit/lib/backlog/pickup-epics.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ],
+          "parallelSafeReason": "Serialized by blocks edges after pickup-select on pickup.ts and before pickup-input on routes/backlog.ts; no other item touches its files concurrently."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-5. Change the first parameter of pickableQueue, computeWaves, computeLanes and computeCohort to PickupDoc; add ForecastNode.waitReason; implement the wave and lane algorithms exactly as written; computeStats counts pickable and needsRelease from pickupState; update the forecast route call site in backlog.ts to pass read.doc; update the two existing test files to pass { nodes, edges: [], zones: [] } with unchanged expectations."
+        },
+        "items": [
+          {
+            "id": "pickup-forecast.ac1",
+            "title": "Given A unblocks B both pickable, computeWaves never returns a wave containing both A and B",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-forecast.ac2",
+            "title": "Given two pickable zone-mates, computeWaves puts them in different waves and the later one carries waitReason kind 'zone-busy'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-forecast.ac3",
+            "title": "Given A unblocks B, computeLanes returns B's block with start >= A's block end and waitReason kind 'blocked-by'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-forecast.ac4",
+            "title": "Given the updated call arguments, pickup.test.ts and pickup-epics.test.ts returns the same expected values as on main (only call arguments change)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lookups-facts",
+        "title": "buildClassifyLookups supplies isClosed, hasLanded, planFilesScope and workspaceIssues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/lookups.ts",
+            "src/lib/backlog/__tests__/lookups-pickup-facts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/lookups-pickup-facts.test.ts src/lib/backlog/__tests__/lookups-workspace-spec.test.ts src/lib/backlog/__tests__/lookups-no-loss.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three named lookups test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-5"
+          ],
+          "acJustification": "Each criterion is a separate observable outcome of one function or file; splitting the item would split one diff across items."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-6, D-1, D-2, D-3. Add options nodeIssues, issueStates (default liveOrderIssueLookup), pullRequestIds (default peekPullRequestIssueIds), agentsDir (default AGENTS_DIR); return ProjectLookups with workspaceIssues; isWorkStarted = workspace and (agent-<id> dir from one readdir, or an open PR). planFilesScope reads specs only for nodeIssues, workspace spec first, newest filename wins, fs/promises with concurrency 8, cached per path by mtimeMs and size."
+        },
+        "items": [
+          {
+            "id": "lookups-facts.ac1",
+            "title": "Given an injected issueStates row {open: false} for PAN-1 in nodeIssues, isClosed('PAN-1') returns true and an id outside nodeIssues returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lookups-facts.ac2",
+            "title": "Given pullRequestIds returning merged {PAN-2}, hasLanded('PAN-2') returns true while isClosed('PAN-2') returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lookups-facts.ac3",
+            "title": "Given a workspace with only planning-pan-3 in agentsDir, isWorkStarted('PAN-3') returns false; with agent-pan-3 it returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lookups-facts.ac4",
+            "title": "Given a spec whose top-level items all have files_scope, planFilesScope returns complete true; with one item lacking it, complete false; a cancelled item is ignored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lookups-facts.ac5",
+            "title": "Given a workspace spec and a main spec for the same issue, planFilesScope returns the workspace spec's paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lookups-facts.ac6",
+            "title": "Given workspaces/feature-pan-1, workspaceIssues contains 'PAN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pickup-input",
+        "title": "Pickup context, book input and constraint loader in pickup-input.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/pickup-input.ts",
+            "src/lib/backlog/__tests__/pickup-input.test.ts",
+            "src/dashboard/server/routes/backlog.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/pickup-input.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pickup-input.test.ts passes",
+            "backlog-sequence.test.ts still passes after readSequenceCached moved",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "FR-18",
+            "FR-19",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "next-route",
+            "sequence-route-verdicts",
+            "issue-state-constraint",
+            "dispatch-gate"
+          ],
+          "parallelSafeReason": "Its only shared file, routes/backlog.ts, is serialized by blocks edges (pickup-forecast before it, next-route after it)."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-7, D-8, D-9, D-11, D-12, D-14. Move SequenceRead, sequenceCache and readSequenceCached from routes/backlog.ts into the new lib module unchanged and import them back; add sequencePathFor, buildPickupContext (fresh, used by the three GET routes), loadPickupContext (5000 ms per-root cache with one shared in-flight promise, dropped early on a sequence mtime/size change, used only by pickupConstraintForIssue), loadStartSelectionInput, bookPickupInput (pure), pickupConstraintForIssue, BookNotFoundError and the test seam. Use fake timers for the cache test."
+        },
+        "items": [
+          {
+            "id": "pickup-input.ac1",
+            "title": "Given fake timers, two loadPickupContext calls within 5000 ms build the lookups once, a call after 5001 ms rebuilds them, and a changed sequence file rebuilds at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-input.ac2",
+            "title": "Given a book with a parked, a closed, an unknown and a work-started item, bookPickupInput drops all four, and keeps an item with a planning-only workspace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-input.ac3",
+            "title": "Given laneAConcurrency 1 and one Lane A item in flight, allows() returns false for a second Lane A item; allows(x, ['Y']) counts Y as in flight",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-input.ac4",
+            "title": "Given an absent or unparseable sequence, pickupConstraintForIssue returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-input.ac5",
+            "title": "routes/backlog.ts no longer defines readSequenceCached and imports it from src/lib/backlog/pickup-input.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "next-route",
+        "title": "GET /api/backlog/next returns the start selection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-next.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-next.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-next.test.ts cases 1-6 pass",
+            "no-loss-matrix.test.ts and route-scopes.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-8, D-9, D-10, D-13. Add the route with query slots, project, book; respond with the documented JSON shape including title and sentence; 404 for an unknown project or book; add the no-loss matrix row; add no route-scopes row."
+        },
+        "items": [
+          {
+            "id": "next-route.ac1",
+            "title": "Given A unblocks B both pickable, GET /api/backlog/next returns start [A] and waiting [B] with reason blocked-by [A] and sentence 'Not startable yet: A must land first.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-route.ac2",
+            "title": "Given X and Y pickable in one zone, the response has exactly one of them in start and the other waiting with kind 'zone-busy'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-route.ac3",
+            "title": "Given no slots query, maxAgents 3, one work-started unlanded workspace and one planning-only workspace, the response slots is 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-route.ac4",
+            "title": "Given no sequence file and an active book, the response has sequence 'absent' and start lists only book items; a parked book item is never listed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-route.ac5",
+            "title": "Given project=nope, the route returns status 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sequence-route-verdicts",
+        "title": "Sequence and forecast routes read the pickup context and expose verdicts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-sequence.test.ts passes including the new FR-29 assertions and the existing no-git-spawn assertion"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-29",
+            "FR-40",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-9. The sequence route uses loadStartSelectionInput (fresh) and selectStartable once and adds effectiveZones, suggestedZones and verdict per node; the forecast route takes lk and doc from buildPickupContext (fresh). Nothing is written to sequence.md."
+        },
+        "items": [
+          {
+            "id": "sequence-route-verdicts.ac1",
+            "title": "Given a node with a complete plan scope overlapping zone z, GET /api/backlog/sequence returns that node with effectiveZones [{zone: 'z', source: 'plan'}]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-route-verdicts.ac2",
+            "title": "Given a blocked pickable node, the node's verdict is {kind: 'waiting', reason: {kind: 'blocked-by', ...}}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-route-verdicts.ac3",
+            "title": "When the sequence route answers, sequence.md preserves its bytes and the execFile mock records no git call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-route-verdicts.ac4",
+            "title": "Given two pickable zone-mates, GET /api/backlog/forecast returns them in different waves (asserted in backlog-sequence.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-state-constraint",
+        "title": "issue-state returns the pickup constraint and its sentence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-next.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-next.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-next.test.ts issue-state cases pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-19"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-10. Add constraint and constraintSentence to GET /api/backlog/issue-state from pickupConstraintForIssue(issueId, process.cwd()); a failure gives null for both; existing fields unchanged."
+        },
+        "items": [
+          {
+            "id": "issue-state-constraint.ac1",
+            "title": "Given a blocked issue, GET /api/backlog/issue-state returns constraint.kind 'blocked-by' and the D-5 constraintSentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-state-constraint.ac2",
+            "title": "Given an issue not in the sequence, the route returns constraint null and constraintSentence null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-state-constraint.ac3",
+            "title": "The response preserves every field it returned before (issueId, state, gate, planning, inSequence, rank, autoPickupBacklog, activeBookMember)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-backlog-next",
+        "title": "pan backlog next prints what may start and why the rest waits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/backlog-next.ts",
+            "src/cli/commands/__tests__/backlog-next.test.ts",
+            "src/cli/index.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/backlog-next.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-next.test.ts passes",
+            "lint-slash-commands reports the manifest in sync"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-11. New command module with injected fetchImpl, 10000 ms AbortController timeout, the exact output text, --json, and the two error messages through exitCli(1). Register `backlog next` in src/cli/index.ts after write-sequence; regenerate the slash-command manifest with node scripts/generate-slash-commands.mjs --from-source and commit it. Import WaitReason/StartSelection types from src/lib/backlog/pickup.ts."
+        },
+        "items": [
+          {
+            "id": "cli-backlog-next.ac1",
+            "title": "Given a fixture body with one start and two waiting entries, the command prints 'Start now (1 of 2 slots):' then the issue line, then 'Waiting (2):' with each sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-backlog-next.ac2",
+            "title": "Given an empty start list, the command prints 'Nothing can start now.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-backlog-next.ac3",
+            "title": "Given a fetch that rejects, the command prints 'The dashboard is not running; start it with `pan up`.' and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-backlog-next.ac4",
+            "title": "Given --json, stdout parses as JSON equal to the response body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-backlog-next.ac5",
+            "title": "packages/contracts/src/composer-commands.generated.ts contains an entry with id 'pan-backlog-next'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-warning",
+        "title": "pan start prints one warning line for a waiting issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/start-constraint-warning.ts",
+            "src/cli/commands/__tests__/start-constraint-warning.test.ts",
+            "src/cli/commands/start.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/start-constraint-warning.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "start-constraint-warning.test.ts passes",
+            "lint:changed exits 0 and start.ts grew by at most 10 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-19",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-12, AC-6. New helper reading GET /api/backlog/issue-state with a 2000 ms AbortController+setTimeout timeout, returning the D-21 line for planned or unplanned (option planned) or null, never throwing. In start.ts call it right after `const existingPlan = await findIssuePlan(` with planned: Boolean(existingPlan) and print through spinner.warn then spinner.start. Use fake timers for the timeout test."
+        },
+        "items": [
+          {
+            "id": "start-warning.ac1",
+            "title": "Given a body with constraintSentence 'Not startable yet: PAN-1 must land first.', startConstraintWarning returns 'Warning: Not startable yet: PAN-1 must land first. Starting anyway because you ran pan start.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-warning.ac2",
+            "title": "Given constraint null, a rejected fetch, or a non-2xx response, startConstraintWarning returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-warning.ac3",
+            "title": "Given fake timers and a fetch that never settles, startConstraintWarning resolves null after 2000 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-warning.ac4",
+            "title": "Given planned false, startConstraintWarning returns the unplanned D-21 line that says to run pan start again after planning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-warning.ac5",
+            "title": "When pan start runs for a waiting issue, start.ts prints the warning through spinner.warn right after findIssuePlan and the start path contains no new exit or refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dispatch-gate",
+        "title": "decideAutonomousWorkDispatch refuses blocked-by-dependency and zone-busy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/autonomous-work-dispatch.ts",
+            "src/lib/cloister/__tests__/autonomous-work-dispatch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/autonomous-work-dispatch.test.ts src/lib/cloister/__tests__/reactive-scheduler.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-18",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-13, D-12, D-16. Add input.constraint (set only when non-null), the pickupConstraint dep (default pickupConstraintForIssue with resolvePlanHome(project.projectPath)), the two codes and their reason strings after the release check. Gather the constraint on the released short-circuit and the full path only."
+        },
+        "items": [
+          {
+            "id": "dispatch-gate.ac1",
+            "title": "Given a released, ready, planned issue whose pickupConstraint resolves blocked-by [PAN-1], decide(gather(...)) returns allow false with code 'blocked-by-dependency' and a reason ending 'or run pan start manually.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dispatch-gate.ac2",
+            "title": "Given a zone-busy constraint, the decision returns code 'zone-busy' naming the holder and zone title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dispatch-gate.ac3",
+            "title": "Given pickupConstraint resolving null or throwing, the gathered input has no constraint key and the decision allows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dispatch-gate.ac4",
+            "title": "Given a parked issue, gather never calls pickupConstraint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-pickup-keys",
+        "title": "Frontend pickupStatus gains the blocked and zonebusy keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/pickupStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/pickupStatus.test.ts",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/backlog/__tests__/pickupStatus.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pickupStatus.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-14. Add PickupConstraint, PickupContext.constraint, the two keys after the release check and before promote, with the D-5 sentences written locally; add blocked: 0, zonebusy: 0 to pickupCounts in BacklogSequencerPage.tsx."
+        },
+        "items": [
+          {
+            "id": "frontend-pickup-keys.ac1",
+            "title": "Given a released pickable issue with a blocked-by [PAN-A] constraint, pickupStatus returns key 'blocked', label 'Waiting for PAN-A' and verdict 'Not startable yet: PAN-A must land first.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-pickup-keys.ac2",
+            "title": "Given a zone-busy constraint, pickupStatus returns key 'zonebusy', label 'Waiting: same area' and the zone sentence naming the holder and zone title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-pickup-keys.ac3",
+            "title": "Given a vetoed issue with a constraint, pickupStatus still returns key 'vetoed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-pickup-keys.ac4",
+            "title": "BacklogSequencerPage.tsx pickupCounts lists blocked and zonebusy keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-chip-constraint",
+        "title": "The issue header chip shows the issue-state constraint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/usePickupState.ts",
+            "src/dashboard/frontend/src/components/backlog/PickupChip.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/usePickupState.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/backlog/__tests__/usePickupState.test.tsx src/components/backlog/__tests__/PickupGateControls.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "usePickupState.test.tsx and PickupGateControls.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-19"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-15. parseIssueStateResponse keeps a constraint object of kind blocked-by or zone-busy, else null; PickupStateHook exposes constraint; PickupChip passes it to pickupStatus."
+        },
+        "items": [
+          {
+            "id": "frontend-chip-constraint.ac1",
+            "title": "Given an issue-state body with constraint {kind: 'blocked-by', blockers: ['PAN-1']}, usePickupState exposes that constraint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-chip-constraint.ac2",
+            "title": "Given a body without constraint (an older server), usePickupState exposes constraint null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-chip-constraint.ac3",
+            "title": "PickupChip passes pickup.constraint to pickupStatus, so a blocked issue's chip renders 'Waiting for PAN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flywheel-skill",
+        "title": "The Flywheel skill and role file pick work from pan backlog next",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "roles/flywheel.md",
+            "tests/unit/skills/pan-flywheel-skill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/skills/pan-flywheel-skill.test.ts tests/unit/flywheel/no-loss.test.ts tests/unit/evals/prompt-rails.test.ts tests/unit/prompts/prompt-invariants.test.ts",
+            "npm run lint:prompt-trailer"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "lint:prompt-trailer exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-16 and D-17. Rewrite Phase 1 step 2 and Phase 2 with the exact text given (one start per tick, the first issue in start, D-22), add the two-rule paragraph under Pickup gate keeping its heading and formula line, append the pan backlog next sentence to the roles/flywheel.md Pickup gate rail, and commit with the Prompt-Change trailer."
+        },
+        "items": [
+          {
+            "id": "flywheel-skill.ac1",
+            "title": "SKILL.md contains 'pan backlog next' and does not contain 'not blocked'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-skill.ac2",
+            "title": "SKILL.md still contains '## Pickup gate' and the formula line 'ready && planned && (released || auto_pickup_backlog || activeBookMember)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-skill.ac3",
+            "title": "SKILL.md Phase 2 contains the rules: start at most one issue per tick, start nothing on a failed run, and add 'pan backlog next failing:' to needs-you after two failed ticks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-skill.ac4",
+            "title": "roles/flywheel.md contains 'pan backlog next' and the commit carries a Prompt-Change: trailer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document pickup enforcement, pan backlog next and the wait reasons",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:19:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6395",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BACKLOG-SEQUENCING.md",
+            "features/backlog-sequencing.mdx",
+            "features/flywheel.mdx",
+            "cli/pipeline-commands.mdx",
+            "changelog.d/pan-6395.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "FR-16",
+            "FR-17",
+            "FR-18",
+            "FR-19"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6395.md WI-17 and D-2, D-15, D-18. Flip every 'Not live — #6395' statement to the live behaviour, add the Enforcement points section, the 'Why an issue is waiting' section with the three D-5 sentences, the flywheel.mdx lines 84/86/187, the pan backlog next row in cli/pipeline-commands.mdx, and changelog.d/pan-6395.md with an #### Improved bullet."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/BACKLOG-SEQUENCING.md contains no 'Not live — [#6395]' and has a '## Enforcement points' section naming GET /api/backlog/next, the codes blocked-by-dependency and zone-busy, and the issue-state constraint field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/backlog-sequencing.mdx has a '## Why an issue is waiting' section containing the three D-5 sentences and 'pan backlog next', and states that a planning-only workspace holds no zone and that pan start prints a warning and still starts a planned issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/flywheel.mdx Known limits contains 'pan backlog next' as the place the agent cap and pickup rule are applied, and says pan start warns but does not refuse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "cli/pipeline-commands.mdx contains a 'pan backlog next' row with --slots, --project, --book and --json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac5",
+            "title": "changelog.d/pan-6395.md contains one '#### Improved' heading and a bullet linking #6395, and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "scopes-overlap",
+        "to": "pickup-constraints",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-constraints",
+        "to": "pickup-select",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-select",
+        "to": "pickup-forecast",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-listing-peek",
+        "to": "lookups-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-constraints",
+        "to": "lookups-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-select",
+        "to": "pickup-input",
+        "type": "blocks"
+      },
+      {
+        "from": "lookups-facts",
+        "to": "pickup-input",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-forecast",
+        "to": "pickup-input",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-input",
+        "to": "next-route",
+        "type": "blocks"
+      },
+      {
+        "from": "next-route",
+        "to": "sequence-route-verdicts",
+        "type": "blocks"
+      },
+      {
+        "from": "sequence-route-verdicts",
+        "to": "issue-state-constraint",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-select",
+        "to": "cli-backlog-next",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-input",
+        "to": "dispatch-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-pickup-keys",
+        "to": "frontend-chip-constraint",
+        "type": "blocks"
+      },
+      {
+        "from": "next-route",
+        "to": "docs",
+        "type": "informs"
+      },
+      {
+        "from": "cli-backlog-next",
+        "to": "docs",
+        "type": "informs"
+      },
+      {
+        "from": "dispatch-gate",
+        "to": "docs",
+        "type": "informs"
+      }
+    ]
+  },
+  "status": "proposed"
+}

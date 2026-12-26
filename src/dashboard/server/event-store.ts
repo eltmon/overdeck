@@ -26,12 +26,15 @@ import { getOverdeckDatabase } from '../../lib/overdeck/infra.js';
 import { getWorkspaceForIssue } from '../../lib/workspaces/resolver.js';
 import { cachedIssueTitle, withActivityIssueTitle } from './services/cached-issue-title.js';
 import { toJsonSafe } from './json-safe.js';
+import { isForeignGitHubIssue } from '../../lib/tracker/foreign-github-issues.js';
+import { trackerOwnsStatus as defaultTrackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import type { DomainEvent } from '@overdeck/contracts';
 
 /** Default workspace-id resolver: the real workspaces resolver against the global overdeck.db. */
 function defaultResolveWorkspaceId(issueId: string): string | undefined {
   return getWorkspaceForIssue(issueId)?.id;
 }
+
 
 /**
  * PAN-1990 D-10/WI-11: stamp `workspaceId` onto any issue-bearing event
@@ -169,7 +172,7 @@ export interface EventStore {
    * PAN-4522: every event whose type is in `types` and whose payload.agentId is
    * in `agentIds`, oldest first. Seeds the read model's runtime map at boot.
    */
-  queryRuntimeHistory(types: readonly string[], agentIds: readonly string[]): StoredEvent[];
+  queryRuntimeHistory(types: readonly string[], agentIds: readonly string[], lastOnly?: readonly string[]): StoredEvent[];
   /** Subscribe to live events. Returns an unsubscribe function. */
   subscribe(fn: EventSubscriber): Unsubscribe;
   /** Run retention compaction (7-day events, 30-day git_operations). At startup and every 6 h in the dashboard. */
@@ -261,6 +264,8 @@ export async function openEventDb(): Promise<DbAdapter> {
 export interface CreateEventStoreOptions {
   /** Override the workspaceId lookup used by withWorkspaceId — defaults to the real resolver against the global overdeck.db. Pass a stub in unit tests to avoid touching it. */
   resolveWorkspaceId?: (issueId: string) => string | undefined;
+  /** PAN-7108: override the kept-ticket check used by stampTicketStatus — defaults to the real policy. */
+  trackerOwnsStatus?: (issueId: string) => boolean;
   /** PAN-6118: issue-title lookup for activity notifications; defaults to the registered issue-cache resolver. */
   resolveIssueTitle?: (issueId: string) => string | null | undefined;
   /** Hit TTL for the issueId → workspaceId cache; default 30 s (PAN-6439). */
@@ -272,6 +277,7 @@ export interface CreateEventStoreOptions {
 export function createEventStore(db: DbAdapter, options?: CreateEventStoreOptions): EventStore {
   const resolveWorkspaceId = options?.resolveWorkspaceId ?? defaultResolveWorkspaceId;
   const resolveIssueTitle = options?.resolveIssueTitle ?? cachedIssueTitle;
+  const trackerOwnsStatus = options?.trackerOwnsStatus ?? defaultTrackerOwnsStatus;
 
   // PAN-6439: withWorkspaceId ran a SQLite lookup on every write carrying an
   // issueId. Cache the answer per store: a found id for 30 s, "no workspace"
@@ -300,6 +306,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function stampWorkspaceId(event: Omit<DomainEvent, 'sequence'>): Omit<DomainEvent, 'sequence'> {
+    event = stampTicketStatus(event);
     if (!WORKSPACE_INVALIDATING_TYPES.has(event.type)) return withWorkspaceId(event, cachedResolveWorkspaceId);
     const payload = (event as Record<string, unknown>)['payload'];
     const issueId = payload && typeof payload === 'object' ? (payload as Record<string, unknown>)['issueId'] : undefined;
@@ -312,6 +319,16 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     // The workspace row may change right after this event; never keep the answer read for it.
     invalidate();
     return stamped;
+  }
+
+  /** PAN-7108: stamp `ticketStatusKept: true` on a kept ticket's `issue.statusChanged`; every other event is unchanged. */
+  function stampTicketStatus(event: Omit<DomainEvent, 'sequence'>): Omit<DomainEvent, 'sequence'> {
+    if (event.type !== 'issue.statusChanged') return event;
+    const payload = (event as Record<string, unknown>)['payload'];
+    if (!payload || typeof payload !== 'object') return event;
+    const record = payload as Record<string, unknown>;
+    if (typeof record['issueId'] !== 'string' || !(isForeignGitHubIssue(record['issueId']) || trackerOwnsStatus(record['issueId']))) return event;
+    return { ...event, payload: { ...record, ticketStatusKept: true } } as Omit<DomainEvent, 'sequence'>;
   }
   const emitter = new EventEmitter();
   // Allow many subscribers (one per WebSocket connection)
@@ -685,18 +702,24 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     return rows.map(rowToStored);
   }
 
-  function queryRuntimeHistory(types: readonly string[], agentIds: readonly string[]): StoredEvent[] {
+  function queryRuntimeHistory(types: readonly string[], agentIds: readonly string[], lastOnly: readonly string[] = []): StoredEvent[] {
     if (types.length === 0 || agentIds.length === 0) return [];
     // The agent ids are bound as one JSON array through json_each, so there is
     // no bound-variable limit the way an IN-list of ids would have.
-    const placeholders = types.map(() => '?').join(', ');
+    // PAN-7176: of the `lastOnly` types, one row per agent and payload shape (RUNTIME_SEED_LAST_ONLY_TYPES).
     const stmt = db.prepare<EventRow>(
       `SELECT sequence, type, timestamp, payload FROM events
-       WHERE type IN (${placeholders})
+       WHERE (type IN (SELECT value FROM json_each(?))
+           OR sequence IN (
+             SELECT MAX(sequence) FROM events WHERE type IN (SELECT value FROM json_each(?))
+             GROUP BY type, json_extract(payload, '$.agentId'), json_extract(payload, '$.activity'),
+               json_extract(payload, '$.hookName'), json_extract(payload, '$.direction')))
          AND json_extract(payload, '$.agentId') IN (SELECT value FROM json_each(?))
        ORDER BY sequence ASC`,
     );
-    return stmt.all([...types, JSON.stringify(agentIds)]).map(rowToStored);
+    const whole = types.filter((type) => !lastOnly.includes(type));
+    const last = types.filter((type) => lastOnly.includes(type));
+    return stmt.all([JSON.stringify(whole), JSON.stringify(last), JSON.stringify(agentIds)]).map(rowToStored);
   }
 
   function emitStored(event: StoredEvent): void {

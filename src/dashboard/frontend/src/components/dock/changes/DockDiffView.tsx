@@ -4,7 +4,10 @@
 // committed on an issue branch compares the issue workspace against main
 // through the issue's agent (GET /api/agents/:id/diffs/vs-main). An
 // uncommitted file diffs its HEAD version against the working copy, read
-// through the explorer (B-D7). Previous/next wrap; J and K step through the
+// through the explorer (B-D7). When the conversation's folder is in no
+// explorer root, or the target is outside the dock's root, an uncommitted
+// file instead reads through the conversation itself (PAN-6993,
+// conversationFileDiff.ts). Previous/next wrap; J and K step through the
 // list while focus is not in a text field (§6.7). A Markdown file gets the
 // Diff | Preview switch from the conversation diff window; dockDiffPreview.ts
 // picks the after side to preview (PAN-5341).
@@ -29,6 +32,7 @@ import { PatchFiles } from '../../diff/PatchFiles'
 import { useStageDeck } from '../../Stage/StageDeckContext'
 import type { DockScope } from '../dockScope'
 import { useWorkDockStore, type DockDiffTarget } from '../workDockStore'
+import { conversationFileSource, loadConversationFileDiff } from './conversationFileDiff'
 import { dockMarkdownPreview, type DockDiffBody } from './dockDiffPreview'
 
 export const TOO_LARGE_SENTENCE = 'This file is too large or binary to diff here.'
@@ -104,8 +108,19 @@ export function DockDiffView({ deckKey, scope, list, index, onIndex, onBack }: D
   useShortcut(nextDef)
   useShortcut(prevDef)
 
+  const conversationFile = conversationFileSource(scope, target)
   const query = useQuery({
-    queryKey: ['dock-diff', rootId, target?.path, target?.sha ?? null, target?.committedVsMain ?? false, target?.repoRoot ?? null, agentId],
+    queryKey: [
+      'dock-diff',
+      rootId,
+      target?.path,
+      target?.sha ?? null,
+      target?.committedVsMain ?? false,
+      target?.repoRoot ?? null,
+      agentId,
+      conversationFile?.name ?? null,
+      conversationFile?.file ?? null,
+    ],
     enabled: target !== undefined,
     staleTime: 4000,
     queryFn: async (): Promise<DockDiffBody> => {
@@ -124,6 +139,7 @@ export function DockDiffView({ deckKey, scope, list, index, onIndex, onBack }: D
         const url = `/api/agents/${encodeURIComponent(agentId)}/diffs/vs-main?file=${encodeURIComponent(target.path)}`
         return { kind: 'patch', patch: (await readJson(await fetch(url))).diff ?? '' }
       }
+      if (conversationFile) return (await loadConversationFileDiff(conversationFile)) ?? { kind: 'message', text: TOO_LARGE_SENTENCE }
       if (!rootId) return { kind: 'message', text: NO_FOLDER_SENTENCE }
       let workText: string
       let deleted = false

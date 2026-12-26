@@ -64,7 +64,8 @@ import {
   type DodRowId,
   type DodRowResult,
 } from './dod.js';
-import { applyClosingPullRequest, readClosingPullRequest, type ClosingPullRequest } from './dod-closing-pr.js';
+import { applyClosingPullRequest, applyFinishingMerge, readClosingPullRequest, type ClosingPullRequest } from './dod-closing-pr.js';
+import { gatheredRow, readGatheredLanding, settleGatheredMainVerify, type GatheredLanding } from './dod-gathered.js';
 import { checkPostMergeRow } from './dod-post-merge-row.js';
 
 export { checkPostMergeRow, readPullRequestMergedAt } from './dod-post-merge-row.js';
@@ -266,7 +267,7 @@ export interface EvaluateDodGateDeps {
   verification: (issueId: string, settlement?: TerminalVerdictSettlement, landing?: LandingEvidence) => DodRowResult | Promise<DodRowResult>;
   merged: (ctx: LifecycleContext) => MergedDodRowResult | Promise<MergedDodRowResult>;
   postMerge: (ctx: LifecycleContext, merged?: MergedDodRowResult, landing?: LandingEvidence) => DodRowResult | Promise<DodRowResult>;
-  mainVerify: (ctx: LifecycleContext, mergeCommit?: string) => DodRowResult | Promise<DodRowResult>;
+  mainVerify: (ctx: LifecycleContext, mergeCommit?: string, gathered?: GatheredLanding | null) => DodRowResult | Promise<DodRowResult>;
   ship: (ctx: LifecycleContext) => DodRowResult | Promise<DodRowResult>;
   deploy: (ctx: LifecycleContext, merge: {
     mergedAt?: string;
@@ -310,7 +311,7 @@ const defaultEvaluateDodGateDeps: EvaluateDodGateDeps = {
   verification: (issueId, settlement, landing) => checkVerificationRow(issueId, defaultDeps, settlement, landing),
   merged: checkMergedRow,
   postMerge: (ctx, merged, landing) => checkPostMergeRow(ctx, merged, undefined, landing),
-  mainVerify: checkMainVerifyRow,
+  mainVerify: async (ctx, commit, gathered) => settleGatheredMainVerify(ctx, commit, gathered, await checkMainVerifyRow(ctx, commit), defaultMainVerifyRowDeps),
   ship: checkShipRow,
   deploy: checkDeployRow,
   trackerClosed: isTrackerIssueClosed,
@@ -901,11 +902,14 @@ export async function evaluateDodGate(
   const merged = opts.verifyMerged
     ? await checkMergedRow(ctx, { ...defaultMergedRowDeps, verifyMerged: opts.verifyMerged })
     : await deps.merged(ctx);
+  applyFinishingMerge(ctx, merged);
   // Main-verify computes before deploy because deploy's no-merge-commit
   // branch keys on main-verify's outcome (PAN-3188: row 7 skips when row 6
   // skips — both mean "no durable anchor" for this landing class). The verdict
   // rows also need this landed-state evidence before they can settle terminal issues.
-  const mainVerify = await deps.mainVerify(ctx, merged.mergeCommit);
+  // PAN-7123: rows 1-3 of a ticket gathered from existing PRs settle on every member's merged PR.
+  const gathered = await readGatheredLanding(ctx.issueId);
+  const mainVerify = await deps.mainVerify(ctx, merged.mergeCommit, gathered);
   const trackerClosed = await (deps.trackerClosed ?? defaultEvaluateDodGateDeps.trackerClosed!)(ctx.issueId);
   const settlement: TerminalVerdictSettlement = {
     trackerClosed,
@@ -923,9 +927,9 @@ export async function evaluateDodGate(
   };
   delete merged.closing; // The row is serialized; a whole PR is not part of it.
   const [review, tests, verification, postMerge, ship, deploy] = await Promise.all([
-    deps.review(ctx.issueId, settlement, landing),
-    deps.tests(ctx.issueId, settlement, landing),
-    deps.verification(ctx.issueId, settlement, landing),
+    gathered ? gatheredRow('review', gathered) : deps.review(ctx.issueId, settlement, landing),
+    gathered ? gatheredRow('tests', gathered) : deps.tests(ctx.issueId, settlement, landing),
+    gathered ? gatheredRow('verification', gathered) : deps.verification(ctx.issueId, settlement, landing),
     deps.postMerge(ctx, merged, landing),
     deps.ship(ctx),
     deps.deploy(ctx, {

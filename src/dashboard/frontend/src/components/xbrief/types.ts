@@ -1,6 +1,6 @@
 /**
  * xBRIEF frontend types — extended with all new fields
- * Used by XBriefViewer and related components.
+ * Used by the readers of an issue's merged plan.
  */
 
 export type XBriefItemStatus = 'draft' | 'proposed' | 'approved' | 'pending' | 'running' | 'completed' | 'blocked' | 'cancelled' | 'failed' | 'in_progress';

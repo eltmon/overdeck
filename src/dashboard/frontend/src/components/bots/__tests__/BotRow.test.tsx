@@ -73,6 +73,7 @@ const approval: McpSignInApproval = {
   expiresAt: SOON,
   ingress: null,
   clientIp: '127.0.0.1',
+  fromThisMachine: true,
 };
 
 const connector: ConnectorRow = { id: 'conn-1', name: 'Hermes bot', scopes: ['read:state', 'read:conversations', 'tell'], createdAt: '2026-12-01T00:00:00Z', lastUsedAt: null };
@@ -213,6 +214,19 @@ describe('BotRow', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     expect(api.decideMcpSignIn).toHaveBeenCalledWith('approval-1', 'approve', 'read', 'qk7m-2p9x');
     expect(useBotsFlowStore.getState().flows.chatgpt).toMatchObject({ phase: 'approved', expect: { kind: 'sign-in', name: 'ChatGPT' } });
+  });
+
+  it('names the sign-in\'s origin, another device when not proven local (PAN-6283)', () => {
+    renderRow('chatgpt', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: approval }] } });
+    expect(screen.getByTestId('bot-row-origin')).toHaveTextContent('From this machine');
+  });
+
+  it('names another device, with its address, for a direct caller the server did not prove local, and leaves the connector-request code alone (PAN-6283)', () => {
+    const { unmount } = renderRow('chatgpt', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: { ...approval, fromThisMachine: false, clientIp: '192.168.1.50' } }] } });
+    expect(screen.getByTestId('bot-row-origin')).toHaveTextContent('From another device (192.168.1.50)');
+    unmount();
+    renderRow('hermes', { group: { connections: [], pending: [{ kind: 'connector-request', row: accessRequest }] } });
+    expect(screen.getByTestId('bot-row-approval-code')).toHaveTextContent('123 456');
   });
 
   it('labels a known client in the heading and still records its raw name (PAN-6236 FR-6)', async () => {

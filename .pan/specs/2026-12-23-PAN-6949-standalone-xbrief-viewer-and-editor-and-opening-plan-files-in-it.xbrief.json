@@ -1,0 +1,497 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T03:58:03.032Z",
+    "author": "overdeck/0.99.0",
+    "description": "Plan for PAN-6949: standalone xBRIEF viewer and editor, and opening plan files in it",
+    "updated": "2026-12-23T03:58:19.869Z"
+  },
+  "plan": {
+    "id": "pan-6949",
+    "title": "Standalone xBRIEF viewer and editor, and opening plan files in it",
+    "status": "proposed",
+    "uid": "7518cf73-3441-4a20-b8df-b62bd16773c8",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T03:58:03.032Z",
+    "updated": "2026-12-23T03:58:19.869Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6949",
+        "label": "PAN-6949",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7058",
+        "label": "PAN-7058",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "xbrief",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "A plan could be read only through its issue. A plan file opened as raw JSON or in an external editor.",
+      "Proposal": "One shared viewer and editor, used by npx @overdeck/xbrief and by every dashboard entry point that opens a file.",
+      "NonGoals": "- Converting between xBRIEF versions\n- Rendering, running or fetching anything a plan contains\n- A route that reads arbitrary paths\n- Changing the tracker, agents or live progress from a file edit\n- Publishing to npm\n- The dashboard-wide theme (PAN-6953)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "This plan was written after the implementation.",
+        "rationale": "The issue was built from a handoff brief without a planning step, and verification needs a checklist. The items follow the two issues and the brief."
+      },
+      {
+        "summary": "By-path saves follow the by-path door, and pane saves follow the explorer.",
+        "rationale": "Each surface keeps the write rule it already had."
+      }
+    ],
+    "items": [
+      {
+        "id": "model-server",
+        "title": "Read, validate and serve one plan safely",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T03:58:03.032Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6949",
+          "files_scope": [
+            "packages/xbrief/model.mjs",
+            "packages/xbrief/names.mjs",
+            "packages/xbrief/server.mjs",
+            "packages/xbrief/bin/xbrief.mjs",
+            "tests/unit/xbrief/model.test.ts",
+            "tests/unit/xbrief/server.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/xbrief/model.test.ts tests/unit/xbrief/server.test.ts"
+          ],
+          "expected_outputs": [
+            "model.test.ts and server.test.ts pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Harden the document model and the loopback server."
+        },
+        "items": [
+          {
+            "id": "model-server.ac1",
+            "title": "Given view mode, when a client sends PUT, POST, PATCH or DELETE to the document, then the server returns 405 and the file is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-server.ac2",
+            "title": "Given a request with another Host header or a path that is not a named asset, when it arrives, then the server returns 404.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-server.ac3",
+            "title": "Given a file that changed on disk after it was read, when the editor saves, then the server returns 409, the file is unchanged, and a reload returns the new content.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-server.ac4",
+            "title": "Given a document of an unknown version, when it opens in edit mode, then it is read only and a save returns 405.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-editor",
+        "title": "Cover every field in the shared viewer and editor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T03:58:03.032Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6949",
+          "files_scope": [
+            "packages/xbrief/COVERAGE.tsv",
+            "src/lib/xbrief/persisted-fields.ts",
+            "tests/unit/xbrief/coverage.test.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/DashboardDocument.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/Details.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.d.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/EditDialog.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/EditFields.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/PlanFrame.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/app.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/fields.js",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "packages/xbrief/test/overdeck.xbrief.json",
+            "packages/xbrief/test/smoke.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/xbrief/coverage.test.ts"
+          ],
+          "expected_outputs": [
+            "coverage.test.ts passes and COVERAGE.tsv is current"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Close the editor gaps and prove field coverage."
+        },
+        "items": [
+          {
+            "id": "viewer-editor.ac1",
+            "title": "Given the 0.6, 0.7 and 0.8 schemas, when the coverage test runs, then every declared property is edited, saved and reopened, and an unmapped property fails the test.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-editor.ac2",
+            "title": "Given fully populated documents, when every page is rendered, then every value is displayed outside the source view.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-editor.ac3",
+            "title": "Given an ID rename that breaks links, when the user edits it, then the dialog shows the links and \"Update links\" repairs them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-editor.ac4",
+            "title": "Given markup and javascript: links in a document, when it is rendered, then no element is created from them and nothing runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-package",
+        "title": "Release @overdeck/xbrief with the other packages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T03:58:03.032Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6949",
+          "files_scope": [
+            ".github/workflows/release.yml",
+            "src/cli/commands/release.ts",
+            "scripts/build-post-cli.mjs",
+            "docs/RELEASING.md",
+            "tests/unit/scripts/release-workflow.test.ts",
+            "packages/xbrief/scripts/build-for-publish.mjs",
+            "packages/xbrief/scripts/package-policy.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/release-workflow.test.ts tests/cli/commands/release-notes-grouping.test.ts",
+            "npm run build:xbrief-package"
+          ],
+          "expected_outputs": [
+            "Both test files pass",
+            "The build runs both commands from the packed tarball"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-9"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Wire the package into the build and the release."
+        },
+        "items": [
+          {
+            "id": "release-package.ac1",
+            "title": "Given the packed tarball in a temporary folder, when view and edit run on a file with spaces in its name, then both return the document.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-package.ac2",
+            "title": "Given a package npm does not know, when the release publishes, then the xbrief step runs with --secondary --skip-unpublished.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "by-path-door",
+        "title": "Open plans by path within the file-access limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T03:58:03.032Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6949",
+          "files_scope": [
+            "src/dashboard/server/services/file-at-path.ts",
+            "src/dashboard/server/routes/ui-open.ts",
+            "src/cli/commands/open.ts",
+            "packages/contracts/src/ui-commands.ts",
+            "packages/contracts/src/rpc.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/file-at-path.test.ts src/dashboard/server/routes/__tests__/ui-open.test.ts tests/unit/cli/open-command.test.ts"
+          ],
+          "expected_outputs": [
+            "The three test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Answer plans, and only plans, through the existing by-path door."
+        },
+        "items": [
+          {
+            "id": "by-path-door.ac1",
+            "title": "Given a .json file that is not a plan, also behind a link named like one, when it is read by path, then the call returns UNSUPPORTED_FILE_TYPE.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "by-path-door.ac2",
+            "title": "Given a plan outside every project, when pan open runs, then the dashboard receives an open-xbrief command with its path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "by-path-door.ac3",
+            "title": "Given pan open with --editor, when the file is a plan, then the external editor opens and the dashboard is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-points",
+        "title": "Show plans in the viewer from every dashboard entry point",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T03:58:03.032Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6949",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/PlanPane.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx",
+            "src/dashboard/frontend/src/components/explorer/menu/ExplorerContextMenu.tsx",
+            "src/dashboard/frontend/src/components/open/OpenPathHost.tsx",
+            "src/dashboard/frontend/tests/pan-7058-xbrief-files.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/code/__tests__/CodePane.xbrief.test.tsx src/components/xbrief/XBriefFile.test.tsx src/components/chat/__tests__/MarkdownFileLink.test.tsx"
+          ],
+          "expected_outputs": [
+            "The three test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "FR-8"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Connect chat links, the explorer and the open links to the viewer."
+        },
+        "items": [
+          {
+            "id": "entry-points.ac1",
+            "title": "Given a chat link to a plan, when it is clicked, then the plan is displayed beside the chat inside the project and over the window outside it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-points.ac2",
+            "title": "Given an invalid plan file, when it opens, then its JSON is displayed with the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-points.ac3",
+            "title": "Given a plan in the main checkout, when it is saved, then an edit workspace receives it and the checkout is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-points.ac4",
+            "title": "Given a 390 px phone in light and dark mode, when an outside plan opens, then the viewer is displayed without horizontal overflow.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the viewer, the commands and the release",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T03:58:03.032Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6949",
+          "files_scope": [
+            "packages/xbrief/README.md",
+            "cli/pipeline-commands.mdx",
+            "features/planning.mdx",
+            "features/file-explorer.mdx",
+            "features/open-in-overdeck.mdx",
+            "docs/MARKDOWN-EDITOR-PANE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6949.md",
+            "changelog.d/pan-7058.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-9"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Update the user pages, the developer docs, the package README and the changelog entries for the viewer, its commands and the file-opening rules."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the docs pages, when lint:docs runs, then it returns success and both commands and the local-only boundary are documented in the README and cli/pipeline-commands.mdx.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the file explorer, open and planning pages, when a user reads them, then each describes where a plan is displayed and when it is read only.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "model-server",
+        "to": "viewer-editor",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-editor",
+        "to": "release-package",
+        "type": "blocks"
+      },
+      {
+        "from": "model-server",
+        "to": "by-path-door",
+        "type": "blocks"
+      },
+      {
+        "from": "by-path-door",
+        "to": "entry-points",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-editor",
+        "to": "entry-points",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-points",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "release-package",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The operator assigned PAN-6949 and PAN-7058 to one pull request. Both need the same document model and viewer, and PAN-7058 cannot ship without them.",
+      "canonicalFilename": "2026-12-23-PAN-6949-standalone-xbrief-viewer-and-editor-and-opening-plan-files-in-it.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

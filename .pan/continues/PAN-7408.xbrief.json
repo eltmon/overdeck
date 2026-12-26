@@ -1,0 +1,119 @@
+{
+  "version": "1",
+  "issueId": "PAN-7408",
+  "created": "2026-12-26T19:08:13Z",
+  "updated": "2026-12-26T20:12:48.894Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T20:12Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-26T20:12:48.894Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "On a phone it is a sign at the health dot, not a line across the page: PAN-7212 decided that what comes and goes by itself never moves the page. The phone view /m has no health dot, so it gets a line.",
+      "recordedAt": "2026-12-26T19:08:13Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The chip's width follows the window by breakpoints. Letting the group of buttons shrink instead would also shrink it when the chip is absent, and then the buttons overflow at the crumb's expense.",
+      "recordedAt": "2026-12-26T19:08:13Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The sign takes over from the chip below 900 px, not 640 px as the plan says: measured with three agents at work, the bar fits at every width without the chip, but is 15 to 131 px too wide between 640 and 768 px even with the shortened one. 900 px is where the page changes to its narrow form.",
+      "recordedAt": "2026-12-26T19:08:13Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Vitest applies no layout, so a unit test cannot show faults 2 and 3.",
+      "mitigation": "A Playwright spec on an isolated dashboard measures the boxes."
+    },
+    {
+      "id": "H2",
+      "summary": "Pull request 7397 is squash-merged, so its commits are not on main afterwards.",
+      "mitigation": "Move only the commits of this branch onto main (rebase --onto) before the first push."
+    }
+  ],
+  "items": {
+    "phone-top-bar": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "phone-top-bar.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "phone-top-bar.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "phone-top-bar.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "phone-top-bar.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "phone-view": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "phone-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "phone-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "phone-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "phone-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "notices-fit": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "notices-fit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "notices-fit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "notices-fit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "notices-fit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    },
+    "notices-fit.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:18:03Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T20:12:48Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7408\n\nPull request: https://github.com/eltmon/overdeck/pull/7412 (head `97e4339f`)\n\nSource: check_run:test-e2e-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160781590944/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52000858513/job/160781590944  \n```\ntp\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2677) (node)\nTerminate orphan process: pid (2694) (overdeck-spawn-helper)\nTerminate orphan process: pid (2811) (node)\nTerminate orphan process: pid (3295) (cliproxy)\nTerminate orphan process: pid (3583) (tmux: server)\nTerminate orphan process: pid (3606) (tmux: server)\nTerminate orphan process: pid (6450) (tmux: server)\nTerminate orphan process: pid (9090) (tmux: server)\nTerminate orphan process: pid (19887) (tmux: server)\nTerminate orphan process: pid (23837) (tmux: server)\nTerminate orphan process: pid (25026) (tmux: server)\nTerminate orphan process: pid (31939) (tmux: server)\nTerminate orphan process: pid (33090) (tmux: server)\nTerminate orphan process: pid (33725) (tmux: server)\nTerminate orphan process: pid (34262) (tmux: server)\nTerminate orphan process: pid (44264) (tmux: server)\nTerminate orphan process: pid (53401) (tmux: server)\nTerminate orphan process: pid (57519) (tmux: server)\nTerminate orphan process: pid (68739) (tmux: server)\nTerminate orphan process: pid (87781) (tmux: server)\nTerminate orphan process: pid (107036) (tmux: server)\nTerminate orphan process: pid (123510) (tmux: server)\nTerminate orphan process: pid (127106) (tmux: server)\nTerminate orphan process: pid (139061) (tmux: server)\nTerminate orphan process: pid (150625) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

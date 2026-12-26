@@ -17,7 +17,9 @@ import {
   createConversation,
   getConversationByName,
   getConversationByTmuxSession,
+  getConversationStarter,
   getSupervisedConversationByTmuxSession,
+  listConversationsInFolder,
   listIssueConversations,
   markConversationEnded,
   setClearedToConvId,
@@ -245,5 +247,29 @@ describe('listIssueConversations (PAN-5271)', () => {
     createConversation({ name: 'other-issue', tmuxSession: 'conv-other-issue', cwd: '/tmp', issueId: 'PAN-1' });
 
     expect(listIssueConversations('pan-5269').map(c => c.name)).toEqual(['hoff-a']);
+  });
+});
+
+describe('who runs in a folder, and who started a conversation (PAN-7222)', () => {
+  let odb: OverdeckTestDb;
+  beforeEach(() => { odb = setupOverdeckTestDb(); }, 15_000);
+  afterEach(() => { teardownOverdeckTestDb(odb); });
+
+  it('lists the conversations in the folder and below it, not beside it or archived', () => {
+    for (const [name, cwd] of [['in', '/w/a_1'], ['below', '/w/a_1/src'], ['beside', '/w/a_1-next'], ['wild', '/w/aX1/src'], ['old', '/w/a_1']] as const) {
+      createConversation({ name, tmuxSession: `conv-${name}`, cwd });
+    }
+    archiveConversation('old');
+
+    expect(listConversationsInFolder('/w/a_1').map((c) => c.name).sort()).toEqual(['below', 'in']);
+  });
+
+  it('answers the recorded starter of a fresh handoff, which has no parent', () => {
+    createConversation({ name: 'lead', tmuxSession: 'conv-lead', cwd: '/w' });
+    createConversation({ name: 'fresh', tmuxSession: 'conv-fresh', cwd: '/w', startOrigin: { startedBy: 'agent', callerName: 'conv-lead' } });
+
+    expect(getConversationByName('fresh')?.parentConversationName).toBeNull();
+    expect(getConversationStarter('fresh')?.name).toBe('lead');
+    expect(getConversationStarter('lead')).toBeNull();
   });
 });

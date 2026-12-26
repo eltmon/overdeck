@@ -1,7 +1,8 @@
 /**
  * What a review request for a merged issue is told (PAN-5868).
  *
- * The pipeline reviews one branch per issue, `feature/<issue>`. Once that
+ * The pipeline reviews one branch per issue at a time: the recorded one
+ * (PAN-7222), else `feature/<issue>`. Once that
  * branch's PR merged, a request is refused unless the same branch carries an
  * open follow-up PR (PAN-5851, `shouldSkipDispatchAsMerged`). A follow-up on
  * any other branch is still refused, but the refusal names that PR and the
@@ -14,9 +15,10 @@
  * a PR that mentions the id only in its title is not matched.
  */
 import { readRepoMergeRequests } from '../overdeck/gitlab-mr-listing.js';
-import { invalidateOpenRepoPullRequests, readOpenRepoPullRequests } from '../overdeck/pr-listing.js';
+import { type readOpenRepoPullRequests, readOpenRepoPullRequestsNow } from '../overdeck/pr-listing.js';
 import { listProjectPullRequests, type ProjectPrListingDeps, type ProjectPrRow } from '../overdeck/project-pr-listing.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { shouldSkipDispatchAsMerged } from './merge-verification.js';
 
 export type MergedReviewRefusal =
@@ -25,6 +27,7 @@ export type MergedReviewRefusal =
 
 export interface MergedReviewRefusalDeps {
   mergedGuard?: typeof shouldSkipDispatchAsMerged;
+  reviewBranch?: (issueId: string) => string;
   resolveProject?: (issueId: string) => { projectPath: string } | null;
   listOpen?: (projectPath: string, listing: ProjectPrListingDeps) => Promise<ProjectPrRow[]>;
   readOpenPullRequests?: typeof readOpenRepoPullRequests;
@@ -56,9 +59,14 @@ const PLAIN_BRANCH = /^\w[\w./-]*$/;
 function otherBranchMessage(issueId: string, row: ProjectPrRow, prBranch: string, projectPath: string): string {
   const branch = issueBranchIn(row, issueId);
   const pr = row.repo.forge === 'gitlab' ? `MR !${row.pr.number}` : `PR #${row.pr.number}`;
+  // PAN-7222: a single repository's follow-up is reviewed on its own branch, in the worktree that holds it.
+  if (row.repo.repoPath === projectPath) {
+    return `${issueId} is already merged, and its open ${pr} (${row.pr.url}) is on ${prBranch}. `
+      + `To get it reviewed, run \`pan review request ${issueId} --workspace <the worktree on that branch>\`.`;
+  }
   const workspace = `workspaces/feature-${issueId.toLowerCase()}`;
   // A polyrepo workspace root is a wrapper with no remote; the branch lives in the member repo's directory.
-  const checkout = row.repo.repoPath === projectPath ? workspace : `${workspace}/${row.repo.repoKey}`;
+  const checkout = `${workspace}/${row.repo.repoKey}`;
   const merge = PLAIN_BRANCH.test(prBranch)
     ? `run \`git fetch origin && git merge origin/${prBranch}\``
     : `merge the commits of ${pr}`;
@@ -66,12 +74,6 @@ function otherBranchMessage(issueId: string, row: ProjectPrRow, prBranch: string
     + `To get it reviewed: (1) in the issue's workspace, ${checkout} (run \`pan workspace create ${issueId}\` if it is gone), `
     + `${merge}, then \`git push origin ${branch}\`; `
     + `(2) open a new one from ${branch} and close ${pr}; (3) run \`pan review request ${issueId}\`.`;
-}
-
-/** Past the cache: a follow-up opened a moment ago must not read as "no follow-up". */
-function readOpenFresh(repoPath: string): ReturnType<typeof readOpenRepoPullRequests> {
-  invalidateOpenRepoPullRequests(repoPath);
-  return readOpenRepoPullRequests(repoPath);
 }
 
 /** The refusal for a merged issue, or null when its own branch carries an open follow-up PR to review. */
@@ -87,6 +89,8 @@ export async function refuseMergedReview(
 
   const verdict = await (deps.mergedGuard ?? shouldSkipDispatchAsMerged)(id);
   if (verdict.followUpPr !== undefined) return null;
+  // PAN-7222: the review reads a recorded follow-up branch, and that one is not merged.
+  if (!verdict.skip && !verdict.unreadable && (deps.reviewBranch ?? reviewBranchFor)(id) !== `feature/${id.toLowerCase()}`) return null;
   if (verdict.unreadable) return unreadable(verdict.reason);
 
   const project = (deps.resolveProject ?? resolveProjectFromIssueSync)(id);
@@ -94,7 +98,8 @@ export async function refuseMergedReview(
   try {
     if (project) {
       rows = await (deps.listOpen ?? ((path, listing) => listProjectPullRequests(path, 'open', listing)))(project.projectPath, {
-        readOpenPullRequests: orThrow(deps.readOpenPullRequests ?? readOpenFresh),
+        // Not the known listing: a follow-up opened a moment ago must not read as "no follow-up".
+        readOpenPullRequests: orThrow(deps.readOpenPullRequests ?? readOpenRepoPullRequestsNow),
         readMergeRequests: orThrow(deps.readMergeRequests ?? ((path) => readRepoMergeRequests(path))),
       });
     }

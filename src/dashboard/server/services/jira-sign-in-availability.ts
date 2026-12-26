@@ -11,6 +11,8 @@
  *   connection to overdeck.ai (configuration/remote-access.mdx).
  */
 import { readDirectoryUrl } from '../../../lib/anywhere/directory-config.js';
+import { withRequestLimit } from '../../../lib/time-limit.js';
+import { networkFetch } from '../../../lib/network/outbound.js';
 
 export type JiraSignInAvailability = 'available' | 'unavailable' | 'unknown';
 
@@ -27,39 +29,39 @@ export interface JiraSignInAvailabilityDeps {
 export class JiraSignInAvailabilityCheck {
   private value: JiraSignInAvailability = 'unknown';
   private expiresAt = 0;
-  private refreshing = false;
+  private refreshing: Promise<void> | null = null;
 
   constructor(private readonly deps: JiraSignInAvailabilityDeps) {}
 
   current(signedIn: boolean): JiraSignInAvailability {
     if (!signedIn) return 'unknown';
-    if (!this.refreshing && this.deps.now() >= this.expiresAt) void this.refresh();
+    if (!this.refreshing && this.deps.now() >= this.expiresAt) this.refreshing = this.refresh();
     return this.value;
   }
 
   private async refresh(): Promise<void> {
-    this.refreshing = true;
     this.value = await this.read();
     this.expiresAt = this.deps.now() + (this.value === 'unknown' ? UNKNOWN_TTL_MS : KNOWN_TTL_MS);
-    this.refreshing = false;
+    this.refreshing = null;
+  }
+
+  /** Resolves when no read is under way. */
+  async settled(): Promise<void> {
+    await this.refreshing;
   }
 
   private async read(): Promise<JiraSignInAvailability> {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), HEALTH_TIMEOUT_MS);
-    timer.unref?.();
     try {
       const directory = await this.deps.directoryUrl();
       if ('error' in directory) return 'unknown';
-      const response = await this.deps.fetch(`${directory.url}/healthz`, { redirect: 'error', signal: abort.signal });
-      if (!response.ok) return 'unknown';
-      const body = (await response.json()) as unknown;
+      const body = await withRequestLimit('Jira sign-in health', HEALTH_TIMEOUT_MS, async (signal): Promise<unknown> => {
+        const response = await networkFetch(`${directory.url}/healthz`, { redirect: 'error', signal }, { fetchImpl: this.deps.fetch });
+        return response.ok ? await response.json() : null;
+      });
       if (typeof body !== 'object' || body === null) return 'unknown';
       return (body as Record<string, unknown>)['jira'] === true ? 'available' : 'unavailable';
     } catch {
       return 'unknown';
-    } finally {
-      clearTimeout(timer);
     }
   }
 }
@@ -73,7 +75,9 @@ export function jiraSignInAvailability(signedIn: boolean): JiraSignInAvailabilit
   return shared.current(signedIn);
 }
 
-/** Forgets the process's value. Tests only. */
-export function resetJiraSignInAvailabilityForTests(): void {
+/** Forgets the process's value, and waits for its read so that it cannot reach the next test's `fetch`. Tests only. */
+export async function resetJiraSignInAvailabilityForTests(): Promise<void> {
+  const before = shared;
   shared = create();
+  await before.settled();
 }

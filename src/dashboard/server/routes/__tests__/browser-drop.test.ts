@@ -3,8 +3,9 @@
  * with tickets from a fake-engine host: 204 drops the files on the page, 404 for an unknown tab,
  * 409 drop_gone for an unknown, used, expired or superseded ticket, 413 over 20 files.
  */
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -109,7 +110,8 @@ describe('POST /api/browser/tabs/:tabId/drop/:dropId', () => {
     expect(drags.map((drag) => drag.type)).toEqual(['dragEnter', 'dragOver', 'drop']);
     expect(drags[2]).toMatchObject({ x: 40, y: 50 });
     expect(drags[2]!.data.files.map((path) => basename(path))).toEqual(['notes.txt']);
-    expect(drags[2]!.data.files[0]!.startsWith(join(home, 'tmp', 'browser-uploads'))).toBe(true);
+    expect(drags[2]!.data.files[0]!.startsWith(join(home, 'browser', 'staging'))).toBe(true);
+    expect(existsSync(join(home, 'tmp', 'browser-uploads'))).toBe(false);
     await close();
   });
 
@@ -150,6 +152,15 @@ describe('POST /api/browser/tabs/:tabId/drop/:dropId', () => {
     const response = await post(tabId, await ticket(), files);
     expect(response.status).toBe(413);
     expect(await response.json()).toMatchObject({ error: 'drop_too_large', maxFiles: 20 });
+    await close();
+  });
+
+  it('leaves the staging root empty after a 413', async () => {
+    const { tabId, ticket, close } = await tabWithViewers(hostHarness());
+    const files = Array.from({ length: 21 }, (_, index) => ({ name: `f-${index}.txt`, body: 'x' }));
+    const response = await post(tabId, await ticket(), files);
+    expect(response.status).toBe(413);
+    expect(await readdir(join(home, 'browser', 'staging'))).toEqual([]);
     await close();
   });
 });

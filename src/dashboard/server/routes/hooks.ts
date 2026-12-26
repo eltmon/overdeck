@@ -12,18 +12,20 @@
  */
 
 import { readFile, stat } from 'fs/promises';
-import { basename, dirname, join, resolve } from 'path';
+import { join, resolve } from 'path';
 import type { MemoryIdentity } from '@overdeck/contracts';
 import { Effect, Layer, Result, Schema } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import { getEventStore } from '../event-store.js';
+import { wakeNeedsYouWatch } from '../services/needs-you-state.js';
 import { getAgentRuntimeState, getAgentState, listRunningAgents, type AgentState } from '../../../lib/agents.js';
 import { sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
 import { assertMemorySafeSegment } from '../../../lib/memory/paths.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
-import { agentTokenIdentity, authorizeInternalOrSessionOwner, bodyString, hasInternalOrAgentToken, type SelfAuthResult } from './self-or-internal.js';
+import { memoryHookSubject, memoryIdentityFromAgentState, type MemoryHookSubject } from './memory-hook-subject.js';
+import { agentTokenIdentity, authorizeInternalOrSessionOwner, bodySessionId, bodyString, hasInternalOrAgentToken, type SelfAuthResult } from './self-or-internal.js';
 import { ReadModelService } from '../read-model.js';
 import { clearConversationFailureState, getConversationByClaudeSessionId, getConversationByTmuxSession, markConversationActive, updateConversationTitle, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { memoryIdentityForConversation } from '../../../lib/memory/conversation-identity.js';
@@ -32,6 +34,9 @@ import { captureTurnSnapshot, TURN_BEGIN_DEDUP_MS } from '../../../lib/conversat
 import { generateAiTitle, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { handleTurnComplete } from '../../../lib/overdeck/title-refinement.js';
 import { clearPermissionRequest, listPermissionRequests, recordPermissionRequest } from '../../../lib/overdeck/conversation-permission-registry.js';
+import { settlePermissionOnHook } from '../../../lib/overdeck/conversation-permission-release.js';
+import { permissionToolInputPreview } from '../../../lib/agents/permission-prompt-start.js';
+import type { EmitPermissionAnswer } from '../../../lib/permission-answer-record.js';
 import { subagentsDirFor } from '../../../lib/transcript-landing.js';
 import { appendFreshBriefingUpdate, recordBriefingSessionStart } from '../../../lib/briefing-freshness.js';
 import {
@@ -102,6 +107,8 @@ export interface HandleMemoryTurnBodyOptions {
   areObservationsEnabled?: () => boolean | Promise<boolean>;
   resolveTranscriptPath?: (body: Record<string, unknown>, sessionId: string) => Promise<string | null>;
   resolveAgentIdBySessionId?: (sessionId: string) => Promise<string | null>;
+  /** PAN-6287: an agent token's own memory identity and trusted transcript path. */
+  subject?: MemoryHookSubject;
 }
 
 export interface HandleMemorySessionStartBodyOptions {
@@ -116,6 +123,8 @@ export interface HandleMemorySessionStartBodyOptions {
   composeSessionStartBriefing?: typeof composeSessionStartBriefing;
   recordSessionBriefingSize?: typeof recordSessionBriefingSize;
   now?: Date;
+  /** PAN-6287: an agent token's own memory identity and trusted transcript path. */
+  subject?: MemoryHookSubject;
 }
 
 export type HandleMemoryTurnBodyResult =
@@ -157,23 +166,27 @@ export async function handleMemoryTurnBody(
     return { status: 'error', statusCode: 400, error: 'session_id and transcript_path are required' };
   }
 
-  const payloadIdentity = parseMemoryIdentity(payload.identity, sessionId);
+  const payloadIdentity = options.subject ? null : parseMemoryIdentity(payload.identity, sessionId);
   let agentState: AgentState | null = null;
-  const trustedTranscriptPath = options.resolveTranscriptPath
-    ? await options.resolveTranscriptPath(body, sessionId)
-    : resolveTrustedTranscriptPathFromState(agentState = await resolveAgentState(body, sessionId, options.resolveAgentIdBySessionId), sessionId)
-      ?? resolveTrustedTranscriptPathFromConversation(sessionId);
+  const trustedTranscriptPath = options.subject
+    ? options.subject.transcriptPath
+    : options.resolveTranscriptPath
+      ? await options.resolveTranscriptPath(body, sessionId)
+      : resolveTrustedTranscriptPathFromState(agentState = await resolveAgentState(body, sessionId, options.resolveAgentIdBySessionId), sessionId)
+        ?? resolveTrustedTranscriptPathFromConversation(sessionId);
   if (!trustedTranscriptPath || resolve(transcriptPath) !== trustedTranscriptPath) {
     return { status: 'error', statusCode: 422, error: 'transcript path could not be verified' };
   }
 
-  if (!payloadIdentity && !options.resolveIdentity && !agentState) {
+  if (!options.subject && !payloadIdentity && !options.resolveIdentity && !agentState) {
     agentState = await resolveAgentState(body, sessionId, options.resolveAgentIdBySessionId);
   }
-  const identity = payloadIdentity
-    ?? (options.resolveIdentity
-      ? await options.resolveIdentity(body, sessionId)
-      : resolveMemoryIdentityFromState(agentState, sessionId) ?? resolveMemoryIdentityFromConversation(sessionId));
+  const identity = options.subject
+    ? options.subject.identity
+    : payloadIdentity
+      ?? (options.resolveIdentity
+        ? await options.resolveIdentity(body, sessionId)
+        : (agentState ? memoryIdentityFromAgentState(agentState, sessionId) : null) ?? resolveMemoryIdentityFromConversation(sessionId));
   if (!identity) {
     return { status: 'error', statusCode: 422, error: 'memory identity could not be resolved' };
   }
@@ -219,17 +232,21 @@ export async function handleMemorySessionStartBody(
   await recordBriefingStart(options.now ? { sessionId, now: options.now } : { sessionId }).catch(() => {});
   if (!await (options.areObservationsEnabled ?? areMemoryObservationsEnabled)()) return { status: 'disabled' };
 
-  const trustedTranscriptPath = options.resolveTranscriptPath
-    ? await options.resolveTranscriptPath(body, sessionId)
-    : await resolveTrustedTranscriptPath(body, sessionId, options.resolveAgentIdBySessionId);
+  const trustedTranscriptPath = options.subject
+    ? options.subject.transcriptPath
+    : options.resolveTranscriptPath
+      ? await options.resolveTranscriptPath(body, sessionId)
+      : await resolveTrustedTranscriptPath(body, sessionId, options.resolveAgentIdBySessionId);
   if (!trustedTranscriptPath || resolve(transcriptPath) !== trustedTranscriptPath) {
     return { status: 'error', statusCode: 422, error: 'transcript path could not be verified' };
   }
 
-  const identity = parseMemoryIdentity(payload.identity, sessionId)
-    ?? (options.resolveIdentity
-      ? await options.resolveIdentity(body, sessionId)
-      : await resolveMemoryIdentity(body, sessionId, options.resolveAgentIdBySessionId));
+  const identity = options.subject
+    ? options.subject.identity
+    : parseMemoryIdentity(payload.identity, sessionId)
+      ?? (options.resolveIdentity
+        ? await options.resolveIdentity(body, sessionId)
+        : await resolveMemoryIdentity(body, sessionId, options.resolveAgentIdBySessionId));
   if (!identity) {
     return { status: 'error', statusCode: 422, error: 'memory identity could not be resolved' };
   }
@@ -263,7 +280,7 @@ export async function handleMemorySessionStartBody(
     throw error;
   }
   (options.registerTranscript ?? registerTranscriptForPolling)({
-    agentId: stringField(body.agentId) ?? stringField(body.agent_id) ?? identity.runId,
+    agentId: (options.subject ? null : stringField(body.agentId) ?? stringField(body.agent_id)) ?? identity.runId,
     sessionId,
     transcriptPath: trustedTranscriptPath,
     identity,
@@ -317,6 +334,8 @@ export interface HandleMemoryInjectBodyOptions {
   buildDocsInjectionContext?: typeof buildDocsInjectionContext;
   docsAbortSignal?: AbortSignal;
   now?: Date;
+  /** PAN-6287: an agent token's own memory identity. Overrides the body entirely when set. */
+  subject?: MemoryHookSubject;
 }
 
 export interface HandleMemoryInjectFastPathOptions extends HandleMemoryInjectBodyOptions {
@@ -342,8 +361,10 @@ export async function handleMemoryInjectBody(
     return { error: 'prompt and sessionId are required', status: 400 } as const;
   }
 
-  const identity = parseMemoryIdentity(body.identity, sessionId)
-    ?? await resolveMemoryIdentity(body, sessionId, options.resolveAgentIdBySessionId);
+  const identity = options.subject
+    ? options.subject.identity
+    : parseMemoryIdentity(body.identity, sessionId)
+      ?? await resolveMemoryIdentity(body, sessionId, options.resolveAgentIdBySessionId);
   if (!identity) {
     return { error: 'memory identity could not be resolved', status: 202 } as const;
   }
@@ -387,6 +408,7 @@ export async function handleMemoryInjectFastPathBody(
     buildDocsInjectionContext: options.buildDocsInjectionContext,
     docsAbortSignal: docsAbortController.signal,
     now: options.now,
+    subject: options.subject,
   });
   const result = await resolveWithTimeout(
     resultPromise,
@@ -432,7 +454,7 @@ function authorizeHookSession(
 ): Promise<SelfAuthResult> {
   return authorizeInternalOrSessionOwner(
     request,
-    bodyString(body, 'session_id', 'sessionId'),
+    bodySessionId(body), // PAN-6287: the auth check and the handlers must read the same session id
     resolveAgentIdBySessionId,
     bodyNamesAgent ? bodyString(body, 'agentId') : null,
   );
@@ -459,6 +481,7 @@ const postMemoryInjectRoute = HttpRouter.add(
     if (!auth.ok) return auth.response;
     const result = yield* Effect.promise(() => handleMemoryInjectFastPathBody(body, {
       resolveAgentIdBySessionId,
+      subject: memoryHookSubject(request, body), // PAN-6287: an agent token's memory identity comes from the token, never the body
       docsConfig: loadConfigSync().config.docs,
     }));
     return jsonResponse(result, { status: 202 });
@@ -484,7 +507,7 @@ const postMemorySessionStartRoute = HttpRouter.add(
     const resolveAgentIdBySessionId = async (sessionId: string) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId));
     const auth = yield* Effect.promise(() => authorizeHookSession(request, body, resolveAgentIdBySessionId, true)); // PAN-5754 D-16
     if (!auth.ok) return auth.response;
-    const result = yield* Effect.promise(() => handleMemorySessionStartBody(body, { resolveAgentIdBySessionId }));
+    const result = yield* Effect.promise(() => handleMemorySessionStartBody(body, { resolveAgentIdBySessionId, subject: memoryHookSubject(request, body) }));
     if (result.status === 'subagent' || result.status === 'disabled') {
       return HttpServerResponse.text('', { status: 204 });
     }
@@ -526,7 +549,7 @@ const postMemoryTurnRoute = HttpRouter.add(
     const resolveAgentIdBySessionId = async (sessionId: string) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId));
     const auth = yield* Effect.promise(() => authorizeHookSession(request, body, resolveAgentIdBySessionId, true)); // PAN-5754 D-16
     if (!auth.ok) return auth.response;
-    const result = yield* Effect.promise(() => handleMemoryTurnBody(body, { resolveAgentIdBySessionId }));
+    const result = yield* Effect.promise(() => handleMemoryTurnBody(body, { resolveAgentIdBySessionId, subject: memoryHookSubject(request, body) }));
     if (result.status === 'subagent' || result.status === 'disabled') return HttpServerResponse.text('', { status: 204 });
     if (result.status === 'error') return jsonResponse({ ok: false, error: result.error }, { status: result.statusCode });
 
@@ -559,18 +582,6 @@ const postPermissionEventRoute = HttpRouter.add(
   })),
 );
 
-const PERMISSION_INPUT_PREVIEW_CHARS = 200;
-
-function permissionToolInputPreview(toolName: string, toolInput: unknown): string {
-  if (toolInput === undefined || toolInput === null) return '';
-  const input = typeof toolInput === 'object' ? toolInput as Record<string, unknown> : {};
-  let preview: string;
-  if (toolName === 'Bash' && typeof input.command === 'string') preview = input.command;
-  else if (['Edit', 'Write', 'Read'].includes(toolName) && typeof input.file_path === 'string') preview = input.file_path;
-  else preview = JSON.stringify(toolInput);
-  return preview.slice(0, PERMISSION_INPUT_PREVIEW_CHARS);
-}
-
 async function subagentDescription(transcriptPath: unknown, agentId: string): Promise<string | null> {
   if (typeof transcriptPath !== 'string' || !transcriptPath) return null;
   // agent_id becomes a filename; accept only Claude Code's id alphabet.
@@ -585,6 +596,7 @@ async function subagentDescription(transcriptPath: unknown, agentId: string): Pr
 
 export interface HandlePermissionEventBodyOptions {
   now?: () => Date;
+  record?: EmitPermissionAnswer;
 }
 
 /**
@@ -592,11 +604,17 @@ export interface HandlePermissionEventBodyOptions {
  * permission registry, then emit `conversation.permission_changed` with
  * `waiting` true while ANY agent of the conversation still has an entry. A
  * main-thread PostToolUse therefore no longer clears a subagent's prompt.
+ *
+ * PAN-7057: a finished call that waited for approval is recorded when it was
+ * answered in the terminal, and `note` tells the agent about a long wait; the
+ * hook script prints it as the tool result's `additionalContext`. A finished
+ * call other than the waiting one leaves the waiting one's entry in place once
+ * the pane has shown its prompt.
  */
 export async function handlePermissionEventBody(
   body: Record<string, unknown>,
   options: HandlePermissionEventBodyOptions = {},
-): Promise<{ ok: true; conversationName?: string; waiting?: boolean }> {
+): Promise<{ ok: true; conversationName?: string; waiting?: boolean; note?: string }> {
   const sessionId = typeof body.session_id === 'string' ? body.session_id : null;
   const hookEvent = typeof body.hook_event_name === 'string' ? body.hook_event_name : null;
   const toolName = typeof body.tool_name === 'string' ? body.tool_name : undefined;
@@ -609,7 +627,10 @@ export async function handlePermissionEventBody(
 
   const agentId = typeof body.agent_id === 'string' && body.agent_id ? body.agent_id : null;
   const agentKey = agentId ?? 'main';
+  const now = options.now?.() ?? new Date();
+  let note: string | null = null;
   if (hookEvent === 'PermissionRequest') {
+    settlePermissionOnHook(conv, agentKey, { kind: 'new-request' }, options.record);
     recordPermissionRequest(conv.name, {
       agentKey,
       agentId,
@@ -617,9 +638,17 @@ export async function handlePermissionEventBody(
       agentDescription: agentId ? await subagentDescription(body.transcript_path, agentId) : null,
       toolName: toolName ?? '',
       toolInputPreview: permissionToolInputPreview(toolName ?? '', body.tool_input),
-      requestedAt: (options.now?.() ?? new Date()).toISOString(),
+      requestedAt: now.toISOString(),
     });
+  } else if (hookEvent === 'PostToolUse' || hookEvent === 'PostToolUseFailure') {
+    note = settlePermissionOnHook(conv, agentKey, {
+      kind: 'call-finished',
+      toolName: toolName ?? '',
+      inputPreview: permissionToolInputPreview(toolName ?? '', body.tool_input),
+      startedAt: new Date(now.getTime() - (typeof body.duration_ms === 'number' ? body.duration_ms : 0)).toISOString(),
+    }, options.record);
   } else if (CLEAR_ON.has(hookEvent)) {
+    settlePermissionOnHook(conv, agentKey, hookEvent === 'PermissionDenied' ? { kind: 'denied-by-rules' } : { kind: 'turn-ended', at: now.toISOString() }, options.record);
     clearPermissionRequest(conv.name, agentKey);
   } else {
     return { ok: true };
@@ -633,8 +662,9 @@ export async function handlePermissionEventBody(
     timestamp: new Date().toISOString(),
     payload: { conversationName: conv.name, waiting, toolName },
   });
+  wakeNeedsYouWatch();
 
-  return { ok: true, conversationName: conv.name, waiting };
+  return { ok: true, conversationName: conv.name, waiting, ...(note ? { note } : {}) };
 }
 
 export interface HandleUserPromptSubmitBodyOptions {
@@ -778,22 +808,9 @@ async function resolveMemoryIdentity(
   resolveAgentIdBySessionId?: (sessionId: string) => Promise<string | null>,
 ): Promise<MemoryIdentity | null> {
   const state = await resolveAgentState(body, sessionId, resolveAgentIdBySessionId);
-  return resolveMemoryIdentityFromState(state, sessionId)
+  return (state ? memoryIdentityFromAgentState(state, sessionId) : null)
     ?? resolveMemoryIdentityFromConversation(sessionId)
     ?? resolveMemoryIdentityFromConversationName(stringField(body.conversation), sessionId);
-}
-
-function resolveMemoryIdentityFromState(state: AgentState | null, sessionId: string): MemoryIdentity | null {
-  if (!state) return null;
-  return {
-    projectId: inferProjectId(state.workspace),
-    workspaceId: basename(state.workspace),
-    issueId: state.issueId,
-    runId: state.id,
-    sessionId,
-    agentRole: state.role,
-    agentHarness: state.harness ?? 'claude-code',
-  };
 }
 
 /**
@@ -853,12 +870,6 @@ async function findAgentStateBySessionId(
     if ((await Effect.runPromise(getAgentRuntimeState(agent.id)))?.claudeSessionId === sessionId) return agent;
   }
   return null;
-}
-
-function inferProjectId(workspacePath: string): string {
-  const workspaceName = basename(workspacePath);
-  if (workspaceName.startsWith('feature-')) return basename(dirname(dirname(workspacePath)));
-  return basename(workspacePath);
 }
 
 function validOffset(value: number | undefined): value is number {

@@ -70,6 +70,17 @@ describe('watchForEatenConversationMessage', () => {
     expect(deliver).toHaveBeenCalledWith('conv-test', 'deploy the fix now', 'conversation-message-redelivery', undefined);
   });
 
+  it('redelivers with the origin of the first delivery (PAN-7204)', async () => {
+    const deliver = vi.fn(async () => ({ ok: true }) as never);
+    const probe = vi.fn(async (): Promise<TranscriptWatchProbe> => ({ matchedUserRecord: deliver.mock.calls.length > 0, compactBoundaryCount: 1 }));
+
+    const outcome = watchForEatenConversationMessage(watcherArgs({ deliver, probe, origin: 'typed' }));
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(outcome).resolves.toBe('redelivered');
+    expect(deliver).toHaveBeenCalledWith('conv-test', 'deploy the fix now', 'conversation-message-redelivery', undefined, { origin: 'typed' });
+  });
+
   it('does not redeliver when the queued message lands within the grace window', async () => {
     const deliver = vi.fn();
     const probes: TranscriptWatchProbe[] = [

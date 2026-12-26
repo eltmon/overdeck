@@ -23,6 +23,9 @@ const mockGitHubReopenIssue = vi.fn();
 const mockGitHubEnsureLabel = vi.fn();
 const mockRallyUpdateState = vi.fn();
 
+// PAN-2421: large modules. Loaded here, after the mocks they use, they take none of the first test's 5 s.
+await import('../issue-lifecycle.js');
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 async function runProgram<A, E>(effect: Effect.Effect<A, E, never>): Promise<A> {

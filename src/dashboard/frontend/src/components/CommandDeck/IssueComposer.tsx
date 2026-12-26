@@ -13,6 +13,7 @@ import { useCallback, useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { SendHorizontal, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { toastStartWarnings } from '../../lib/start-warnings';
 import { capture, captureException } from '../../lib/telemetry';
 import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
 import type { StartAgentResponse } from '../../types';
@@ -97,7 +98,8 @@ export function IssueComposer({ issueId, sessions }: IssueComposerProps) {
       }
       return data;
     },
-    onSuccess: (_data, message) => {
+    onSuccess: (data, message) => {
+      toastStartWarnings(data);
       capture('agent_spawned', {
         spawn_mode: mode.kind === 'spawn-work-and-send' ? 'spawn-work-and-send' : 'spawn-and-send',
         has_message: Boolean(message),

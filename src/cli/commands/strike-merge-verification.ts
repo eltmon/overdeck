@@ -1,6 +1,8 @@
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { runGh } from '../../lib/github-quota/run-gh.js';
+import { gitHubRepoForListing } from '../../lib/overdeck/github-listing-repos.js';
+import { ownRepositoryRows } from '../../lib/pr-head-repository.js';
 
 const execAsync = promisify(exec);
 
@@ -110,12 +112,12 @@ export async function verifyStrikeBranchMergedIntoMain(issueId: string, projectP
   }
 
   try {
+    const repo = await gitHubRepoForListing(projectPath);
     const { stdout } = await runGh(
-      ['pr', 'list', '--head', branchName, '--state', 'merged', '--json', 'headRefOid,mergeCommit', '--limit', '1'],
+      ['pr', 'list', ...(repo ? ['--repo', repo] : []), '--head', branchName, '--state', 'merged', '--json', 'headRefOid,mergeCommit,isCrossRepository', '--limit', '30'],
       { caller: 'cli', cwd: projectPath, timeout: 15000 },
     );
-    const prs = JSON.parse(stdout) as Array<{ headRefOid?: string; mergeCommit?: { oid?: string } }>;
-    const pr = prs[0];
+    const [pr] = ownRepositoryRows(JSON.parse(stdout) as Array<{ headRefOid?: string; mergeCommit?: { oid?: string }; isCrossRepository?: boolean }>);
     if (pr?.mergeCommit?.oid && (!branchHead || pr.headRefOid === branchHead)) {
       await execAsync(`git merge-base --is-ancestor ${shellQuote(pr.mergeCommit.oid)} origin/main`, {
         cwd: projectPath,
