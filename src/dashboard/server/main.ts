@@ -92,7 +92,7 @@ import { startConversationSweeps, stopConversationSweeps } from './services/conv
 import { startVaultService, stopVaultService } from './services/vault-service.js';
 import { startVaultBrowseService } from './services/vault-browse-service.js';
 import { startGitHubQuotaServices } from './services/github-quota-services.js';
-import { startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
+import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
 import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
@@ -653,6 +653,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   await stopAllKnowledgeViewers().catch((err) => console.warn('[knowledge-viewer] shutdown failed:', err?.message ?? err));
   await stopServerBrowser().catch((err) => console.warn('[browser] shutdown failed:', err?.message ?? err));
   await stopDeaconChild().catch((err) => console.warn('[deacon-supervisor] child shutdown failed:', err?.message ?? err));
+  await finishServerStart(); // PAN-7438: a start that was not 5 minutes old gets its line now
   try {
     // Reap only quality-gate trees owned by this dashboard process. Normal
     // verification runs in a detached supervised worker, whose process-local

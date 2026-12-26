@@ -6,11 +6,12 @@
  * is enforced, the Deacon waits up to 5 seconds; without an answer a read is refused, and a write or a
  * deliberate call goes out.
  */
-import { GITHUB_QUOTA_CALLERS } from '@overdeck/contracts';
+import { GITHUB_QUOTA_CALLERS, type GitHubStartReport } from '@overdeck/contracts';
 
 import { startWireCount, type WireTally } from '../network/wire-count.js';
 import { GITHUB_BUDGET_ENFORCED, GitHubBudget, setGitHubBudgetDoor, type BudgetCall, type BudgetDoor, type CallClass } from './budget.js';
 import { GITHUB_API_HOST } from './github-door.js';
+import { recordStart, type StartRecorder } from './start-record.js';
 
 /** How long the Deacon waits for the server's answer. */
 export const BUDGET_ANSWER_MS = 5_000;
@@ -110,10 +111,21 @@ export function answerDeaconBudget(budget: GitHubBudget | null, message: unknown
 }
 
 let serverBudget: GitHubBudget | null = null;
+let serverStart: StartRecorder | null = null;
 
 /** The budget of this dashboard server; null in a peer dashboard and in every other process. */
 export function serverGitHubBudget(): GitHubBudget | null {
   return serverBudget;
+}
+
+/** What this start of the server and its Deacon asked GitHub; null without a budget. */
+export function serverStartReport(): GitHubStartReport | null {
+  return serverStart?.report() ?? null;
+}
+
+/** For the shutdown, once the Deacon has ended: a start that was not 5 minutes old gets its line now. */
+export async function finishServerStart(): Promise<void> {
+  await serverStart?.finish();
 }
 
 /** For the dashboard server, before anything can ask GitHub. The start counts from the start of the process. Returns the stop function. */
@@ -121,12 +133,14 @@ export function startServerGitHubBudget(options: { isPeerDashboard: boolean; sta
   if (options.isPeerDashboard) return () => undefined;
   const budget = new GitHubBudget({ startedAt: options.startedAt ?? Math.round(Date.now() - process.uptime() * 1_000) });
   serverBudget = budget;
+  serverStart = recordStart(budget);
   setGitHubBudgetDoor(budget);
   const stopCount = startWireCount(GITHUB_API_HOST, (what) => { budget.outside(one(what)); });
   return () => {
     stopCount();
     setGitHubBudgetDoor(null);
     serverBudget = null;
+    serverStart = null;
   };
 }
 

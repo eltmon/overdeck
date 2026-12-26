@@ -1,4 +1,7 @@
-import { useNetworkStatus } from '../../../lib/networkStatus';
+import type { GitHubStartReport } from '@overdeck/contracts';
+
+import { useNow } from '../../../hooks/useNow';
+import { clock, useNetworkStatus } from '../../../lib/networkStatus';
 import { SettingsRow } from '../primitives';
 import { type SettingsConfig } from '../types';
 
@@ -18,7 +21,8 @@ interface NetworkSectionProps {
 /** PAN-7396: `network.data_mode`. It applies when it is saved; nothing restarts. */
 export function NetworkSection({ formData, onSettingsChange }: NetworkSectionProps) {
   const mode = MODES.find(({ value }) => value === formData.network?.data_mode) ?? MODES[0]!;
-  const now = useNetworkStatus()?.dataMode;
+  const status = useNetworkStatus();
+  const now = status?.dataMode;
   return (
     <section id="network" className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">Network</h2>
@@ -37,10 +41,59 @@ export function NetworkSection({ formData, onSettingsChange }: NetworkSectionPro
           {now.low ? `Saving data now: ${now.reason ?? 'on'}.` : 'Not saving data now.'}
         </p>
       )}
+      {status?.gitHubStart && <GitHubStart start={status.gitHubStart} />}
       <p className="text-xs text-muted-foreground px-4 mt-1">
         While Overdeck saves data, it reads GitHub less often and sends no other background requests. If it starts that way, it also
         does not resume agents or rebuild workspaces until you say so. What you do yourself works as usual.
       </p>
     </section>
+  );
+}
+
+const plural = (count: number, name: string) => `${count} ${name}${count === 1 ? '' : 's'}`;
+
+/** PAN-7438: what the last start of the server and its Deacon asked GitHub. */
+function GitHubStart({ start }: { start: GitHubStartReport }) {
+  const now = useNow().getTime();
+  const { startedAt, endedAt, automatic, limit, connections, deliberate, callers } = start;
+  const minutes = endedAt === null ? null : Math.floor((endedAt - startedAt) / 60_000);
+  const requests = plural(automatic, 'automatic request');
+  const goal = `(goal: at most ${limit})`;
+  return (
+    <div data-testid="network-github-start" className="text-xs text-muted-foreground px-4 mt-1">
+      <p>
+        {minutes === null
+          ? `This start so far: ${requests} to GitHub ${goal}, over ${plural(connections, 'connection')}.`
+          : `Last start, ${clock(startedAt, now)}: ${requests} to GitHub in ${minutes === 0 ? 'less than a minute' : plural(minutes, 'minute')} ${goal}, over ${plural(connections, 'connection')}.`}
+        {deliberate > 0 && ` ${deliberate} more ${deliberate === 1 ? 'was' : 'were'} for what you or an agent did.`}
+      </p>
+      {callers.length > 0 && (
+        <details className="mt-1">
+          <summary className="cursor-pointer hover:text-foreground">By part of Overdeck</summary>
+          <table className="mt-2 tabular-nums">
+            <thead>
+              <tr className="text-left">
+                <th className="pr-6 font-medium">Part</th>
+                <th className="pr-6 font-medium">Process</th>
+                <th className="pr-6 text-right font-medium">Automatic</th>
+                <th className="pr-6 text-right font-medium">You or an agent</th>
+                <th className="text-right font-medium">Connections</th>
+              </tr>
+            </thead>
+            <tbody>
+              {callers.map((row) => (
+                <tr key={`${row.from} ${row.caller}`}>
+                  <td className="pr-6 font-mono-ui text-foreground">{row.caller}</td>
+                  <td className="pr-6">{row.from === 'deacon' ? 'Deacon' : 'Server'}</td>
+                  <td className="pr-6 text-right">{row.automatic}</td>
+                  <td className="pr-6 text-right">{row.deliberate}</td>
+                  <td className="text-right">{row.connections}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+    </div>
   );
 }

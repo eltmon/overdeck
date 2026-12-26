@@ -83,6 +83,8 @@ const isRead = (kind: CallClass): boolean => kind === 'pulse' || kind === 'backg
 export class GitHubBudget implements BudgetDoor {
   readonly from = 'server';
   readonly enforced: boolean;
+  /** The server and every Deacon that used this budget. */
+  readonly processIds = new Set<number>([process.pid]);
   readonly #startedAt: number;
   readonly #startEnds: number;
   readonly #log: (line: string) => void;
@@ -113,6 +115,7 @@ export class GitHubBudget implements BudgetDoor {
 
   /** Null: send it. Else the time (ms) before which asking again is pointless. Takes one place when it returns null, except for a deliberate call. */
   enter(call: BudgetCall, now: number = Date.now()): number | null {
+    this.processIds.add(Number.parseInt(call.id, 10));
     this.#refill(now);
     this.#forgetOld(now);
     const inStart = now < this.#startEnds;

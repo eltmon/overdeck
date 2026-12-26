@@ -103,6 +103,8 @@ export interface NetworkStatus {
   gitHub: NetworkGitHubStatus | null
   /** Null when nothing is held: a normal start, or the operator resumed it. */
   held: HeldStart | null
+  /** What this start asked GitHub. Absent from an older server; null in a peer dashboard. */
+  gitHubStart?: GitHubStartReport | null
 }
 
 /** `POST /api/network/resume-held`: 202 with this, or 409 `{ error, code: "nothing-held" }`. */
