@@ -127,8 +127,8 @@ async function cleanupLabelsGitHub(ctx: LifecycleContext, addMerged: boolean): P
 async function cleanupLabelsLinear(ctx: LifecycleContext, apiKey: string, addMerged: boolean): Promise<StepResult> {
   const step = 'label-cleanup:merged';
   try {
-    const { LinearClient } = await import('@linear/sdk');
-    const client = new LinearClient({ apiKey });
+    const { createLinearClient } = await import('../tracker/linear-client.js');
+    const client = createLinearClient(apiKey);
 
     const issueNum = extractNumber(ctx.issueId);
     const teamKey = extractPrefix(ctx.issueId);

@@ -26,11 +26,12 @@
  * response body or Linear's own error text (D-17). The connect Worker's client
  * (`services/connect/src/integrations/linear-api.ts`) is the pattern; the machine cannot import it.
  */
+import { outboundCall } from '../../../lib/network/outbound.js';
+import { isLinearMutation, LINEAR_GRAPHQL_URL } from '../../../lib/tracker/linear-client.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 import { ProviderUnauthorizedError } from './integration-tokens.js';
 
-export const LINEAR_GRAPHQL_URL = 'https://api.linear.app/graphql';
 /** Every Linear call from the machine is aborted after this long. */
 export const LINEAR_CALL_TIMEOUT_MS = 10_000;
 
@@ -41,8 +42,9 @@ export class LinearApiError extends Error {
   constructor(
     readonly code: LinearApiErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'LinearApiError';
   }
 }
@@ -135,7 +137,7 @@ export async function linearGraphql(
   let text: string;
   try {
     // The body is read inside the limit too, so a stalled body cannot hang the intake.
-    ({ status, text } = await withRequestLimit('Linear GraphQL', LINEAR_CALL_TIMEOUT_MS, async (signal) => {
+    ({ status, text } = await withRequestLimit('Linear GraphQL', LINEAR_CALL_TIMEOUT_MS, (signal) => outboundCall(LINEAR_GRAPHQL_URL, { signal, write: isLinearMutation(query) }, async () => {
       const res = await fetchFn(LINEAR_GRAPHQL_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
@@ -143,9 +145,9 @@ export async function linearGraphql(
         signal,
       });
       return { status: res.status, text: await res.text() };
-    }));
+    })));
   } catch (error) {
-    throw new LinearApiError('unavailable', error instanceof RequestTimeLimitError ? 'Linear did not answer in time' : 'Linear could not be reached');
+    throw new LinearApiError('unavailable', error instanceof RequestTimeLimitError ? 'Linear did not answer in time' : 'Linear could not be reached', { cause: error });
   }
   if (status === 401) throw new ProviderUnauthorizedError('Linear refused the integration access token');
   if (status !== 200) throw new LinearApiError('unavailable', `Linear answered HTTP ${status}`);

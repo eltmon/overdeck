@@ -48,8 +48,8 @@ const MAX_SINGLE_LOOKUPS_PER_PASS = 8;
 const NO_ANSWER_WAIT = { firstMs: 30_000, maxMs: 5 * 60_000 };
 
 export type IssueLookupFailure = 'not-found' | 'unavailable';
-/** `partial`: read without its body. `passing`: a "not found" this tracker client also gives for an outage. */
-type LookupResult = { kind: 'found'; issue: Issue; partial?: true } | { kind: IssueLookupFailure; passing?: true };
+/** `partial`: read without its body. */
+type LookupResult = { kind: 'found'; issue: Issue; partial?: true } | { kind: IssueLookupFailure };
 type Lookups = Map<string, LookupResult>;
 
 const resolvedIssues = new Map<string, { issue: Issue; at: number; partial: boolean }>();
@@ -95,11 +95,7 @@ async function lookupIssue(issueId: string): Promise<LookupResult> {
     if (!tracker) return { kind: 'unavailable' };
     return { kind: 'found', issue: await Effect.runPromise(tracker.getIssue(issueId).pipe(Effect.timeout(LOOKUP_TIMEOUT))) };
   } catch (error) {
-    if ((error as { _tag?: unknown } | null)?._tag === 'IssueNotFoundError') {
-      // The Rally and Linear clients also say "not found" when a request failed.
-      const type = resolveTrackerType(issueId);
-      return { kind: 'not-found', ...(type === 'rally' || type === 'linear' ? { passing: true as const } : {}) };
-    }
+    if ((error as { _tag?: unknown } | null)?._tag === 'IssueNotFoundError') return { kind: 'not-found' };
     if (trackerGaveNoAnswer(error)) throw error;
     return { kind: 'unavailable' };
   }
@@ -215,7 +211,7 @@ function remember(key: string, result: LookupResult): void {
     failedLookups.delete(key);
     return;
   }
-  const ttl = result.kind === 'not-found' && !result.passing ? NOT_FOUND_RETRY_MS : FAILURE_RETRY_MS;
+  const ttl = result.kind === 'not-found' ? NOT_FOUND_RETRY_MS : FAILURE_RETRY_MS;
   failedLookups.set(key, { at: Date.now(), until: Date.now() + ttl, kind: result.kind });
 }
 

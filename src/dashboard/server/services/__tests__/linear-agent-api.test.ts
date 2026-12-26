@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type IntegrationAccessToken, ProviderUnauthorizedError } from '../integration-tokens.js';
-import { createLinearAgentApi, LINEAR_CALL_TIMEOUT_MS, LINEAR_GRAPHQL_URL, LinearApiError } from '../linear-agent-api.js';
+import { createLinearAgentApi, LINEAR_CALL_TIMEOUT_MS, LinearApiError } from '../linear-agent-api.js';
+import { LINEAR_GRAPHQL_URL } from '../../../../lib/tracker/linear-client.js';
 
 const TOKEN_VALUE = 'lin_oauth_secret_token_value_0123456789';
 const APP_USER = 'app-user-1';

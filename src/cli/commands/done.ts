@@ -83,8 +83,8 @@ export function trackerSummaryLine(trackerUpdated: boolean, kept: boolean): stri
 
 export async function updateLinearToInReview(apiKey: string, issueIdentifier: string, comment?: string): Promise<boolean> {
   try {
-    const { LinearClient } = await import('@linear/sdk');
-    const client = new LinearClient({ apiKey });
+    const { createLinearClient } = await import('../../lib/tracker/linear-client.js');
+    const client = createLinearClient(apiKey);
     const searchResults = await client.searchIssues(issueIdentifier, { first: 1 });
     const searchHit = searchResults.nodes.find(
       (i) => i.identifier.toUpperCase() === issueIdentifier.toUpperCase(),
@@ -217,8 +217,8 @@ async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
   const apiKey = await Effect.runPromise(getLinearApiKey());
   if (!apiKey) return null;
   try {
-    const { LinearClient } = await import('@linear/sdk');
-    const client = new LinearClient({ apiKey });
+    const { createLinearClient } = await import('../../lib/tracker/linear-client.js');
+    const client = createLinearClient(apiKey);
     const { extractPrefix } = await import('../../lib/issue-id.js');
     const issueNum = extractNumber(issueId);
     const teamKey = extractPrefix(issueId);
