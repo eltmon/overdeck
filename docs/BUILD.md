@@ -273,8 +273,10 @@ dist/
 ```
 
 - `dashboard/public/assets/` also carries named `vendor-react-*.js`,
-  `vendor-query-*.js` and `vendor-motion-*.js` chunks (Rolldown
-  `codeSplitting.groups`, PAN-6444) plus hundreds of on-demand route,
+  `vendor-query-*.js` and `vendor-motion-*.js` chunks, `boot-vendor-*.js` with the
+  other libraries of the entry page, and up to four `command-deck*-*.js` for the
+  Command Deck (Rolldown
+  `codeSplitting.groups`, PAN-6444, PAN-7369) plus hundreds of on-demand route,
   dialog and library chunks that load only when a tab actually navigates
   or opens them; run `node src/dashboard/frontend/scripts/initialLoadReport.mjs`
   to list what the entry page still fetches eagerly.

@@ -7,7 +7,14 @@
  * (`frontend/compressAssets.ts`); nothing is compressed per request, and API
  * answers are never compressed. `index.html` names the current files, so it is
  * never cached: an old one would load an old build.
+ *
+ * After a start the main thread is busy, and every step of an answer waits for
+ * its turn. So the files that `index.html` names are kept in memory and answered
+ * in one step (PAN-7369).
  */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { Effect, FileSystem } from 'effect';
 import { HttpServerResponse } from 'effect/unstable/http';
 
@@ -28,6 +35,49 @@ export function acceptsGzip(header: string | undefined): boolean {
   });
 }
 
+interface KeptFile { readonly body: Uint8Array; readonly contentType: string; readonly gzip: boolean }
+
+/** By path below the static root (`assets/index-abc.js`). */
+let keptFiles: ReadonlyMap<string, KeptFile> = new Map();
+
+function assetResponse({ body, contentType, gzip }: KeptFile) {
+  return HttpServerResponse.uint8Array(body, {
+    contentType,
+    headers: { 'Cache-Control': IMMUTABLE, Vary: 'Accept-Encoding', ...(gzip ? { 'Content-Encoding': 'gzip' } : {}) },
+  });
+}
+
+function contentTypeOf(path: string): string | undefined {
+  return CONTENT_TYPES[path.slice(path.lastIndexOf('.') + 1)];
+}
+
+/**
+ * Keep the scripts and stylesheets that `index.html` names: the gzip copy, or
+ * the file itself when it has none. `index.html` is not kept, because a
+ * workspace dashboard rebuilds it under a running server. Never throws: without
+ * a built frontend nothing is kept.
+ */
+export async function keepFirstPageFiles(staticRoot: string): Promise<void> {
+  const html = await readFile(join(staticRoot, 'index.html'), 'utf8').catch(() => '');
+  const names = new Set(Array.from(html.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g), (match) => match[1]!));
+  const kept = new Map<string, KeptFile>();
+  await Promise.all([...names].map(async (name) => {
+    const contentType = contentTypeOf(name);
+    if (!contentType) return;
+    const compressed = await readFile(join(staticRoot, `${name}.gz`)).catch(() => null);
+    const body = compressed ?? await readFile(join(staticRoot, name)).catch(() => null);
+    if (body) kept.set(name, { body, contentType, gzip: compressed !== null });
+  }));
+  keptFiles = kept;
+}
+
+/** The answer from memory, or null when the file is not kept or the client refuses the kept gzip copy. */
+export function keptFileResponse(relativePath: string, acceptEncoding: string | undefined): HttpServerResponse.HttpServerResponse | null {
+  const file = keptFiles.get(relativePath.split('\\').join('/'));
+  if (!file || (file.gzip && !acceptsGzip(acceptEncoding))) return null;
+  return assetResponse(file);
+}
+
 /** The answer for one file; `relativePath` is its path below the static root. */
 export const staticFileResponse = Effect.fn(function* (filePath: string, relativePath: string, acceptEncoding: string | undefined) {
   if (filePath.endsWith('index.html')) {
@@ -35,14 +85,14 @@ export const staticFileResponse = Effect.fn(function* (filePath: string, relativ
   }
   if (!relativePath.split('\\').join('/').startsWith('assets/')) return yield* HttpServerResponse.file(filePath);
 
-  const contentType = CONTENT_TYPES[filePath.slice(filePath.lastIndexOf('.') + 1)];
+  const contentType = contentTypeOf(filePath);
   if (!contentType) return HttpServerResponse.setHeader(yield* HttpServerResponse.file(filePath), 'Cache-Control', IMMUTABLE);
 
-  const headers = { 'Cache-Control': IMMUTABLE, Vary: 'Accept-Encoding' };
-  const compressed = `${filePath}.gz`;
-  const fileSystem = yield* FileSystem.FileSystem;
-  if (acceptsGzip(acceptEncoding) && (yield* fileSystem.exists(compressed).pipe(Effect.orElseSucceed(() => false)))) {
-    return HttpServerResponse.setHeaders(yield* HttpServerResponse.file(compressed), { ...headers, 'Content-Encoding': 'gzip', 'Content-Type': contentType });
+  if (acceptsGzip(acceptEncoding)) {
+    // Read whole: a stream needs a turn of the main thread for every 64 KB.
+    const fileSystem = yield* FileSystem.FileSystem;
+    const body = yield* fileSystem.readFile(`${filePath}.gz`).pipe(Effect.orElseSucceed(() => null));
+    if (body) return assetResponse({ body, contentType, gzip: true });
   }
-  return HttpServerResponse.setHeaders(yield* HttpServerResponse.file(filePath), headers);
+  return HttpServerResponse.setHeaders(yield* HttpServerResponse.file(filePath), { 'Cache-Control': IMMUTABLE, Vary: 'Accept-Encoding' });
 });

@@ -563,9 +563,14 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     return persisted ?? defaultExpandedFromState(feature.stateLabel);
   });
   const [detailIdentifiers, setDetailIdentifiers] = useState<ProjectFeatureResourceIdentifiers | null>(null);
+  // PAN-7369: the menu asks the server about the issue's agent, so it mounts when it is first opened.
+  // After that it stays, because it holds the dialogs that its actions open.
+  const [menuOpened, setMenuOpened] = useState(false);
+  const hasContainers = (feature.resourceDetails?.dockerContainerCount ?? 0) > 0;
 
   useEffect(() => {
-    if (!expanded) return;
+    // Only the Containers group shows these details.
+    if (!expanded || !hasContainers) return;
     if (!feature.issueId) return;
     if (detailIdentifiers) return;
 
@@ -586,7 +591,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     return () => {
       cancelled = true;
     };
-  }, [expanded, feature.issueId, detailIdentifiers]);
+  }, [expanded, hasContainers, feature.issueId, detailIdentifiers]);
 
   // PAN-4201: docker is the one fact both the resource cluster and the
   // expanded Containers group could show — omit it from the cluster exactly
@@ -661,7 +666,6 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const shouldShowUatStack = expanded && isReady && Boolean(feature.resourceDetails?.hasWorkspace);
   // Any expanded row with a workspace queries (not just merge-ready), so
   // FeatureAppLink can render during work phase; collapsed rows never poll.
-  const hasContainers = (feature.resourceDetails?.dockerContainerCount ?? 0) > 0;
   const workspaceQuery = useWorkspaceQuery(feature.issueId, {
     enabled: expanded && Boolean(feature.resourceDetails?.hasWorkspace),
     // Without a container there is no app link to keep current. The project list, read every 30 s, brings the
@@ -706,7 +710,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     : null;
 
   return (
-    <ContextMenuRoot>
+    <ContextMenuRoot onOpenChange={(open) => { if (open) setMenuOpened(true); }}>
       <IssueView
         issueId={feature.issueId}
         density={expanded ? 'cockpit' : 'rail'}
@@ -960,7 +964,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
         /></div>
       )}
     </IssueView>
-    <FeatureContextMenu
+    {menuOpened && <FeatureContextMenu
       feature={feature}
       workSessionId={workSessionId}
       hasJsonl={hasJsonl}
@@ -970,7 +974,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
       onResumeSession={onResumeSession}
       onRestartSession={onRestartSession}
       onOpenPlanDialog={onOpenPlanDialog}
-    />
+    />}
   </ContextMenuRoot>
 );
 }

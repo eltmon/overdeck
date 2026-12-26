@@ -186,9 +186,23 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   cache entry. A tab open sends about 45 REST requests in one React commit. On an
   HTTP/1.1 origin the browser sends 6 at a time, and on HTTP/2 the burst reaches the
   server together, so a request issued late in it waits 1 to 2 s. `WsTransport` sends
-  no RPC until the session mint returns, so the mint must go first. The
-  shared-conversation route (`#/shared/<code>`) sends neither request. New code that
+  no RPC until the session mint returns, so the mint must go first. Right after it, on
+  every page with the desktop shell, go the two reads that the first rows wait for: the
+  issue list and `GET /api/registered-projects`, prefetched as `['command-deck-projects']`
+  (PAN-7369). `/m`, `/popout`, `/terminal`, `/review` and `?terminal=` get no prefetch.
+  A prefetch that failed before the session was there is sent again after the mint. The
+  shared-conversation route (`#/shared/<code>`) sends none of these requests. New code that
   must beat the burst belongs in `startBootRequests`, not in a component effect.
+- One read per page start (PAN-7369): readers of the same address join a request that is
+  under way, and never reuse an answer that has arrived, because a read after a save must
+  not show the old value. `fetchProjects` gets the projects through the
+  `['registered-projects']` query with `staleTime: 0`. So the project poll
+  refetches that query every 30 s, and an outage puts it into an error state although the
+  list is still there: a reader that replaces its content on an error checks
+  `isLoadingError` (nothing was ever loaded), not `isError`. `readSettings()`
+  (`src/dashboard/frontend/src/lib/settingsRead.ts`) does the same for `GET /api/settings`;
+  use it for a read that can run while the page starts. The version in the left column's
+  footer comes from the `['backend-health']` poll.
 - The snapshot's agent `status` is derived when it is served, not copied from the stored
   record (#4098). A row stored as `running`/`starting` with no non-exited pane in the
   backend inventory is served `stopped`. Every agent-to-pane join in the server, including
@@ -1589,7 +1603,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 - **Streamed deltas reach only the open conversation.** A delta is a `setQueryData` on `['conversation-messages', name]`; it re-renders `ConversationPanel` and its timeline. `ComposerFooter` and `ConversationListItem` are memoized, so their props must stay identity-stable: `useStableComposerProps` gives the composer a send callback that reads the latest messages from a ref, and `useConversationMutations` returns one memoized object built from the mutations' stable `.mutate` functions. Archive- and stop-pending state are not per instance: the archive and stop mutations carry `mutationKey: ['conversation-archive']` and `mutationKey: ['conversation-stop']`, every hook instance reads the pending names from the MutationCache with `useMutationState`, and the returned object changes identity only when one of those lists changes (PAN-4584). Both mutations' `onSuccess` await the `['conversations']` invalidate promise before their side effects, so pending lasts until the refetch lands, not just until the POST resolves (PAN-4626).
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
-- **The page's files are kept and compressed (PAN-7177).** `server/static-file.ts` sends everything under `/assets/` with `Cache-Control: immutable`, because those names change with the content, and `index.html` with `no-store`. `vite build` writes a gzip copy beside each script and stylesheet of 1 KB or more (`frontend/compressAssets.ts`), and the server sends that copy to a client that accepts it. Nothing is compressed per request, and API answers never are: Node's `fetch` can lose a gzip answer when a time limit fires (PAN-7164).
+- **The page's files are kept and compressed (PAN-7177).** `server/static-file.ts` sends everything under `/assets/` with `Cache-Control: immutable`, because those names change with the content, and `index.html` with `no-store`. `vite build` writes a gzip copy beside each script and stylesheet of 1 KB or more (`frontend/compressAssets.ts`), and the server sends that copy to a client that accepts it. Nothing is compressed per request, and API answers never are: Node's `fetch` can lose a gzip answer when a time limit fires (PAN-7164). The scripts and stylesheets that `index.html` names are read into memory before the server binds (`keepFirstPageFiles`, about 1.4 MB) and answered from there in one step, because every step of an answer waits while the main thread is busy after a start (PAN-7369). Another compressed file is one read, not a stream of 64 KB pieces. `index.html` itself is read for every request, so a rebuilt page is served at once. All of this happens inside the route `GET *`, behind the same checks as every request.
 - **"Needs you" is pushed, not polled (PAN-7177).** Nine feeds stand behind it: `conversations/pending-input`, `agent-requests`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `budgets/holds`, `usage-limit-hold`, `backend-restart-recovery` and `fleet/needs-you`.
   - **Server.** `services/needs-you-state.ts` (on `services/watched-reads.ts`, which it shares with the status answers below) checks the sources every 5 s while at least one page holds `subscribeDomainEvents` with `needsYou: true`, once for all pages, and 0.5 s after a hook that reports a question or a permission prompt. When an answer differs, it raises the revision and emits `needs_you.changed` (in memory only). A source that fails, or gives no answer for 20 s, never delays another. The answer names it in `unanswered` and leaves its rows out; the page then polls the feeds' own routes until it is back. Free memory in the restart offer does not count as a change; its pressure band does.
   - **Older pages.** Only a page that subscribes with `needsYou: true` gets the event. A page cannot decode an event type that it does not know, so for a tab left open across an update, or an older phone app, each change would end its event stream.
@@ -1616,7 +1630,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 - **Two long lists send only what changed (PAN-7177):** the conversation list and the cost of every issue (`GET /api/costs/by-issue`). `lib/conversationListFetch.ts` is the one reader of the plain `GET /api/conversations`; a new reader of the `['conversations']` key uses its `fetchConversations`. `fetchCostsByIssue` (`components/frame/deck/useIssueCosts.ts`) is the one reader of the costs. Both come from `createListReader` (`lib/listDeltaFetch.ts`). It sends the mark of the list it holds in the header `x-overdeck-list-mark` (`new` at first), and the server's `createListDelta(<key field>)` (`services/list-delta.ts`) answers with the changed rows, and with all keys in order when a row came, went or moved.
   - **One state for all pages.** Each row has the number of its last change, and a mark is `<server run>-<number>`. The server keeps one copy of the list and nothing per page. Rows are compared field by field, not as JSON.
   - **The whole list** goes to a page without a mark, or with one from another server run (after a restart, or when the phone shows another machine). A client that sends no header gets it as before, and so does a request with a query (`?linked=0`, `?limit=`) or from an isolated agent. An older server ignores the header.
-- **A sidebar row reads little (PAN-7177).** An expanded issue row reads `workspaces/:id` every 5 minutes (`RESTING_ROW_REFETCH_MS`), and every 30 s only while the issue has a container or a running stack operation. A session row reads nothing: it shows the cost that an open issue view has loaded. The train chips read `GET /api/merge-train/generations?view=members`, which has only the fields a chip shows.
+- **A sidebar row reads little (PAN-7177).** An expanded issue row reads `workspaces/:id` every 5 minutes (`RESTING_ROW_REFETCH_MS`), and every 30 s only while the issue has a container or a running stack operation. A session row reads nothing: it shows the cost that an open issue view has loaded. The train chips read `GET /api/merge-train/generations?view=members`, which has only the fields a chip shows. The row's menu mounts when it is first opened, because it asks the server about the issue's agent (`has-session`); it then stays, because it holds the dialogs. An open row whose agent has stopped still asks once, because its chip says Resume or Start. A row reads `resource-details` only while its issue has containers. Home's browser card reads the dev servers of its five issues in one request (`GET /api/browser/dev-servers?issues=`), and takes the workspace addresses from the `['workspace', <issue>]` query that open rows read (PAN-7369).
 - **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only `notifications/pause`, which its desktop notifications obey, and `version` for reachability, both every 60 s. A refetch that a server event starts (a new agent, a new conversation, a reconnect) goes through `refetchWhenShown()` (`lib/refetchWhenShown.ts`): a hidden tab reads once, when it is shown. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
 - **Health and status polls live in leaf components (PAN-6445).** `App` only dispatches routes, once per page load, and returns `<DesktopApp />`, which the React Compiler compiles. The `backend-health`, `tracker-status` and `cliproxy-status` polls, both restart mutations and the dashboard-lifecycle read live in `App/AppHealthHosts.tsx` (`BackendHealthPoller`, `DegradedModeHost`, `MissingTrackerKeysBanner`, `CliproxyDownBanner`, `UpdateDialogHost`), so a poll result re-renders only its leaf and never `DesktopApp`. Relative-time labels (`AgentsMenu`, `StoppedAgentsBanner`, `HomePage`, and `ActivityFeed` at 15 s) take `now` from `useSharedTick()` (5 s by default), so they advance without a shell re-render.
 - **Timeline rows keep their identity across streaming deltas (PAN-6445).** `deriveMessagesTimelineRows` reuses message, work and compact-boundary rows through `WeakMap` caches in `MessagesTimeline.logic.ts`, keyed on the immutable `ChatMessage`, the first `WorkLogEntry` of a group and the `CompactBoundary`, so `memo(TimelineRowRenderer)` bails out for every unchanged row. Only the trailing in-progress assistant row renders as streaming (`findStreamingAssistantRowId`: the newest assistant row after the last user message, while it has no `completedAt`), because the Claude parser leaves `completedAt` unset on every assistant message that stopped for a tool call. Edit from here still reads the conversation-wide flag, and only the `working` row receives `workingPhase`.
@@ -1754,6 +1768,18 @@ ReactFlow, `react-markdown`, `react-rnd`, `@tanstack/react-virtual`, Effect)
 must never be added to a group, or it would ship eager again regardless of
 where it's imported from.
 
+**Few files (PAN-7369).** After a start the main thread is busy, and a browser asks
+for 6 files at a time, so many small files wait one after the other. The groups in
+`vite.config.ts` (`output.codeSplitting`) put what `index.html` needs into a few files:
+`vendor-react`, `vendor-query` and `vendor-motion`, then `boot-vendor` (every other
+library that the entry imports statically) and `boot-app` (the app's own code, which
+Rolldown writes into the entry file `index-*.js`). Rolldown's tag `$initial` marks those
+modules, so a library that only a lazy page uses cannot get in. `makeCommandDeckGroups()`
+puts everything else that `CommandDeck/index.tsx` imports into at most four files, split
+by whether Settings and the phone page (`MobileApp`) import it as well, so those two load
+nothing extra. Another lazy page that needs one module of the deck loads the whole file
+that holds it; the browser keeps that file.
+
 **The report.** `node src/dashboard/frontend/scripts/initialLoadReport.mjs`
 reads a built `dist/dashboard/public/index.html`, lists every asset reached
 through `<script src>`, `<link rel="modulepreload">` or
@@ -1765,7 +1791,10 @@ run (and prints `OVER BUDGET`) once the total exceeds it; `--forbid
 asset's text contains the selector. Use `.monaco-scrollable-element`, not
 `.monaco-editor`, as the Monaco CSS marker — `src/index.css` has an
 app-owned `.monaco-editor .code-changed-line` rule that stays eager by
-design, and would false-positive on the broader selector.
+design, and would false-positive on the broader selector. `--max-files <n>`
+fails when `index.html` names more files, and `--page <name>` (for example
+`CommandDeck`) prints the scripts and stylesheets that a lazy page adds, with
+their gzip bytes.
 
 **Recovery across a deploy.** A tab left open across a deploy keeps running
 its already-loaded bundle; the first time it lazily navigates to a route or

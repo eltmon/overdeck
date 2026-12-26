@@ -1,0 +1,19 @@
+/** The project registry behind the shared `['registered-projects']` query (`GET /api/registered-projects`). */
+import { fetchWithTimeout } from './apiFetch';
+
+export interface RegisteredProject {
+  key: string;
+  name?: string;
+  path: string;
+  /** Every issue prefix of the project, upper-case (PAN-6887). */
+  issuePrefixes?: string[];
+}
+
+export async function fetchRegisteredProjects(): Promise<RegisteredProject[]> {
+  // Bounded: every reader of the query joins this read, so a hung one would hold them all (PAN-3527).
+  const res = await fetchWithTimeout('/api/registered-projects');
+  if (!res.ok) throw new Error('Failed to fetch registered projects');
+  const data = await res.json();
+  if (!Array.isArray(data)) throw new Error('Invalid registered projects response');
+  return data;
+}

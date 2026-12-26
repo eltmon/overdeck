@@ -2,6 +2,7 @@
  * Dev-server routes (PAN-6047 WI-3, PRD §5.2).
  *
  *   GET  /api/browser/dev-servers?issue=&conversation=&all=1  → BrowserDevServerList   (read:state)
+ *   GET  /api/browser/dev-servers?issues=PAN-1,PAN-2          → the lists of 1 to 10 issues in one, operator only (PAN-7369)
  *   POST /api/browser/dev-servers/stop  { pid, port, environmentId? } → 204          (admin)
  *        400 bad_request, 404 not-found, 409 shared-group, 501 unsupported, 502 signal-failed (WI-4, D-16);
  *        with environmentId the stop is forwarded to that machine's door (WI-17), 503 machine-offline
@@ -9,11 +10,12 @@
  * The caller comes from the credential (`resolveBrowserCaller`): the operator may ask for any
  * owner or for `all=1`; an agent only for an owner in its scopes (none given: its first scope),
  * and `all=1` is refused 403 `browser_no_scope`. A paired phone reads like the operator
- * (PAN-6051 D-1). Any other credential is 403 `browser_agent_only`. At most one of `issue`, `conversation` and `all` (400 otherwise).
+ * (PAN-6051 D-1). Any other credential is 403 `browser_agent_only`. At most one of `issue`, `issues`, `conversation` and `all` (400 otherwise).
  */
 import {
   BrowserStopDevServerInput,
   parseLinkedConversationName,
+  type BrowserDevServerList,
   type BrowserStopDevServerError,
   type BrowserTabOwner,
 } from '@overdeck/contracts';
@@ -31,7 +33,7 @@ import {
 import { readBrowserConfig } from '../../../lib/browser/config.js';
 import { attributeProcess, loadAttributionInputs } from '../../../lib/browser/dev-servers/attribution.js';
 import { listPreviewPorts } from '../../../lib/browser/dev-servers/configured-ports.js';
-import { DevServers, type DevServerQuery, type DevServersDeps } from '../../../lib/browser/dev-servers/dev-servers.js';
+import { DevServers, type DevServersDeps } from '../../../lib/browser/dev-servers/dev-servers.js';
 import { sharedLocalhostLabelProxy } from '../../../lib/browser/dev-servers/label-proxy.js';
 import { collectListeners } from '../../../lib/browser/dev-servers/listeners.js';
 import { DevServerStopError, stopDevServer } from '../../../lib/browser/dev-servers/stop-server.js';
@@ -143,19 +145,40 @@ const defaultDeps: BrowserDevServersRouteDeps = {
 
 const json = (body: unknown, status = 200) => jsonResponse(body, { status });
 
-type QueryAnswer = { readonly owner: BrowserTabOwner | null; readonly all: boolean } | { readonly error: string };
+type QueryAnswer =
+  | { readonly owner: BrowserTabOwner | null; readonly all: boolean }
+  | { readonly issues: ReadonlyArray<string> }
+  | { readonly error: string };
+
+const MAX_ISSUES = 10;
+/** Every tracker's form (PAN-1, US12345, a project's own pattern): a word that ends in a number. */
+const ISSUE_ID = /^[A-Z][A-Z0-9_-]*\d$/;
 
 function parseQuery(query: URLSearchParams): QueryAnswer {
   const issue = query.get('issue')?.trim();
   const conversation = query.get('conversation')?.trim();
+  const issuesValue = query.get('issues');
   const allValue = query.get('all');
   const all = allValue === '1' || allValue === 'true';
   if (allValue !== null && !all) return { error: 'all must be 1.' };
-  const filters = [issue, conversation].filter((value) => value !== undefined && value !== '').length + (all ? 1 : 0);
-  if (filters > 1) return { error: 'Give at most one of issue, conversation and all.' };
+  const filters = [issue, conversation].filter((value) => value !== undefined && value !== '').length + (all ? 1 : 0) + (issuesValue === null ? 0 : 1);
+  if (filters > 1) return { error: 'Give at most one of issue, issues, conversation and all.' };
+  if (issuesValue !== null) {
+    const issues = [...new Set(issuesValue.split(',').map((value) => value.trim().toUpperCase()))];
+    return issues.length <= MAX_ISSUES && issues.every((value) => ISSUE_ID.test(value))
+      ? { issues }
+      : { error: `issues must be 1 to ${MAX_ISSUES} issue ids, separated by commas.` };
+  }
   if (issue) return { owner: { kind: 'issue', issueId: issue.toUpperCase() }, all: false };
   if (conversation) return { owner: { kind: 'conversation', name: conversation }, all: false };
   return { owner: null, all };
+}
+
+/** The issues' lists as one. They share one port scan, so only rows and unreachable machines differ. */
+async function listIssues(devServers: DevServers, issues: ReadonlyArray<string>): Promise<BrowserDevServerList> {
+  const lists = await Promise.all(issues.map((issueId) => devServers.list({ owner: { kind: 'issue', issueId } })));
+  const unreachable = new Map(lists.flatMap((list) => list.unreachable).map((machine) => [machine.environmentId, machine]));
+  return { ...lists[0]!, servers: lists.flatMap((list) => list.servers), unreachable: [...unreachable.values()] };
 }
 
 export function makeBrowserDevServersRouteLayer(deps: BrowserDevServersRouteDeps = defaultDeps) {
@@ -177,21 +200,25 @@ export function makeBrowserDevServersRouteLayer(deps: BrowserDevServersRouteDeps
             ? PHONE_READS_AS_OPERATOR
             : await resolveBrowserCaller({ credential, agentHeader, trustedLocal: deps.trustedLocal(request) }, deps.callerDeps);
           if ('refused' in caller) return json({ error: caller.refused, message: caller.message }, 403);
-          let devQuery: DevServerQuery;
+          const devServers = deps.devServers();
+          let answer: () => Promise<BrowserDevServerList>;
           if (caller.kind === 'operator') {
-            devQuery = parsed.owner === null ? { all: true } : { owner: parsed.owner };
+            answer = () =>
+              'issues' in parsed
+                ? listIssues(devServers, parsed.issues)
+                : devServers.list(parsed.owner === null ? { all: true } : { owner: parsed.owner });
           } else {
-            if (parsed.all) {
-              return json({ error: 'browser_no_scope', message: 'Only the operator can list every dev server.' }, 403);
+            if ('issues' in parsed || parsed.all) {
+              return json({ error: 'browser_no_scope', message: 'Only the operator can list every dev server, or those of several issues.' }, 403);
             }
             const owner = parsed.owner ?? caller.scopes[0];
             if (owner === undefined || !callerReaches(caller, owner)) {
               return json({ error: 'browser_no_scope', message: `${caller.label} cannot list that owner's dev servers.` }, 403);
             }
-            devQuery = { owner };
+            answer = () => devServers.list({ owner });
           }
           try {
-            return json(await deps.devServers().list(devQuery));
+            return json(await answer());
           } catch (error) {
             return json({ error: 'browser_operation_failed', message: error instanceof Error ? error.message : String(error) }, 500);
           }

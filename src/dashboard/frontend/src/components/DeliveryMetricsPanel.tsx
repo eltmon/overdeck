@@ -332,7 +332,8 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
   const projectOf = new Map(attempts.map((attempt) => [attempt.issueId, attempt.projectKey]));
 
   // The registry is read only for All projects; a stale registry error never hides a selected project.
-  const registryError = !project && projectsQuery.isError;
+  // A failed refetch keeps the list, so only a list that never loaded counts (PAN-7369).
+  const registryError = !project && projectsQuery.isLoadingError;
   const pending = (!project && projectsQuery.isPending) || results.some((result) => result.isPending);
   const isDenied = (error: unknown) => [401, 403].includes(statusOf(error) ?? 0);
   const denied = results.some((result) => isDenied(result.error)) || (registryError && isDenied(projectsQuery.error));

@@ -485,13 +485,20 @@ export interface WorkspaceStackHealthBatchResponse {
   workspaces: Record<string, WorkspaceData>;
 }
 
+/** The one read of an issue's workspace; every surface that shows it shares the answer. */
+export function workspaceQueryOptions(issueId: string) {
+  return {
+    queryKey: ['workspace', issueId],
+    queryFn: () => fetchJson<WorkspaceData>(`/api/workspaces/${issueId}`),
+  };
+}
+
 export function useWorkspaceQuery(
   issueId: string,
   options?: Omit<UseQueryOptions<WorkspaceData>, 'queryKey' | 'queryFn'>,
 ): UseQueryResult<WorkspaceData> {
   return useQuery({
-    queryKey: ['workspace', issueId],
-    queryFn: () => fetchJson<WorkspaceData>(`/api/workspaces/${issueId}`),
+    ...workspaceQueryOptions(issueId),
     refetchInterval: 30_000,
     ...options,
   });

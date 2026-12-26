@@ -93,7 +93,9 @@ export function CommandDeck({
   const { projectsWithSessions } = useDeckProjects();
   const { issueCosts, issueCostDetails } = useIssueCosts();
 
-  const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isError: registeredProjectsError, refetch: refetchRegisteredProjects } = useQuery({
+  // isLoadingError, not isError: the project poll refetches this query, and a failed refetch keeps the
+  // list. The Stage must stay then, with its tabs and unsaved text (PAN-7369).
+  const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isLoadingError: registeredProjectsError, refetch: refetchRegisteredProjects } = useQuery({
     queryKey: ['registered-projects'],
     queryFn: fetchRegisteredProjects,
     staleTime: 60000,

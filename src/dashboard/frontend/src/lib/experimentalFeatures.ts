@@ -1,5 +1,5 @@
 import type { Tab } from '../components/Header';
-import type { SettingsConfig } from '../components/Settings/types';
+import { readSettings } from './settingsRead';
 
 export const EXPERIMENTAL_TAB_IDS = new Set<Tab>([
   'agents',
@@ -13,10 +13,8 @@ export const EXPERIMENTAL_TAB_IDS = new Set<Tab>([
 ]);
 
 export async function fetchExperimentalFeaturesEnabled(): Promise<boolean> {
-  const res = await fetch('/api/settings');
-  if (!res.ok) return false;
-  const settings = await res.json() as SettingsConfig;
-  return Boolean(settings.experimental?.experimentalFeatures);
+  const settings = await readSettings();
+  return Boolean(settings?.experimental?.experimentalFeatures);
 }
 
 export function isExperimentalTab(tab: Tab): boolean {
