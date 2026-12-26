@@ -33,6 +33,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/issues', scope: 'read:state' },
   // PAN-5171: explicit so the `/api/issues/:id` row below never widens it (first match wins).
   { method: 'GET', path: '/api/issues/resource-allocated', scope: 'admin' },
+  // PAN-7396: open, closed or unknown for up to 200 issues, for the Deacon's reaper.
+  { method: 'GET', path: '/api/issues/states', scope: 'read:state' },
   // PAN-5171: one issue for the drawer, cockpit and phone sheet headers.
   { method: 'GET', path: '/api/issues/:id', scope: 'read:state' },
   // PAN-5219: the phone issue sheet's cost and checks sections.

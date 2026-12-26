@@ -6,6 +6,8 @@
  * issue bodies are left out: they are most of the bytes, and only an opened
  * issue page shows one.
  */
+import type { GitHubQuotaCaller } from '@overdeck/contracts';
+
 import { runGh } from '../github-quota/run-gh.js';
 import { readGraphqlRateLimit } from '../github-graphql-run.js';
 import type { Issue } from './interface.js';
@@ -62,10 +64,10 @@ function toIssue(node: IssueNode): Issue {
   };
 }
 
-/** `gh` exits 1 when one alias fails, and still prints the answer for all others. */
-async function runQuery(query: string): Promise<string> {
+/** One query, sent once. `gh` exits 1 when one alias fails, and still prints the answer for all others: that is returned. */
+export async function runPartialGraphql(query: string, caller: GitHubQuotaCaller): Promise<string> {
   try {
-    return (await runGh(['api', 'graphql', '-f', `query=${query}`], { caller: 'tracker-client', timeout: 15_000, onSuccess: readGraphqlRateLimit })).stdout;
+    return (await runGh(['api', 'graphql', '-f', `query=${query}`], { caller, timeout: 15_000, onSuccess: readGraphqlRateLimit })).stdout;
   } catch (error) {
     const stdout = (error as { stdout?: unknown }).stdout;
     if (typeof stdout === 'string' && hasData(stdout)) return stdout;
@@ -88,7 +90,7 @@ function hasData(stdout: string): boolean {
  */
 export async function readGitHubIssueBatch(
   refs: readonly GitHubIssueRef[],
-  run: (query: string) => Promise<string> = runQuery,
+  run: (query: string) => Promise<string> = (query) => runPartialGraphql(query, 'tracker-client'),
 ): Promise<GitHubIssueAnswer[]> {
   if (refs.length === 0) return [];
   if (refs.length > ISSUES_PER_REQUEST) throw new RangeError(`at most ${ISSUES_PER_REQUEST} issues in one request`);

@@ -568,8 +568,8 @@ describe('IssueDataService - scheduleNext suspension', () => {
     (service as any).started = true;
     (service as any).scheduleNext('linear');
 
-    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 30_000);
-    expect((service as any).trackers.linear.currentInterval).toBe(30_000);
+    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 60_000);
+    expect((service as any).trackers.linear.currentInterval).toBe(60_000);
   });
 
   it('resumes the normal interval after the suspension delay elapses and clears', async () => {
@@ -582,7 +582,7 @@ describe('IssueDataService - scheduleNext suspension', () => {
     setTimeoutSpy.mockClear();
     await vi.advanceTimersByTimeAsync(120_000);
 
-    expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 30_000);
+    expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 60_000);
   });
 
   it('falls back to the default interval when cache reads throw', () => {
@@ -592,8 +592,8 @@ describe('IssueDataService - scheduleNext suspension', () => {
     (service as any).started = true;
     (service as any).scheduleNext('linear');
 
-    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 30_000);
-    expect((service as any).trackers.linear.currentInterval).toBe(30_000);
+    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 60_000);
+    expect((service as any).trackers.linear.currentInterval).toBe(60_000);
   });
 });
 

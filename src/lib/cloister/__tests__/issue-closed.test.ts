@@ -63,11 +63,13 @@ vi.mock('../../../lib/shadow-utils.js', () => ({
 
 import {
   clearIssueClosedCache,
+  confirmClosedForRemoval,
   isIssueClosed,
   isTrackerIssueClosed,
   readLiveTrackerIssueState,
   TRACKER_CLOSED_CACHE_TTL_MS,
 } from '../issue-closed.js';
+import { setIssueStatesReader } from '../issue-state-index.js';
 import { LinearTracker } from '../../../lib/tracker/linear.js';
 
 /** A tracker that passes `instanceof LinearTracker` (the mocked class) with mocked reads. */
@@ -170,6 +172,45 @@ describe('issue closed detection', () => {
 
     expect(mocks.getIssueState).toHaveBeenCalledTimes(1);
     expect(mocks.execFileAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('what is remembered and what is asked (PAN-7396)', () => {
+  const noAnswer = () => Object.assign(new Error('gh failed'), { stderr: 'error connecting to api.github.com' });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearIssueClosedCache();
+    mocks.getShadowState.mockResolvedValue(null);
+    mocks.resolveTrackerType.mockReturnValue('github');
+    mocks.resolveGitHubIssue.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', number: 1613 });
+    mocks.appCoversRepo.mockResolvedValue(false);
+  });
+
+  it('does not remember a missing answer as open', async () => {
+    mocks.execFileAsync.mockRejectedValue(noAnswer());
+    await expect(isTrackerIssueClosed('PAN-1613')).resolves.toBe(false);
+    mocks.execFileAsync.mockResolvedValue({ stdout: JSON.stringify({ state: 'CLOSED' }), stderr: '' });
+    await expect(isTrackerIssueClosed('PAN-1613')).resolves.toBe(true);
+  });
+
+  it('never confirms a removal without an answer', async () => {
+    mocks.execFileAsync.mockRejectedValue(noAnswer());
+    await expect(confirmClosedForRemoval('PAN-1613')).resolves.toMatch(/no clear answer about PAN-1613/);
+  });
+
+  it.each([['open', false], ['closed', true]] as const)('an issue the dashboard calls %s costs no request', async (state, closed) => {
+    const release = setIssueStatesReader(() => new Map([['PAN-1613', state]]));
+    await expect(isIssueClosed('PAN-1613')).resolves.toBe(closed);
+    release();
+    expect(mocks.execFileAsync).not.toHaveBeenCalled();
+  });
+
+  it('asks the tracker about an issue the dashboard does not know', async () => {
+    const release = setIssueStatesReader(() => new Map([['PAN-1613', 'unknown']]));
+    mocks.execFileAsync.mockResolvedValue({ stdout: JSON.stringify({ state: 'CLOSED' }), stderr: '' });
+    await expect(isIssueClosed('PAN-1613')).resolves.toBe(true);
+    release();
   });
 });
 

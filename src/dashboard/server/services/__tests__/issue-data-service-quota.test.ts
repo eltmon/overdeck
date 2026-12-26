@@ -96,7 +96,7 @@ describe('IssueDataService GitHub poll during a quota pause (PAN-4264)', () => {
 
     (svc as any).started = true;
     (svc as any).scheduleNext('github');
-    expect((svc as any).trackers.github.currentInterval).toBe(30_000);
+    expect((svc as any).trackers.github.currentInterval).toBe(900_000);
     svc.stop();
   });
 

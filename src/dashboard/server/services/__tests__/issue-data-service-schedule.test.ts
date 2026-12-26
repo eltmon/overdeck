@@ -1,0 +1,357 @@
+/**
+ * PAN-7396: the issue poller reads a GitHub repository only after its issues
+ * changed, keeps what it knows while a tracker does not answer, and shows it
+ * again after a restart. Requests are counted at Octokit and at `fetch`.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  paginate: vi.fn(),
+  config: vi.fn(),
+  linearKey: vi.fn((): string | null => null),
+}));
+
+vi.mock('@octokit/rest', () => ({
+  Octokit: class {
+    issues = { listForRepo: vi.fn() };
+    paginate = mocks.paginate;
+  },
+}));
+vi.mock('../tracker-config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../tracker-config.js')>()),
+  getGitHubConfig: mocks.config,
+  getLinearApiKey: mocks.linearKey,
+  getRallyConfig: () => null,
+}));
+vi.mock('../jira-issue-poller.js', () => ({ fetchJiraDashboardIssues: async () => ({ rows: [], failures: [] }) }));
+
+import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
+import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
+import { currentNetworkLane, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { IssueDataService } from '../issue-data-service.js';
+
+const START = Date.UTC(2026, 11, 25, 12, 0);
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const iso = (ms: number) => new Date(ms).toISOString();
+const offline = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+
+/** `cache.db`, in memory, so a second service is a restart. */
+function memoryCache() {
+  const rows = new Map<string, { data: unknown; etag?: string; lastFetchedAt: string }>();
+  return {
+    rows,
+    getBackoffMs: () => 0,
+    getSuspensionMs: () => 0,
+    getRateLimit: () => null,
+    updateRateLimit: () => {},
+    isStale: () => true,
+    getEtag: (tracker: string, key: string) => rows.get(`${tracker}|${key}`)?.etag,
+    getStale: (tracker: string, key: string) => structuredClone(rows.get(`${tracker}|${key}`)) ?? null,
+    set: (tracker: string, key: string, data: unknown, options: { etag?: string } = {}) => { rows.set(`${tracker}|${key}`, { data, etag: options.etag, lastFetchedAt: iso(Date.now()) }); },
+    invalidate: (tracker: string) => { for (const key of rows.keys()) if (key.startsWith(`${tracker}|`)) rows.delete(key); },
+  };
+}
+
+/** GitHub: the issues of each repository, answered with ETags. */
+class FakeGitHub {
+  requests: Array<{ repo: string; state: string; since?: string; conditional: boolean; lane: string | undefined }> = [];
+  issues = new Map<string, Array<{ number: number; state: 'open' | 'closed'; updated_at: string }>>();
+  error: (() => Error) | null = null;
+  broken = new Set<string>();
+
+  paginate = async (_method: unknown, params: any, map: (response: unknown) => unknown[]) => {
+    this.requests.push({ repo: params.repo, state: params.state, since: params.since, conditional: !!params.headers, lane: currentNetworkLane() });
+    if (this.error) throw this.error();
+    if (this.broken.has(params.repo)) throw Object.assign(new Error('Bad gateway'), { status: 502, response: { headers: {} } });
+    const data = (this.issues.get(params.repo) ?? []).filter((issue) => issue.state === params.state)
+      .map((issue) => ({ title: `Issue ${issue.number}`, labels: [], html_url: '', created_at: iso(START - HOUR), body: '', ...issue }));
+    const etag = JSON.stringify([params.since ?? '', data]);
+    if (params.headers?.['If-None-Match'] === etag) throw Object.assign(new Error('Not modified'), { status: 304, response: { headers: {} } });
+    return map({ headers: { etag, 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' }, data });
+  };
+}
+
+/** The local GitHub state, as the pulse fills it. */
+function localState(answers: Map<string, string>) {
+  const listeners = new Set<(repositories: readonly string[]) => void>();
+  const refresh = vi.fn(async () => {});
+  setGitHubLocalState({
+    issuesChangedAt: (repository) => (answers.has(repository) ? { value: answers.get(repository)!, confirmedAt: Date.now(), restored: false } : null),
+    refresh,
+    onChange: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
+  } as Partial<GitHubLocalState> as GitHubLocalState);
+  return { refresh, listeners, tell: (repository: string, at: number) => { answers.set(repository, iso(at)); for (const listener of listeners) listener([repository]); } };
+}
+
+describe('IssueDataService polling (PAN-7396)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  let home: string;
+  let github: FakeGitHub;
+  let cache: ReturnType<typeof memoryCache>;
+  const services: IssueDataService[] = [];
+
+  const useRepos = (...names: string[]) => mocks.config.mockReturnValue({ token: 't', repos: names.map((repo) => ({ owner: 'o', repo, prefix: repo.toUpperCase() })) });
+  const start = async () => {
+    const service = new IssueDataService(cache as never);
+    services.push(service);
+    const inner = service as unknown as Record<string, () => unknown>;
+    for (const name of ['ensureShadowStateLoaded', 'schedulePlanningRefreshForIssues', 'scheduleDerivedStateRefreshForIssues']) vi.spyOn(inner, name).mockReturnValue(undefined);
+    await service.start();
+    return service;
+  };
+  const ids = (service: IssueDataService) => service.getIssues({ cycle: 'all', includeCompleted: true }).map((issue) => issue.identifier).sort();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    home = mkdtempSync(join(tmpdir(), 'pan-issue-schedule-'));
+    process.env.OVERDECK_HOME = home;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    github = new FakeGitHub();
+    mocks.paginate.mockReset().mockImplementation(github.paginate);
+    mocks.linearKey.mockReturnValue(null);
+    cache = memoryCache();
+    useRepos('a', 'b');
+    github.issues.set('a', [{ number: 1, state: 'open', updated_at: iso(START - HOUR) }]);
+    github.issues.set('b', [{ number: 2, state: 'open', updated_at: iso(START - HOUR) }]);
+  });
+
+  afterEach(async () => {
+    for (const service of services.splice(0)) service.stop();
+    setGitHubLocalState(null as never);
+    resetDataModeForTests();
+    resetNetworkCallsForTests();
+    resetBreakersForTests();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    await flushLedgerWrites();
+    vi.restoreAllMocks();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  describe('with a local GitHub state', () => {
+    it('asks nothing for an hour while no issue changes, for 27 repositories', async () => {
+      const names = Array.from({ length: 27 }, (_, index) => `r${index}`);
+      useRepos(...names);
+      localState(new Map(names.map((name) => [`o/${name}`, iso(START - HOUR)])));
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(github.requests).toHaveLength(54); // the very first read: nothing was cached
+
+      github.requests = [];
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(github.requests).toEqual([]);
+    });
+
+    it('reads only the repository that changed, at once, in the pulse lane, and a burst as one read', async () => {
+      const local = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      github.requests = [];
+
+      github.issues.set('b', [{ number: 2, state: 'closed', updated_at: iso(Date.now()) }]);
+      local.tell('o/b', Date.now());
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(github.requests.map(({ repo, state, lane }) => [repo, state, lane])).toEqual([['b', 'open', 'pulse'], ['b', 'closed', 'pulse']]);
+      expect(service.getIssues({ cycle: 'all', includeCompleted: true }).find((issue) => issue.identifier === 'B-2')).toMatchObject({ canonicalStatus: 'done' });
+
+      for (let i = 1; i <= 5; i += 1) local.tell('o/b', Date.now() + i);
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(github.requests).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(github.requests).toHaveLength(4);
+    });
+
+    it('waits for the state to know the repositories before the first poll', async () => {
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.requests = [];
+      const answers = new Map<string, string>();
+      const local = localState(answers);
+      local.refresh.mockImplementation(async () => { for (const name of ['o/a', 'o/b']) answers.set(name, iso(START - HOUR)); });
+
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(local.refresh).toHaveBeenCalledTimes(1);
+      expect(github.requests).toEqual([]);
+      expect(ids(service)).toEqual(['A-1', 'B-2']);
+    });
+
+    it('a changed issue costs one refresh and the read of its own repository', async () => {
+      const answers = new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]);
+      const local = localState(answers);
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      github.requests = [];
+
+      for (const tracker of ['github', 'linear', 'rally', 'jira']) await service.invalidateTracker(tracker, { issueId: 'A-1' });
+      expect(local.refresh).toHaveBeenCalledTimes(1);
+      expect(new Set(github.requests.map(({ repo }) => repo))).toEqual(new Set(['a']));
+    });
+
+    it('reads a changing repository at most every 15 minutes in low-data mode', async () => {
+      const local = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.requests = [];
+      setDataModeState({ setting: 'low', low: true, reason: 'test' });
+      for (let minute = 0; minute < 60; minute += 1) {
+        local.tell('o/a', Date.now());
+        await vi.advanceTimersByTimeAsync(MINUTE);
+      }
+      expect(github.requests.length).toBeLessThanOrEqual(8);
+      expect(github.requests.length).toBeGreaterThan(0);
+    });
+
+    it('stops listening when it stops', async () => {
+      const local = localState(new Map());
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(local.listeners.size).toBe(1);
+      service.stop();
+      expect(local.listeners.size).toBe(0);
+    });
+  });
+
+  describe('without a local GitHub state', () => {
+    it('reads each repository every 15 minutes, with ETags that match', async () => {
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.requests = [];
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(github.requests).toHaveLength(16);
+      expect(github.requests.every(({ conditional, lane }) => conditional && lane === 'background')).toBe(true);
+      expect(new Set(github.requests.filter(({ state }) => state === 'closed').map(({ since }) => since))).toEqual(new Set(['2026-12-11T00:00:00.000Z']));
+      expect(ids(service)).toEqual(['A-1', 'B-2']);
+    });
+
+    it('reads a repository soon after a webhook names it', async () => {
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      github.requests = [];
+      service.resetPollCadence('github', 'O/A');
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(github.requests.map(({ repo }) => repo)).toEqual(['a', 'a']);
+    });
+
+    it('an operator refresh reads every repository, and a full one leaves the ETags out', async () => {
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.requests = [];
+      await service.invalidateTracker('github', { operator: true });
+      expect(github.requests).toHaveLength(4);
+      expect(github.requests.every(({ conditional, lane }) => conditional && lane === 'foreground')).toBe(true);
+
+      github.requests = [];
+      await service.clearCacheAndRefresh();
+      expect(github.requests).toHaveLength(4);
+      expect(github.requests.some(({ conditional }) => conditional)).toBe(false);
+    });
+  });
+
+  describe('when GitHub does not answer', () => {
+    it('keeps the issues and their age, over a restart too, and asks ever more rarely', async () => {
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      const readAt = first.getDiagnostics().github.lastFetched;
+      expect(readAt).toBe(iso(START));
+
+      github.error = offline;
+      github.requests = [];
+      await vi.advanceTimersByTimeAsync(3 * HOUR);
+      expect(github.requests.length).toBeGreaterThan(0);
+      expect(github.requests.length).toBeLessThanOrEqual(12);
+      expect(ids(first)).toEqual(['A-1', 'B-2']);
+      expect(first.getDiagnostics().github).toMatchObject({ lastFetched: readAt, lastError: 'fetch failed', pollIntervalReason: 'failure-backoff' });
+      first.stop();
+
+      const second = await start();
+      expect(ids(second)).toEqual(['A-1', 'B-2']); // before any answer
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(ids(second)).toEqual(['A-1', 'B-2']);
+      expect(second.getDiagnostics().github.lastFetched).toBe(readAt);
+
+      await second.clearCacheAndRefresh();
+      await second.invalidateTracker('github');
+      expect(ids(second)).toEqual(['A-1', 'B-2']);
+      second.stop();
+      expect(ids(await start())).toEqual(['A-1', 'B-2']);
+    });
+
+    it('polls again as soon as the local state hears from GitHub', async () => {
+      const local = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      github.error = offline;
+      local.tell('o/a', Date.now());
+      await vi.advanceTimersByTimeAsync(2 * HOUR);
+
+      github.error = null;
+      github.issues.get('a')!.push({ number: 3, state: 'open', updated_at: iso(Date.now()) });
+      local.tell('o/a', Date.now());
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(ids(service)).toEqual(['A-1', 'A-3', 'B-2']);
+      expect(service.getDiagnostics().github.lastError).toBeNull();
+    });
+
+    it('one repository GitHub refuses keeps its rows and does not hold up the others', async () => {
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.broken.add('a');
+      github.issues.get('b')!.push({ number: 4, state: 'open', updated_at: iso(START) });
+      await vi.advanceTimersByTimeAsync(15 * MINUTE);
+      expect(ids(service)).toEqual(['A-1', 'B-2', 'B-4']);
+      expect(service.getDiagnostics().github.lastError).toBe('Bad gateway');
+    });
+
+    it('drops the rows of a repository that is no longer configured', async () => {
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      useRepos('b');
+      await vi.advanceTimersByTimeAsync(15 * MINUTE);
+      expect(ids(service)).toEqual(['B-2']);
+    });
+  });
+
+  describe('Linear', () => {
+    const answer = (nodes: unknown[]) => new Response(JSON.stringify({ data: { issues: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } }));
+
+    it('doubles its wait while nothing changes, and longer while nobody answers', async () => {
+      useRepos();
+      mocks.linearKey.mockReturnValue('key');
+      const issue = { id: '1', identifier: 'LIN-1', title: 'x', updatedAt: iso(START), state: { name: 'Todo', type: 'unstarted' } };
+      const fetchMock = vi.fn(async (_url: unknown, _init: unknown) => answer([issue]));
+      vi.stubGlobal('fetch', fetchMock);
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(ids(service)).toEqual(['LIN-1']);
+      expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(9);
+
+      fetchMock.mockReset().mockRejectedValue(offline());
+      await vi.advanceTimersByTimeAsync(3 * HOUR);
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(0);
+      expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(12);
+      expect(ids(service)).toEqual(['LIN-1']);
+      expect(service.getDiagnostics().linear.lastError).toBe('fetch failed');
+    });
+
+    it('is not asked at all in low-data mode', async () => {
+      useRepos();
+      mocks.linearKey.mockReturnValue('key');
+      const fetchMock = vi.fn(async () => answer([]));
+      vi.stubGlobal('fetch', fetchMock);
+      setDataModeState({ setting: 'low', low: true, reason: 'test' });
+      await start();
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+});
