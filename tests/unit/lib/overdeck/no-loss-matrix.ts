@@ -78,6 +78,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/backend-restart-recovery/resume-all',   kind: 'http', disposition: 'WRITE',      door: 'startBackendRestartResumeAll (PAN-5091): handleConversationResume one at a time, waiting under memory pressure' },
   { surface: 'POST /api/backend-restart-recovery/dismiss',      kind: 'http', disposition: 'WRITE',      door: 'dismissBackendRestartRecovery (PAN-5091): drop the in-memory offer' },
   { surface: 'POST /api/backend-restart-recovery/stop',         kind: 'http', disposition: 'WRITE',      door: 'stopBackendRestartResumeAll (PAN-5803): cancel Resume all before its next item, keep the offer' },
+  { surface: 'GET /api/network/status',                       kind: 'http', disposition: 'READ',       door: 'networkStatus (PAN-7396): data mode, hosts that do not answer, the GitHub reader, and what a low-data start holds' },
+  { surface: 'POST /api/network/resume-held',                  kind: 'http', disposition: 'WRITE',      door: 'releaseStartHold (PAN-7396): open the latch; what was held runs through its normal path, once' },
   { surface: 'GET /api/usage-limit-hold',                       kind: 'http', disposition: 'READ',       door: 'getUsageLimitHoldSnapshot (PAN-5856): sessions stopped on the usage-limit menu and the latest resume run' },
   { surface: 'POST /api/usage-limit-hold/resume-all',           kind: 'http', disposition: 'WRITE',      door: 'startUsageLimitResumeAll (PAN-5856): answer "Stop and wait", then send the continue message, one at a time behind the pressure wait' },
   { surface: 'POST /api/usage-limit-hold/stop',                 kind: 'http', disposition: 'WRITE',      door: 'stopUsageLimitResumeAll (PAN-5856): cancel before the next entry' },

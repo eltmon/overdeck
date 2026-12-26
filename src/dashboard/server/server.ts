@@ -235,6 +235,7 @@ import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
 import { githubAppRouteLayer } from './routes/github-app.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
+import { networkRouteLayer } from './routes/network.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
 import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
 import { budgetsRouteLayer } from './routes/budgets.js';
@@ -618,6 +619,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   githubAppRouteLayer,
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,
+  networkRouteLayer,
   usageLimitHoldRouteLayer,
   budgetsRouteLayer, // PAN-6517: budget holds, root credential only
   notificationsRouteLayer,

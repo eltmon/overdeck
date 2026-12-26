@@ -376,6 +376,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/backend-restart-recovery/dismiss', scope: 'operate' },
   // PAN-5803: stop a running Resume all, keeping the offer.
   { method: 'POST', path: '/api/backend-restart-recovery/stop', scope: 'operate' },
+  // PAN-7396: the network's state, and what a low-data start held.
+  { method: 'GET', path: '/api/network/status', scope: 'read:state' },
+  { method: 'POST', path: '/api/network/resume-held', scope: 'operate' },
   // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
   { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
   // PAN-6264: the machine-wide notification pause; phones read and change it.
