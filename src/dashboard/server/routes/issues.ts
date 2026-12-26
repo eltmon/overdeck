@@ -232,8 +232,6 @@ const getIssuesRoute = HttpRouter.add(
     const includeDescriptions = includeDescriptionsParam === '1' || includeDescriptionsParam === 'true';
 
     const issueDataService = getIssueDataService();
-    // PAN-4507: someone is reading the issue list — bring a backed-off GitHub poll forward.
-    issueDataService.resetPollCadence('github');
     const issues = issueDataService.getIssues({ cycle, includeCompleted });
     // PAN-6440: one config snapshot for the whole loop, so every lookup reads the same version.
     const projectsConfig = loadProjectsConfigSync();

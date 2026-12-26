@@ -247,7 +247,7 @@ describe('IssueDataService GitHub closed issue window', () => {
       octokit.issues.listForRepo,
       expect.objectContaining({
         state: 'closed',
-        since: '2026-06-19T12:00:00.000Z',
+        since: '2026-06-19T00:00:00.000Z',
       }),
       expect.any(Function),
     );
@@ -267,7 +267,7 @@ describe('IssueDataService GitHub closed issue window', () => {
       octokit.issues.listForRepo,
       expect.objectContaining({
         state: 'closed',
-        since: '2026-06-30T12:00:00.000Z',
+        since: '2026-06-30T00:00:00.000Z',
       }),
       expect.any(Function),
     );

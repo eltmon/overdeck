@@ -396,7 +396,7 @@ describe('runWebhookHandler', () => {
     it('keeps the issues cadence reset and HTTP 200 when delegation throws', async () => {
       delegateGitHub.mockRejectedValueOnce(new Error('unavailable'));
       expect((await send('issues')).status).toBe(200);
-      expect(resetPollCadence).toHaveBeenCalledWith('github');
+      expect(resetPollCadence).toHaveBeenCalledWith('github', 'acme/web');
       expect(resetPollCadence).toHaveBeenCalledBefore(delegateGitHub);
     });
 
@@ -429,7 +429,7 @@ describe('runWebhookHandler', () => {
 
       expect(response.status).toBe(200);
       expect(resetPollCadence).toHaveBeenCalledTimes(1);
-      expect(resetPollCadence).toHaveBeenCalledWith('github');
+      expect(resetPollCadence).toHaveBeenCalledWith('github', 'test-owner/test-repo');
     });
 
     it('does not reset the cadence for a check_run event', async () => {

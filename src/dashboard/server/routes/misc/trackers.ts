@@ -32,10 +32,10 @@ const postTrackersRefreshRoute = HttpRouter.add(
     try {
       const svc = getIssueDataService();
       await Promise.all([
-        svc.invalidateTracker('linear'),
-        svc.invalidateTracker('github'),
-        svc.invalidateTracker('rally'),
-        svc.invalidateTracker('jira'),
+        svc.invalidateTracker('linear', { operator: true }),
+        svc.invalidateTracker('github', { operator: true }),
+        svc.invalidateTracker('rally', { operator: true }),
+        svc.invalidateTracker('jira', { operator: true }),
       ]);
       return jsonResponse({ success: true });
     }    catch (error: unknown) {
