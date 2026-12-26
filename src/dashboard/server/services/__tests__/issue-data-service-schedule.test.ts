@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@octokit/rest', () => ({
   Octokit: class {
+    hook = { wrap: vi.fn() };
     issues = { listForRepo: vi.fn() };
     paginate = mocks.paginate;
   },
