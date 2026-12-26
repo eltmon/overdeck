@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-26T19:19:46.000Z · model: claude-opus-5-6 · open: 813_
+_Last sequenced: 2026-12-26T19:41:46.000Z · model: claude-opus-5-6 · open: 813_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -49,7 +49,7 @@ _Last sequenced: 2026-12-26T19:19:46.000Z · model: claude-opus-5-6 · open: 813
 | 42 | PAN-7372 | M | high | ok |  |  |  | Each start looks up session ids of 4,279 stopped agents before the server listens: 1.7 s or more; target 200 ms. |
 | 43 | PAN-7276 | S | high | ok |  |  | conversation-runtime (0.60) | The rewind snapshot rehashes every file before each message: 1.36 s and a core. Copying the worktree's index takes 0.05 s. |
 | 44 | PAN-7380 | M | high | ok |  |  |  | Checkpoint git writes are 51% of direct program starts, 23-31 ms each. Move the reads now, the checkpoint writes after PAN-7276. |
-| 45 | PAN-7387 | M | medium | ok |  |  | conversation-runtime (0.50) | Checkpoint git commands are half of all direct program starts, 23-31 ms each. Run them in the helper. PAN-7276 and PAN-7380 are on main. |
+| 45 | PAN-7387 | M | medium | ok |  |  | conversation-runtime (0.50) | Checkpoint git commands were half of all direct program starts. #7406 runs them in the helper and is on main; measure, then close. |
 | 46 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
 | 47 | PAN-4551 | L | high | ok |  |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 48 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
@@ -999,7 +999,7 @@ New follow-up of PAN-7253, placed directly after PAN-7276, which changes checkpo
 
 ### PAN-7387 (rank 45)
 
-Rank held. The two changes it waited for are on main: #7385 of PAN-7276 for checkpoint-manager.ts and #7386 of PAN-7380 for the input option of the helper, so it can start now. Measure the direct starts on a build that has PAN-7276 first. It removes 19.5 of 38.6 direct starts a minute. A lost helper must repeat the whole checkpoint once with a new index, or the checkpoint can miss files.
+Rank held. #7406 merged on 2026-12-26: a checkpoint starts its git commands in the helper, and a lost helper takes the whole checkpoint again. What is left is the check on the live server that the direct starts fell by about 19.5 a minute.
 
 ### PAN-7102 (rank 46)
 
@@ -1148,7 +1148,7 @@ New this pass, placed beside PAN-7212 because both turn input into the wrong act
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-26T19:19:46.000Z",
+  "generatedAt": "2026-12-26T19:41:46.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 813,
@@ -2652,8 +2652,8 @@ New this pass, placed beside PAN-7212 because both turn input into the wrong act
           "confidence": 0.5
         }
       ],
-      "why": "Checkpoint git commands are half of all direct program starts, 23-31 ms each. Run them in the helper. PAN-7276 and PAN-7380 are on main.",
-      "rationale": "Rank held. The two changes it waited for are on main: #7385 of PAN-7276 for checkpoint-manager.ts and #7386 of PAN-7380 for the input option of the helper, so it can start now. Measure the direct starts on a build that has PAN-7276 first. It removes 19.5 of 38.6 direct starts a minute. A lost helper must repeat the whole checkpoint once with a new index, or the checkpoint can miss files.",
+      "why": "Checkpoint git commands were half of all direct program starts. #7406 runs them in the helper and is on main; measure, then close.",
+      "rationale": "Rank held. #7406 merged on 2026-12-26: a checkpoint starts its git commands in the helper, and a lost helper takes the whole checkpoint again. What is left is the check on the live server that the direct starts fell by about 19.5 a minute.",
       "gate": "auto",
       "planning": "auto"
     },
