@@ -168,7 +168,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
       await vi.advanceTimersByTimeAsync(50_000);
       expect(github.requests).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(HOUR);
-      expect(github.requests).toHaveLength(4);
+      expect(github.requests).toHaveLength(2);
     });
 
     it('waits for the state to know the repositories before the first poll', async () => {

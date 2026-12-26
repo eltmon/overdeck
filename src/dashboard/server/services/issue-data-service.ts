@@ -3,7 +3,7 @@
  *
  * Replaces the inline fetching in /api/issues with:
  * - Background polling per tracker on independent timers
- * - GitHub REST + ETags (304s are FREE, don't count against rate limit)
+ * - GitHub REST: in full once, then only what changed, with ETags (304s are free)
  * - Linear incremental fetching via updatedAt filter
  * - Rally TTL-based caching
  * - Change detection + event store push (via onIssuesChanged callback)
