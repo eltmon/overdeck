@@ -4,7 +4,7 @@
  * nor among the lately finished ones: it then finished long ago, and stays so
  * until the state shows it open again.
  */
-import type { PullRequestKey } from '@overdeck/contracts';
+import type { PullRequestKey, PullRequestSnapshot } from '@overdeck/contracts';
 
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { listAllPullRequestLinks } from '../../../lib/overdeck/conversation-pull-requests.js';
@@ -30,6 +30,14 @@ const unlisted = new Map<string, { at: number; row: GhPrRow | null }>();
 
 export function resetUnlistedPullRequests(): void {
   unlisted.clear();
+}
+
+/** A stored closed PR that the local state does not hold, though it knows all open ones, is still closed (PAN-7420). */
+export function staysClosed(key: PullRequestKey, stored: Pick<PullRequestSnapshot, 'state'> | null): boolean {
+  if (stored?.state !== 'closed' || key.host !== GITHUB) return false;
+  const local = gitHubLocalState();
+  // One the state holds is read from there: it may have been opened again, and merged since.
+  return Boolean(local?.openPullRequests(key.repository)) && !local?.pullRequest(key.repository, key.number);
 }
 
 export async function readFollowedPullRequest(

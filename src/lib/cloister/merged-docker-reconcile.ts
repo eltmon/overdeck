@@ -12,7 +12,8 @@ import { promisify } from 'node:util';
 
 import { createPromiseConcurrencyLimiter } from '../concurrency.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
-import { previewPrFacts } from './pr-facts-preview.js';
+import { locateIssuePr, previewPrFacts } from './pr-facts-preview.js';
+import { issuesStoredAsMerged } from './stored-merge.js';
 import { reconcileMergedDockerCleanupQueue } from './merged-docker-cleanup-worker.js';
 
 const execAsync = promisify(exec);
@@ -56,7 +57,9 @@ export async function reconcileMergedIssueDocker(): Promise<string[]> {
     const limit = createPromiseConcurrencyLimiter(MERGED_DOCKER_CONCURRENCY);
     const read = await withGitHubCaller('close-out', () => Promise.all(devnetIssueIds.map((issueId) =>
       limit(async () => ({ issueId, facts: await previewPrFacts(issueId) })))));
-    mergedIssueIds = read.filter((entry) => entry.facts.merged).map((entry) => entry.issueId);
+    // Merged too long ago to be listed: Overdeck has it stored (PAN-7420).
+    const stored = await issuesStoredAsMerged(read.filter(({ issueId }) => locateIssuePr(issueId)?.kind === 'not-listed').map(({ issueId }) => issueId));
+    mergedIssueIds = read.filter(({ issueId, facts }) => facts.merged || stored.has(issueId.toUpperCase())).map((entry) => entry.issueId);
     // A failed read is not evidence the issue is unmerged: keep its queued cleanup.
     unreadIssueIds = read.filter((entry) => entry.facts.error).map((entry) => entry.issueId);
   } catch (error) {

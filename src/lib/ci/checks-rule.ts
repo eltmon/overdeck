@@ -23,6 +23,8 @@ export interface CheckRow {
   status?: string;
   conclusion?: string | null;
   state?: string;
+  /** Of a commit status. */
+  targetUrl?: string;
   startedAt?: string | null;
 }
 
