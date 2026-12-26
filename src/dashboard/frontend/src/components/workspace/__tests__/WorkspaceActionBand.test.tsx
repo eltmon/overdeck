@@ -183,7 +183,7 @@ describe('git card (ac1)', () => {
 
     await waitFor(() => {
       const gitCalls = fetchMock.mock.calls.map((call) => String(call[0])).filter((url) => url.includes('/git'));
-      expect(gitCalls.at(-1)).toBe('/api/workspace-registry/ws-1/git?fetch=1');
+      expect(gitCalls.at(-1)).toBe('/api/workspace-registry/ws-1/git?fetch=refresh');
     });
   });
 });

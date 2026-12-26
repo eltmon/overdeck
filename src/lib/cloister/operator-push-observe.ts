@@ -24,6 +24,7 @@ import { resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from 
 import { isOverdeckWorkspaceRuntimePath, parsePorcelainStatusPaths } from '../state-plane.js';
 import { readOperatorPushWait, WORK_PATHSPECS, type OperatorPushRepo } from './operator-push-wait.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
+import { throughGitDoor } from '../network/git-network.js';
 
 const execFileAsync = promisify(execFile);
 const REMOTE_TIMEOUT_MS = 60_000;
@@ -37,7 +38,8 @@ export interface SettleOperatorPushDeps {
 class RemoteReadError extends Error {}
 
 async function git(root: TrustedWorkspaceRepoRoot, args: string[], timeout?: number): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd: root.dir, env: root.gitEnv, encoding: 'utf-8', ...(timeout ? { timeout } : {}) });
+  const run = () => execFileAsync('git', args, { cwd: root.dir, env: root.gitEnv, encoding: 'utf-8', ...(timeout ? { timeout } : {}) });
+  const { stdout } = await (args[0] === 'fetch' || args[0] === 'ls-remote' ? throughGitDoor(root.dir, args, run) : run());
   return stdout.trim();
 }
 

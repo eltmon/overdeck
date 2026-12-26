@@ -31,6 +31,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { listClosingPullRequests, type ClosingPullRequestRef } from './dod-closing-pr.js';
 import type { LifecycleContext } from './types.js';
+import { throughGitDoor } from '../network/git-network.js';
 
 export interface CloseOutHold {
   kind: 'partial' | 'open-pr' | 'open-branch' | 'unreadable';
@@ -99,7 +100,8 @@ const defaultDeps: CloseOutHoldDeps = {
   },
   listRemoteBranches: async (repoPath, pattern) => {
     const env = await hostGitEnv(repoPath);
-    const { stdout } = await backgroundExecFile('git', ['ls-remote', '--heads', 'origin', pattern], { cwd: repoPath, timeout: 30_000, ...(env ? { env } : {}) });
+    const { stdout } = await throughGitDoor(repoPath, ['ls-remote', '--heads', 'origin', pattern],
+      () => backgroundExecFile('git', ['ls-remote', '--heads', 'origin', pattern], { cwd: repoPath, timeout: 30_000, ...(env ? { env } : {}) }));
     return stdout;
   },
   repositories: defaultRepositories,

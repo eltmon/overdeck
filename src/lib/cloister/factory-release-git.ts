@@ -23,6 +23,7 @@ import { hostGitEnv } from '../git/folder-git.js';
 import { applyGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { redactSensitiveText } from '../secret-redaction.js';
 import { execFileRead } from '../spawn-helper/client.js';
+import { throughGitDoor } from '../network/git-network.js';
 
 export interface ReleaseChange {
   sha: string;
@@ -52,10 +53,9 @@ export const defaultGit: GitRunner = async (args, cwd, timeoutMs) => {
   if (base === null) return { stdout: '', code: -1 }; // git is refused in this folder
   const env: NodeJS.ProcessEnv = { ...base };
   applyGitRepoExecGuard(env);
+  const options = { cwd, env, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, encoding: 'utf-8' as const };
   try {
-    const { stdout } = await (GIT_READS.has(args[0]!) ? execFileRead : execFileAsync)('git', args, {
-      cwd, env, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, encoding: 'utf-8',
-    });
+    const { stdout } = await (args[0] === 'fetch' ? throughGitDoor(cwd, args, () => execFileAsync('git', args, options)) : (GIT_READS.has(args[0]!) ? execFileRead : execFileAsync)('git', args, options));
     return { stdout, code: 0 };
   } catch (error) {
     const { code, killed, stdout } = error as { code?: unknown; killed?: boolean; stdout?: string };

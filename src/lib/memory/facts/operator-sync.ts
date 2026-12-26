@@ -29,6 +29,7 @@ import { redactSensitiveText } from '../../secret-redaction.js';
 import { withFileLock } from '../../vault/file-lock.js';
 import { resolveSyncConflicts, SYNC_CONFLICT_REVIEW } from './operator-sync-conflicts.js';
 import { MACHINE_PATH_PATTERN, machineMemoryDir, readMemoryFactsSync, userMemoryDir } from './store.js';
+import { throughGitDoor } from '../../network/git-network.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -95,13 +96,14 @@ interface GitRun {
 
 async function runGit(cwd: string, args: string[], network = false): Promise<GitRun> {
   try {
-    const { stdout, stderr } = await execFileAsync('git', args, {
+    const run = () => execFileAsync('git', args, {
       cwd,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', OVERDECK_PAN_GIT_OP: '1' },
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       ...(network ? { timeout: SYNC_NETWORK_TIMEOUT_MS } : {}),
     });
+    const { stdout, stderr } = await (network ? throughGitDoor(cwd, args, run) : run());
     return { ok: true, stdout, stderr, code: 0 };
   } catch (error) {
     const failure = error as NodeJS.ErrnoException & { stdout?: string; stderr?: string; code?: number | string };
