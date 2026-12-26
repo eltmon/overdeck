@@ -36,6 +36,7 @@ import { pendingHeldVerdict, recordHeldVerdict } from './held-review-verdict.js'
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
 import { readPrimaryHead8 } from './verified-head.js';
+import { heldAtStart } from '../network/start-hold.js';
 
 export const UNDISPATCHED_REVIEW_MIN_AGE_MS = 5 * 60_000;
 export const UNDISPATCHED_REVIEW_COOLDOWN_MS = 60 * 60_000; // matches STALLED_REVIEW_COOLDOWN_MS
@@ -214,6 +215,8 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
       logSkip(issueId, last.at, 'head-moved', `the primary head is ${verifiedHead8 ?? 'unreadable'}, not the verified ${head}`);
       continue;
     }
+
+    if (heldAtStart({ kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, at)) continue; // PAN-7396
 
     // The cooldown starts BEFORE the request so a refused or unreachable
     // route is not retried every tick.

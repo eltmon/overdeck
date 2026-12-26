@@ -235,7 +235,7 @@ describe('POST /api/issues/:id/reopen', () => {
     expect(result.body.newState).toBe('To Do');
     expect(mockTransitionTo).toHaveBeenCalledWith('PROJ-7', 'open');
     expect(mockLinearGetIssue).not.toHaveBeenCalled();
-    expect(issueDataServiceMock.invalidateTracker).toHaveBeenCalledWith('jira');
+    expect(issueDataServiceMock.invalidateTracker).toHaveBeenCalledWith('jira', { issueId: 'PROJ-7' });
     expect(issueDataServiceMock.patchIssue).toHaveBeenCalledWith('PROJ-7', { status: 'To Do', canonicalStatus: 'todo' });
     expect(result.appendedEvents).toContainEqual(expect.objectContaining({
       type: 'issue.statusChanged',

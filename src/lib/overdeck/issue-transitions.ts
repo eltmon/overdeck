@@ -284,10 +284,10 @@ export async function runDestructiveIssueLifecycle(
   } catch { /* non-fatal */ }
 
   const issueDataServiceAfter = getIssueDataService();
-  issueDataServiceAfter.invalidateTracker('github').catch(() => {});
-  issueDataServiceAfter.invalidateTracker('linear').catch(() => {});
-  issueDataServiceAfter.invalidateTracker('rally').catch(() => {});
-  issueDataServiceAfter.invalidateTracker('jira').catch(() => {});
+  issueDataServiceAfter.invalidateTracker('github', { issueId: id }).catch(() => {});
+  issueDataServiceAfter.invalidateTracker('linear', { issueId: id }).catch(() => {});
+  issueDataServiceAfter.invalidateTracker('rally', { issueId: id }).catch(() => {});
+  issueDataServiceAfter.invalidateTracker('jira', { issueId: id }).catch(() => {});
 
   return {
     success: result.success,
@@ -341,13 +341,13 @@ export function closeIssueTransition(options: {
 
     // Invalidate tracker caches (fire and forget)
     if (githubCheck.isGitHub) {
-      issueDataService.invalidateTracker('github').catch(() => {});
+      issueDataService.invalidateTracker('github', { issueId }).catch(() => {});
     } else if (issueSource === 'rally') {
-      issueDataService.invalidateTracker('rally').catch(() => {});
+      issueDataService.invalidateTracker('rally', { issueId }).catch(() => {});
     } else if (issueSource === 'jira') {
-      issueDataService.invalidateTracker('jira').catch(() => {});
+      issueDataService.invalidateTracker('jira', { issueId }).catch(() => {});
     } else {
-      issueDataService.invalidateTracker('linear').catch(() => {});
+      issueDataService.invalidateTracker('linear', { issueId }).catch(() => {});
     }
 
     if (result.success) {
@@ -585,11 +585,11 @@ export function reopenIssueTransition(options: {
     yield* lifecycle.transitionTo(id, targetState).pipe(Effect.catch(() => Effect.void));
 
     if (issueSource === 'jira') {
-      issueDataService.invalidateTracker('jira').catch(() => {});
+      issueDataService.invalidateTracker('jira', { issueId: id }).catch(() => {});
       if (!reopenToVerifying) newState = 'To Do';
 
     } else if (issueSource === 'rally') {
-      issueDataService.invalidateTracker('rally').catch(() => {});
+      issueDataService.invalidateTracker('rally', { issueId: id }).catch(() => {});
       if (!reopenToVerifying) newState = 'Open';
 
     } else if (githubCheck.isGitHub) {
@@ -599,14 +599,14 @@ export function reopenIssueTransition(options: {
         yield* lifecycle.removeLabel(id, 'merged').pipe(Effect.catch(() => Effect.void));
       }
 
-      issueDataService.invalidateTracker('github').catch(() => {});
+      issueDataService.invalidateTracker('github', { issueId: id }).catch(() => {});
       if (!reopenToVerifying) newState = 'In Progress';
 
     } else {
       const updatedIssue = yield* linear.getIssue(id).pipe(Effect.catch(() => Effect.succeed(null)));
       issueIdentifier = updatedIssue?.identifier ?? id;
       if (!reopenToVerifying) newState = updatedIssue?.state.name ?? 'In Progress';
-      issueDataService.invalidateTracker('linear').catch(() => {});
+      issueDataService.invalidateTracker('linear', { issueId: id }).catch(() => {});
     }
 
     yield* Effect.promise(() => reopenIssuePullRequest(id));
@@ -729,13 +729,13 @@ export function moveIssueStatus(options: {
 
     // Invalidate tracker caches
     if (githubCheck.isGitHub) {
-      issueDataService.invalidateTracker('github').catch(() => {});
+      issueDataService.invalidateTracker('github', { issueId: id }).catch(() => {});
     } else if (issueSource === 'rally') {
-      issueDataService.invalidateTracker('rally').catch(() => {});
+      issueDataService.invalidateTracker('rally', { issueId: id }).catch(() => {});
     } else if (issueSource === 'jira') {
-      issueDataService.invalidateTracker('jira').catch(() => {});
+      issueDataService.invalidateTracker('jira', { issueId: id }).catch(() => {});
     } else {
-      issueDataService.invalidateTracker('linear').catch(() => {});
+      issueDataService.invalidateTracker('linear', { issueId: id }).catch(() => {});
     }
 
     const canonicalToDisplay: Record<string, string> = {

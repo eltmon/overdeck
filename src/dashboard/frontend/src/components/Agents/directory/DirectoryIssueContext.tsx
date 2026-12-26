@@ -4,16 +4,17 @@
  * The checks word is the block's single colored signal.
  */
 import type { ReactNode } from 'react';
-import type { PrChecksState } from '@overdeck/contracts';
+import type { DerivedPrChecksState } from '@overdeck/contracts';
 
 import { useDashboardStore, useDerivedIssueState } from '../../../lib/store';
 import { cn } from '../../../lib/utils';
 import { IssueActionMenu } from '../../IssueActionMenu';
 
-const CHECKS_CLASS: Record<PrChecksState, string> = {
+const CHECKS_CLASS: Record<DerivedPrChecksState, string> = {
   green: 'text-success',
   red: 'text-destructive',
   pending: 'text-info',
+  unknown: 'text-muted-foreground',
 };
 
 function Field({ label, full, children }: { label: string; full?: string; children: ReactNode }) {
@@ -56,7 +57,7 @@ export function DirectoryIssueContext({ issueId, issueTitle = null }: { issueId:
               </Field>
               <Field label="Review">{derived.pr.reviewState}</Field>
               <Field label="Checks">
-                <span className={cn(CHECKS_CLASS[derived.pr.checks])} data-component="directory-checks">{derived.pr.checks}</span>
+                <span className={cn(CHECKS_CLASS[derived.pr.checks])} data-component="directory-checks">{derived.pr.checks === 'unknown' ? 'not known' : derived.pr.checks}</span>
               </Field>
               <Field label="Mergeable">
                 {derived.pr.mergeable === null ? 'not computed' : derived.pr.mergeable ? 'yes' : 'no'}

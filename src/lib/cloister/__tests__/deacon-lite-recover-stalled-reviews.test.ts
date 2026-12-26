@@ -61,6 +61,8 @@ const { writeEarlyReview } = await import('../early-review-admission.js');
 const { recoverUndispatchedReviews, __resetUndispatchedReviewStateForTests } = await import('../undispatched-review-recovery.js');
 const { getRequestReviewStarter } = await import('../request-review-pipeline.js');
 
+const { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } = await import('../../network/start-hold.js');
+
 const NOW = Date.parse('2026-09-19T12:00:00.000Z');
 const MINUTE = 60_000;
 
@@ -1149,5 +1151,38 @@ describe('recoverStalledReviews — synthesis recovery', () => {
     expect(await recoverStalledReviews(NOW + MINUTE)).toEqual([]);
     expect(mocks.redispatchReviewSynthesis).toHaveBeenCalledTimes(1);
     expect(readPipelineJournal(workspace).map((entry) => entry.type)).toEqual(['review.dispatched']);
+  });
+});
+
+describe('after a start in low-data mode (PAN-7396)', () => {
+  beforeEach(() => beginStartHold('iPhone hotspot', NOW));
+  afterEach(() => resetStartHoldForTests());
+
+  it('holds a review that stalled before the start, and dispatches it once after the release', async () => {
+    journal([{ type: 'review.started', minutesAgo: 40 }, { type: 'review.dispatched', minutesAgo: 39 }]);
+    expect(await recoverStalledReviews(NOW)).toEqual([]);
+    expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+    expect(heldStart()?.items).toEqual([{ kind: 'review', id: 'PAN-3705', label: 'Review PAN-3705', issueId: 'PAN-3705' }]);
+
+    releaseStartHold();
+    expect(await recoverStalledReviews(NOW)).toHaveLength(1);
+    expect(await recoverStalledReviews(NOW + MINUTE)).toEqual([]);
+    expect(mocks.recoverMissingConvoyReviewers).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the stack for a deferred verification, whose retry rebuilds it', async () => {
+    journal([{ type: 'verification.deferred', minutesAgo: 40 }]);
+    await recoverStalledReviews(NOW);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    expect(heldStart()?.items).toMatchObject([{ kind: 'stack', issueId: 'PAN-3705' }]);
+  });
+
+  it('holds a halted review whose pause is gone', async () => {
+    journal([{ type: 'review.halted', minutesAgo: 40 }]);
+    await recoverStalledReviews(NOW);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    releaseStartHold();
+    await recoverStalledReviews(NOW);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
   });
 });

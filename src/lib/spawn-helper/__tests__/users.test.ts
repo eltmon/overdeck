@@ -130,7 +130,7 @@ it('the reads of a ticket search, of a conversation and of a review (PAN-7380)',
     .resolves.toMatchObject([{ subject: 'page', files: [{ path: page, status: 'A', additions: 1 }] }]);
   await scanStubUi(repo, 'origin/main');
   expect(direct).toEqual([]);
-  expect(asked).toEqual(['ls-remote', '--version', 'rev-parse', 'rev-parse', '-c', '-c', '-c', 'diff', '--literal-pathspecs']);
+  expect(asked).toEqual(['remote', 'rev-parse', 'ls-remote', '--version', 'rev-parse', 'rev-parse', '-c', '-c', '-c', 'diff', '--literal-pathspecs']);
 });
 
 it('the release history: the ancestry yes, the fetch no', async () => {
@@ -139,7 +139,8 @@ it('the release history: the ancestry yes, the fetch no', async () => {
   await expect(isAncestor(repo, head, 'origin/main')).resolves.toBe(true);
   expect([asked, direct]).toEqual([['merge-base'], []]);
   await expect(fetchBaseBranch(repo, 'main')).resolves.toBe(true);
-  expect(asked).toEqual(['merge-base']);
+  // The network door looks up the remote's host (PAN-7396): two local reads.
+  expect(asked).toEqual(['merge-base', 'remote', 'rev-parse']);
   expect(direct).toContain('fetch');
 });
 

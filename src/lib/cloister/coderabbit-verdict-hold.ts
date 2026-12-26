@@ -28,8 +28,8 @@ import {
 export const VERDICT_HOLD_MAX_MS = 10 * 60_000;
 /** FR-1: the most one command waits; agents' shells cut a command off at about 2 minutes. */
 export const VERDICT_HOLD_SLICE_MS = 60_000;
-/** NFR-2: the status poll interval. */
-export const VERDICT_HOLD_POLL_MS = 15_000;
+/** NFR-2: the status poll interval. The CLI holds no GitHub state to wait on, so it asks at most once a minute (PAN-7396). */
+export const VERDICT_HOLD_POLL_MS = 60_000;
 
 const HOLD_STATE_FILENAME = 'coderabbit-hold.json';
 /** Must not end in `.md`: `review-convergence.ts` counts every `.md` in the run dir, `synthesis.md` aside, as a reviewer report. */

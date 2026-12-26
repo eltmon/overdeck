@@ -537,7 +537,7 @@ export function homeStageTag(entry: BucketedFeature, needsYou: boolean, options:
   return { key: 'queued', label: 'queued', className: MUTED_TAG };
 }
 
-const CHECKS_WORD: Partial<Record<string, string>> = { green: 'green', pending: 'running', red: 'failing' };
+const CHECKS_WORD: Partial<Record<string, string>> = { green: 'green', pending: 'running', red: 'failing', unknown: 'not known' };
 
 /**
  * PAN-5294 G-D7 — the Home row "who" cell: the pull request and its checks for

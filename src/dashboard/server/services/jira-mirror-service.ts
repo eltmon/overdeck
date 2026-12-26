@@ -42,6 +42,8 @@ import {
   renderStatus,
 } from './jira-comments.js';
 import type { JiraDelegationRecord as Run, JiraDelegationStore } from './jira-delegations.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 
 export const TICK_MS = 30_000;
 
@@ -95,7 +97,8 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
     log(`[jira-mirror] ${run.issueId} ${step} refused`);
   }
 
-  async function reconcile(initial: Run): Promise<void> {
+  /** False when Jira gave no answer: the rest of the pass waits for the next tick. */
+  async function reconcile(initial: Run): Promise<boolean> {
     let run = initial;
     let op = 'read';
     let tracker: JiraMirrorTracker | null;
@@ -103,12 +106,13 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
       tracker = await trackerFor(run.projectKey);
     } catch (error) {
       // A disconnected site can be reconnected, so its runs must not be dropped for the whole process.
+      if (trackerGaveNoAnswer(error)) return false;
       if (!(error instanceof TrackerAuthError)) refuse(run, 'tracker');
-      return;
+      return true;
     }
     if (tracker === null || tracker.site !== run.site) {
       refuse(run, 'site');
-      return;
+      return true;
     }
     const jira = tracker;
     let ownId: string | null = null;
@@ -154,7 +158,7 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
       if (merged && derived) derived = { ...derived, state: 'merged' };
       const agent = id && !finished ? await runningAgent(id) : null;
       const questions = agent ? await pendingQuestions(agent) : [];
-      if (stopped || await store.get(run.key) !== run) return;
+      if (stopped || await store.get(run.key) !== run) return true;
       const link = issueLink(run.issueId);
 
       const question = questions.find((set) => answerableFromTracker(set) && !run.postedKeys.includes('q:' + set.toolId));
@@ -164,12 +168,12 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
         if (!await save({
           question: { toolId: question.toolId, postedAt: now() },
           postedKeys: [...run.postedKeys, 'q:' + question.toolId],
-        })) return;
+        })) return true;
       }
       if ((merged || derived?.state === 'ready') && derived?.pr && !run.postedKeys.includes('result')) {
         op = 'result';
         await post(renderResult(run, derived.pr, merged), jiraResultMarker(run.runId));
-        if (!await save({ postedKeys: [...run.postedKeys, 'result'] })) return;
+        if (!await save({ postedKeys: [...run.postedKeys, 'result'] })) return true;
       }
 
       const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions };
@@ -184,35 +188,40 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
         op = 'edit';
         await Effect.runPromise(jira.updateComment(run.issueId, statusCommentId, body));
       } else if (!run.statusDirty && lastState === run.lastState && !finished) {
-        return;
+        return true;
       }
       await save({ statusCommentId, statusHash, statusDirty: false, lastState, state: finished ? 'finished' : run.state });
     } catch (error) {
+      if (trackerGaveNoAnswer(error)) return false;
       if (op === 'edit' && error instanceof IssueNotFoundError) {
         await save({ statusCommentId: null, statusHash: null, statusDirty: true });
-        return;
+        return true;
       }
       if (op === 'edit' && (error instanceof TrackerAuthError || isJiraBadRequest(error)) && await credentialsWork()) {
         await save({ statusCommentId: null, statusHash: null, statusDirty: true });
-        return;
+        return true;
       }
       // Jira is down, rate limited or refusing the credentials: try again next tick.
-      if (error instanceof TrackerError || error instanceof TrackerAuthError) return;
+      if (error instanceof TrackerError || error instanceof TrackerAuthError) return true;
       refuse(run, op);
     }
+    return true;
   }
 
   async function pass(key?: string): Promise<void> {
     if (stopped) return;
     const pending = (await store.pending()).filter((run) => (!key || run.key === key) && !refused.has(run));
+    // A site that gave no answer is asked once per pass, not once per run (PAN-7396).
+    const resting = new Set<string>();
     for (const run of pending) {
       if (stopped) return;
-      await reconcile(run);
+      if (resting.has(run.site)) continue;
+      if (!await reconcile(run)) resting.add(run.site);
     }
   }
 
   function reconcileNow(key?: string): Promise<void> {
-    queue = queue.then(() => pass(key)).catch(() => log('[jira-mirror] - reconcile failed'));
+    queue = queue.then(() => withNetworkLane('pulse', () => pass(key))).catch(() => log('[jira-mirror] - reconcile failed'));
     return queue;
   }
 

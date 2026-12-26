@@ -20,7 +20,7 @@ import { getEventStore } from '../event-store.js'
 import type { AgentOutputReceivedEvent } from '@overdeck/contracts'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
+import { getOverdeckHome } from '../../../lib/paths.js'
 
 export interface AgentOutputServiceState {
   timer: ReturnType<typeof setInterval> | null
@@ -85,7 +85,7 @@ async function captureInterestedAgent(
   try {
     let stdout: string
     try {
-      const remoteStateFile = join(homedir(), '.overdeck', 'agents', agentId, 'remote-state.json')
+      const remoteStateFile = join(getOverdeckHome(), 'agents', agentId, 'remote-state.json')
       const remoteState = await readFile(remoteStateFile, 'utf-8')
         .then((text) => JSON.parse(text) as { location?: string; vmName?: string })
         .catch(() => null)

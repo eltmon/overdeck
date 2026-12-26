@@ -575,10 +575,11 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - The isolated-dashboard fixture (`src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts`) binds an OS-assigned free port, never 3011, and accepts health only from its own child's PID, so specs can run under any Playwright worker count. If its child server still loses the port (`EADDRINUSE`), the fixture retries once on a fresh port with the same home. Passing `port` to `startIsolatedDashboard` (a restart on the same port) turns that retry off (PAN-4805).
 - A spec that closes `/ws/rpc` also calls `seedEmptySnapshot(page)` (`src/dashboard/frontend/tests/fixtures/snapshot-cache.ts`) before `goto`, or seeds its own `pan-snapshot-cache-v1` entry when it needs issues or agents in the store. `/popout/…` and `/team` pages do not need it: `BackendConnectionBoundary` does not wrap them (PAN-7049). Without a snapshot, one `/api/health` probe that misses its 3 s timeout, or two failed `/api/version` polls, make `BackendConnectionBoundary` replace the whole route with the first-load screen ("Can't reach the Overdeck server"), and the located elements detach. Before asserting fixture text, wait on the component's own load state, for example the Integrations panel's `data-state` (`loading`, `ready`, `error`, `idle`); do not rely on the default 5 s text wait (PAN-7000).
 - A route handler that proxies the real server never calls `route.fetch()` itself: it calls `fetchForRoute(route, read)` from `src/dashboard/frontend/tests/fixtures/route-teardown.ts` and returns without fulfilling when that gives `null`. A context made with `browser.newContext()` closes with `closeContextQuietly(context)`, and a `{ page }`-fixture spec calls `page.unrouteAll({ behavior: 'ignoreErrors' })` in `afterEach`. Otherwise a close while a handler is in flight throws `Request context disposed` or `Response has been disposed` and fails the test. ESLint rejects any `.fetch(` method call in `tests/**/*.spec.ts` except `route-teardown.spec.ts` (PAN-6626).
-- A spec that changes server state behind UI that is already open (a row menu, a dialog) keeps that change out of the reads its route handler serves, or the next list refetch re-renders the UI before the click lands. The conversation list refetches every 2 s while any row has a non-failed `forkStatus`, every 1 s while a session is spawning, and every 10 s otherwise (`conversationListPollMs` in `src/dashboard/frontend/src/components/chat/sessionStartSignal.ts`). To prove the stale view survives a refetch, wait for one list request issued after the change (`page.waitForRequest`, then `.response()`) before clicking. Before clicking an item in a conversation row menu, hover the row, wait for `conversation-actions` to reach opacity 1, open the menu and assert it is visible: a click while the actions expand can scroll the list, and the open menu closes on scroll (PAN-6759).
+- A spec that changes server state behind UI that is already open (a row menu, a dialog) keeps that change out of the reads its route handler serves, or the next list refetch re-renders the UI before the click lands. The conversation list refetches every 2 s while any row has a non-failed `forkStatus`, every 1 s while a session is spawning, and otherwise when the server announces a change, or every 10 s while it does not (`conversationListPollMs` in `src/dashboard/frontend/src/components/chat/sessionStartSignal.ts`). To prove the stale view survives a refetch, wait for one list request issued after the change (`page.waitForRequest`, then `.response()`) before clicking. Before clicking an item in a conversation row menu, hover the row, wait for `conversation-actions` to reach opacity 1, open the menu and assert it is visible: a click while the actions expand can scroll the list, and the open menu closes on scroll (PAN-6759).
 - A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads, so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
 - A spec that changes rows in the real server's conversation list fetches it with `fetchForRoute()`, which leaves out the page's list mark. Otherwise the server answers with the changed rows only (PAN-7177).
 - A spec that fakes the route of a status that the server pushes (`services/page-status.ts`: sync status, sound control, trackers and others) calls `pollStatusRoutes(page)` first (`tests/fixtures/page-status.ts`). Without it, the real server's combined answer replaces the fake.
+- A spec that changes its fake of an announced route later, or waits for the next read of one while nothing changes, also calls `pollStatusRoutes(page)`: the real server announces only its own changes, so without the call the page never reads that route again. The announced routes are in the table under "The Command Deck's own answers are announced" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md): the conversation list, scheduled messages, system health, machines, the GitHub App, conversation search, merge-train marks, the project list, session trees, the Flywheel status and stack health. A spec whose fake stays the same needs no call: the page reads the fake once and keeps it (PAN-7355).
 - A spec that fakes questions, permission prompts or the restart offer on an isolated dashboard uses `fakeNeedsYouFeeds()` (`tests/fixtures/needs-you-feeds.ts`), not a route for the feed alone: while the event stream is live, the page also reads `GET /api/needs-you/feeds`, and the real server's empty answer would replace the fake (PAN-7177).
 - A spec whose isolated dashboard runs Resume all (restart recovery) passes `OVERDECK_RESTART_RECOVERY_IN_PEER: '1'` in `env` to start the service in a peer dashboard (`OVERDECK_DISABLE_DEACON=1`, which the fixture sets) at all, and `OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1'` so the resume does not wait for the resource governor on a loaded runner; without the `_IN_PEER` switch, the service never starts and `_ADMIT_ALL` has nothing to override. The governor wait itself is covered by the fake-timer unit test in `backend-restart-recovery.test.ts` (PAN-5836).
 
@@ -627,6 +628,10 @@ After a send, assert the answer's status with its body as the message (`expect(r
 `page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
 
 A fix adds no new `timeout:` value; removing one is fine.
+
+### Counting the requests of an idle tab (PAN-7355)
+
+`node scripts/measure-idle-tab.mjs --url http://localhost:3011 --path /conv/42 --max 10` opens the page in a headless browser, lets it settle for 15 s, counts for 60 s (`--seconds`), and prints the requests a minute, the average size and the times for each endpoint. It exits 1 when the tab sends `--max` or more a minute, and 2 when it could not measure. Only GET requests and the session request go out; the writes it blocks are listed apart, because the page repeats some of them. The pass mark of 10 is for a server where no agent works: otherwise something always changes, and each change costs a read. Compare such a run by endpoint: none is read more often than its old poll. Measure a server that has been open in a tab before: the first tab after a server start reads each announced answer once more at its first safety read, because the server dates its first answers from then. In CI, `App/AppHealthHosts.requests.test.tsx` counts the same readers against fixed answers.
 
 ### Browser specs (tests/e2e/browser/)
 
@@ -702,6 +707,12 @@ failure ends the output with each red file, its first error and a `Rerun:` line,
 and exits 1. Exit 2 means the selection could not be made: an unknown base, a
 failed import read, or a suite for which Vitest reports no imports.
 
+**Record of a green run (PAN-7390).** A green run without arguments against
+`origin/main` is recorded in `.overdeck/passed-checks.json`, and `pan done` then does
+not run it again on the same tree. The work tree must be clean: with any uncommitted
+or untracked file the run is not recorded. See "Contract gates in `pan done`" in
+[PIPELINE-GATES.md](PIPELINE-GATES.md) for when a record counts.
+
 **What it cannot see:** Playwright specs, `*.slow.test.ts` files, tests outside the
 two suites, tests that read source files as text (also prompts, roles, skills,
 shell scripts and JSON tables), and a deleted file that was imported through an
@@ -746,6 +757,33 @@ run holding a slot for the whole thing. `--ui`, `--ui-host`, `--ui-port`,
 `--debug`, a `PWDEBUG` value other than `0` or `false`, and the editor
 extension's `test-server` are interactive: a person paces them, so none of
 the queue wait or the 10-minute stop applies to them.
+
+### Measuring the first page (PAN-7369)
+
+`scripts/measure-first-page.mjs` opens the Command Deck in its own headless browser with an empty
+profile and prints, per run: when the first rows show, how many script and style files the page
+loads in two waves (the files `index.html` names, then the files the page loads after them) and when
+each wave ends, how many API requests leave before the rows, when the issue list and the project list
+were asked for and answered, and each API path that was asked for more than once. It clicks nothing
+and drops every request of the page that would write, so it can run against the dashboard in use.
+
+```bash
+# a running dashboard, three page loads
+node scripts/measure-first-page.mjs
+# another dashboard or page
+node scripts/measure-first-page.mjs --url http://localhost:3021/command-deck/overdeck --runs 1
+# a start: run it first, then deploy; it opens the page when a new process owns the port
+node scripts/measure-first-page.mjs --after-restart --runs 1
+```
+
+Compare counts, not only times: the times change with the load of the machine.
+
+The server's side of the same start is in its log. 60 s after it listens, it prints one
+`[start-requests]` line with the number of requests (files, API, from a page, from others, still
+open), then one line for the files and one for each of the 15 API routes with the longest wait
+(`src/dashboard/server/start-request-log.ts`). A request that was not matched to a route, for example
+one that the request gate refused, counts as `other`. A wait starts when Node hands over the request,
+so time before that, while the main thread was blocked, shows only in the script's numbers.
 
 ### Smoke Tests (PAN-249)
 

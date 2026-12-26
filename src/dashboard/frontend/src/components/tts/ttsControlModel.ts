@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { formatPausedUntil, useNotificationPauseView } from '../../lib/notificationPause';
-import { usePageStatusPush } from '../../lib/pageStatusPush';
+import { isPageStatusPushed, usePageStatusPush } from '../../lib/pageStatusPush';
 import { useDashboardStore } from '../../lib/store';
 
 export const TTS_CONTROL_QUERY_KEY = ['tts-control'] as const;
@@ -215,7 +215,11 @@ export interface UseTtsControlResult {
   setVolume: (volume: number) => void;
 }
 
-/** `menuOpen`: the menu shows the daemon's queue and video memory, which the server does not push (PAN-7177). */
+/**
+ * `menuOpen`: the menu shows the daemon's queue and video memory, which the server does not push (PAN-7177).
+ * While the control is pushed, `PageStatusSync` also writes the start and end of speech, so speech causes no
+ * request (PAN-7355).
+ */
 export function useTtsControl(menuOpen = false): UseTtsControlResult {
   const queryClient = useQueryClient();
   const burstUntilRef = useRef(0);
@@ -226,19 +230,20 @@ export function useTtsControl(menuOpen = false): UseTtsControlResult {
     retry: false,
     refetchInterval: (current) => {
       if (isForbidden(current.state.error)) return false;
-      if (current.state.data?.speaking || Date.now() < burstUntilRef.current) return ACTIVE_POLL_MS;
-      return pushed && !menuOpen ? false : IDLE_POLL_MS;
+      if (pushed && !menuOpen) return false;
+      return current.state.data?.speaking || Date.now() < burstUntilRef.current ? ACTIVE_POLL_MS : IDLE_POLL_MS;
     },
     refetchOnWindowFocus: !pushed,
   });
 
-  // A new announcement reached the store: refetch now and poll fast for a few seconds (D7).
+  // A new announcement reached the store: refetch now and poll fast for a few seconds (D7), unless the server pushes.
   // A partial store state (tests, an early snapshot) may lack ttsActivity, as ActivityPanel also allows.
   const latestTtsId = useDashboardStore((s) => ((s.ttsActivity as unknown[] | undefined)?.[0] as { id?: string } | undefined)?.id);
   const lastSeenTtsIdRef = useRef(latestTtsId);
   useEffect(() => {
     if (latestTtsId === undefined || latestTtsId === lastSeenTtsIdRef.current) return;
     lastSeenTtsIdRef.current = latestTtsId;
+    if (isPageStatusPushed('ttsControl')) return;
     burstUntilRef.current = Date.now() + ANNOUNCEMENT_BURST_MS;
     void queryClient.invalidateQueries({ queryKey: TTS_CONTROL_QUERY_KEY });
   }, [latestTtsId, queryClient]);

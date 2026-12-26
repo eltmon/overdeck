@@ -13,6 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import type { DashboardState } from '../../lib/store';
 import { useDashboardStore } from '../../lib/store';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { getPipelineIssuePhase } from '../../lib/pipeline-state';
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
@@ -34,7 +35,7 @@ function useDeckProjectQuery() {
   return useQuery({
     queryKey: ['command-deck-projects'],
     queryFn: fetchProjects,
-    refetchInterval: 30000,
+    ...usePageStatusPolling('deckProjects', 30_000),
   });
 }
 

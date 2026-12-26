@@ -33,6 +33,7 @@ import { XBriefFileHost } from './components/xbrief/XBriefFileHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { normalizeCurrentRoute } from './App/routes';
+import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
 import './index.css';
 import './themes/blueprint.css';
@@ -58,6 +59,9 @@ if (!memberPage) {
   // reconcile above.
   void useColorTheme.getState().reconcileFromServer();
 }
+
+// PAN-7374: the member page does not render App and has no palette.
+if (memberPage) discardUnclaimedEarlySearch();
 
 // Recover from asset/module load failures during a server restart (the blank
 // page + 404 symptom). Install before render so a failure mid-boot is caught.

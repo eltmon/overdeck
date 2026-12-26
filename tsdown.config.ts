@@ -28,6 +28,7 @@ export default defineConfig({
     'codex-app-server-host': 'src/lib/codex/app-server-host.ts',
     'acp-host': 'src/lib/acp/host.ts',
     'prime-agent-host': 'src/lib/prime-agent/host.ts',
+    'smee-relay': 'src/lib/smee-relay.ts',
     'verification-worker': 'src/lib/cloister/verification-worker.ts',
     'lib/memory/fts-worker': 'src/lib/memory/fts-worker.ts',
     'lib/memory/checkpoint-worker': 'src/lib/memory/checkpoint-worker.ts',

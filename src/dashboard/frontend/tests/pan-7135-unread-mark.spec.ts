@@ -8,6 +8,7 @@ import { OVERDECK_DB_FILENAME } from '../../../lib/overdeck/paths.js';
 import { sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { isGet, nextResponse } from './fixtures/next-response.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 test.setTimeout(420_000);
 
@@ -68,6 +69,8 @@ test('a finished turn marks the conversation in both browsers until one of them 
     await test.step('on the first start nothing is unread', async () => {
       for (const page of [one, two]) {
         await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
+        // The steps below wait for the next read of the list, also when nothing changed.
+        await pollStatusRoutes(page);
         await page.goto(`${dashboard!.baseUrl}/command-deck/__all-projects__`);
         for (const name of ['alpha', 'beta'] as const) await expect(row(page, name)).toBeVisible(SOON);
         await listResponse(page);

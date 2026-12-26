@@ -7,6 +7,7 @@
 
 import { Effect } from 'effect';
 import { TrackerError } from '../errors.js';
+import { outboundCall } from '../network/outbound.js';
 import { withRequestLimit } from '../time-limit.js';
 import { TrackerAuthError } from './interface.js';
 
@@ -74,12 +75,12 @@ export const RALLY_REQUEST_LIMIT_MS = 30_000;
 
 /** `fetch` with the success body read inside the limit (PAN-7164); a body that cannot be read is reported by `json`. */
 function fetchWithinLimit(url: string, init: RequestInit): Promise<Pick<Response, 'ok' | 'status' | 'statusText' | 'json'>> {
-  return withRequestLimit('Rally request', RALLY_REQUEST_LIMIT_MS, async (signal) => {
+  return withRequestLimit('Rally request', RALLY_REQUEST_LIMIT_MS, (signal) => outboundCall(url, { signal, write: init.method !== 'GET' }, async () => {
     const response = await fetch(url, { ...init, signal });
     const body: Promise<unknown> = response.ok ? response.json() : Promise.resolve(undefined);
     await body.catch(() => undefined);
     return { ok: response.ok, status: response.status, statusText: response.statusText, json: () => body };
-  });
+  }));
 }
 
 export class RallyRestApi {

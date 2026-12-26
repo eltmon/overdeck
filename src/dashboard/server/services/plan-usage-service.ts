@@ -119,6 +119,8 @@ import {
   type CollectorIo,
   type SourcePollers,
 } from './plan-usage-collectors.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
+import { currentNetworkLane } from '../../../lib/network/network-call.js';
 
 export {
   CLAUDE_NATIVE_CACHE_FILE,
@@ -745,12 +747,26 @@ async function syncClaudeMarker(): Promise<void> {
   await deps.setClaudeAccessMarker(off).catch(() => undefined);
 }
 
+/**
+ * PAN-7396: in low-data mode no unit reads upstream by itself (some run a CLI
+ * that asks its provider). The units stay due and their last readings stay
+ * published. What a person asks for runs in the foreground lane and reads.
+ */
+function upstreamPaused(): boolean {
+  return isLowData() && currentNetworkLane() !== 'foreground';
+}
+
 async function tickOnce(): Promise<void> {
   const nowMs = deps.now();
   await syncClaudeMarker();
   await ingestLiveDrops(nowMs);
   await ingestRollouts(nowMs);
-  const due = allUnitIds().filter((id) => units.get(id)!.nextDueAt <= nowMs && !inFlight.has(id));
+  const paused = upstreamPaused();
+  if (paused) {
+    // Never read since the start: say why, instead of "fetching" for as long as the mode lasts.
+    for (const record of allUnitIds().flatMap(unitRecords)) if (record.status === 'fetching') failAccount(record, 'Not read: low-data mode is on');
+  }
+  const due = allUnitIds().filter((id) => !paused && units.get(id)!.nextDueAt <= nowMs && !inFlight.has(id));
   // The idle check reads every agent state, so it runs only when a unit is due.
   const idle = due.length > 0 && firstTickDone ? await isIdle(nowMs) : false;
   firstTickDone = true;
@@ -851,7 +867,7 @@ export async function refreshPlanUsage({ manual, minAgeMs = PLAN_USAGE_MANUAL_MI
     return path ? publishFixture(path) : published;
   }
   if (!started) return published;
-  if (manual) {
+  if (manual && !upstreamPaused()) {
     const nowMs = deps.now();
     for (const id of allUnitIds()) {
       const state = units.get(id)!;

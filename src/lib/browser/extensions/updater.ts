@@ -30,6 +30,7 @@ import {
   type BrowserExtensionAccessLists,
 } from './permission-warnings.js';
 import { checkWebStoreUpdate, compareExtensionVersions, downloadWebStoreCrx, type WebStoreFetcher, type WebStoreUpdate } from './web-store.js';
+import { isLowData } from '../../network/data-mode.js';
 
 /** Held updates and update checks, as the service reaches them. */
 export interface ExtensionUpdater {
@@ -205,7 +206,11 @@ export function createExtensionUpdater(deps: ExtensionUpdaterDeps): RunningExten
     checkNow,
     start: () => {
       if (timers !== null) return;
-      const run = () => void checkNow().catch((error: unknown) => deps.warn('[browser] extension update check failed:', error));
+      const run = () => {
+        // PAN-7396: a check may download packages, so the timer skips it in low-data mode. By hand it runs.
+        if (isLowData()) return;
+        void checkNow().catch((error: unknown) => deps.warn('[browser] extension update check failed:', error));
+      };
       // The first check runs 60 s after start; the next ones every 5 h after it.
       const first = setTimeout(() => {
         if (timers === null) return;

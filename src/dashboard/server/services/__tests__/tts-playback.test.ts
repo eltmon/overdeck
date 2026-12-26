@@ -23,7 +23,10 @@ const mocks = vi.hoisted(() => ({
   getTtsRuntimeConfig: vi.fn(),
   isNotificationsPaused: vi.fn(() => false),
   isTtsMuted: vi.fn(() => false),
+  wakePageStatus: vi.fn(),
 }));
+
+vi.mock('../page-status-wake.js', () => ({ wakePageStatus: mocks.wakePageStatus }));
 
 vi.mock('../../event-store.js', () => ({
   initEventStore: mocks.initEventStore,
@@ -226,6 +229,17 @@ describe('TtsPlaybackService', () => {
     stopTtsPlayback();
 
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['spoken', 1], ['muted', 0], ['daemon-unavailable', 0]])('for a result %s, tells the open pages %i times that it speaks (PAN-7355)', async (result, wakes) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mocks.resolveAndSpeak.mockResolvedValue(result);
+    await startTtsPlayback();
+    subscribers[0]({ sequence: 1, type: 'activity.tts', timestamp: '2026-05-16T00:00:00.000Z', payload: { utterance: 'first' } });
+    subscribers[0]({ sequence: 2, type: 'activity.entry', timestamp: '2026-05-16T00:00:00.000Z', payload: { message: 'ignored' } });
+    for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    expect(mocks.resolveAndSpeak).toHaveBeenCalledTimes(1);
+    expect(mocks.wakePageStatus.mock.calls).toEqual(Array.from({ length: wakes }, () => ['ttsControl']));
   });
 
   it('logs and continues when the daemon is unavailable', async () => {

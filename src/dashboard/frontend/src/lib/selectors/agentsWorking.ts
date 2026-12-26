@@ -12,6 +12,7 @@ import { parseLinkedConversationName, type AgentSnapshot } from '@overdeck/contr
 import { useDashboardStore, selectAgents } from '../store'
 import { isRunningAgentStatus } from '../../components/AgentPillPopoverRow'
 import { fetchConversations } from '../conversationListFetch'
+import { usePageStatusPolling } from '../pageStatusPush'
 import { useProjectResolver, type ConversationLike, type ProjectResolver } from './projectOf'
 
 export type WorkingRole = 'planning' | 'building' | 'review' | 'test' | 'conversation' | 'other'
@@ -137,7 +138,7 @@ export function useAgentsWorking(opts?: { projectKey?: string }): AgentsWorking 
   const { data: conversations } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('conversations', 10_000),
   })
   const projectOf = useProjectResolver()
   const projectKey = opts?.projectKey

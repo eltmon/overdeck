@@ -1,11 +1,14 @@
-import type { PullRequestLink } from '@overdeck/contracts';
+import type { DerivedPrChecksState, PullRequestLink } from '@overdeck/contracts';
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 export type PullRequestBadgeTone = 'muted' | 'info' | 'warning' | 'success' | 'destructive';
 
 /** The fields the badge reads — a stored conversation link, or an issue's derived PR. */
-export type PullRequestBadgeLink = Pick<PullRequestLink, 'url' | 'number' | 'repository' | 'snapshot'>;
+export type PullRequestBadgeLink = Pick<PullRequestLink, 'url' | 'number' | 'repository'> & {
+  /** An issue's own PR may have checks that nobody has read yet. */
+  snapshot: (Omit<NonNullable<PullRequestLink['snapshot']>, 'checks'> & { checks: DerivedPrChecksState }) | null;
+};
 
 /**
  * PAN-3822 tone law: blue = open (a machine is working), amber = a human must
@@ -23,7 +26,7 @@ export function pullRequestBadgeTone(link: PullRequestBadgeLink): PullRequestBad
   return 'info';
 }
 
-const CHECKS_LABEL = { green: 'checks passing', red: 'checks failing', pending: 'checks pending' } as const;
+const CHECKS_LABEL = { green: 'checks passing', red: 'checks failing', pending: 'checks pending', unknown: 'checks not known' } as const;
 const REVIEW_LABEL = {
   approved: 'approved',
   'changes-requested': 'changes requested',

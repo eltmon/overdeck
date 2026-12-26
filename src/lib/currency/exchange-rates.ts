@@ -14,6 +14,8 @@ import { dirname, join } from 'node:path';
 import type { ExchangeRateSnapshot } from '@overdeck/contracts';
 
 import { getOverdeckHome } from '../paths.js';
+import { NetworkPausedError } from '../network/network-call.js';
+import { networkFetch } from '../network/outbound.js';
 
 export const RATES_URL = 'https://api.frankfurter.dev/v1/latest?base=USD';
 
@@ -94,7 +96,7 @@ async function fetchSnapshot(fetchImpl: typeof fetch, now: () => Date): Promise<
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetchImpl(RATES_URL, { signal: controller.signal });
+    const response = await networkFetch(RATES_URL, { signal: controller.signal }, { fetchImpl });
     if (!response.ok) throw new Error(`exchange-rates: HTTP ${response.status}`);
     return parseRatesResponse(await response.json(), now);
   } finally {
@@ -125,6 +127,8 @@ async function runEnsureFreshRates(deps: EnsureFreshRatesDeps): Promise<Exchange
     await writeCacheFile(cachePath, { snapshot, lastAttemptAt: attemptAt, lastError: null });
     return snapshot;
   } catch (error) {
+    // PAN-7396: not sent (offline or low-data mode) is no attempt, so the next caller may try.
+    if (error instanceof NetworkPausedError) return cache.snapshot;
     await writeCacheFile(cachePath, {
       snapshot: cache.snapshot,
       lastAttemptAt: attemptAt,

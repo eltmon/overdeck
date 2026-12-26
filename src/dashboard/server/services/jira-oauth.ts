@@ -28,6 +28,8 @@
  */
 import type { IntegrationInstallView } from '@overdeck/contracts';
 import type { AccountRecord } from '../../../lib/account/store.js';
+import { NetworkPausedError } from '../../../lib/network/network-call.js';
+import { outboundCall } from '../../../lib/network/outbound.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
 import { jiraBindingsSnapshot, updateBindingDevice, type JiraSelectedBinding } from '../../../lib/tracker/jira-bindings.js';
 import { JiraOAuthError, type JiraOAuthReply, type JiraOAuthRequest } from '../../../lib/tracker/jira-request.js';
@@ -182,7 +184,7 @@ export class JiraOAuthClient {
 
   private async fetch(request: JiraOAuthRequest, cloudId: string, accessToken: string): Promise<JiraOAuthReply> {
     try {
-      return await withRequestLimit('Jira OAuth request', JIRA_OAUTH_TIMEOUT_MS, async (signal) => {
+      return await withRequestLimit('Jira OAuth request', JIRA_OAUTH_TIMEOUT_MS, (signal) => outboundCall(API_BASE, { signal, write: request.method !== 'GET' }, async () => {
         const response = await this.deps.fetch(`${API_BASE}${encodeURIComponent(cloudId)}${request.path}`, {
           method: request.method,
           redirect: 'manual',
@@ -196,10 +198,11 @@ export class JiraOAuthClient {
         // 0 is an opaque redirect; undici reports the 3xx itself.
         if (status === 0 || (status >= 300 && status < 400)) throw new JiraOAuthError('unavailable', 'Jira answered with a redirect, which was not followed.');
         return { status, retryAfter: response.headers.get('Retry-After'), body };
-      });
+      }));
     } catch (error) {
       if (error instanceof ProviderUnauthorizedError || error instanceof JiraOAuthError) throw error;
-      if (error instanceof RequestTimeLimitError) throw new JiraOAuthError('timeout', `Jira did not answer within ${JIRA_OAUTH_TIMEOUT_MS / 1000} s.`);
+      if (error instanceof RequestTimeLimitError) throw new JiraOAuthError('timeout', `Jira did not answer within ${JIRA_OAUTH_TIMEOUT_MS / 1000} s.`, error);
+      if (error instanceof NetworkPausedError) throw new JiraOAuthError('unavailable', 'Jira was not asked: the network is unavailable or spared.', error);
       throw new JiraOAuthError('unavailable', request.method === 'GET'
         ? 'Jira could not be reached.'
         : 'The connection to Jira was lost, so it is not known whether the change was made. It was not sent again; check the issue in Jira first.');

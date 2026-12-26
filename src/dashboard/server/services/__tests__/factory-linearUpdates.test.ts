@@ -37,6 +37,7 @@ import {
 import { emptyMirrorEntry, LinearMirrorLedger, type MirrorEntry, withKey } from '../linear-mirror-ledger.js';
 import { EVENT_DEBOUNCE_MS, type LinearMirror, startLinearMirror, TICK_MS } from '../linear-mirror-service.js';
 import { LinearSessionStore } from '../linear-sessions.js';
+import { NetworkPausedError } from '../../../../lib/network/network-call.js';
 
 const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
 const PR_URL = 'https://github.com/acme/web/pull/7';
@@ -625,5 +626,20 @@ describe('linear mirror service (PAN-6148)', () => {
     await off.advance(TICK_MS);
     expect(off.api.calls).toEqual([]);
     await expect(stat(join(dir, 'off', 'linear-mirror.json'))).rejects.toThrow();
+  });
+
+  it('keeps a question while Linear cannot be reached, however long, and asks once per tick (PAN-7396)', async () => {
+    const sessions = new LinearSessionStore(() => sessionsPath);
+    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now());
+    const h = setup({ sessions });
+    const offline = new LinearApiError('unavailable', 'Linear could not be reached', { cause: new NetworkPausedError('api.linear.app', 'offline', 0) });
+    for (let tick = 0; tick < 20; tick += 1) h.api.failOnce(() => true, offline);
+    h.store.emit('agent.enrichment_changed', pendingQuestion('agent-eng-42', 'ENG-42', 'toolu_1', ['First?', 'Second?']));
+    await h.advance(EVENT_DEBOUNCE_MS);
+    for (let tick = 0; tick < 19; tick += 1) await h.advance(TICK_MS);
+    expect(h.api.calls).toHaveLength(20);
+    expect(h.lines).toEqual(['[linear-mirror] S1 question waiting']);
+    await h.advance(TICK_MS);
+    expect(h.api.bodies('elicitation').map((body) => body.split('\n')[0])).toEqual(['First?', 'Second?']);
   });
 });

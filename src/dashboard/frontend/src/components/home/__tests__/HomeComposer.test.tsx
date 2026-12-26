@@ -196,6 +196,15 @@ describe('HomeComposer', () => {
     expect(editorState.text).toBe(']');
   });
 
+  // PAN-7374: the early search box can take the focus between the render that
+  // decides on autofocus and the effect that applies it.
+  it('leaves the focus in an input that took it in the same commit', () => {
+    renderWithProviders(<><HomeComposer mode="advanced" /><input aria-label="search" autoFocus /></>);
+
+    expect(screen.getByRole('textbox', { name: 'search' })).toHaveFocus();
+    expect(editorState.focus).not.toHaveBeenCalled();
+  });
+
   it('Enter posts the raw message with no projectKey when no projects exist', async () => {
     renderWithProviders(<HomeComposer mode="advanced" />);
     typeText('hello there');

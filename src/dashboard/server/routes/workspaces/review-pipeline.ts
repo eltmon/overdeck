@@ -33,7 +33,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { EventStoreService } from '../../services/domain-services.js';
-import { getDerivedIssueState } from '../../services/derived-issue-state.js';
+import { getIssueStateForDecision, pullRequestUnknownMessage } from '../../services/issue-state-for-decision.js';
 import { getCachedConflictGateMergeability } from '../../../../lib/cloister/conflict-gate.js';
 import { readApprovalStandsAtHead } from '../../../../lib/cloister/merge-gate.js';
 import { refuseMergedReview } from '../../../../lib/cloister/merged-review-refusal.js';
@@ -414,7 +414,8 @@ const postWorkspaceReviewRoute = HttpRouter.add(
     }
     const workspacePath = workspaceInfo.localPath || join(projectPath, 'workspaces', `feature-${numericSuffix}`);
 
-    const derived = yield* Effect.promise(() => getDerivedIssueState(issueId));
+    const derived = yield* Effect.promise(() => getIssueStateForDecision(issueId));
+    if (derived.prUnknown) return jsonResponse({ success: false, error: pullRequestUnknownMessage(issueId) }, { status: 503 });
 
     // A reviewer asked for changes: the PR carries the feedback. Re-triggering
     // before addressing it just burns a review cycle.
@@ -656,7 +657,8 @@ export async function requestReviewGuarded(
   },
 ): Promise<GuardedReviewRequestOutcome> {
   const canonicalIssueId = issueId.toUpperCase();
-  const derived = options.derived ?? await getDerivedIssueState(canonicalIssueId);
+  const derived = options.derived ?? await getIssueStateForDecision(canonicalIssueId);
+  if (derived.prUnknown) return { kind: 'pull-request-unreadable', error: pullRequestUnknownMessage(canonicalIssueId) };
 
   // PAN-5851: the cached listing can predate a follow-up PR on the branch, so only a follow-up the
   // forge positively reports lifts the refusal; the merged PR's approval says nothing about it.
@@ -764,7 +766,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
     const external = yield* Effect.promise(() => applyExternalWorktreeRequest(request, canonicalIssueId, body));
     if (external) return HttpServerResponse.isHttpServerResponse(external) ? external : jsonResponse(external.body, { status: external.status });
 
-    const derived = yield* Effect.promise(() => getDerivedIssueState(canonicalIssueId));
+    const derived = yield* Effect.promise(() => getIssueStateForDecision(canonicalIssueId));
 
     // PAN-4753 WI-5: a strike-only issue gets its expedited review, not the feature pipeline.
     const { strikeReviewRequestAnswer } = yield* Effect.promise(() => import('../../services/strike-review.js'));

@@ -88,6 +88,24 @@ describe('issueClosedNow (PAN-7311)', () => {
   });
 });
 
+describe('a tracker that does not answer (PAN-7396)', () => {
+  it('is asked ever more rarely, for all issues together, and the feed still says so after an hour', async () => {
+    const liveState = vi.fn(async (): Promise<'open' | 'closed'> => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); });
+    const d = deps({ liveState });
+    for (let minute = 0; minute <= 60; minute += 1, now += MINUTE) {
+      for (const issue of ['PAN-1', 'PAN-2', 'PAN-3']) await expect(issueClosedNow(issue, d)).resolves.toBe(false);
+    }
+    expect(liveState.mock.calls.length).toBeGreaterThan(3);
+    expect(liveState.mock.calls.length).toBeLessThanOrEqual(10);
+    expect(d.announce).toHaveBeenCalledTimes(3);
+
+    now += 20 * MINUTE;
+    liveState.mockResolvedValue('closed');
+    await expect(issueClosedNow('PAN-1', d)).resolves.toBe(true);
+    await expect(issueClosedNow('PAN-2', d)).resolves.toBe(true);
+  });
+});
+
 describe('stopAnswer (PAN-7311)', () => {
   it.each([[60 * MINUTE], [10 * MINUTE], [null]])('stops an agent without recent work at once (%s)', async (idle) => {
     const d = deps({ idleMs: vi.fn(() => idle) });

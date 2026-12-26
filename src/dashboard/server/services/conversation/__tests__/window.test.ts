@@ -1,6 +1,7 @@
 import {
   decodeTimelineCursor,
   encodeTimelineCursor,
+  hasToolResult,
   timelineKeyOfMessage,
   timelineKeyOfWork,
   type ChatMessage,
@@ -209,6 +210,17 @@ describe('selectInitialWindow (PAN-4558)', () => {
     const result = selectInitialWindow(alternating(10));
     expect(result.window.hasOlder).toBe(false);
     expect(result.window.cursor).toBe(encodeTimelineCursor(timelineKeyOfMessage(message(0))));
+  });
+
+  it('does not pin an old call whose result is only a picture (PAN-7375)', () => {
+    const picture = tool(1, { label: 'Read', result: '', pictures: [{ mediaType: 'image/png', bytes: 3 }] });
+    const input = alternating(300);
+
+    const result = selectInitialWindow({ ...input, workLog: input.workLog.map((w) => (w.id === 't1' ? picture : w)) });
+
+    expect(hasToolResult(picture)).toBe(true);
+    expect(hasToolResult({ ...picture, pictures: [] })).toBe(false);
+    expect(result.workLog.map((w) => w.id)).not.toContain('t1');
   });
 
   it('pins an open tool call older than the window without moving the cursor', () => {

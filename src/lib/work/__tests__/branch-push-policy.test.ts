@@ -1,5 +1,5 @@
 /**
- * PAN-7128 WI-16: pushIssueBranches and rebaseAndPushRepos refuse an
+ * PAN-7128 WI-16: pushIssueBranches, updateBranches and pushBranches refuse an
  * operator-push issue before any git runs. Real temp git repos with a bare
  * remote show nothing moved.
  */
@@ -16,7 +16,7 @@ vi.mock('../../projects/push-policy.js', async (importOriginal) => ({
 }));
 
 import { pushIssueBranches } from '../branch-push.js';
-import { rebaseAndPushRepos } from '../../rebase-helper.js';
+import { pushBranches, updateBranches } from '../../rebase-helper.js';
 import type { MergeSet } from '../../merge-set.js';
 
 let root: string;
@@ -71,7 +71,7 @@ describe('pushIssueBranches for an operator-push issue (PAN-7128)', () => {
   });
 });
 
-describe('rebaseAndPushRepos for an operator-push issue (PAN-7128)', () => {
+describe('updateBranches and pushBranches for an operator-push issue (PAN-7128)', () => {
   it('blocks every repository with the refusal and leaves HEAD where it is (ac2)', async () => {
     const head = git(dir, 'rev-parse', 'HEAD');
     const mergeSet = {
@@ -79,9 +79,10 @@ describe('rebaseAndPushRepos for an operator-push issue (PAN-7128)', () => {
       createdAt: 'x', updatedAt: 'x',
       repos: [{ repoKey: 'p', repoPath: dir, forge: 'github', sourceBranch: 'feature/pan-1', targetBranch: 'main', mergeOrder: 1, required: true }],
     } as unknown as MergeSet;
-    const result = await rebaseAndPushRepos(dir, mergeSet);
-    expect(result.success).toBe(false);
-    expect(result.results).toEqual([{ repoKey: 'p', outcome: 'blocked', message: policy.refusal }]);
+    for (const result of [await updateBranches(dir, mergeSet), await pushBranches(dir, mergeSet, [{ repoKey: 'p', outcome: 'updated', head }])]) {
+      expect(result.success).toBe(false);
+      expect(result.results).toEqual([{ repoKey: 'p', outcome: 'blocked', message: policy.refusal }]);
+    }
     expect(git(dir, 'rev-parse', 'HEAD')).toBe(head);
     expect(remoteBranches()).not.toContain('feature/pan-1');
   });

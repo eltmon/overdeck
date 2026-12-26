@@ -43,6 +43,7 @@ import {
   getAgentWorkspace,
 } from './shared.js';
 import { assertSafeAgentId } from '../../../../lib/agents/agent-state-read.js';
+import { getOverdeckHome } from '../../../../lib/paths.js';
 
 // ─── Route: GET /api/agents/:id/output ───────────────────────────────────────
 
@@ -63,7 +64,7 @@ function agentStateDir(agentId: string): string {
 }
 
 async function readRemoteStateDefault(agentId: string): Promise<{ location?: string; vmName?: string } | null> {
-  const remoteStateFile = join(agentStateDir(agentId), 'remote-state.json');
+  const remoteStateFile = join(getOverdeckHome(), 'agents', assertSafeAgentId(agentId), 'remote-state.json');
   if (!existsSync(remoteStateFile)) return null;
   try {
     return JSON.parse(await readFile(remoteStateFile, 'utf-8'));
@@ -185,6 +186,15 @@ async function selectAgentTranscript(id: string, workspace: string | null) {
     return { selected: safe.ok ? { ...candidate, path: safe.path } : null, checked };
   }
   return { selected: null, checked };
+}
+
+/** The transcript file of an agent or of one of its subagents; null when there is none to read (PAN-7375). */
+export async function agentTranscriptPath(id: string, subagentId?: string): Promise<string | null> {
+  // External agents have no subagents Overdeck reads (their files are another tool's).
+  if (subagentId !== undefined && (!isSafeSubagentId(subagentId) || isExternalAgentId(id))) return null;
+  const workspace = await agentWorkspaceFor(id);
+  if (subagentId !== undefined) return (await resolveAgentSubagentTranscript(id, workspace ?? '', subagentId))?.path ?? null;
+  return (await selectAgentTranscript(id, workspace)).selected?.path ?? null;
 }
 
 /**

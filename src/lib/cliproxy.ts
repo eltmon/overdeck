@@ -383,7 +383,7 @@ export async function bridgeGeminiAuthToCliproxy(apiKey: string): Promise<boolea
     if (existing !== serialized) {
       await writeFile(target, serialized, { mode: 0o600 });
     }
-    if (await isCliproxyUpToDateTask()) await ensureConfigFileAsync(normalized);
+    if (await isCliproxyUpToDate()) await ensureConfigFileAsync(normalized);
     else await startCliproxy(); // installs the pin, then writes the config with the bridged key
   } catch {
     return false;
@@ -480,7 +480,7 @@ export function execFailureStdout(err: unknown): string {
  * trust a mystery binary. CLIProxyAPI (v7.2.113 through v8.0.71) deliberately does not define
  * `--version`: it prints this banner then exits 2, which avoids starting a server.
  */
-async function isCliproxyUpToDateTask(): Promise<boolean> {
+export async function isCliproxyUpToDate(): Promise<boolean> {
   if (!isCliproxyInstalled()) return false;
   try {
     const { stdout } = await execAsync(`"${getCliproxyBinary()}" --version`, { timeout: 5_000 });
@@ -499,7 +499,7 @@ async function isCliproxyUpToDateTask(): Promise<boolean> {
  */
 export async function installCliproxy(force = false): Promise<void> {
   ensureDirs();
-  if (!force && await isCliproxyUpToDateTask()) return;
+  if (!force && await isCliproxyUpToDate()) return;
 
   const asset = detectPlatformAsset();
   if (!asset) {
@@ -604,7 +604,7 @@ async function writeConfigForClientKey(deps: CliproxyClientKeyDeps): Promise<voi
  */
 export async function ensureCliproxyClientKey(
   deps: CliproxyClientKeyDeps = {
-    binaryCurrent: isCliproxyUpToDateTask,
+    binaryCurrent: isCliproxyUpToDate,
     writeConfig: () => ensureConfigFileAsync(),
   },
 ): Promise<string> {
@@ -734,7 +734,7 @@ export async function startCliproxy(): Promise<void> {
 
   const plan = planCliproxyStart({
     running: await isCliproxyRunning(),
-    binaryCurrent: await isCliproxyUpToDateTask(),
+    binaryCurrent: await isCliproxyUpToDate(),
   });
   if (plan === 'write-config-only') {
     await ensureConfigFileAsync();

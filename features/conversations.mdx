@@ -330,8 +330,15 @@ waiting on.
 
 A file path in a reply, or in a tool's output (for example "The file
 /home/you/repo/src/app.ts has been updated."), shows as a chip. A path in
-`code` formatting stays plain text. Inside a Command Deck tab,
-when the path is inside the conversation's repository:
+`code` formatting stays plain text, unless it is the full path of a picture that
+exists.
+
+A click on the path of a picture (`png`, `jpg`, `jpeg`, `gif` or `webp`) opens
+the picture full size in the conversation, also when the conversation changed the
+file. A picture outside every project opens in your editor.
+
+For any other file, inside a Command Deck tab, when the path is inside the
+conversation's repository:
 
 - a file the conversation changed opens its diff in the side panel;
 - any other file opens beside the chat, at the line the path names;
@@ -342,8 +349,8 @@ Right-click a chip for **Open diff** (changed files only), **Open beside** and
 **Reveal in files** at the top of the menu, followed by the usual editor,
 browser, folder and copy items. Outside a Command Deck tab, and for a path
 outside the repository, a click opens the file in your editor as before. The
-path that a Read, Write or Edit row shows when you expand it is plain text;
-the chip is in the tool's output.
+path that a Read, Write or Edit row shows when you expand it is plain text,
+unless it is the path of a picture; the chip is in the tool's output.
 
 ### Resizing the composer
 
@@ -877,6 +884,15 @@ still uploading. A sent message that includes an image shows a thumbnail under
 its text; click it to open the image full size. Press Escape or click outside
 the image to close it. If the file was removed, the thumbnail does not appear
 and the path stays in the message.
+
+A tool row also shows when the agent looked at a picture, for example a
+screenshot that it read. The row has a small picture button with the size in
+pixels, or with the number of pictures. Click it to open the picture full size.
+Expand the row to see a preview of each picture, and click a preview to open that
+one. When a row has several pictures, the left and right arrow keys, or the
+buttons at the sides, move between them. The picture comes from the
+conversation's transcript, so it also opens when the file has changed or is gone.
+This works for Claude Code, Codex, Pi, Prime Agent and Kimi Code conversations.
 
 ### Vision gating
 

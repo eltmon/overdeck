@@ -15,6 +15,7 @@ import { promisify } from 'node:util';
 
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { panCliInvocation } from '../../../lib/pan-cli-invocation.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -158,7 +159,9 @@ export async function evaluateSyncStatus(): Promise<SyncStatusPayload> {
   if (
     enabled &&
     stateFor(status, enabled) === 'pending' &&
-    now().getTime() - bootAt >= AUTO_SYNC_BOOT_DELAY_MS
+    now().getTime() - bootAt >= AUTO_SYNC_BOOT_DELAY_MS &&
+    // PAN-7396: a sync fetches git remotes and may install tools, so it stays pending in low-data mode. By hand it runs.
+    !isLowData()
   ) {
     // Sets `running` synchronously, so the payload below reports it.
     void runSyncNow('auto');

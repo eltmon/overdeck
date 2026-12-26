@@ -16,6 +16,7 @@ import { showContextMenu, type ContextMenuFallbackItem } from '../../contextMenu
 import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs';
 import { getMarkdownOpenTarget, setMarkdownOpenTarget } from '../../editorPreferences';
 import { readFileAtPath } from '../../lib/fileAtPath';
+import { isPicturePath, openImagePath } from '../../lib/openImagePath';
 import { openInPreferredEditor } from '../../lib/openInEditor';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
 import { cn } from '../../lib/utils';
@@ -343,6 +344,25 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     ];
   }, [stageTarget, line]);
 
+  const openFile = () => {
+    // D2-9: inside a Stage a changed file opens its dock diff, any other
+    // non-Markdown file opens beside the chat; Markdown keeps its target.
+    // A plan opens as a plan even when it changed; Open diff stays in the menu.
+    if (isPlan && (line === undefined || !stageTarget)) {
+      openPlan(false);
+    } else if (stageTarget?.diff && !isPlan) {
+      stageTarget.stage.openDiff(stageTarget.diff, stageTarget.list);
+    } else if (stageTarget && !isMarkdown) {
+      stageTarget.stage.openBeside(stageTarget.rootPath, line);
+    } else if (isMarkdown) {
+      handleMarkdownClick();
+    } else if (extensionOfPath(filePath) === 'json') {
+      openJson();
+    } else {
+      handleOpen();
+    }
+  };
+
   const closeQuickview = useCallback(() => {
     requestIdRef.current++;
     setQuickviewOpen(false);
@@ -485,21 +505,12 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          // D2-9: inside a Stage a changed file opens its dock diff, any other
-          // non-Markdown file opens beside the chat; Markdown keeps its target.
-          // A plan opens as a plan even when it changed; Open diff stays in the menu.
-          if (isPlan && (line === undefined || !stageTarget)) {
-            openPlan(false);
-          } else if (stageTarget?.diff && !isPlan) {
-            stageTarget.stage.openDiff(stageTarget.diff, stageTarget.list);
-          } else if (stageTarget && !isMarkdown) {
-            stageTarget.stage.openBeside(stageTarget.rootPath, line);
-          } else if (isMarkdown) {
-            handleMarkdownClick();
-          } else if (extensionOfPath(filePath) === 'json') {
-            openJson();
+          // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
+          // Open diff and Open beside stay in the menu.
+          if (isPicturePath(filePath)) {
+            void openImagePath(filePath, basename).then((opened) => { if (!opened) openFile(); });
           } else {
-            handleOpen();
+            openFile();
           }
         }}
         onContextMenu={(event) => {

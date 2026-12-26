@@ -8,6 +8,7 @@ import { computeGovernorReserveDefaultsGb, computeSpawnMemoryThresholdDefaultsGb
 import type { NormalizedConfig } from './schema.js';
 import { DEFAULT_NORMALIZED_OLLAMA } from './ollama.js';
 import { DEFAULT_NORMALIZED_GITHUB_READER } from '../github-state/config.js';
+import { DEFAULT_NORMALIZED_NETWORK } from '../network/config.js';
 import { DEFAULT_NORMALIZED_JEV } from './jev.js';
 import { DEFAULT_NORMALIZED_SECURITY } from './semgrep.js';
 import { DEFAULT_NORMALIZED_COMPUTER_USE } from './computer-use.js';
@@ -61,7 +62,8 @@ export const DEFAULT_CONFIG: NormalizedConfig = {
   computerUse: { ...DEFAULT_NORMALIZED_COMPUTER_USE }, // PAN-5452: desktop control is off until the operator turns it on
   // PAN-6147, PAN-6507, PAN-6509: Linear, GitHub and Rally delegation are off until the operator turns them on.
   integrations: cloneIntegrationsConfig(DEFAULT_NORMALIZED_INTEGRATIONS),
-  githubReader: { ...DEFAULT_NORMALIZED_GITHUB_READER }, // PAN-6698: the GitHub state store runs in shadow
+  githubReader: { ...DEFAULT_NORMALIZED_GITHUB_READER }, // PAN-7396: one reader serves everything that shows GitHub state
+  network: { ...DEFAULT_NORMALIZED_NETWORK },
   enabledProviders: new Set(['anthropic']), // Only Anthropic by default
   // Seeded conversation-model default for brand-new installs (operator
   // decision, 2026-07-12): the new-conversation picker must never be empty.

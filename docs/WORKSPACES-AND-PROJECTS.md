@@ -891,7 +891,7 @@ checks the picks and the forge facts only; the git checks (diverged branch,
 branch checked out elsewhere, moved head) run on the real request.
 
 **What Overdeck never does to an adopted PR.** It never pushes, force-pushes,
-rebases or deletes an adopted branch. `pan done`'s rebase reports the member
+rebases or deletes an adopted branch. `pan done`'s update reports the member
 `blocked` ("adopted PR: Overdeck does not rebase it"), the merge door refuses a
 member it would have to push, and teardown and workspace removal keep the
 branch locally and on origin. `pan start`, the work-agent spawn and every

@@ -12,6 +12,7 @@ import type { RelayStatusView } from '@overdeck/contracts';
 import { getMe, type MeResult } from '../../../lib/account/client.js';
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
 import { currentDirectoryClient } from './directory-client.js';
+import { networkFetch } from '../../../lib/network/outbound.js';
 
 export const ME_CACHE_TTL_MS = 300_000;
 const ME_TIMEOUT_MS = 5_000;
@@ -121,7 +122,7 @@ export class AccountViewService {
 
 export function defaultAccountViewDeps(): AccountViewDeps {
   const timedFetch = Object.assign(
-    (input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, { ...init, signal: AbortSignal.timeout(ME_TIMEOUT_MS) }),
+    (input: Parameters<typeof fetch>[0], init?: RequestInit) => networkFetch(String(input), { ...init, signal: AbortSignal.timeout(ME_TIMEOUT_MS) }),
     fetch,
   );
   return {

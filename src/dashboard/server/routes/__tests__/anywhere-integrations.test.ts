@@ -200,7 +200,6 @@ beforeEach(async () => {
   _resetDashboardSessionTokenForTests();
   mocks.channelOfRequest.mockReturnValue(null);
   mocks.delegation = false;
-  resetJiraSignInAvailabilityForTests();
   clearJiraBindingsSnapshot();
   mocks.peer = false;
   mocks.invalidateTracker.mockClear();
@@ -216,6 +215,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   installs.stop();
+  await resetJiraSignInAvailabilityForTests();
   vi.unstubAllGlobals();
   setJiraOAuthClient(null);
   setIntegrationInstalls(null);
@@ -477,7 +477,7 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     const file = await readFile(jiraBindingsPath(), 'utf8');
     expect(JSON.parse(file)).toEqual({ version: 1, defaultSite: SITE, sites: { [SITE]: selected(GRANT) } });
     expect(file + JSON.stringify(response.json)).not.toContain('odd_');
-    expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira');
+    expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira', { drop: true });
     expect((await call('GET', '/api/anywhere/integrations')).json.jiraBindings.sites).toEqual([{ site: SITE, state: 'selected', workspaceId: GRANT, refused: false }]);
 
     // Jira refused the last call, although the directory still calls the grant active.
@@ -583,7 +583,7 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
       expect(JSON.stringify(response.json)).not.toContain('configured');
       expect(selection()).toMatchObject({ token: 'configured', site: SITE });
       expect(selection(SECOND)).toMatchObject({ kind: 'oauth' });
-      expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira');
+      expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira', { drop: true });
       expect(directory.sent).toEqual([]);
     });
 

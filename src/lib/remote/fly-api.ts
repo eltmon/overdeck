@@ -18,6 +18,7 @@ import {
   type FlyTokenSource,
 } from './fly-token.js';
 import { recordFlyLifecycleAction, type ComputeGuest, type FlyLifecycleAction } from '../costs/compute-events.js';
+import { networkFetch } from '../network/outbound.js';
 
 export interface FlyMachineConfig {
   image: string;
@@ -159,7 +160,7 @@ export class FlyApiClient {
   ): Promise<T> {
     const url = `${BASE_URL}${path}`;
     const send = (token: string) =>
-      fetch(url, {
+      networkFetch(url, {
         method,
         headers: {
           Authorization: `Bearer ${token}`,

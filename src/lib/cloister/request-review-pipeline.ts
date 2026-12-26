@@ -129,6 +129,8 @@ export type GuardedReviewRequestOutcome =
   | { kind: 'already-merged'; message: string }
   /** PAN-5868: the issue merged, and whether it has an open follow-up PR could not be read. */
   | { kind: 'follow-up-unreadable'; error: string }
+  /** PAN-7396: whether the issue has a pull request could not be read. */
+  | { kind: 'pull-request-unreadable'; error: string }
   | { kind: 'already-passed' }
   | { kind: 'tests-requeued' }
   | { kind: 'circuit-breaker'; autoRequeueCount: number }

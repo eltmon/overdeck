@@ -54,12 +54,16 @@ export type PrReviewState = typeof PrReviewState.Type
 export const PrChecksState = Schema.Literals(["green", "red", "pending"])
 export type PrChecksState = typeof PrChecksState.Type
 
+/** An issue's PR checks. `unknown`: nobody has read them yet, so they are neither running nor passed (PAN-7396). */
+export const DerivedPrChecksState = Schema.Literals(["green", "red", "pending", "unknown"])
+export type DerivedPrChecksState = typeof DerivedPrChecksState.Type
+
 /** The pull request (or merge request) backing an issue. */
 export const DerivedPrState = Schema.Struct({
   url: Schema.String,
   number: Schema.Number,
   reviewState: PrReviewState,
-  checks: PrChecksState,
+  checks: DerivedPrChecksState,
   /** Forge mergeability. `null` when the forge has not computed it yet. */
   mergeable: Schema.NullOr(Schema.Boolean),
   /** Present only when true; survives state: closed (PAN-4290). */
@@ -158,6 +162,12 @@ export const DerivedIssueState = Schema.Struct({
    * unresolved tracker read is never reported as an open issue.
    */
   trackerUnknown: Schema.optional(Schema.Literal(true)),
+  /**
+   * No pull request is shown because the pull requests could not be read, or
+   * are not read yet (PAN-7396). `state` then rests on the other facts, and
+   * nothing may act on "there is no pull request".
+   */
+  prUnknown: Schema.optional(Schema.Literal(true)),
   /** A deferred or gave-up post-planning auto-start read from the workspace journal (PAN-4399). */
   workStart: Schema.optional(DerivedWorkStart),
   /** An outside PR the pipeline never picked up (PAN-4605). */

@@ -67,7 +67,7 @@ export function classifyChildSpawn(
  */
 const PLUMBING_FRAMES = new Set([
   'childSpawnListener', 'helperStartListener', 'execFileAsync', 'execAsync', 'runGit', 'git', 'runDu',
-  'backgroundExecFile', 'execFileRead', 'execDirectly', 'backgroundGh', 'defaultExec', 'runGh', 'tmuxExecAsync', 'get', 'try', 'catch',
+  'backgroundExecFile', 'execFileRead', 'execFileOnce', 'startProgram', 'startDirectly', 'execDirectly', 'backgroundGh', 'defaultExec', 'runGh', 'tmuxExecAsync', 'get', 'try', 'catch',
 ]);
 /** How many callers `/api/metrics/summary` names (PAN-5972: enough to account for nearly every spawn). */
 export const CHILD_SPAWN_CALLERS_PER_WINDOW = 60;

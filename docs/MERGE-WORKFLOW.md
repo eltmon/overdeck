@@ -274,7 +274,7 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    gates (typecheck and lint on the host; the test suite runs once, on CI, for
    a `verification.tests: ci` project — see
    [PIPELINE-GATES.md](PIPELINE-GATES.md#one-full-suite-run-per-push-on-ci-pan-3965)),
-   rebases onto the target branch and pushes, opens or updates the PR
+   merges the target branch in and pushes, opens or updates the PR
    and marks it ready, moves the tracker to In Review, and finally POSTs
    `/api/review/<id>/request` — the same request `pan review request` makes,
    through the same helper
@@ -284,15 +284,17 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    `Review not started (dashboard unreachable): run pan review request <id>`
    and `pan done` still exits 0 — the PR and the tracker are already updated,
    so re-running `pan done` is never the fix.
-   The rebase runs in a private tree (PAN-6855), and the workspace then moves to
-   the result; on a conflict the workspace stays as it was.
-   When the rebase conflicts only in `.pan/` files, `pan done` resolves them
-   itself: the feature commit's edit or deletion wins, except under
+   The merge runs in a private tree (PAN-6855), and the workspace then moves to
+   the result; on a conflict the workspace stays as it was. It is a merge and not
+   a rebase, so a plain push (`pan task push`) of the branch still works when
+   `pan done` stops before its own push (PAN-7390). Only the commit the update
+   returned is pushed; a commit made in the workspace meanwhile is refused.
+   When the merge conflicts only in `.pan/` files, `pan done` resolves them
+   itself: the feature branch's edit or deletion wins, except under
    `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`,
    `.pan/skill-overrides/` and `.pan/parked.md`, which are committed on the
    target branch and keep its copy (PAN-6007). `pan sync-main` differs: it
-   takes the target's copy of `.pan/specs/` and `.pan/continues/`, and a later
-   `pan done` rebase that replays the same commit keeps the feature's copy.
+   takes the target's copy of `.pan/specs/` and `.pan/continues/`.
 2. **A PR opened or readied by hand gets the same pipeline.** The GitHub
    webhook handler starts it on `opened` and `ready_for_review` when the PR is
    not a draft, the repository is tracked and the head branch maps to an issue
@@ -794,14 +796,17 @@ runs, so an approved PR usually merges at the first tick after its last check.
   withdrawn and given again. The reviews say since when the head is approved
   without a gap (`approvedAt`); a row older
   than that is blocked, and the scheduler arms a new one. A second approval
-  changes nothing; one after a dismissal or a change request does. GitHub keeps
-  no time for a dismissal and a marker comment carries none, so there only the
-  look on every tick applies.
+  changes nothing; one after a dismissal or a change request does.
+- **Without a usable approval time** only the look on every tick applies. GitHub
+  keeps no time for a dismissal, and a marker comment carries none. A time that
+  is still in the future is ignored (PAN-7389).
 - **Rows inside their window are checked on every executor tick** too: a new
   head, a missing approval, red checks, a draft or a conflict ends the row at
   once. A failed read changes nothing before the row is due. Another head than
   the row's is believed only from an uncached read, because the merge door may
-  have pushed the row's head less than 60 s ago.
+  have pushed the row's head less than 60 s ago. The door's push also drops the
+  cached facts of the issue (`forgetPrFacts`, PAN-7389), because the eligibility
+  is asked first.
 - **A row blocked after 60 minutes of waiting** gets a successor at the same head
   while CI runs only for a newer approval. Otherwise it waits for green, or it
   would start over again and again. A row blocked for another reason, such as

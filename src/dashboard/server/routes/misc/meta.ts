@@ -115,28 +115,28 @@ function trackerConflictOf(key: string, config: ProjectConfig): { trackerConflic
   return conflict ? { trackerConflict: trackerConflictSentence(key, conflict) } : {};
 }
 
+/** The body of `GET /api/registered-projects`. */
+export const registeredProjectRows = () => listProjectsSync().map(p => ({
+  key: p.key,
+  name: p.config.name,
+  path: p.config.path,
+  linearTeam: getIssuePrefix(p.config) || null,
+  issuePrefixes: projectIssuePrefixes(p.key, p.config), // PAN-6887
+  membershipQueryable: Boolean(getIssuePrefix(p.config)),
+  githubRepo: p.config.github_repo || null,
+  gitlabRepo: p.config.gitlab_repo || null, // PAN-5161
+  owner: p.config.owner?.trim() || null, // PAN-5161
+  tracker: tryResolveProjectTrackerType(p.config),
+  linearProject: (p.config as { linear_project?: string }).linear_project || null,
+  ...trackerConflictOf(p.key, p.config), // PAN-7293
+}));
+
 const getRegisteredProjectsRoute = HttpRouter.add(
   'GET',
   '/api/registered-projects',
   Effect.sync(() => {
     try {
-      const projects = listProjectsSync();
-      return jsonResponse(
-        projects.map(p => ({
-          key: p.key,
-          name: p.config.name,
-          path: p.config.path,
-          linearTeam: getIssuePrefix(p.config) || null,
-          issuePrefixes: projectIssuePrefixes(p.key, p.config), // PAN-6887
-          membershipQueryable: Boolean(getIssuePrefix(p.config)),
-          githubRepo: p.config.github_repo || null,
-          gitlabRepo: p.config.gitlab_repo || null, // PAN-5161
-          owner: p.config.owner?.trim() || null, // PAN-5161
-          tracker: tryResolveProjectTrackerType(p.config),
-          linearProject: (p.config as { linear_project?: string }).linear_project || null,
-          ...trackerConflictOf(p.key, p.config), // PAN-7293
-        })),
-      );
+      return jsonResponse(registeredProjectRows());
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       return jsonResponse(

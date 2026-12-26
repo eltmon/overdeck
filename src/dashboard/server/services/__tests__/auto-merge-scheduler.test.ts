@@ -18,6 +18,9 @@ import type { GitHubReviewsAtHead, PrFacts } from '../../../../lib/cloister/pr-f
 import type { IssuePullRequestData } from '../../../../lib/overdeck/pull-requests.js';
 import type { GhPrRow } from '../../../../lib/overdeck/derived-issue-state.js';
 import type { ScheduleCandidates } from '../auto-merge-scheduler.js';
+import { resetDecisionReadsForTests } from '../../../../lib/github-state/decision-read.js';
+import { noteAnswered, noteUnreachable, resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { currentNetworkLane } from '../../../../lib/network/network-call.js';
 
 vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn(), emitActivityTts: vi.fn() }));
 vi.mock('../../../../lib/cloister/merge-eligibility.js', () => ({
@@ -284,6 +287,36 @@ describe('scheduleReadyAutoMerges (#3983)', () => {
       scheduledMergeAt: '2026-09-24T12:05:00.000Z',
       headSha: 'abc123',
     }));
+  });
+
+  it('picks in the pulse lane and asks the door in the foreground, so low-data mode stops neither (PAN-7396)', async () => {
+    const { deps, insert } = world({ labels: ['auto-merge'] });
+    const lanes: Array<string | undefined> = [];
+    await scheduleReadyAutoMerges({
+      ...deps,
+      mergeGate: (...args) => { lanes.push(currentNetworkLane()); return deps.mergeGate(...args); },
+      schedule: (...args) => { lanes.push(currentNetworkLane()); return deps.schedule(...args); },
+    });
+    expect(lanes).toEqual(['pulse', 'foreground']);
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not remember a door that got no answer as a refusal (PAN-7396)', async () => {
+    const { deps, insert } = world({ labels: ['auto-merge'] });
+    const schedule = vi.fn(async (...args: Parameters<typeof deps.schedule>) => {
+      if (schedule.mock.calls.length > 1) return deps.schedule(...args);
+      noteUnreachable('api.github.com');
+      return { status: 422, body: { error: 'the pull request could not be read' } };
+    });
+    try {
+      await expect(scheduleReadyAutoMerges({ ...deps, schedule })).resolves.toMatchObject([{ scheduled: false, reason: 'GitHub does not answer now' }]);
+      noteAnswered('api.github.com');
+      await expect(scheduleReadyAutoMerges({ ...deps, schedule })).resolves.toMatchObject([{ scheduled: true }]);
+      expect(insert).toHaveBeenCalledTimes(1);
+    } finally {
+      resetBreakersForTests();
+      resetDecisionReadsForTests();
+    }
   });
 
   it('creates no auto-merge row for a Deft issue that requires a human merge (PAN-4820)', async () => {

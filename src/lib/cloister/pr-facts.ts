@@ -538,6 +538,12 @@ export function resetPrFactsCache(): void {
   prFactsCache.invalidate(undefined, { includeInFlight: true });
 }
 
+/** Drop one issue's cached facts: for a fresh read, and after a change of its PR by the server itself (PAN-7389). */
+export function forgetPrFacts(issueId: string): void {
+  bumpIssuePrTabCacheGeneration(issueId); // The read below the facts has a 60 s cache of its own.
+  for (const tier of ['waiting', 'essential', 'deferrable']) prFactsCache.invalidate(`${tier}:${issueId.toUpperCase()}`, { includeInFlight: true });
+}
+
 export async function getPrFacts(
   issueId: string,
   deps: PrFactsDeps = {},
@@ -549,9 +555,7 @@ export async function getPrFacts(
   // PAN-5824: a read that waits out a GitLab rate limit is not shared with readers that must answer now.
   const tier = isWaitingForGitLab() ? 'waiting'
     : NON_ESSENTIAL_GITHUB_CALLERS.has(currentGitHubCaller() ?? 'other') ? 'deferrable' : 'essential';
-  if (options.fresh) {
-    for (const t of ['waiting', 'essential', 'deferrable']) prFactsCache.invalidate(`${t}:${issue}`, { includeInFlight: true });
-  }
+  if (options.fresh) forgetPrFacts(issue);
   return prFactsCache(`${tier}:${issue}`, async () => {
     const facts = await readPrFacts(issueId, deps, options);
     // #4066 review: a trusted marker naming the head, read here by any

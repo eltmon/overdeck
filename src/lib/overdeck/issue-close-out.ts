@@ -192,10 +192,10 @@ export function closeOutIssue(id: string, opts: { acceptedRows?: DodRowId[]; acc
       payload: { issueId: id, status: 'Done', state: 'done', canonicalStatus: 'done', labels: newLabels },
     });
 
-    issueDataService.invalidateTracker('github').catch(() => {});
-    issueDataService.invalidateTracker('linear').catch(() => {});
-    issueDataService.invalidateTracker('rally').catch(() => {});
-    issueDataService.invalidateTracker('jira').catch(() => {});
+    issueDataService.invalidateTracker('github', { issueId: id }).catch(() => {});
+    issueDataService.invalidateTracker('linear', { issueId: id }).catch(() => {});
+    issueDataService.invalidateTracker('rally', { issueId: id }).catch(() => {});
+    issueDataService.invalidateTracker('jira', { issueId: id }).catch(() => {});
 
     return jsonResponse(result);
   });

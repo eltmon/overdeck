@@ -1,6 +1,8 @@
 import type { LedgerEntry } from './github-quota/ledger.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from './github-quota/pause-gate.js';
+import { isNoAnswer } from './github-quota/no-answer.js';
 import { runGh } from './github-quota/run-gh.js';
+import { NetworkPausedError } from './network/network-call.js';
 
 export const GH_GRAPHQL_RETRY_DELAY_MS = 1000;
 export const GH_GRAPHQL_STDERR_LIMIT = 500;
@@ -67,8 +69,9 @@ export async function runGitHubGraphql(
       return stdout;
     } catch (error) {
       // A rate-limit refusal or an active pause is already typed and recorded
-      // by the quota meter. Retrying would spend the quota it protects.
-      if (error instanceof GitHubRateLimitedError || error instanceof GitHubQuotaPausedError) throw error;
+      // by the quota meter. Retrying would spend the quota it protects. A call
+      // the network gate did not send (PAN-7396) would not be sent now either.
+      if (error instanceof GitHubRateLimitedError || error instanceof GitHubQuotaPausedError || error instanceof NetworkPausedError) throw error;
       // gh exits non-zero when the GraphQL envelope carries per-field errors
       // (e.g. `issue(number: N)` where N is a PR — strike branches can point at
       // PR numbers), but it still prints the full response with partial data to
@@ -86,9 +89,10 @@ export async function runGitHubGraphql(
         }
       }
       // A parsed errors-only envelope (bad query, rate limit) is deterministic
-      // and retrying burns quota; an unparseable stdout (network failure, gh
-      // crash, timeout) is the intermittent class this retries once for.
-      if (parsedEnvelope || attempt > 1) {
+      // and retrying burns quota; after a missing answer (PAN-7396) the caller's
+      // own schedule tries again. An unparseable stdout with an answer (a 502
+      // page, a gh crash) is the intermittent class this retries once for.
+      if (parsedEnvelope || attempt > 1 || isNoAnswer(error)) {
         throw new Error(describeGhGraphqlFailure(error, attempt), { cause: error });
       }
       await delay(GH_GRAPHQL_RETRY_DELAY_MS);

@@ -10,6 +10,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowUpCircle, Bot, Hammer, Loader2, Settings } from 'lucide-react';
 import { markBotsHintSeen, useBotsHintSeen } from '../bots/botsHint';
+import { fetchBackendHealth } from '../../App/api';
 import type { Tab } from '../Header';
 import { FreshnessIndicator } from '../FreshnessIndicator';
 import { MachinesNavItem } from '../sidebar/MachinesNavItem';
@@ -23,16 +24,11 @@ export interface LeftColumnFooterProps {
   collapsed: boolean;
 }
 
-async function fetchVersion(): Promise<{ version: string; isDev?: boolean } | null> {
-  const res = await fetch('/api/version');
-  if (!res.ok) return null;
-  return res.json() as Promise<{ version: string; isDev?: boolean }>;
-}
-
 const ICON_BUTTON = 'list-row flex shrink-0 items-center justify-center rounded-md p-1 text-muted-foreground';
 
 export function LeftColumnFooter({ activeTab, onTabChange, onOpenUpdater, onOpenShortcuts, collapsed }: LeftColumnFooterProps) {
-  const { data: versionData } = useQuery({ queryKey: ['version'], queryFn: fetchVersion, staleTime: Infinity });
+  // BackendHealthPoller keeps this query fresh; the footer only reads it.
+  const { data: versionData } = useQuery({ queryKey: ['backend-health'], queryFn: fetchBackendHealth, staleTime: Infinity });
   const isDev = versionData?.isDev ?? false;
   const showBotsHint = !useBotsHintSeen() && activeTab !== 'bots';
   const rebuildMutation = useMutation({

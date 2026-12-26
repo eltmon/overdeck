@@ -7,8 +7,15 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { defaultDeftReviewCycleLoadDeps, listFixBatchCommits, loadDeftReviewCycle } from '../review-cycle-load.js';
+
+const unread = vi.hoisted(() => ({ error: 'gh pr list failed: api.github.com is not reachable; not asked again yet' }));
+vi.mock('../../overdeck/pull-requests.js', () => ({
+  fetchIssuePullRequest: async () => ({ issueId: 'PAN-1', pr: null, ...unread }),
+  fetchIssueCheckRuns: async () => ({ issueId: 'PAN-1', pr: null, checkRuns: [], ...unread }),
+}));
+vi.mock('../../overdeck/discussions.js', () => ({ fetchIssueDiscussions: async () => ({ issueId: 'PAN-1', prNumber: null, items: [], errors: [unread.error] }) }));
 
 const scratch = mkdtempSync(join(tmpdir(), 'deft-review-load-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -65,5 +72,10 @@ describe('loadDeftReviewCycle', () => {
     });
     expect(cycle.errors).toEqual(['git log failed: not a git repository', 'deft state failed: unreadable']);
     expect(cycle).toMatchObject({ verdict: 'NO_REVIEWER_INSTALLED', prNumber: null, headSha: null });
+  });
+
+  it('names every part GitHub did not answer, so that an empty list is not read as "no reviewer" (PAN-7396)', async () => {
+    const cycle = await loadDeftReviewCycle('PAN-1', { ...defaultDeftReviewCycleLoadDeps, workspacePath: () => null });
+    expect(cycle.errors).toEqual(['pull request', 'check runs', 'discussions'].map((part) => `${part} failed: ${unread.error}`));
   });
 });

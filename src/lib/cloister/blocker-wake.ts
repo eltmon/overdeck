@@ -32,7 +32,10 @@ import {
   readPipelineJournal,
   type PipelineJournalEntry,
 } from './pipeline-journal.js';
+import { decisionRead } from '../github-state/decision-read.js';
+import { gitHubLocalState } from '../github-state/local-state.js';
 import { getPrFacts } from './pr-facts.js';
+import { previewPrFacts } from './pr-facts-preview.js';
 
 export const BLOCKER_WAKE_INTERVAL_MS = 120_000;
 
@@ -56,10 +59,16 @@ export interface BlockerWakeDeps {
 const inFlight = new Set<string>();
 /** Canonical refs seen merged. Merged is permanent, so a ref is read until it merges, then never again. */
 const mergedRefs = new Set<string>();
+/** When a PR that the local state does not know is asked about again, by ref. */
+const askAgainAt = new Map<string, number>();
+export const UNTRACKED_REREAD_MS = 60 * 60_000;
+/** How long a tracked repository has to become known. */
+const FIRST_KNOWN_MS = 15 * 60_000;
 
 export function __resetBlockerWakeStateForTests(): void {
   inFlight.clear();
   mergedRefs.clear();
+  askAgainAt.clear();
 }
 
 function declaredItem(entry: PipelineJournalEntry): string | null {
@@ -113,14 +122,38 @@ async function defaultDeliver(agentId: string, prompt: string, dedupKey: string)
   }
 }
 
-/** D7: an issue merged when its feature branch's PR merged; a PR when GitHub says MERGED. */
+/**
+ * D7: an issue merged when its feature branch's PR merged; a PR when GitHub says
+ * MERGED. PAN-7396: the local state says when to ask; only GitHub's own answer counts.
+ */
 async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
+  const state = async (): Promise<string | undefined> => {
+    if (ref.kind === 'issue') return undefined;
+    const { stdout } = await runGh(['pr', 'view', String(ref.number), '--repo', ref.repo, '--json', 'state'], { fallbackCaller: 'pr-facts' });
+    return (JSON.parse(stdout) as { state?: string }).state;
+  };
   if (ref.kind === 'issue') {
-    const facts = await getPrFacts(ref.id, {}, { preferBranch: `feature/${ref.id.toLowerCase()}` });
-    return facts.merged === true;
+    const options = { preferBranch: `feature/${ref.id.toLowerCase()}` };
+    if (!(await previewPrFacts(ref.id, options)).merged) return false;
+    if (!gitHubLocalState()) return true;
+    return (await decisionRead(() => getPrFacts(ref.id, {}, { ...options, fresh: true }))).merged === true;
   }
-  const { stdout } = await runGh(['pr', 'view', String(ref.number), '--repo', ref.repo, '--json', 'state'], { fallbackCaller: 'pr-facts' });
-  return (JSON.parse(stdout) as { state?: string }).state === 'MERGED';
+  const local = gitHubLocalState();
+  if (!local) return await state() === 'MERGED';
+  const open = local.openPullRequests(ref.repo);
+  if (open?.value.some((pr) => pr.key.number === ref.number)) return false;
+  const known = local.pullRequest(ref.repo, ref.number)?.value;
+  // Closed without a merge: nothing changes until it is opened again.
+  if (known?.state === 'closed') return false;
+  const key = formatBlockerRef(ref);
+  if (!open && !askAgainAt.has(key)) {
+    void local.refresh({ repository: ref.repo });
+    askAgainAt.set(key, Date.now() + FIRST_KNOWN_MS);
+  }
+  // A repository Overdeck does not track never becomes known: it is asked, but rarely.
+  if (known?.state !== 'merged' && Date.now() < (askAgainAt.get(key) ?? 0)) return false;
+  askAgainAt.set(key, Date.now() + UNTRACKED_REREAD_MS);
+  return await decisionRead(state) === 'MERGED';
 }
 
 interface Resolved {

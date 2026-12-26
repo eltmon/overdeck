@@ -65,6 +65,13 @@ export function installQueryRecovery(queryClient: QueryClient): () => void {
       retryDelay: recoveryRetryDelayMs,
     });
   }
+  // The project list reads the registry through its own query (PAN-7369). An error of
+  // that query has used up its retries, so retrying it here would multiply the two.
+  queryClient.setQueryDefaults(['command-deck-projects'], {
+    retry: (failureCount, error) => failureCount < RECOVERY_RETRY_ATTEMPTS
+      && error !== queryClient.getQueryState(['registered-projects'])?.error,
+    retryDelay: recoveryRetryDelayMs,
+  });
   const handleReconnected = () => {
     void refetchRecoveringQueries(queryClient);
   };

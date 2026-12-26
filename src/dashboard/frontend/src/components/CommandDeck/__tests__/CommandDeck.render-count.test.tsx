@@ -90,6 +90,7 @@ beforeEach(() => {
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
   localStorage.clear();
   seedDashboardStore({
+    bootstrapComplete: true,
     issuesRaw: [issue(1, 2), issue(2, 2)],
     agentsById: { 'agent-pan-1': agent(1), 'agent-pan-2': agent(2) },
   });

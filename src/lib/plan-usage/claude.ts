@@ -18,6 +18,7 @@ import type {
   PlanUsageResetCredits,
   PlanUsageWindow,
 } from '@overdeck/contracts';
+import { networkFetch } from '../network/outbound.js';
 
 /**
  * `cedar_ember=1` adds the banked reset credits block (PAN-6058); `spend` and
@@ -347,7 +348,7 @@ export async function fetchClaudeUsage(
   token: string,
   signal: AbortSignal,
 ): Promise<{ status: number; retryAfterSec: number | null; body: unknown }> {
-  const response = await fetch(CLAUDE_OAUTH_USAGE_URL, {
+  const response = await networkFetch(CLAUDE_OAUTH_USAGE_URL, {
     headers: {
       Authorization: `Bearer ${token}`,
       'anthropic-beta': 'oauth-2025-04-20',

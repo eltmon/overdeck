@@ -64,33 +64,23 @@ export interface BranchRecord {
 
 export type CommitRing = Map<string, BranchRecord>;
 
-/** What waits and the Flywheel read. */
+/** What waits and the Flywheel read, and what webhooks and the readers write. */
 export const liveRing: CommitRing = new Map();
-/**
- * PAN-6698 WI-14: what the GitHub state reader and its webhook reducers write
- * while `github_reader.mode` is `shadow`. Only the comparison reads it, and it
- * wakes nobody.
- */
-export const shadowRing: CommitRing = new Map();
 
 function branchKey(repository: string, branch: string): string {
   return `${repository.toLowerCase()}@${branch}`;
 }
 
-export function readBranchRecord(repository: string, branch: string, ring: CommitRing = liveRing): BranchRecord | undefined {
-  return ring.get(branchKey(repository, branch));
+export function readBranchRecord(repository: string, branch: string): BranchRecord | undefined {
+  return liveRing.get(branchKey(repository, branch));
 }
 
-function changed(repository: string, ring: CommitRing): void {
-  if (ring === liveRing) emitRepoChange(repository);
-}
-
-function branchRecord(repository: string, branch: string, ring: CommitRing): BranchRecord {
+function branchRecord(repository: string, branch: string): BranchRecord {
   const key = branchKey(repository, branch);
-  let record = ring.get(key);
+  let record = liveRing.get(key);
   if (!record) {
     record = { commits: new Map(), hasCiWorkflow: null, checkedAt: null, version: 0 };
-    ring.set(key, record);
+    liveRing.set(key, record);
   }
   return record;
 }
@@ -125,8 +115,8 @@ function trim(record: BranchRecord): void {
  * An older observation never replaces a newer one, and at the same timestamp a
  * completed suite is not reopened, because GitHub does not order deliveries.
  */
-export function recordCommitSuite(repository: string, branch: string, sha: string, input: CommitSuiteInput, now: number = Date.now(), ring: CommitRing = liveRing): void {
-  const record = branchRecord(repository, branch, ring);
+export function recordCommitSuite(repository: string, branch: string, sha: string, input: CommitSuiteInput, now: number = Date.now()): void {
+  const record = branchRecord(repository, branch);
   const createdAt = parseMs(input.createdAt) ?? parseMs(input.updatedAt) ?? now;
   let commit = record.commits.get(sha);
   if (!commit) {
@@ -158,12 +148,12 @@ export function recordCommitSuite(repository: string, branch: string, sha: strin
   if (!differs) return;
   record.version += 1;
   trim(record);
-  changed(repository, ring);
+  emitRepoChange(repository);
 }
 
 /** The commit's record; a commit seen for the first time (a wait names it before its CI starts) begins now. */
-export function commitRecord(repository: string, branch: string, sha: string, now: number = Date.now(), ring: CommitRing = liveRing): CommitRecord {
-  const record = branchRecord(repository, branch, ring);
+export function commitRecord(repository: string, branch: string, sha: string, now: number = Date.now()): CommitRecord {
+  const record = branchRecord(repository, branch);
   let commit = record.commits.get(sha);
   if (!commit) {
     commit = { sha, firstSeenAt: now, suites: new Map(), checkedAt: null };
@@ -178,9 +168,8 @@ export function recordCiCheck(
   repository: string,
   branch: string,
   check: { hasCiWorkflow?: boolean; sha?: string; at: number },
-  ring: CommitRing = liveRing,
 ): void {
-  const record = branchRecord(repository, branch, ring);
+  const record = branchRecord(repository, branch);
   if (check.hasCiWorkflow !== undefined) record.hasCiWorkflow = check.hasCiWorkflow;
   if (check.sha === undefined) {
     record.checkedAt = check.at;
@@ -189,7 +178,7 @@ export function recordCiCheck(
     if (commit) commit.checkedAt = check.at;
   }
   record.version += 1;
-  changed(repository, ring);
+  emitRepoChange(repository);
 }
 
 /** The newest commit CI was started for: never a bookkeeping commit, which starts no CI run. */
@@ -248,5 +237,4 @@ export function greenCommitsOf(record: BranchRecord | undefined): string[] {
 /** Tests only. */
 export function resetCommitRingForTests(): void {
   liveRing.clear();
-  shadowRing.clear();
 }
