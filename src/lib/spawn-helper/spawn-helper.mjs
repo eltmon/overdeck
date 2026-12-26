@@ -42,8 +42,8 @@ function send(header, stdout, stderr) {
   setTimeout(() => globalThis.gc?.(), 100);
 }
 
-/** @param {{ id: number, file: string, args: string[], killAfterMs?: number, options: import('node:child_process').ExecFileOptions }} request */
-function run({ id, file, args, killAfterMs, options }) {
+/** @param {{ id: number, file: string, args: string[], input?: string, killAfterMs?: number, options: import('node:child_process').ExecFileOptions }} request */
+function run({ id, file, args, input, killAfterMs, options }) {
   let overdue;
   const child = execFile(file, args, { ...options, encoding: 'buffer' }, (error, stdout, stderr) => {
     clearTimeout(overdue);
@@ -53,6 +53,8 @@ function run({ id, file, args, killAfterMs, options }) {
     send({ id, ...(error ? { failed: true, code: error.code, killed: error.killed, signal: error.signal, failure } : {}) }, stdout, stderr);
   });
   children.add(child);
+  // A program may end before it read everything; its exit says whether that is an error.
+  if (input !== undefined) child.stdin?.on('error', () => {}).end(input);
   // A program that ignores the signal of its timeout.
   if (killAfterMs !== undefined) overdue = setTimeout(() => child.kill('SIGKILL'), killAfterMs);
 }

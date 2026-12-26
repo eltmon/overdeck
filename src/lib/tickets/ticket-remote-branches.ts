@@ -1,7 +1,4 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
+import { execFileRead } from '../spawn-helper/client.js';
 
 export type GitExec = (args: string[], options: { cwd: string; timeout: number }) => Promise<{ stdout: string }>;
 
@@ -23,7 +20,7 @@ export function parseLsRemoteHeads(stdout: string): string[] {
 }
 
 async function defaultGitExec(args: string[], options: { cwd: string; timeout: number }): Promise<{ stdout: string }> {
-  return execFileAsync('git', args, {
+  return execFileRead('git', args, {
     cwd: options.cwd,
     timeout: options.timeout,
     encoding: 'utf-8',

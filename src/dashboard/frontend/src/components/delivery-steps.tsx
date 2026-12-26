@@ -232,7 +232,8 @@ function PullRequestTable({ pullRequests }: { pullRequests: readonly MergedPullR
   );
 }
 
-export function DeliverySteps({ attempts }: { attempts: readonly DeliveryAttempt[] }) {
+/** `pending`: merged pull requests whose steps the server has still to work out (PAN-7371). */
+export function DeliverySteps({ attempts, pending = 0 }: { attempts: readonly DeliveryAttempt[]; pending?: number }) {
   const [way, setWay] = useState<DeliveryWayFilter>('all');
   const measured = attempts.some((attempt) => (attempt.timelines ?? []).length > 0);
   const weeks = deriveDeliverySteps(attempts, way);
@@ -256,6 +257,11 @@ export function DeliverySteps({ attempts }: { attempts: readonly DeliveryAttempt
           </label>
         ) : null}
       </div>
+      {pending > 0 ? (
+        <p data-testid="delivery-steps-pending" className="text-[12px] text-muted-foreground">
+          {pending === 1 ? '1 merged pull request is still being measured.' : `${pending} merged pull requests are still being measured.`}
+        </p>
+      ) : null}
       {!measured ? (
         <p className="text-[12px] text-muted-foreground">No merged pull request has been measured yet.</p>
       ) : (
