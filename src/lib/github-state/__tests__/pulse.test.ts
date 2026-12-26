@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+
+import { askPulse, estimatedPulseCost, pulseQuery, type PulseTarget } from '../pulse.js';
+
+const target = (over: Partial<PulseTarget> = {}): PulseTarget => ({ repository: 'o/r', openPage: 30, finishedPage: 5, numbers: [], ...over });
+const pr = (over: object = {}) => ({
+  number: 7, state: 'OPEN', title: 't', isDraft: false, updatedAt: '2026-12-25T11:00:00Z', mergedAt: null, closedAt: null, headRefName: 'feature/pan-7',
+  headRefOid: 'sha-7', baseRefName: 'main', isCrossRepository: false, author: { __typename: 'User', login: 'octo' }, mergeCommit: null, mergeable: 'MERGEABLE',
+  reviewDecision: null, reviewRequests: { totalCount: 0 }, headRef: { target: { oid: 'sha-7', statusCheckRollup: { state: 'SUCCESS' } } }, ...over,
+});
+const repository = (nodes: unknown[], over: object = {}) => ({
+  issues: { nodes: [{ updatedAt: '2026-12-25T10:00:00Z' }] }, branch: { name: 'main', target: { oid: 'main-1', statusCheckRollup: { state: 'EXPECTED' } } },
+  open: { totalCount: nodes.length, nodes }, finished: { nodes: [] }, ...over,
+});
+const ask = async (data: unknown, errors: unknown[] = [], targets = [target()]) => askPulse(targets, async () => ({ data, errors }));
+
+describe('the pulse (PAN-7396)', () => {
+  it('costs about 9 points for 27 new repositories, and 2 once their size is known', () => {
+    const many = (openPage: number) => Array.from({ length: 27 }, () => target({ openPage }));
+    expect(estimatedPulseCost(many(30))).toBe(9);
+    expect(estimatedPulseCost(many(6))).toBe(2);
+  });
+
+  it('asks for no check rows, and stays a small upload', () => {
+    const query = pulseQuery(Array.from({ length: 27 }, (_, index) => target({ repository: `owner/repository-${index}`, numbers: [1], ciBranch: 'dev' })));
+    expect(query).not.toMatch(/contexts|checkSuites|checkRuns/);
+    expect(query.length).toBeLessThan(12_000);
+  });
+
+  it('a null repository is unreadable with or without an error that names it, and its neighbour is applied', async () => {
+    const targets = [target(), target({ repository: 'o/a' }), target({ repository: 'o/b' })];
+    const results = await ask({ r0: null, r1: repository([pr()]), r2: null }, [{ path: ['r0'], message: 'Resource not accessible' }], targets);
+    expect(results.map((result) => (result.ok ? result.answer.open?.total : result.reason))).toEqual([
+      'Resource not accessible', 1, 'GitHub did not answer for this repository',
+    ]);
+  });
+
+  it('a part GitHub could not answer is absent, never empty', async () => {
+    const [result] = await ask({ r0: repository([], { open: null, issues: null, branch: null }) }, [
+      { path: ['r0', 'open'], message: 'timeout' }, { path: ['r0', 'issues'], message: 'timeout' }, { path: ['r0', 'branch'], message: 'timeout' },
+    ]);
+    expect(result).toEqual({ ok: true, answer: { finished: [], asked: [] } });
+  });
+
+  it('a field that failed under a PR says nothing about its checks, review or mergeability', async () => {
+    const [result] = await ask({ r0: repository([pr({ headRef: { target: { oid: 'sha-7', statusCheckRollup: null } }, reviewDecision: null })]) }, [
+      { path: ['r0', 'open', 'nodes', 0, 'headRef', 'target', 'statusCheckRollup'], message: 'Resource not accessible by personal access token' },
+    ]);
+    const row = result!.ok ? result.answer.open!.prs[0]! : null;
+    expect(row?.rollup).toBeUndefined();
+    expect(row?.facts).not.toHaveProperty('mergeable');
+    expect(row?.facts).not.toHaveProperty('reviewDecision');
+  });
+
+  it('a rollup of another commit than the PR\'s head is not the PR\'s', async () => {
+    const [result] = await ask({ r0: repository([pr({ headRefOid: 'sha-8' }), pr({ headRef: null }), pr({ headRef: { target: { oid: 'sha-7', statusCheckRollup: null } } })]) });
+    expect(result!.ok && result.answer.open!.prs.map((row) => row.rollup)).toEqual([undefined, undefined, 'none']);
+  });
+
+  it('no data at all is an error, not 27 empty repositories', async () => {
+    await expect(ask(null, [{ message: 'Something went wrong' }])).rejects.toThrow('Something went wrong');
+  });
+});
