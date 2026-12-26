@@ -64,6 +64,7 @@ export interface GitHubStateServiceDeps {
   graphql?: PulseGraphql;
   rest?: (request: GitHubRestRequest) => ReturnType<typeof githubRest>;
   readSaved?: () => Promise<SavedState>;
+  writeSaved?: (state: SavedState) => Promise<void>;
   listRepositories?: () => Promise<readonly string[]>;
   relayRunning?: () => boolean;
   coversRepo?: (repository: string) => Promise<boolean>;
@@ -213,7 +214,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps): RunningService {
     remoteHolds.set(repository, { release, timer });
   };
 
-  const saver = new StateSaver(() => reader.toSave());
+  const saver = new StateSaver(() => reader.toSave(), deps.writeSaved);
   const stops = [
     reader.onChange(() => { revision += 1; saver.schedule(); }),
     setActiveGitHubState({

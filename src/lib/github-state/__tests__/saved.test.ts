@@ -48,7 +48,7 @@ it('ignores a missing, damaged, foreign, old or half-written file', async () => 
 
 it('writes several changes once', async () => {
   const collect = vi.fn(() => state);
-  const saver = new StateSaver(collect, path);
+  const saver = new StateSaver(collect, (known) => writeSavedState(known, path));
   saver.schedule();
   saver.schedule();
   await saver.flush();

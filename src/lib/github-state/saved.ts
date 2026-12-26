@@ -82,7 +82,7 @@ export class StateSaver {
   #writing: Promise<void> = Promise.resolve();
   #failed = false;
 
-  constructor(private readonly collect: () => SavedState, private readonly path: string = savedStatePath()) {}
+  constructor(private readonly collect: () => SavedState, private readonly write: (state: SavedState) => Promise<void> = (state) => writeSavedState(state)) {}
 
   schedule(): void {
     if (this.#timer) return;
@@ -95,7 +95,7 @@ export class StateSaver {
     if (!this.#timer) return this.#writing;
     clearTimeout(this.#timer);
     this.#timer = null;
-    this.#writing = this.#writing.then(() => writeSavedState(this.collect(), this.path)).then(() => { this.#failed = false; }, (error: unknown) => {
+    this.#writing = this.#writing.then(() => this.write(this.collect())).then(() => { this.#failed = false; }, (error: unknown) => {
       if (!this.#failed) console.warn(`[github-state] the last known state could not be saved: ${error instanceof Error ? error.message : String(error)}`);
       this.#failed = true;
     });

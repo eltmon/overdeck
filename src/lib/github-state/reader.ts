@@ -55,6 +55,8 @@ export const PAGE_FRESH_MS = MINUTE;
 export const LOW_DATA_PAGE_FRESH_MS = 5 * MINUTE;
 /** A review decision or `mergeable` a webhook left open is asked for this much later, together with whatever else changed. */
 export const FOLLOW_UP_DELAY_MS = 10 * SECOND;
+/** Such follow-ups for repositories nobody waits on share one pulse, at most this often. In low-data mode they wait for the next full one. */
+export const FOLLOW_UP_SPACING_MS = 2 * MINUTE;
 /** GitHub computes `mergeable` after it is asked for. Null after this many follow-ups stays null until something changes. */
 const MERGEABLE_FOLLOW_UPS = 2;
 /** Checks that webhooks should end, but went quiet. */
@@ -176,6 +178,10 @@ const untilOf = (error: unknown): number | null => {
   const until = Date.parse((error as { until?: string } | null)?.until ?? '');
   return Number.isFinite(until) ? until : null;
 };
+/** GitHub gave up on the question, so a smaller one may do. A refused login or a rejected query does not get better by asking for less. */
+const TOO_BIG = /HTTP 5\d\d|something went wrong|time[d ]*out/i;
+/** Then the full size is tried again: GitHub may only have had a bad hour. */
+const BATCH_CUT_MS = 6 * HOUR;
 const backoff = (count: number): number => Math.min(FIRST_RETRY_MS * 2 ** (count - 1), MAX_RETRY_MS);
 /** 5, 10, 20, 40, then 60 minutes: what is read without a sign of change is read ever more rarely. Less half a minute, because no pulse is exactly on time. */
 const quietWait = (quiet: number): number => Math.min(PULSE_MS * 2 ** quiet, HOUR) - 30 * SECOND;
@@ -211,6 +217,7 @@ export class GitHubStateReader {
   #failures = 0;
   #retryAt = 0;
   #batch = PULSE_BATCH;
+  #batchCutAt = 0;
   /** Judged at every run. */
   #interval = PULSE_MS;
   #held: ReadonlySet<string> = new Set();
@@ -478,9 +485,16 @@ export class GitHubStateReader {
     const held = this.#held.has(state.repository) && !this.#deps.webhooksArrive(state.repository);
     return Math.min(
       held ? state.askedAt + (state.failure ? PULSE_MS : spacing) : Infinity,
-      state.wantedAt === null ? Infinity : Math.max(state.wantedAt, state.askedAt + spacing),
+      this.#followUpAt(state, spacing),
       this.#waiters.some((waiter) => waiter.repository === state.repository) ? this.#triggerAt() : Infinity,
     );
+  }
+
+  /** Spaced over all repositories, so that many busy ones cost no more than one. */
+  #followUpAt(state: RepoState, heldSpacing: number): number {
+    const waitedOn = this.#held.has(state.repository);
+    if (state.wantedAt === null || (!waitedOn && isLowData())) return Infinity;
+    return Math.max(state.wantedAt, (this.#pulsedAt ?? 0) + (waitedOn ? heldSpacing : FOLLOW_UP_SPACING_MS));
   }
 
   async #judgeCadence(): Promise<void> {
@@ -535,7 +549,8 @@ export class GitHubStateReader {
     const full = states.length > 0 && this.#fullDueAt() <= now;
     const due = full ? states : states.filter((state) => this.#dueAt(state) <= now);
     if (due.length > 0) {
-      await this.#pulse(due, full);
+      // One more repository in the same request costs next to nothing.
+      await this.#pulse(full ? states : states.filter((state) => state.wantedAt !== null || due.includes(state)), full);
       return true;
     }
     for (const state of states) {
@@ -598,6 +613,7 @@ export class GitHubStateReader {
     const targets = await Promise.all(states.map((state) => this.#targetOf(state)));
     let answered = false;
     for (let from = 0; from < states.length && !this.#stopped;) {
+      if (startedAt - this.#batchCutAt >= BATCH_CUT_MS) this.#batch = PULSE_BATCH;
       const size = this.#batch;
       const batch = states.slice(from, from + size);
       try {
@@ -619,8 +635,10 @@ export class GitHubStateReader {
         this.#failure = { reason, since: this.#failure?.since ?? Date.now() };
         this.#failures += 1;
         this.#retryAt = Math.max(untilOf(error) ?? hostOutage(GITHUB_HOST)?.retryAt ?? Date.now() + backoff(this.#failures), Date.now() + SECOND);
-        // A question that is too big for GitHub is an answer of its own: ask for less.
-        if (!isNoAnswer(error)) this.#batch = Math.max(MIN_PULSE_BATCH, Math.ceil(Math.min(size, batch.length) / 2));
+        if (!isNoAnswer(error) && TOO_BIG.test(reason)) {
+          this.#batch = Math.max(MIN_PULSE_BATCH, Math.ceil(Math.min(size, batch.length) / 2));
+          this.#batchCutAt = startedAt;
+        }
         return;
       }
       from += size;

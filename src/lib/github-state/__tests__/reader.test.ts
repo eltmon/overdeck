@@ -132,6 +132,24 @@ describe('request budgets (PAN-7396)', () => {
     expect(pulseTimes()).toEqual([5, 1805]);
   });
 
+  it('follow-ups of many busy repositories share one pulse every 2 minutes, and in low-data mode wait for the next full one', async () => {
+    manyRepositories();
+    start({ webhooksArrive: () => true });
+    await pass(30 * MINUTE);
+    const busyHour = async () => {
+      const from = Date.now();
+      for (let at = 0; at < 180; at += 1) {
+        reader.askSoon(`o/r${at % 8}`);
+        await pass(20 * SECOND);
+      }
+      return github.count(from);
+    };
+    // With the 4 full ones, 2 of which came when a shared one was due anyway.
+    expect(await busyHour()).toBe(32);
+    setDataModeState({ setting: 'low', low: true, reason: 'iPhone hotspot' });
+    expect(await busyHour()).toBe(4);
+  });
+
   it('stops at its own hourly limit, whatever goes wrong', async () => {
     github.add(REPO, { prs: Array.from({ length: 30 }, (_, index) => ({ number: index + 1 })) });
     start({ heldPullRequests: () => Array.from({ length: 30 }, (_, index) => index + 1), heldRepositories: async () => [REPO] });
@@ -246,8 +264,8 @@ describe('what a pulse makes the reader read', () => {
   it('asks again for a mergeable that GitHub is still computing, twice at most', async () => {
     github.add(REPO, { prs: [{ number: 7, mergeable: null }] });
     start();
-    await pass(4 * MINUTE);
-    expect(pulseTimes()).toEqual([5, 65, 125]);
+    await pass(4 * MINUTE + 30 * SECOND);
+    expect(pulseTimes()).toEqual([5, 125, 245]);
     github.pr(REPO, 7).mergeable = true;
     await pass(2 * MINUTE);
     expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(true);
@@ -423,6 +441,20 @@ describe('failures', () => {
     await pass(40 * SECOND);
     expect(pulses().map((request) => request.repositories.length)).toEqual([27, 14, 13]);
     expect(reader.status().failure).toBeNull();
+    // Not for good.
+    github.fail = null;
+    await pass(7 * HOUR);
+    expect(pulses().at(-1)!.repositories).toHaveLength(27);
+  });
+
+  it('a refused login does not split the pulse', async () => {
+    manyRepositories();
+    github.fail = () => new Error('GitHub GraphQL: HTTP 401: Bad credentials');
+    start();
+    await pass(10 * MINUTE);
+    github.fail = null;
+    await pass(HOUR);
+    expect(new Set(pulses().map((request) => request.repositories.length))).toEqual(new Set([27]));
   });
 });
 
