@@ -23,7 +23,8 @@ function findIssueRow(key: string): unknown | null {
 export async function readIssueRow(rawId: string): Promise<{ status: 200; issue: unknown } | { status: 404 | 503 }> {
   const key = rawId.toUpperCase();
   const listed = findIssueRow(key);
-  if (listed) return { status: 200, issue: listed };
+  // PAN-7396: a row read in a batch has no body yet.
+  if (listed && !(listed as { descriptionOmitted?: boolean }).descriptionOmitted) return { status: 200, issue: listed };
   await getSharedIssueService().backfillIssue(key);
   const backfilled = findIssueRow(key);
   if (backfilled) return { status: 200, issue: backfilled };

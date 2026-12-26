@@ -330,6 +330,9 @@ function canLookUpWith(sources: OrderIssueSources | undefined): ((issueId: strin
   return sources ? (id: string) => sources.trackerOf(id).status === 'connected' : undefined;
 }
 
+/** PAN-7396: how long reading the books waits for a tracker. A later answer shows at the next read. */
+const READ_LOOKUP_LIMIT_MS = 800;
+
 /**
  * PAN-6923 D-8: ask the tracker for the uncached issues of every book that is not archived
  * (drafts included) before phases are derived, so a book whose issues closed outside the closed
@@ -345,7 +348,7 @@ function backfillFor(
   const canLookUp = canLookUpWith(sources);
   return (books) => lookUpOrderIssues(
     books.flatMap((candidate) => (candidate.status === 'complete' ? [] : candidate.items.map((item) => item.issue))),
-    { canLookUp },
+    { canLookUp, timeoutMs: READ_LOOKUP_LIMIT_MS },
   );
 }
 
@@ -361,7 +364,7 @@ function lookUpAddedIssues(
 ): Promise<void> {
   if (deps.lookUpIssues) return deps.lookUpIssues(issueIds);
   if (deps.issueLookup) return Promise.resolve();
-  return lookUpOrderIssues(issueIds, { canLookUp: canLookUpWith(sources) });
+  return lookUpOrderIssues(issueIds, { canLookUp: canLookUpWith(sources), lane: 'foreground' });
 }
 
 /** Used only when the book is missing from the list it was derived from (a concurrent write raced the read). */

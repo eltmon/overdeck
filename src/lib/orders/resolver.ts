@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { OrderBook } from '@overdeck/contracts';
 import type { SequenceNode } from '../backlog/types.js';
 import { parseSequenceMd } from '../backlog/sequence-io.js';
+import type { NetworkLane } from '../network/network-call.js';
 import { findProjectByPath } from '../projects.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { backlogSequencePath, listOrderBookIds, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
@@ -128,7 +129,10 @@ export interface OrderIssueBackfillService {
   isStarted(): boolean;
   /** Uppercase identifiers the latest poll returned — not a backfilled row, so an unpolled issue is asked for again (PAN-6923). */
   issueIds(): ReadonlySet<string>;
-  backfillIssue(issueId: string): Promise<void>;
+  /** Whether the first poll is over; before that a missing row says nothing. */
+  hasPolledOnce(): boolean;
+  /** Look up issues in as few requests as possible; background work waits for the first poll. */
+  backfillIssues(issueIds: readonly string[], options: { lane: NetworkLane }): Promise<void>;
 }
 
 function defaultOrderIssueBackfillService(): OrderIssueBackfillService {
@@ -142,7 +146,8 @@ function defaultOrderIssueBackfillService(): OrderIssueBackfillService {
       const issues = getSharedIssueService().getCachedTrackerIssues() as Array<Record<string, unknown>>;
       return new Set(issues.map((issue) => issueIdentifier(issue)).filter(Boolean));
     },
-    backfillIssue: (issueId) => getSharedIssueService().backfillIssue(issueId),
+    hasPolledOnce: () => getSharedIssueService().hasPolledOnce(),
+    backfillIssues: (issueIds, lookup) => getSharedIssueService().backfillIssues(issueIds, lookup),
   };
 }
 
@@ -151,10 +156,15 @@ function defaultOrderIssueBackfillService(): OrderIssueBackfillService {
  * most `timeoutMs`; never throws. Does nothing when the service has not
  * started. Unlike `backfillUnknownOrderIssues`, it runs on an empty cache,
  * because the caller names a few issues rather than asking it to scan.
+ *
+ * PAN-7396: in the `background` lane it returns at once while the first poll
+ * runs, and the lookup follows when that poll is over. A lookup that outlives
+ * `timeoutMs` goes on, and the next read has its answer. `foreground` is for a
+ * person's action.
  */
 export async function lookUpOrderIssues(
   issueIds: readonly string[],
-  options: { timeoutMs?: number; service?: OrderIssueBackfillService; canLookUp?: (issueId: string) => boolean } = {},
+  options: { timeoutMs?: number; service?: OrderIssueBackfillService; canLookUp?: (issueId: string) => boolean; lane?: NetworkLane } = {},
 ): Promise<void> {
   let service: OrderIssueBackfillService;
   try {
@@ -175,13 +185,15 @@ export async function lookUpOrderIssues(
     if (wanted.size === 0) return;
 
     const timeoutMs = options.timeoutMs ?? 3000;
-    const pending = [...wanted].map((id) => service.backfillIssue(id));
+    const lane = options.lane ?? 'background';
+    const pending = service.backfillIssues([...wanted], { lane }).catch(() => undefined);
+    if (lane !== 'foreground' && !service.hasPolledOnce()) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, timeoutMs);
     });
     try {
-      await Promise.race([Promise.allSettled(pending), timeout]);
+      await Promise.race([pending, timeout]);
     } finally {
       if (timer) clearTimeout(timer);
     }
