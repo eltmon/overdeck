@@ -8,6 +8,7 @@ import {
   setPatrolRunObserver,
 } from '../../lib/cloister/deacon-lite.js';
 import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '../../lib/cloister/agent-status-events.js';
+import { onCloseOutOutlookChanged } from '../../lib/cloister/close-out-outlook.js';
 import { createDeaconEventClient } from '../../lib/cloister/deacon-event-client.js';
 import { startRemoteGitHubLocalState } from '../../lib/github-state/remote-local-state.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
@@ -70,6 +71,11 @@ setAgentStatusChangedNotifier((state, previousStatus, hasLiveTmuxSession) => {
 // dashboard process (which never runs deacon-lite itself) can report status.
 setPatrolRunObserver((report) => {
   process.send?.({ type: 'patrol-done', at: report.at, error: report.error, held: heldStart()?.items ?? [] });
+});
+
+// PAN-7452: only this process knows when a merged issue closes by itself, and the dashboard shows it.
+onCloseOutOutlookChanged((issueId, outlook) => {
+  process.send?.({ type: 'close-out-outlook', issueId, outlook });
 });
 
 process.on('message', (message) => {

@@ -92,7 +92,7 @@ async function live(minutes: number): Promise<string[]> {
         gh: async (args) => count('search', args.find((arg) => arg.startsWith('search='))!.split(' ')[0]!, JSON.stringify({ data: { search: { nodes: [], pageInfo: { hasNextPage: false } } } })),
       }),
     ],
-    changeMark: closeOutChangeMark, kept: file<KeptCloseOut>('close-out'), issuePause: () => 'unpaused',
+    changeMark: closeOutChangeMark, kept: file<KeptCloseOut>('close-out'), noteOutlook: () => {}, issuePause: () => 'unpaused',
     // The others were merged, and wait for a deploy that never comes here.
     readMerge: async (issueId: string) => count('merge', issueId, { mergedAt, ...(isHeld(issueId) ? {} : { mergeCommit: 'abc' }) }),
     checkDeploy: async () => ({ id: 'deploy', num: 8, title: 'deploy', status: 'miss', expected: '', observed: 'not live' }),

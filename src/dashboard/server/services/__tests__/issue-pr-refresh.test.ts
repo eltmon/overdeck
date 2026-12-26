@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   listProjectsSync: vi.fn(),
   scheduleDerivedStateRefreshForIssues: vi.fn(),
   enqueueProjectResourceRefresh: vi.fn(),
+  listDerivedStates: vi.fn(),
 }));
 
 vi.mock('../../../../lib/overdeck/derived-issue-state.js', () => ({
@@ -29,20 +30,26 @@ vi.mock('../../../../lib/projects.js', () => ({
   listProjectsSync: mocks.listProjectsSync,
 }));
 vi.mock('../issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ scheduleDerivedStateRefreshForIssues: mocks.scheduleDerivedStateRefreshForIssues }),
+  getSharedIssueService: () => ({ scheduleDerivedStateRefreshForIssues: mocks.scheduleDerivedStateRefreshForIssues, listDerivedStates: mocks.listDerivedStates }),
 }));
 vi.mock('../project-resource-refresh-queue.js', () => ({
   enqueueProjectResourceRefresh: mocks.enqueueProjectResourceRefresh,
 }));
 
 import { _resetDeliveryTimelineRecorderForTests, startDeliveryTimelineRecorder } from '../delivery-timeline-recorder.js';
-import { invalidatePullRequestListingOnApproval, refreshDerivedStateOnJournalEntry, refreshIssuePullRequestStateNow, refreshOnPipelineJournalEntry } from '../issue-pr-refresh.js';
+import { invalidatePullRequestListingOnApproval, refreshDerivedStateOnJournalEntry, refreshIssuePullRequestStateNow, refreshMergedIssueStates, refreshOnPipelineJournalEntry } from '../issue-pr-refresh.js';
 
 const PROJECT_CONFIG = { name: 'overdeck', path: '/repos/overdeck', github_repo: 'o/r' };
 
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: PROJECT_CONFIG }]);
+});
+
+it('derives every merged issue again after a close-out setting changed, and no other (PAN-7452)', () => {
+  mocks.listDerivedStates.mockReturnValue([{ issueId: 'PAN-1', state: 'merged' }, { issueId: 'PAN-2', state: 'ready' }]);
+  refreshMergedIssueStates();
+  expect(mocks.scheduleDerivedStateRefreshForIssues.mock.calls).toEqual([[[{ identifier: 'PAN-1' }]]]);
 });
 
 describe('a polyrepo project (PAN-6816)', () => {

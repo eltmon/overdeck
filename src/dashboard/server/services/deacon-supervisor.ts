@@ -2,6 +2,7 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { resolve } from 'node:path';
 import type { ActivityAudience, HeldStartItem } from '@overdeck/contracts';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
+import { noteCloseOutOutlook, parseCloseOutOutlook } from '../../../lib/cloister/close-out-outlook.js';
 import { readCloisterStateFile } from '../../../lib/cloister/service.js';
 import { setReportedHeldItems, START_HOLD_ENV, startHoldForChild } from '../../../lib/network/start-hold.js';
 
@@ -132,6 +133,12 @@ export function createDeaconSupervisor(deps: DeaconSupervisorDeps = {}): DeaconS
 
     next.on('message', (message: unknown) => {
       if (typeof message !== 'object' || message === null) return;
+      const { type, issueId, outlook } = message as { type?: unknown; issueId?: unknown; outlook?: unknown };
+      if (type === 'close-out-outlook') {
+        const parsed = parseCloseOutOutlook(outlook);
+        if (typeof issueId === 'string' && parsed !== undefined) noteCloseOutOutlook(issueId, parsed);
+        return;
+      }
       const patrol = message as { type?: unknown; at?: unknown; error?: unknown; held?: unknown };
       if (patrol.type !== 'patrol-done' || typeof patrol.at !== 'string') return;
       lastPatrol = { at: patrol.at, error: typeof patrol.error === 'string' ? patrol.error : null };
