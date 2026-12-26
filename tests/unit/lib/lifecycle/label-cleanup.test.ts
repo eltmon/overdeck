@@ -126,23 +126,34 @@ describe('cleanupMergedLabels', () => {
       expect(result.success).toBe(true);
     });
 
-    it('calls gh issue edit to remove workflow labels that are present on the issue', async () => {
+    it('adds merged and removes the workflow labels that are there in one edit (PAN-7381)', async () => {
       mockRunGh.mockImplementation(async (args: string[]) => {
-        if (isLabelRead(args)) return { stdout: 'in-review\nin-progress\n' };
+        if (isLabelRead(args)) return { stdout: 'in-review\nin-progress\nbug\n' };
         return { stdout: '' };
       });
 
       await cleanupMergedLabels(ctx);
 
-      const removeCalls = ghCalls().filter(c => c.includes('--remove-label'));
-      expect(removeCalls.length).toBe(2);
-      expect(removeCalls).toEqual(
-        expect.arrayContaining([
-          ['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--remove-label', 'in-review'],
-          ['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--remove-label', 'in-progress'],
-        ]),
-      );
+      expect(ghCalls().map((c) => c.slice(0, 2).join(' '))).toEqual(['issue view', 'label create', 'issue edit']);
+      expect(ghCalls().at(-1)).toEqual(['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--add-label', 'merged', '--remove-label', 'in-review', '--remove-label', 'in-progress']);
       for (const [, options] of mockRunGh.mock.calls) expect(options).toEqual(door);
+    });
+
+    it('writes nothing when nothing changes (PAN-7381)', async () => {
+      mockRunGh.mockImplementation(async (args: string[]) => ({ stdout: isLabelRead(args) ? 'merged\nepic\n' : '' }));
+      expect((await cleanupMergedLabels(ctx)).success).toBe(true);
+      expect((await cleanupMergedLabels(ctx, { addMergedLabel: false })).success).toBe(true);
+      expect(ghCalls().map((c) => c.slice(0, 2).join(' '))).toEqual(['issue view', 'issue view']);
+    });
+
+    it('adds merged alone when the labels cannot be read, and says that none was removed (PAN-7381)', async () => {
+      mockRunGh.mockImplementation(async (args: string[]) => {
+        if (isLabelRead(args)) throw new Error('offline');
+        return { stdout: '' };
+      });
+      const result = await cleanupMergedLabels(ctx);
+      expect(ghCalls().filter((c) => c[1] === 'edit')).toEqual([['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--add-label', 'merged']]);
+      expect(result.details?.join(' ')).toContain('could not be read');
     });
 
     it('returns stepFailed when gh CLI throws', async () => {
