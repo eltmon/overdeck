@@ -1,0 +1,44 @@
+{
+  "version": "1",
+  "issueId": "PAN-7419",
+  "created": "2026-12-26T20:44:07Z",
+  "updated": "2026-12-26T20:44:07Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The mark of a held issue is its own updatedAt and the pull requests that name it, not the newest change of the repository: that one moves with every label and every merge, so nothing would ever count as unchanged.",
+      "recordedAt": "2026-12-26T20:44:07Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A kept reason is read again after 6 hours. A pull request of another issue that only names this one in its text does not move the mark, so without a limit it could be missed. Today an unchanged reason is read again every 30 minutes.",
+      "recordedAt": "2026-12-26T20:44:07Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The deacon keeps its own file and does not open cache.db, which the dashboard writes: two writers there mean locks.",
+      "recordedAt": "2026-12-26T20:44:07Z"
+    },
+    {
+      "id": "D4",
+      "summary": "A red main is never kept: it holds merges, so it is read again after every start.",
+      "recordedAt": "2026-12-26T20:44:07Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "GitHub may not move the updatedAt of an issue when a pull request that refers to it merges.",
+      "mitigation": "The mark also contains the pull requests that name the issue, and D2 sets a limit."
+    },
+    {
+      "id": "H2",
+      "summary": "A test with a simulated GitHub counts 106 calls where the real home sent about 650.",
+      "mitigation": "The simulated home gets the measured shape: 25 waiting issues, 11 held, 11 repositories. The real numbers are measured after the deploy."
+    }
+  ],
+  "items": {}
+}
