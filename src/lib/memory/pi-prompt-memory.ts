@@ -1,15 +1,22 @@
 import type { MemoryIdentity } from '@overdeck/contracts';
 import { readSessionDelivery, recordSessionDelivery } from '../briefing-freshness.js';
-import { injectPromptTimeMemory, loadSessionKnowledge } from './injection.js';
 import { composePromptAnswer } from './prompt-answer.js';
 
 /**
  * Memory in front of a Pi prompt (PAN-1546). A conversation also gets the knowledge index once
  * (PAN-7461); an agent has it from its spawn prompt. Facts may repeat, because Pi does not tell
  * Overdeck about a compaction. Any failure returns the prompt unchanged.
+ *
+ * The caller passes the import of `injection.js`: importing it here would put this file in a cycle.
  */
-export async function withPiMemory(prompt: string, identity: MemoryIdentity, isConversation: boolean): Promise<string> {
+export async function withPiMemory(
+  loadMemory: () => Promise<Pick<typeof import('./injection.js'), 'injectPromptTimeMemory' | 'loadSessionKnowledge'>>,
+  prompt: string,
+  identity: MemoryIdentity,
+  isConversation: boolean,
+): Promise<string> {
   try {
+    const { injectPromptTimeMemory, loadSessionKnowledge } = await loadMemory();
     const result = await injectPromptTimeMemory({ prompt, identity, surface: 'user-prompt' });
     const sendKnowledge = isConversation
       && result.status !== 'skipped'

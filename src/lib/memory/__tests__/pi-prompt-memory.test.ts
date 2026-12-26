@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import type { MemoryIdentity } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ inject: vi.fn(), knowledge: vi.fn() }));
-vi.mock('../injection.js', () => ({ injectPromptTimeMemory: mocks.inject, loadSessionKnowledge: mocks.knowledge }));
-
 import { withPiMemory } from '../pi-prompt-memory.js';
+
+const mocks = { inject: vi.fn(), knowledge: vi.fn() };
+const load = async () => ({ injectPromptTimeMemory: mocks.inject, loadSessionKnowledge: mocks.knowledge });
 
 const identity: MemoryIdentity = {
   projectId: 'demo', workspaceId: 'main', issueId: 'PAN-1', runId: 'conv-pi', sessionId: 'conv-pi', agentRole: 'work', agentHarness: 'pi',
@@ -30,22 +30,23 @@ afterEach(async () => {
 
 describe('withPiMemory (PAN-7461)', () => {
   it('gives a conversation the knowledge index with its first prompt only', async () => {
-    expect(await withPiMemory('hi', identity, true))
+    expect(await withPiMemory(load, 'hi', identity, true))
       .toBe('MEMORY\n\n<overdeck-knowledge-index>\nINDEX\n</overdeck-knowledge-index>\n\n---\n\nhi');
-    expect(await withPiMemory('hi', identity, true)).toBe('MEMORY\n\n---\n\nhi');
+    expect(await withPiMemory(load, 'hi', identity, true)).toBe('MEMORY\n\n---\n\nhi');
   });
 
   it('gives an agent memory without the index, which its spawn prompt had', async () => {
-    expect(await withPiMemory('hi', identity, false)).toBe('MEMORY\n\n---\n\nhi');
+    expect(await withPiMemory(load, 'hi', identity, false)).toBe('MEMORY\n\n---\n\nhi');
     expect(mocks.knowledge).not.toHaveBeenCalled();
   });
 
   it('returns the prompt when there is nothing to add or memory fails', async () => {
     mocks.inject.mockResolvedValueOnce({ status: 'skipped', context: '' });
-    expect(await withPiMemory('hi', identity, true)).toBe('hi');
+    expect(await withPiMemory(load, 'hi', identity, true)).toBe('hi');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     mocks.inject.mockRejectedValueOnce(new Error('down'));
-    expect(await withPiMemory('hi', identity, true)).toBe('hi');
+    expect(await withPiMemory(load, 'hi', identity, true)).toBe('hi');
+    expect(await withPiMemory(async () => { throw new Error('module is gone'); }, 'hi', identity, true)).toBe('hi');
     vi.restoreAllMocks();
   });
 });

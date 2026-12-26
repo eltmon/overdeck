@@ -962,7 +962,7 @@ async function main(): Promise<void> {
     stdin: process.stdin,
     stdout: process.stdout,
     promptMemory: turnMemory.apply,
-    onOwnerNotification: (message) => { turnMemory.observe(message); observeWorkerTurn(message); },
+    onOwnerNotification: (message) => { turnMemory.observe(message); observeWorkerTurn?.(message); },
   });
   installHostExitHandlers(host);
   await host.start();

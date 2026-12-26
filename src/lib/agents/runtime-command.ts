@@ -18,6 +18,7 @@ import { inferMessageOrigin, withMessageOrigin } from './message-origin.js';
 import { resolveEffort } from './resolve-effort.js';
 import { getClaudeAuthStatus } from '../claude-auth.js';
 import { materializeAcpContextFile } from '../acp/context.js';
+import { withPiMemory } from '../memory/pi-prompt-memory.js';
 import { overdeckMcpEnabledFor } from '../mcp/overdeck-mcp-gate.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { hostLabel, hostLaunchErrorFile, hostSessionIdFile, hostSocketPath, hostTokenFile, type HostTransport } from '../runtimes/host-transport.js';
@@ -554,8 +555,7 @@ async function injectPiPromptTimeMemory(agentId: string, prompt: string): Promis
     return prompt;
   }
 
-  const { withPiMemory } = await import('../memory/pi-prompt-memory.js');
-  return withPiMemory(prompt, {
+  return withPiMemory(() => import('../memory/injection.js'), prompt, {
     projectId: inferMemoryProjectId(agentState.workspace),
     workspaceId: basename(agentState.workspace),
     issueId: agentState.issueId,
@@ -581,8 +581,7 @@ export async function injectPiConversationMemory(
   prompt: string,
 ): Promise<string> {
   if (!prompt.trim() || !opts.issueId || !opts.cwd) return prompt;
-  const { withPiMemory } = await import('../memory/pi-prompt-memory.js');
-  return withPiMemory(prompt, {
+  return withPiMemory(() => import('../memory/injection.js'), prompt, {
     projectId: inferMemoryProjectId(opts.cwd),
     workspaceId: basename(opts.cwd),
     issueId: opts.issueId,
