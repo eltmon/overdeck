@@ -250,12 +250,16 @@ The commit and push happen only when `decideProjectArtifactCommit` (`src/lib/ove
 
 **When both sides changed (PAN-4166).** The push replays the local commits onto the upstream tip. If one conflicts, `pushPlanArtifacts` combines both sides by content into one commit instead (`src/lib/overdeck/plan-files-combine.ts`):
 
-- `sequence.md` is written as a whole, so the version with the newer `Last sequenced` date wins.
-- An order book is merged by entry against the common base. Entries that either side added stay, and a removal on one side counts. If both sides changed the same entry or field differently, nothing is pushed and the message names it.
-- `index.json` is built from the merged books and keeps the local queue order.
-- Any other conflicting file stops the push.
+- **`sequence.md`** (`sequence-combine.ts`): the ranking with the newer date wins as a whole. What the operator set is merged on its own against the common base: dependencies (added, dismissed or removed), zones, zone entries, `gate` and `planning`. The side that changed a value wins. If both sides changed it differently, or the dependencies of both form a circle, nothing is pushed and the message names it. If the newer ranking no longer has the issue, the setting is left out and a warning says so.
+- **An order book** is merged by entry against the common base. Entries that either side added stay, and a removal on one side counts. If two entries of a lane then have the same number, the lane is numbered again. If both sides changed the same entry or field differently, nothing is pushed and the message names it.
+- **`index.json`** is built from the merged books and keeps the local queue order.
+- If the local commits also change any other file, for example a spec, nothing is combined and nothing is pushed, also when that file does not conflict.
 
 Before the push, the old local tip is kept under `refs/overdeck/plan-backup/<time>` (the newest 10 stay). To read one: `git show <ref>:.pan/backlog/sequence.md`. A verb combines at most 20 local commits, none older than a day. A larger drift is `held`: nothing is pushed or moved, and the Activity feed says so once a day. `pushPlanArtifacts(planHome, { byPerson: true })` combines it anyway; only code that acts for a person may pass that. Nothing is ever force-pushed.
+
+If the combined push lands but local `main` cannot move onto it (an uncommitted change is in the way), `refs/overdeck/plan-combined/<branch>` remembers what was pushed. The next combine starts from there, so an entry removed since then stays removed.
+
+**To repair a held drift by hand:** merge the upstream branch into the local one, combine the files by the rules above, and push. Compare the operator settings in the JSON block of both `sequence.md` versions, not only the ranking.
 
 ## Gate mapping
 

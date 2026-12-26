@@ -158,6 +158,8 @@ export type PushPlanArtifactsResult =
       /** PAN-4166: the drift is large, so a person starts the repair (`byPerson`). */
       readonly held?: true;
       readonly reason: string;
+      /** Set when nothing was left to push, but something needs a look. */
+      readonly warning?: string;
       /** Untracked files moved aside before the move, whose bytes differed from what's now tracked. */
       readonly backedUp?: readonly PlanArtifactBackup[];
     };
@@ -169,6 +171,11 @@ export const MAX_UNATTENDED_AGE_MS = 24 * 60 * 60_000;
 /** The local tips from before a combined push, newest last. */
 const BACKUP_REFS = 'refs/overdeck/plan-backup/';
 const KEPT_BACKUPS = 10;
+/**
+ * One ref a branch: a commit whose parents are a local tip and the combined
+ * commit that was pushed for it. Written when the branch could not follow.
+ */
+const COMBINED_REFS = 'refs/overdeck/plan-combined/';
 /**
  * PAN-5698: the agent git shim refuses pushes to the default branch. These
  * pushes are pan's own (only `.pan/` commits, never forced), so they carry the
@@ -282,8 +289,21 @@ async function followTip(cwd: string, head: string, tip: string): Promise<Follow
 }
 
 type CombineResult =
-  | { readonly combined: true; readonly tip: string }
+  | { readonly combined: true; readonly tip: string; readonly warnings: readonly string[] }
   | { readonly combined: false; readonly reason: string };
+
+/**
+ * What both sides had in common last. After a combined push that the branch
+ * could not follow, that is the local tip of that push: git's own merge base is
+ * older, and an entry removed since would look like one that upstream added.
+ */
+async function combineBase(cwd: string, branch: string, head: string, onto: string): Promise<string> {
+  const isIn = (commit: string, of: string) => git(cwd, ['merge-base', '--is-ancestor', commit, of]).then(() => true, () => false);
+  const parents = await git(cwd, ['log', '-1', '--format=%P', `${COMBINED_REFS}${branch}`, '--']).catch(() => '');
+  const [local, pushed] = parents.split(' ');
+  if (local && pushed && (await isIn(local, head)) && (await isIn(pushed, onto))) return local;
+  return git(cwd, ['merge-base', onto, head]);
+}
 
 /**
  * PAN-4166: one commit on `onto` that holds what both sides changed since they
@@ -291,12 +311,11 @@ type CombineResult =
  * backlog sequence can conflict, and only the newest one matters. Writes
  * objects only: no branch moves and no working tree changes.
  */
-async function combineOnto(cwd: string, head: string, onto: string, commits: number): Promise<CombineResult> {
-  const base = await git(cwd, ['merge-base', onto, head]);
+async function combineOnto(cwd: string, base: string, head: string, onto: string, commits: number): Promise<CombineResult> {
   const listed = async (args: readonly string[]) => (await git(cwd, args)).split('\0').filter(Boolean);
   const changed = await listed(['diff', '--name-only', '--no-renames', '-z', base, head]);
   const other = changed.find((path) => !path.startsWith('.pan/backlog/') && !path.startsWith(ORDERS_DIR));
-  if (other) return { combined: false, reason: `${other} is no backlog or order book file` };
+  if (other) return { combined: false, reason: `the local commits also change ${other}, which is no backlog or order book file` };
 
   const read = async (commit: string, path: string): Promise<string | null> => {
     if ((await listed(['ls-tree', '--name-only', '-z', commit, '--', path])).length === 0) return null;
@@ -311,11 +330,13 @@ async function combineOnto(cwd: string, head: string, onto: string, commits: num
   };
 
   const files = new Map<string, string | null>();
+  const warnings: string[] = [];
   for (const path of changed) {
     if (path === ORDERS_INDEX_PATH) continue;
     const result = combinePlanFile(path, await versions(path));
     if (!result.ok) return { combined: false, reason: result.reason };
-    files.set(path, result.value);
+    files.set(path, result.value.text);
+    if (result.value.warning) warnings.push(result.value.warning);
   }
   if (changed.some((path) => path.startsWith(ORDERS_DIR))) {
     const index = await versions(ORDERS_INDEX_PATH);
@@ -343,9 +364,9 @@ async function combineOnto(cwd: string, head: string, onto: string, commits: num
       await git(cwd, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], env);
     }
     const tree = await git(cwd, ['write-tree'], env);
-    if (tree === (await git(cwd, ['rev-parse', `${onto}^{tree}`]))) return { combined: true, tip: onto };
+    if (tree === (await git(cwd, ['rev-parse', `${onto}^{tree}`]))) return { combined: true, tip: onto, warnings };
     const message = `chore(workspace): planning files of ${commits} local commit${commits === 1 ? '' : 's'}`;
-    return { combined: true, tip: await git(cwd, ['commit-tree', tree, '-p', onto, '-m', message]) };
+    return { combined: true, tip: await git(cwd, ['commit-tree', tree, '-p', onto, '-m', message]), warnings };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -359,6 +380,16 @@ async function backUpTip(cwd: string, head: string): Promise<void> {
   if (refs.some(([sha]) => sha === head)) return;
   await git(cwd, ['update-ref', `${BACKUP_REFS}${new Date().toISOString().replace(/[:.]/g, '-')}`, head]);
   for (const [sha, ref] of refs.slice(0, Math.max(0, refs.length + 1 - KEPT_BACKUPS))) await git(cwd, ['update-ref', '-d', ref, sha]);
+}
+
+/** Best effort: without it the next combine starts from an older base, and refuses more. */
+async function rememberCombined(cwd: string, branch: string, local: string, pushed: string): Promise<void> {
+  try {
+    const marker = await git(cwd, ['commit-tree', `${pushed}^{tree}`, '-p', local, '-p', pushed, '-m', 'combined planning files']);
+    await git(cwd, ['update-ref', `${COMBINED_REFS}${branch}`, marker]);
+  } catch (cause) {
+    console.warn(`[plan-artifacts] could not remember the combined push of ${branch}: ${firstLine(cause)}`);
+  }
 }
 
 export interface PushPlanArtifactsOptions {
@@ -476,6 +507,8 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
   // touching the working tree, then push the replayed tip.
   let tip = onto;
   let replayed = false;
+  let combined: { readonly warnings: readonly string[] } | undefined;
+  const warned = () => (combined?.warnings.length ? combined.warnings.join('; ') : undefined);
   try {
     for (const commit of pending) {
       let tree: string;
@@ -489,14 +522,15 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
             pushed: false,
             skipped: false,
             held: true,
-            reason: `${conflict}, and ${pending.length} commit(s) wait since ${new Date(oldest).toISOString().slice(0, 10)}; a person must start the repair of ${branch}`,
+            reason: `${conflict}, and ${pending.length} commit(s) wait since ${new Date(oldest).toISOString().slice(0, 10)}; a person must repair ${branch} (docs/BACKLOG-SEQUENCING.md, "When both sides changed")`,
           };
         }
-        const result = await combineOnto(cwd, head, onto, pending.length);
+        const result = await combineOnto(cwd, await combineBase(cwd, branch, head, onto), head, onto, pending.length);
         if (!result.combined) {
           return { pushed: false, skipped: false, reason: `${conflict}: ${result.reason}; merge ${upstream} into ${branch} by hand` };
         }
         await backUpTip(cwd, head);
+        combined = { warnings: result.warnings };
         tip = result.tip;
         replayed = tip !== onto;
         break;
@@ -512,7 +546,16 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
       });
       replayed = true;
     }
-    if (!replayed) return await selfHeal(onto);
+    if (!replayed) {
+      const healed = await selfHeal(onto);
+      if (!combined || healed.pushed || !healed.skipped) return healed;
+      const warning = warned();
+      return {
+        ...healed,
+        reason: `${upstream} has the newer planning files, so ${pending.length} local commit(s) added nothing; moved ${branch} onto it`,
+        ...(warning ? { warning } : {}),
+      };
+    }
     await git(cwd, ['push', '--quiet', remote, `${tip}:${target}`], PAN_GIT_OP);
   } catch (cause) {
     return { pushed: false, skipped: false, reason: `could not push to ${upstream}: ${firstLine(cause)}` };
@@ -524,10 +567,12 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
   const follow = `run git pull --rebase in ${cwd}`;
   const result = await followTip(cwd, head, tip);
   if (!result.moved) {
+    if (combined) await rememberCombined(cwd, branch, head, tip);
     const warning = result.headMoved
       ? `pushed, but ${branch} moved meanwhile; ${follow}`
       : `pushed, but could not move ${branch} onto the pushed commits (${result.cause}); ${follow}`;
-    return { pushed: true, sha: tip, rebased: true, warning };
+    return { pushed: true, sha: tip, rebased: true, warning: [warned(), warning].filter(Boolean).join('; ') };
   }
-  return { pushed: true, sha: tip, rebased: true, ...(result.backedUp ? { backedUp: result.backedUp } : {}) };
+  const warning = warned();
+  return { pushed: true, sha: tip, rebased: true, ...(warning ? { warning } : {}), ...(result.backedUp ? { backedUp: result.backedUp } : {}) };
 }

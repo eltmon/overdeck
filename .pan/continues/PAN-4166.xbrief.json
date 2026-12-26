@@ -2,12 +2,12 @@
   "version": "1",
   "issueId": "PAN-4166",
   "created": "2026-12-26T21:37:41.000Z",
-  "updated": "2026-12-26T21:37:41.000Z",
+  "updated": "2026-12-26T21:52:55.000Z",
   "gitState": {},
   "decisions": [
     {
       "id": "D1",
-      "summary": "Order books are merged by entry; the newest file wins only for the backlog sequence, because two writers can add entries to one book.",
+      "summary": "Order books are merged by entry, because two writers can add entries to one book.",
       "recordedAt": "2026-12-26T21:37:41.000Z"
     },
     {
@@ -24,6 +24,26 @@
       "id": "D4",
       "summary": "Tried on the real drift of 188 commits against a local stand-in for the remote: a verb holds it, a person's repair pushes one commit that changes only the three expected files.",
       "recordedAt": "2026-12-26T21:37:41.000Z"
+    },
+    {
+      "id": "D5",
+      "summary": "Corrects the plan, whose rule 'the newer sequence wins' was wrong: the sequence also holds what the operator set (dependencies, zones, zone entries, gate, planning). The newer ranking wins, and each of these settings is merged on its own against the common base. Found by the review.",
+      "recordedAt": "2026-12-26T21:52:55.000Z"
+    },
+    {
+      "id": "D6",
+      "summary": "A setting whose issue the newer ranking no longer has is left out with a warning, as a pass inside one checkout leaves it out.",
+      "recordedAt": "2026-12-26T21:52:55.000Z"
+    },
+    {
+      "id": "D7",
+      "summary": "After a combined push that the branch could not follow, the next combine starts from the local tip of that push. A ref remembers it only after the push has landed; a backup ref alone would not tell that.",
+      "recordedAt": "2026-12-26T21:52:55.000Z"
+    },
+    {
+      "id": "D8",
+      "summary": "The repair of the operator's main on 2026-12-26 took the local sequence as a whole. Compared afterwards: all operator settings of the other version (1 dependency, 4 gates, 98 planning values) are in it unchanged.",
+      "recordedAt": "2026-12-26T21:52:55.000Z"
     }
   ],
   "hazards": [],

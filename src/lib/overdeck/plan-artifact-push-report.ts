@@ -32,7 +32,7 @@ function backupNote(backedUp: readonly PlanArtifactBackup[]): { readonly note: s
  * "nothing to push" skip.
  */
 export function describePlanArtifactPush(push: PushPlanArtifactsResult): PlanArtifactPushDescription | null {
-  const problem = push.pushed ? push.warning : push.skipped ? undefined : push.reason;
+  const problem = push.pushed || push.skipped ? push.warning : push.reason;
   const backedUp = push.backedUp;
 
   if (!problem && !backedUp?.length) return null;

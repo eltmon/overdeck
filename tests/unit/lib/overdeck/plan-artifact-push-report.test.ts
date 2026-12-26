@@ -26,6 +26,11 @@ describe('describePlanArtifactPush', () => {
     expect(describePlanArtifactPush(push)).toBeNull();
   });
 
+  it('returns the warning of a skip that has one (PAN-4166)', () => {
+    expect(describePlanArtifactPush({ pushed: false, skipped: true, reason: 'nothing left', warning: 'the gate of PAN-2 was left out' }))
+      .toEqual({ message: 'the gate of PAN-2 was left out', details: undefined });
+  });
+
   it('returns the warning text for a pushed-with-warning result', () => {
     const push: PushPlanArtifactsResult = {
       pushed: true,

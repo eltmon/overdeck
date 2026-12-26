@@ -3,7 +3,8 @@
  * local commits conflict with upstream. No git runs here: the caller reads the
  * three versions of each file and writes the result.
  *
- * - The backlog sequence is written as a whole, so the newer one wins.
+ * - Of two backlog sequences the newer ranking wins, and what the operator set
+ *   is merged on its own (`sequence-combine.ts`).
  * - An order book is merged by entry against the common base, because two
  *   writers can add an entry to one book. Both added entries stay.
  * - `index.json` is built from the merged books.
@@ -17,33 +18,13 @@ import type { OrderBook, OrderBookIndexEntry } from '@overdeck/contracts';
 
 import { orderBookIndexEntry } from '../orders/io.js';
 import { parseOrderBookJson } from '../orders/types.js';
+import { normalizeLaneOrder } from '../orders/writer.js';
+import { pick, refused, taken, type Combined, type PlanFileVersions } from './combine-values.js';
+import { combineSequence } from './sequence-combine.js';
 
 export const SEQUENCE_PATH = '.pan/backlog/sequence.md';
 export const ORDERS_DIR = '.pan/orders/';
 export const ORDERS_INDEX_PATH = `${ORDERS_DIR}index.json`;
-
-/** One file at the common base, on local, and on upstream; null where it does not exist. */
-export interface PlanFileVersions {
-  readonly base: string | null;
-  readonly local: string | null;
-  readonly upstream: string | null;
-}
-
-export type Combined<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string };
-
-const taken = <T>(value: T): Combined<T> => ({ ok: true, value });
-const refused = (reason: string): Combined<never> => ({ ok: false, reason });
-
-/** The three-way rule for one value: the side that changed it wins; two different changes are undecided. */
-function pick<T>(base: T, local: T, upstream: T): { readonly value: T } | null {
-  if (isDeepStrictEqual(local, upstream) || isDeepStrictEqual(local, base)) return { value: upstream };
-  if (isDeepStrictEqual(upstream, base)) return { value: local };
-  return null;
-}
-
-function sequencedAt(text: string): number {
-  return Date.parse(/^_Last sequenced: (\S+)/m.exec(text)?.[1] ?? '');
-}
 
 type Item = OrderBook['items'][number];
 
@@ -67,11 +48,14 @@ function combineBooks(id: string, base: OrderBook | null, local: OrderBook, upst
     if (picked.value) items.push(picked.value);
   }
 
+  // Both sides give an added entry the next number of its lane.
+  const numbered = new Set(items.map((item) => `${item.lane}${item.order}`)).size === items.length ? items : normalizeLaneOrder(items);
+
   const fields: Record<string, unknown> = {};
   const [was, mine, theirs] = [base ?? {}, local, upstream] as unknown as Array<Record<string, unknown>>;
   for (const field of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
     if (field === 'items' || field === 'updatedAt') {
-      fields[field] = field === 'items' ? items : [local.updatedAt, upstream.updatedAt].sort().at(-1);
+      fields[field] = field === 'items' ? numbered : [local.updatedAt, upstream.updatedAt].sort().at(-1);
       continue;
     }
     const picked = pick(was[field], mine[field], theirs[field]);
@@ -95,18 +79,20 @@ function parseBook(path: string, text: string | null): Combined<OrderBook | null
 
 const asFile = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
-/** The combined text of one file, or null when it is gone. Not for `index.json`. */
-export function combinePlanFile(path: string, versions: PlanFileVersions): Combined<string | null> {
+export interface CombinedFile {
+  /** Null when the file is gone. */
+  readonly text: string | null;
+  readonly warning?: string;
+}
+
+/** The combined version of one file. Not for `index.json`. */
+export function combinePlanFile(path: string, versions: PlanFileVersions): Combined<CombinedFile> {
   const picked = pick(versions.base, versions.local, versions.upstream);
-  if (picked) return taken(picked.value);
+  if (picked) return taken({ text: picked.value });
   const { local, upstream } = versions;
   if (local === null || upstream === null) return refused(`${path} was deleted on one side and changed on the other`);
 
-  if (path === SEQUENCE_PATH) {
-    const [mine, theirs] = [sequencedAt(local), sequencedAt(upstream)];
-    if (Number.isNaN(mine) || Number.isNaN(theirs)) return refused(`${path} conflicts, and one side has no date`);
-    return taken(mine >= theirs ? local : upstream);
-  }
+  if (path === SEQUENCE_PATH) return combineSequence(path, { ...versions, local, upstream });
 
   if (path.startsWith(ORDERS_DIR) && path.endsWith('.json')) {
     const [was, mine, theirs] = [parseBook(path, versions.base), parseBook(path, local), parseBook(path, upstream)];
@@ -114,7 +100,7 @@ export function combinePlanFile(path: string, versions: PlanFileVersions): Combi
     if (!mine.ok) return mine;
     if (!theirs.ok) return theirs;
     const book = combineBooks(theirs.value!.id, was.value, mine.value!, theirs.value!);
-    return book.ok ? taken(asFile(book.value)) : book;
+    return book.ok ? taken({ text: asFile(book.value) }) : book;
   }
   return refused(`${path} was changed on both sides`);
 }
