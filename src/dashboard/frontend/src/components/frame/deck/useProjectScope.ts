@@ -14,6 +14,7 @@ import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { fetchConversations } from '../../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../../lib/pageStatusPush';
 import { usePlannedBacklogVisibility } from '../../../hooks/usePlannedBacklogVisibility';
 import {
   filterSpecOnlyPlanned,
@@ -69,7 +70,7 @@ export function useProjectScope(deckKey: string | null, conversationsOverride?: 
   const { data: conversationList = [] } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('conversations', 10_000),
   });
   // A catch-all route may answer in another shape; this hook runs beside every page.
   const conversations = conversationsOverride ?? (Array.isArray(conversationList) ? conversationList : NO_CONVERSATIONS);

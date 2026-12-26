@@ -196,6 +196,25 @@ export function listScheduledMessages(name: string, opts: { includeDelivered?: b
     .map(rowToMessage);
 }
 
+/**
+ * For each conversation with rows that its page shows (PAN-7355): their count and the last update, as `<count>-<ms>`.
+ * Every change of those rows changes it: an added, edited or re-armed row has a new time, and a removed one changes the
+ * count. A `sent` row is already in the transcript, so it does not count, as in the route.
+ */
+export function scheduledMessageStamps(): Record<string, string> {
+  const rows = getOverdeckDatabase()
+    .prepare(`
+      SELECT c.name AS name, COUNT(*) AS count, MAX(m.updated_at) AS updated
+      FROM conversation_scheduled_messages m
+      JOIN conversations c ON c.id = m.conversation_id
+      WHERE m.status IN ('pending', 'sending', 'failed', 'unknown')
+      GROUP BY c.name
+      ORDER BY c.name
+    `)
+    .all<{ name: string; count: number; updated: number }>();
+  return Object.fromEntries(rows.map(({ name, count, updated }) => [name, `${count}-${updated}`]));
+}
+
 /** Names of unarchived conversations with a row in flight (`sending`/`sent`) or a due `pending` row. */
 export function listConversationsWithDueWork(now: number): string[] {
   return getOverdeckDatabase()

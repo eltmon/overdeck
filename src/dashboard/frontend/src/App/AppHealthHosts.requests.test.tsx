@@ -1,14 +1,39 @@
-/** PAN-7177 — how many requests an idle tab's own pollers send in one minute, visible and hidden. */
+/** PAN-7177, PAN-7355 — how many requests an idle tab's own pollers send in one minute: visible, hidden, while Overdeck speaks and without the event stream. */
 import { act, cleanup, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** The open `pan.subscribePageStatus` streams. */
+const streams = vi.hoisted(() => new Set<(value: object) => void>());
+vi.mock('../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/wsTransport')>()),
+  getTransport: () => ({ subscribe: (_connect: unknown, listener: (value: object) => void) => { streams.add(listener); return () => { streams.delete(listener); }; } }),
+}));
+vi.mock('../components/shared/ModelPicker/ModelPicker', () => ({ useAvailableModels: () => ({ groups: [] }) }));
+
 import type { ProjectData } from '../components/CommandDeck/projectsData';
+import { FeatureItem } from '../components/CommandDeck/ProjectTree/FeatureItem';
+import type { ProjectFeature } from '../components/CommandDeck/ProjectTree/ProjectNode';
 import { useScheduledMessages } from '../components/chat/scheduledMessages';
+import { DialogProvider } from '../components/DialogProvider';
+import { useDeckProjects } from '../components/frame/deck/useDeckProjects';
+import { useAskingConversations } from '../components/epics/useEpicList';
+import { useWorkspacesSectionRows } from '../components/frame/useWorkspacesSectionRows';
+import { NeedsYouSync } from '../components/NeedsYouSync';
+import { PageStatusSync } from '../components/PageStatusSync';
+import { useOnlineMachineCount } from '../components/sidebar/MachinesNavItem';
+import { useTtsControl } from '../components/tts/ttsControlModel';
 import { useContainerStats } from '../components/frame/deck/useContainerStats';
 import { useIssueCosts } from '../components/frame/deck/useIssueCosts';
+import { useConversationSearchStatus } from '../hooks/useConversationSearchStatus';
+import { useOverdeckBusy } from '../hooks/useOverdeckBusy';
+import { unavailableSystemHealthSnapshot, useSystemHealth } from '../hooks/useSystemHealth';
 import { useConnectionState } from '../lib/connectionState';
+import { useFlywheelRunning } from '../lib/flywheelApi';
 import { useNotificationPauseSync } from '../lib/notificationPause';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../lib/queryClientOptions';
+import { useDashboardStore } from '../lib/store';
+import { useDecisions } from '../lib/useDecisions';
 import { setTabHidden } from '../test-utils/tabVisibility';
 import { BackendHealthPoller, CliproxyDownBanner } from './AppHealthHosts';
 
@@ -103,5 +128,148 @@ describe('requests of an idle tab (PAN-7177)', () => {
     ANSWERS['/api/cliproxy/status'] = { running: false };
     await wait(60_000);
     expect((await requestsIn(60_000))['/api/cliproxy/status']).toBe(6);
+  });
+});
+
+describe('requests of an idle Command Deck (PAN-7355)', () => {
+  const TTS = { enabled: true, muted: false, volume: 1, mutedIssueCount: 0, speaking: false, daemon: { phase: 'healthy', pid: 7 } };
+  const FEATURE = {
+    issueId: 'PAN-821', title: 'Test', projectName: 'alpha', branch: 'feature/pan-821', status: 'has_state', stateLabel: 'In Progress',
+    agentStatus: null, hasPlanning: true, hasPrd: true, hasState: true, isShadow: false, isRally: false, resourceSources: ['workspace'],
+    resourceDetails: {
+      hasWorkspace: true, workspacePaths: [], localBranchCount: 0, localBranchNames: [], remoteBranchCount: 0, remoteBranchNames: [],
+      tmuxSessionCount: 0, tmuxSessionNames: [], prs: [], hasXbrief: false, hasTasks: false, hasPrd: false, dockerContainerCount: 1, dockerContainerNames: [], conversations: [],
+    },
+  };
+  /** The small answers, which come with the shared read, by their own route. */
+  const SMALL: Record<string, [string, unknown]> = {
+    ttsControl: ['/api/tts/control', TTS],
+    notificationPause: ['/api/notifications/pause', { paused: false, until: null }],
+    diskAlert: ['/api/disk-alert', { level: 'ok' }],
+    cliproxy: ['/api/cliproxy/status', { running: true }],
+    harnessAutoUpdate: ['/api/harness-auto-update', { failures: [] }],
+    deftIssues: ['/api/deft/issues', { issues: [] }],
+    scheduledMessages: ['/api/conversations/conv-a/scheduled-messages', {}],
+    workspaceStacks: ['', { 'PAN-821': 'healthy' }],
+  };
+  /** The large answers: the shared read has only the time since each changed. */
+  const LARGE: Record<string, [string, unknown]> = {
+    conversations: ['/api/conversations', []],
+    workspaceRegistry: ['/api/workspace-registry', { workspaces: [] }],
+    systemHealth: ['/api/system/health', { ...unavailableSystemHealthSnapshot(), state: 'healthy' }],
+    machines: ['/api/machines', { links: [] }],
+    githubApp: ['/api/github/app', { check: null, missingSince: null }],
+    conversationSearch: ['/api/settings/conversation-search/status', { enabled: false }],
+    mergeTrain: ['/api/merge-train/generations', []],
+    deckProjects: ['/api/issues/resource-allocated', { issues: [FEATURE], scan: { projects: { alpha: { state: 'ready' } } } }],
+    sessionTrees: ['/api/session-trees', { trees: [{ projectKey: 'alpha', features: [{ issueId: 'PAN-821', title: 'Test', sessions: [] }] }] }],
+    flywheelStatus: ['/api/flywheel/status', { run: 'running', lastTick: null, previousRun: null }],
+  };
+  const answers: Record<string, unknown> = {
+    ...ANSWERS,
+    '/api/resources': { containers: [] },
+    '/api/epics': [],
+    '/api/registered-projects': [{ key: 'alpha', path: '/p/alpha' }],
+    '/api/workspaces/PAN-821': { exists: true, issueId: 'PAN-821', hasDocker: true, containers: {} },
+    '/api/needs-you/feeds': { revision: 1, feeds: {}, unanswered: [] },
+    ...Object.fromEntries([...Object.values(SMALL), ...Object.values(LARGE)]),
+    '/api/conversations/conv-a/scheduled-messages': { supported: true, limit: null, messages: [] },
+    '/api/page-status': {
+      revision: 1, unanswered: [],
+      feeds: Object.fromEntries(Object.entries(SMALL).map(([name, [, answer]]) => [name, answer])),
+      ages: { ...Object.fromEntries(Object.keys(SMALL).map((name) => [name, 0])), ...Object.fromEntries(Object.keys(LARGE).map((name) => [name, 3_600_000])) },
+    },
+  };
+  const deckFetch = vi.fn(async (input: RequestInfo | URL) => Response.json(answers[String(input).split('?')[0]!] ?? {}));
+
+  function Deck() {
+    useNotificationPauseSync();
+    useIssueCosts();
+    useScheduledMessages('conv-a', true);
+    useOverdeckBusy();
+    useSystemHealth();
+    useOnlineMachineCount();
+    useDecisions();
+    useConversationSearchStatus();
+    useFlywheelRunning();
+    useTtsControl();
+    useWorkspacesSectionRows(null);
+    useAskingConversations();
+    const { projectsWithSessions } = useDeckProjects();
+    useContainerStats(projectsWithSessions);
+    return <>
+      <NeedsYouSync /><PageStatusSync /><BackendHealthPoller /><CliproxyDownBanner />
+      {projectsWithSessions.flatMap(({ features }) => features).map((feature) => (
+        <FeatureItem key={feature.issueId} feature={feature as ProjectFeature} isSelected={false} onSelect={() => {}} />
+      ))}
+    </>;
+  }
+
+  async function requestsIn(ms: number, during: () => Promise<void> = () => wait(ms)): Promise<Record<string, number>> {
+    deckFetch.mockClear();
+    await during();
+    const counts: Record<string, number> = {};
+    for (const [url] of deckFetch.mock.calls) { const path = String(url).split('?')[0]!; counts[path] = (counts[path] ?? 0) + 1; }
+    return counts;
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', deckFetch);
+    localStorage.clear();
+    useConnectionState.setState({ serverReachable: true, restarting: false, sessionAuthFailed: false, streamLive: true });
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS })}><DialogProvider><Deck /></DialogProvider></QueryClientProvider>);
+    await wait(10_000);
+  });
+  afterEach(() => { cleanup(); useConnectionState.setState({ streamLive: false }); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  const QUIET = {
+    '/api/version': 1,
+    '/api/page-status': 1,
+    '/api/needs-you/feeds': 1,
+    '/api/costs/by-issue': 1,
+    '/api/resources': 2,
+    // The epics of the Workspaces section (PAN-7139) are not announced.
+    '/api/epics': 2,
+  };
+
+  it('sends fewer than 10 a minute when nothing changes, with a container running', async () => {
+    const requests = await requestsIn(60_000);
+    expect(requests).toEqual(QUIET);
+    expect(Object.values(requests).reduce((sum, count) => sum + count, 0)).toBeLessThan(10);
+  });
+
+  it('sends the same while Overdeck speaks 6 times in that minute', async () => {
+    const say = (speaking: boolean) => act(() => { for (const listener of streams) listener({ revision: 1, changed: [], speaking }); });
+    expect(await requestsIn(60_000, async () => {
+      for (let time = 0; time < 6; time += 1) {
+        act(() => useDashboardStore.setState({ ttsActivity: [{ id: `said-${time}` }] } as never));
+        say(true);
+        await wait(4_000);
+        say(false);
+        await wait(6_000);
+      }
+    })).toEqual(QUIET);
+  });
+
+  it('polls each route at its old pace while the event stream is down', async () => {
+    act(() => useConnectionState.getState().setStreamLive(false));
+    await wait(1_000);
+    expect(await requestsIn(60_000)).toMatchObject({
+      '/api/conversations': 6,
+      '/api/system/health': 4,
+      '/api/conversations/conv-a/scheduled-messages': 4,
+      '/api/workspaces/PAN-821': 2,
+      '/api/session-trees': 2,
+      '/api/issues/resource-allocated': 2,
+      '/api/registered-projects': 2,
+      '/api/machines': 2,
+      '/api/flywheel/status': 2,
+      '/api/github/app': 1,
+      '/api/settings/conversation-search/status': 1,
+      '/api/merge-train/generations': 1,
+      '/api/tts/control': 6,
+      '/api/notifications/pause': 4,
+    });
   });
 });

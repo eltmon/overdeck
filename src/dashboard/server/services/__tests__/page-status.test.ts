@@ -24,10 +24,12 @@ describe('page status (PAN-7177)', () => {
     return { read, emit, state, release: state.retain() };
   }
 
-  /** Seconds between two polls of a page before PAN-7177, while all was well. The three dear ones are read less often now. */
+  /** Seconds between two polls of a page before the server checked it, while all was well. The three dear ones are read less often now, and the queue of scheduled messages, one small query, every 10 s instead of 15. */
   const PAGE_POLLED_EVERY: Record<(typeof PAGE_STATUS_NAMES)[number], number> = {
     diskAlert: 10, ttsControl: 10, notificationPause: 15, strandedSessions: 60, deaconPause: 30, linearMcpAuth: 30, codexAuth: 60, deftIssues: 30,
     cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60,
+    conversations: 10, scheduledMessages: 10, systemHealth: 15, machines: 30, githubApp: 60, conversationSearch: 60, mergeTrain: 60,
+    deckProjects: 30, sessionTrees: 30, flywheelStatus: 30, workspaceStacks: 30,
   };
 
   it.each(PAGE_STATUS_NAMES)('checks %s no more often than its page polled', async (name) => {
@@ -48,7 +50,7 @@ describe('page status (PAN-7177)', () => {
   it.each([
     ['diskAlert', (n: number) => disk({ availableBytes: 90 * 1024 ** 3 - n * 1024 ** 3, checkedAt: `t${n}` })],
     ['diskAlert', (n: number) => disk({ level: 'warning', availableBytes: 5 * 1024 ** 3 - n * 1024, checkedAt: `t${n}` })],
-    ['ttsControl', (n: number) => ({ enabled: true, muted: false, daemon: { phase: 'healthy', pid: 7, gpuMemoryUsedMb: 1000 + n } })],
+    ['ttsControl', (n: number) => ({ enabled: true, muted: false, speaking: n % 2 === 0, daemon: { phase: 'healthy', pid: 7, queueDepth: n, gpuMemoryUsedMb: 1000 + n } })],
     ['strandedSessions', (n: number) => ({ sessions: [], checkedAt: `t${n}` })],
     ['cliproxy', (n: number) => ({ running: true, pid: 7, checkedAt: `t${n}` })],
   ] as const)('sends no event when only a moving number of %s changes', async (name, answer) => {
@@ -78,6 +80,32 @@ describe('page status (PAN-7177)', () => {
     answer = second;
     await minutes(2);
     expect(emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the answers that changed together in one event, and names none when one of them came or went', async () => {
+    const answers: Record<string, string | null> = { a: '1', b: '1', c: null };
+    const read = (name: string) => () => { if (answers[name] === null) throw new Error('busy'); return answers[name]; };
+    const emit = vi.fn();
+    const state = createWatchedReads('test', { a: { read: read('a') }, b: { read: read('b') }, c: { read: read('c') } }, emit);
+    const change = async (next: Record<string, string | null>) => {
+      emit.mockClear();
+      Object.assign(answers, next);
+      await state.read();
+      await vi.advanceTimersByTimeAsync(EMIT_DELAY_MS);
+      return emit.mock.calls.map(([, changed]) => changed as unknown);
+    };
+    expect(await change({})).toEqual([undefined]);
+    expect(await change({ a: '2', b: '2' })).toEqual([['a', 'b']]);
+    expect(await change({ b: '3' })).toEqual([['b']]);
+    // `c` still fails and never had an answer: nothing came or went.
+    expect(await change({ a: '3', c: null })).toEqual([['a']]);
+    expect(await change({ a: '4', c: '1' })).toEqual([undefined]);
+    expect(await change({ a: '5', c: null })).toEqual([undefined]);
+    expect(await change({ a: '6' })).toEqual([['a']]);
+    emit.mockClear();
+    state.bump();
+    await vi.advanceTimersByTimeAsync(EMIT_DELAY_MS);
+    expect(emit.mock.calls).toEqual([[state.revision(), undefined]]);
   });
 
   it('gives a shared answer with its age, so that a page keeps what it read later', async () => {

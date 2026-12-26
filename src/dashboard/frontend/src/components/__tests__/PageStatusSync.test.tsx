@@ -1,29 +1,38 @@
 /** PAN-7177: the small status answers are pushed, and an older shared answer never undoes what the page knows. */
-import { act, cleanup, render } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+interface Message { revision: number; changed?: string[]; speaking?: boolean }
 /** The open `pan.subscribePageStatus` streams: the server checks only while there is one. */
-const streams = vi.hoisted(() => new Set<(value: { revision: number }) => void>());
+const streams = vi.hoisted(() => new Set<(value: Message) => void>());
 vi.mock('../../lib/wsTransport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
-  getTransport: () => ({ subscribe: (_connect: unknown, listener: (value: { revision: number }) => void) => { streams.add(listener); return () => { streams.delete(listener); }; } }),
+  getTransport: () => ({ subscribe: (_connect: unknown, listener: (value: Message) => void) => { streams.add(listener); return () => { streams.delete(listener); }; } }),
 }));
 
 import { useCodexAuthStatus } from '../../hooks/useCodexAuthStatus';
+import { useConversationSearchStatus } from '../../hooks/useConversationSearchStatus';
 import { useLinearMcpAuthStatus } from '../../hooks/useLinearMcpAuthStatus';
+import { useOverdeckBusy } from '../../hooks/useOverdeckBusy';
+import { unavailableSystemHealthSnapshot, useSystemHealth } from '../../hooks/useSystemHealth';
+import { useFlywheelRunning } from '../../lib/flywheelApi';
 import { useConnectionState } from '../../lib/connectionState';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { isNotificationsPausedNow, refreshNotificationPause, useNotificationPauseStore, useNotificationPauseSync } from '../../lib/notificationPause';
 import { usePageStatusPush } from '../../lib/pageStatusPush';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../lib/queryClientOptions';
 import { useDashboardStore } from '../../lib/store';
+import { useDecisions } from '../../lib/useDecisions';
 import { setTabHidden } from '../../test-utils/tabVisibility';
+import { useScheduledMessages } from '../chat/scheduledMessages';
 import { DEACON_PAUSE_QUERY_KEY, useDeaconPause } from '../DeaconPauseToggle';
+import { useDeckProjectList } from '../frame/ProjectPickerList';
 import { useWorkspacesSectionRows } from '../frame/useWorkspacesSectionRows';
 import { NeedsYouSync } from '../NeedsYouSync';
 import { PageStatusSync } from '../PageStatusSync';
-import { useTtsControl } from '../tts/ttsControlModel';
+import { useOnlineMachineCount } from '../sidebar/MachinesNavItem';
+import { TTS_CONTROL_QUERY_KEY, useTtsControl } from '../tts/ttsControlModel';
 
 const COMBINED = '/api/page-status';
 const TTS = { enabled: true, muted: false, volume: 1, mutedIssueCount: 0, speaking: false, daemon: { phase: 'healthy', pid: 7 } };
@@ -34,7 +43,9 @@ const OWN: Record<string, unknown> = {
   '/api/notifications/pause': { paused: false, until: null },
   '/api/tts/control': TTS,
   '/api/workspace-registry': { workspaces: [] },
+  '/api/conversations': [],
 };
+const HEALTH = { ...unavailableSystemHealthSnapshot(), state: 'healthy' };
 const NAMES: Record<string, string> = {
   '/api/deacon/pause': 'deaconPause', '/api/linear-mcp-auth': 'linearMcpAuth', '/api/settings/codex-auth': 'codexAuth',
   '/api/notifications/pause': 'notificationPause', '/api/tts/control': 'ttsControl',
@@ -59,15 +70,16 @@ function Page() {
   useNotificationPauseSync();
   useTtsControl(menuOpen);
   useWorkspacesSectionRows(null);
+  useOverdeckBusy();
   return null;
 }
 
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const sent = (path: string) => fetchMock.mock.calls.filter(([url]) => String(url).split('?')[0] === path).length;
 const toOwnRoutes = () => Object.keys(OWN).filter((path) => sent(path) > 0);
-const changed = (revision: number) => act(() => { for (const listener of streams) listener({ revision }); });
+const changed = (revision: number, names?: string[]) => act(() => { for (const listener of streams) listener(names ? { revision, changed: names } : { revision }); });
 /** The server has just read every answer again. */
-const readNow = () => { ages = Object.fromEntries([...Object.keys(shared).map((name) => [name, 0]), ['workspaceRegistry', ages.workspaceRegistry ?? 3_600_000]]); };
+const readNow = () => { ages = Object.fromEntries([...Object.entries(ages).filter(([name]) => !Object.values(NAMES).includes(name)), ...Object.keys(shared).map((name) => [name, 0]), ['workspaceRegistry', ages.workspaceRegistry ?? 3_600_000], ['conversations', ages.conversations ?? 3_600_000]]); };
 
 async function open(live = true) {
   useConnectionState.setState({ serverReachable: true, restarting: false, sessionAuthFailed: false, streamLive: live });
@@ -193,6 +205,129 @@ describe('PageStatusSync (PAN-7177)', () => {
     expect(sent('/api/workspace-registry')).toBe(1);
   });
 
+  it('reads only the own route of a large answer that the server names (PAN-7355)', async () => {
+    await open();
+    await wait(5_000);
+    changed(7, ['workspaceRegistry']);
+    await wait(100);
+    expect(sent('/api/workspace-registry')).toBe(1);
+    expect(sent(COMBINED)).toBe(0);
+    changed(8, []);
+    await wait(100);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith(COMBINED))).toEqual([]);
+  });
+
+  it.each([
+    ['without names', undefined, 0],
+    ['with a small answer', ['deaconPause'], 0],
+    ['with a name it does not know', ['somethingNew'], 0],
+    ['with a small and a large answer', ['workspaceRegistry', 'deaconPause'], 1],
+  ])('reads the shared answers for a message %s', async (_case, names, listReads) => {
+    await open();
+    await wait(5_000);
+    changed(7, names);
+    await wait(100);
+    expect(sent(COMBINED)).toBe(1);
+    expect(sent('/api/workspace-registry')).toBe(listReads);
+  });
+
+  it('reads the conversation list only when the server names it (PAN-7355)', async () => {
+    await open();
+    await wait(120_000);
+    expect(sent('/api/conversations')).toBe(0);
+    changed(7, ['conversations']);
+    await wait(100);
+    expect(sent('/api/conversations')).toBe(1);
+  });
+
+  it.each([
+    ['machines', '/api/machines', useOnlineMachineCount],
+    ['githubApp', '/api/github/app', useDecisions],
+    ['conversationSearch', '/api/settings/conversation-search/status', useConversationSearchStatus],
+    ['systemHealth', '/api/system/health', useSystemHealth],
+    ['flywheelStatus', '/api/flywheel/status', useFlywheelRunning],
+    ['deckProjects', '/api/issues/resource-allocated', useDeckProjectList],
+  ] as const)('reads %s only when the server names it (PAN-7355)', async (name, path, useReader) => {
+    ages[name] = 3_600_000;
+    OWN[path] = name === 'systemHealth' ? HEALTH : name === 'deckProjects' ? [] : {};
+    await open();
+    const { unmount } = renderHook(() => useReader(), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+    await wait(1_000);
+    fetchMock.mockClear();
+    await wait(120_000);
+    expect(sent(path)).toBe(0);
+    changed(7, [name]);
+    await wait(100);
+    delete OWN[path];
+    expect(sent(path)).toBe(1);
+    unmount();
+  });
+
+  it('reads the workspace of an issue whose stack changed, at once and after 35 s, and no other one (PAN-7355)', async () => {
+    shared.workspaceStacks = { 'PAN-1': 'healthy', 'PAN-2': 'healthy', 'PAN-3': 'healthy' };
+    readNow();
+    await open();
+    const reads = Object.fromEntries(['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4'].map((issueId) => [issueId, vi.fn(async () => ({}))]));
+    const stops = Object.entries(reads).map(([issueId, queryFn]) => new QueryObserver(client, { queryKey: ['workspace', issueId], queryFn }).subscribe(() => {}));
+    const counts = () => { const now = Object.values(reads).map((read) => read.mock.calls.length); for (const read of Object.values(reads)) read.mockClear(); return now; };
+    await wait(1_000);
+    // The first answer only says how things stand.
+    expect(counts()).toEqual([1, 1, 1, 1]);
+
+    shared.workspaceStacks = { 'PAN-1': 'healthy', 'PAN-2': 'starting', 'PAN-4': 'starting' };
+    changed(7, ['workspaceStacks']);
+    await wait(1_000);
+    expect(counts()).toEqual([0, 1, 1, 1]);
+    await wait(33_000);
+    expect(counts()).toEqual([0, 0, 0, 0]);
+    await wait(2_000);
+    expect(counts()).toEqual([0, 1, 1, 1]);
+    await wait(120_000);
+    expect(counts()).toEqual([0, 0, 0, 0]);
+    for (const stop of stops) stop();
+  });
+
+  it('gives the stamps of the scheduled messages to the queue on screen (PAN-7355)', async () => {
+    shared.scheduledMessages = {};
+    readNow();
+    OWN['/api/conversations/conv-a/scheduled-messages'] = { supported: true, limit: null, messages: [] };
+    const { unmount } = renderHook(() => useScheduledMessages('conv-a', true));
+    await open();
+    shared.scheduledMessages = { 'conv-a': '1-7' };
+    changed(7, ['scheduledMessages']);
+    await wait(100);
+    delete OWN['/api/conversations/conv-a/scheduled-messages'];
+    expect(sent(COMBINED)).toBe(1);
+    expect(sent('/api/conversations/conv-a/scheduled-messages')).toBe(1);
+    unmount();
+  });
+
+  it('sends no request for a named answer that is not pushed to it', async () => {
+    delete ages.workspaceRegistry;
+    await open();
+    expect(usePageStatusPush.getState().pushed.has('workspaceRegistry')).toBe(false);
+    changed(7, ['workspaceRegistry']);
+    await wait(100);
+    expect(sent('/api/workspace-registry')).toBe(0);
+    expect(sent(COMBINED)).toBe(0);
+  });
+
+  it('reads again each query of a large answer that is older than a change it missed', async () => {
+    await open();
+    const reads = { old: vi.fn(async () => 'new'), current: vi.fn(async () => 'new') };
+    const observers = (['old', 'current'] as const).map((name) => {
+      const queryKey = ['workspace-registry', name];
+      client.setQueryData(queryKey, 'held', { updatedAt: name === 'old' ? Date.now() - 60_000 : Date.now() + 60_000 });
+      return new QueryObserver(client, { queryKey, queryFn: reads[name], staleTime: Infinity }).subscribe(() => {});
+    });
+    // The safety read finds a change of 30 s ago that no message named.
+    ages.workspaceRegistry = 30_000;
+    await wait(61_000);
+    expect(reads.old).toHaveBeenCalledTimes(1);
+    expect(reads.current).not.toHaveBeenCalled();
+    for (const unsubscribe of observers) unsubscribe();
+  });
+
   it('polls only the status that the server leaves out, and never the needs-you feeds for it', async () => {
     delete shared.codexAuth;
     readNow();
@@ -202,7 +337,36 @@ describe('PageStatusSync (PAN-7177)', () => {
     expect(useNeedsYouPush.getState().pushed).toBe(true);
   });
 
-  it('polls the sound control while its menu shows live numbers, or while it speaks', async () => {
+  it('shows the start and end of speech without a request (PAN-7355)', async () => {
+    await open();
+    await wait(5_000);
+    const speaking = () => client.getQueryData<typeof TTS>(TTS_CONTROL_QUERY_KEY)?.speaking;
+    for (const [index, value] of [true, false, true, false].entries()) {
+      act(() => {
+        useDashboardStore.setState({ ttsActivity: [{ id: `said-${index}` }] } as never);
+        for (const listener of streams) listener({ revision: 1, changed: [], speaking: value });
+      });
+      await wait(5_000);
+      expect(speaking()).toBe(value);
+    }
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/tts') || url.startsWith(COMBINED))).toEqual([]);
+  });
+
+  it('shows a mute from another tab, although the end of its speech arrives first (PAN-7355)', async () => {
+    shared.ttsControl = { ...TTS, speaking: true };
+    await open();
+    await wait(5_000);
+    // The server read the mute, sent the end of the speech, and names the change; the page reads that answer a second later.
+    shared.ttsControl = { ...TTS, muted: true };
+    ages.ttsControl = 1_000;
+    act(() => { for (const listener of streams) listener({ revision: 1, changed: [], speaking: false }); });
+    await wait(1_000);
+    changed(7, ['ttsControl']);
+    await wait(100);
+    expect(client.getQueryData(TTS_CONTROL_QUERY_KEY)).toMatchObject({ muted: true, speaking: false });
+  });
+
+  it('polls the sound control while its menu shows live numbers, and not for speech while it is closed', async () => {
     menuOpen = true;
     await open();
     await wait(30_000);
@@ -214,7 +378,29 @@ describe('PageStatusSync (PAN-7177)', () => {
     await open();
     await wait(5_000);
     OWN['/api/tts/control'] = TTS;
-    expect(sent('/api/tts/control')).toBeGreaterThanOrEqual(4);
+    expect(sent('/api/tts/control')).toBe(0);
+  });
+
+  it('polls the sound control every second during speech while its menu is open or it is not pushed (PAN-7355)', async () => {
+    shared.ttsControl = OWN['/api/tts/control'] = { ...TTS, speaking: true };
+    menuOpen = true;
+    await open();
+    await wait(10_000);
+    expect(sent('/api/tts/control')).toBeGreaterThanOrEqual(9);
+    cleanup();
+    menuOpen = false;
+    delete shared.ttsControl;
+    readNow();
+    await open();
+    await wait(10_000);
+    expect(sent('/api/tts/control')).toBeGreaterThanOrEqual(9);
+    OWN['/api/tts/control'] = TTS;
+    await wait(2_000);
+    fetchMock.mockClear();
+    // Not pushed: a new announcement is read at once, and every second for 5 s.
+    act(() => useDashboardStore.setState({ ttsActivity: [{ id: 'new' }] } as never));
+    await wait(5_000);
+    expect(sent('/api/tts/control')).toBeGreaterThanOrEqual(5);
   });
 
   it.each([['the stream is down', false, true], ['the server is older', true, false]])('polls each route as before when %s', async (_case, live, hasRoute) => {

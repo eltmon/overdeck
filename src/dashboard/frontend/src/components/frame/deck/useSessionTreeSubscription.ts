@@ -101,7 +101,8 @@ export function useSessionTreeSubscription(projects: readonly ProjectData[]): vo
           const updated = applySessionTreeDelta(tree, delta);
           if (updated === tree) return;
           const newBulkData = bulkData.map(t => t.projectKey === project.name ? updated : t);
-          queryClient.setQueryData(bulkKey, newBulkData);
+          // Only this delta is new. With a new time, the trees would look newer than a change that the server announced (PAN-7355).
+          queryClient.setQueryData(bulkKey, newBulkData, { updatedAt: queryClient.getQueryState(bulkKey)?.dataUpdatedAt });
         },
       );
       unsubscribes.push(unsubscribe);

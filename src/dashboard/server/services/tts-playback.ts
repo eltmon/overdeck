@@ -2,6 +2,7 @@ import { isNotificationsPaused } from '../../../lib/notifications/pause.js';
 import { isTtsMuted } from '../../../lib/tts-control.js';
 import { resolveAndSpeak } from '../../../lib/tts-speak.js';
 import { initEventStore, type StoredEvent } from '../event-store.js';
+import { wakePageStatus } from './page-status-wake.js';
 import { getTtsRuntimeConfig } from './tts-runtime-config.js';
 
 const MAX_TTS_QUEUE_LENGTH = 20;
@@ -70,7 +71,9 @@ async function speakActivityTts(event: StoredEvent): Promise<void> {
       priority: typeof payload.priority === 'number' ? payload.priority : undefined,
     }, { config });
 
-    if (result === 'daemon-unavailable') {
+    if (result === 'spoken') {
+      wakePageStatus('ttsControl');
+    } else if (result === 'daemon-unavailable') {
       console.warn('[tts-playback] TTS daemon unavailable');
     }
   } catch (error) {

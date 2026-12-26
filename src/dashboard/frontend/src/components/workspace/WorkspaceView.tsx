@@ -25,6 +25,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Group, Panel, Separator, useDefaultLayout, type LayoutStorage } from 'react-resizable-panels';
 import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
 import { fetchConversations } from '../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { ConversationPanel } from '../chat/ConversationPanel';
 import { XTerminal } from '../XTerminal';
 import { WorkspaceActionBand, rememberRunSession, useRunSession } from './WorkspaceActionBand';
@@ -129,7 +130,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
   const { data: conversationsRaw } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('conversations', 10_000),
   });
   const conversations: Conversation[] = Array.isArray(conversationsRaw) ? conversationsRaw : [];
 

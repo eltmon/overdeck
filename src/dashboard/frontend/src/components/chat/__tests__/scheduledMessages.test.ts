@@ -1,10 +1,13 @@
 /** PAN-4641 WI-11: scheduled-message labels, timeline mapping and the client hook's requests. */
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { usePageStatusPush } from '../../../lib/pageStatusPush';
 import {
+  applyScheduledStamps,
   scheduledSendLabel,
   scheduledToChatMessages,
+  useScheduledLimitRefresh,
   useScheduledMessages,
   type ScheduledMessage,
 } from '../scheduledMessages';
@@ -108,6 +111,84 @@ describe('useScheduledMessages', () => {
       ['DELETE', '/api/conversations/conv%20a/scheduled-messages/7', null],
     ]);
     unmount();
+  });
+
+  describe('while the server pushes the stamps (PAN-7355)', () => {
+    const MINUTE = 60_000;
+    const row = message({ updatedAt: new Date(1_000).toISOString() });
+    const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    let reads: () => number;
+    let answer: Record<string, unknown>;
+    let unmount: () => void;
+
+    async function open(name: string, first: Record<string, unknown> = {}) {
+      answer = { supported: true, limit: null, messages: [row], ...first };
+      const fetchMock = vi.fn(async () => Response.json(answer));
+      vi.stubGlobal('fetch', fetchMock);
+      const view = renderHook(({ signal }: { signal: string }) => {
+        useScheduledLimitRefresh(name, signal);
+        return useScheduledMessages(name, true);
+      }, { initialProps: { signal: 'idle' } });
+      unmount = view.unmount;
+      await wait(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      fetchMock.mockClear();
+      reads = () => { const count = fetchMock.mock.calls.length; fetchMock.mockClear(); return count; };
+      return view;
+    }
+    beforeEach(() => {
+      vi.useFakeTimers();
+      usePageStatusPush.setState({ pushed: new Set(['scheduledMessages']) });
+    });
+    afterEach(() => {
+      unmount();
+      usePageStatusPush.setState({ pushed: new Set() });
+      vi.useRealTimers();
+    });
+
+    it('reads every 5 minutes, and every 15 s once they are not pushed', async () => {
+      await open('conv-safety');
+      await wait(5 * MINUTE - 1_000);
+      expect(reads()).toBe(0);
+      await wait(1_000);
+      expect(reads()).toBe(1);
+      usePageStatusPush.setState({ pushed: new Set() });
+      await wait(MINUTE);
+      expect(reads()).toBe(4);
+    });
+
+    it('reads once for a stamp that differs from the queue it holds', async () => {
+      const { result } = await open('conv-stamp');
+      const stamps = async (next: Record<string, string>) => { act(() => applyScheduledStamps(next)); await wait(0); return reads(); };
+      expect(await stamps({ 'conv-stamp': '1-1000', 'conv-other': '3-7' })).toBe(0);
+      answer = { ...answer, messages: [row, { ...row, id: 8, updatedAt: new Date(2_000).toISOString() }] };
+      expect(await stamps({ 'conv-stamp': '2-2000' })).toBe(1);
+      expect(result.current.messages).toHaveLength(2);
+      expect(await stamps({ 'conv-stamp': '2-2000' })).toBe(0);
+      answer = { ...answer, messages: [] };
+      expect(await stamps({})).toBe(1);
+      expect(await stamps({})).toBe(0);
+    });
+
+    it('reads once when the reset time has passed', async () => {
+      const resetsAt = new Date(Date.now() + MINUTE).toISOString();
+      await open('conv-reset', { limit: { limited: true, resetsAt, window: null, source: null, errorAt: resetsAt } });
+      await wait(MINUTE - 1_000);
+      expect(reads()).toBe(0);
+      answer = { ...answer, limit: { limited: false, resetsAt, window: null, source: null, errorAt: resetsAt } };
+      await wait(MINUTE);
+      expect(reads()).toBe(1);
+    });
+
+    it('reads once when the sign of a limit changed, and not for its first value', async () => {
+      const { rerender } = await open('conv-signal');
+      rerender({ signal: 'limited' });
+      await wait(0);
+      expect(reads()).toBe(1);
+      rerender({ signal: 'limited' });
+      await wait(MINUTE);
+      expect(reads()).toBe(0);
+    });
   });
 
   it('throws the server error from a refused mutation', async () => {

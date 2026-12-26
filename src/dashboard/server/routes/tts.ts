@@ -295,6 +295,7 @@ export async function speakTts(input: ResolveAndSpeakOptions, deps: SpeakTtsDeps
   const result = deps.resolveAndSpeak
     ? await deps.resolveAndSpeak(input)
     : await resolveAndSpeak(input, { config: getTtsRuntimeConfig() });
+  if (result === 'spoken') wakePageStatus('ttsControl');
   if (result === 'daemon-unavailable') {
     return {
       status: 503,

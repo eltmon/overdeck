@@ -15,10 +15,17 @@
  * (PAN-7176). A page that polled faster during a problem (a blocked sign-in,
  * CLIProxy down) still does so itself. `changeKey` leaves out what moves on every
  * read. A view that shows such a number keeps its own poll while it is open.
+ *
+ * Whether Overdeck speaks goes to the page as a value, because two reads for each
+ * announcement were most of what a speaking tab sent (PAN-7355). Only the sound
+ * daemon knows it, so the server asks it every second while it speaks, and for
+ * `TTS_BURST_MS` after an announcement.
  */
 import { Effect } from 'effect';
 import type { DiskAlertSnapshot } from '@overdeck/contracts';
 import { getEventStore } from '../event-store.js';
+import type { TtsControlState } from '../routes/tts.js';
+import { ANNOUNCED_ROUTES, announcedSources } from './page-status-announced.js';
 import { setPageStatusWake } from './page-status-wake.js';
 import { createWatchedReads, type WatchedSource } from './watched-reads.js';
 
@@ -37,6 +44,7 @@ const PAGE_STATUS_ROUTES = {
   harnessAutoUpdate: '/api/harness-auto-update',
   deployStaleness: '/api/deploy/staleness',
   workspaceRegistry: '/api/workspace-registry',
+  ...ANNOUNCED_ROUTES,
 } as const;
 
 export type PageStatusName = keyof typeof PAGE_STATUS_ROUTES;
@@ -52,16 +60,36 @@ export function diskAlertChangeKey({ checkedAt: _, availableBytes, ...rest }: Di
   return { ...rest, free: rest.level === 'ok' || availableBytes === null ? null : (availableBytes / 1024 ** 3).toFixed(1) };
 }
 
-/** The daemon's video memory moves on every read. Only the open sound menu shows it. */
-export function ttsControlChangeKey({ daemon, ...rest }: { daemon: { gpuMemoryUsedMb?: unknown } }): unknown {
-  const { gpuMemoryUsedMb: _, ...shown } = daemon;
+/** The daemon's queue and video memory move with each announcement. Only the open sound menu shows them. `speaking` is sent as a value. */
+export function ttsControlChangeKey({ speaking: _, daemon, ...rest }: { speaking?: unknown; daemon: { gpuMemoryUsedMb?: unknown; queueDepth?: unknown } }): unknown {
+  const { gpuMemoryUsedMb: _memory, queueDepth: _queue, ...shown } = daemon;
   return { ...rest, daemon: shown };
+}
+
+/** After an announcement, or a change of the sound control, the daemon is asked every second for this long. */
+export const TTS_BURST_MS = 10_000;
+const TTS_ACTIVE_MS = 1_000;
+let ttsBurstUntil = 0;
+
+const ttsControlAgainMs = ({ speaking, daemon }: TtsControlState): number | null =>
+  (speaking || (daemon.queueDepth ?? 0) > 0 || Date.now() < ttsBurstUntil ? TTS_ACTIVE_MS : null);
+
+/** The last answer of the daemon. Null: not known, for example because no page watches. */
+let speaking: boolean | null = null;
+
+async function readTtsControl(): Promise<TtsControlState> {
+  const control = await (await import('../routes/tts.js')).getTtsControlState();
+  if (control.speaking !== speaking) {
+    speaking = control.speaking;
+    for (const listener of listeners) listener({ revision: state.revision(), changed: [], speaking });
+  }
+  return control;
 }
 
 /** The routes are imported on first use: they import services that import this module's callers. */
 export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   diskAlert: { everyMs: 10_000, changeKey: diskAlertChangeKey, read: async () => (await import('./disk-alert-service.js')).getDiskAlertSnapshot() },
-  ttsControl: { everyMs: 10_000, changeKey: ttsControlChangeKey, read: async () => (await import('../routes/tts.js')).getTtsControlState() },
+  ttsControl: { everyMs: 10_000, changeKey: ttsControlChangeKey, againMs: ttsControlAgainMs, read: readTtsControl },
   notificationPause: { everyMs: 15_000, read: async () => (await import('../../../lib/notifications/pause.js')).readNotificationPause() },
   strandedSessions: { everyMs: 60_000, changeKey: withoutCheckedAt, read: async () => (await import('./claude-account-sessions.js')).listStrandedSessions() },
   deaconPause: { everyMs: 30_000, read: async () => ({ paused: (await import('../../../lib/overdeck/control-settings.js')).isDeaconGloballyPaused() }) },
@@ -74,6 +102,7 @@ export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   harnessAutoUpdate: { everyMs: 60_000, read: async () => (await import('./harness-auto-update-service.js')).getHarnessAutoUpdateSnapshot() },
   deployStaleness: { everyMs: 60_000, read: async () => (await import('./system-health-service.js')).getDeployStaleness() },
   workspaceRegistry: { everyMs: 60_000, large: true, read: async () => (await import('../routes/workspace-registry.js')).workspaceRegistryList() },
+  ...announcedSources,
 };
 
 /** What can change a row of the workspace list: a workspace, or the state its badge shows (branch, PR, agent). */
@@ -81,24 +110,44 @@ const WORKSPACE_LIST_EVENTS: ReadonlySet<string> = new Set([
   'issue_state.changed', 'workspace.created', 'workspace.wipe_started', 'workspace.destroyed', 'workspace.deleted', 'workspace.aborted',
 ]);
 
-const listeners = new Set<(revision: number) => void>();
-const state = createWatchedReads('page-status', pageStatusSources, (revision) => { for (const listener of listeners) listener(revision); });
-setPageStatusWake(state.wake);
+/** One message of `pan.subscribePageStatus`. */
+export interface PageStatusChange {
+  revision: number;
+  /** The answers that changed. Absent: read all of them. */
+  changed?: readonly PageStatusName[];
+  /** Whether Overdeck speaks now. Absent: as before. */
+  speaking?: boolean;
+}
+
+const listeners = new Set<(change: PageStatusChange) => void>();
+const state = createWatchedReads('page-status', pageStatusSources, (revision, changed) => {
+  for (const listener of listeners) listener(changed ? { revision, changed } : { revision });
+});
+setPageStatusWake((name) => {
+  if (name === 'ttsControl') ttsBurstUntil = Date.now() + TTS_BURST_MS;
+  state.wake(name);
+});
 let hearsEvents = false;
 
-/** Check the answers until the returned release is called. `listener` gets the current revision, then each new one. */
-export function subscribePageStatus(listener: (revision: number) => void): () => void {
+/** Check the answers until the returned release is called. `listener` gets the current revision, then each change. */
+export function subscribePageStatus(listener: (change: PageStatusChange) => void): () => void {
   if (!hearsEvents) {
     hearsEvents = true;
     // Kept for good: a change while no page is visible must be read when one is again.
-    getEventStore().subscribe((event) => { if (WORKSPACE_LIST_EVENTS.has(event.type)) state.touch('workspaceRegistry'); });
+    getEventStore().subscribe((event) => {
+      if (WORKSPACE_LIST_EVENTS.has(event.type)) state.touch('workspaceRegistry');
+      if (event.type === 'system.health_severity_changed') state.wake('systemHealth');
+    });
   }
   listeners.add(listener);
   const release = state.retain();
-  listener(state.revision());
+  listener({ revision: state.revision(), ...(speaking === null ? {} : { speaking }) });
+  // The read that found it may have come before anyone watched, and then nothing asks for the end.
+  if (speaking) state.wake('ttsControl');
   return () => {
     listeners.delete(listener);
     release();
+    if (listeners.size === 0) speaking = null;
   };
 }
 

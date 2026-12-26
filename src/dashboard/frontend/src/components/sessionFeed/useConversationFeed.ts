@@ -10,6 +10,7 @@ import {
 import { groupGauntletRuns, isLaneRow } from './gauntletRunEntries';
 import type { ConversationFeedRow, ConversationSessionFeedEntry, GauntletRunSessionFeedEntry } from './types';
 import { fetchConversations } from '../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 
 export type { ConversationFeedRow } from './types';
 
@@ -70,7 +71,7 @@ export function useConversationFeed(): UseConversationFeedResult {
   const query = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 30_000,
+    ...usePageStatusPolling('conversations', 30_000),
     staleTime: 5_000,
   });
 

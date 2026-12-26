@@ -8,9 +8,16 @@
  * heldKickoff.tsx). One module-level store keyed by conversation name holds
  * the latest answer; every mounted, enabled subscriber shares one 15 s poller
  * per conversation (paused while the tab is hidden), so the composer and the timeline rows never fetch twice.
+ *
+ * While the server pushes the stamps of all queues (PAN-7355), the poller reads
+ * only when something changed: a stamp that differs from the queue held here
+ * (`applyScheduledStamps`), another sign of a usage limit
+ * (`useScheduledLimitRefresh`), or a limit whose reset time has passed. The limit
+ * itself has no stamp, so the queue is also read every 5 minutes.
  */
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { fetchWithTimeout } from '../../lib/apiFetch';
+import { isPageStatusPushed } from '../../lib/pageStatusPush';
 import { startVisiblePoll } from '../../lib/visiblePoll';
 import type { ChatMessage, ConversationLimitState, ScheduledMessage } from './chat-types';
 
@@ -29,11 +36,15 @@ export interface ScheduledMessagesApi extends ScheduledMessagesSnapshot {
 }
 
 export const SCHEDULED_POLL_MS = 15_000;
+/** While the server pushes the stamps: the longest time between two reads. */
+export const SCHEDULED_SAFETY_MS = 300_000;
 
 const EMPTY: ScheduledMessagesSnapshot = { supported: false, limit: null, messages: [] };
 
 const snapshots = new Map<string, ScheduledMessagesSnapshot>();
 const listeners = new Map<string, Set<() => void>>();
+/** When the last read of each queue began. */
+const readAt = new Map<string, number>();
 const pollers = new Map<string, { count: number; stop: () => void }>();
 
 function basePath(name: string): string {
@@ -64,8 +75,42 @@ function notify(name: string): void {
 
 /** Re-fetches one conversation's queue and wakes every subscriber. */
 export async function refreshScheduledMessages(name: string): Promise<void> {
+  readAt.set(name, Date.now());
   snapshots.set(name, await fetchScheduledMessages(name));
   notify(name);
+}
+
+/** The poller's turn: a read, unless the server would have said that something changed. */
+function pollScheduledMessages(name: string): void {
+  const limit = snapshots.get(name)?.limit;
+  const resetPassed = limit?.limited === true && limit.resetsAt !== null && Date.parse(limit.resetsAt) <= Date.now();
+  const quiet = isPageStatusPushed('scheduledMessages') && !resetPassed && Date.now() - (readAt.get(name) ?? 0) < SCHEDULED_SAFETY_MS;
+  if (!quiet) void refreshScheduledMessages(name);
+}
+
+/** What `scheduledMessageStamps` on the server gives for the queue held here; it leaves an empty queue out. */
+function heldStamp(messages: readonly ScheduledMessage[]): string | undefined {
+  return messages.length === 0 ? undefined : `${messages.length}-${Math.max(...messages.map((message) => Date.parse(message.updatedAt)))}`;
+}
+
+/** The server's stamps of all queues: read each queue on screen that differs. */
+export function applyScheduledStamps(stamps: Readonly<Record<string, string>>): void {
+  for (const name of pollers.keys()) {
+    const held = snapshots.get(name);
+    // Without an answer yet, its first read is still running.
+    if (held && heldStamp(held.messages) !== stamps[name]) void refreshScheduledMessages(name);
+  }
+}
+
+/** Reads the queue again when `signal` changes: it stands for what a usage limit starts or ends with. */
+export function useScheduledLimitRefresh(conversationName: string, signal: string): void {
+  const last = useRef({ conversationName, signal });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { conversationName, signal };
+    if (before.conversationName !== conversationName || before.signal === signal) return;
+    if (pollers.has(conversationName)) void refreshScheduledMessages(conversationName);
+  }, [conversationName, signal]);
 }
 
 function retainPoller(name: string): void {
@@ -74,7 +119,7 @@ function retainPoller(name: string): void {
     existing.count += 1;
     return;
   }
-  const stop = startVisiblePoll(() => { void refreshScheduledMessages(name); }, SCHEDULED_POLL_MS);
+  const stop = startVisiblePoll(() => { pollScheduledMessages(name); }, SCHEDULED_POLL_MS);
   pollers.set(name, { count: 1, stop });
   void refreshScheduledMessages(name);
 }

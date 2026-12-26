@@ -22,6 +22,7 @@ import { resolveConversationStatus } from '../CommandDeck/conversationStatus';
 import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
 import { agentDisplayName } from '../../lib/agentConversation';
 import { fetchConversations } from '../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { useIssueMembers } from './AddMemberRepository';
 
 /** Why a conversation is on the issue: `src/lib/overdeck/issue-conversations.ts`. */
@@ -71,7 +72,7 @@ function useConversationRows(): Conversation[] {
   const { data } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10_000,
+    ...usePageStatusPolling('conversations', 10_000),
   });
   return Array.isArray(data) ? data : [];
 }

@@ -426,11 +426,18 @@ export const SubscribeTokenRateRpc = Rpc.make(WS_METHODS.subscribeTokenRate, {
  * The revision of the small status answers: the current one, then each new one (stream, PAN-7177).
  * The server checks those answers only while a client holds this stream, so a page holds it only
  * while it is visible, and only after `GET /api/page-status` has answered: a server that does not
- * know the method would end every stream on the socket.
+ * know the method would end every stream on the socket. The two optional fields reach every reader
+ * of the stream, so they hold names and one boolean, never an answer (PAN-7355).
  */
 export const SubscribePageStatusRpc = Rpc.make(WS_METHODS.subscribePageStatus, {
   payload: Schema.Struct({}),
-  success: Schema.Struct({ revision: Schema.Number }),
+  success: Schema.Struct({
+    revision: Schema.Number,
+    /** What changed since the last message. Absent: read `GET /api/page-status` (the first message, or an answer that came or went). */
+    changed: Schema.optional(Schema.Array(Schema.String)),
+    /** Whether Overdeck speaks now (PAN-7355). */
+    speaking: Schema.optional(Schema.Boolean),
+  }),
   stream: true,
 })
 

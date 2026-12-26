@@ -23,6 +23,7 @@ import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { useConvoDock } from '../../../lib/convoDock';
 import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedConversation';
 import { useDerivedIssueState } from '../../../lib/store';
+import { usePageStatusPolling, usePageStatusPush } from '../../../lib/pageStatusPush';
 import { Money } from '../../shared/Money';
 import { resolveFeatureStateBadge } from './featureStateBadge';
 import { StatusDot } from '../StatusDot';
@@ -532,7 +533,7 @@ function useUatTrainMembership(): Map<string, UatTrainBadgeInfo> {
       return ((await res.json()) as Array<{ generations?: Array<{ name: string; status: string; members?: Array<{ issueId: string; mergeOrder: number }> }> }>).flatMap((entry) => entry.generations ?? []);
     },
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    ...usePageStatusPolling('mergeTrain', 60_000),
   });
   return useMemo(() => {
     const map = new Map<string, UatTrainBadgeInfo>();
@@ -662,11 +663,13 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   // Any expanded row with a workspace queries (not just merge-ready), so
   // FeatureAppLink can render during work phase; collapsed rows never poll.
   const hasContainers = (feature.resourceDetails?.dockerContainerCount ?? 0) > 0;
+  const stacksPushed = usePageStatusPush((state) => state.pushed.has('workspaceStacks'));
   const workspaceQuery = useWorkspaceQuery(feature.issueId, {
     enabled: expanded && Boolean(feature.resourceDetails?.hasWorkspace),
-    // Without a container there is no app link to keep current. The project list, read every 30 s, brings the
-    // container count, so this row reads at its normal pace again soon after a stack starts (PAN-7177).
-    refetchInterval: (query) => (hasContainers || query.state.data?.pendingOperation ? 30_000 : RESTING_ROW_REFETCH_MS),
+    // Without a container there is no app link to keep current. The project list brings the container count, so this
+    // row reads at its normal pace again soon after a stack starts (PAN-7177). With containers, the server says when
+    // the health of the stack changed, and `PageStatusSync` reads this workspace (PAN-7355).
+    refetchInterval: (query) => ((hasContainers && !stacksPushed) || query.state.data?.pendingOperation ? 30_000 : RESTING_ROW_REFETCH_MS),
   });
   const workspace = workspaceQuery.data;
   const stackPending = workspace?.pendingOperation?.status === 'running' && (

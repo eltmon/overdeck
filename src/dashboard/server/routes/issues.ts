@@ -124,7 +124,7 @@ import {
   getIssuePrd,
   getIssueTasks,
   getIssueResourceDetails,
-  getResourceAllocatedIssues,
+  readResourceAllocatedIssues,
 } from '../../../lib/overdeck/issue-reads.js';
 
 const execAsync = promisify(exec);
@@ -906,7 +906,10 @@ const getResourceAllocatedIssuesRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const query = new URL(request.url, 'http://localhost').searchParams;
-    return yield* getResourceAllocatedIssues(query.get('scan') === '1', query.get('kept') === '1');
+    return jsonResponse(yield* Effect.tryPromise({
+      try: () => readResourceAllocatedIssues(query.get('scan') === '1', query.get('kept') === '1'),
+      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
+    }));
   })),
 );
 

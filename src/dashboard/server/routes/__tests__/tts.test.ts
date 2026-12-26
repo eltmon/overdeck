@@ -65,6 +65,7 @@ import {
   removeTtsVoice,
   speakTts,
 } from '../tts.js';
+import { setPageStatusWake } from '../../services/page-status-wake.js';
 import type { TtsVoice } from '../../../../lib/tts-voices.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
 
@@ -345,6 +346,14 @@ describe('TTS speak route helpers', () => {
       status: 200,
       body: { spoken: false, result: 'no-voice' },
     });
+  });
+
+  it.each([['spoken', 1], ['muted', 0], ['no-voice', 0], ['daemon-unavailable', 0]] as const)('for a result %s, tells the open pages %i times that it speaks (PAN-7355)', async (result, wakes) => {
+    const woken = vi.fn();
+    setPageStatusWake(woken);
+    await speakTts({ text: 'hello' }, { resolveAndSpeak: vi.fn(async () => result) });
+    setPageStatusWake(() => {});
+    expect(woken.mock.calls).toEqual(Array.from({ length: wakes }, () => ['ttsControl']));
   });
 
   it('returns 503 when the daemon is unavailable', async () => {

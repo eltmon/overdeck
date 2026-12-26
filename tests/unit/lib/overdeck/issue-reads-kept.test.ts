@@ -1,5 +1,4 @@
 /** PAN-7251: `GET /api/issues/resource-allocated` gives rows from before the server's start only when asked for them. */
-import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../src/dashboard/server/services/resource-discovery.js', () => ({
@@ -9,14 +8,11 @@ vi.mock('../../../../src/dashboard/server/services/resource-discovery.js', () =>
   sanitizeResourceAllocatedIssues: (issues: unknown) => issues,
 }));
 
-import { getResourceAllocatedIssues } from '../../../../src/lib/overdeck/issue-reads.js';
+import { readResourceAllocatedIssues } from '../../../../src/lib/overdeck/issue-reads.js';
 
-const answer = async (...args: [boolean?, boolean?]) => {
-  const response = await Effect.runPromise(getResourceAllocatedIssues(...args)) as unknown as { body: { body: Uint8Array } };
-  return JSON.parse(new TextDecoder().decode(response.body.body)) as unknown;
-};
+const answer = readResourceAllocatedIssues;
 
-describe('getResourceAllocatedIssues', () => {
+describe('readResourceAllocatedIssues', () => {
   it('gives a tab from before the update, which sends `scan=1` alone, the scan state without old rows', async () => {
     expect(await answer(true)).toEqual({ issues: [], scan: { complete: false, projects: { a: { state: 'waiting', scannedAt: null } } } });
   });
