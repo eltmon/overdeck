@@ -6967,8 +6967,8 @@ calls `gh`, so the client (`useEditWorkspaceChanges`) refetches it on every
 explorer watch batch of the edit root.
 
 **PR status refetch.** Each status read calls `gh`. The status query never
-polls, except for the editor bar: it refetches every 15 s
-(`PR_STATUS_REFETCH_MS`) while `shouldPollPr(pr)` is true, which is an open,
+polls, except for the editor bar: it refetches every 60 s
+(`PR_STATUS_REFETCH_MS`; every 5 min after a read that failed) while `shouldPollPr(pr)` is true, which is an open,
 non-draft PR that either cannot merge yet and has `mergeable` or
 `mergeStateStatus` `UNKNOWN` or `mergeStateStatus` `BLOCKED`, or can merge but
 has `checksPassing: false` (`UNSTABLE`: a non-required check is pending or

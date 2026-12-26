@@ -118,6 +118,7 @@ import {
   reopenIssueTransition,
   resetIssueTransition,
 } from '../../../lib/overdeck/issue-transitions.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { bulkCloseOut, closeOutIssue } from '../../../lib/overdeck/issue-close-out.js';
 import { DOD_ROWS, type DodRowId } from '../../../lib/lifecycle/dod.js';
 import {
@@ -724,6 +725,8 @@ const postIssueGenerateTasksRoute = HttpRouter.add(
   })),
 );
 
+// The next five answer a page the operator opened, and no page asks on a timer (PAN-7396).
+
 const getIssuePrRoute = HttpRouter.add(
   'GET',
   '/api/issues/:id/pr',
@@ -733,7 +736,7 @@ const getIssuePrRoute = HttpRouter.add(
     if (!parseIssueId(id)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const result = yield* Effect.promise(() => fetchIssuePullRequest(id));
+    const result = yield* Effect.promise(() => withNetworkLane('foreground', () => fetchIssuePullRequest(id)));
     return jsonResponse(result);
   })),
 );
@@ -747,7 +750,7 @@ const getIssuePrDiffRoute = HttpRouter.add(
     if (!parseIssueId(id)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const result = yield* Effect.promise(() => fetchIssuePullRequestDiff(id));
+    const result = yield* Effect.promise(() => withNetworkLane('foreground', () => fetchIssuePullRequestDiff(id)));
     return jsonResponse(result);
   })),
 );
@@ -761,7 +764,7 @@ const getIssuePrDetailsRoute = HttpRouter.add(
     if (!parseIssueId(id)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const result = yield* Effect.promise(() => fetchIssuePullRequestDetails(id));
+    const result = yield* Effect.promise(() => withNetworkLane('foreground', () => fetchIssuePullRequestDetails(id)));
     return jsonResponse(result);
   })),
 );
@@ -775,7 +778,7 @@ const getIssueCheckRunsRoute = HttpRouter.add(
     if (!parseIssueId(id)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const result = yield* Effect.promise(() => fetchIssueCheckRuns(id));
+    const result = yield* Effect.promise(() => withNetworkLane('foreground', () => fetchIssueCheckRuns(id)));
     return jsonResponse(result);
   })),
 );
@@ -812,9 +815,9 @@ const getIssueDiscussionsRoute = HttpRouter.add(
       }
     };
 
-    const result = yield* Effect.promise(() =>
+    const result = yield* Effect.promise(() => withNetworkLane('foreground', () =>
       fetchIssueDiscussions(id, { linearGetIssueId, linearGetComments }),
-    );
+    ));
     return jsonResponse(result);
   })),
 );

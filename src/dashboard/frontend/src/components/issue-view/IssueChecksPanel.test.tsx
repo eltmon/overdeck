@@ -117,13 +117,9 @@ describe('IssueChecksPanel', () => {
   it('shows the query error', () => {
     useIssueCheckRunsQueryMock.mockReturnValue({
       isLoading: false,
-      data: {
-        issueId: 'PAN-1',
-        pr: null,
-        checkRuns: [],
-        summary: { total: 0, passed: 0, failed: 0, running: 0, skipped: 0, pending: 0, cancelled: 0 },
-        error: 'Failed to load checks',
-      },
+      isError: true,
+      data: undefined,
+      error: new Error('Failed to load checks'),
     });
 
     render(<IssueChecksPanel issueId="PAN-1" />);

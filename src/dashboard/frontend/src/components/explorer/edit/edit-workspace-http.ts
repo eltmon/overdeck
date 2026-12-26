@@ -64,8 +64,10 @@ export function discardEditWorkspace(workspaceId: string, closePr: boolean): Pro
 
 export const editWorkspaceStatusKey = (workspaceId: string) => ['explorer', 'edit-workspace', workspaceId] as const
 
-/** Each status read calls gh, so 15 s is the floor (PAN-5290 C-D6). */
-export const PR_STATUS_REFETCH_MS = 15_000
+/** Each status read calls gh (PAN-5290 C-D6), so it is as rare as a read somebody waits for (PAN-7396). */
+export const PR_STATUS_REFETCH_MS = 60_000
+/** While GitHub does not answer. The last known status stays on screen. */
+export const PR_STATUS_FAILED_REFETCH_MS = 5 * 60_000
 
 /**
  * True while GitHub is still deciding whether an open PR can merge, or while
@@ -85,7 +87,7 @@ export function useEditWorkspaceStatus(workspaceId: string, { poll = false }: { 
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     retry: false,
-    refetchInterval: (query) => (poll && shouldPollPr(query.state.data?.pr) ? PR_STATUS_REFETCH_MS : false),
+    refetchInterval: (query) => (!poll || !shouldPollPr(query.state.data?.pr) ? false : query.state.status === 'error' ? PR_STATUS_FAILED_REFETCH_MS : PR_STATUS_REFETCH_MS),
   })
 }
 

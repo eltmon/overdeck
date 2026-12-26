@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import type { GitHubQuotaSnapshot } from '@overdeck/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../../lib/store';
 import { GitHubQuotaSection } from '../GitHubQuotaPill';
@@ -34,8 +34,29 @@ function quota(overrides: Partial<GitHubQuotaSnapshot> = {}): GitHubQuotaSnapsho
 }
 
 describe('GitHubQuotaSection (PAN-4264, PAN-5292 WI-E4)', () => {
+  const fetchMock = vi.fn(async () => Response.json({}));
+  beforeEach(() => { vi.stubGlobal('fetch', fetchMock); });
   afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    fetchMock.mockClear();
     useDashboardStore.setState({ githubQuota: null });
+  });
+
+  it('asks the server once when it is opened, also before anything is known, and never on a timer (PAN-7396)', () => {
+    vi.useFakeTimers();
+    render(<GitHubQuotaSection />);
+    act(() => useDashboardStore.setState({ githubQuota: quota() }));
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(fetchMock.mock.calls).toEqual([['/api/github-quota']]);
+  });
+
+  it('does not call a number of an earlier hour "this hour" (PAN-7396)', () => {
+    vi.useFakeTimers({ now: new Date('2026-09-27T18:00:00.000Z') });
+    const [sample] = quota().samples;
+    useDashboardStore.setState({ githubQuota: quota({ samples: [{ ...sample!, resetAt: '2026-09-27T15:30:00.000Z' }] }) });
+    render(<GitHubQuotaSection />);
+    expect(screen.getByTestId('github-quota-label').textContent).toMatch(/^4956 of 5000 GraphQL points left at \d\d:59$/);
   });
 
   it('renders nothing until the publisher reports', () => {

@@ -1,4 +1,7 @@
 import type { GitHubQuotaCallerUsage, GitHubQuotaSnapshot } from '@overdeck/contracts';
+import { useEffect } from 'react';
+
+import { formatClock } from '../lib/restartRecoveryCopy';
 import { selectGitHubQuota, useDashboardStore } from '../lib/store';
 
 const TOP_CALLERS = 5;
@@ -49,13 +52,22 @@ function QuotaCallers({ quota }: { quota: GitHubQuotaSnapshot }) {
  * points this hour and the points no metered caller claims. The label turns
  * amber while GitHub calls are paused. Renders nothing until the server's
  * publisher first reports, so the popover shows no empty heading.
+ *
+ * It exists only while the popover is open, and asks once each time (PAN-7396):
+ * that makes the server read limits it has not seen for an hour. The new
+ * numbers arrive as the usual push. Never on a timer.
  */
 export function GitHubQuotaSection() {
   const quota = useDashboardStore(selectGitHubQuota);
+  useEffect(() => {
+    void fetch('/api/github-quota').catch(() => undefined);
+  }, []);
   if (!quota) return null;
 
   const sample = quota.samples.find((s) => s.pool === 'user' && s.bucket === 'graphql');
   const paused = quota.pauses.length > 0;
+  // The hour this number is about has ended, and nobody has asked since.
+  const past = sample?.resetAt !== undefined && Date.parse(sample.resetAt) <= Date.now();
 
   return (
     <section aria-label="GitHub quota" data-testid="github-quota-section" className="mt-3 border-t border-border pt-3">
@@ -64,7 +76,7 @@ export function GitHubQuotaSection() {
         data-testid="github-quota-label"
         className={`mb-2 text-xs tabular-nums ${paused ? 'text-warning-foreground' : 'text-foreground'}`}
       >
-        {sample ? `${sample.remaining} of ${sample.limit} GraphQL points left this hour` : 'No sample yet'}
+        {sample ? `${sample.remaining} of ${sample.limit} GraphQL points left ${past ? `at ${formatClock(sample.ts)}` : 'this hour'}` : 'No sample yet'}
       </p>
       <QuotaCallers quota={quota} />
     </section>
