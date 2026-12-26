@@ -1,0 +1,395 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T23:33:36Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7461: The memory hook runs twice, repeats itself, and its facts are cut off before the agent sees them",
+    "updated": "2026-12-26T23:33:44.840Z"
+  },
+  "plan": {
+    "id": "pan-7461",
+    "title": "The memory hook runs twice, repeats itself, and its facts are cut off before the agent sees them",
+    "status": "proposed",
+    "uid": "a3a98284-7848-4309-bfb5-b8668fc4b83c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-26T23:33:36Z",
+    "updated": "2026-12-26T23:33:44.840Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7461",
+        "label": "PAN-7461",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "memory",
+      "hooks",
+      "tokens"
+    ],
+    "narratives": {
+      "Problem": "The memory hook adds a median of 18,688 characters to each message, twice in workspaces, and Claude Code cuts it to a 2 KB preview without the facts.",
+      "Proposal": "One registration, a facts-first answer of at most 2,000 characters, the knowledge index with the first message only, and a record per session of what was sent.",
+      "NonGoals": "- No change to the memory context of spawn and planning prompts (surface spawn): same budgets, order and text.\n- No filter for repeated facts on Pi, because Pi reports no compaction to Overdeck; Pi gets the size limit and the order.\n- The knowledge index does not come again after a compaction.\n- No new config key, environment variable or feature flag.\n- No change to fact ranking scores, query expansion, observation extraction or the /api/memory/turn capture.\n- No new RagDecision outcome value and no new HTTP route.\n- Never edit or remove a hook in a user or workspace settings file other than the two duplicate memory entries.\n- No clean-up of old marker files in ~/.overdeck/briefing/sessions/.\n- Facts in a prompt file that the agent opens itself (planning-prompt.md) are not detected as already sent."
+    },
+    "autoDecisions": [
+      {
+        "summary": "An ordinary answer has at most 2,000 characters although the measured limit is 10,000.",
+        "rationale": "PRD D-2; the issue asks for the best facts only and names about 2,000."
+      },
+      {
+        "summary": "Docs excerpts and the one-time index may raise an answer to 9,500 characters.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The global hook stays; the workspace hook keeps only turn.",
+        "rationale": "PRD D-1; only the workspace hook posts /api/memory/turn."
+      },
+      {
+        "summary": "The knowledge index comes with the first message of a session and not again after a compaction.",
+        "rationale": "PRD D-5; the issue asks for once, at the start of a session."
+      },
+      {
+        "summary": "Workspace status leaves the per-message answer.",
+        "rationale": "PRD D-4; the session briefing already carries it."
+      },
+      {
+        "summary": "Codex gets the once-per-session rule with its own compaction signal; Pi does not.",
+        "rationale": "PRD WI-3; Codex reports compactions to its host, Pi does not."
+      }
+    ],
+    "items": [
+      {
+        "id": "one-registration",
+        "title": "One registration of the memory hook, for new and old workspaces",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:33:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/caveman/workspace.ts",
+            "src/cli/commands/sync.ts",
+            "src/lib/caveman/__tests__/workspace.test.ts",
+            "docs/AGENT-ISOLATION.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/caveman/__tests__/workspace.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "workspace.test.ts passes with the new, old, unparseable and repeated-repair cases",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7461.md: the workspace hook keeps only turn, and pan sync removes the duplicate prompt-inject and session-start entries."
+        },
+        "items": [
+          {
+            "id": "one-registration.ac1",
+            "title": "Given a new workspace, when its settings are written, then .claude/settings.json contains the memory hook with turn and no entry with prompt-inject or session-start; the hooks for an isolated launch match.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-registration.ac2",
+            "title": "Given an old workspace with all three entries, when pan sync runs its repair, then prompt-inject and session-start are gone from settings.json and settings.local.json, and turn survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-registration.ac3",
+            "title": "Given a user's own hook in the same group as a duplicate entry, when the repair runs, then the user's hook, the caveman hooks and every other settings key survive unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-registration.ac4",
+            "title": "Given an unparseable settings file or one already repaired, when the repair runs, then the file keeps its exact bytes and the repair returns no path for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-registration.ac5",
+            "title": "Given a session that still has the old registration, when it calls the rewritten script with prompt-inject or session-start, then the script sends no request and prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "short-answer",
+        "title": "A short answer with facts first, and the index once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:33:36Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7461",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/memory/prompt-answer.ts",
+            "src/lib/memory/injection.ts",
+            "src/lib/briefing-freshness.ts",
+            "src/lib/docs/injection.ts",
+            "src/dashboard/server/routes/hooks.ts",
+            "tests/lib/memory/injection.test.ts",
+            "src/dashboard/server/routes/__tests__/hooks-memory-answer.test.ts",
+            "tests/lib/briefing-freshness.test.ts",
+            "src/lib/docs/__tests__/injection.test.ts",
+            "configuration/memory.mdx",
+            "docs/DOCS-RAG.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/memory/injection.test.ts src/dashboard/server/routes/__tests__/hooks-memory-answer.test.ts tests/lib/briefing-freshness.test.ts src/lib/docs/__tests__/injection.test.ts src/lib/memory/__tests__/workspace-capture.test.ts src/dashboard/server/routes/__tests__/hooks-docs-inject.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the six named test files pass, with the spawn snapshot file unchanged",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "once-per-session"
+          ],
+          "parallelSafeReason": "Shares no file with one-registration; once-per-session waits for it through an edge."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7461.md: facts lead an answer of at most 2,000 characters, and the knowledge index comes with the first message only."
+        },
+        "items": [
+          {
+            "id": "short-answer.ac1",
+            "title": "Given matching facts, hits, a compliance warning and a long live briefing, when a message arrives, then the route returns at most 2,000 characters, counted on the final escaped text; with docs excerpts it returns at most 9,500 and the docs block still ends with its closing tag.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-answer.ac2",
+            "title": "Given a workspace status, a knowledge index and matching facts, when a message arrives, then the first entry of the answer is a fact, and the memory block contains neither the status nor the index.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-answer.ac3",
+            "title": "Given a session with a knowledge bundle, when it sends its first message, then the answer contains the knowledge index and stays within 9,500 characters; the second answer has no index; when the first answer ran past the 750 ms limit, then the next one contains it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-answer.ac4",
+            "title": "Given a live briefing in which one status line changed, when the next message arrives, then the answer contains only that line; a line that did not fit is sent with a later message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-answer.ac5",
+            "title": "Given surface spawn, when memory is composed, then the byte-identical snapshot passes without a change to the snapshot file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "once-per-session",
+        "title": "Facts and index once per session, facts again after a compaction",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:33:36Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/briefing-freshness.ts",
+            "src/lib/memory/injection.ts",
+            "src/dashboard/server/routes/hooks.ts",
+            "src/lib/codex/prompt-memory.ts",
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/agents/runtime-command.ts",
+            "src/dashboard/server/routes/__tests__/hooks-memory-answer.test.ts",
+            "tests/lib/briefing-freshness.test.ts",
+            "tests/lib/memory/injection.test.ts",
+            "src/lib/codex/__tests__/prompt-memory.test.ts",
+            "src/lib/codex/__tests__/app-server-host.test.ts",
+            "configuration/memory.mdx",
+            "docs/CONTEXT-LAYERS.md",
+            "changelog.d/pan-7461.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/hooks-memory-answer.test.ts tests/lib/briefing-freshness.test.ts tests/lib/memory/injection.test.ts src/lib/codex/__tests__/prompt-memory.test.ts src/lib/codex/__tests__/app-server-host.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint-file-size.sh exits 0 with app-server-host.ts at 1,000 lines or fewer",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ],
+          "parallelSafeReason": "Runs after short-answer through an edge and shares no file with one-registration."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7461.md: the session marker records what was sent, and Claude Code, Codex and Pi use it by their own signals."
+        },
+        "items": [
+          {
+            "id": "once-per-session.ac1",
+            "title": "Given a question that was answered with a fact, when the same question comes again in that session, then the route returns an empty context and logs no-hits with reason already-sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "once-per-session.ac2",
+            "title": "Given a session that received a fact and the index, when SessionStart reports compact and the question comes again, then the answer contains the fact and not the index; when SessionStart reports resume, then nothing is sent again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "once-per-session.ac3",
+            "title": "Given an answer that ran past the 750 ms limit, when the next message matches the same fact, then the answer contains that fact.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "once-per-session.ac4",
+            "title": "Given a Codex owner thread that was compacted, when the next turn starts, then the request sends compacted true until one request is answered; a compaction of a sub-agent thread sends nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "once-per-session.ac5",
+            "title": "configuration/memory.mdx shows the 2,000 and 9,500 character limits, the once-per-session rule with its reset at a compaction, and the reason already-sent; changelog.d/pan-7461.md passes npm run lint:docs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "proof",
+        "title": "Before and after numbers from one work session",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:33:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-7461",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 7461 --comments"
+          ],
+          "expected_outputs": [
+            "the issue shows a comment with the table and the case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7461.md: measure the added characters per message before and after, and show one fact the agent now sees."
+        },
+        "items": [
+          {
+            "id": "proof.ac1",
+            "title": "The comment on the issue shows, for one work session with at least 10 user messages, the characters added per message before and after and how many of them the agent saw before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac2",
+            "title": "The comment names one message and one fact: the old record shows the fact missing from the text the agent received, and a live claude run with the new answer shows the hook text passes whole.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "short-answer",
+        "to": "once-per-session",
+        "type": "blocks"
+      },
+      {
+        "from": "one-registration",
+        "to": "proof",
+        "type": "blocks"
+      },
+      {
+        "from": "once-per-session",
+        "to": "proof",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 800 lines in 23 files. The ten subsystems are the modules that each add one part to a single answer of one route, plus their tests and docs. A size limit on the whole answer, and one record of what it sent, cannot ship in parts: any part left out still pushes the answer over the limit or repeats itself, and the issue asks for one before and after proof over all of it.",
+      "canonicalFilename": "2026-12-26-PAN-7461-the-memory-hook-runs-twice-repeats-itself-and-its-facts-are-cut-off-before-the-agent-sees-them.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
