@@ -19,7 +19,7 @@ const NOW = '2026-12-26T17:00:00.000Z';
 const HELD = {
   status: 'held',
   reason: 'a branch still has unmerged commits',
-  details: 'the pushed branch feature/pan-99704 has commits that are not merged. The issue closes by itself after a pull request that says "Closes #99704" merges and nothing else of it is open. If it is finished already, run `pan close PAN-99704`.',
+  details: 'The pushed branch feature/pan-99704 has commits that are not merged. The issue closes by itself after a pull request that says "Closes #99704" merges and nothing else of it is open. If it is finished already, run `pan close PAN-99704`.',
   needsYou: true,
 };
 const ROWS = [
@@ -31,7 +31,7 @@ const ROWS = [
 ];
 
 test.setTimeout(120_000);
-test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC' });
+test.use({ viewport: { width: 1440, height: 1000 }, timezoneId: 'UTC' });
 
 let dashboard: IsolatedDashboard;
 test.beforeAll(async () => { dashboard = await startIsolatedDashboard(); });
@@ -51,6 +51,7 @@ async function open(page: Page, theme: 'light' | 'dark', route: string): Promise
   await page.addInitScript(({ cache, theme: chosen }) => {
     localStorage.setItem('overdeck.ui.theme', chosen);
     localStorage.setItem('overdeck.ui.leftColumnCollapsed', 'false');
+    localStorage.setItem('overdeck:bots-hint-seen', '1'); // Its hint covers the rows.
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(cache));
   }, { cache: { data: snapshot, timestamp: NOW, issuesStripped: false }, theme });
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
@@ -63,6 +64,8 @@ async function open(page: Page, theme: 'light' | 'dark', route: string): Promise
   })) }));
   await page.route('**/api/pipeline/membership*', (r) => r.fulfill({ json: { status: 'ok' } }));
   await page.route('**/api/conversations', (r) => r.fulfill({ json: [] }));
+  // The real transcripts of the machine would put its spending into the pictures.
+  await page.route('**/api/costs/summary*', (r) => r.fulfill({ json: { week: { totalCost: 0 }, today: { totalCost: 0 } } }));
   await page.route('**/api/sync-status', (r) => r.fulfill({ json: { banner: false } }));
   await pollStatusRoutes(page);
   await page.goto(`${dashboard.baseUrl}${route}`, { waitUntil: 'domcontentloaded' });
@@ -81,6 +84,10 @@ for (const theme of ['light', 'dark'] as const) {
       // The whole text is inside the left column and nothing cuts it off.
       expect(await part.evaluate((el) => {
         const box = el.getBoundingClientRect();
+        // Nor does anything lie over it.
+        for (const y of [box.top + 4, box.bottom - 4]) {
+          if (!el.contains(document.elementFromPoint(box.left + 8, y)) || !el.contains(document.elementFromPoint(box.right - 8, y))) return false;
+        }
         for (let up = el.parentElement; up; up = up.parentElement) {
           const outer = up.getBoundingClientRect();
           if (getComputedStyle(up).overflowX !== 'visible' && (box.left < outer.left - 1 || box.right > outer.right + 1)) return false;
