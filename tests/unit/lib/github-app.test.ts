@@ -84,8 +84,8 @@ import {
   getIssueState,
   getMergeBackendStatus,
   getPullRequestState,
+  githubApiAllPages,
   isIntegrationPermissionError,
-  listOpenIssuesWithLabels,
   listPullRequestsForHead,
   mergePullRequestWithApp,
   postOverdeckTestsStatus,
@@ -97,6 +97,7 @@ import {
   verifyAppCanMerge,
 } from '../../../src/lib/github-app.js';
 import { getInstallationAccessToken } from '../../../src/lib/github-app-auth.js';
+import { withGitHubCaller } from '../../../src/lib/github-quota/caller-context.js';
 
 // PAN-4264: installation tokens are memoized per process; every test starts
 // without one so its fetch mock sees the mint it expects.
@@ -465,19 +466,12 @@ describe('App REST shared helpers', () => {
     ]);
   });
 
-  it('lists open issue labels with REST pagination and excludes pull requests', async () => {
+  it('reads every page of a listing', async () => {
     fetchMock
       .mockResolvedValueOnce(tokenResponse())
       .mockResolvedValueOnce(new Response(JSON.stringify([
-        {
-          number: 1,
-          labels: [{ name: 'pan-2265' }, { name: 'backend' }],
-        },
-        {
-          number: 2,
-          pull_request: { url: 'https://api.github.com/repos/eltmon/overdeck/pulls/2' },
-          labels: [{ name: 'pan-2265' }],
-        },
+        { number: 1 },
+        { number: 2 },
       ]), {
         status: 200,
         headers: {
@@ -485,18 +479,10 @@ describe('App REST shared helpers', () => {
         },
       }))
       .mockResolvedValueOnce(new Response(JSON.stringify([
-        {
-          number: 3,
-          labels: ['infra', { name: null }, { name: 'rate-limit' }],
-        },
+        { number: 3 },
       ]), { status: 200 }));
 
-    const result = await listOpenIssuesWithLabels('eltmon', 'overdeck');
-
-    expect(result).toEqual([
-      { number: 1, labels: ['pan-2265', 'backend'] },
-      { number: 3, labels: ['infra', 'rate-limit'] },
-    ]);
+    await expect(withGitHubCaller('lifecycle', () => githubApiAllPages('/repos/eltmon/overdeck/issues?state=open'))).resolves.toEqual([{ number: 1 }, { number: 2 }, { number: 3 }]);
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
       'https://api.github.com/app/installations/67890/access_tokens',
       'https://api.github.com/repos/eltmon/overdeck/issues?state=open&per_page=100',
@@ -511,18 +497,12 @@ describe('App REST shared helpers', () => {
         { number: 4, state: 'open', merged: false, merged_at: null, merge_commit_sha: null, head: { repo: { id: 1 } }, base: { repo: { id: 1 } } },
       ]), { status: 200 }))
       .mockResolvedValueOnce(tokenResponse())
-      .mockResolvedValueOnce(new Response(JSON.stringify({ state: 'open' }), { status: 200 }))
-      .mockResolvedValueOnce(tokenResponse())
-      .mockResolvedValueOnce(new Response(JSON.stringify([
-        { number: 5, labels: [{ name: 'ready' }] },
-      ]), { status: 200 }));
+      .mockResolvedValueOnce(new Response(JSON.stringify({ state: 'open' }), { status: 200 }));
 
     await expect(listPullRequestsForHead('eltmon', 'overdeck', 'feature/pan-2265', 'open'))
       .resolves.toMatchObject([{ number: 4, state: 'open', merged: false }]);
     await expect(getIssueState('eltmon', 'overdeck', 2265))
       .resolves.toEqual({ state: 'open' });
-    await expect(listOpenIssuesWithLabels('eltmon', 'overdeck'))
-      .resolves.toEqual([{ number: 5, labels: ['ready'] }]);
   });
 });
 

@@ -246,11 +246,35 @@ export function blendedCost(crew: Crew, catalog = MODELS_BY_PROVIDER, workhorses
   return knownWeight === 0 ? null : weightedCost / knownWeight;
 }
 
+function catalogProviderOf(modelId: ModelId): string | undefined {
+  return Object.entries(MODELS_BY_PROVIDER).find(([, definition]) =>
+    definition.models.some((model) => model.id === modelId),
+  )?.[0];
+}
+
+const ALL_HARNESSES: Harness[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
+
+function isGoogleModel(modelId: ModelId, workhorses?: WorkhorsesConfig): boolean {
+  return catalogProviderOf(resolveWorkhorseModel(modelId, workhorses)) === 'google';
+}
+
+/** The harnesses a crew or supervisor may pick for `modelId`: only Antigravity for Google (PAN-7431), else all. */
+export function harnessChoices(modelId: ModelId, workhorses?: WorkhorsesConfig): Harness[] {
+  return isGoogleModel(modelId, workhorses) ? ['antigravity'] : ALL_HARNESSES;
+}
+
+/** The harness after a model pick: the current one, unless the pick moves to or away from Google (PAN-7431). */
+export function harnessForPickedModel(modelId: ModelId, previous: { model: ModelId; harness: Harness }, settings: Parameters<typeof providerDefaultHarness>[1]): Harness {
+  return isGoogleModel(modelId, settings.workhorses) || isGoogleModel(previous.model, settings.workhorses)
+    ? providerDefaultHarness(modelId, settings)
+    : previous.harness;
+}
+
 export function providerDefaultHarness(modelId: ModelId, settings: Pick<SettingsConfig, 'models'> & Partial<Pick<SettingsConfig, 'workhorses'>>): Harness {
   const resolved = resolveWorkhorseModel(modelId, settings.workhorses);
-  const provider = Object.entries(MODELS_BY_PROVIDER).find(([, definition]) =>
-    definition.models.some((model) => model.id === resolved),
-  )?.[0];
+  const provider = catalogProviderOf(resolved);
+  // PAN-7431: the only harness that runs Gemini, also when another one is still saved.
+  if (provider === 'google') return 'antigravity';
   const configured = provider
     ? settings.models.provider_harnesses?.[provider as keyof typeof settings.models.provider_harnesses]
     : undefined;

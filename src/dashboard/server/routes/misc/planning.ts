@@ -12,6 +12,7 @@ import { loadConfigSync as loadYamlConfig, resolveModel } from '../../../../lib/
 import { workspaceContextFile } from '../../../../lib/context-layers/layers.js';
 import { extractPrefix } from '../../../../lib/issue-id.js';
 import { prepareHarnessLaunch } from '../../../../lib/harness-binary.js';
+import { googleHarnessRefusal } from '../../../../lib/harness-policy.js';
 import { generateLauncherScript } from '../../../../lib/launcher-generator.js';
 import { prepareAgentLaunchAccess } from '../../../../lib/mcp/agent-injection.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
@@ -275,6 +276,12 @@ const postPlanningMessageRoute = HttpRouter.add(
             { success: false, error: `No default model configured for the plan role: ${cause}` },
             { status: 500 },
           );
+        }
+
+        // PAN-7431: this relaunch runs Claude Code only, which runs no Gemini model.
+        const googleRefusal = googleHarnessRefusal('claude-code', msgPlanningModel);
+        if (googleRefusal) {
+          return jsonResponse({ success: false, error: `${googleRefusal} Start planning again: pan plan ${issueId}.` }, { status: 409 });
         }
 
         // PAN-5151: same before-any-side-effect principle as the model

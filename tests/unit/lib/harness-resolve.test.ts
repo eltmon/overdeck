@@ -98,8 +98,25 @@ describe('resolveHarness', () => {
     await expect(resolveHarness({ model: 'claude-sonnet-4-6' })).resolves.toBe('claude-code');
     await expect(resolveHarness({ model: 'gpt-5.5' })).resolves.toBe('codex');
     await expect(resolveHarness({ model: 'kimi-k2.6' })).resolves.toBe('kimi-code');
-    await expect(resolveHarness({ model: 'gemini-3.1-pro-preview' })).resolves.toBe('pi');
+    await expect(resolveHarness({ model: 'gemini-3.1-pro-preview' })).resolves.toBe('antigravity');
     await expect(resolveHarness({ model: 'glm-5.1' })).resolves.toBe('pi');
+  });
+
+  it('refuses a Google model on a saved or explicit other harness with the reason alone (PAN-7431)', async () => {
+    const { resolveHarness, HarnessResolutionError } = await loadSubject();
+    const reason = 'Gemini models run only through Antigravity. Select the Antigravity harness.';
+
+    setConfig({ providerHarnesses: { google: 'pi' } });
+    const saved = await resolveHarness({ model: 'gemini-4-argon' }).catch((error: unknown) => error);
+    expect(saved).toBeInstanceOf(HarnessResolutionError);
+    expect((saved as Error).message).toBe(`${reason} Settings → Providers → Google still selects pi: choose Default (Antigravity) there.`);
+    // The saved setting does not taint an explicit Antigravity pick.
+    await expect(resolveHarness({ explicit: 'antigravity', model: 'gemini-4-argon' })).resolves.toBe('antigravity');
+
+    setConfig({});
+    const explicit = await resolveHarness({ explicit: 'claude-code', model: 'gemini-4-argon' }).catch((error: unknown) => error);
+    expect((explicit as Error).message).toBe(reason);
+    await expect(resolveHarness({ model: 'gemini-3.5-flash-lite' })).rejects.toThrow('Antigravity does not serve gemini-3.5-flash-lite');
   });
 
   it('rejects unknown model ids before choosing a harness', async () => {

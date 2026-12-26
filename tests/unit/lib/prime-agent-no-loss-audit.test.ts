@@ -41,7 +41,7 @@ const ROOT = join(import.meta.dirname, '../../..');
 /** A model each harness may run, for the model-gated resolvers. */
 const MODEL_FOR: Record<RuntimeName, string> = {
   'claude-code': 'claude-sonnet-4-6',
-  pi: 'gemini-3-flash-preview',
+  pi: 'glm-5.3',
   ohmypi: 'gpt-5.4',
   codex: 'gpt-5.5',
   acp: 'k3',

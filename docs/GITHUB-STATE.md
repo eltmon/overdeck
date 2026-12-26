@@ -114,7 +114,7 @@ What was known before the stop is still true until the pulse says that something
 |---|---|---|
 | `kept-close-out` (deacon) | The merge of a waiting issue; why it waits | None, a merge stays; the issue's `updatedAt` and the pull requests that name it, for at most 6 hours |
 | `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch |
-| `kept-membership` (dashboard) | The issue lists, issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch |
+| `kept-membership` (dashboard) | Issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch, or the newest merges since it was read |
 | `kept-ci` (dashboard), CI record | The finished CI of a default branch, as the CI refill read it. It is written into the empty record after a start | Its head and its checks; a finished red also the UTC day |
 | `kept-ci` (dashboard), missing workflow | "This repository has no `ci.yml`" | The head of the default branch |
 | `kept-ci` (dashboard), red-main patrol | The settled verdict on a default branch, with the CI record it was read beside; the recovered runs that are written down | Its head and its checks; a quiet red also the UTC day and the newest pull request; a recovered run none |
@@ -133,9 +133,16 @@ What was known before the stop is still true until the pulse says that something
 - An empty CI record after a start is no change for the patrol, and neither is the first record that says what the kept verdict says. The refill takes the CI head from a read of the patrol that is at most 5 minutes old, so a project that got a push costs 2 reads.
 - "No `ci.yml`" is remembered only after a real `HTTP 404`, for that one commit. A refusal, a pause or a lost connection says nothing.
 - Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
-- One read of changes answers both issue lists of a gather, only while it is on its way and only for the same state of the issues. An answer from before a change is never kept as the state after it.
 - While the pulse has not said yet what changed, the close-out waits, for at most 15 minutes. Then it asks as if nothing had been kept.
 - A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later. `pan close` and the dashboard's **Close Out** never read what is kept.
+
+The issue lists of the pipeline are kept in `cache.db` (`open-issues`, one list per repository, `src/lib/open-issue-list.ts`), with the numbers known to be closed or no issue (`known-closed-issues`). Their mark is the newest issue change too (PAN-7442):
+
+- A repository whose mark did not move costs no request, also after a restart.
+- Repositories that changed are asked about together. The first gather that needs an answer sends one GraphQL question for all of them, and the others find theirs ready. It brings the changed issues with labels and state, the open count and the newest merges. More than 20 issue lists go into a second request; only a repository with more than 100 changes needs further pages.
+- An answer holds only for the mark it was asked under. One that is older than the mark is asked for once more after 2 seconds; then the repository is unknown. A list that could not be read to the end is unknown too, never short.
+- A count that does not fit the list is given 60 seconds to settle. Only then all open issues are read, which finds a deleted or moved issue.
+- A renamed label moves no mark. All issues with a label the pipeline reads are asked for once a day, at the earliest 10 minutes after a start.
 
 `second-start.test.ts` starts a simulated home twice and counts the reads. `main-ci-restart.test.ts` does it for the CI of 11 projects, with the CI record as the real event reducer builds it.
 

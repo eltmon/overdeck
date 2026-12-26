@@ -13,6 +13,7 @@ import { logAgentLifecycle } from '../persistent-logger.js';
 import { resolveRelaunchEffort } from './relaunch-effort.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
+import { geminiRelaunchRefusal } from './gemini-relaunch-refusal.js';
 import { hostDisplayName, hostTransportFor } from '../runtimes/host-transport.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { appendContinueSessionEntryForIssue } from '../xbrief/lifecycle-io.js';
@@ -271,6 +272,17 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       success: false,
       error: reason
     };
+  }
+
+  // PAN-7431: before the pane is closed and before the first state write.
+  const geminiRefusal = geminiRelaunchRefusal(
+    agentState.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(),
+    opts?.harness ?? agentState.harness,
+    requestedModel ?? agentState.model,
+  );
+  if (geminiRefusal) {
+    logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${geminiRefusal}`);
+    return { success: false, error: geminiRefusal };
   }
 
   try {

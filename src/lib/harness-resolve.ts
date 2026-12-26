@@ -1,5 +1,5 @@
 import { resolveCodexPolicyContext } from './codex/policy-context.js';
-import { canUseHarness, canUseModelWithAuth } from './harness-policy.js';
+import { canUseHarness, canUseModelWithAuth, googleHarnessRefusal } from './harness-policy.js';
 import {
   configuredHarnessBinaryPath,
   harnessBinaryName,
@@ -25,7 +25,7 @@ export type ResolveHarnessInput = {
   model: string;
 };
 
-class HarnessResolutionError extends Error {
+export class HarnessResolutionError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'HarnessResolutionError';
@@ -67,6 +67,18 @@ function logBuiltInDefaultNotice(provider: string, harness: RuntimeName): void {
   console.info(`harness ${harness} chosen by provider default — override in Settings → Providers`);
 }
 
+/**
+ * PAN-7431: why a start of `model` is refused because Gemini runs only on
+ * Antigravity, or null. Without an explicit pick it checks the harness that
+ * resolveHarness would use, so a route can refuse before its first write.
+ */
+export function googleStartRefusal(model: string, explicit?: RuntimeName): string | null {
+  const saved = loadYamlConfig().config.providerHarnesses?.google;
+  const refusal = googleHarnessRefusal(explicit ?? saved ?? 'antigravity', model);
+  if (!refusal || explicit || !saved || saved === 'antigravity') return refusal;
+  return `${refusal} Settings → Providers → Google still selects ${saved}: choose Default (Antigravity) there.`;
+}
+
 export async function resolveHarness(input: ResolveHarnessInput): Promise<RuntimeName> {
   const provider = getProviderForModel(input.model).name;
   const { config } = loadYamlConfig();
@@ -91,6 +103,10 @@ export async function resolveHarness(input: ResolveHarnessInput): Promise<Runtim
   const explicit = input.explicit;
 
   const winner = explicit ?? providerHarness ?? builtInHarness ?? 'claude-code';
+
+  // PAN-7431: Gemini runs only on Antigravity; the reason already says what to select.
+  const googleRefusal = googleStartRefusal(input.model, explicit);
+  if (googleRefusal) throw new HarnessResolutionError(googleRefusal);
 
   if (!providerHarness && !explicit) {
     logBuiltInDefaultNotice(provider, winner);

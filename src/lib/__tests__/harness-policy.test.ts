@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ANTIGRAVITY_MODEL_BLOCK_REASON, canUseHarness, PI_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON, POLICY_RUNTIME_NAMES, PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON } from '../harness-policy.js'
+import { ANTIGRAVITY_MODEL_BLOCK_REASON, canUseHarness, googleHarnessRefusal, PI_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON, POLICY_RUNTIME_NAMES, PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON } from '../harness-policy.js'
+import { getProviderForModel } from '../providers.js'
 import type { RuntimeName } from '../runtimes/types.js'
 import type { AuthMode } from '../subscription-types.js'
 
@@ -11,7 +12,6 @@ import type { AuthMode } from '../subscription-types.js'
 const MODEL_BY_PROVIDER = {
   anthropic: 'claude-sonnet-4-6',
   openai: 'gpt-5.4',
-  google: 'gemini-3-pro-preview',
   minimax: 'minimax-m2.7',
   openrouter: 'qwen/qwen3.6-plus:free',
 } as const
@@ -52,7 +52,7 @@ describe('canUseHarness', () => {
     expect(canUseHarness('ohmypi', MODEL_BY_PROVIDER.anthropic, undefined)).toEqual({ allowed: true })
   })
 
-  it.each(['openai', 'google', 'minimax', 'openrouter'] as const)(
+  it.each(['openai', 'minimax', 'openrouter'] as const)(
     'allows ohmypi + non-Anthropic (%s) on every authMode',
     provider => {
       const model = MODEL_BY_PROVIDER[provider]
@@ -203,7 +203,7 @@ describe('canUseHarness', () => {
     },
   )
 
-  it('covers the full 6 x 5 x 3 matrix including Kimi-only ACP and Kimi Code policy', () => {
+  it('covers the full 6 x 4 x 3 matrix including Kimi-only ACP and Kimi Code policy', () => {
     const cells: Array<{ harness: RuntimeName | 'pi'; provider: string; authMode: AuthMode | undefined; allowed: boolean }> = []
     for (const harness of HARNESSES) {
       for (const provider of PROVIDERS) {
@@ -216,7 +216,7 @@ describe('canUseHarness', () => {
         }
       }
     }
-    expect(cells).toHaveLength(6 * 5 * 3)
+    expect(cells).toHaveLength(6 * 4 * 3)
     for (const cell of cells) {
       const model = MODEL_BY_PROVIDER[cell.provider as keyof typeof MODEL_BY_PROVIDER]
       const decision = canUseHarness(cell.harness, model, cell.authMode)
@@ -254,7 +254,7 @@ describe('canUseHarness', () => {
     expect(canUseHarness('prime-agent', MODEL_BY_PROVIDER.anthropic, undefined)).toEqual({ allowed: true })
     for (const authMode of AUTH_MODES) {
       expect(canUseHarness('prime-agent', MODEL_BY_PROVIDER.openai, authMode)).toEqual({ allowed: true })
-      expect(canUseHarness('prime-agent', MODEL_BY_PROVIDER.google, authMode)).toEqual({ allowed: true })
+      expect(canUseHarness('prime-agent', MODEL_BY_PROVIDER.minimax, authMode)).toEqual({ allowed: true })
     }
   })
 
@@ -345,15 +345,41 @@ describe('Antigravity harness pin (PAN-5587 D9, PAN-6468 D5)', () => {
   })
 
   it('denies every other model on the antigravity harness with the block reason', () => {
-    expect(canUseHarness('antigravity', 'gemini-3.5-flash-lite', 'api-key')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
+    expect(canUseHarness('antigravity', 'gpt-5.4', 'api-key')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
     expect(canUseHarness('antigravity', 'claude-haiku-5-5', 'subscription')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
     expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('gemini-4-argon')
     expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('the models its CLI can serve')
   })
+})
 
-  it('leaves Google models on other harnesses unchanged', () => {
-    expect(canUseHarness('pi', 'gemini-4-argon', 'api-key').allowed).toBe(true)
-    expect(canUseHarness('acp', 'gemini-4-argon', 'api-key').allowed).toBe(false)
+describe('Google models run only on Antigravity (PAN-7431)', () => {
+  const SERVED = ['gemini-4-argon', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-pro-preview']
+  const NOT_SERVED = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash']
+  const WRONG_HARNESS = 'Gemini models run only through Antigravity. Select the Antigravity harness.'
+  const notServed = (model: string) =>
+    `Antigravity does not serve ${model}, and Gemini models run on no other harness. Select one of: ${SERVED.join(', ')}.`
+
+  it('covers ids that all belong to the Google provider', () => {
+    for (const model of [...SERVED, ...NOT_SERVED]) expect(getProviderForModel(model).name).toBe('google')
+  })
+
+  it.each(POLICY_RUNTIME_NAMES)('decides all 14 Google ids on %s under every auth mode', (harness) => {
+    for (const authMode of AUTH_MODES) {
+      for (const model of SERVED) {
+        expect(canUseHarness(harness, model, authMode)).toEqual(
+          harness === 'antigravity' ? { allowed: true } : { allowed: false, reason: WRONG_HARNESS },
+        )
+      }
+      for (const model of NOT_SERVED) {
+        expect(canUseHarness(harness, model, authMode)).toEqual({ allowed: false, reason: notServed(model) })
+      }
+    }
+  })
+
+  it('leaves OpenRouter Gemini ids and unknown ids to the other rules', () => {
+    expect(googleHarnessRefusal('pi', 'google/gemini-3.1-pro-preview')).toBeNull()
+    expect(googleHarnessRefusal('pi', 'claude-opus-5-5')).toBeNull()
+    expect(googleHarnessRefusal('pi', 'not-a-model')).toBeNull()
   })
 })
 
