@@ -209,6 +209,13 @@ export const IssueLifecycleLive = Layer.effect(
     const github = yield* GitHubClient;
     const rally = yield* RallyClient;
 
+    /** PAN-7381: the labels the issue has now, so that only what changes is written. Null when they could not be read: then all are. */
+    const currentLabels = (issue: { owner: string; repo: string; number: number }): Effect.Effect<ReadonlySet<string> | null> =>
+      github.getIssue(issue.owner, issue.repo, issue.number).pipe(
+        Effect.map(({ labels }): ReadonlySet<string> | null => new Set(labels.map(({ name }) => name))),
+        Effect.catch(() => Effect.succeed(null)),
+      );
+
     const impl: IssueLifecycleShape = {
       transitionTo: (issueId, state) =>
         Effect.gen(function* () {
@@ -229,12 +236,13 @@ export const IssueLifecycleLive = Layer.effect(
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
             const labelOps = GITHUB_STATE_LABELS[state];
-            for (const label of labelOps.add) {
+            const current = yield* currentLabels(ghInfo);
+            for (const label of labelOps.add.filter((name) => !current?.has(name))) {
               const metadata = githubLabelMetadata(label);
               yield* github.ensureLabel(ghInfo.owner, ghInfo.repo, label, metadata.color, metadata.description);
               yield* github.addLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
             }
-            for (const label of labelOps.remove) {
+            for (const label of labelOps.remove.filter((name) => current?.has(name) ?? true)) {
               yield* github.removeLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
             }
             if (state === 'closed' || state === 'canceled') {
@@ -308,7 +316,8 @@ export const IssueLifecycleLive = Layer.effect(
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
             // Remove workflow labels then close
-            for (const label of ['in-progress', 'in-review', 'planned', 'in-planning', 'verifying-on-main', 'ready-for-merge']) {
+            const current = yield* currentLabels(ghInfo);
+            for (const label of ['in-progress', 'in-review', 'planned', 'in-planning', 'verifying-on-main', 'ready-for-merge'].filter((name) => current?.has(name) ?? true)) {
               yield* github.removeLabel(ghInfo.owner, ghInfo.repo, ghInfo.number, label);
             }
             yield* github.closeIssue(ghInfo.owner, ghInfo.repo, ghInfo.number);
