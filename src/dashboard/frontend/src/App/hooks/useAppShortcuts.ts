@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import type { Tab } from '../../components/Header'
+import { claimEarlySearch } from '../../lib/earlySearch'
 import { installShortcutListener, registerShortcut, type ShortcutDef } from '../../lib/shortcuts/registry'
 import { lastWorkTab } from '../../lib/work/workRoute'
 
@@ -113,4 +114,13 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
       for (const off of unregister) off()
     }
   }, [defs])
+
+  // PAN-7374: Ctrl+K pressed before the listener above was installed opened the
+  // boot script's search box. The palette takes it over.
+  useEffect(() => {
+    const scope = claimEarlySearch()
+    if (!scope) return
+    setPaletteInitialScope(scope)
+    setIsPaletteOpen(true)
+  }, [setIsPaletteOpen, setPaletteInitialScope])
 }

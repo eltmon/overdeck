@@ -1712,6 +1712,28 @@ wrapped in its own `<Suspense fallback={null}>` (or, for a route, the
 branch's existing skeleton), so a chunk is requested only once the element
 actually mounts.
 
+**The palette's eager host and lazy body (PAN-7374).** The one overlay whose
+window is not lazy is the command palette. `App.tsx` mounts
+`components/CommandPaletteHost.tsx` through a static import: it renders the
+dialog, the `<Command>` root, the search input and the query state, so the input
+takes the keys in the same update as Ctrl+K. The results, scope chips and footer
+(`CommandPalette.tsx`) stay lazy inside the host's `<Suspense>`, whose fallback
+is the "Loading search…" line. With `fallback={null}` around the whole palette,
+keys typed while the chunk loaded went to the Home composer, where Enter starts
+a conversation. Two rules keep it that way: the host imports only types from
+`CommandPalette.tsx` (a value import would make the body eager), and `cmdk` is
+part of the eager bundle, because the input must sit inside the `<Command>` that
+later holds the rows.
+
+The body is lazy, not late. `DesktopApp` calls `preloadCommandPalette()`
+(`App/LazyHosts.tsx`) in a mount effect, which requests the chunk from
+`requestIdleCallback` (at the latest after 10 s). A tab older than a deploy
+would otherwise ask for a file that is gone at the first Ctrl+K, reload, and
+send the rest of the typing to the composer. Popouts and the phone do not call
+it, and a browser without `requestIdleCallback` (Safari) loads the chunk on the
+first open as before. A failed idle import raises `vite:preloadError`, which
+`recovery.tsx` answers with a reload.
+
 **The drawer URL-sync rule.** `IssueDrawer` mounts only while
 `drawer.issueId` is set, which is too late for it to sync itself from
 `?issue=`/`/issues/:id` on a fresh load — nothing has opened it yet. `App.tsx`
@@ -3643,6 +3665,30 @@ useShortcut(useMemo((): ShortcutDef => ({
   run: () => doTheThing(),
 }), [doTheThing]))
 ```
+
+**Ctrl+K before the app listens (PAN-7374).** Until `installShortcutListener()`
+runs, a script in `index.html` catches Ctrl+K and Ctrl+J (`⌘` on a Mac) and
+opens the *early box*, `#pan-early-search`: a small search field outside `#root`,
+so React's mount neither replaces it nor takes its focus. It lives in the first
+inline `<script>` of `<head>`: a script after the built stylesheets waits for
+them to load, and keys pressed meanwhile would be lost. It shares that script,
+because `pan-5759-desktop-csp.spec.ts` expects exactly three script hashes.
+Escape or a second Ctrl+K removes it, and Enter does nothing.
+`lib/earlySearch.ts` hands it to the app in this order:
+
+1. `useAppShortcuts`, in an effect after the one that registers the shortcuts,
+   calls `claimEarlySearch()`: with a box open the palette opens in the box's
+   scope, and the box keeps the focus and the text. Without a box the script
+   stops listening here. With one it listens until step 2, so a second Ctrl+K
+   in between still removes the box the palette no longer opens for.
+2. `CommandPaletteHost` calls `adoptEarlySearchText()` from the ref callback of
+   its input, which has the focus by then. It stops the script, takes the text,
+   sets it as the query and removes the box. Reading the text while rendering
+   would lose a key pressed in between.
+3. `App` calls `discardUnclaimedEarlySearch()` in its mount effect. Effects of
+   children run first, so the desktop dashboard has claimed its box by then; a
+   route without a palette (the phone, a popout, a shared view) has not, and the
+   box is removed. `main.tsx` calls it for `/team`, which does not render `App`.
 
 The `?` sheet (`lib/shortcuts/ShortcutsSheet.tsx`) lists every registration
 that is not `hidden` and is bound on the current platform.

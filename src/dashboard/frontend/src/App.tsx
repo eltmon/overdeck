@@ -54,9 +54,9 @@ import {
   TAB_PATHS,
 } from './App/routes';
 import {
-  CommandPalette,
   IssueDrawer,
   PrdViewerHost,
+  preloadCommandPalette,
   SearchModal,
   SharedConversationRoute,
   ShortcutsSheet,
@@ -69,6 +69,8 @@ import {
   XBriefViewerHost,
 } from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
+import { CommandPaletteHost } from './components/CommandPaletteHost';
+import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, type DeckNavigation } from './components/frame/deck/deckNavigation';
@@ -125,6 +127,8 @@ function showAutoStartNag(count: number, max: number): void {
 export default function App() {
   useVisualViewportVars();
   useEffect(() => {
+    // PAN-7374: a route without a palette leaves the early search box unclaimed; children's effects ran first.
+    discardUnclaimedEarlySearch();
     normalizeCurrentRoute();
     // PAN-4475: the shared-conversation route is chosen on load; a same-tab hash change into it reloads.
     const onHash = () => { if (sharedRouteCode(window.location.hash)) window.location.reload(); };
@@ -239,6 +243,7 @@ function DesktopApp() {
   // the app-bar search to that project (PAN-1593).
   const [searchProjectPrefix, setSearchProjectPrefix] = useState<string | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  useEffect(() => preloadCommandPalette(), []); // PAN-7374: desktop only; popouts and the phone never open it.
   const [isSessionFeedSidebarOpen, setIsSessionFeedSidebarOpen] = useState(readSessionFeedSidebarOpen);
   const setSessionFeedSidebarOpen = (open: boolean) => {
     setIsSessionFeedSidebarOpen(open);
@@ -687,9 +692,8 @@ function DesktopApp() {
       <DesktopWebLinks />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
-      {isPaletteOpen && <Suspense fallback={null}>
-        <CommandPalette
-          isOpen
+      {isPaletteOpen && (
+        <CommandPaletteHost
           initialScope={paletteInitialScope}
           onClose={() => setIsPaletteOpen(false)}
           onNavigate={(tab, issueId) => {
@@ -700,7 +704,7 @@ function DesktopApp() {
           onSelectWorkspace={onSelectWorkspace}
           onNewWorkspace={() => onNewWorkspace()}
         />
-      </Suspense>}
+      )}
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}
       <EmergencyStopOverlay />

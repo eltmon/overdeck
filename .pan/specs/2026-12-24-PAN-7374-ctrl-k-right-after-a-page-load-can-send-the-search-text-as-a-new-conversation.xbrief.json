@@ -1,0 +1,321 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T19:06:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7374: Ctrl+K right after a page load can send the search text as a new conversation",
+    "updated": "2026-12-24T19:12:55.399Z"
+  },
+  "plan": {
+    "id": "pan-7374",
+    "title": "Ctrl+K right after a page load can send the search text as a new conversation",
+    "status": "running",
+    "uid": "337df1fb-e890-420e-bf42-93287953b6ee",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 4,
+    "created": "2026-12-24T19:06:33Z",
+    "updated": "2026-12-24T19:12:55.399Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7374",
+        "label": "PAN-7374",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bug",
+      "dashboard",
+      "command-palette",
+      "keyboard"
+    ],
+    "narratives": {
+      "Problem": "Until the lazily loaded command palette has an input, and before the app listens for shortcuts at all, keys typed after Ctrl+K go to the Home composer, where Enter starts a paid conversation.",
+      "Proposal": "An eager palette window shows its input in the same update as Ctrl+K, a small search box in the boot script covers the time before the app listens, and the palette code loads when the browser is idle.",
+      "NonGoals": "- No change to the `/` issue search (SearchModal); on Home, `/` stays an ordinary character for the composer.\n- No queue or replay of Enter, arrow keys or clicks made while the results load.\n- No change to when the Home composer takes typed keys while no search is open (type and go).\n- No confirmation step, setting or flag for starting a conversation from Home.\n- No new, removed or reordered palette rows, and no change to how results are ranked or searched.\n- Text typed in the search is not kept across a page reload."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Close both gaps, the late palette and the unanswered Ctrl+K.",
+        "rationale": "Both reproduce, the evidence does not say which one the reported run hit, and the issue names both (PRD, Problem and cause)."
+      },
+      {
+        "summary": "Enter pressed while the results load is dropped.",
+        "rationale": "PRD D-3; expected result 2 of the issue allows Enter only on a visibly selected entry."
+      },
+      {
+        "summary": "Ctrl+J in an open palette keeps the typed text.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "Ctrl+J is covered like Ctrl+K, also before the app starts.",
+        "rationale": "It opens the same palette through the same gaps and costs one condition."
+      },
+      {
+        "summary": "The palette code also loads when the browser is idle.",
+        "rationale": "PRD D-7."
+      }
+    ],
+    "items": [
+      {
+        "id": "palette-host",
+        "title": "Show the palette input at once and load its results into it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T19:06:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7374",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandPaletteHost.tsx",
+            "src/dashboard/frontend/src/components/CommandPaletteHost.test.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/components/workspace-rail-filter.test.tsx",
+            "src/dashboard/frontend/src/test-utils/paletteUnderTest.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/tests/pan-7374-search-keys.spec.ts",
+            "features/keyboard-shortcuts.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7374.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandPaletteHost.test.tsx src/components/CommandPalette.test.tsx src/components/workspace-rail-filter.test.tsx src/App.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7374-search-keys.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four Vitest files pass",
+            "the three WI-1 browser tests pass against an isolated dashboard",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "early-search-box",
+            "palette-idle-load"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7374.md: move the palette window and input into an eager host that keeps the query while the lazy results load."
+        },
+        "items": [
+          {
+            "id": "palette-host.ac1",
+            "title": "Given Home with the focus in the composer and the CommandPalette chunk held back, when the user presses Ctrl+K and types an issue id, then the search input shows that id, the composer stays empty and no POST /api/conversations is sent; the browser spec covers this and fails on a build without the change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-host.ac2",
+            "title": "Given Ctrl+K and the text are queued as unawaited CDP key events behind a main thread blocked for 1 s, when the page continues, then the search input contains the complete text in order and the composer is empty.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-host.ac3",
+            "title": "Given the palette is open with no selected row (its results still load, or nothing matches the text), when the user presses Enter, then the palette stays open, no action runs and no POST /api/conversations is sent; when the results arrive later, that Enter is not applied to them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-host.ac4",
+            "title": "Given text was typed while the results loaded, when they arrive, then the list shows the matches for that text with the first one marked as selected, and Enter opens it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-host.ac5",
+            "title": "The palette renders with role=\"dialog\" and closes on Escape also while its results load, features/keyboard-shortcuts.mdx contains the statement that Enter does nothing until a row is highlighted, and docs/DASHBOARD-ARCHITECTURE.md contains the eager host and the lazy body in the bundle-splitting section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "early-search-box",
+        "title": "Catch Ctrl+K before the app listens and hand the text to the palette",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T19:06:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7374",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/index.html",
+            "src/dashboard/frontend/src/lib/earlySearch.ts",
+            "src/dashboard/frontend/src/lib/__tests__/earlySearch.test.ts",
+            "src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts",
+            "src/dashboard/frontend/src/App/hooks/__tests__/useAppShortcuts.test.tsx",
+            "src/dashboard/frontend/src/components/CommandPaletteHost.tsx",
+            "src/dashboard/frontend/src/components/CommandPaletteHost.test.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/tests/pan-7374-search-keys.spec.ts",
+            "features/keyboard-shortcuts.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7374.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/earlySearch.test.ts src/App/hooks/__tests__/useAppShortcuts.test.tsx src/components/CommandPaletteHost.test.tsx src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7374-search-keys.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5759-desktop-csp.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four Vitest files pass",
+            "the two boot browser tests pass",
+            "the desktop CSP spec still finds three script hashes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7374.md: add the early search box to the boot script and hand its scope and text to the palette host."
+        },
+        "items": [
+          {
+            "id": "early-search-box.ac1",
+            "title": "Given the entry script is held back and the page shows \"Connecting to the dashboard…\", when the user presses Ctrl+K and types half of an id, and types the other half after the app has started, then the palette opens with the complete id, the composer is empty and no POST /api/conversations is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "early-search-box.ac2",
+            "title": "Given Ctrl+K was pressed before the app started, when the user types only after the app has started, then the text is shown in the palette input and the composer stays empty.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "early-search-box.ac3",
+            "title": "Given the early box is open, when the user presses Escape or Ctrl+K again, then the box closes and the app starts without the palette; Enter in the box does nothing; Ctrl+J opens the palette with the Conversations scope.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "early-search-box.ac4",
+            "title": "When a page without a palette loads (the phone at /m, a popout, /team), then an open early box is removed after mount and does not cover the page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "early-search-box.ac5",
+            "title": "index.html contains exactly three inline scripts as before, and docs/DASHBOARD-ARCHITECTURE.md contains the early box and its handover order in the \"Keyboard registry\" section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "palette-idle-load",
+        "title": "Load the palette results code when the browser is idle",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T19:06:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7374",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/LazyHosts.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/tests/pan-7374-search-keys.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7374-search-keys.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the idle browser test passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7374.md: request the lazy palette chunk from requestIdleCallback after the desktop app mounts."
+        },
+        "items": [
+          {
+            "id": "palette-idle-load.ac1",
+            "title": "Given the desktop dashboard is open and nobody presses a key, when the browser is idle, then the page requests CommandPalette-*.js once, and a later Ctrl+K shows rows with further requests for that chunk aborted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-idle-load.ac2",
+            "title": "When dist/dashboard/public/index.html is built, then it contains no script or modulepreload entry for CommandPalette-*.js, and docs/DASHBOARD-ARCHITECTURE.md contains the idle load in its bundle-splitting section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "palette-host",
+        "to": "early-search-box",
+        "type": "blocks"
+      },
+      {
+        "from": "early-search-box",
+        "to": "palette-idle-load",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

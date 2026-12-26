@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "issueId": "PAN-7374",
+  "created": "2026-12-25T13:45:14.059Z",
+  "updated": "2026-12-26T18:22:39.144Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-25T13:45:14.059Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-26T17:51:18.918Z"
+    }
+  ],
+  "agentModel": "claude-sonnet-5-6",
+  "items": {
+    "palette-host": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7374",
+      "claimedAt": "2026-12-26T17:51:41.880Z",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "early-search-box": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7374",
+      "claimedAt": "2026-12-26T18:00:48.571Z",
+      "doneAt": "2026-12-26T18:17:16.652Z"
+    },
+    "early-search-box.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:17:16.652Z"
+    },
+    "early-search-box.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:17:16.652Z"
+    },
+    "early-search-box.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:17:16.652Z"
+    },
+    "early-search-box.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:17:16.652Z"
+    },
+    "early-search-box.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:17:16.652Z"
+    },
+    "palette-idle-load": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7374",
+      "claimedAt": "2026-12-26T18:17:17.547Z",
+      "doneAt": "2026-12-26T18:22:39.144Z"
+    },
+    "palette-idle-load.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:22:39.144Z"
+    },
+    "palette-idle-load.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:22:39.144Z"
+    }
+  }
+}

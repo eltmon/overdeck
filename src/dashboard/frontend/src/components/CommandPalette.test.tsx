@@ -7,7 +7,8 @@ import { useDashboardStore } from '../lib/store';
 import { useNewConversationDialogStore } from './newConversation/newConversationDialogStore';
 import { installStrictFetchMock } from '../test-utils/strictFetchMock';
 import type { Agent, Issue } from '../types';
-import { CommandPalette, PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, PALETTE_CONVERSATIONS_ORIGIN_KEY } from './CommandPalette';
+import { PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, PALETTE_CONVERSATIONS_ORIGIN_KEY } from './CommandPalette';
+import { CommandPalette } from '../test-utils/paletteUnderTest';
 import { useActiveDock } from './dock/activeDock';
 
 // PAN-5289: the Files scope asks the explorer RPC; stubbed here, never reached without a mounted dock.
@@ -1045,6 +1046,24 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
     const chip = screen.getByRole('button', { name: 'Conversations' });
     expect(chip.className).toMatch(/text-primary/);
     expect(document.querySelector('[role="option"][data-value="issue-PAN-42"]')).toBeNull();
+  });
+
+  // PAN-7374 D-4: Ctrl+J in an open palette changes the scope and keeps the text.
+  it('keeps the typed text when the scope preset changes', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const palette = (initialScope: 'all' | 'conversations') => (
+      <QueryClientProvider client={client}>
+        <CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} initialScope={initialScope} />
+      </QueryClientProvider>
+    );
+    const { rerender } = testingRender(palette('all'));
+    const input = screen.getByPlaceholderText('Search commands, issues, conversations, memory…');
+    fireEvent.change(input, { target: { value: 'needle' } });
+
+    rerender(palette('conversations'));
+
+    expect(input).toHaveValue('needle');
+    expect(screen.getByRole('button', { name: 'Conversations' }).className).toMatch(/text-primary/);
   });
 
   it('renders conversation hits in ascending rank order under the Conversations scope (AC5)', async () => {

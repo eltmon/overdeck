@@ -112,3 +112,26 @@ describe('useAppShortcuts Work lens', () => {
     expect(labels['app.lens-work']).toBe('Go to Work');
   });
 });
+
+// PAN-7374: Ctrl+K pressed before the app listened left an early search box.
+describe('useAppShortcuts early search', () => {
+  afterEach(() => document.getElementById('pan-early-search')?.remove());
+
+  it('opens the palette for a box that is waiting', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="pan-early-search" data-scope="conversations"><input></div>');
+    const a = actions();
+
+    ({ unmount } = renderHook(() => useAppShortcuts(a)));
+
+    expect(a.setPaletteInitialScope).toHaveBeenCalledWith('conversations');
+    expect(a.setIsPaletteOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('leaves the palette closed without a box', () => {
+    const a = actions();
+
+    ({ unmount } = renderHook(() => useAppShortcuts(a)));
+
+    expect(a.setIsPaletteOpen).not.toHaveBeenCalled();
+  });
+});
