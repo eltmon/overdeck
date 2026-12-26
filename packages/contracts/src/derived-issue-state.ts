@@ -162,6 +162,12 @@ export const DerivedIssueState = Schema.Struct({
    * unresolved tracker read is never reported as an open issue.
    */
   trackerUnknown: Schema.optional(Schema.Literal(true)),
+  /**
+   * No pull request is shown because the pull requests could not be read, or
+   * are not read yet (PAN-7396). `state` then rests on the other facts, and
+   * nothing may act on "there is no pull request".
+   */
+  prUnknown: Schema.optional(Schema.Literal(true)),
   /** A deferred or gave-up post-planning auto-start read from the workspace journal (PAN-4399). */
   workStart: Schema.optional(DerivedWorkStart),
   /** An outside PR the pipeline never picked up (PAN-4605). */

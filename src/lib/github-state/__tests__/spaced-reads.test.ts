@@ -107,6 +107,25 @@ describe('paceByRepositories', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('never reads faster than asked, however many changes arrive', async () => {
+    serve();
+    const pace = paceByRepositories();
+    const first = pace.wait([PR], 30_000);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await first;
+    const chatter = setInterval(() => listeners.forEach((listener) => listener(['O/Repo'])), 1_000);
+    for (const pollMs of [30_000, 120_000]) {
+      let done = false;
+      void pace.wait([PR], pollMs).then(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(pollMs - 1);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+    }
+    clearInterval(chatter);
+    pace.stop();
+  });
+
   it('polls while a pull request on another forge waits too, and slowly when no address is known', async () => {
     serve();
     const pace = paceByRepositories();

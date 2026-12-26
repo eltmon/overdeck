@@ -44,6 +44,7 @@ import { checksWaitNote, settledPullRequestState } from '../../services/merge-ch
 import { redMainHold } from '../../services/red-main.js';
 import { withNetworkLane } from '../../../../lib/network/network-call.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
+import { getIssueStateForDecision, pullRequestUnknownMessage } from '../../services/issue-state-for-decision.js';
 import { httpHandler } from '../http-handler.js';
 import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from '../dashboard-auth.js';
 import { INTERNAL_TOKEN_HEADER, ensureInternalToken } from '../../../../lib/internal-token.js';
@@ -1316,7 +1317,8 @@ const postWorkspaceApproveRoute = HttpRouter.add(
     }
 
     // FR-9: "already reviewed and green" is the forge's answer, not a record's.
-    const derivedForApprove = yield* Effect.promise(() => getDerivedIssueState(issueId));
+    const derivedForApprove = yield* Effect.promise(() => getIssueStateForDecision(issueId));
+    if (derivedForApprove.prUnknown) return jsonResponse({ error: pullRequestUnknownMessage(issueId) }, { status: 503 });
     if (derivedForApprove.state === 'ready') {
       console.log(
         `[approve] Review+test already passed for ${issueId}, forwarding to merge endpoint...`

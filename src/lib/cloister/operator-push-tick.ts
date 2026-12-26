@@ -26,6 +26,7 @@ import { promisify } from 'node:util';
 import { getIssuePause, type IssuePause } from '../agents/agent-state.js';
 import { getForgeAdapter } from '../forge.js';
 import { resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../git/trusted-git-env.js';
+import { decisionRead } from '../github-state/decision-read.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
 import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { linkCreatedPullRequestToIssueConversations } from '../overdeck/conversation-pull-requests.js';
@@ -79,8 +80,8 @@ async function defaultTrackingRefsMoved(issueId: string, workspacePath: string, 
   return false;
 }
 
-/** PAN-7396: the local GitHub state says whether the branch has an open pull request; GitHub is asked only about one that is there. */
-async function mayHaveOpenPullRequest(root: TrustedWorkspaceRepoRoot): Promise<boolean> {
+/** PAN-7396: the local GitHub state says whether the branch has an open pull request that is no draft; GitHub is asked only about one that is there. */
+async function mayHaveReadyPullRequest(root: TrustedWorkspaceRepoRoot): Promise<boolean> {
   const local = gitHubLocalState();
   if (!local) return true;
   const repository = await gitHubRepoForListing(root.dir).catch(() => null);
@@ -90,7 +91,7 @@ async function mayHaveOpenPullRequest(root: TrustedWorkspaceRepoRoot): Promise<b
     void local.refresh({ repository });
     return false; // Not known yet: the next tick looks again.
   }
-  return open.value.some((pr) => !pr.fromFork && pr.headBranch === root.sourceBranch);
+  return open.value.some((pr) => !pr.fromFork && !pr.isDraft && pr.headBranch === root.sourceBranch);
 }
 
 async function defaultFindPullRequest(issueId: string, workspacePath: string): Promise<OperatorPullRequest | null> {
@@ -98,14 +99,20 @@ async function defaultFindPullRequest(issueId: string, workspacePath: string): P
   const roots: TrustedWorkspaceRepoRoot[] = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
   for (const root of roots) {
     const forge = forgeByKey.get(root.repoKey) ?? 'github';
-    if (forge === 'github' && !(await mayHaveOpenPullRequest(root))) continue;
+    if (forge === 'github' && !(await mayHaveReadyPullRequest(root))) continue;
     const adapter = getForgeAdapter(forge);
-    const artifact = await adapter.discoverArtifact({ sourceBranch: root.sourceBranch, cwd: root.dir, env: root.gitEnv });
-    if (!artifact?.url) continue;
-    const readiness = await adapter.readMergeReadiness({ forge: adapter.forge, url: artifact.url, id: artifact.id, cwd: root.dir })
-      .catch(() => null);
+    const read = async () => {
+      const artifact = await adapter.discoverArtifact({ sourceBranch: root.sourceBranch, cwd: root.dir, env: root.gitEnv });
+      if (!artifact?.url) return null;
+      const readiness = await adapter.readMergeReadiness({ forge: adapter.forge, url: artifact.url, id: artifact.id, cwd: root.dir })
+        .catch(() => null);
+      return { url: artifact.url, readiness };
+    };
+    const found = forge === 'github' ? await decisionRead(read) : await read();
+    if (!found) continue;
+    const { url, readiness } = found;
     const draft = readiness !== null && 'reason' in readiness && readiness.reason === 'is a draft';
-    return { url: artifact.url, draft };
+    return { url, draft };
   }
   return null;
 }

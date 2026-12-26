@@ -120,6 +120,17 @@ describe('requestReviewGuarded — head-bound approval (PAN-4384)', () => {
     expect(outcome).toEqual({ kind: 'no-workspace' });
   });
 
+  it('starts nothing while whether there is a pull request is not known (PAN-7396)', async () => {
+    const outcome = await requestReviewGuarded('PAN-4317', {
+      source: 'pan-done',
+      derived: { issueId: 'PAN-4317', state: 'working', prUnknown: true },
+    });
+
+    expect(outcome).toMatchObject({ kind: 'pull-request-unreadable' });
+    expect(routeMocks.getWorkspaceInfoForIssue).not.toHaveBeenCalled();
+    expect(routeMocks.spawnRun).not.toHaveBeenCalled();
+  });
+
   it('stays a no-op when the approval stands at the head', async () => {
     const outcome = await requestReviewGuarded('PAN-4317', {
       source: 'pan-review-request',

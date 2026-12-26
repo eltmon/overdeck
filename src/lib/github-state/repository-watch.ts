@@ -10,9 +10,11 @@ export const UNPROMPTED_READ_MS = 60_000;
 /** Changes come in bursts (one per check); they are not answered faster than this. */
 export const PROMPTED_READ_MS = 5_000;
 
+export interface ReadSpacing { promptedMs: number; unpromptedMs: number }
+
 export interface RepositoryWatch {
-  /** Resolves at the next change since the last call, or after `UNPROMPTED_READ_MS`, or at `deadline` (ms). */
-  next: (deadline: number) => Promise<void>;
+  /** Resolves at the next change since the last call, or after `unpromptedMs`, or at `deadline` (ms); never before `promptedMs`. */
+  next: (deadline: number, spacing?: ReadSpacing) => Promise<void>;
   /** Whether a change arrived that no `next` has answered; asking forgets it. */
   take: () => boolean;
   stop: () => void;
@@ -36,9 +38,9 @@ export function watchRepository(...names: readonly string[]): RepositoryWatch {
     if (early) wake = done;
   });
   return {
-    next: async (deadline) => {
-      const until = Math.min(deadline, Date.now() + UNPROMPTED_READ_MS);
-      await sleep(Math.min(PROMPTED_READ_MS, until - Date.now()), false);
+    next: async (deadline, spacing = { promptedMs: PROMPTED_READ_MS, unpromptedMs: UNPROMPTED_READ_MS }) => {
+      const until = Math.min(deadline, Date.now() + spacing.unpromptedMs);
+      await sleep(Math.min(spacing.promptedMs, until - Date.now()), false);
       if (!changed) await sleep(until - Date.now(), true);
       changed = false;
     },
@@ -70,9 +72,10 @@ export interface ForgePace {
 
 /**
  * How long a loop over a changing set of pull requests waits between reads.
- * With the local GitHub state it waits for a change in their repositories, a
- * minute at most. Without it, or while one of them is on another forge, it
- * waits `pollMs`.
+ * Never less than `pollMs`, however many changes arrive. With the local GitHub
+ * state it then waits for a change in their repositories, until a minute has
+ * passed. Without it, or while one of them is on another forge, it waits
+ * `pollMs`.
  */
 export function paceByRepositories(): ForgePace {
   let watch: RepositoryWatch | null = null;
@@ -101,7 +104,7 @@ export function paceByRepositories(): ForgePace {
       }
       // A change during the reads before the watch began was not seen, so its first wait is short.
       if (isNew || names.includes(null)) return poll(pollMs);
-      await watch!.next(deadline);
+      await watch!.next(deadline, { promptedMs: pollMs, unpromptedMs: Math.max(UNPROMPTED_READ_MS, pollMs) });
     },
     changed: () => watch?.take() ?? false,
     stop,

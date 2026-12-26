@@ -100,7 +100,9 @@ import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.
 import { gitWorktreeList } from '../git/worktree-list.js';
 import { readFeatureBranchesCached } from './feature-branch-cache.js';
 import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, readRepoMergeRequests } from './gitlab-mr-listing.js';
-import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
+import { paneLooksLikeApiError, readTmuxPaneText } from './derived-pane-text.js';
+import { mayHoldGitHubPullRequests } from './github-listing-repos.js';
+import { type GhPrRow, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 import { loadMemberMergeAggregate, type MemberListingReaders, memberCountFacts } from './derived-member-state.js';
 import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues } from './github-member-prs.js';
 import type { StoredMergedPr } from './stored-merged-prs.js';
@@ -137,16 +139,6 @@ const execFileAsync = promisify(execFile);
 /** Idle for this long with unpushed commits is `stuck`. */
 export const DEFAULT_STUCK_AFTER_MS = 20 * 60_000;
 
-/** Pane text that means the provider, not the agent, is the problem. */
-const API_ERROR_PATTERNS = [
-  /\b429\b/,
-  /rate.?limit/i,
-  /overloaded_error/i,
-  /api error/i,
-  /provider (?:error|failure)/i,
-  /upstream connect error/i,
-];
-
 // ─── the snapshot the pure function reads ────────────────────────────────────
 
 /**
@@ -171,6 +163,8 @@ export interface IssueStateFacts {
   readonly panes: readonly BackendPane[];
   readonly branch?: DerivedBranchState;
   readonly pr?: DerivedPrState;
+  /** PAN-7396: no `pr`, because the pull requests could not be read. */
+  readonly prUnknown?: boolean;
   /**
    * #4066 review: the merge gate's approval answer for the PR's current head
    * (`approvalProvenAtHead`, cached per head by the gate). Only `true`
@@ -311,6 +305,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   if (facts.panes.some(isLive)) derived.agentLive = true;
   if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
   else if (facts.pr) derived.pr = facts.pr;
+  else if (facts.prUnknown) derived.prUnknown = true;
   if (facts.branch) derived.branch = facts.branch;
   if (facts.requiredCount !== undefined) { derived.landedCount = facts.landedCount ?? 0; derived.requiredCount = facts.requiredCount; }
   if (facts.prOutsidePipeline && facts.issueOpen !== false) derived.prOutsidePipeline = facts.prOutsidePipeline;
@@ -318,7 +313,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   // PAN-4399: a post-planning auto-start's journal read only means anything
   // while there is no PR and no live pane already telling the same story,
   // and the issue is still open — a closed issue is never "waiting on you".
-  if (facts.issueOpen !== false && !facts.pr && !facts.prMerged && facts.panes.filter(isLive).length === 0 && facts.workStart) {
+  if (facts.issueOpen !== false && !facts.pr && !facts.prUnknown && !facts.prMerged && facts.panes.filter(isLive).length === 0 && facts.workStart) {
     derived.workStart = facts.workStart;
     if (facts.workStart.status === 'not-started' && !derived.attention) {
       derived.attention = 'work-not-started';
@@ -492,12 +487,17 @@ function memberReaders(deps: IssueStateLoaderDeps): MemberListingReaders {
   return { github: deps.readMemberPullRequests ?? readRepoPullRequests, gitlab: deps.readMergeRequests ?? readRepoMergeRequests, choose: choosePrForBranch };
 }
 
-async function readPrWithGh(issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
+/** Undefined when a listing could not be read (PAN-7396). */
+async function readPrWithGh(issueId: string, projectPath: string, branch: string, readRows = readRepoPullRequests): Promise<LoadedPr | null | undefined> {
   // PAN-5791: a polyrepo root is not a repo; the issue's PR is in its GitHub member repos.
   if (isPolyrepoProject(projectPath)) {
-    return (await loadGitHubMemberPrsForIssues(projectPath, [issueId], GH_ROW_READERS)).get(issueId.toUpperCase()) ?? null;
+    const unread = new Set<string>();
+    const prs = await loadGitHubMemberPrsForIssues(projectPath, [issueId], GH_ROW_READERS, { readPullRequests: readRows, unread });
+    return prs.get(issueId.toUpperCase()) ?? (unread.size > 0 ? undefined : null);
   }
-  return choosePrForBranch(await listRepoPullRequests(projectPath), branch);
+  const rows = await readRows(projectPath);
+  if (rows) return choosePrForBranch(rows, branch);
+  return (await mayHoldGitHubPullRequests(projectPath)) ? undefined : null;
 }
 
 /** PAN-5310: the per-issue merged-PR read for a backfilled issue the repo listing missed. */
@@ -520,8 +520,10 @@ export function forgeForProject(projectPath: string): 'github' | 'gitlab' {
   return inferProjectForge(project) ?? 'github';
 }
 
-function forgeReader(projectPath: string) {
-  return forgeForProject(projectPath) === 'gitlab' ? readMrWithGlab : readPrWithGh;
+type IssuePrReader = (issueId: string, projectPath: string, branch: string) => Promise<LoadedPr | null | undefined>;
+function forgeReader(projectPath: string, readRows?: typeof readRepoPullRequests): IssuePrReader {
+  if (forgeForProject(projectPath) === 'gitlab') return (issueId, path, branch) => readMrWithGlab(issueId, path, branch);
+  return (issueId, path, branch) => readPrWithGh(issueId, path, branch, readRows);
 }
 
 async function readBranchWithGit(projectPath: string, branch: string): Promise<DerivedBranchState | null> {
@@ -552,32 +554,6 @@ export function parkedListedIn(issueId: string, projectPath: string): boolean {
     return new RegExp(`\\b${issueId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text);
   } catch {
     return false;
-  }
-}
-
-function paneLooksLikeApiError(text: string): boolean {
-  return API_ERROR_PATTERNS.some((pattern) => pattern.test(text));
-}
-
-/**
- * The tail of a pane's output, for the `api-error` attention state.
- *
- * Only the tmux fallback can answer today: a tmux pane id IS its session name,
- * so `capture-pane` reads it directly. A Herdr pane needs the adapter's
- * `observe` stream — until then a Herdr pane reports no text and `api-error`
- * simply does not fire for it.
- */
-async function readTmuxPaneText(pane: BackendPane): Promise<string> {
-  // Only the tmux fallback writes the session name into BOTH `id` and
-  // `terminalId`; a Herdr pane's terminalId is its own handle. Matching on the
-  // id's shape would shell out to `capture-pane` for a Herdr pane whose
-  // adapter happened to reuse a session-like name.
-  if (pane.terminalId !== pane.id) return '';
-  try {
-    const { capturePane } = await import('../tmux.js');
-    return await capturePane(pane.id, 40);
-  } catch {
-    return '';
   }
 }
 
@@ -728,10 +704,12 @@ export async function loadIssueStateFacts(
   const branch = await (deps.readBranch ?? readBranchWithGit)(projectPath, branchName);
   // PAN-6944: a spanning issue's PR is the member aggregate's; its home PR alone never merges it.
   const members = await loadMemberMergeAggregate(issueId, memberReaders(deps));
-  let pr = members ? members.primaryPr : await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, branchName);
+  let pr = members ? members.primaryPr : await (deps.readPr ?? forgeReader(projectPath, deps.readMemberPullRequests))(issueId, projectPath, branchName);
+  let prUnknown = members ? members.prUnknown === true : pr === undefined;
   // PAN-7130: a stored merged PR is the last resort, never for an open issue.
   if (!members && !pr && issue?.open !== true && deps.readStoredMergedPrs) {
     pr = (await deps.readStoredMergedPrs(projectPath, [issueId])).get(issueId.toUpperCase())?.pr ?? null;
+    if (pr) prUnknown = false;
   }
 
   const readPaneText = deps.readPaneText ?? readTmuxPaneText;
@@ -767,7 +745,7 @@ export async function loadIssueStateFacts(
     specExists,
     ...(planEvidence ? { planEvidence } : {}),
     panes,
-    prMerged: pr?.merged ?? false,
+    prMerged: pr?.merged ?? false, prUnknown,
     apiError,
     now,
     ...(branch ? { branch } : {}),
@@ -835,8 +813,8 @@ export async function loadIssueStatesForProject(
      * missing (or `null`) entry is unknown — never assumed open.
      */
     readonly issues?: Readonly<Record<string, TrackerIssueFacts | null>>;
-    /** The repo's PR listing; `listRepoPullRequests` when omitted. */
-    readonly listPullRequests?: (projectPath: string) => Promise<readonly GhPrRow[]>;
+    /** The repo's PR listing, null when it could not be read; `readRepoPullRequests` when omitted. */
+    readonly listPullRequests?: (projectPath: string) => Promise<readonly GhPrRow[] | null>;
     /** PAN-5310: ids (upper-case) whose merged PR is read one at a time when the listing has none — backfilled issues. */
     readonly perIssuePrIds?: ReadonlySet<string>;
     /** The per-issue merged-PR read; `readMergedPrForIssue` when omitted. */
@@ -849,16 +827,20 @@ export async function loadIssueStatesForProject(
   // PAN-6480: one listing read per member repo for the whole batch.
   // PAN-5791: a GitHub polyrepo project's PRs are read from its member repos, never its wrapper root.
   const githubMembers = !gitlab && isPolyrepoProject(projectPath);
+  const prUnread = new Set<string>();
   const prByIssue = gitlab && !deps.readPr
     ? await loadGitLabPrsForIssues(projectPath, normalizedIds, { readMergeRequests: deps.readMergeRequests })
     : githubMembers
       ? await loadGitHubMemberPrsForIssues(projectPath, normalizedIds, GH_ROW_READERS, {
         readPullRequests: deps.readMemberPullRequests,
         mergedReadIds: deps.perIssuePrIds,
+        unread: prUnread,
       })
       : new Map<string, LoadedPr>();
   if (!gitlab && !githubMembers) {
-    const rows = await (deps.listPullRequests ?? listRepoPullRequests)(projectPath);
+    const listed = await (deps.listPullRequests ?? readRepoPullRequests)(projectPath);
+    if (!listed && await mayHoldGitHubPullRequests(projectPath)) for (const issueId of normalizedIds) prUnread.add(issueId);
+    const rows = listed ?? [];
     // PAN-5279: the same choice the single-issue loader makes for a branch
     // that carries several PRs (an epic's slices).
     const rowsByBranch = new Map<string, { issueId: string; rows: GhPrRow[] }>();
@@ -971,6 +953,7 @@ export async function loadIssueStatesForProject(
       ...(planEvidence ? { planEvidence } : {}),
       panes: issuePanes,
       prMerged: pr?.merged ?? false,
+      prUnknown: !pr && (members ? members.prUnknown === true : prUnread.has(issueId)),
       apiError: false,
       now,
       ...(branch ? { branch } : {}),

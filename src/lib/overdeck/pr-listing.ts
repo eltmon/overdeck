@@ -370,6 +370,19 @@ export async function readRepoPullRequests(projectPath: string): Promise<readonl
     if (local) lastRepoPullRequests.set(projectPath, { rows: local, settledAt: Date.now() });
     return local;
   }
+  return readRepoPullRequestsFromForge(projectPath);
+}
+
+/**
+ * `readRepoPullRequests` asked from GitHub now, whatever this process knows:
+ * for a decision (PAN-7396). Null when GitHub gave no answer.
+ */
+export async function readRepoPullRequestsNow(projectPath: string): Promise<readonly GhPrRow[] | null> {
+  invalidateOpenRepoPullRequests(projectPath);
+  return withNetworkLane('foreground', () => readRepoPullRequestsFromForge(projectPath));
+}
+
+async function readRepoPullRequestsFromForge(projectPath: string): Promise<readonly GhPrRow[] | null> {
   const open = await cachedOpenPullRequests(projectPath, () => loadOpenPullRequests(projectPath));
   if (!open) return null;
   const seen = closedGeneration.get(projectPath) ?? 0;

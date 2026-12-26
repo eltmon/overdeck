@@ -37,6 +37,8 @@ export interface GitHubMemberPrOptions {
   /** The per-branch merged read; `readMergedPullRequestForBranch` when omitted. */
   readonly readMergedPullRequest?: (repoPath: string, branch: string) => Promise<GhPrRow | null>;
   readonly resolveRepos?: (issueId: string) => readonly ResolvedProjectRepo[] | null;
+  /** Receives each issue without an answer because a member listing could not be read (PAN-7396). */
+  readonly unread?: Set<string>;
 }
 
 /** True when the project is a polyrepo wrapper, whose root no forge can list. */
@@ -169,7 +171,10 @@ export async function loadGitHubMemberPrsForIssues(
       out.set(issueId, combineOpenPrs(open, approvalHeads(heads), unreadWritable));
       continue;
     }
-    if (unread) continue;
+    if (unread) {
+      options.unread?.add(issueId);
+      continue;
+    }
     if (!merged && options.mergedReadIds?.has(issueId)) {
       for (const source of sources) {
         const row = await readMerged(source.repoPath, source.branch);
