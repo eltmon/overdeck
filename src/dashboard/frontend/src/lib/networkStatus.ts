@@ -74,11 +74,11 @@ export function networkNotice({ dataMode, outages, gitHub }: NetworkStatus, now:
 
   if (gitHub) {
     const failed = offline !== undefined || gitHub.failure !== null;
-    const { lastPulseAt } = gitHub;
+    const { lastPulseAt, savedAt } = gitHub;
     if (lastPulseAt === null) {
       if (failed) {
-        said.push('GitHub data from before the start');
-        detail.push('GitHub has not been read since Overdeck started. What you see was saved before that and can be out of date.');
+        said.push(savedAt === undefined ? 'GitHub data from before the start' : `GitHub data ${age(now - savedAt)}`);
+        detail.push(`GitHub has not been read since Overdeck started. What you see was ${savedAt === undefined ? 'saved before that' : `last confirmed at ${clock(savedAt, now)}`} and can be out of date.`);
       }
     } else if (now - lastPulseAt >= (failed || dataMode.low ? SHOW_AGE_MS : OVERDUE_MS)) {
       said.push(`GitHub data ${age(now - lastPulseAt)}`);

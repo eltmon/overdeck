@@ -34,6 +34,7 @@ describe('networkNotice (PAN-7396)', () => {
     expect(text({ outages, gitHub: gitHub({ lastPulseAt: at(14, 3) }) })).toBe('Offline since 14:05 · GitHub data 42 min old');
     expect(text({ outages, gitHub: gitHub({ lastPulseAt: NOW - SHOW_AGE_MS + 1 }) })).toBe('Offline since 14:05');
     expect(text({ outages, gitHub: gitHub({ lastPulseAt: null }) })).toBe('Offline since 14:05 · GitHub data from before the start');
+    expect(text({ outages, gitHub: gitHub({ lastPulseAt: null, savedAt: at(12, 40) }) })).toBe('Offline since 14:05 · GitHub data 2 h old');
   });
 
   it('names the day of an outage that did not begin today', () => {
