@@ -1,4 +1,6 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchRegisteredProjects } from '../../lib/registeredProjects';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 import {
   fetchProjectPipelineMembership,
@@ -213,7 +215,7 @@ describe('fetchProjects (PAN-3527)', () => {
       { status: 200 },
     ));
 
-    await expect(fetchProjects()).resolves.toEqual([
+    await expect(fetchProjects({ client: new QueryClient() })).resolves.toEqual([
       expect.objectContaining({ key: 'overdeck', name: 'Overdeck' }),
     ]);
 
@@ -229,9 +231,48 @@ describe('fetchProjects (PAN-3527)', () => {
       scan: { complete: false, projects: { a: { state: 'waiting', keptAt: '2026-12-24T11:12:00.000Z' }, b: { state: 'failed' }, c: { state: 'ready' } } },
     }));
 
-    const projects = await fetchProjects();
+    const projects = await fetchProjects({ client: new QueryClient() });
     expect(projects.map((project) => [project.key, project.scan, project.features.length]))
       .toEqual([['a', 'waiting', 1], ['b', 'failed', 0], ['c', undefined, 0], ['d', undefined, 0]]);
     expect(projects.map((project) => project.keptAt)).toEqual(['2026-12-24T11:12:00.000Z', undefined, undefined, undefined]);
+  });
+});
+
+describe('fetchProjects and the registered projects query (PAN-7369)', () => {
+  const REGISTRY = '/api/registered-projects';
+  const project = (key: string) => ({ key, name: key, path: `/${key}` });
+  const asked = (path: string) => fetchMock.mock.calls.filter(([url]) => String(url).startsWith(path)).length;
+  const observeRegistry = (client: QueryClient) => new QueryObserver(client, { queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 }).subscribe(() => {});
+
+  it('joins a read of the page that is under way, and sends a new one after the answer', async () => {
+    fetchMock.mockImplementation(async (input: unknown) => Response.json(input === REGISTRY ? [project('a')] : []));
+    const client = new QueryClient();
+    const unsubscribe = observeRegistry(client);
+
+    await expect(fetchProjects({ client })).resolves.toHaveLength(1);
+    expect(asked(REGISTRY)).toBe(1);
+
+    await fetchProjects({ client });
+    expect(asked(REGISTRY)).toBe(2);
+    unsubscribe();
+  });
+
+  it('shows a project added in between when the deck list is invalidated first, as App does', async () => {
+    const registry = [project('a')];
+    fetchMock.mockImplementation(async (input: unknown) => Response.json(input === REGISTRY ? [...registry] : []));
+    const client = new QueryClient();
+    const unsubscribe = observeRegistry(client);
+    const deck = new QueryObserver(client, { queryKey: ['command-deck-projects'], queryFn: fetchProjects, staleTime: Infinity });
+    const unsubscribeDeck = deck.subscribe(() => {});
+    await vi.waitFor(() => expect(deck.getCurrentResult().data).toHaveLength(1));
+
+    registry.push(project('b'));
+    void client.invalidateQueries({ queryKey: ['command-deck-projects'] });
+    void client.invalidateQueries({ queryKey: ['registered-projects'] });
+
+    await vi.waitFor(() => expect(deck.getCurrentResult().data?.map(({ key }) => key)).toEqual(['a', 'b']));
+    expect(deck.getCurrentResult().failureCount).toBe(0);
+    unsubscribe();
+    unsubscribeDeck();
   });
 });

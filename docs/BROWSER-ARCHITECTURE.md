@@ -280,6 +280,7 @@ P11 (PAN-6047) routes:
 | Method and path | Scope | Answer |
 | --- | --- | --- |
 | `GET /api/browser/dev-servers?issue=&conversation=&all=1` | `read:state` | `BrowserDevServerList`. The operator may ask for any owner (no filter = all); an agent only for owners in its scopes (`all` is 403 `browser_no_scope`). At most one filter (400). |
+| `GET /api/browser/dev-servers?issues=PAN-1,PAN-2` | `read:state` | The lists of 1 to 10 issues in one `BrowserDevServerList`, each row with its issue as `owner` and each unreachable machine once. Operator only (403 `browser_no_scope`); 400 for a bad list or another filter beside it (PAN-7369). |
 | `POST /api/browser/dev-servers/stop` | `admin` | 204; 400 `bad_request`, 404 `not-found`, 409 `shared-group`, 501 `unsupported`, 502 `signal-failed`; with `environmentId` it forwards to that machine (503 `machine-offline`) |
 | `GET /api/machines/dev-servers` | `read:state` | Machine credential only (403 `machine-only`): this machine's rows with `machine: null` |
 | `POST /api/machines/dev-servers/stop` | `operate` | Machine credential with operator access only (403 `machine-access-insufficient`); same answers as the local stop |
