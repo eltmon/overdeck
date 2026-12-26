@@ -40,7 +40,7 @@ import { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningSta
 export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
 import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-rows.js';
 import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
-import { ClosedIssueCursors, mergeClosedIssues } from './github-closed-issues.js';
+import { IssueCursors, mergeIssueChanges, type KnownIssues } from './github-issue-changes.js';
 import { GitHubIssueSchedule, MIN_REPOSITORY_GAP_MS, type ForceRead } from './github-issue-schedule.js';
 
 // Linear full refresh interval (safety net)
@@ -131,8 +131,8 @@ export class IssueDataService {
   private loadConfig: typeof loadConfigSync;
   private trackers: Record<string, TrackerState> = {};
   private linearLastFullRefresh = 0;
-  /** PAN-7396: closed issues are read once in full, then by change. */
-  private readonly closedIssues = new ClosedIssueCursors();
+  /** PAN-7396: the issues of a repository are read once in full, then by change. */
+  private readonly issueCursors = new IssueCursors();
   private readonly githubSchedule = new GitHubIssueSchedule();
   private githubPolls: Promise<unknown> = Promise.resolve();
   private watchedGitHubState: object | null = null;
@@ -1124,11 +1124,7 @@ export class IssueDataService {
       // A known change is part of keeping the state current, so low-data mode lets it through.
       const lane = options.lane ?? (answer === null ? 'background' : 'pulse');
       try {
-        const rows = await withNetworkLane(lane, async () => {
-          const open = await this.fetchGitHubRepoIssues(octokit, owner, repo, 'open', issuePrefixOf(repo, prefix), `github:open:${repository}`, options.fresh);
-          const closed = await this.fetchGitHubRepoIssues(octokit, owner, repo, 'closed', issuePrefixOf(repo, prefix), `github:closed:${repository}`, options.fresh, open);
-          return [...open, ...closed];
-        });
+        const rows = await withNetworkLane(lane, () => this.readGitHubRepoIssues(octokit, owner, repo, issuePrefixOf(repo, prefix), options.fresh));
         read.done(Date.now());
         const others = state.lastFetchedIssues.filter((row) => row.sourceRepo !== repository);
         const before = state.lastFetchedIssues.filter((row) => row.sourceRepo === repository);
@@ -1160,47 +1156,73 @@ export class IssueDataService {
     return failed ? null : changed;
   }
 
-  private async fetchGitHubRepoIssues(
+  /** The open issues of a repository and the recently closed ones. */
+  private async readGitHubRepoIssues(
     octokit: ReturnType<typeof createMeteredOctokit>,
     owner: string,
     repo: string,
-    state: 'open' | 'closed',
     issuePrefix: string,
-    cacheKey: string,
     fresh = false,
-    openRows: readonly any[] = [],
   ): Promise<any[]> {
+    const repository = `${owner}/${repo}`;
+    const keys = { open: `github:open:${repository}`, closed: `github:closed:${repository}` };
+    const windowDays = this.loadConfig().config.issues.closedWindowDays;
     // Whole days: the ETag belongs to the URL, and a moment would make a new URL of each poll (PAN-7396).
-    const windowStart = () => new Date((Math.floor(Date.now() / DAY_MS) - this.loadConfig().config.issues.closedWindowDays) * DAY_MS).toISOString();
-    const known: any[] | null = state === 'closed' && !fresh
-      ? withIssuePrefix(this.cache.getStale('github', cacheKey)?.data ?? [], issuePrefix)
-      : null;
-    const closedQuery = state === 'closed' ? this.closedIssues.plan(cacheKey, known, windowStart(), Date.now()) : null;
-    // Get stored ETag for conditional request
-    const cachedEtag = fresh ? undefined : closedQuery?.changesOnly ? closedQuery.etag : this.cache.getEtag('github', cacheKey);
+    const windowStart = new Date((Math.floor(Date.now() / DAY_MS) - windowDays) * DAY_MS).toISOString();
+    const save = (rows: KnownIssues<any>, etags: { open?: string | undefined; closed?: string | undefined }): any[] => {
+      for (const state of ['open', 'closed'] as const) this.cache.set('github', keys[state], rows[state], { etag: etags[state], ttlSeconds: DEFAULT_TTLS.github });
+      return [...rows.open, ...rows.closed];
+    };
+    const saved = (state: 'open' | 'closed'): any[] | null => {
+      const data = this.cache.getStale('github', keys[state])?.data;
+      return data ? withIssuePrefix(data, issuePrefix) : null;
+    };
 
+    const open = fresh ? null : saved('open');
+    const closed = fresh ? null : saved('closed');
+    const known = open && closed ? { open, closed } : null;
+    const query = this.issueCursors.plan(repository, known, { windowStart, now: Date.now(), lowData: isLowData() });
+    if (known && query) {
+      const answer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'all', since: query.since }, query.etag);
+      if (answer) this.issueCursors.readChanges(repository, query, answer.updated, answer.etag);
+      // The ETags of the lists end here: `IssueCursors` keeps the one of the changes.
+      return save(mergeIssueChanges(known, answer ?? { open: [], closed: [] }, windowStart), {});
+    }
+
+    const etag = (state: 'open' | 'closed') => (fresh ? undefined : this.cache.getEtag('github', keys[state]));
+    const openAnswer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'open' }, etag('open'));
+    // Kept at once: a failure of the second read must not cost the first one.
+    if (openAnswer) this.cache.set('github', keys.open, openAnswer.open, { etag: openAnswer.etag, ttlSeconds: DEFAULT_TTLS.github });
+    const closedAnswer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'closed', since: windowStart }, etag('closed'));
+    const rows = { open: openAnswer?.open ?? open ?? [], closed: closedAnswer?.closed ?? closed ?? [] };
+    // Unchanged lists were not read again, so their rows say how far they reach.
+    const reach = (answer: typeof openAnswer, list: any[]) => answer?.updated ?? list.map((row) => row.updatedAt);
+    this.issueCursors.readInFull(repository, [...reach(openAnswer, rows.open), ...reach(closedAnswer, rows.closed)], Date.now());
+    return save(rows, { open: openAnswer?.etag ?? etag('open'), closed: closedAnswer?.etag ?? etag('closed') });
+  }
+
+  /** All pages of one listing, or null when nothing changed since `etag` (a 304 costs no rate limit). */
+  private async fetchGitHubIssuePages(
+    octokit: ReturnType<typeof createMeteredOctokit>,
+    owner: string,
+    repo: string,
+    issuePrefix: string,
+    listing: { state: 'open' | 'closed' | 'all'; since?: string },
+    etag: string | undefined,
+  ): Promise<{ open: any[]; closed: any[]; updated: string[]; etag: string | undefined } | null> {
     const requestParams: any = {
       owner,
       repo,
-      state,
+      ...listing,
       per_page: 100,
       sort: 'updated' as const,
       direction: 'desc' as const,
+      ...(etag ? { headers: { 'If-None-Match': etag } } : {}),
     };
 
-    // Only send If-None-Match when we have a cached ETag
-    if (cachedEtag) {
-      requestParams.headers = { 'If-None-Match': cachedEtag };
-    }
-
-    // Fetch recently updated closed issues; SQLite L2 cache keeps older closed
-    // issues visible within TTL across restarts while the windowed fetch runs.
-    if (closedQuery) requestParams.since = closedQuery.since;
-
     try {
-      // Use paginate to fetch ALL pages (not just the first 100)
       let newEtag: string | undefined;
-      const allData = await octokit.paginate(octokit.issues.listForRepo, requestParams, (response) => {
+      const allData: any[] = await octokit.paginate(octokit.issues.listForRepo, requestParams, (response) => {
         void recordOctokitPage('issue-poller', response.headers, 'core');
         // Extract rate limit from each response
         const remaining = parseInt(response.headers['x-ratelimit-remaining'] as string);
@@ -1211,7 +1233,7 @@ export class IssueDataService {
           this.cache.updateRateLimit('github', { remaining, total, resetAt });
         }
 
-        // Store ETag from first page (used for conditional requests on next poll)
+        // The ETag of the first page stands for the listing: it is sorted by the newest change.
         if (!newEtag && response.headers.etag) {
           newEtag = response.headers.etag as string;
         }
@@ -1268,23 +1290,15 @@ export class IssueDataService {
         };
       });
 
-      if (closedQuery) this.closedIssues.answered(cacheKey, closedQuery, allData.map((issue: any) => issue.updated_at), newEtag, Date.now());
-      const rows = closedQuery?.changesOnly ? mergeClosedIssues(known ?? [], formatted, openRows, windowStart()) : formatted;
-      // Cache with ETag. The one of a changes-only answer is not the list's: `ClosedIssueCursors` keeps it.
-      this.cache.set('github', cacheKey, rows, {
-        etag: closedQuery?.changesOnly ? undefined : newEtag,
-        ttlSeconds: DEFAULT_TTLS.github,
-      });
-
-      return rows;
+      const closedNumbers = new Set(issues.filter((issue: any) => issue.state === 'closed').map((issue: any) => `${issuePrefix}-${issue.number}`));
+      return {
+        open: formatted.filter((row: any) => !closedNumbers.has(row.identifier)),
+        closed: formatted.filter((row: any) => closedNumbers.has(row.identifier)),
+        updated: allData.map((issue: any) => issue.updated_at),
+        etag: newEtag,
+      };
     } catch (err: any) {
-      // 304 Not Modified — return cached data (this is FREE, no rate limit cost)
-      if (err.status === 304) {
-        if (closedQuery?.changesOnly) return mergeClosedIssues(known ?? [], [], openRows, windowStart());
-        const cached = this.cache.getStale('github', cacheKey);
-        if (!cached?.data) return [];
-        return withIssuePrefix(cached.data, issuePrefix);
-      }
+      if (err.status === 304) return null;
       await recordOctokitFailure('issue-poller', err, 'core');
       throw err;
     }

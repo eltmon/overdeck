@@ -49,6 +49,7 @@ describe('operatorLaneLayer', () => {
     ['DELETE', '/api/x?y=1', true],
     ['GET', '/api/issues', false],
     ['POST', '/api/webhooks/github', false],
+    ['POST', '/api/internal/events', false],
     ['POST', '/api/hooks/turn-complete', false],
     ['POST', '/api/agents/agent-pan-1/heartbeat', false],
     ['POST', '/api/agents/agent-pan-1/message', true],

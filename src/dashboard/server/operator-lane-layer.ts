@@ -3,7 +3,8 @@
  *
  * Every request but GET and HEAD is an action somebody waits for. A GET keeps
  * the caller's own lane: pages poll, and polling is not a person waiting.
- * Machines also POST: GitHub's webhooks, and the hooks and heartbeats of agents.
+ * Machines also POST: Overdeck's own processes (`/api/internal/`), GitHub's
+ * webhooks, and the hooks and heartbeats of agents.
  *
  * An Effect fiber does not carry an `AsyncLocalStorage` value by itself: fibers
  * share the scheduler, so one could resume in another request's context. The
@@ -14,7 +15,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { withNetworkLane } from '../../lib/network/network-call.js';
 
-const MACHINE_REQUEST = /^\/api\/(?:webhooks\/|hooks\/|machines\/heartbeat$|agents\/[^/]+\/heartbeat$)/;
+const MACHINE_REQUEST = /^\/api\/(?:internal\/|webhooks\/|hooks\/|machines\/heartbeat$|agents\/[^/]+\/heartbeat$)/;
 
 export function isOperatorAction(method: string, url: string): boolean {
   return method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && !MACHINE_REQUEST.test(url.split('?')[0]!);

@@ -70,7 +70,7 @@ class FakeGitHub {
     this.requests.push({ repo: params.repo, state: params.state, since: params.since, conditional: !!params.headers, lane: currentNetworkLane() });
     if (this.error) throw this.error();
     if (this.broken.has(params.repo)) throw Object.assign(new Error('Bad gateway'), { status: 502, response: { headers: {} } });
-    const data = (this.issues.get(params.repo) ?? []).filter((issue) => issue.state === params.state && (!params.since || issue.updated_at >= params.since))
+    const data = (this.issues.get(params.repo) ?? []).filter((issue) => (params.state === 'all' || issue.state === params.state) && (!params.since || issue.updated_at >= params.since))
       .map((issue) => ({ title: `Issue ${issue.number}`, labels: [], html_url: '', created_at: iso(START - HOUR), body: '', ...issue }));
     const etag = JSON.stringify([params.since ?? '', data]);
     if (params.headers?.['If-None-Match'] === etag) throw Object.assign(new Error('Not modified'), { status: 304, response: { headers: {} } });
@@ -161,12 +161,12 @@ describe('IssueDataService polling (PAN-7396)', () => {
       github.issues.set('b', [{ number: 2, state: 'closed', updated_at: iso(Date.now()) }]);
       local.tell('o/b', Date.now());
       await vi.advanceTimersByTimeAsync(3_000);
-      expect(github.requests.map(({ repo, state, lane }) => [repo, state, lane])).toEqual([['b', 'open', 'pulse'], ['b', 'closed', 'pulse']]);
+      expect(github.requests.map(({ repo, state, lane }) => [repo, state, lane])).toEqual([['b', 'all', 'pulse']]);
       expect(service.getIssues({ cycle: 'all', includeCompleted: true }).find((issue) => issue.identifier === 'B-2')).toMatchObject({ canonicalStatus: 'done' });
 
       for (let i = 1; i <= 5; i += 1) local.tell('o/b', Date.now() + i);
       await vi.advanceTimersByTimeAsync(50_000);
-      expect(github.requests).toHaveLength(2);
+      expect(github.requests).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(HOUR);
       expect(github.requests).toHaveLength(4);
     });
@@ -212,33 +212,51 @@ describe('IssueDataService polling (PAN-7396)', () => {
       expect(github.requests.length).toBeGreaterThan(0);
     });
 
-    it('reads the closed issues once in full, then only the changed ones, also after a restart', async () => {
+    it('reads the issues once in full, then asks once for what changed, also after a restart', async () => {
       useRepos('a');
-      const answers = new Map([['o/a', iso(START - HOUR)]]);
-      const state = localState(answers);
-      const closed = (number: number, at: number) => ({ number, state: 'closed' as const, updated_at: iso(at) });
-      const issues = [closed(1, START - 3 * HOUR), closed(2, START - 2 * HOUR), closed(3, START - HOUR)];
-      github.issues.set('a', issues);
+      const state = localState(new Map([['o/a', iso(START - HOUR)]]));
+      const issue = (number: number, now: 'open' | 'closed', at: number) => ({ number, state: now, updated_at: iso(at) });
+      github.issues.set('a', [issue(1, 'open', START - 3 * HOUR), issue(2, 'closed', START - 2 * HOUR), issue(3, 'closed', START - HOUR)]);
       const first = await start();
       await vi.advanceTimersByTimeAsync(MINUTE);
-      expect(ids(first)).toEqual(['A-1', 'A-2', 'A-3']);
-      const closedReads = () => github.requests.filter((request) => request.state === 'closed').map((request) => request.since);
-      expect(closedReads()).toHaveLength(1);
+      const asked = () => github.requests.map((request) => [request.state, request.since]);
+      const statuses = (service: IssueDataService) => Object.fromEntries(service.getIssues({ cycle: 'all', includeCompleted: true }).map((row) => [row.identifier, row.canonicalStatus === 'done']));
+      expect(asked()).toEqual([['open', undefined], ['closed', expect.any(String)]]);
+      expect(statuses(first)).toEqual({ 'A-1': false, 'A-2': true, 'A-3': true });
 
-      // 2 is open again, 4 was closed.
-      github.issues.set('a', [issues[0]!, { number: 2, state: 'open', updated_at: iso(START + MINUTE) }, issues[2]!, closed(4, START + MINUTE)]);
+      // 1 was closed, 2 is open again, 4 is new.
+      github.requests = [];
+      github.issues.set('a', [issue(1, 'closed', START + MINUTE), issue(2, 'open', START + MINUTE), issue(3, 'closed', START - HOUR), issue(4, 'open', START + MINUTE)]);
       state.tell('o/a', START + MINUTE);
       await vi.advanceTimersByTimeAsync(5 * MINUTE);
-      expect(closedReads().slice(1)).toEqual([iso(START - HOUR)]);
-      expect(ids(first)).toEqual(['A-1', 'A-2', 'A-3', 'A-4']);
-      expect(first.getIssues({ cycle: 'all', includeCompleted: true }).find((issue) => issue.identifier === 'A-2')?.canonicalStatus).not.toBe('done');
+      expect(asked()).toEqual([['all', iso(START - HOUR)]]);
+      expect(statuses(first)).toEqual({ 'A-1': true, 'A-2': false, 'A-3': true, 'A-4': false });
 
       first.stop();
+      github.requests = [];
       const second = await start();
       state.tell('o/a', Date.now());
       await vi.advanceTimersByTimeAsync(5 * MINUTE);
-      expect(new Set(closedReads().slice(2))).toEqual(new Set([iso(START + MINUTE)]));
-      expect(ids(second)).toEqual(['A-1', 'A-2', 'A-3', 'A-4']);
+      expect(asked().length).toBeGreaterThan(0);
+      expect(asked().every(([from]) => from === 'all')).toBe(true);
+      expect(statuses(second)).toEqual({ 'A-1': true, 'A-2': false, 'A-3': true, 'A-4': false });
+    });
+
+    it('misses no closed issue when the link drops between the two full reads', async () => {
+      useRepos('a');
+      const state = localState(new Map([['o/a', iso(START - HOUR)]]));
+      github.issues.set('a', [{ number: 1, state: 'open', updated_at: iso(START - HOUR) }, { number: 2, state: 'closed', updated_at: iso(START - 2 * HOUR) }]);
+      const paginate = github.paginate;
+      mocks.paginate.mockImplementation(async (method: unknown, params: any, map: any) => {
+        if (params.state === 'closed') throw offline();
+        return paginate(method, params, map);
+      });
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      mocks.paginate.mockImplementation(paginate);
+      state.tell('o/a', Date.now());
+      await vi.advanceTimersByTimeAsync(30 * MINUTE);
+      expect(ids(service)).toEqual(['A-1', 'A-2']);
     });
 
     it('stops listening when it stops', async () => {
@@ -257,9 +275,10 @@ describe('IssueDataService polling (PAN-7396)', () => {
       await vi.advanceTimersByTimeAsync(MINUTE);
       github.requests = [];
       await vi.advanceTimersByTimeAsync(HOUR);
-      expect(github.requests).toHaveLength(16);
-      expect(github.requests.every(({ conditional, lane }) => conditional && lane === 'background')).toBe(true);
-      expect(new Set(github.requests.filter(({ state }) => state === 'closed').map(({ since }) => since))).toEqual(new Set(['2026-12-11T00:00:00.000Z']));
+      expect(github.requests).toHaveLength(8);
+      expect(github.requests.every(({ state, lane }) => state === 'all' && lane === 'background')).toBe(true);
+      // The first question of each repository learns the ETag of its changes.
+      expect(github.requests.slice(2).every(({ conditional }) => conditional)).toBe(true);
       expect(ids(service)).toEqual(['A-1', 'B-2']);
     });
 
@@ -269,7 +288,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
       github.requests = [];
       service.resetPollCadence('github', 'O/A');
       await vi.advanceTimersByTimeAsync(3_000);
-      expect(github.requests.map(({ repo }) => repo)).toEqual(['a', 'a']);
+      expect(github.requests.map(({ repo }) => repo)).toEqual(['a']);
     });
 
     it('an operator refresh reads every repository, and a full one leaves the ETags out', async () => {
@@ -277,8 +296,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
       await vi.advanceTimersByTimeAsync(MINUTE);
       github.requests = [];
       await service.invalidateTracker('github', { operator: true });
-      expect(github.requests).toHaveLength(4);
-      expect(github.requests.every(({ conditional, lane }) => conditional && lane === 'foreground')).toBe(true);
+      expect(github.requests.map(({ repo, state, lane }) => [repo, state, lane])).toEqual([['a', 'all', 'foreground'], ['b', 'all', 'foreground']]);
 
       github.requests = [];
       await service.clearCacheAndRefresh();
