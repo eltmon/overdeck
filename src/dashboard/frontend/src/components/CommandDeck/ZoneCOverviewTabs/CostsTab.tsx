@@ -177,6 +177,7 @@ export function CostsTab({ issueId }: CostsTabProps) {
   const cost: IssueCostData = data;
   const stageRows = rowsFromMap(cost.byStage);
   const modelRows = rowsFromMap(cost.byModel);
+  const sessionCount = new Set(cost.sessions.map((s) => s.sessionId)).size;
 
   return (
     <div
@@ -206,8 +207,8 @@ export function CostsTab({ issueId }: CostsTabProps) {
           <OpenInUsageLink issueId={issueId} />
         </div>
         <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
-          {fmtTokens(cost.totalTokens)} tokens · {cost.sessions.length} session
-          {cost.sessions.length === 1 ? '' : 's'}
+          {fmtTokens(cost.totalTokens)} tokens · {sessionCount} session
+          {sessionCount === 1 ? '' : 's'}
         </div>
       </header>
 

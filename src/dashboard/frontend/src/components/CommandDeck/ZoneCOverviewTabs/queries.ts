@@ -93,15 +93,12 @@ export interface ActivityResponse {
   resolvedTotalCost?: number | null;
 }
 
+/** One session of one agent. An agent can own several sessions, and agents can share one. */
 export interface SessionCost {
   sessionId: string;
-  agentId?: string;
-  startedAt: string;
-  endedAt: string | null;
-  type: string;
-  model: string;
-  cost?: number;
-  tokenCount?: number;
+  agentId: string | null;
+  cost: number;
+  tokenCount: number;
 }
 
 export interface IssueCostData {
