@@ -82,7 +82,7 @@ describe('ProviderManagementSection Google default harness (PAN-5587)', () => {
       </QueryClientProvider>,
     );
     await user.click(screen.getByRole('button', { name: 'Expand Google details' }));
-    return { user, select: within(document.getElementById('provider-google')!).getByLabelText<HTMLSelectElement>('Default harness') };
+    return { user, select: within(document.getElementById('provider-google')!).getByLabelText<HTMLSelectElement>(/^Default harness/) };
   }
 
   it('offers only Antigravity for Google and offers it for no other provider (PAN-7431)', async () => {
