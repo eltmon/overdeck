@@ -4,7 +4,7 @@
  */
 import { createElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contracts';
 
@@ -211,6 +211,155 @@ describe('DeliveryMetricsPanel', () => {
     await screen.findByTestId('delivery-metrics-totals');
     fireEvent.change(screen.getByTestId('delivery-metrics-window'), { target: { value: '90' } });
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/projects/store/delivery-metrics?days=90'));
+  });
+});
+
+describe('DeliveryMetricsPanel: the age of the numbers (PAN-7371)', () => {
+  const STORE = '/api/projects/store/delivery-metrics';
+  const kept = (over: object, attempts = STORE_ATTEMPTS) => ({ ...ready('store', attempts), ...over });
+  const building = (projectKey = 'store'): DeliveryMetricsResponse => ({ status: 'building', projectKey });
+  const time = (at: number) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  /** Let `ms` go by, then let the answers reach the panel: React Query's 0 ms timers, set during a tick, fire 1 ms later. */
+  const pass = async (ms: number) => {
+    for (const wait of [ms, 1, 1, 1, 1]) await act(async () => { await vi.advanceTimersByTimeAsync(wait); });
+  };
+  const asked = () => fetchMock.mock.calls.filter(([input]) => String(input).startsWith(STORE)).length;
+
+  /** Answers one after the other; the last one stays. */
+  function answers(...bodies: Array<() => Response>) {
+    routes[STORE] = () => (bodies.length > 1 ? bodies.shift()! : bodies[0]!)();
+  }
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('says that the numbers are being worked out, then shows them, and asks no more', async () => {
+    answers(() => json(building()), () => json(building()), () => json(kept({ refreshing: false })));
+    renderPanel('store');
+    await pass(0);
+    expect(screen.getByTestId('delivery-metrics-building')).toHaveTextContent('Working out the delivery metrics for the first time.');
+    expect(screen.getByTestId('delivery-metrics-export')).toBeDisabled();
+    await pass(1_500);
+    expect(screen.getByTestId('delivery-metrics-building')).toBeInTheDocument();
+    await pass(1_500);
+    expect(screen.getByTestId('delivery-metrics-totals')).toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-metrics-building')).toBeNull();
+    expect(asked()).toBe(3);
+    await pass(60_000);
+    expect(asked()).toBe(3);
+  });
+
+  it('shows the kept numbers with their time while they are updated', async () => {
+    answers(() => json(kept({ refreshing: true, refreshFailed: true })), () => json(kept({ refreshing: false, refreshFailed: false, nowMs: NOW + DAY })));
+    renderPanel('store');
+    await pass(0);
+    expect(screen.getByTestId('delivery-tile-attempts')).toHaveTextContent('Attempts2');
+    const line = screen.getByRole('status');
+    expect(line).toBe(screen.getByTestId('delivery-metrics-refreshing'));
+    expect(line).toHaveTextContent(`Updating. These numbers are from ${time(NOW)}.`);
+    expect(screen.queryByTestId('delivery-metrics-stale')).toBeNull();
+    await pass(1_500);
+    expect(screen.queryByTestId('delivery-metrics-refreshing')).toBeNull();
+    expect(asked()).toBe(2);
+  });
+
+  it('says when the numbers could not be updated, and asks no more', async () => {
+    answers(() => json(kept({ refreshing: false, refreshFailed: true })));
+    renderPanel('store');
+    await pass(0);
+    expect(screen.getByTestId('delivery-tile-attempts')).toHaveTextContent('Attempts2');
+    expect(screen.getByTestId('delivery-metrics-stale')).toHaveTextContent(`Could not be updated. These numbers are from ${time(NOW)}.`);
+    expect(screen.queryByTestId('delivery-metrics-refreshing')).toBeNull();
+    await pass(60_000);
+    expect(asked()).toBe(1);
+  });
+
+  it('keeps the numbers when asking again fails', async () => {
+    answers(() => json(kept({ refreshing: true })), () => json({ error: 'down' }, 502));
+    renderPanel('store');
+    await pass(0);
+    await pass(1_500);
+    expect(screen.getByTestId('delivery-tile-attempts')).toHaveTextContent('Attempts2');
+    expect(screen.getByTestId('delivery-metrics-stale')).toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-metrics-refreshing')).toBeNull();
+    await pass(60_000);
+    expect(asked()).toBe(2);
+  });
+
+  it('shows the error when the first numbers could not be worked out', async () => {
+    answers(() => json(building()), () => json({ error: 'delivery-metrics-unavailable' }, 500));
+    renderPanel('store');
+    await pass(0);
+    await pass(1_500);
+    expect(screen.getByTestId('delivery-metrics-error')).toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-metrics-building')).toBeNull();
+    await pass(60_000);
+    expect(asked()).toBe(2);
+  });
+
+  it('shows the projects that are ready, names the ones still being worked out and keeps export off', async () => {
+    routes['/api/registered-projects'] = () => json(['store', 'myn', 'krux'].map((key) => ({ key, name: key })));
+    routes[STORE] = () => json(kept({}));
+    routes['/api/projects/myn/delivery-metrics'] = () => json(building('myn'));
+    routes['/api/projects/krux/delivery-metrics'] = () => json({ ...ready('krux', []), nowMs: NOW - DAY });
+    renderPanel(null);
+    await pass(0);
+    expect(screen.getByTestId('delivery-tile-attempts')).toHaveTextContent('Attempts2');
+    expect(screen.getByTestId('delivery-metrics-coverage')).toHaveTextContent('1 project is still being worked out');
+    expect(screen.getByTestId('delivery-metrics-export')).toBeDisabled();
+    routes['/api/projects/krux/delivery-metrics'] = () => json(building('krux'));
+    cleanup();
+    renderPanel(null);
+    await pass(0);
+    expect(screen.getByTestId('delivery-metrics-coverage')).toHaveTextContent('2 projects are still being worked out');
+  });
+
+  it('never says "no activity" while a project is still being worked out', async () => {
+    routes['/api/registered-projects'] = () => json(['store', 'myn'].map((key) => ({ key, name: key })));
+    routes[STORE] = () => json(kept({ refreshing: true }, []));
+    routes['/api/projects/myn/delivery-metrics'] = () => json(building('myn'));
+    renderPanel(null);
+    await pass(0);
+    expect(screen.getByTestId('delivery-metrics-building')).toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-metrics-empty')).toBeNull();
+  });
+
+  it('gives the oldest time of several projects', async () => {
+    routes['/api/registered-projects'] = () => json(['store', 'myn'].map((key) => ({ key, name: key })));
+    routes[STORE] = () => json(kept({ refreshing: true }));
+    routes['/api/projects/myn/delivery-metrics'] = () => json({ ...ready('myn', []), nowMs: NOW - 2 * DAY });
+    renderPanel(null);
+    await pass(0);
+    expect(screen.getByTestId('delivery-metrics-refreshing')).toHaveTextContent(time(NOW - 2 * DAY));
+  });
+
+  it('counts the merged pull requests still being measured, with and without measured ones', async () => {
+    const steps = { reviewer: 0, model: 60_000, tool: 0, gateRunning: 0, gateWaiting: 0, ciRunning: 0, runnerWait: 0, reviewWait: 0, still: 0 };
+    const timelines = [{ prNumber: 1, way: 'pipeline' as const, startedAt: NOW - DAY, workStartedAt: null, openedAt: NOW - 2, mergedAt: NOW - 1, gateMs: 0, steps }];
+    answers(() => json(kept({ timelinesPending: 3 })));
+    renderPanel('store');
+    await pass(0);
+    expect(screen.getByTestId('delivery-steps-pending')).toHaveTextContent('3 merged pull requests are still being measured.');
+    expect(screen.getByTestId('delivery-steps')).toHaveTextContent('No merged pull request has been measured yet.');
+    cleanup();
+
+    answers(() => json(kept({ timelinesPending: 1 }, [attempt('STO-12', { timelines })])));
+    renderPanel('store');
+    await pass(0);
+    expect(screen.getByTestId('delivery-steps-pending')).toHaveTextContent('1 merged pull request is still being measured.');
+    expect(screen.getByTestId('delivery-steps-weeks')).toBeInTheDocument();
+  });
+
+  it('renders an answer without the new fields as before', async () => {
+    answers(() => json(ready('store', STORE_ATTEMPTS)));
+    renderPanel('store');
+    await pass(0);
+    expect(screen.getByTestId('delivery-metrics-totals')).toBeInTheDocument();
+    for (const id of ['building', 'refreshing', 'stale']) expect(screen.queryByTestId(`delivery-metrics-${id}`)).toBeNull();
+    expect(screen.queryByTestId('delivery-steps-pending')).toBeNull();
+    expect(screen.getByTestId('delivery-metrics-export')).toBeEnabled();
+    await pass(60_000);
+    expect(asked()).toBe(1);
   });
 });
 

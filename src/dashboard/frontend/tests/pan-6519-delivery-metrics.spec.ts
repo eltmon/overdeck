@@ -260,6 +260,26 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
     await closeContextQuietly(context);
   });
 
+  test('first numbers: says they are being worked out, then shows them without a reload (PAN-7371)', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page);
+    let done = false;
+    await stubMetrics(page, (route) =>
+      route.fulfill({ json: done ? { ...ready(ATTEMPTS), refreshing: false, timelinesPending: 3 } : { status: 'building', projectKey: 'overdeck' } }));
+    let loads = 0;
+    page.on('load', () => { loads += 1; });
+
+    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+    const panel = page.getByTestId('delivery-metrics-panel');
+    await expect(panel.getByTestId('delivery-metrics-building')).toBeVisible({ timeout: 30_000 });
+    done = true;
+    await expect(panel.getByTestId('delivery-metrics-totals')).toBeVisible({ timeout: 15_000 });
+    await expect(panel.getByTestId('delivery-metrics-building')).toHaveCount(0);
+    await expect(panel.getByTestId('delivery-steps-pending')).toHaveText('3 merged pull requests are still being measured.');
+    expect(loads).toBe(1);
+    await closeContextQuietly(context);
+  });
+
   test('with Experimental features off, Analytics shows the unavailable panel with Open Settings', async ({ browser }) => {
     const { context, page } = await newPage(browser);
     await installFixtures(page, { experimental: false });
