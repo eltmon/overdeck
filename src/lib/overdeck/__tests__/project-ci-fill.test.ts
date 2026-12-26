@@ -304,6 +304,37 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
     expect(ghApi.mock.calls.length).toBe(3 * once);
   });
 
+  describe('after a restart (PAN-7419)', () => {
+    const entries = new Map<string, { mark: string; value: unknown; at: number }>();
+    const kept = {
+      get: (key: string, mark: string) => (entries.get(key)?.mark === mark ? entries.get(key)! : null),
+      set: (key: string, mark: string, value: unknown) => void entries.set(key, { mark, value: JSON.parse(JSON.stringify(value)), at: 0 }),
+      delete: (key: string) => void entries.delete(key),
+    };
+    beforeEach(() => entries.clear());
+    async function callsAfterRestart(runs: Parameters<typeof run>[1], options: { stored?: boolean; meanwhile?: () => void } = {}): Promise<number> {
+      const fill = (ghApi: ReturnType<typeof ghApiWithRuns>, stored: boolean) =>
+        fillAllProjectCi({ ghApi, append: async () => stored, projects: [project], state: createProjectCiFillState(kept) });
+      await fill(ghApiWithRuns([[run(101, runs)]]), options.stored ?? true);
+      options.meanwhile?.();
+      const ghApi = ghApiWithRuns([[run(101, runs)]]);
+      await fill(ghApi, true);
+      return ghApi.mock.calls.length;
+    }
+
+    it('fills nothing whose branch did not move', async () => {
+      expect(await callsAfterRestart({})).toBe(0);
+      entries.clear();
+      expect(await callsAfterRestart({}, { meanwhile: () => { branch.sha = 'sha-new'; } })).toBeGreaterThan(0);
+    });
+
+    it('fills again what was red or unfinished, and what the dashboard could not store', async () => {
+      expect(await callsAfterRestart({ conclusion: 'failure' })).toBeGreaterThan(0);
+      expect(await callsAfterRestart({ status: 'in_progress', conclusion: null })).toBeGreaterThan(0);
+      expect(await callsAfterRestart({}, { stored: false })).toBeGreaterThan(0);
+    });
+  });
+
   it('fills again while a suite is unfinished', async () => {
     const ghApi = ghApiWithRuns([[run(101, { status: 'in_progress', conclusion: null })]]);
     const state = createProjectCiFillState();

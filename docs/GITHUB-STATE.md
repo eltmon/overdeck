@@ -106,6 +106,26 @@ Facts with an older `updated_at` than the store holds are dropped, because GitHu
 
 The top bar has one item (`NetworkStatusChip.tsx`, texts in `lib/networkStatus.ts`), and only when something is not normal: `Offline since 14:05`, `Low data: iPhone hotspot`, `<host> not reachable since 14:05`, with ` · GitHub data 42 min old` when it is older than it should be. It is shortened below 1440 px, so no button beside it leaves the window. `NetworkMenuNotice` says all of it first in the health menu at every width. Below 900 px the bar has no room for it, and `NetworkSign` marks the health dot instead, and `/m` has `mobile/NetworkLine.tsx` below its header (PAN-7408). All of them share one query. `tests/pan-7408-network-notices.spec.ts` measures the widths.
 
+### What survives a restart (PAN-7419)
+
+What was known before the stop is still true until the pulse says that something changed. So three readers keep their answers in `~/.overdeck/github-quota/kept-<name>.json`, each under a mark, and ask GitHub again only when the mark moved. An entry older than 7 days is dropped. The files are a cache: without them everything is asked once more.
+
+| File (who writes it) | Answers | Mark |
+|---|---|---|
+| `kept-close-out` (deacon) | The merge of a waiting issue; why it waits | None, a merge stays; the issue's `updatedAt` and the pull requests that name it, for at most 6 hours |
+| `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch |
+| `kept-membership` (dashboard) | The issue lists, issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch |
+| `kept-ci` (dashboard) | Settled CI of a default branch, also "no such workflow" | Its head, its checks and the dashboard's CI record |
+
+- A kept answer may make Overdeck wait or show something. Whatever closes, merges or deletes asks GitHub right before.
+- A red, an unfinished or a failed answer is never kept, and neither is a reason that could not be read.
+- Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
+- One read of changes answers both issue lists of a gather, only while it is on its way and only for the same state of the issues. An answer from before a change is never kept as the state after it.
+- While the pulse has not said yet what changed, the close-out waits, for at most 15 minutes. Then it asks as if nothing had been kept.
+- A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later.
+
+`second-start.test.ts` starts a simulated home twice and counts the reads.
+
 Page rules:
 
 - A page asks the server for something GitHub must answer when it is opened, when it is looked at again, and after a pushed change, at most once a minute (`lib/forgeRead.ts`). Never on a timer, except once a minute for one thing the operator is watching finish, such as a running release. Known exceptions: an open epic makes the server read its tracker about once a minute (`services/epic-read.ts`), and an open issue or workspace page makes it ask for the pull request's URL at most every 30 seconds (`getMrUrlAsync` in `routes/workspaces/workspace-data.ts`).
@@ -135,6 +155,7 @@ The store publishes `github.pr_state_changed` and `github.ci_state_changed` over
 | Breaker, what counts as a connection failure | `src/lib/network/breaker.ts`, `failure.ts` |
 | Data mode and its setting | `src/lib/network/data-mode.ts`, `data-mode-setting.ts`, `config.ts` |
 | What a low-data start held | `src/lib/network/start-hold.ts` |
+| Answers kept over a restart | `src/lib/kept-answers.ts` |
 | Conditional REST door, `gh` user token | `src/lib/github-quota/github-rest.ts`, `user-token.ts` |
 | Store, records, webhook reducers | `src/lib/github-state/store.ts`, `types.ts`, `reducers.ts` |
 | Pulse, reader, detail reads, interest set | `src/lib/github-state/pulse.ts`, `reader.ts`, `detail-reads.ts`, `interest.ts` |

@@ -34,6 +34,7 @@ import {
   type OpenCodeServerAccess,
   withOpenCodePasswordScrub,
 } from "./opencode-server-auth.js";
+import { errorMessage, isAuthenticationFailure, launchErrorMessage } from "./host-errors.js";
 import { renderAcpHostEvent, stripAcpPaneControl } from "./host-render.js";
 import { readAcpMcpServers } from "./mcp-config.js";
 import {
@@ -242,7 +243,7 @@ export class AcpHost {
           ? "Grok sign-in is required. Run grok login, then retry."
           : this.options.provider === "antigravity" && !(error instanceof AntigravityModelNotServedError) && isAuthenticationFailure(error)
             ? ANTIGRAVITY_AUTH_REQUIRED
-            : errorMessage(error));
+            : launchErrorMessage(error));
       this.writePaneLine(`[error] ${launchError}`);
       await writeFile(this.errorPath(), `${launchError}\n`, { mode: FILE_MODE });
       await chmod(this.errorPath(), FILE_MODE);
@@ -813,17 +814,6 @@ function sendJson(response: ServerResponse, status: number, body: JsonRecord): v
 
 function asRecord(value: unknown): JsonRecord {
   return typeof value === "object" && value !== null ? (value as JsonRecord) : {};
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function isAuthenticationFailure(error: unknown): boolean {
-  const detail = error instanceof Error
-    ? `${error.name} ${error.message} ${String(error.cause ?? "")}`
-    : String(error);
-  return /authenticat|credential|login required/i.test(detail);
 }
 
 export function parseTurnStallTimeoutMs(value: string | undefined): number {

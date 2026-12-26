@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CLOSED_BY_REFERENCE_SCAN_MS, listClosedByReferenceIssues, resetClosedByReferenceForTests, UNANNOUNCED_SEARCH_MS } from '../closed-by-reference.js';
+import { CLOSED_BY_REFERENCE_SCAN_MS, listClosedByReferenceIssues, resetClosedByReferenceForTests, UNANNOUNCED_SEARCH_MS, UNKNOWN_CHANGES_WAIT_MS, type AutoCloseOutCandidate } from '../closed-by-reference.js';
 
 interface Ref { number: number; branch: string; state?: string; repository?: string }
 const issue = (number: number, refs: Ref[], labels: string[] = [], state = 'OPEN') => ({
@@ -21,8 +21,15 @@ const PR_7230: Ref = { number: 7230, branch: 'feature/pan-7191' };
 const page = (nodes: unknown[], endCursor: string | null = null) => JSON.stringify({ data: { search: { pageInfo: { hasNextPage: endCursor !== null, endCursor }, nodes } } });
 const overdeck = { owner: 'eltmon', repo: 'overdeck', prefix: 'PAN' };
 
-function deps(gh: (args: string[]) => Promise<string>, extra: { repos?: typeof overdeck[]; workspaces?: string[]; changeMark?: (slug: string) => string | null } = {}) {
-  return { repos: () => extra.repos ?? [overdeck], gh, hasWorkspace: (id: string) => extra.workspaces?.includes(id) ?? false, changeMark: extra.changeMark ?? (() => null) };
+type Kept = NonNullable<Parameters<typeof listClosedByReferenceIssues>[1]>['kept'] & object;
+/** What `KeptAnswers` does, without its file. */
+function keptInMemory(): Kept {
+  const entries = new Map<string, { mark: string; value: AutoCloseOutCandidate[]; at: number }>();
+  return { get: (key, mark) => (entries.get(key)?.mark === mark ? entries.get(key)! : null), set: (key, mark, value) => void entries.set(key, { mark, value, at: 0 }) };
+}
+
+function deps(gh: (args: string[]) => Promise<string>, extra: { repos?: typeof overdeck[]; workspaces?: string[]; changeMark?: (slug: string) => string | null | undefined; kept?: Kept } = {}) {
+  return { repos: () => extra.repos ?? [overdeck], gh, hasWorkspace: (id: string) => extra.workspaces?.includes(id) ?? false, changeMark: extra.changeMark ?? (() => undefined), kept: extra.kept ?? keptInMemory() };
 }
 const ids = async (nodes: unknown[], workspaces?: string[]) =>
   (await listClosedByReferenceIssues(0, deps(async () => page(nodes), { workspaces }))).map(({ issueId }) => issueId);
@@ -87,6 +94,34 @@ describe('listClosedByReferenceIssues', () => {
       expect(gh).toHaveBeenCalledTimes(1);
       mark = 'b';
       await listClosedByReferenceIssues(20 * scan, d);
+      expect(gh).toHaveBeenCalledTimes(2);
+    });
+
+    it('not after a restart, when nothing changed meanwhile (PAN-7419)', async () => {
+      const gh = vi.fn(async () => page([issue(1, [PR_7230])]));
+      const kept = keptInMemory();
+      await listClosedByReferenceIssues(0, deps(gh, { changeMark: () => 'a', kept }));
+      resetClosedByReferenceForTests();
+      expect(await listClosedByReferenceIssues(scan, deps(gh, { changeMark: () => 'a', kept }))).toHaveLength(1);
+      expect(gh).toHaveBeenCalledTimes(1);
+      resetClosedByReferenceForTests();
+      await listClosedByReferenceIssues(2 * scan, deps(gh, { changeMark: () => 'b', kept }));
+      expect(gh).toHaveBeenCalledTimes(2);
+    });
+
+    it('not before it is known what changed, but looks again soon, and in the end asks anyway (PAN-7419)', async () => {
+      const gh = vi.fn(async () => page([issue(1, [PR_7230])]));
+      let mark: string | null = null;
+      const d = deps(gh, { changeMark: () => mark });
+      expect(await listClosedByReferenceIssues(0, d)).toEqual([]);
+      expect(gh).not.toHaveBeenCalled();
+      mark = 'a';
+      expect(await listClosedByReferenceIssues(60_000, d)).toHaveLength(1);
+      expect(gh).toHaveBeenCalledTimes(1);
+
+      resetClosedByReferenceForTests();
+      mark = null;
+      for (let at = 0; at <= UNKNOWN_CHANGES_WAIT_MS; at += 60_000) await listClosedByReferenceIssues(at, d);
       expect(gh).toHaveBeenCalledTimes(2);
     });
 
