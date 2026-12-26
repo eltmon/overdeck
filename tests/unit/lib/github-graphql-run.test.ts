@@ -5,6 +5,8 @@ import {
   GH_GRAPHQL_RETRY_DELAY_MS,
   runGitHubGraphql,
 } from '../../../src/lib/github-graphql-run.js';
+import { isNoAnswer } from '../../../src/lib/github-quota/no-answer.js';
+import { NetworkPausedError } from '../../../src/lib/network/network-call.js';
 
 describe('describeGhGraphqlFailure', () => {
   it('renders an exit-code failure with trimmed stderr and no query text', () => {
@@ -69,7 +71,7 @@ describe('runGitHubGraphql retry', () => {
 
   it('retries once after a non-JSON failure and resolves with the second stdout', async () => {
     const exec = vi.fn()
-      .mockRejectedValueOnce({ code: 1, killed: false, stdout: '', stderr: 'error connecting' })
+      .mockRejectedValueOnce({ code: 1, killed: false, stdout: '', stderr: 'gh: Bad Gateway (HTTP 502)' })
       .mockResolvedValueOnce({ stdout: '{"data":{}}' });
     const resultPromise = runGitHubGraphql('query { x }', exec);
     await vi.advanceTimersByTimeAsync(GH_GRAPHQL_RETRY_DELAY_MS);
@@ -80,12 +82,30 @@ describe('runGitHubGraphql retry', () => {
   });
 
   it('rejects with attempt 2 after two non-JSON failures, exec called exactly twice', async () => {
-    const exec = vi.fn().mockRejectedValue({ code: 1, killed: false, stdout: '', stderr: 'error connecting' });
+    const exec = vi.fn().mockRejectedValue({ code: 1, killed: false, stdout: '', stderr: 'gh: Bad Gateway (HTTP 502)' });
     const resultPromise = runGitHubGraphql('query { x }', exec);
     const assertion = expect(resultPromise).rejects.toThrow(/attempt 2/);
     await vi.advanceTimersByTimeAsync(GH_GRAPHQL_RETRY_DELAY_MS);
     await assertion;
     expect(exec).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a failed connection', { code: 1, killed: false, stdout: '', stderr: 'error connecting to api.github.com' }],
+    ['a time limit', { code: null, killed: true, stdout: '', stderr: '' }],
+  ])('does not retry after %s, and the error still says that no answer came (PAN-7396)', async (_name, failure) => {
+    const exec = vi.fn().mockRejectedValue(failure);
+    const error = await runGitHubGraphql('query { x }', exec).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ message: expect.stringContaining('attempt 1'), cause: failure });
+    expect(isNoAnswer(error)).toBe(true);
+    expect(exec).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands a call that was not sent on unchanged, without a retry (PAN-7396)', async () => {
+    const paused = new NetworkPausedError('api.github.com', 'offline', Date.now() + 30_000);
+    const exec = vi.fn().mockRejectedValue(paused);
+    await expect(runGitHubGraphql('query { x }', exec)).rejects.toBe(paused);
+    expect(exec).toHaveBeenCalledTimes(1);
   });
 
   it('rejects immediately (attempt 1, no delay) given an errors-only JSON envelope', async () => {

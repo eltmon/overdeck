@@ -127,6 +127,17 @@ describe('createMeteredOctokit (PAN-6698)', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('sends each page of a null caller through the door, and records only the one without an answer', async () => {
+    const next = { link: '<https://api.github.com/repositories/1/issues?page=2>; rel="next"' };
+    const fetch = vi.fn().mockResolvedValueOnce(jsonResponse([{ number: 1 }], 200, next)).mockRejectedValue(new TypeError('fetch failed'));
+    const octokit = createMeteredOctokit({ auth: 'ghp_test', request: { fetch } }, null);
+
+    await expect(withGitHubCaller('issue-poller', () => octokit.paginate(octokit.issues.listForRepo, { owner: 'o', repo: 'r' }))).rejects.toSatisfy(isNoAnswer);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await ledger()).toEqual([expect.objectContaining({ caller: 'issue-poller', pool: 'pat', outcome: 'unreachable', cost: 0 })]);
+  });
+
   it('registers no metering hooks for a null caller, so a self-metering poller is not counted twice', async () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse([], 200));
     const octokit = createMeteredOctokit({ auth: 'ghp_test', request: { fetch } }, null);

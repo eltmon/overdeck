@@ -20,6 +20,7 @@ interface Failure {
   stderr?: unknown;
   killed?: unknown;
   name?: unknown;
+  _tag?: unknown;
   status?: unknown;
   response?: unknown;
 }
@@ -58,17 +59,18 @@ export function isCertificateFailure(error: unknown): boolean {
   return false;
 }
 
+/** Wrapped errors count too, unless an answer from the server is anywhere in the chain of causes. */
 export function isConnectionFailure(error: unknown): boolean {
-  if (isCertificateFailure(error)) return false;
+  if (isCertificateFailure(error) || isServerAnswer(error)) return false;
   let current: unknown = error;
   for (let depth = 0; depth < 5 && current !== null && typeof current === 'object'; depth += 1) {
-    const { code, cause, message, stderr, killed, name, status, response } = current as Failure;
+    const { code, cause, message, stderr, killed, name, status, _tag } = current as Failure;
     const text = `${typeof stderr === 'string' ? stderr : ''}\n${typeof message === 'string' ? message : ''}`;
-    if (hasAnswer(current as Failure, text)) return false;
-    if (typeof status === 'number' && status !== 500) return false;
+    // 0 is a wrapper's word for "no status" (GitHubApiError), 500 Octokit's.
+    if (typeof status === 'number' && status !== 500 && status !== 0) return false;
     if (typeof code === 'string' && CODES.test(code)) return true;
     // A program or request that ran out of time got no answer either.
-    if (killed === true || TIME_LIMIT_NAMES.has(name)) return true;
+    if (killed === true || TIME_LIMIT_NAMES.has(name) || _tag === 'TimeoutError') return true;
     if (TEXT.test(text)) return true;
     current = cause;
   }
