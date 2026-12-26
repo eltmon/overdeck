@@ -237,6 +237,17 @@ export const ChatMessage = Schema.Struct({
 })
 export type ChatMessage = typeof ChatMessage.Type
 
+/** PAN-7375: one picture inside a tool result. Its data stays in the transcript; the picture route serves it. */
+export const ToolPicture = Schema.Struct({
+  mediaType: Schema.Literals(['image/png', 'image/jpeg', 'image/gif', 'image/webp']),
+  /** Decoded size; absent when the transcript does not hold it (Kimi). */
+  bytes: Schema.optional(Schema.Number),
+  /** Original size in pixels, when the transcript names it. */
+  width: Schema.optional(Schema.Number),
+  height: Schema.optional(Schema.Number),
+})
+export type ToolPicture = typeof ToolPicture.Type
+
 export const WorkLogEntry = Schema.Struct({
   id: Schema.String,
   createdAt: Schema.String,
@@ -255,6 +266,8 @@ export const WorkLogEntry = Schema.Struct({
   resultBytes: Schema.optional(Schema.Number),
   /** PAN-4558: the wire projection removed or cut a tool body; fetch the full entry on expand. */
   bodyOmitted: Schema.optional(Schema.Boolean),
+  /** PAN-7375: the pictures in the tool result, in order; absent when there are none. */
+  pictures: Schema.optional(Schema.Array(ToolPicture)),
 })
 export type WorkLogEntry = typeof WorkLogEntry.Type
 

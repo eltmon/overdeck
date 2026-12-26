@@ -187,6 +187,15 @@ async function selectAgentTranscript(id: string, workspace: string | null) {
   return { selected: null, checked };
 }
 
+/** The transcript file of an agent or of one of its subagents; null when there is none to read (PAN-7375). */
+export async function agentTranscriptPath(id: string, subagentId?: string): Promise<string | null> {
+  // External agents have no subagents Overdeck reads (their files are another tool's).
+  if (subagentId !== undefined && (!isSafeSubagentId(subagentId) || isExternalAgentId(id))) return null;
+  const workspace = await agentWorkspaceFor(id);
+  if (subagentId !== undefined) return (await resolveAgentSubagentTranscript(id, workspace ?? '', subagentId))?.path ?? null;
+  return (await selectAgentTranscript(id, workspace)).selected?.path ?? null;
+}
+
 /**
  * Resolve and parse an agent's conversation JSONL file.
  * Exported for unit testing — the Effect route layer is not directly unit-testable.

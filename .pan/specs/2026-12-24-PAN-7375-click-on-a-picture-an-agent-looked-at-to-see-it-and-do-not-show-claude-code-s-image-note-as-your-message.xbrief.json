@@ -1,0 +1,546 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T17:52:29.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7375: Click on a picture an agent looked at to see it, and do not show Claude Code's image note as your message",
+    "updated": "2026-12-24T17:57:29.259Z"
+  },
+  "plan": {
+    "id": "pan-7375",
+    "title": "Click on a picture an agent looked at to see it, and do not show Claude Code's image note as your message",
+    "status": "running",
+    "uid": "70d13f03-b9eb-45bb-bfcd-e77797216be3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 7,
+    "created": "2026-12-24T17:52:29.000Z",
+    "updated": "2026-12-24T17:57:29.259Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7375",
+        "label": "PAN-7375",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "timeline",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "About 1400 changed lines in about 45 files, more than half of them tests, docs and one- to three-line rows in route, scope and telemetry lists. The parts cannot ship apart: the rows need the picture facts and the route, and the size of the hidden note must show in the row that replaces it.",
+      "canonicalFilename": "2026-12-24-PAN-7375-click-on-a-picture-an-agent-looked-at-to-see-it-and-do-not-show-claude-code-s-image-note-as-your-message.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A picture that an agent looked at cannot be opened in a conversation, and Claude Code's own note about its size shows as a message of the person.",
+      "Proposal": "Tool rows carry the type and size of their pictures, a new route reads one picture from the transcript on request, the shared lightbox shows it, and the note is dropped.",
+      "NonGoals": "- Send base64 picture data in a messages response, a page or a WebSocket event\n- Show SVG or AVIF inline, or fetch a picture from a remote URL\n- Add a route or RPC that reads a file by absolute path, or widen which files the explorer may read\n- Hide other isMeta or turnCompanion records, or a note that a person typed\n- Read pictures of Oh My Pi (being removed), or of ACP and Muse, whose transcripts hold none\n- Show pictures of Codex records that the parser skips as too large, or of records over 32 MiB\n- Change the text that Codex, pi or Kimi rows show for a result with pictures\n- Show pictures to viewers of a shared session, or previews in the agent directory and session replay views\n- Change what a file path in a linked machine's conversation opens\n- Add a setting or flag for any of this\n- Forward the nosniff header through the linked-machine proxy, which passes only status, type and body today"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Take the size from toolUseResult.file.dimensions and only drop the note",
+        "rationale": "PRD D-3; the two agree in 451 of 451 cases, although the issue describes the note as a block beside the result."
+      },
+      {
+        "summary": "Put the route under tool-body: …/tool-body/:toolUseId/pictures/:index",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "Cover Claude Code, Codex, pi, Prime Agent and Kimi; leave out Oh My Pi, ACP and Muse",
+        "rationale": "PRD D-10 and the harness table: the operator is dropping Oh My Pi, and the other two hold no pictures."
+      },
+      {
+        "summary": "Resolve picture paths through /api/ui/open and the explorer download, not a new file door",
+        "rationale": "PRD D-7; this is the literal reading of 'if the file viewer may read it'."
+      },
+      {
+        "summary": "Link picture paths in code formatting too",
+        "rationale": "PRD D-9; agents write most paths that way, so the feature would rarely work without it."
+      },
+      {
+        "summary": "The lightbox wins over the diff on a left click",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "Keep one issue with a sizeJustification instead of a sibling issue per harness",
+        "rationale": "The issue asks for every harness, and each parser needs only a few lines."
+      }
+    ],
+    "items": [
+      {
+        "id": "picture-facts",
+        "title": "The timeline knows the pictures of a tool result",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:52:29.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7375",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "picture-route",
+            "picture-rows"
+          ],
+          "files_scope": [
+            "packages/contracts/src/rpc.ts",
+            "packages/contracts/src/conversation-window.ts",
+            "src/dashboard/frontend/src/components/chat/chat-types.ts",
+            "src/dashboard/server/services/conversation/tool-pictures.ts",
+            "src/dashboard/server/services/conversation/parser.ts",
+            "src/dashboard/server/services/conversation/types.ts",
+            "src/dashboard/server/services/codex-conversation-parser.ts",
+            "src/dashboard/server/services/pi-conversation-parser.ts",
+            "src/dashboard/server/services/kimi-conversation-parser.ts",
+            "src/dashboard/server/services/conversation/__tests__/tool-pictures.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/window.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/tool-pictures.test.ts src/dashboard/server/services/conversation/__tests__/window.test.ts src/dashboard/server/services/__tests__/codex-conversation-parser.test.ts",
+            "npm run build:contracts && npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tool-pictures.test.ts, window.test.ts and codex-conversation-parser.test.ts are green",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7375.md: add pictures to WorkLogEntry and set it in the Claude, Codex, pi and Kimi parsers."
+        },
+        "items": [
+          {
+            "id": "picture-facts.ac1",
+            "title": "Given a Claude transcript whose Read result holds one JPEG with dimensions 1920x2160, when it is parsed, then its row contains pictures with one entry: type image/jpeg, the decoded byte size, width 1920 and height 2160",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-facts.ac2",
+            "title": "Given a result with two pictures and an SVG block between them, when it is parsed, then pictures contains exactly the two in their order and without a pixel size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-facts.ac3",
+            "title": "Given Codex, pi, Prime Agent and Kimi records with a picture, when each is parsed, then the tool row contains its picture type; a pi result with only a picture produces a row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-facts.ac4",
+            "title": "Given a transcript with a base64 picture, when the initial window is serialized, then the JSON contains type and size but not the base64 text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-facts.ac5",
+            "title": "Given an old Read whose result is only a picture, when the initial window is selected, then the row is not pinned as an open tool call and hasToolResult returns true for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "note-filter",
+        "title": "Claude Code's image note is no message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:52:29.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7375",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/message-filters.ts",
+            "src/dashboard/server/services/conversation/parser.ts",
+            "src/dashboard/server/services/conversation/transcript-index.ts",
+            "src/dashboard/server/services/conversation/__tests__/message-filters.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/transcript-index.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/tool-pictures.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/message-filters.test.ts src/dashboard/server/services/conversation/__tests__/transcript-index.test.ts src/dashboard/server/services/conversation/__tests__/tool-pictures.test.ts"
+          ],
+          "expected_outputs": [
+            "message-filters.test.ts, transcript-index.test.ts and tool-pictures.test.ts are green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7375.md: drop the isMeta image note in the parser and in the stored outline, and raise INDEX_VERSION."
+        },
+        "items": [
+          {
+            "id": "note-filter.ac1",
+            "title": "Given a transcript with a Read, its picture and the note, when it is parsed, then it produces no user message for the note, and the Read row shows 1920 by 2160 as its size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-filter.ac2",
+            "title": "Given a note with no picture before it, when it is parsed and indexed, then neither the messages nor the outline rows contain it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-filter.ac3",
+            "title": "Given a person typed the same text (no isMeta), when it is parsed and indexed, then it renders as a user message and has an outline row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-filter.ac4",
+            "title": "Given an outline stored with INDEX_VERSION 2, when the outline is read, then the transcript is indexed again and returns no row for the note",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "picture-route",
+        "title": "Serve one picture from the transcript",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:52:29.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7375",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "picture-rows"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/conversation/tool-pictures.ts",
+            "src/dashboard/server/routes/conversation-tool-pictures.ts",
+            "src/dashboard/server/routes/agents/conversation.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/conversation-tool-pictures.test.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/__tests__/route-scopes-phone.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/conversation-tool-pictures.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-scopes-phone.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "conversation-tool-pictures.test.ts and the three fence and scope tests are green",
+            "the route list and telemetry tests are green",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Shares no file with picture-rows; both follow the URL and the ToolPicture type fixed in the PRD.",
+          "acJustification": "One route or one row component; each criterion names one behavior or one document, and splitting the item would split a change that cannot be reverted in parts."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7375.md: add the two GET …/pictures/:index routes that read one picture from the transcript record."
+        },
+        "items": [
+          {
+            "id": "picture-route.ac1",
+            "title": "Given a result with two pictures, when GET …/tool-body/<id>/pictures/1 is called, then it returns the bytes of the second one with its Content-Type, X-Content-Type-Options: nosniff and Cache-Control: private, max-age=3600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-route.ac2",
+            "title": "Given the file that the agent read is deleted, when its picture is requested, then the route still returns it; the same holds with agentId, on the agent twin with subagentId, with no seq and with a wrong seq",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-route.ac3",
+            "title": "Given a Kimi blobref, when its picture is requested, then the route returns the file from the blobs folder; a hash that is not 64 hex digits returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-route.ac4",
+            "title": "Given bytes that are HTML or SVG but declared as image/png, an unknown tool call, a bad index or a record over 32 MiB, when requested, then the route returns 404 with { \"error\": \"Picture not found\" }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-route.ac5",
+            "title": "Given an isolated agent's token, when it requests a picture of another conversation or agent, then the fence rejects it; a paired phone and a linked machine's operator pass with read:conversations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-route.ac6",
+            "title": "Given one record with three pictures, when all three are requested at once, then the route reads the transcript file once and returns the three pictures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-route.ac7",
+            "title": "When a developer reads docs/DASHBOARD-ARCHITECTURE.md, then it shows both picture routes with their query parameters and 404 answer, and what the pictures field of a work-log entry contains",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "picture-rows",
+        "title": "Picture sign, previews and arrow keys in the lightbox",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:52:29.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7375",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ImageLightbox.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/toolPictures.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/toolBodyLoader.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/workLogRows.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ImageLightbox.test.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/workLogRows.test.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/toolBodyLoader.test.tsx",
+            "src/dashboard/frontend/tests/pan-7375-tool-pictures.spec.ts",
+            "features/conversations.mdx",
+            "changelog.d/pan-7375.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ImageLightbox.test.tsx src/components/chat/messagesTimeline/__tests__/workLogRows.test.tsx src/components/chat/messagesTimeline/__tests__/toolBodyLoader.test.tsx",
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7375-tool-pictures.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three frontend test files are green",
+            "pan-7375-tool-pictures.spec.ts passes in Chromium",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Shares no file with picture-route; its tests mock the picture URL, so it needs only the ToolPicture type of picture-facts.",
+          "acJustification": "One route or one row component; each criterion names one behavior or one document, and splitting the item would split a change that cannot be reverted in parts."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7375.md: show the sign and the previews in tool rows and let the lightbox hold several pictures."
+        },
+        "items": [
+          {
+            "id": "picture-rows.ac1",
+            "title": "Given a closed row with one picture of 1920x2160, when it renders, then it shows a sign with 1920 × 2160 and requests no picture; a click on the sign opens the lightbox and the row stays closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-rows.ac2",
+            "title": "Given a row with three pictures, when it is opened, then it shows three previews in boxes of fixed size, and a click on the second opens the lightbox at 2 / 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-rows.ac3",
+            "title": "Given the lightbox holds three pictures, when ArrowRight and ArrowLeft are pressed, then it shows the next and the previous one and stops at the ends; with one picture the arrow keys do nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-rows.ac4",
+            "title": "Given the picture request fails, when a preview or the lightbox shows it, then the preview renders 'Could not load the picture.' and the lightbox renders 'This picture could not be loaded.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-rows.ac5",
+            "title": "Given an isolated dashboard in a fresh browser context, when the Playwright spec clicks the sign, a preview and the arrow keys, then the lightbox opens with a decoded image and Escape closes it; the spec has no playwright-ci exclude marker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-rows.ac6",
+            "title": "When a person reads 'Viewing images' in features/conversations.mdx, then it shows how to open a picture an agent looked at and move with the arrow keys; changelog.d/pan-7375.md contains a New and a Fixed entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "picture-paths",
+        "title": "A picture path in an agent's text opens in the lightbox",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:52:29.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7375",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/openImagePath.ts",
+            "src/dashboard/frontend/src/lib/__tests__/openImagePath.test.ts",
+            "src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.test.tsx",
+            "features/conversations.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/openImagePath.test.ts src/components/chat/__tests__/MarkdownFileLink.test.tsx src/components/chat/__tests__/ChatMarkdown.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three frontend test files are green",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7375.md: resolve the clicked path through /api/ui/open with dryRun and show the explorer download in the lightbox."
+        },
+        "items": [
+          {
+            "id": "picture-paths.ac1",
+            "title": "Given a path to a PNG inside a project in an agent's text, when it is clicked, then the lightbox opens with the explorer download URL of that file, also when the conversation changed the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-paths.ac2",
+            "title": "Given a picture path outside every project, when it is clicked, then the click falls back to what it does today and no error of the lookup shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-paths.ac3",
+            "title": "Given a code span that is only an absolute path to an existing picture, when it renders, then it shows as a file chip; a code span with another file type, with more words or with a missing file renders as code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-paths.ac4",
+            "title": "Given a path to an SVG, when it is clicked, then it opens as it does today and not in the lightbox",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture-paths.ac5",
+            "title": "When a person reads 'File paths in replies' in features/conversations.mdx, then it shows that a click on a picture path opens the picture, that one outside every project opens in the editor, and that a picture path in code formatting is a chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "picture-facts",
+        "to": "note-filter",
+        "type": "blocks"
+      },
+      {
+        "from": "picture-facts",
+        "to": "picture-route",
+        "type": "blocks"
+      },
+      {
+        "from": "picture-facts",
+        "to": "picture-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "picture-rows",
+        "to": "picture-paths",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

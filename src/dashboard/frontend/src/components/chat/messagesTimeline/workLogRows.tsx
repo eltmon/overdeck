@@ -7,6 +7,7 @@ import styles from '../../CommandDeck/styles/command-deck.module.css';
 import { BackgroundTaskLiveTail, BackgroundTaskOutputBlock, WorkEntryRevealContext, backgroundTaskStatusText, useBackgroundTask } from './backgroundTaskOutput';
 import { formatResultSize, MAX_VISIBLE_WORK_LOG_ENTRIES } from './helpers';
 import { useToolBody } from './toolBodyLoader';
+import { ToolPicturePreviews, ToolPictureSign, useToolPictures } from './toolPictures';
 
 interface WorkLogGroupProps {
   entries: WorkLogEntry[];
@@ -354,7 +355,9 @@ function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSu
   const isTerminal = TERMINAL_TOOLS.has(entry.toolTitle ?? entry.label);
   const task = useBackgroundTask(isTerminal ? entry.id : null);
   const isThinking = entry.tone === 'thinking';
-  const hasResult = hasToolResult(entry);
+  const pictureImages = useToolPictures(entry);
+  // Pictures alone open the row only where their previews can be shown.
+  const hasResult = hasToolResult({ ...entry, pictures: pictureImages });
   const hasToolBody = !!entry.toolInput && (entry.tone === 'tool' || entry.tone === 'error');
   const isExpandable = hasResult || hasToolBody || (isThinking && !!entry.detail);
   const displayDetail = getWorkLogDisplayDetail(entry);
@@ -396,6 +399,7 @@ function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSu
             {backgroundTaskStatusText(task).text}
           </span>
         )}
+        {entry.pictures && entry.pictures.length > 0 && <ToolPictureSign pictures={entry.pictures} images={pictureImages} />}
         {entry.resultBytes !== undefined && !showResult && (
           <span className={styles.workLogDetail}>{formatResultSize(entry.resultBytes)}</span>
         )}
@@ -423,6 +427,7 @@ function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSu
               <ChatMarkdown text={entry.detail} cwd={cwd} issueId={issueId} />
             </div>
           )}
+          <ToolPicturePreviews images={pictureImages} />
           {shown.result && (
             isTerminal ? (
               <pre className={styles.workLogResult}>{shown.result}</pre>

@@ -44,6 +44,21 @@ describe('renderableUserText — pasted_content unwrap (PAN-4305)', () => {
     expect(renderableUserText('<channel source="x">\nhi\n</channel>')).toBe('hi');
   });
 
+  describe('the image note of Claude Code (PAN-7375)', () => {
+    const note = '[Image: original 1920x2160, displayed at 1817x2044. Multiply coordinates by 1.06 to map to original image.]';
+
+    it('hides one note and several notes in one text of a meta record', () => {
+      expect(renderableUserText(note, { isMeta: true })).toBeNull();
+      expect(renderableUserText(`${note}\n${note}\n`, { isMeta: true })).toBeNull();
+    });
+
+    it('keeps the same text without isMeta, and a meta text that says more', () => {
+      expect(renderableUserText(note)).toBe(note);
+      expect(renderableUserText(note, { isMeta: false })).toBe(note);
+      expect(renderableUserText(`${note} Look here.`, { isMeta: true })).toBe(`${note} Look here.`);
+    });
+  });
+
   it('returns plain text unchanged', () => {
     const plain = 'just a regular message';
     expect(renderableUserText(plain)).toBe(plain);

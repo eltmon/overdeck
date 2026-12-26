@@ -78,7 +78,7 @@ export function decodeTimelineCursor(cursor: string): TimelineKey | null {
   return [createdAt, sequence, kindRank, id]
 }
 
-/** A tool entry has a result when it carries one inline or the wire projection elided it. */
-export function hasToolResult(e: { result?: string; resultBytes?: number }): boolean {
-  return !!e.result || (e.resultBytes ?? 0) > 0
+/** A tool entry has a result when it carries text inline, the wire projection elided it, or it is a picture. */
+export function hasToolResult(e: { result?: string; resultBytes?: number; pictures?: readonly unknown[] }): boolean {
+  return !!e.result || (e.resultBytes ?? 0) > 0 || (e.pictures?.length ?? 0) > 0
 }
