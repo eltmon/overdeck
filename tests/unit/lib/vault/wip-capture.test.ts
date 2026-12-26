@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Fixture, git } from '../../cli/vault/helpers.js';
 import { decodeWipParts, type Settlement, type WipSnapshotRef } from '../../../../src/lib/vault/format.js';
@@ -322,6 +322,16 @@ describe('captureWip', () => {
     const files = git(repo, 'ls-tree', '-r', '--name-only', commit!.wip).trim().split('\n');
     await commit!.cleanup();
     expect(files).toEqual(['.gitignore', 'del.txt', 'mod.txt', 'untracked.txt']);
+  });
+
+  it('keeps tracked but ignored files when the index is a symlink (PAN-7383)', async () => {
+    writeFileSync(join(repo, 'forced.log'), 'tracked though ignored\n');
+    git(repo, 'add', '-f', 'forced.log');
+    const index = join(repo, '.git', 'index');
+    renameSync(index, join(repo, '.git', 'real-index'));
+    symlinkSync('real-index', index);
+
+    expect(await fromSnapshot((wip) => git(repo, 'show', `${wip}:forced.log`))).toBe('tracked though ignored\n');
   });
 
   it('skips a snapshot holding a secret and writes no object', async () => {

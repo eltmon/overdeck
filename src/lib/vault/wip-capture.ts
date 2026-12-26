@@ -13,15 +13,16 @@
  * Git runs through promisified `execFile` only (never `execSync`, never
  * `git stash`, no shell pipes); intermediate output goes to temp files.
  *
- * Imports only Node built-ins, sibling vault modules (NFR-1) and the two checks every host
- * `git add -A` shares: the nested-repository listing (PAN-6845) and the environment
- * that pins git to the recorded worktree (PAN-6850).
+ * Imports only Node built-ins, sibling vault modules (NFR-1), the two checks every host
+ * `git add -A` shares (the nested-repository listing, PAN-6845, and the environment that pins
+ * git to the recorded worktree, PAN-6850) and the index copy of the checkpoint snapshots.
  */
 import { execFile } from 'node:child_process';
-import { copyFile, lstat, mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { copyIndex } from '../checkpoint/own-index.js';
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { encodeWipParts, type Settlement, type WipSnapshotRef } from './format.js';
@@ -230,13 +231,9 @@ export async function buildWipCommit(cwd: string, vaultId = 'snapshot'): Promise
   try {
     const tempIndex = join(dir, 'index');
     try {
-      // PAN-7383: git rereads a file that is not older than its index, so the copy needs the original's time.
-      // Read it before the copy (a later rewrite would give old content a newer time), and round it down
-      // to a second (utimes rounds, and an exact time can end up later than the original).
-      const info = await stat(indexPath);
-      await copyFile(indexPath, tempIndex);
-      const second = Math.floor(info.mtimeMs / 1000);
-      await utimes(tempIndex, second, second);
+      // PAN-7383: copyIndex keeps the original's time, so git still rereads a file edited in that second. It
+      // takes a plain file only: resolve a symlinked index first, or its tracked but ignored files would drop out.
+      if (!(await copyIndex(await realpath(indexPath), tempIndex))) throw new Error('the git index is not a plain file');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
