@@ -102,7 +102,7 @@ import { readFeatureBranchesCached } from './feature-branch-cache.js';
 import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, readRepoMergeRequests } from './gitlab-mr-listing.js';
 import { paneLooksLikeApiError, readTmuxPaneText } from './derived-pane-text.js';
 import { mayHoldGitHubPullRequests } from './github-listing-repos.js';
-import { type GhPrRow, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
+import { type GhPrRow, isPartialListing, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 import { loadMemberMergeAggregate, type MemberListingReaders, memberCountFacts } from './derived-member-state.js';
 import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues } from './github-member-prs.js';
 import type { StoredMergedPr } from './stored-merged-prs.js';
@@ -487,7 +487,16 @@ function memberReaders(deps: IssueStateLoaderDeps): MemberListingReaders {
   return { github: deps.readMemberPullRequests ?? readRepoPullRequests, gitlab: deps.readMergeRequests ?? readRepoMergeRequests, choose: choosePrForBranch };
 }
 
-/** Undefined when a listing could not be read (PAN-7396). */
+/**
+ * PAN-7130, PAN-7425: whether a stored merged PR may answer for the issue. Not
+ * for an open one, which may have been reopened for more work, unless its label
+ * says that it was merged and only waits for its close-out.
+ */
+function mayTakeStoredMerge(issue: { open: boolean; labels?: readonly string[] } | null | undefined): boolean {
+  return issue?.open !== true || (issue.labels ?? []).some((label) => ['merged', 'verifying-on-main'].includes(label.toLowerCase()));
+}
+
+/** Undefined when a listing could not be read, or older pull requests are missing from it (PAN-7396, PAN-7425). */
 async function readPrWithGh(issueId: string, projectPath: string, branch: string, readRows = readRepoPullRequests): Promise<LoadedPr | null | undefined> {
   // PAN-5791: a polyrepo root is not a repo; the issue's PR is in its GitHub member repos.
   if (isPolyrepoProject(projectPath)) {
@@ -496,7 +505,7 @@ async function readPrWithGh(issueId: string, projectPath: string, branch: string
     return prs.get(issueId.toUpperCase()) ?? (unread.size > 0 ? undefined : null);
   }
   const rows = await readRows(projectPath);
-  if (rows) return choosePrForBranch(rows, branch);
+  if (rows) return choosePrForBranch(rows, branch) ?? (isPartialListing(rows) ? undefined : null);
   return (await mayHoldGitHubPullRequests(projectPath)) ? undefined : null;
 }
 
@@ -706,8 +715,7 @@ export async function loadIssueStateFacts(
   const members = await loadMemberMergeAggregate(issueId, memberReaders(deps));
   let pr = members ? members.primaryPr : await (deps.readPr ?? forgeReader(projectPath, deps.readMemberPullRequests))(issueId, projectPath, branchName);
   let prUnknown = members ? members.prUnknown === true : pr === undefined;
-  // PAN-7130: a stored merged PR is the last resort, never for an open issue.
-  if (!members && !pr && issue?.open !== true && deps.readStoredMergedPrs) {
+  if (!members && !pr && mayTakeStoredMerge(issue) && deps.readStoredMergedPrs) {
     pr = (await deps.readStoredMergedPrs(projectPath, [issueId])).get(issueId.toUpperCase())?.pr ?? null;
     if (pr) prUnknown = false;
   }
@@ -841,6 +849,7 @@ export async function loadIssueStatesForProject(
     const listed = await (deps.listPullRequests ?? readRepoPullRequests)(projectPath);
     if (!listed && await mayHoldGitHubPullRequests(projectPath)) for (const issueId of normalizedIds) prUnread.add(issueId);
     const rows = listed ?? [];
+    const partial = isPartialListing(rows);
     // PAN-5279: the same choice the single-issue loader makes for a branch
     // that carries several PRs (an epic's slices).
     const rowsByBranch = new Map<string, { issueId: string; rows: GhPrRow[] }>();
@@ -860,6 +869,7 @@ export async function loadIssueStatesForProject(
       const pr = external ? choosePrForBranch(rows, external.branch) : null;
       if (pr) prByIssue.set(issueId, pr);
     }
+    if (partial) for (const issueId of normalizedIds) if (!prByIssue.has(issueId)) prUnread.add(issueId);
   }
 
   // PAN-6480: one pane index and one async read of parked.md, .pan/specs/ and
@@ -901,12 +911,11 @@ export async function loadIssueStatesForProject(
     return branchMapPromise.then((branches) => branches.get(branch) ?? null);
   };
 
-  // PAN-7130: one call for the whole batch, only for ids the listing missed
-  // whose cached tracker row does not say they are open.
+  // PAN-7130: one call for the whole batch, only for ids the listing missed.
   const storedMergedPrs = deps.readStoredMergedPrs
     ? await deps.readStoredMergedPrs(
       projectPath,
-      normalizedIds.filter((issueId) => !prByIssue.has(issueId) && deps.issues?.[issueId]?.open !== true),
+      normalizedIds.filter((issueId) => !prByIssue.has(issueId) && mayTakeStoredMerge(deps.issues?.[issueId])),
     )
     : new Map<string, StoredMergedPr>();
 

@@ -195,7 +195,15 @@ async function runFiler(
     ?? ((repo: string, pr: number, since: string) => fetchPullRequestSettlementFacts(repo, pr, since, ghRunner));
   for (const group of byPr.values()) {
     const since = group.map((item) => item.candidate.at).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-    const facts = await fetchFacts(group[0].data.repo, group[0].data.prNumber, since);
+    let facts: PullRequestSettlementFacts;
+    try {
+      facts = await fetchFacts(group[0].data.repo, group[0].data.prNumber, since);
+    } catch (err) {
+      if (!isNoAnswer(err)) throw err;
+      // Read as "nothing is settled", this filed or asked about settled findings. The patrol asks again.
+      for (const { data } of group) outcomes.push({ dedupKey: data.dedupKey, outcome: 'forge-unreadable' });
+      continue;
+    }
     for (const { candidate } of group) {
       const settlement = settleAdvisoryDelivery(candidate, entries, facts);
       if (settlement.outcome !== 'unsettled') {

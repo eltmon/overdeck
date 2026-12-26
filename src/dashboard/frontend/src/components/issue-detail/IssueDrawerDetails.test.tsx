@@ -165,12 +165,14 @@ describe('IssueDrawerDetails', () => {
   });
 
   it('the Status section shows the next step as text', () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'backlog' } } } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetails();
     const next = within(screen.getByTestId('drawer-details-status')).getByTestId('status-narrative-next');
     expect(next.textContent?.trim()).not.toBe('');
   });
 
   it('StatusNarrative without showNext renders only the headline', () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'backlog' } } } as Parameters<typeof useDashboardStore.setState>[0]);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>

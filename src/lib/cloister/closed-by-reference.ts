@@ -22,18 +22,24 @@ import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
 import type { ClosingPullRequestRef } from '../lifecycle/dod-closing-pr.js';
+import { KeptAnswers } from '../kept-answers.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
 
 export interface AutoCloseOutCandidate {
   issueId: string;
   labels: string[];
+  /** GitHub's `updatedAt` of the issue when it was listed (PAN-7419). */
+  updatedAt?: string;
 }
 
 /** These issues wait at least the close-out delay anyway, so they are listed less often than the labelled ones. */
 export const CLOSED_BY_REFERENCE_SCAN_MS = 30 * 60_000;
 /** PAN-7396: how often a repository is searched whose changes the local GitHub state does not know. */
 export const UNANNOUNCED_SEARCH_MS = 6 * 60 * 60_000;
+/** PAN-7419: after a start, a repository is not searched before it is known what changed there, but for no longer than this. */
+export const UNKNOWN_CHANGES_WAIT_MS = 15 * 60_000;
+const UNKNOWN_CHANGES_SCAN_MS = 60_000;
 const MAX_PAGES = 5;
 const OWN_WORK_LABELS: ReadonlySet<string> = new Set(['verifying-on-main', 'planning', 'in-planning', 'planned', 'in-progress', 'in-review']);
 
@@ -41,7 +47,7 @@ const QUERY = `query($search: String!, $after: String) {
   search(type: ISSUE, first: 100, after: $after, query: $search) {
     pageInfo { hasNextPage endCursor }
     nodes { ... on Issue {
-      number state
+      number state updatedAt
       labels(first: 30) { nodes { name } }
       closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
         nodes { number state mergedAt headRefName repository { nameWithOwner } }
@@ -54,6 +60,7 @@ interface IssueNode {
   number: number;
   /** The search index can lag behind an issue that was just closed. */
   state: string;
+  updatedAt?: string;
   labels: { nodes: Array<{ name: string }> };
   closedByPullRequestsReferences: { nodes: ClosingPullRequestRef[] };
 }
@@ -62,8 +69,10 @@ export interface ClosedByReferenceDeps {
   repos: () => ReadonlyArray<{ owner: string; repo: string; prefix: string }>;
   gh: (args: string[]) => Promise<string>;
   hasWorkspace: (issueId: string) => boolean;
-  /** Moves when an issue changes or a pull request merges; null when that is not known. */
-  changeMark: (repository: string) => string | null;
+  /** Moves when an issue changes or a pull request merges. Null while that is not known yet; undefined when nobody will know. */
+  changeMark: (repository: string) => string | null | undefined;
+  /** The last answers, also over a restart (PAN-7419). */
+  kept: Pick<KeptAnswers<AutoCloseOutCandidate[]>, 'get' | 'set'>;
 }
 
 const defaultDeps: ClosedByReferenceDeps = {
@@ -73,20 +82,26 @@ const defaultDeps: ClosedByReferenceDeps = {
     const path = getIssueWorkspacePath(issueId);
     return path !== null && existsSync(path);
   },
+  kept: new KeptAnswers<AutoCloseOutCandidate[]>('close-out-searches'),
   changeMark: (repository) => {
     const local = gitHubLocalState();
+    if (!local) return undefined;
     const issues = local?.issuesChangedAt(repository);
     const main = local?.defaultBranch(repository);
-    return issues && main ? `${issues.value} ${main.value.sha}` : null;
+    if (issues && main) return `${issues.value} ${main.value.sha}`;
+    void local.refresh({ repository });
+    return null;
   },
 };
 
 let lastScanAt: number | null = null;
-const searches = new Map<string, { at: number; mark: string | null; found: AutoCloseOutCandidate[] }>();
+let firstScanAt: number | null = null;
+const searches = new Map<string, { at: number; mark: string | null | undefined; found: AutoCloseOutCandidate[] }>();
 
 /** Test seam: forget when the issues were last listed. */
 export function resetClosedByReferenceForTests(): void {
   lastScanAt = null;
+  firstScanAt = null;
   searches.clear();
 }
 
@@ -129,6 +144,7 @@ function isClosedByAnotherIssue(issue: IssueNode, prefix: string, slug: string):
 export async function listClosedByReferenceIssues(now: number, overrides: Partial<ClosedByReferenceDeps> = {}): Promise<AutoCloseOutCandidate[]> {
   if (lastScanAt !== null && now - lastScanAt < CLOSED_BY_REFERENCE_SCAN_MS) return [];
   lastScanAt = now;
+  firstScanAt ??= now;
   const deps: ClosedByReferenceDeps = { ...defaultDeps, ...overrides };
   const candidates: AutoCloseOutCandidate[] = [];
   const seen = new Set<string>();
@@ -137,14 +153,23 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
     const slug = `${owner}/${repo}`;
     if (seen.has(slug.toLowerCase())) continue;
     seen.add(slug.toLowerCase());
-    const last = searches.get(slug);
     const mark = deps.changeMark(slug);
-    const unchanged = last && (mark !== null && last.mark !== null ? mark === last.mark : now - last.at < UNANNOUNCED_SEARCH_MS);
+    if (!searches.has(slug)) {
+      const kept = mark ? deps.kept.get(slug, mark) : null;
+      if (kept) searches.set(slug, { at: kept.at, mark, found: kept.value });
+      else if (mark === null && now - firstScanAt < UNKNOWN_CHANGES_WAIT_MS) {
+        lastScanAt = now - CLOSED_BY_REFERENCE_SCAN_MS + UNKNOWN_CHANGES_SCAN_MS;
+        continue;
+      }
+    }
+    const last = searches.get(slug);
+    const unchanged = last && (mark && last.mark ? mark === last.mark : now - last.at < UNANNOUNCED_SEARCH_MS);
     try {
       if (!unchanged && !unreachable) {
         const found = (await openIssuesWithPullRequests(slug, deps)).filter((issue) => isClosedByAnotherIssue(issue, prefix, slug))
-          .map((issue) => ({ issueId: `${prefix}-${issue.number}`, labels: issue.labels.nodes.map(({ name }) => name) }));
+          .map((issue) => ({ issueId: `${prefix}-${issue.number}`, labels: issue.labels.nodes.map(({ name }) => name), ...(issue.updatedAt ? { updatedAt: issue.updatedAt } : {}) }));
         searches.set(slug, { at: now, mark, found });
+        if (mark) deps.kept.set(slug, mark, found);
       }
     } catch (error) {
       if (trackerGaveNoAnswer(error)) unreachable = true;
