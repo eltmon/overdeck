@@ -4,13 +4,19 @@
  * messages, merges, closes) reads GitHub first, with `decisionRead`.
  *
  * What the local state cannot say (verdict markers, the UAT verdict) is read
- * from GitHub once per change of the PR: a comment, a review, a push and a
- * check all change what `fingerprintOf` compares.
+ * from GitHub once per change of the PR: a comment, a review and a push change
+ * what `fingerprintOf` compares. A check that ends does not (PAN-7420): the local
+ * state knows the checks, and they are laid over the remembered answer. Only a
+ * failed one is read, because GitHub's answer alone has its link.
+ *
+ * The answers survive a restart under the same fingerprint. Decisions never read them.
  */
 import { gitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
+import type { KeptAnswers } from '../kept-answers.js';
+import { listFailedChecks, type FailedCheck } from './check-failures.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 import { adoptedHomePullRequest, reviewBranchFor } from '../workspace-manager/issue-members.js';
-import { emptyPrFacts, getPrFacts, type PrFacts } from './pr-facts.js';
+import { checkFactsOf, emptyPrFacts, getPrFacts, type PrFacts } from './pr-facts.js';
 import { readGitHubMemberReadyFacts } from './github-member-pr-facts.js';
 
 /** How long a failed read stands before GitHub is asked the same again. */
@@ -73,6 +79,24 @@ export function localPrFacts(issueId: string, { repository, pr }: Extract<Locate
   };
 }
 
+type Rollup = Parameters<typeof checkFactsOf>[0];
+const rowsOf = (pr: LocalPullRequest): Rollup => pr.checkRows as Rollup;
+
+/** The remembered answer with the checks as they are now. Those of the last read stand while nobody read them locally. */
+function withLocalChecks(facts: PrFacts, located: KnownPr): PrFacts {
+  if (located.kind !== 'found' || !located.pr.checksRead || facts.error !== undefined || !facts.exists || facts.headSha !== located.pr.headSha) return facts;
+  const local = checkFactsOf(rowsOf(located.pr));
+  // The local rows have no links; the read that a failure caused has them.
+  const linked = (failures: readonly FailedCheck[], read: readonly FailedCheck[] | undefined): FailedCheck[] => failures.map((failure) => {
+    const targetUrl = read?.find(({ name }) => name === failure.name)?.targetUrl;
+    return targetUrl ? { ...failure, targetUrl } : failure;
+  });
+  return {
+    ...facts, ...local,
+    checkFailures: linked(local.checkFailures, facts.checkFailures), testCheckFailures: linked(local.testCheckFailures, facts.testCheckFailures),
+  };
+}
+
 export const unknownPrFacts = (issueId: string): PrFacts => emptyPrFacts(issueId, 'the pull request is not known yet');
 
 function fingerprintOf(located: KnownPr): string {
@@ -80,8 +104,15 @@ function fingerprintOf(located: KnownPr): string {
   const { pr } = located;
   return JSON.stringify([
     located.repository, pr.key.number, pr.state, pr.isDraft, pr.headSha, pr.updatedAt, pr.mergeable, pr.reviewDecision ?? null,
-    pr.checksRead, pr.checkRows.map((row) => [row.name, row.context, row.status, row.conclusion, row.state]),
+    listFailedChecks(rowsOf(pr)).map(({ name }) => name).sort(),
   ]);
+}
+
+let kept: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
+
+/** The dashboard and the deacon each call this once, with a file of their own. */
+export function keepPullRequestAnswers(next: typeof kept): void {
+  kept = next;
 }
 
 /** One answer per issue, asked again only when its PR changed. */
@@ -90,7 +121,8 @@ export interface PerPrChange<T> {
   clear: () => void;
 }
 
-export function perPrChange<T>(failed: (answer: T, located: KnownPr) => boolean, maxEntries = 1_000): PerPrChange<T> {
+/** `name`: the answers survive a restart under it. Without one they live in memory only. */
+export function perPrChange<T>(failed: (answer: T, located: KnownPr) => boolean, name?: string, maxEntries = 1_000): PerPrChange<T> {
   const answers = new Map<string, { of: string; at: number; answer: Promise<T>; failed: boolean }>();
   return {
     get: (issueId, located, read) => {
@@ -98,9 +130,13 @@ export function perPrChange<T>(failed: (answer: T, located: KnownPr) => boolean,
       const of = fingerprintOf(located);
       const known = answers.get(key);
       if (known?.of === of && !(known.failed && Date.now() - known.at >= PREVIEW_RETRY_MS)) return known.answer;
-      const entry = { of, at: Date.now(), failed: false, answer: read() };
+      const saved = known || name === undefined ? null : kept?.get(`${name}:${key}`, of);
+      const entry = { of, at: Date.now(), failed: false, answer: saved ? Promise.resolve(saved.value as T) : read() };
       const note = (is: boolean) => { entry.failed = is; };
-      entry.answer.then((answer) => note(failed(answer, located)), () => note(true));
+      entry.answer.then((answer) => {
+        note(failed(answer, located));
+        if (!saved && !entry.failed && name !== undefined) kept?.set(`${name}:${key}`, of, answer);
+      }, () => note(true));
       answers.delete(key);
       answers.set(key, entry);
       if (answers.size > maxEntries) answers.delete(answers.keys().next().value!);
@@ -117,13 +153,12 @@ function unfinished(answer: PrFacts, located: KnownPr): boolean {
   if (!answer.exists) return true;
   if (!answer.open) return false;
   const { pr } = located;
-  return answer.headSha !== pr.headSha || (answer.mergeable === null && pr.mergeable !== null)
-    || (answer.checks === 'pending' && pr.checksRead && pr.checks !== 'pending');
+  return answer.headSha !== pr.headSha || (answer.mergeable === null && pr.mergeable !== null);
 }
 
-const facts = perPrChange<PrFacts>(unfinished);
-const strikeFacts = perPrChange<PrFacts>(unfinished);
-const memberFacts = perPrChange<PrFacts>(unfinished);
+const facts = perPrChange<PrFacts>(unfinished, 'facts');
+const strikeFacts = perPrChange<PrFacts>(unfinished, 'strike');
+const memberFacts = perPrChange<PrFacts>(unfinished, 'member');
 
 export function resetPrFactsPreviewForTests(): void {
   facts.clear();
@@ -141,7 +176,7 @@ export async function previewPrFacts(issueId: string, options: { preferBranch?: 
   if (located.kind === 'unknown') return unknownPrFacts(issueId);
   if (located.kind === 'found' && merged(located.pr)) return localPrFacts(issueId, located);
   const remembered = options.preferBranch?.startsWith('strike/') ? strikeFacts : facts;
-  return remembered.get(issueId, located, () => getPrFacts(issueId, {}, { ...options, fresh: true }));
+  return withLocalChecks(await remembered.get(issueId, located, () => getPrFacts(issueId, {}, { ...options, fresh: true })), located);
 }
 
 /** `readGitHubMemberReadyFacts` for a look that repeats: one PR by its URL. */
@@ -157,5 +192,5 @@ export async function previewMemberReadyFacts(issueId: string, url: string): Pro
   }
   const located: KnownPr = { kind: 'found', repository, pr };
   if (merged(pr)) return localPrFacts(issueId, located);
-  return memberFacts.get(`${issueId}|${repository}#${pr.key.number}`, located, () => readGitHubMemberReadyFacts(issueId, url));
+  return withLocalChecks(await memberFacts.get(`${issueId}|${repository}#${pr.key.number}`, located, () => readGitHubMemberReadyFacts(issueId, url)), located);
 }

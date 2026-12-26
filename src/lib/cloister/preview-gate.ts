@@ -11,6 +11,7 @@ import { perPrChange, previewPrFacts } from './pr-facts-preview.js';
 const reviews = perPrChange<GitHubReviewsAtHead>(
   // Read before GitHub caught up with a push that the local state already shows.
   (read, located) => located.kind === 'found' && read.headRefOid?.toLowerCase() !== located.pr.headSha?.toLowerCase(),
+  'reviews',
 );
 
 export function resetPreviewGateForTests(): void {

@@ -3,6 +3,7 @@
  * (`lib/kept-answers.ts`). A peer shares the home and must not write the files.
  */
 import { KeptAnswers } from '../../../lib/kept-answers.js';
+import { keepPullRequestAnswers } from '../../../lib/cloister/pr-facts-preview.js';
 import { keepMembershipAnswers } from '../../../lib/pipeline-membership-local.js';
 import { keepWatchedCi } from './red-main-watch.js';
 
@@ -14,6 +15,7 @@ export function startKeptAnswers(options: { isPeerDashboard: boolean }): void {
   ci = new KeptAnswers('ci');
   keepWatchedCi(ci);
   keepMembershipAnswers(new KeptAnswers('membership'));
+  keepPullRequestAnswers(new KeptAnswers('pull-requests'));
 }
 
 /** For the CI refill, which is told when it starts. */
