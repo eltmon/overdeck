@@ -58,6 +58,7 @@ import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js'
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { findProjectKeyByPath } from '../../../lib/projects/project-key.js';
+import { agentsWithRemoteState } from '../../../lib/remote/remote-agents.js';
 import { listExternalCandidates, type ExternalDirectoryCandidate } from './agent-directory-external.js';
 import { SUBAGENT_WORKING_MTIME_MS, listAgentSubagents, listTranscriptSubagents } from './agent-subagents.js';
 import { getBackendPanes } from './backend-inventory.js';
@@ -451,6 +452,11 @@ function keepWithAncestors(all: readonly DirectoryEntry[], kept: Set<string>): D
 }
 
 /** Steps 1–6: every entry the directory can show, before any window or scope. */
+/** One fact for each of these agents, by agent id. */
+async function readEach<T>(states: readonly AgentState[], read: (state: AgentState) => Promise<T>): Promise<Map<string, T>> {
+  return new Map(await Promise.all(states.map(async (state): Promise<[string, T]> => [state.id, await read(state)])));
+}
+
 async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Promise<DirectoryEntry[]> {
   const readRemoteState = deps.readRemoteState ?? defaultReadRemoteState;
   const projectKeyForIssue = perBuild(deps.projectKeyForIssue ?? defaultProjectKeyForIssue);
@@ -473,20 +479,20 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
   const natives = states.filter((state) => !state.id.startsWith('conv-'));
   const latestReportAt = deps.latestWorkerReportAt ?? defaultLatestWorkerReportAt;
   const readWorkerName = deps.readWorkerName ?? defaultReadWorkerName;
+  // PAN-7423: the folder holds thousands of ended agents, and a handful have a remote state. Only these are opened.
+  const withRemoteState = deps.readRemoteState ? null : agentsWithRemoteState();
   const [remotes, workerFacts] = await Promise.all([
-    Promise.all(natives.map((state) => readRemoteState(state.id))),
-    Promise.all(natives.map(async (state) => state.role === 'worker'
-      ? {
-          reportAt: await latestReportAt(state.id).catch(() => null),
-          name: await readWorkerName(state.id).catch(() => null),
-        }
-      : null)),
+    readEach(natives.filter((state) => !withRemoteState || withRemoteState.has(state.id)), (state) => readRemoteState(state.id)),
+    readEach(natives.filter((state) => state.role === 'worker'), async (state) => ({
+      reportAt: await latestReportAt(state.id).catch(() => null),
+      name: await readWorkerName(state.id).catch(() => null),
+    })),
   ]);
-  natives.forEach((state, index) => {
+  natives.forEach((state) => {
     const matching = panes.filter((pane) => pane.agentId === state.id || (!pane.agentId && pane.id === state.id));
     const pane = matching.find((candidate) => candidate.state !== 'exited') ?? matching[0];
     for (const claimed of matching) claimedPanes.add(claimed);
-    const remoteState = remotes[index];
+    const remoteState = remotes.get(state.id) ?? null;
     const remote = remoteState?.location === 'remote';
     // A remote agent's terminal is on the Fly VM: unknown while it runs, stopped once
     // remote-state.json says it stopped or failed, so it windows out (D3/D4).
@@ -497,7 +503,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
       remoteState?.status === 'stopped' || remoteState?.status === 'error'
       || stateStoppedSinceRemoteStart(state, remoteState?.startedAt ?? null)
     );
-    const worker = workerFacts[index];
+    const worker = workerFacts.get(state.id);
     const localState = worker ? workerState(pane, worker.reportAt) : paneState(pane);
     const pause = pauseFacts(state);
     const entry: DirectoryEntry = {
