@@ -429,18 +429,6 @@ for it — it never changes which one is selected.
 
 ---
 
-## `pan sync` xBRIEF Disagreement Detection
-
-`pan sync` detects state disagreements between the xBRIEF lifecycle, issue tracker, and workspace state:
-
-| Check | Meaning | Suggested Fix |
-|-------|---------|---------------|
-| Active xBRIEF but GitHub issue is closed | Work artifact out of sync with tracker | `pan scope complete <ID>` or `pan scope cancel <ID>` |
-| Completed xBRIEF but workspace still exists | Stale workspace after merge | Clean up workspace |
-| Workspace exists but no active xBRIEF | Missing lifecycle entry | `pan scope approve <ID>` |
-
----
-
 ## How Overdeck Uses xBRIEF
 
 1. **PRD authored** — a human or planning agent writes a PRD to `.pan/drafts/`.
