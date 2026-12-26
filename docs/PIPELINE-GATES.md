@@ -5196,8 +5196,10 @@ running is skipped and logged, never stacked.
       the issue and the set of missed rows, so the event store's
       idempotency key keeps it to one post across scans and deacon
       restarts, and a different set of misses posts again. A miss or a
-      failure after the gate backs the issue off for 30 minutes, and a scan
-      runs at most 3 close-outs.
+      failure after the gate backs the issue off for 30 minutes, and a miss
+      keeps doing so over a deacon restart while nothing about the issue
+      changed. A scan examines at most 3 issues at GitHub, the least recently
+      examined first, so it also closes at most 3 (PAN-7441).
 17. `watchStartableOrderItems` (`cloister/flywheel-startable-watch.ts`,
     PAN-6956) runs right after `watchFlywheelLoop`. It catches a loop that
     keeps ticking but leaves order-book items at "Starts next". It reads the

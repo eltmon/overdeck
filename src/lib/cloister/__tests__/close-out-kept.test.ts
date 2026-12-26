@@ -10,15 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KeptAnswers } from '../../kept-answers.js';
 import type { CloseOutHold } from '../../lifecycle/close-out-holds.js';
 import {
-  AUTO_CLOSE_OUT_RETRY_MS, AUTO_CLOSE_OUT_SCAN_INTERVAL_MS, KEPT_WAIT_MAX_MS, UNKNOWN_CHANGES_WAIT_MS,
+  AUTO_CLOSE_OUT_MAX_PER_PASS, AUTO_CLOSE_OUT_RETRY_MS, AUTO_CLOSE_OUT_SCAN_INTERVAL_MS, KEPT_WAIT_MAX_MS, UNKNOWN_CHANGES_WAIT_MS,
   __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues, type AutoCloseOutDeps, type KeptCloseOut,
 } from '../auto-close-out-patrol.js';
 
 const MINUTE = 60_000;
 const START = Date.parse('2026-12-26T20:00:00Z');
+/** Longer than the passes a first life needs. */
+const DELAY_MINUTES = 180;
+const LONG_AGO = new Date(START - (DELAY_MINUTES + 30) * MINUTE).toISOString();
 const HELD: CloseOutHold[] = [{ kind: 'partial', text: '#1 merged without closing it' }];
 const ids = (from: number, count: number) => Array.from({ length: count }, (_, i) => `PAN-${from + i}`);
-/** Merged an hour and more ago, so the delay is over, but something says that they are not finished. */
+/** Merged so long ago that the delay is over, but something says that they are not finished. */
 const held = ids(100, 11);
 /** Merged just now: they wait for the delay. */
 const fresh = ids(200, 11);
@@ -34,12 +37,12 @@ let holdsOf: (issueId: string) => CloseOutHold[];
 
 function makeDeps() {
   return {
-    readSettings: async () => ({ auto: true, delayMinutes: 60 }),
+    readSettings: async () => ({ auto: true, delayMinutes: DELAY_MINUTES }),
     listCandidates: async () => [...held, ...fresh].map((issueId) => ({ issueId, labels: ['verifying-on-main'], updatedAt: updatedAt.get(issueId) ?? 'u1' })),
     issuePause: () => 'unpaused' as const,
     changeMark: vi.fn((candidate: { issueId: string; updatedAt?: string }) => (marks === 'known' ? { updatedAt: candidate.updatedAt!, pullRequests: naming.get(candidate.issueId) ?? [] } : marks)),
     kept: new KeptAnswers<KeptCloseOut>('close-out', { path: join(dir, 'kept.json'), now: () => now }),
-    readMerge: vi.fn(async (issueId: string) => ({ mergedAt: new Date(held.includes(issueId) ? START - 90 * MINUTE : START - MINUTE).toISOString(), closedBy: 1 })),
+    readMerge: vi.fn(async (issueId: string) => ({ mergedAt: held.includes(issueId) ? LONG_AGO : new Date(START - MINUTE).toISOString(), closedBy: 1 })),
     resolveContext: (issueId: string) => ({ issueId, projectPath: '/repo', github: { owner: 'o', repo: 'r', number: 1 } }),
     workspacePath: () => null,
     checkDeploy: vi.fn(),
@@ -55,10 +58,18 @@ type Deps = ReturnType<typeof makeDeps>;
 const run = (deps: Deps) => autoCloseOutVerifiedIssues(now, deps as unknown as AutoCloseOutDeps);
 const readIssues = (deps: Deps) => [...new Set([...deps.readMerge.mock.calls.map(([id]) => id), ...deps.readHolds.mock.calls.map(([ctx]) => ctx.issueId)])];
 
-/** A deacon that has looked once, and stopped. */
+/** As many passes as `issues` need, when each examines a few. */
+async function runAll(deps: Deps, issues: number): Promise<void> {
+  for (let left = issues; left > 0; left -= AUTO_CLOSE_OUT_MAX_PER_PASS) {
+    await run(deps);
+    now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+  }
+}
+
+/** A deacon that has examined every issue once, and stopped. */
 async function firstLife(): Promise<void> {
   const deps = makeDeps();
-  await run(deps);
+  await runAll(deps, 22);
   expect(readIssues(deps)).toHaveLength(22);
   await deps.kept.flush();
   __resetAutoCloseOutPatrolForTests();
@@ -115,11 +126,11 @@ describe('the close-out after a restart', () => {
   it('does not keep that no merged pull request was found when the read failed', async () => {
     const failing = makeDeps();
     failing.readMerge.mockImplementation(async () => ({ waitingOn: 'the pull request could not be read: offline', unread: true }) as never);
-    await run(failing);
+    await runAll(failing, 22);
     await failing.kept.flush();
     __resetAutoCloseOutPatrolForTests();
     const deps = makeDeps();
-    await run(deps);
+    await runAll(deps, 22);
     expect(readIssues(deps)).toHaveLength(22);
   });
 
@@ -129,6 +140,10 @@ describe('the close-out after a restart', () => {
     const deps = makeDeps();
     deps.listCandidates = async () => [{ issueId: 'PAN-100', labels: ['verifying-on-main'], updatedAt: 'u1' }];
     await run(deps);
+    // Only its age counts against it, so not in the first pass after the start (PAN-7441).
+    expect(readIssues(deps)).toEqual([]);
+    now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+    await run(deps);
     expect(readIssues(deps)).toEqual(['PAN-100']);
   });
 
@@ -136,7 +151,7 @@ describe('the close-out after a restart', () => {
     holdsOf = (issueId) => (held.includes(issueId) ? [...HELD, { kind: 'unreadable', text: 'could not read the pushed branches' }] : []);
     await firstLife();
     const deps = makeDeps();
-    await run(deps);
+    await runAll(deps, held.length);
     expect(readIssues(deps)).toEqual(held);
   });
 
@@ -149,7 +164,7 @@ describe('the close-out after a restart', () => {
     await run(deps);
     expect(readIssues(deps)).toEqual([]);
     now += UNKNOWN_CHANGES_WAIT_MS;
-    await run(deps);
+    await runAll(deps, held.length);
     expect(readIssues(deps)).toEqual(held);
   });
 
@@ -157,13 +172,102 @@ describe('the close-out after a restart', () => {
     await firstLife();
     marks = undefined;
     const deps = makeDeps();
-    await run(deps);
+    await runAll(deps, held.length);
     expect(readIssues(deps)).toEqual(held);
+  });
+
+  it('examines at most 3 issues in a pass, and the others in the next ones, when all changed (PAN-7441)', async () => {
+    await firstLife();
+    const ten = held.slice(0, 10);
+    for (const issueId of ten) updatedAt.set(issueId, 'u2');
+    const deps = makeDeps();
+    const counts: number[] = [];
+    for (let pass = 0; pass < 5; pass += 1) {
+      const before = readIssues(deps).length;
+      await run(deps);
+      counts.push(readIssues(deps).length - before);
+      now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+    }
+    expect(counts).toEqual([3, 3, 3, 1, 0]);
+    expect(readIssues(deps)).toEqual(ten);
+  });
+
+  it('examines every issue in turn, also when nothing can be kept and the first ones are due again (PAN-7441)', async () => {
+    marks = undefined;
+    const many = ids(300, 25);
+    const deps = makeDeps();
+    deps.listCandidates = async () => many.map((issueId) => ({ issueId, labels: ['verifying-on-main'], updatedAt: 'u1' }));
+    deps.readMerge.mockImplementation(async () => ({ mergedAt: LONG_AGO, closedBy: 1 }));
+    deps.readHolds.mockImplementation(async () => HELD);
+    await runAll(deps, 27);
+    expect(readIssues(deps)).toEqual(many);
+  });
+
+  describe('a missed Definition of Done (PAN-7441)', () => {
+    const missed = async (ctx: { issueId: string }) => ({
+      workflow: 'close-out', issueId: ctx.issueId, success: false, duration: 1, steps: [],
+      dodGate: { rows: [{ id: 'main-verify', num: 6, title: 'main', status: 'miss', expected: '', observed: 'main CI red' }], passed: false, misses: ['main-verify'], accepted: [] },
+    });
+    const one = async () => [{ issueId: 'PAN-300', labels: ['verifying-on-main'], updatedAt: updatedAt.get('PAN-300') ?? 'u1' }];
+    const deps = (runCloseOut: unknown = missed) => {
+      const made = makeDeps();
+      made.listCandidates = one;
+      made.readMerge.mockImplementation(async () => ({ mergedAt: LONG_AGO, closedBy: 1 }));
+      made.runCloseOut.mockImplementation(runCloseOut as never);
+      return made;
+    };
+    const restart = async (last: Deps) => {
+      await last.kept.flush();
+      __resetAutoCloseOutPatrolForTests();
+    };
+
+    it('is kept over a restart until its next try is due, and tried again then', async () => {
+      const before = deps();
+      await run(before);
+      expect(before.runCloseOut).toHaveBeenCalledTimes(1);
+      await restart(before);
+      now += 10 * MINUTE;
+      const after = deps();
+      expect(await run(after)).toEqual(['auto-close-out: PAN-300 stays open, DoD missed main-verify']);
+      now += 15 * MINUTE;
+      await run(after);
+      expect(readIssues(after)).toEqual([]);
+      now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+      await run(after);
+      expect(after.runCloseOut).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not tried in the first pass after a long stop, but in the second', async () => {
+      const before = deps();
+      await run(before);
+      await restart(before);
+      now += 8 * 60 * MINUTE;
+      const after = deps();
+      await run(after);
+      expect(readIssues(after)).toEqual([]);
+      now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+      await run(after);
+      expect(after.runCloseOut).toHaveBeenCalledTimes(1);
+    });
+
+    it('is tried at once when the issue changed, and a close-out that failed otherwise is not kept', async () => {
+      const before = deps();
+      await run(before);
+      await restart(before);
+      updatedAt.set('PAN-300', 'u2');
+      const failing = deps(async (ctx: { issueId: string }) => ({ workflow: 'close-out', issueId: ctx.issueId, success: false, duration: 1, steps: [{ step: 'teardown', success: false, skipped: false }] }));
+      await run(failing);
+      expect(failing.runCloseOut).toHaveBeenCalledTimes(1);
+      await restart(failing);
+      const after = deps();
+      await run(after);
+      expect(after.runCloseOut).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('asks GitHub right before it closes one, and leaves it open without its word', async () => {
     await firstLife();
-    now += 61 * MINUTE;
+    now += (DELAY_MINUTES + 1) * MINUTE;
     const refused = makeDeps();
     refused.listCandidates = async () => [{ issueId: 'PAN-200', labels: ['verifying-on-main'], updatedAt: 'u1' }];
     refused.readOpenLabels.mockResolvedValue(null);

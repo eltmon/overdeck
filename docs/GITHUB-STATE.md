@@ -15,11 +15,11 @@ Overdeck asks GitHub rarely, never in bursts, and not at all while it cannot be 
 |---|---|---|---|
 | `foreground` | the operator waits for it, or it guards an action (merge, review, close-out), and every write | sent | tried, because a stale "offline" must not block a person |
 | `pulse` | the few reads that keep the state current | sent | held back until the next probe |
-| `background` | everything else | refused | refused |
+| `background` | everything else; after a start it waits, see [Before the first answer](#before-the-first-answer) | refused | refused |
 
 The lane comes from the call, else from the nearest `withNetworkLane`, else from the GitHub caller (`laneForGitHubCaller`), else it is `background`. In the CLI everything is `foreground`. Wrap a route that answers a page the operator opened in `withNetworkLane('foreground', …)`, and make sure that page does not ask on a timer.
 
-A call that was not sent throws `NetworkPausedError` with `reason` (`offline`, `low-data` or `busy`) and `until`. That is never a statement about the thing asked for. `isNoAnswer(error)` (`src/lib/github-quota/no-answer.ts`) is the one test for "GitHub did not answer". Such a call must not be tried again through another program.
+A call that was not sent throws `NetworkPausedError` with `reason` (`offline`, `low-data`, `busy`, or `not-yet` while it is not known what changed since the start) and `until`. That is never a statement about the thing asked for. `isNoAnswer(error)` (`src/lib/github-quota/no-answer.ts`) is the one test for "GitHub did not answer". Such a call must not be tried again through another program.
 
 ### Slots
 
@@ -41,7 +41,7 @@ A dashboard that starts in low-data mode resumes no agents and rebuilds no works
 
 | Situation | A pulse every |
 |---|---|
-| Normal | 5 min |
+| Normal | 5 min, the first one at the start |
 | Webhooks arrive for every active repository | 15 min |
 | Low-data mode | 15 min |
 | No dashboard page open and no agent running | 30 min |
@@ -50,7 +50,7 @@ A dashboard that starts in low-data mode resumes no agents and rebuilds no works
 
 The longest of the first four that apply counts. "Webhooks arrive" means that the relay runs and the repository sent a webhook in the last 24 hours. "Active" means that it has an open pull request or somebody waits on it.
 
-These ask for a pulse early, and share one: an opened page whose data is over 1 minute old (5 minutes in low-data mode), a `refresh()`, and the end of an outage. Between two such pulses are at least 30 seconds. A webhook that leaves a review decision or `mergeable` open asks for one 10 seconds later. For repositories nobody waits on, these are at least 2 minutes apart, and in low-data mode they wait for the next full pulse.
+These ask for a pulse early, and share one: a `refresh()` and the end of an outage. Between two such pulses are at least 30 seconds. An opened page only makes the reader judge the table again: a pulse goes out if the last one is as old as the row for an open page allows. A webhook that leaves a review decision or `mergeable` open asks for one 10 seconds later. For repositories nobody waits on, these are at least 2 minutes apart, and in low-data mode they wait for the next full pulse.
 
 A pulse says which few things need a read of their own. These are REST requests with an ETag where they repeat, one at a time:
 
@@ -62,12 +62,25 @@ A pulse says which few things need a read of their own. These are REST requests 
 
 **Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads. A repository with more than 1,000 open pull requests is not tracked.
 
+## Before the first answer
+
+What was known before a stop is kept, and the first pulse says what changed since. So until GitHub has answered it, an automatic read would mostly ask for what is known already (PAN-7441). The **first answer** is the first pulse after a start that GitHub answered for all tracked repositories.
+
+- **The first pulse goes out at once.** Automatic reads wait for its answer: every call in the `background` lane, at the door (`src/lib/network/first-answer.ts`), and every `decisionRead`, because a timer's decision from before the answer rests on old facts. `foreground` calls, writes and the pulse itself are sent without waiting.
+- **They wait at most 10 seconds,** counted once from the moment the pulse was asked for, not for each call. After that, or as soon as the pulse failed, they end as "not known": `NetworkPausedError` with the reason `not-yet`, for which `isNoAnswer` is true. That goes on until a pulse is answered. There is no time after which readers ask on their own.
+- **Two exceptions,** because waiting cannot help: the reader is off or has no repository to ask about, and the pulse failed twice in a row because `gh` has no valid login. Then reads go out as if nothing were held.
+- **One repository without an answer,** while the pulse itself came, holds nobody. The close-out waits 15 minutes for it, counted from its first look, and then asks. Otherwise the issues of a repository that the `gh` user cannot read would never close.
+- **The door is only the safety net.** A call held there was already decided on. A patrol that chooses what to ask by what changed must wait before it chooses: start it through `whenGitHubKnown(pass)` (`local-state.ts`). It runs the patrol once the answer is there, skips this tick when there is none, and starts it at once where no GitHub state is served. A new patrol uses it too. The deacon does so for the closed-issue reaper and the automatic close-out; its other routines are not held up.
+
+The CLI and a peer dashboard hold nothing.
+
 ## Reading the state
 
 `gitHubLocalState()` (`local-state.ts`) answers from memory. `openPullRequests`, `finishedPullRequests`, `pullRequest`, `pullRequestByHead`, `issuesChangedAt` and `defaultBranch` each return `{ value, confirmedAt, restored }` or **null**.
 
 - **Null means "not known".** It never means none, closed, merged or green. The caller shows it as unknown, or asks GitHub.
-- An empty array is an answer: GitHub said there are none.
+- An empty array is an answer: GitHub said there are none. So is `NO_ISSUES` (`'none'`) from `issuesChangedAt`: the repository has no issues.
+- `current()` is false until the first answer after a start, and in the deacon also while its copy is too old.
 - `checksRead: false` on a pull request means that nobody read its checks. Its `checks: 'pending'` says nothing then.
 - `refresh()` asks for a pulse, `hold(repository)` keeps a repository in the waited-on cadence, `onChange` reports changed repositories.
 - The function itself returns null in a process without a provider and in `off` mode.
@@ -81,7 +94,7 @@ The local state has no age limit: it can be hours old while GitHub answers other
 - **A red main** also holds a merge whose text cannot be read.
 - **A `.venv`** is deleted only when the tracker says closed now or GitHub says merged now (`isIssueFinishedNow`). Silence keeps it.
 
-**The deacon** has a copy (`remote-local-state.ts`): it asks the dashboard's `GET /api/github/local-state` over localhost every 30 seconds. Without an answer for 90 seconds, everything in the copy is null. The dashboard ends a hold that the deacon has not renewed for 90 seconds. A peer dashboard has no reader, because it receives no webhooks.
+**The deacon** has a copy (`remote-local-state.ts`): it asks the dashboard's `GET /api/github/local-state` over localhost every 30 seconds. Until the dashboard has its first answer, the deacon sends `first=1`: the route then answers after the first pulse, or after 10 seconds with `waiting: true`, and the deacon asks again 5 seconds later. Its own automatic reads wait meanwhile. Without an answer for 90 seconds, everything in the copy is null, and the reaper and the close-out do not start. The dashboard ends a hold that the deacon has not renewed for 90 seconds. A peer dashboard has no reader, because it receives no webhooks.
 
 **The saved file.** `~/.overdeck/github-quota/state.json` keeps the last state, written at most every 30 seconds and used for 7 days. After a start, `gitHubLocalStateForDisplay()` answers from it with `restored: true` until GitHub confirms it. Only a page that shows its age may use that; `gitHubLocalState()` returns null instead. One thing is reused: the check rows of a head commit that had passed, when the pulse says that this commit still passes.
 
@@ -108,12 +121,14 @@ The top bar has one item (`NetworkStatusChip.tsx`, texts in `lib/networkStatus.t
 
 ### What survives a restart (PAN-7419)
 
-What was known before the stop is still true until the pulse says that something changed. So three readers keep their answers in `~/.overdeck/github-quota/kept-<name>.json`, each under a mark, and ask GitHub again only when the mark moved. An entry older than 7 days is dropped. The files are a cache: without them everything is asked once more.
+What was known before the stop is still true until the pulse says that something changed. So these readers keep their answers in `~/.overdeck/github-quota/kept-<name>.json`, each under a mark, and ask GitHub again only when the mark moved. An entry older than 7 days is dropped. The files are a cache: without them everything is asked once more.
 
 | File (who writes it) | Answers | Mark |
 |---|---|---|
-| `kept-close-out` (deacon) | The merge of a waiting issue; why it waits | None, a merge stays; the issue's `updatedAt` and the pull requests that name it, for at most 6 hours |
-| `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch |
+| `kept-close-out` (deacon) | The merge of a waiting issue; why it waits | None, a merge stays; the issue's `updatedAt` and the pull requests that name it, those of every member project included, for at most 6 hours, a missed Definition of Done for 30 minutes |
+| `kept-close-out-listings` (deacon) | The open issues labelled `verifying-on-main` | Newest issue change, `none` without issues |
+| `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch, `none` for a repository without one |
+| `kept-reaped-issues` (deacon) | Closed issues whose leftovers were removed | Newest issue change; within 6 hours of the removal, none |
 | `kept-membership` (dashboard) | The issue lists, issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch |
 | `kept-ci` (dashboard) | Settled CI of a default branch, also "no such workflow" | Its head, its checks and the dashboard's CI record |
 
@@ -121,7 +136,9 @@ What was known before the stop is still true until the pulse says that something
 - A red, an unfinished or a failed answer is never kept, and neither is a reason that could not be read.
 - Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
 - One read of changes answers both issue lists of a gather, only while it is on its way and only for the same state of the issues. An answer from before a change is never kept as the state after it.
-- While the pulse has not said yet what changed, the close-out waits, for at most 15 minutes. Then it asks as if nothing had been kept.
+- A repository that the first pulse did not answer for is waited for 15 minutes; then the close-out asks as if nothing had been kept.
+- What is old is spread out. In the first pass after a start the close-out still believes a reason that only became too old, and a pass examines at most 3 issues at GitHub, the least recently examined first.
+- An entry of the reaper only makes it skip a folder. When an agent or a session of the issue runs, it asks the tracker all the same.
 - A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later.
 
 `second-start.test.ts` starts a simulated home twice and counts the reads.
@@ -152,10 +169,12 @@ The store publishes `github.pr_state_changed` and `github.ci_state_changed` over
 | Part | File |
 |---|---|
 | Door, lanes, slots | `src/lib/network/network-call.ts` |
+| The wait for the first answer | `src/lib/network/first-answer.ts` |
 | Breaker, what counts as a connection failure | `src/lib/network/breaker.ts`, `failure.ts` |
 | Data mode and its setting | `src/lib/network/data-mode.ts`, `data-mode-setting.ts`, `config.ts` |
 | What a low-data start held | `src/lib/network/start-hold.ts` |
 | Answers kept over a restart | `src/lib/kept-answers.ts` |
+| Marks of the close-out's lists and the reaper | `src/lib/cloister/repository-mark.ts` |
 | Conditional REST door, `gh` user token | `src/lib/github-quota/github-rest.ts`, `user-token.ts` |
 | Store, records, webhook reducers | `src/lib/github-state/store.ts`, `types.ts`, `reducers.ts` |
 | Pulse, reader, detail reads, interest set | `src/lib/github-state/pulse.ts`, `reader.ts`, `detail-reads.ts`, `interest.ts` |
