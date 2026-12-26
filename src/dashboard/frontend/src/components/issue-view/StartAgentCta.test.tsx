@@ -10,7 +10,9 @@ const refreshDashboardState = vi.fn();
 vi.mock('../IssueActionMenu/useIssueActions', () => ({ useIssueActions: (...args: unknown[]) => useIssueActions(...args) }));
 vi.mock('../shared/ModelPicker', () => ({
   useAvailableModels: () => ({ groups: [], defaultModel: 'claude-sonnet-5', harnessPolicy: undefined }),
-  ModelHarnessPicker: () => <div>model picker</div>,
+  ModelHarnessPicker: ({ onModelChange }: { onModelChange: (id: string, row?: { harness?: string }) => void }) => (
+    <div>model picker<button type="button" onClick={() => onModelChange('gemini-4-argon', { harness: 'antigravity' })}>pick Gemini</button></div>
+  ),
 }));
 vi.mock('../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: () => Promise.resolve({ 'content-type': 'application/json' }) }));
 vi.mock('../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: (...args: unknown[]) => refreshDashboardState(...args) }));
@@ -131,6 +133,23 @@ describe('StartAgentCta', () => {
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Spawn failed');
+  });
+
+  it('sends the harness of the picked row, and none without a pick (PAN-7431)', async () => {
+    setState({ start: true });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
+    const body = (call: number) => JSON.parse(String(fetchMock.mock.calls[call]?.[1]?.body)) as Record<string, unknown>;
+    renderCta();
+    fireEvent.click(screen.getByRole('button', { name: 'Overrides' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Override default harness and model' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(body(0)).toEqual({ issueId: 'PAN-2499', projectId: 'overdeck', model: 'claude-sonnet-5' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'pick Gemini' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start work agent' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(body(1)).toMatchObject({ model: 'gemini-4-argon', harness: 'antigravity' });
   });
 
   it('preserves the cockpit model and harness override panel', () => {

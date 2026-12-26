@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -79,5 +79,28 @@ describe('startPlanningForIssue harness-gate ordering (PAN-1837 review fix)', ()
     expect(github.getIssue).not.toHaveBeenCalled();
     expect(rally.getIssue).not.toHaveBeenCalled();
     expect(existsSync(join(overdeckHome, 'agents', 'planning-pan-1837', 'state.json'))).toBe(false);
+  });
+
+  it.each([
+    ['an explicit other harness', { harness: 'claude-code', model: 'gemini-4-argon' }, '', 'Gemini models run only through Antigravity. Select the Antigravity harness.'],
+    ['a model Antigravity does not serve', { model: 'gemini-3.5-flash-lite' }, '', 'Antigravity does not serve gemini-3.5-flash-lite'],
+    ['a saved other harness and the plan role model', {}, 'roles:\n  plan:\n    model: gemini-4-argon\nmodels:\n  providers:\n    google:\n      enabled: true\n      harness: pi\n', 'Settings → Providers → Google still selects pi'],
+  ])('refuses a Gemini plan with %s before any write (PAN-7431)', async (_name, body, configYaml, reason) => {
+    // The config path is fixed when the module loads, so it is the test run's home, not this test's.
+    const configPath = join(previousOverdeckHome!, 'config.yaml');
+    if (configYaml) writeFileSync(configPath, configYaml);
+    const lifecycle = { transitionTo: vi.fn(), addLabel: vi.fn() };
+    const eventStore = { append: vi.fn() };
+    const github = { getIssue: vi.fn(), getComments: vi.fn() };
+    const response = await Effect.runPromise(startPlanningForIssue({
+      id: 'PAN-7431', body, eventStore, linear: { getIssue: vi.fn() }, github, rally: {}, lifecycle, startedBy: 'test',
+    })).finally(() => rmSync(configPath, { force: true }));
+
+    expect(response.status).toBe(400);
+    expect(readJson(response as unknown as { body?: unknown }).error).toContain(reason);
+    expect(github.getIssue).not.toHaveBeenCalled();
+    expect(lifecycle.transitionTo).not.toHaveBeenCalled();
+    expect(eventStore.append).not.toHaveBeenCalled();
+    expect(existsSync(join(overdeckHome, 'agents', 'planning-pan-7431', 'state.json'))).toBe(false);
   });
 });

@@ -341,6 +341,37 @@ describe('settings-api', () => {
       expect(result.errors).toContain('Missing providers configuration');
     });
 
+    describe('a Google harness other than Antigravity (PAN-7431)', () => {
+      const message = 'models.provider_harnesses.google is pi. Gemini models run only through Antigravity. Select the Antigravity harness.';
+      const withGoogle = (harness: string) => ({
+        ...validSettings,
+        models: { ...validSettings.models, provider_harnesses: { google: harness } },
+      }) as ApiSettingsConfig;
+
+      it('is an error when the save sets it anew', () => {
+        const result = validateSettingsApi(withGoogle('pi'));
+        expect(result.valid).toBe(false);
+        expect(result.errors).toEqual([message]);
+      });
+
+      it('is only a warning when the save carries the value that is already stored', () => {
+        const stored = vi.mocked(loadConfigSync)();
+        vi.mocked(loadConfigSync).mockReturnValue({ ...stored, config: { ...stored.config, providerHarnesses: { google: 'pi' } } });
+        try {
+          const result = validateSettingsApi(withGoogle('pi'));
+          expect(result).toMatchObject({ valid: true, errors: [] });
+          expect(result.warnings).toContain(message);
+          expect(validateSettingsApi(withGoogle('codex')).valid).toBe(false);
+        } finally {
+          vi.mocked(loadConfigSync).mockReturnValue(stored);
+        }
+      });
+
+      it('accepts antigravity and the default', () => {
+        for (const harness of ['antigravity', '']) expect(validateSettingsApi(withGoogle(harness))).toMatchObject({ valid: true });
+      });
+    });
+
     it('should reject invalid gemini thinking level', () => {
       const invalid = {
         ...validSettings,

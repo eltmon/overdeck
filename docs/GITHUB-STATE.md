@@ -129,7 +129,7 @@ What was known before the stop is still true until the pulse says that something
 | `kept-close-out-listings` (deacon) | The open issues labelled `verifying-on-main` | Newest issue change, `none` without issues |
 | `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch, `none` for a repository without one |
 | `kept-reaped-issues` (deacon) | Closed issues whose leftovers were removed | Newest issue change; within 6 hours of the removal, none |
-| `kept-membership` (dashboard) | The issue lists, issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch |
+| `kept-membership` (dashboard) | Issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch, or the newest merges since it was read |
 | `kept-ci` (dashboard) | Settled CI of a default branch, also "no such workflow" | Its head, its checks and the dashboard's CI record |
 | `kept-pull-requests` (dashboard), `kept-pull-requests-deacon` (deacon) | What a look knows of a pull request: facts, verdicts, reviews | Its head, state, draft, `updatedAt` and decision |
 | `kept-pull-requests` (dashboard) | The checks card of an issue page; the last 100 finished pull requests of a repository | The same and its checks; none, but only while the first pulse reaches back to them |
@@ -142,12 +142,19 @@ What was known before the stop is still true until the pulse says that something
 - A kept answer may make Overdeck wait or show something. Whatever closes, merges or deletes asks GitHub right before.
 - A red, an unfinished or a failed answer is never kept, and neither is a reason that could not be read.
 - Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
-- One read of changes answers both issue lists of a gather, only while it is on its way and only for the same state of the issues. An answer from before a change is never kept as the state after it.
 - The CI of a default branch is kept only when it has settled and is not red, so a red main is read after every start.
 - A repository that the first pulse did not answer for is waited for 15 minutes; then the close-out asks as if nothing had been kept.
 - What is old is spread out. In the first pass after a start the close-out still believes a reason that only became too old, and a pass examines at most 3 issues at GitHub, the least recently examined first.
 - An entry of the reaper only makes it skip a folder. When an agent or a session of the issue runs, it asks the tracker all the same.
 - A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later. `pan close` and the dashboard's **Close Out** never read what is kept.
+
+The issue lists of the pipeline are kept in `cache.db` (`open-issues`, one list per repository, `src/lib/open-issue-list.ts`), with the numbers known to be closed or no issue (`known-closed-issues`). Their mark is the newest issue change too (PAN-7442):
+
+- A repository whose mark did not move costs no request, also after a restart.
+- Repositories that changed are asked about together. The first gather that needs an answer sends one GraphQL question for all of them, and the others find theirs ready. It brings the changed issues with labels and state, the open count and the newest merges. More than 20 issue lists go into a second request; only a repository with more than 100 changes needs further pages.
+- An answer holds only for the mark it was asked under. One that is older than the mark is asked for once more after 2 seconds; then the repository is unknown. A list that could not be read to the end is unknown too, never short.
+- A count that does not fit the list is given 60 seconds to settle. Only then all open issues are read, which finds a deleted or moved issue.
+- A renamed label moves no mark. All issues with a label the pipeline reads are asked for once a day, at the earliest 10 minutes after a start.
 
 `second-start.test.ts` starts a simulated home twice and counts the reads.
 

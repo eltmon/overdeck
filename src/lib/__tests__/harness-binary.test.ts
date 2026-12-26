@@ -27,6 +27,7 @@ import {
   resolveExecutable,
   resolveExecutableDetailed,
 } from '../harness-binary.js';
+import { GeminiHarnessError, POLICY_RUNTIME_NAMES } from '../harness-policy.js';
 
 function executableAccess(executablePaths: readonly string[]) {
   const executable = new Set(executablePaths);
@@ -324,6 +325,19 @@ describe('prepareHarnessLaunch', () => {
       binaryPath: '/home/test/.local/bin/claude',
       pathExport: "export PATH='/home/test/.local/bin':\"$PATH\"",
     });
+  });
+
+  it('refuses a Gemini model on every harness but Antigravity before it looks for a binary (PAN-7431)', async () => {
+    const accessExecutable = executableAccess(['/usr/bin/agy']);
+    const options = { model: 'gemini-4-argon', pathValue: '/usr/bin', home: '/home/test', accessExecutable, runCommand: vi.fn(async () => ''), allowLoginShell: false };
+    for (const harness of POLICY_RUNTIME_NAMES.filter((name) => name !== 'antigravity')) {
+      const error = await prepareHarnessLaunch(harness, options).catch((cause: unknown) => cause);
+      expect(error).toBeInstanceOf(GeminiHarnessError);
+      expect((error as Error).message).toBe('Gemini models run only through Antigravity. Select the Antigravity harness.');
+    }
+    expect(accessExecutable).not.toHaveBeenCalled();
+    await expect(prepareHarnessLaunch('antigravity', options)).resolves.toMatchObject({ binaryPath: '/usr/bin/agy' });
+    await expect(prepareHarnessLaunch('antigravity', { ...options, model: 'gemini-2.5-pro' })).rejects.toThrow('Antigravity does not serve gemini-2.5-pro');
   });
 
   it('names a configured ACP executable that is missing or not executable', async () => {

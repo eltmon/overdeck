@@ -1,6 +1,6 @@
 /**
- * PAN-7396: a GitHub for tests. It answers the pulse and the reader's REST
- * reads from one world, counts every request, and can be unreachable. Requests
+ * PAN-7396: a GitHub for tests. It answers the pulse, the reader's REST reads
+ * and the questions of the pipeline gather (PAN-7442) from one world, counts every request, and can be unreachable. Requests
  * pass the real door (`networkCall`), so the breaker and the caps take part.
  *
  * It holds the ETags itself. A test that uses the real `github-rest.js` mocks
@@ -25,9 +25,12 @@ export interface SimulatedPr {
   /** The repository no longer has it. */
   gone?: boolean;
 }
+export interface SimulatedIssue { number: number; state?: 'open' | 'closed'; labels?: string[]; updatedAt?: string }
 export interface SimulatedRepository {
   prs: SimulatedPr[];
+  /** When the newest issue changed; `issues` say it themselves when there are any. */
   issuesAt: string | null;
+  issues?: SimulatedIssue[];
   head: { sha: string; rollup: string | null };
   /** Check runs by commit. The rollup of a commit is judged from these, advisory checks included. */
   checks: Record<string, SimulatedCheck[]>;
@@ -91,6 +94,25 @@ export class SimulatedGitHub {
     });
   };
 
+  /** The gather's questions by number and by branch, as `gh api graphql` prints the answer. */
+  readonly graphqlText = async (query: string): Promise<string> => {
+    const [, owner, name] = /repository\(owner: "([^"]+)", name: "([^"]+)"\)/.exec(query)!;
+    const repository = `${owner}/${name}`;
+    return JSON.stringify(await this.#send({ kind: 'graphql', path: 'graphql', repositories: [repository] }, undefined, () => {
+      const { issues = [], prs } = this.repositories.get(repository.toLowerCase())!;
+      const errors: unknown[] = [];
+      const numbered = [...query.matchAll(/(i\d+): issue\(number: (\d+)\)/g)].map(([, alias, number]) => {
+        const issue = issues.find((candidate) => candidate.number === Number(number));
+        if (!issue) errors.push({ type: 'NOT_FOUND', path: ['repository', alias], message: `Could not resolve to an Issue with the number of ${number}.` });
+        return [alias, issue ? { state: (issue.state ?? 'open').toUpperCase() } : null];
+      });
+      const heads = [...query.matchAll(/(h\d+): pullRequests\(states: MERGED, headRefName: "([^"]+)"/g)].map(([, alias, head]) => [
+        alias, { nodes: prs.filter((pr) => pr.state === 'merged' && pr.branch === head).map(() => ({ headRepository: { name, owner: { login: owner } } })) },
+      ]);
+      return { status: 200, result: { data: { repository: Object.fromEntries([...numbered, ...heads]) }, errors } };
+    }));
+  };
+
   readonly rest = <T>(request: Pick<GitHubRestRequest, 'repo' | 'path' | 'etagKey' | 'deferEtag'>): Promise<GitHubRestResult<T>> => {
     const etag = request.etagKey === undefined ? undefined : this.etags.get(request.etagKey);
     return this.#send<GitHubRestResult<T>>({ kind: 'rest', path: request.path, repositories: [request.repo], etag }, undefined, () => {
@@ -152,12 +174,54 @@ export class SimulatedGitHub {
       .sort((a, b) => Date.parse(b.updatedAt ?? DEFAULT_TIME) - Date.parse(a.updatedAt ?? DEFAULT_TIME));
   }
 
+  #newestIssueAt({ issues, issuesAt }: SimulatedRepository): string | null {
+    if (!issues?.length) return issuesAt;
+    return issues.map(({ updatedAt = DEFAULT_TIME }) => updatedAt).sort().at(-1)!;
+  }
+
+  /** The question of `pipeline-membership-question.ts`: only the parts it asks for, a page at a time. */
+  #membership(repository: SimulatedRepository, body: string): unknown {
+    const at = (issue: SimulatedIssue) => Date.parse(issue.updatedAt ?? DEFAULT_TIME);
+    const all = repository.issues ?? [];
+    const open = all.filter(({ state = 'open' }) => state === 'open');
+    const page = (issues: SimulatedIssue[], args: string) => {
+      const from = Number(/after:"(\d+)"/.exec(args)?.[1] ?? 0);
+      const to = from + Number(/first:(\d+)/.exec(args)![1]);
+      return {
+        totalCount: issues.length, pageInfo: { hasNextPage: to < issues.length, endCursor: String(to) },
+        nodes: issues.slice(from, to).map(({ number, state = 'open', labels = [] }) => ({ number, state: state.toUpperCase(), labels: { nodes: labels.map((name) => ({ name })) } })),
+      };
+    };
+    return Object.fromEntries([...body.matchAll(/(\w+):(?:issues|pullRequests)\((.*?)\)\{/g)].map(([, part, args]) => {
+      if (part === 'newest') {
+        const newest = this.#newestIssueAt(repository);
+        return [part, { nodes: newest === null ? [] : [{ updatedAt: newest }] }];
+      }
+      if (part === 'count') return [part, { totalCount: open.length }];
+      if (part === 'labelled') {
+        const wanted = JSON.parse(/labels:(\[.*?\])/.exec(args!)![1]!) as string[];
+        return [part, page(all.filter(({ labels = [] }) => labels.some((label) => wanted.includes(label))), args!)];
+      }
+      if (part === 'issues') {
+        const since = /since:"([^"]+)"/.exec(args!)?.[1];
+        return [part, page(since ? all.filter((issue) => at(issue) >= Date.parse(since)).sort((a, b) => at(a) - at(b)) : open, args!)];
+      }
+      const merged = this.#sorted(repository, false).filter((pr) => pr.state === 'merged');
+      return [part, {
+        pageInfo: { hasNextPage: merged.length > 100 },
+        nodes: merged.slice(0, 100).map(({ number, branch = `feature/pan-${number}`, updatedAt = DEFAULT_TIME, fork }) => ({ headRefName: branch, updatedAt, isCrossRepository: fork === true })),
+      }];
+    }));
+  }
+
   #graphqlRepository(repository: SimulatedRepository, body: string): unknown {
+    if (/(?:issues|labelled):issues\(/.test(body)) return this.#membership(repository, body);
+    const newestIssueAt = this.#newestIssueAt(repository);
     const page = (part: string) => Number(new RegExp(`${part}:pullRequests\\([^)]*first:(\\d+)`).exec(body)?.[1]);
     const open = this.#sorted(repository, true);
     const branch = { name: 'main', target: { oid: repository.head.sha, statusCheckRollup: repository.head.rollup === null ? null : { state: repository.head.rollup } } };
     return {
-      issues: { nodes: repository.issuesAt === null ? [] : [{ updatedAt: repository.issuesAt }] },
+      issues: { nodes: newestIssueAt === null ? [] : [{ updatedAt: newestIssueAt }] },
       branch,
       ...(body.includes(' ci:ref(') ? { ci: { ...branch, name: /refs\/heads\/([^"]+)/.exec(body)![1] } } : {}),
       open: { totalCount: open.length, nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) },

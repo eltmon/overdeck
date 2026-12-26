@@ -56,8 +56,8 @@ import {
 import { writeBridgeToken } from '../bridge-token.js';
 import { isClaudeCodeChannelsEnabled, loadConfigSync } from '../config-yaml.js';
 import { writePtyToken } from '../pty-token.js';
-import { canUseHarness } from '../harness-policy.js';
-import { resolveHarness } from '../harness-resolve.js';
+import { canUseHarness, googleHarnessRefusal } from '../harness-policy.js';
+import { HarnessResolutionError, resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { getProviderForModel, UnknownModelError } from '../providers.js';
 import { isValidConversationEffort, resolveConversationEffort } from './conversation-effort.js';
@@ -429,6 +429,8 @@ export async function handleConversationSwitchModel(
     }
     harness = requestedRuntime;
   }
+  const googleRefusal = model ? googleHarnessRefusal(harness, model) : null; // PAN-7431: also when the harness stays (a live pi can set_model)
+  if (googleRefusal) return jsonResponse({ error: googleRefusal }, { status: 400 });
   const harnessChanged = harness !== currentHarness;
   const refusedCwd = await cwdRefusal(conv.cwd);
   if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });
@@ -1100,7 +1102,7 @@ export async function handleConversationCreate(
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[conversations] create conversation failed:', msg);
-    return jsonResponse({ error: msg || 'Internal server error' }, { status: error instanceof UnknownModelError || error instanceof ConversationCreateInputError ? 400 : 500 });
+    return jsonResponse({ error: msg || 'Internal server error' }, { status: error instanceof UnknownModelError || error instanceof ConversationCreateInputError || error instanceof HarnessResolutionError ? 400 : 500 });
   }
 }
 export async function handleConversationStop(name: string, deps: { resolveSessionFileForCleanup?: (conv: Conversation) => string | null }): Promise<ReturnType<typeof jsonResponse>> {
@@ -1168,6 +1170,8 @@ export async function handleConversationResume(
     }
     const oldSessionId = conv.claudeSessionId, resumeCause = deps.resumeCause ?? (conv.status === 'ended' ? 'operator' : 'system'), sendResumeContract = body['sendResumeContract'] !== false && !conv.bareContext;
     const harness: RuntimeName = conv.harness ?? 'claude-code';
+    const googleRefusal = model ? googleHarnessRefusal(harness, model) : null; // PAN-7431
+    if (googleRefusal) return jsonResponse({ error: `${googleRefusal} This conversation ran on ${getHarnessBehavior(harness).displayName}. Hand it off to a new conversation on Antigravity to go on.` }, { status: 409 });
     const modelChanged = !!model && model !== conv.model;
     const refusedCwd = await cwdRefusal(conv.cwd);
     if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });

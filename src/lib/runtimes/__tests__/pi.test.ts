@@ -91,17 +91,17 @@ describe('pi runtime spawnAgent (PAN-5212)', () => {
     const agent = await createPiRuntimeSync().spawnAgent({
       agentId,
       workspace: h.home,
-      model: 'gemini-3-flash-preview',
+      model: 'glm-5.3',
       piExtensionPath: '/tmp/fake-pi-extension/dist/index.js',
     } as Parameters<OhmypiRuntimeSync['spawnAgent']>[0])
 
-    expect(mocks.prepareHarnessLaunch).toHaveBeenCalledWith('pi')
+    expect(mocks.prepareHarnessLaunch).toHaveBeenCalledWith('pi', { model: 'glm-5.3' })
     expect(agent.runtime).toBe('pi')
     const launcher = readFileSync(join(dir, 'pi-launcher.sh'), 'utf-8')
     expect(launcher).toMatch(/(^|\s)pi --mode rpc /m)
     expect(launcher).not.toMatch(/\bomp\b --mode/)
     expect(launcher).toContain('--no-approve')
-    expect(launcher).toContain("--model 'google/gemini-3-flash-preview'")
+    expect(launcher).toContain("--model 'zai/glm-5.3'")
     expect(launcher).toContain("--session 'sess-pi-4242'")
     expect(launcher).not.toContain('--resume')
     expect(launcher).toContain("--extension '/tmp/fake-pi-extension/dist/index.js'")

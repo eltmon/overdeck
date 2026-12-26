@@ -33,7 +33,7 @@ describe('checkAntigravity (PAN-5587, PAN-6434)', () => {
     expect(results).toEqual([{
       name: 'Antigravity CLI',
       status: 'warn',
-      message: 'No Google sign-in, API key or Agent Platform credentials',
+      message: 'No usable credential for the Antigravity credential setting',
       fix: ANTIGRAVITY_AUTH_REQUIRED,
     }]);
   });

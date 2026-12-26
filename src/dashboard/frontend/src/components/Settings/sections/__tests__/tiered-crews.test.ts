@@ -4,6 +4,8 @@ import {
   blendedCost,
   crewLabel,
   deriveTierName,
+  harnessChoices,
+  harnessForPickedModel,
   importCrews,
   providerDefaultHarness,
   removeCrew,
@@ -72,9 +74,20 @@ describe('tiered crews mapping', () => {
     expect(providerDefaultHarness('claude-sonnet-5', settings)).toBe('claude-code');
     // PAN-5212: the built-in fallback for non-Anthropic, non-OpenAI providers is pi.
     expect(providerDefaultHarness('kimi-k2.7-code', settings)).toBe('pi');
-    expect(providerDefaultHarness('gemini-3.8-flash', settings)).toBe('pi');
-    expect(providerDefaultHarness('gemini-3.8-flash', { models: { provider_harnesses: { google: 'ohmypi' } } } as Pick<SettingsConfig, 'models'>)).toBe('ohmypi');
+    // PAN-7431: Gemini runs only on Antigravity, also when another harness is still saved.
+    expect(providerDefaultHarness('gemini-3.8-flash', settings)).toBe('antigravity');
+    expect(providerDefaultHarness('gemini-3.8-flash', { models: { provider_harnesses: { google: 'ohmypi' } } } as Pick<SettingsConfig, 'models'>)).toBe('antigravity');
     expect(providerDefaultHarness('gpt-5.6-sol', { models: {} } as Pick<SettingsConfig, 'models'>)).toBe('codex');
+  });
+
+  it('offers only antigravity for a Gemini model and moves the harness with the model (PAN-7431)', () => {
+    const settings = { models: {}, workhorses: { mid: 'gemini-4-neon' } } as unknown as Pick<SettingsConfig, 'models' | 'workhorses'>;
+    expect(harnessChoices('gemini-4-argon')).toEqual(['antigravity']);
+    expect(harnessChoices('workhorse:mid', settings.workhorses)).toEqual(['antigravity']);
+    expect(harnessChoices('claude-sonnet-5')).toContain('claude-code');
+    expect(harnessForPickedModel('gemini-4-argon', { model: 'claude-sonnet-5', harness: 'claude-code' }, settings)).toBe('antigravity');
+    expect(harnessForPickedModel('gpt-5.6-sol', { model: 'gemini-4-argon', harness: 'antigravity' }, settings)).toBe('codex');
+    expect(harnessForPickedModel('claude-haiku-4-5', { model: 'claude-sonnet-5', harness: 'pi' }, settings)).toBe('pi');
   });
 
   it('renders the exact outgoing tiered_execution YAML without a YAML dependency', () => {

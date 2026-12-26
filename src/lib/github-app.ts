@@ -23,7 +23,6 @@ import { Effect } from 'effect';
 import { hostGitEnv } from './git/folder-git.js';
 import { GitHubApiError, ConfigError, FsError } from './errors.js';
 import { ensureBotCredentialFile, resolveWorkspaceRemote } from './github-credentials.js';
-import { withConcurrencyLimit } from './concurrency.js';
 import { isAdvisoryCheckName } from './advisory-checks.js';
 import { withDefaultGitHubCaller, withGitHubCaller } from './github-quota/caller-context.js';
 import { gitHubFetch, isWriteMethod } from './github-quota/github-door.js';
@@ -106,15 +105,6 @@ export interface GitHubPullRequestForHead {
 }
 
 export interface GitHubIssueState {
-  state: 'open' | 'closed';
-}
-
-export interface GitHubOpenIssueLabels {
-  number: number;
-  labels: string[];
-}
-
-export interface GitHubIssueLabels extends GitHubOpenIssueLabels {
   state: 'open' | 'closed';
 }
 
@@ -536,80 +526,6 @@ export async function getIssueState(
 ): Promise<GitHubIssueState> {
   const issue = await withDefaultGitHubCaller('lifecycle', () => githubApi<{ state: 'open' | 'closed' }>(`/repos/${owner}/${repo}/issues/${number}`));
   return { state: issue.state };
-}
-
-/** List open issues with their labels through the GitHub App REST API (paginated). */
-export async function listOpenIssuesWithLabels(
-  owner: string,
-  repo: string,
-): Promise<GitHubOpenIssueLabels[]> {
-  const issues = await withDefaultGitHubCaller('pipeline-membership', () => githubApiAllPages<{
-    number: number;
-    pull_request?: unknown;
-    labels?: Array<string | { name?: string | null }>;
-  }>(`/repos/${owner}/${repo}/issues?state=open`));
-
-  return issues
-    .filter((issue) => issue.pull_request == null)
-    .map((issue) => ({
-      number: issue.number,
-      labels: (issue.labels ?? [])
-        .map((label) => typeof label === 'string' ? label : label.name)
-        .filter((name): name is string => typeof name === 'string' && name.length > 0),
-    }));
-}
-
-/** PAN-7251: issues of any state changed at or after `since`, one page. `complete` is false when there are more. */
-export async function listIssuesChangedSince(
-  owner: string,
-  repo: string,
-  since: string,
-): Promise<{ issues: GitHubIssueLabels[]; complete: boolean }> {
-  const rows = await withDefaultGitHubCaller('pipeline-membership', () => githubApi<Array<{
-    number: number;
-    state: 'open' | 'closed';
-    pull_request?: unknown;
-    labels?: Array<string | { name?: string | null }>;
-  }>>(withPerPage(`/repos/${owner}/${repo}/issues?state=all&sort=updated&direction=asc&since=${encodeURIComponent(since)}`, 100)));
-  return {
-    complete: rows.length < 100,
-    issues: rows.filter((issue) => issue.pull_request == null).map((issue) => ({
-      number: issue.number,
-      state: issue.state,
-      labels: (issue.labels ?? [])
-        .map((label) => typeof label === 'string' ? label : label.name)
-        .filter((name): name is string => typeof name === 'string' && name.length > 0),
-    })),
-  };
-}
-
-export async function listIssuesWithAnyLabel(
-  owner: string,
-  repo: string,
-  labels: readonly string[],
-): Promise<GitHubIssueLabels[]> {
-  const byNumber = new Map<number, GitHubIssueLabels>();
-  const issueGroups = await withDefaultGitHubCaller('pipeline-membership', () => withConcurrencyLimit(labels.map((label) => async () =>
-    githubApiAllPages<{
-      number: number;
-      state: 'open' | 'closed';
-      pull_request?: unknown;
-      labels?: Array<string | { name?: string | null }>;
-    }>(`/repos/${owner}/${repo}/issues?state=all&labels=${encodeURIComponent(label)}`)
-  ), 3));
-  for (const issues of issueGroups) {
-    for (const issue of issues) {
-      if (issue.pull_request != null) continue;
-      byNumber.set(issue.number, {
-        number: issue.number,
-        state: issue.state,
-        labels: (issue.labels ?? [])
-          .map((value) => typeof value === 'string' ? value : value.name)
-          .filter((name): name is string => typeof name === 'string' && name.length > 0),
-      });
-    }
-  }
-  return [...byNumber.values()];
 }
 
 /** PAN-5218: open an issue as the App's bot. Needs the installation's Issues: write permission. */

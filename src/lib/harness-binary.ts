@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 
 import { loadConfigSync } from './config-yaml.js';
 import type { HarnessBinaryConfigKey } from '@overdeck/contracts';
+import { GeminiHarnessError, googleHarnessRefusal } from './harness-policy.js';
 import { getHarnessBehavior } from './runtimes/behavior.js';
 import type { RuntimeName } from './runtimes/types.js';
 
@@ -374,7 +375,7 @@ export function harnessPathExport(resolvedBinary: string): string {
 }
 
 export interface HarnessLaunchOptions extends ExecutableResolutionOptions {
-  /** Model the launch will run; Claude Code (PAN-4359) and Codex (PAN-6891) launches check its minimum CLI version. */
+  /** Model the launch will run. Claude Code (PAN-4359) and Codex (PAN-6891) launches check its minimum CLI version; a Google model is refused on every harness but Antigravity (PAN-7431). */
   model?: string;
 }
 
@@ -383,6 +384,8 @@ export async function prepareHarnessLaunch(
   options?: HarnessLaunchOptions,
 ): Promise<{ binaryPath: string; pathExport: string }> {
   const { model, ...resolution } = options ?? {};
+  const googleRefusal = model ? googleHarnessRefusal(harness, model) : null;
+  if (googleRefusal) throw new GeminiHarnessError(googleRefusal);
   let binaryPath = await requireHarnessBinary(harness, resolution);
   const { launchPreflight } = getHarnessBehavior(harness).capabilities;
   if (launchPreflight === 'claude-code-model-minimum') {
