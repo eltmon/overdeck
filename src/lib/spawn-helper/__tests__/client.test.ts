@@ -65,6 +65,26 @@ describe('execFileRead', () => {
     expect(direct_starts).toBe(0);
   });
 
+  it.each<[string, [string, string[]], string]>([
+    ['a program that reads it all', ['cat', []], 'ä line\n'.repeat(120_000)],
+    ['empty', ['cat', []], ''],
+    ['a program that ends before it read anything', ['true', []], 'x'.repeat(1_000_000)],
+    ['a program that fails before it read anything', sh('exit 3'), 'x'.repeat(1_000_000)],
+    ['a program that does not exist', ['no-such-program', []], 'x'],
+  ])('passes input on, with a helper and without: %s', async (_name, [file, args], input) => {
+    const viaHelper = await outcome(() => execFileRead(file, args, { input, maxBuffer: 4_000_000 }));
+    expect(direct_starts).toBe(0);
+    const pid = spawnHelperPid();
+    expect(pid).not.toBeNull();
+    if (file === 'cat') expect(viaHelper).toEqual({ stdout: input, stderr: '' });
+    expect((await execFileRead('echo', ['still here'])).stdout).toBe('still here\n');
+    expect(spawnHelperPid()).toBe(pid);
+
+    stopSpawnHelper();
+    expect(await outcome(() => execFileRead(file, args, { input, maxBuffer: 4_000_000 }))).toEqual(viaHelper);
+    expect(direct_starts).toBe(1);
+  });
+
   it('keeps many answers apart', async () => {
     const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => execFileRead('sh', ['-c', `sleep 0.0${i % 5}; echo ${i}`])));
     expect(answers.map(({ stdout }) => stdout)).toEqual(Array.from({ length: 40 }, (_, i) => `${i}\n`));

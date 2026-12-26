@@ -13,9 +13,7 @@
  * until the snapshot generation changes, the transcript's last turn window
  * changes, or 5 min pass. A transcript with no turn windows lists nothing.
  */
-import { execFile } from 'node:child_process';
 import { basename, isAbsolute, relative } from 'node:path';
-import { promisify } from 'node:util';
 
 import type { WorkLogEntry } from '@overdeck/contracts';
 
@@ -25,8 +23,8 @@ import { editEntryPath } from './conversation-change-edit-entry.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import { messagesInTimeOrder } from './conversation-turn-index.js';
 import { conversationWork } from '../conversation-work.js';
+import { execFileRead } from '../spawn-helper/client.js';
 
-const execFileAsync = promisify(execFile);
 const OBJECT_ID_LINE_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const TURN_EVIDENCE_CACHE_MAX = 512;
 const SNAPSHOT_LIST_TTL_MS = 300_000;
@@ -335,9 +333,8 @@ async function diffUncachedPairs(
     ];
     const input = `${pairs.map(({ pair }) => `${pair.end.sha} ${pair.begin.sha}`).join('\n')}\n`;
     const env = await gitEnvForFolder(repoRoot);
-    const run = execFileAsync('git', args, { cwd: repoRoot, ...(env ? { env } : {}), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    run.child?.stdin?.end(input);
-    return parseDiffBlocks((await run).stdout, pairs);
+    const { stdout } = await execFileRead('git', args, { cwd: repoRoot, ...(env ? { env } : {}), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, input });
+    return parseDiffBlocks(stdout, pairs);
   } catch {
     return null;
   }

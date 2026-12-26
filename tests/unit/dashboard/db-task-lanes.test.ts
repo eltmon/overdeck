@@ -44,6 +44,7 @@ describe('dashboard database worker lanes', () => {
     'costReconcileSweep',
     'reclassifyUnknownCostEvents',
     'readTranscriptActivity',
+    'ensureCostIssueDayRollup',
   ] satisfies DashboardDbOperation[])('routes bulk operation %s to long', operation => {
     expect(workerLane(operation)).toBe('long');
   });

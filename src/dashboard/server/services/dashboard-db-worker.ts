@@ -19,7 +19,8 @@ import {
 import { parseMuseConversationMessages } from './muse-conversation-parser.js';
 import { parsePrimeAgentConversationMessages } from './prime-agent-conversation-parser.js';
 import { parentPort } from 'node:worker_threads';
-import { closeOverdeckDatabase } from '../../../lib/overdeck/infra.js';
+import { ensureCostIssueDayRollup } from '../../../lib/overdeck/cost-issue-day-rollup.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../lib/overdeck/infra.js';
 import {
   aggregateDiscoveredSessionCost,
   aggregateDiscoveredSessionCostBy,
@@ -201,6 +202,8 @@ async function runJob(
       return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
     case 'listDeliveryCostRows':
       return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
+    case 'ensureCostIssueDayRollup':
+      return ensureCostIssueDayRollup(getOverdeckDatabase());
     case 'readTranscriptActivity':
       return readTranscriptActivity(payload as Parameters<typeof readTranscriptActivity>[0]);
     case 'readTokenRateRows':
