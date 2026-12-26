@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7431",
   "created": "2026-12-26T21:29:29.479Z",
-  "updated": "2026-12-26T21:37:27.096Z",
+  "updated": "2026-12-26T21:37:36.933Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,14 +10,35 @@
   "sessionHistory": [],
   "items": {
     "policy-and-launch-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7431",
-      "claimedAt": "2026-12-26T21:29:29.479Z"
+      "claimedAt": "2026-12-26T21:29:29.479Z",
+      "doneAt": "2026-12-26T21:37:36.933Z"
     },
     "start-doors": {
       "status": "in_progress",
       "claimedBy": "agent-pan-7431",
       "claimedAt": "2026-12-26T21:37:27.096Z"
+    },
+    "policy-and-launch-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "policy-and-launch-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "policy-and-launch-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "policy-and-launch-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "policy-and-launch-gate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
     }
   }
 }
