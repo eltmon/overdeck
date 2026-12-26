@@ -178,10 +178,13 @@ describe('requests', () => {
       await vi.advanceTimersByTimeAsync(30_000);
     }
     expect(gh.count()).toBe(0);
-    // 12 pulses, and the reader's own two looks at the checks that failed (a rerun may have passed).
+    // 12 pulses, and the reader's own two looks at the checks that failed (a rerun may have passed): each asks for the
+    // check runs and the commit statuses, and GitHub answers both with a free 304 while nothing changed.
     const sent = github.requests.filter((request) => request.at > from);
     expect(sent.filter((request) => request.kind === 'graphql')).toHaveLength(12);
-    expect(sent.filter((request) => request.kind !== 'graphql')).toHaveLength(2);
+    const rest = sent.filter((request) => request.kind !== 'graphql');
+    expect(rest).toHaveLength(4);
+    expect(rest.every((request) => request.status === 304)).toBe(true);
   });
 
   it('an issue merged long ago stays merged: older finished pull requests are read once, and kept after the store drops them', async () => {
