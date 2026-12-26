@@ -23,7 +23,8 @@ export class SimulatedGh {
       const call: GhCall = { at: Date.now(), args, repository: args[args.indexOf('--repo') + 1] ?? null, answered: false };
       this.calls.push(call);
       if (this.github.down) throw Object.assign(new Error('Command failed: gh'), { stderr: 'error connecting to api.github.com\ncheck your internet connection' });
-      const stdout = JSON.stringify(this.#answer(args));
+      const answer = this.#answer(args);
+      const stdout = answer === '' ? '' : JSON.stringify(answer);
       call.answered = true;
       return { stdout, stderr: '' };
     })
@@ -39,9 +40,9 @@ export class SimulatedGh {
       const state = option('--state')!;
       const fields = option('--json')!.split(',');
       return this.#prs(option('--repo')!)
-        .filter((pr) => ((pr.state ?? 'open') === 'open') === (state === 'open') && (state !== 'merged' || pr.state === 'merged'))
+        .filter((pr) => (state === 'all' || ((pr.state ?? 'open') === 'open') === (state === 'open')) && (state !== 'merged' || pr.state === 'merged'))
         .filter((pr) => option('--head') === undefined || this.#branch(pr) === option('--head'))
-        .sort((a, b) => b.number - a.number).slice(0, Number(option('--limit')))
+        .sort((a, b) => b.number - a.number).slice(0, Number(option('--limit') ?? 30))
         .map((pr) => this.#row(option('--repo')!, pr, fields));
     }
     if (args[0] === 'pr' && args[1] === 'view') {
@@ -55,6 +56,8 @@ export class SimulatedGh {
         head: { ref: this.#branch(pr), repo: { id: pr.fork ? 2 : 1 } }, base: { ref: 'main', repo: { id: 1 } },
       }))];
     }
+    // Its `--jq` prints one line per review, and nobody has reviewed anything here.
+    if (args[0] === 'api' && /^repos\/[^/]+\/[^/]+\/pulls\/\d+\/reviews$/.test(args[1] ?? '')) return '';
     const other = this.other?.(args);
     if (other === undefined) throw new Error(`simulated gh does not know: gh ${args.join(' ')}`);
     return other;

@@ -113,7 +113,9 @@ export function perPrChange<T>(failed: (answer: T, located: KnownPr) => boolean,
 /** The answer failed, or GitHub gave it before it caught up with what it had already told the local state. */
 function unfinished(answer: PrFacts, located: KnownPr): boolean {
   if (answer.error !== undefined) return true;
-  if (located.kind !== 'found' || !answer.open) return false;
+  if (located.kind !== 'found') return false;
+  if (!answer.exists) return true;
+  if (!answer.open) return false;
   const { pr } = located;
   return answer.headSha !== pr.headSha || (answer.mergeable === null && pr.mergeable !== null)
     || (answer.checks === 'pending' && pr.checksRead && pr.checks !== 'pending');
