@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7461",
   "created": "2026-12-26T23:34:08.997Z",
-  "updated": "2026-12-26T23:46:01.809Z",
+  "updated": "2026-12-26T23:48:56.183Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,30 @@
       "doneAt": "2026-12-26T23:46:01.125Z"
     },
     "proof": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7461",
-      "claimedAt": "2026-12-26T23:46:01.809Z"
+      "claimedAt": "2026-12-26T23:46:01.809Z",
+      "doneAt": "2026-12-26T23:48:56.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted on the issue (comment 8106732030). PAN-7383 session, 15 messages: 656,836 characters added before, 65,490 of them seen; 17,933 after. Message 6: the fact flywheel-may-merge-ready-prs was in no text the agent received; the new 1,954-character answer passes whole in a live claude run (content equals stdout)."
+      }
+    },
+    "proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:48:56.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted on the issue (comment 8106732030). PAN-7383 session, 15 messages: 656,836 characters added before, 65,490 of them seen; 17,933 after. Message 6: the fact flywheel-may-merge-ready-prs was in no text the agent received; the new 1,954-character answer passes whole in a live claude run (content equals stdout)."
+      }
+    },
+    "proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:48:56.183Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted on the issue (comment 8106732030). PAN-7383 session, 15 messages: 656,836 characters added before, 65,490 of them seen; 17,933 after. Message 6: the fact flywheel-may-merge-ready-prs was in no text the agent received; the new 1,954-character answer passes whole in a live claude run (content equals stdout)."
+      }
     }
   }
 }
