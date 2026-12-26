@@ -149,6 +149,12 @@ describe('deriveNarrative', () => {
     expect(merged(closeOut, true)).toEqual({ headline, next: `${next} A question is waiting for you.`, needsYou: true })
   })
 
+  it('says only Merged when the closing time is long over (PAN-7452)', () => {
+    const closesAt = '2026-12-26T17:44:00.000Z'
+    const issue = { issueId: 'PAN-1', state: 'merged' as const, closeOut: { status: 'scheduled' as const, closesAt } }
+    expect(deriveNarrative({ hasPlan: true, issue, ci: undefined, plan: undefined, workRunning: false, now: Date.parse(closesAt) + 16 * 60_000 }).headline).toBe('Merged')
+  })
+
   it('keeps the words of a kept ticket, and says in the headline that a person closes it (PAN-7452)', () => {
     const model = deriveNarrative({
       hasPlan: true, ci: undefined, plan: undefined, workRunning: false,

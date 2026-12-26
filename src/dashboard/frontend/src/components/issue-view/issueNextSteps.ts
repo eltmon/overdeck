@@ -28,7 +28,7 @@ function plannedIdleSteps(pickup: PickupStatusKey | null): NextStep[] {
 }
 
 /** The header's buttons for a phase. At most one 'fill'. PAN-6327 D-3. */
-export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | null, closeOut?: DerivedCloseOut): NextStep[] {
+export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | null, closeOut?: DerivedCloseOut, now?: number): NextStep[] {
   switch (phase) {
     case 'QUEUED_FOR_PLAN': return [fill('plan'), outline('startAgent')];
     case 'PLANNING': return [fill('donePlanning')];
@@ -41,7 +41,7 @@ export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | n
     case 'STUCK': return [fill('restartAgent')];
     case 'READY_TO_MERGE': return [fill('merge'), outline('viewPr')];
     // PAN-7452: no button for what Overdeck does by itself.
-    case 'MERGED': return closesByItself(closeOut) ? [] : [outline('closeOut')];
+    case 'MERGED': return closesByItself(closeOut, now) ? [] : [outline('closeOut')];
     // A phase this table does not know shows nothing; the Actions menu still has every action.
     default: return [];
   }

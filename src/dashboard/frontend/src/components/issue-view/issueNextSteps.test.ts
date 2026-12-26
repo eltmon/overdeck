@@ -76,6 +76,13 @@ describe('issueNextSteps', () => {
     }
   });
 
+  it('MERGED: Close out again when the closing time is long over (PAN-7452)', () => {
+    const closesAt = '2026-12-26T17:44:00.000Z';
+    const at = (minutes: number) => issueNextSteps('MERGED', null, { status: 'scheduled', closesAt }, Date.parse(closesAt) + minutes * 60_000);
+    expect(at(15)).toEqual([]);
+    expect(at(16)).toEqual([outline('closeOut')]);
+  });
+
   it('never returns more than one filled step', () => {
     const phases: PipelinePhase[] = ['QUEUED_FOR_PLAN', 'PLANNING', 'PLANNED_IDLE', 'WORK_RUNNING', 'INPUT', 'REVIEW_RUNNING', 'CHANGES_REQUESTED', 'STUCK', 'READY_TO_MERGE', 'MERGED'];
     const keys: Array<PickupStatusKey | null> = [null, 'done', 'flight', 'vetoed', 'parked', 'objection', 'notready', 'needsplan', 'needsrelease', 'pickable'];

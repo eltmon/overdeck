@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { DialogProvider } from '../../DialogProvider';
@@ -108,6 +108,7 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     localStorage.clear();
     vi.unstubAllGlobals();
   });
@@ -141,7 +142,8 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     ['Merged · not closed: no merged pull request finishes it', { status: 'held', reason: 'no merged pull request finishes it', details: 'Full.', needsYou: true }, 'Full. Overdeck looks again by itself.', true],
     ['Merged · close it yourself', { status: 'manual', details: 'Off.' }, 'Off. Use Close out in the Actions menu.', false],
   ])('a merged issue reads "%s", with the rest as its hover text (PAN-7452)', (text, closeOut, title, needsYou) => {
-    vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 11, 26, 17, 0).getTime());
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 26, 17, 0));
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
         'PAN-1': { issueId: 'PAN-1', state: 'merged', ...(closeOut ? { closeOut } : {}) },
@@ -149,13 +151,17 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     });
 
     renderFeature(<FeatureItem feature={makeFeature()} isSelected={false} onSelect={() => {}} />);
-    vi.mocked(Date.now).mockRestore();
 
     // An expanded row also has the badge of its state.
     const words = within(screen.getByTestId('feature-meta-words')).getByText(text);
     expect(words).toHaveAttribute('title', title);
     expect(words.classList.contains('text-state-needs-you')).toBe(needsYou);
     expect(screen.queryByText('Ready to merge')).toBeNull();
+
+    // An open page does not keep a time that is long over.
+    vi.setSystemTime(new Date(2026, 11, 26, 18, 0));
+    act(() => { vi.advanceTimersByTime(5_000); });
+    expect(screen.getByTestId('feature-meta-words')).toHaveTextContent(closeOut?.status === 'scheduled' ? /^Merged$/ : text);
   });
 
   it('post_merge_limbo membership with a derived working state reads "Merged"', () => {

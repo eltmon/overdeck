@@ -16,6 +16,7 @@ import { isClosedIssue } from '../../../lib/pipeline-state'
 import { taskStatusRollup } from '../../../lib/taskStatus'
 import { useDashboardStore, useDerivedIssueState } from '../../../lib/store'
 import { ticketStatusText } from '../../../lib/ticketStatus'
+import { useSharedTick } from '../../../lib/useSharedTick'
 import type { DerivedIssueState, Issue } from '../../../types'
 
 export interface PlanCounts { done: number; total: number }
@@ -45,10 +46,12 @@ export function deriveNarrative(args: {
   plan: PlanCounts | undefined
   workRunning: boolean
   trackerClosed?: boolean
+  /** The clock a merged issue's closing time is read against (PAN-7452). */
+  now?: number
   /** The Flywheel or an agent asks the operator something about this issue; the question shows above (#5661). */
   asked?: boolean
 }): NarrativeModel {
-  const { hasPlan, issue, ci, plan, workRunning, trackerClosed, asked = false } = args
+  const { hasPlan, issue, ci, plan, workRunning, trackerClosed, now, asked = false } = args
   const summary = ci?.summary
   const ciFailing = Boolean(summary && (summary.failed || summary.cancelled))
   const progress = plan && plan.total > 0 ? `${plan.done} of ${plan.total} tasks done` : undefined
@@ -70,7 +73,7 @@ export function deriveNarrative(args: {
     return { headline: 'Closed', next: 'This issue is closed. Nothing needs you.', needsYou: false }
   } else if (issue?.state === 'merged') {
     // PAN-7452: when the issue closes, or what holds it, in the words of the issue lists.
-    const words = mergedWords(issue.closeOut)
+    const words = mergedWords(issue.closeOut, now)
     // PAN-7108: a kept ticket's own status, not the issue's — Overdeck never
     // writes it, so this sub-case returns its exact text, skipping the
     // generic "Nothing needs you yet." suffix below.
@@ -158,12 +161,13 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   const items = plan.data?.plan?.items ?? []
   const counts = planCountsOf(items)
 
+  const now = useSharedTick()
   const id = issueId.toUpperCase()
   const { questions } = useAgentQuestionFeed({ poll: false })
   const flywheelRows = useFlywheelNeedsYouRows({ poll: false })
   const asked = questions.some((question) => isWaiting(question) && questionIssueIds(question).includes(id)) || flywheelRows.some((flywheelRow) => flywheelRowIssueIds(flywheelRow).includes(id))
 
-  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, asked })
+  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, now: now.getTime(), asked })
 
   if (!model.headline) return null
 

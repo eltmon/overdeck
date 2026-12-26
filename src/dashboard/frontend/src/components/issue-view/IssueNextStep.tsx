@@ -12,6 +12,7 @@
  * cost one request.
  */
 import { useDerivedIssueState } from '../../lib/store';
+import { useSharedTick } from '../../lib/useSharedTick';
 import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
 import { pickupStageFor, pickupStatus } from '../backlog/pickupStatus';
@@ -23,6 +24,7 @@ const RELEASE_CLASS = 'inline-flex h-[28px] shrink-0 items-center gap-[6px] whit
 export function IssueNextStep({ issueId }: { issueId: string }) {
   const actions = useIssueActions(issueId);
   const derived = useDerivedIssueState(issueId);
+  const now = useSharedTick();
   const stage = pickupStageFor(derived?.state);
   const pickup = usePickupState(issueId, stage === 'open');
   const key = stage === 'open' && pickup.loaded
@@ -39,7 +41,7 @@ export function IssueNextStep({ issueId }: { issueId: string }) {
   const unknown = (derived === undefined || derived.prUnknown === true) && ['QUEUED_FOR_PLAN', 'PLANNED_IDLE'].includes(actions.phase);
   const steps: NextStep[] = closed
     ? [{ kind: 'action', key: 'reopen', style: 'outline' }]
-    : unknown ? [] : issueNextSteps(actions.phase, key, derived?.closeOut);
+    : unknown ? [] : issueNextSteps(actions.phase, key, derived?.closeOut, now.getTime());
   const release = steps.some((step) => step.kind === 'release') ? (
     <button
       type="button"
