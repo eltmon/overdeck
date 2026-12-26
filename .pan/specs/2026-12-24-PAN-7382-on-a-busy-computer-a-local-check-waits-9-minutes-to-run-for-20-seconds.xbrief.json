@@ -1,0 +1,426 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T18:52:41Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7382: On a busy computer a local check waits 9 minutes to run for 20 seconds"
+  },
+  "plan": {
+    "id": "pan-7382",
+    "title": "On a busy computer a local check waits 9 minutes to run for 20 seconds",
+    "status": "running",
+    "uid": "9d0db1f1-8a3b-4e78-b66b-d12d7a1bf6c3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-24T18:52:41Z",
+    "updated": "2026-12-24T18:52:41Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7382",
+        "label": "PAN-7382",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7326",
+        "label": "PAN-7326 (the measurement this is part of)",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "performance",
+      "gate-queue"
+    ],
+    "narratives": {
+      "Problem": "Under CPU pressure the admission queue starts nothing until it has been blocked for resources.quality_gate_cpu_bypass_minutes and no check holds a slot. On 2026-12-24 from 11:30 to 13:15, 182 checks waited 577 minutes in all; most of them run for under 30 seconds.",
+      "Proposal": "Words: a check is a queued gate, Vitest run or tsc lane. A check is SHORT when the footprint key has at least 3 recorded run times among its last 5 runs and every one is under 30 s; every other check is LONG. Under CPU pressure one long and one short check may run, each without waiting for the pressure to clear. A further check waits, and the head of the queue starts beside the running ones after it has itself waited for the bound. Decision on the bound: it counts per check, not per queue. With 6 slots, a bound shared by the queue would fill every slot under lasting pressure after one wait; counted per check it adds at most one check per bound. The shared marker cpu-blocked-since.json (PAN-5588) existed so that the queue ran one check at a time back to back; the new first rule does that without a clock, so the marker goes. A replay of the measured hours, with the pressure read from the log, gave 333 minutes of waiting with the old rule and 94 with the new one, at a mean of 1.7 and 1.9 checks running under pressure.",
+      "NonGoals": "- The memory rules do not change: soft reserve, hard reserve, run-alone rule, memory clock and marker.\n- No new setting, flag or environment variable; the meaning of quality_gate_cpu_bypass_minutes changes as the issue asks.\n- The number of slots and the pressure thresholds do not change.\n- A check from an older checkout keeps the old rule: an old head still holds the checks behind it, and nothing passes it.\n- The numbers of a real busy hour come as a comment on the issue after the merge, because every checkout must have the change first. They are no criterion here."
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "sizeJustification": "One rule of one module: the code is five files of the gate queue, the rest are its tests and the pages that describe the rule. Item 2 of the issue changes the same decision as item 1, and the Flywheel asked for one pull request."
+    },
+    "items": [
+      {
+        "id": "one-check-runs",
+        "title": "One check always runs, also under CPU pressure",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:52:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7382",
+          "files_scope": [
+            "src/lib/cloister/quality-gate-admission.ts",
+            "src/lib/cloister/quality-gate-cpu.ts",
+            "src/lib/cloister/gate-admission-run.ts",
+            "src/lib/cloister/validation.ts",
+            "tests/unit/lib/cloister/quality-gate-admission.test.ts",
+            "tests/unit/lib/cloister/quality-gate-cpu.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-admission.test.ts tests/unit/lib/cloister/quality-gate-cpu.test.ts tests/unit/lib/cloister/gate-admission-run.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "The code items change quality-gate-admission.ts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "In quality-gate-admission.ts, a waiter that the queue and memory rules let start does not sample the CPU when no other check runs. When one runs, it starts on a low sample as today, or, as the head, once its own cpuBlockedSince is older than the bound, also while slots are held. After the settle it samples again only if a check that took its slot earlier is still running, so that of two that start at the same moment the later one gives its slot back and the first stays. Remove the marker of PAN-5588 (markQueueCpuBlocked, readQueueCpuBlockedSince, clearQueueCpuBlock) with its tests. Old checkouts write and read their own marker; a leftover one only lets their head start sooner. cpuBypassed now means: started beside another check past the bound; its message says so."
+        },
+        "items": [
+          {
+            "id": "one-check-runs.ac1",
+            "title": "Given lasting CPU pressure and no running check, when a check queues, then it is admitted on its first poll without a CPU sample",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-check-runs.ac2",
+            "title": "Given lasting CPU pressure and three queued long checks, when each is released in turn, then each next one starts at the next poll and never two run at once before the bound",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-check-runs.ac3",
+            "title": "Given lasting CPU pressure and a running check, when the head has waited for the bound, then it is admitted beside it with cpuBypassed true, and the next head waits the full bound again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-check-runs.ac4",
+            "title": "Given two checks that take a slot in the same settle time under pressure, when both check again, then the earlier one is admitted and the later one gives its slot back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-check-runs.ac5",
+            "title": "Given a running check and a CPU sample that turns high during the settle, when the second check looks again, then it gives its slot back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "run-times",
+        "title": "The queue knows how long the last runs of a key took",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:52:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7382",
+          "files_scope": [
+            "src/lib/cloister/quality-gate-memory.ts",
+            "src/lib/cloister/quality-gate-admission.ts",
+            "tests/unit/lib/cloister/quality-gate-memory.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-memory.test.ts tests/unit/lib/cloister/quality-gate-admission.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "The code items change quality-gate-admission.ts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "recordPeak already writes the last 5 runs of a key to footprints/<hash>.json, and callers call it only for a run that ended by itself. Add ranMs to each entry. An older checkout keeps entries it does not know in full, so the field survives its writes; its own entries have no ranMs and do not count. Add a reader that says whether a key is short."
+        },
+        "items": [
+          {
+            "id": "run-times.ac1",
+            "title": "Given a check that ran 7 s and records its peak, when the footprint file is read, then its newest entry has ranMs for these 7 s and the peaks are as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-times.ac2",
+            "title": "Given a key with 3 known run times under 30 s, then it is short; with 2, with one of 30 s or more among the last 5, or with no file, then it is not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-times.ac3",
+            "title": "Given entries without ranMs from an older checkout, when the key is judged, then they neither make it short nor stop it from being short",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "short-beside-long",
+        "title": "A short check runs beside a long one under pressure",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:52:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7382",
+          "files_scope": [
+            "src/lib/cloister/quality-gate-admission.ts",
+            "src/lib/cloister/quality-gate-queue-board.ts",
+            "tests/unit/lib/cloister/quality-gate-admission.test.ts",
+            "tests/unit/lib/cloister/quality-gate-queue-board.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-admission.test.ts tests/unit/lib/cloister/quality-gate-queue-board.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "acJustification": "One new exception to the queue order: each criterion covers one case in which a check passes, or must not pass.",
+          "readinessReason": "The code items change quality-gate-admission.ts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "An owner records short: true. \"Another check runs\" in the first item becomes \"another check of the same kind runs\". A short waiter may pass waiters ahead that are long, fit the memory rule and wait only for the running long check, when no short check runs; it first samples the CPU, and without pressure it keeps its place, because the head starts by itself. It never passes a head whose bound is over, a head due to run alone for memory, a short check that fits, or a ticket from an older checkout (ticket version 4 marks the new ones). It needs the normal soft-reserve verdict. judgeQueue shares the first block it finds with everyone behind it; that now holds per kind, or a follower would never be told to act."
+        },
+        "items": [
+          {
+            "id": "short-beside-long.ac1",
+            "title": "Given pressure, a running long check, a long head and a short check behind it, when they poll, then the short one is admitted and the long head keeps its place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-beside-long.ac2",
+            "title": "Given a running long and a running short check under pressure, when another short check is queued, then it waits until the short one is released",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-beside-long.ac3",
+            "title": "Given that short checks keep arriving, when the long check ends, then the long head starts at its next poll even if a short one runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-beside-long.ac4",
+            "title": "Given a short check that does not fit above the soft reserve, when it could pass otherwise, then it waits for memory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-beside-long.ac5",
+            "title": "Given a head past its bound, a head due to run alone for memory, or a head from an older checkout, when a short check is behind it, then the short check does not pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-beside-long.ac6",
+            "title": "Given no CPU pressure at the moment of its sample, when a short check stands behind a head that fits, then it keeps its place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-beside-long.ac7",
+            "title": "Given three or more waiters that follow the queue board, when a short one may pass, then the board tells the first short one to act and gives the others their wait reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "log-reasons",
+        "title": "The gate log says why a check waited",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T18:52:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7382",
+          "files_scope": [
+            "src/lib/cloister/gate-admission-log.ts",
+            "src/lib/cloister/quality-gate-admission.ts",
+            "tests/unit/lib/cloister/gate-admission-log.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/gate-admission-log.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "The code items change quality-gate-admission.ts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "Each line gets key (the footprint key) and waits: milliseconds per reason, cpu, memory, slots and queue (the position behind another waiter). The time from queueing to the first reason counts for that reason, and the time up to the start for the last one, so the parts add up to waitedMs. A waiter that only reads the board hears its reason there and counts it the same way. A check that never waited has no waits."
+        },
+        "items": [
+          {
+            "id": "log-reasons.ac1",
+            "title": "Given a check that waited behind another, then for CPU, then for memory, when it releases, then its line has waits with these three reasons and they add up to waitedMs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "log-reasons.ac2",
+            "title": "Given a check that gives up waiting, when its line is written, then it carries waits too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "log-reasons.ac3",
+            "title": "Given a check that starts at once, when it releases, then its line has no waits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "log-reasons.ac4",
+            "title": "Given lines without key and waits from before, when the log is read, then they are returned as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The documentation describes the new rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T18:52:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7382",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "configuration/memory-governor.mdx",
+            "CLAUDE.md",
+            "sync-sources/skills/pan-admin-config/SKILL.md",
+            "src/lib/config-yaml/schema-cpu.ts",
+            "changelog.d/pan-7382.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "It describes what the code items decide."
+        },
+        "narrative": {
+          "Action": "Update the pressure rule, \"Admitted past CPU pressure\", the slot paragraph of the governor section and the gate log in docs/PIPELINE-GATES.md; the text and the settings row in configuration/memory-governor.mdx; the invariant in CLAUDE.md; the comment of the setting; add a changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/PIPELINE-GATES.md, configuration/memory-governor.mdx and CLAUDE.md, when they are searched for cpu-blocked-since.json or a CPU bound that counts per queue, then nothing is found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry changelog.d/pan-7382.md, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-check-runs",
+        "to": "short-beside-long",
+        "type": "blocks"
+      },
+      {
+        "from": "run-times",
+        "to": "short-beside-long",
+        "type": "blocks"
+      },
+      {
+        "from": "one-check-runs",
+        "to": "run-times",
+        "type": "blocks"
+      },
+      {
+        "from": "short-beside-long",
+        "to": "log-reasons",
+        "type": "blocks"
+      },
+      {
+        "from": "log-reasons",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -19,11 +19,11 @@ export interface CpuResourcesYamlConfig {
   governor_cpu_psi_recovery_avg60?: number;
   /** hold Flywheel-started agent spawns while CPU pressure is saturated (default off) */
   governor_cpu_hold_dispatch?: boolean;
-  /** concurrent quality-gate admission slots (1-16); extra slots open only while CPU is unpressured */
+  /** concurrent quality-gate admission slots (1-16); under CPU pressure one gate and one short gate run (PAN-7382) */
   quality_gate_slots?: number;
-  /** new quality gates wait while CPU PSI `some avg10` is at or above this percentage and utilization is at least 50% (PAN-5520, PAN-5589) */
+  /** further quality gates wait while CPU PSI `some avg10` is at or above this percentage and utilization is at least 50% (PAN-5520, PAN-5589) */
   quality_gate_psi_start_avg10?: number;
-  /** minutes the admission queue may stay blocked on CPU pressure before its head starts alone once the slots are empty; counted per queue episode; under 30 (PAN-5520, PAN-5588) */
+  /** minutes the head of the admission queue waits on CPU pressure before it starts beside the running gates; counted per gate; under 30 (PAN-5520, PAN-7382) */
   quality_gate_cpu_bypass_minutes?: number;
   /** minutes the admission queue may stay blocked on memory starvation before its head starts alone; counted per queue episode; above 0 and under 30 (PAN-5621) */
   quality_gate_starvation_minutes?: number;

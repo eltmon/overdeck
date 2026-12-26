@@ -192,23 +192,24 @@ merge before it stamps any success commit status (PAN-5771; see
   Each gate re-queues for admission separately, and `retry: N` means up to
   N + 1 separate waits for that one gate — seven concurrent runs with three
   gates each wait behind roughly 21 admissions.
-- **The pressure rule.** Before granting the slot, the admission queue samples
-  the host: it is pressured when CPU utilization is at or above `0.75`, or
-  when utilization is at or above `0.5` and PSI `some avg10` is at or above
-  `resources.quality_gate_psi_start_avg10` (default `25`) — or, only when PSI
-  is unavailable, when 1-minute load per core is at or above `1`. Below 50 %
-  utilization PSI and load are ignored, because a workload pinned to a few
-  cores raises them while the other cores sit idle (PAN-5589). If not
-  pressured, it writes the holder record, waits 1.5 seconds, and samples
-  again; if the host is pressured on that second look, it gives the slot back
-  and keeps waiting. The CPU wait is bounded: a queue head starts alone once
-  no slot is held after the queue has been CPU-blocked for
-  `resources.quality_gate_cpu_bypass_minutes` (default 10, PAN-5520); the
-  bound counts once per pressure episode, so the next head does not wait it
-  again (PAN-5588). A gate with a memory footprint also waits while starting
-  it would push MemAvailable below `resources.governor_soft_reserve_gb`, with
-  a 5-minute bound that also counts per queue (PAN-7146); see
-  [CPU and memory admission](#cpu-and-memory-admission-pan-4311-pan-4546-pan-5248-pan-5285-pan-5520-pan-5621-pan-5623).
+- **The pressure rule.** A gate that would run beside another one starts only
+  while the host's CPU is unpressured. The host is pressured when CPU
+  utilization is at or above `0.75`, or when utilization is at or above `0.5`
+  and PSI `some avg10` is at or above `resources.quality_gate_psi_start_avg10`
+  (default `25`) — or, only when PSI is unavailable, when 1-minute load per
+  core is at or above `1`. Below 50 % utilization PSI and load are ignored,
+  because a workload pinned to a few cores raises them while the other cores
+  sit idle (PAN-5589). If not pressured, the gate writes the holder record,
+  waits 1.5 seconds, and samples again; if the host is pressured on that second
+  look, it gives the slot back and keeps waiting. Pressure never stops the
+  queue: one gate always runs, and one known to be short may run beside it
+  (PAN-7382). The head waits at most
+  `resources.quality_gate_cpu_bypass_minutes` (default 10, PAN-5520) for the
+  CPU and then starts beside the running gates. A gate with a memory footprint
+  also waits while starting it would push MemAvailable below
+  `resources.governor_soft_reserve_gb`, with a 5-minute bound that counts per
+  queue (PAN-7146); see [CPU and memory
+  admission](#cpu-and-memory-admission-pan-4311-pan-4546-pan-5248-pan-5285-pan-5520-pan-5621-pan-5623).
 - **Agent shells share the queue.** Both `vitest.config.ts` and
   `src/dashboard/frontend/vitest.config.ts` load
   `tests/vitest-cpu-admission.ts` as `globalSetup`, which calls
@@ -754,13 +755,14 @@ local Playwright runs and every `tsc` lane run through
 `scripts/tsc-admitted.mjs` or a whole chain run through
 `scripts/gate-admitted.mjs` join the same queue. Up to `resources.quality_gate_slots` gates hold admission at
 once (default 2; set it in the global `~/.overdeck/config.yaml`, because a
-project `.pan.yaml` value is ignored). A gate is admitted only when its CPU
-sample is unpressured both before and 1.5 s after it takes its slot:
-utilization below 75 %, and, from 50 % utilization, CPU PSI `some avg10` below
-`resources.quality_gate_psi_start_avg10` (default 25), or load per core below 1
-where PSI is unavailable. Under pressure, new gates wait while running gates
-keep their slots; nothing is preempted, and the head's CPU wait is bounded (see
-"Admitted past CPU pressure" below). The file layout and stale-owner
+project `.pan.yaml` value is ignored). A gate that would run beside another one
+is admitted only when its CPU sample is unpressured both before and 1.5 s after
+it takes its slot: utilization below 75 %, and, from 50 % utilization, CPU PSI
+`some avg10` below `resources.quality_gate_psi_start_avg10` (default 25), or
+load per core below 1 where PSI is unavailable. Under pressure one gate still
+runs, a short one may run beside it, and any other waits for a bounded time (see
+"Under CPU pressure" below); running gates keep their slots and nothing is
+preempted. The file layout and stale-owner
 reclaim are described in the CPU-pressure bullet of
 [Agent Auto-Resume Gates](#agent-auto-resume-gates).
 
@@ -853,9 +855,9 @@ already queued, without killing them:
   cannot be read, it falls back to the same `ps`-based reader every other
   gate uses, where a failed read still releases the slot without killing
   anything.
-- **Passing a memory-blocked head (PAN-5285).** FIFO yields only to memory. A
-  waiter may pass the waiters ahead of it when every one of them is blocked on
-  memory; each waiter judges the ones ahead from their tickets with the same
+- **Passing a memory-blocked head (PAN-5285).** FIFO yields to memory, and to a
+  short gate under CPU pressure (see "Under CPU pressure" below). A waiter may
+  pass the waiters ahead of it when every one of them is blocked on memory; each waiter judges the ones ahead from their tickets with the same
   memory reading, so the first waiter that fits starts and the rest keep their
   places. A waiter ahead that fits, or that waits on a slot or on CPU, keeps
   everyone behind it in place. A waiter ahead that is hopeless (memory-blocked
@@ -863,7 +865,7 @@ already queued, without killing them:
   never keeps anyone in place, and the first waiter behind only hopeless
   waiters takes the head's role: memory clock, run-alone admission and the CPU
   clock (PAN-6448). A waiter that loses the role drops both clocks; the
-  queue's CPU and memory markers keep their episodes.
+  queue's memory marker keeps its episode.
 - **Admitted alone (PAN-5285).** Later gates may pass the head for 5 minutes,
   counted from the first poll where the head failed the memory rule as head,
   or from the start of the queue's memory episode when that is earlier (see
@@ -1002,34 +1004,38 @@ already queued, without killing them:
   instead of leaving it out of both that section and Broken Workspace Stacks.
   To start one by hand: `docker start <names>` (the activity entry prints the
   exact command).
-- **Admitted past CPU pressure (PAN-5520, PAN-5588).** CPU contention slows a
-  gate down but does not break it, so the CPU wait has a bound,
-  `resources.quality_gate_cpu_bypass_minutes` (default 10, under 30 so the
-  head starts before the wrappers' 30-minute wait ends). The clock starts at
-  the first CPU sample that blocks the head as head, before or after the
-  settle, and the head writes that moment into its ticket
-  (`cpuBlockedSince`). The clock clears only on admission: a later
-  unpressured sample does not reset it, so a sample that flaps between low
-  before the settle and high after it cannot hold the head forever. Past the
-  bound the head starts once no slot is held, without sampling CPU before or
-  after the settle; while any slot is held it keeps waiting. Its memory rule
-  still applies as usual. Waiters behind a CPU-blocked head keep their places
-  (FIFO yields only to memory). The first head to block writes
-  `cpu-blocked-since.json` (`{"since": <ms>}`) in the admission root; a head
-  that has itself sampled pressure counts from the earlier of its own
-  `cpuBlockedSince` and the marker, so after one gate starts alone the next
-  starts as soon as the slots are empty (one gate at a time, back to back). A
-  head that has not sampled yet never uses the marker, so a leftover marker
-  plus a low sample is a normal admission. Only an unpressured admission of
-  the queue head (both samples low) deletes the marker; a later gate that
-  passes a memory-blocked head keeps it; a `cpuBypassed` admission and a
-  release keep it too, so a gate that enqueues after the previous one
-  released still starts alone after one pressured sample. A marker that
-  outlives its pressure episode (no gate admitted while it was low) lets the
-  next episode's first head start alone after one pressured sample instead of
-  the full bound. Both CPU settings are read from the global config on every
-  poll, so raising `resources.quality_gate_psi_start_avg10` or lowering the
-  bound reaches gates that are already queued.
+- **Under CPU pressure (PAN-5520, PAN-7382).** CPU contention slows a gate down
+  but does not break it, so pressure limits how many gates run and never stops
+  the queue. A gate is *short* when at least 3 of the last 5 runs of its
+  footprint key have a known run time and each of these took under 30 s; every
+  other gate is *long*. `recordPeak` writes the run time (`ranMs`) beside the
+  peak in `footprints/`, and a run from an older checkout has none and does not
+  count. Under pressure one long and one short gate may run:
+  - A gate starts without a CPU sample when no gate of its kind holds a slot. Of
+    two that take a slot in the same moment, the one that took it first stays;
+    the other gives its slot back if the host is still pressured after the
+    settle.
+  - A short gate may pass long waiters that fit the memory rule, because the
+    running long gate holds them. It samples the CPU first: without pressure it
+    keeps its place, since the first of them then starts by itself. It never
+    passes a head that is past its CPU bound or due to run alone for memory, a
+    short gate that fits, or a ticket from an older checkout
+    (`admissionVersion` below 4), and it needs the normal soft-reserve verdict.
+    When the long gate ends, the long head starts at its next poll, also while a
+    short gate runs, so short gates cannot starve it.
+  - Any further gate waits. The head records its first pressured sample as head
+    in its ticket (`cpuBlockedSince`); a later low sample does not reset it, so
+    a flapping sample cannot hold the head forever. Once that is longer ago than
+    `resources.quality_gate_cpu_bypass_minutes` (default 10, under 30 so the
+    head starts before the wrappers' 30-minute wait ends), it starts beside the
+    running gates without another sample. The bound counts per gate: under
+    lasting pressure it adds at most one gate per bound, up to the slot count.
+
+  The memory rule applies to every one of these starts. Both CPU settings are
+  read from the global config on every poll, so a change reaches gates that are
+  already queued. A checkout from before PAN-7382 keeps its old rule: at the
+  head of the queue it waits for the bound with empty slots, and holds the
+  waiters behind it.
 - **Pinned workloads are not pressure (PAN-5589).** PSI `some avg10` and load
   average are system-wide: they count every task waiting for a CPU, including
   tasks whose affinity mask (`taskset`) or cgroup quota confines them to a few
@@ -1050,8 +1056,8 @@ already queued, without killing them:
   to the run log. A changed reason is printed at most once a minute. A gate
   admitted alone prints `[gate-admission] <key> admitted alone after waiting
   past the bypass bound: needs X GiB, …`, and a gate admitted past CPU
-  pressure prints `[gate-admission] <key> admitted alone: the admission queue
-  has been blocked on CPU past the bypass bound, …`.
+  pressure prints `[gate-admission] <key> admitted beside a running gate: it
+  has waited on CPU past the bypass bound, …`.
 - **Status readers.** Each waiter writes its current reason and the time it
   began into its `waiter-*.json` ticket (`wait: { since, reason }`).
   The read-only snapshot `readQualityGateQueue()` in
@@ -1070,11 +1076,13 @@ tickets in `~/.overdeck/verification-workers/admission/`
 (`src/lib/cloister/gate-admission-log.ts`):
 
 ```json
-{"releasedAt":1797760810000,"gate":"vitest","workspace":"/path/to/feature-pan-1","issueId":"PAN-1","waitedMs":4000,"ranMs":6000}
+{"releasedAt":1797760810000,"gate":"vitest","workspace":"/path/to/feature-pan-1","issueId":"PAN-1","waitedMs":4000,"ranMs":6000,"key":"vitest:.:named","waits":{"queue":1000,"cpu":3000}}
 ```
 
 The gate ran for `ranMs` before `releasedAt` and waited for `waitedMs` before that; the 1.5 s settle time
-counts as running. `issueId` is there only when the caller gave it. A gate that gave up waiting leaves a
+counts as running. `issueId` is there only when the caller gave it. `key` is the footprint key. `waits`
+(PAN-7382) splits `waitedMs` by what the gate waited for: `cpu`, `memory`, `slots` (every slot held) and
+`queue` (its place behind another waiter); it is absent when the gate never had to wait. A gate that gave up waiting leaves a
 line with `ranMs: 0`; a killed gate leaves none. `gate-log-started.json` (`{"since": <epoch ms>}`) keeps
 when the log began, so an earlier time without a line is unknown, not zero. The dashboard deletes files
 older than 30 days when it starts.
@@ -3490,16 +3498,15 @@ Auto-resume is intentionally suppressible:
   to `~/.overdeck/logs/deacon.log` every 5 minutes. Quality-gate admission
   (`quality-gate-admission.ts`) treats the host as contended at PSI `some
   avg10 >= resources.quality_gate_psi_start_avg10` (default 25), with load per
-  core `>= 1` as the fallback, but only from 50 % utilization (PAN-5589); a
-  head starts alone once the slots are empty after the queue has been
-  CPU-blocked longer than `resources.quality_gate_cpu_bypass_minutes`
-  (default 10; per queue episode, PAN-5520, PAN-5588). Admission has
+  core `>= 1` as the fallback, but only from 50 % utilization (PAN-5589); one
+  gate runs all the same, a short one may run beside it, and a head that has
+  waited on CPU longer than `resources.quality_gate_cpu_bypass_minutes`
+  (default 10, per gate) starts too (PAN-5520, PAN-7382). Admission has
   `resources.quality_gate_slots` slots (default 2, read from the global
   config only): slot 0 is `owner.json` and slot *i* is `slot-<i>.json`.
-  Waiters stay FIFO, and the head takes the lowest free slot only while fewer
-  than that many slot files are held. Every slot needs an unpressured sample
-  and a settle re-check, so under pressure new gates wait while running gates
-  keep their slots (nothing is preempted). A stale owner (dead pid or older
+  Waiters stay FIFO except as "CPU and memory admission" below says, and a
+  waiter takes the lowest free slot only while fewer than that many slot files
+  are held. Running gates keep their slots (nothing is preempted). A stale owner (dead pid or older
   than 25 minutes) is reclaimed per slot through that slot's breaker file.
   Ticket and owner files are published atomically (written to a temp file,
   then hard-linked into place), and a waiter whose ticket disappears

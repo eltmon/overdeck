@@ -26,7 +26,13 @@ export interface GateLogEntry {
   waitedMs: number
   /** 0 when the gate gave up waiting. */
   ranMs: number
+  /** PAN-7382: the footprint key; run times and "short" are per key. */
+  key?: string
+  /** PAN-7382: `waitedMs` by what the gate waited for; `queue` is its place behind another waiter. Absent when it never waited. */
+  waits?: GateWaits
 }
+
+export type GateWaits = Partial<Record<'cpu' | 'memory' | 'slots' | 'queue', number>>
 
 const STARTED_FILE = 'gate-log-started.json'
 const DAY_FILE = /^gate-log-(\d{4}-\d{2}-\d{2})\.jsonl$/
@@ -36,10 +42,11 @@ const KEEP_MS = 30 * DAY_MS
 const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 
 export function gateLogEntry(
-  request: { gateName: string; workspacePath: string; issueId?: string },
+  request: { gateName: string; workspacePath: string; issueId?: string; footprintKey?: string },
   queuedAt: number,
   acquiredAt: number,
   releasedAt: number,
+  waits: GateWaits = {},
 ): GateLogEntry {
   return {
     releasedAt,
@@ -48,6 +55,8 @@ export function gateLogEntry(
     ...(request.issueId ? { issueId: request.issueId } : {}),
     waitedMs: Math.max(0, acquiredAt - queuedAt),
     ranMs: Math.max(0, releasedAt - acquiredAt),
+    ...(request.footprintKey ? { key: request.footprintKey } : {}),
+    ...(Object.keys(waits).length > 0 ? { waits } : {}),
   }
 }
 

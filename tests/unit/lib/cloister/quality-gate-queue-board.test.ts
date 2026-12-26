@@ -38,6 +38,7 @@ const GiB = 1024 ** 3
 const POLL_MS = 1_000
 const HOST = 'pid:[1]'
 const OWNER_PID = 9_000
+const high = { cpuUtilization: 0.95, loadPerCore: 1.5, psiSomeAvg10: null, pressured: true }
 const low = { cpuUtilization: 0.2, loadPerCore: 0.2, psiSomeAvg10: null, pressured: false }
 const homes: string[] = []
 
@@ -334,5 +335,155 @@ describe('queue board (PAN-7218)', () => {
     await q.round(3)
     expect(readdirSync(q.root)).toContain(file)
     expect(Object.keys(q.board().words!)[1]).toBe(file.slice('waiter-'.length, -'.json'.length))
+  })
+})
+
+describe('short gates under CPU pressure (PAN-7382)', () => {
+  const SHORT = 1
+  const LONG = 2
+
+  /** Four slots, one held by a long gate, and CPU pressure until `cpu.pressured` is cleared. A 1 GiB gate is known to be short. */
+  function pressuredQueue(options: { availableGiB?: number; deps?: Partial<QualityGateAdmissionDeps> } = {}) {
+    const cpu = { pressured: true }
+    const q = queue({
+      ...options,
+      deps: {
+        slots: 4,
+        samplePressure: async () => (cpu.pressured ? high : low),
+        readIsShort: async (key) => key === `key-${SHORT}`,
+        ...options.deps,
+      },
+    })
+    q.hold()
+    return { ...q, cpu }
+  }
+
+  it('starts a short gate behind long heads, one short gate at a time, and tells the others why they wait', async () => {
+    const q = pressuredQueue()
+    const head = await q.add('long-1', {}, LONG)
+    const second = await q.add('long-2', {}, LONG)
+    const short1 = await q.add('short-1', {}, SHORT)
+    const short2 = await q.add('short-2', {}, SHORT)
+    await q.round(4)
+    expect(q.admitted).toEqual(['short-1'])
+    expect(short1.handle).toMatchObject({ slot: 1, cpuBypassed: false })
+    expect(JSON.parse(readFileSync(join(q.root, 'slot-1.json'), 'utf8'))).toMatchObject({ short: true })
+    expect(head.reasons.at(-1)).toMatchObject({ kind: 'cpu' })
+    expect(second.reasons.at(-1)).toMatchObject({ kind: 'queue', blocker: { gateName: 'long-1' } })
+    expect(short2.reasons.at(-1)).toMatchObject({ kind: 'queue', blocker: { gateName: 'short-1' } })
+    await q.round(5)
+    expect(q.admitted).toEqual(['short-1'])
+    // Only the head polls for itself: while a short gate runs, no other short one could start.
+    expect(Object.values(q.board().words!).map((word) => (word === 'act' ? word : word.kind))).toEqual(['act', 'queue', 'queue'])
+
+    await short1.handle!.release()
+    await q.round(4)
+    expect(q.admitted).toEqual(['short-1', 'short-2'])
+  })
+
+  it('makes a short gate at the head wait for the short gate that runs', async () => {
+    const q = pressuredQueue()
+    const first = await q.add('short-1', {}, SHORT)
+    await q.add('short-2', {}, SHORT)
+    await q.round(8)
+    expect(q.admitted).toEqual(['short-1'])
+    expect(q.waiters[1]!.reasons.map((reason) => reason.kind)).not.toContain('memory')
+    await first.handle!.release()
+    await q.round(3)
+    expect(q.admitted).toEqual(['short-1', 'short-2'])
+  })
+
+  it('tells only the first short waiter to act, so the others still read only the board', async () => {
+    const q = pressuredQueue()
+    for (const name of ['long-1', 'long-2']) await q.add(name, {}, LONG)
+    // A short gate that takes its slot leaves the queue, so look at the board of the poll before that.
+    q.cpu.pressured = false
+    q.hold('slot-1.json')
+    q.hold('slot-2.json')
+    q.hold('slot-3.json')
+    for (const name of ['short-1', 'short-2', 'short-3']) await q.add(name, {}, SHORT)
+    await q.round(2)
+    q.cpu.pressured = true
+    q.free('slot-3.json')
+    await q.round()
+    const words = Object.values(q.board().words!).map((word) => (word === 'act' ? word : word.kind))
+    expect(words).toEqual(['act', 'queue', 'act', 'queue', 'queue'])
+  })
+
+  it('starts the long head as soon as the long gate ends, though short gates keep arriving', async () => {
+    const q = pressuredQueue()
+    const head = await q.add('long-1', {}, LONG)
+    const short1 = await q.add('short-1', {}, SHORT)
+    await q.add('short-2', {}, SHORT)
+    await q.round(4)
+    await short1.handle!.release()
+    await q.round(4)
+    expect(q.admitted).toEqual(['short-1', 'short-2'])
+    await q.add('short-3', {}, SHORT)
+    q.free()
+    await q.round(3)
+    expect(q.admitted).toEqual(['short-1', 'short-2', 'long-1'])
+    expect(head.handle).toMatchObject({ slot: 0, cpuBypassed: false })
+  })
+
+  it('makes a short gate wait for memory above the soft reserve', async () => {
+    // The soft reserve is 8 GiB. The head needs 1 GiB and would fit; the short gate behind it needs 2 GiB.
+    const q = pressuredQueue({ availableGiB: 9.5, deps: { readIsShort: async (key) => key === 'key-2' } })
+    await q.add('long-1', {}, 1)
+    const short = await q.add('short-1', {}, 2)
+    await q.round(4)
+    expect(q.admitted).toEqual([])
+    expect(short.reasons.at(-1)).toMatchObject({ kind: 'memory' })
+    q.state.availableGiB = 10
+    await q.round(4)
+    expect(q.admitted).toEqual(['short-1'])
+  })
+
+  it('does not pass a head whose CPU bound is over', async () => {
+    const q = pressuredQueue({ deps: { cpuBypassMs: 10_000 } })
+    const head = await q.add('long-1', {}, LONG)
+    await q.round(3)
+    q.crash(head, false) // It still queues, but does not poll, so only its ticket speaks for it.
+    q.state.now += 10_000
+    await q.add('short-1', {}, SHORT)
+    await q.round(5)
+    expect(q.admitted).toEqual([])
+    expect(q.waiters[1]!.reasons.at(-1)).toMatchObject({ kind: 'queue', blocker: { gateName: 'long-1' } })
+  })
+
+  it('does not pass a head that is due to run alone for memory', async () => {
+    const q = pressuredQueue({ availableGiB: 20, deps: { headBypassMs: 3_000 } })
+    await q.add('big', {}, 14)
+    await q.round(5)
+    await q.add('short-1', {}, SHORT)
+    await q.round(4)
+    expect(q.admitted).toEqual([])
+    expect(q.waiters[1]!.reasons.at(-1)).toMatchObject({ kind: 'queue', headAlone: true, blocker: { gateName: 'big' } })
+  })
+
+  it('does not pass a head from an older checkout, which needs empty slots to start', async () => {
+    const q = pressuredQueue()
+    const old = '0000000000000001-0000000500-000000'
+    q.alive.add(500)
+    writeFileSync(join(q.root, `waiter-${old}.json`), JSON.stringify({
+      ticketId: old, pid: 500, pidNs: HOST, createdAt: 1, admissionVersion: 3,
+      workspacePath: '/tmp/old', gateName: 'old', attempt: 1, footprintKey: `key-${LONG}`, footprintBytes: LONG * GiB,
+    }))
+    await q.add('short-1', {}, SHORT)
+    await q.round(4)
+    expect(q.admitted).toEqual([])
+    expect(q.waiters[0]!.reasons.at(-1)).toMatchObject({ kind: 'queue', blocker: { gateName: 'old' } })
+  })
+
+  it('keeps its place behind a head that fits while the CPU is unpressured', async () => {
+    const q = pressuredQueue()
+    const head = await q.add('long-1', {}, LONG)
+    await q.round(2)
+    q.crash(head, false) // It would start now, but has not polled yet.
+    q.cpu.pressured = false
+    await q.add('short-1', {}, SHORT)
+    await q.round(5)
+    expect(q.admitted).toEqual([])
+    expect(q.waiters[1]!.reasons.at(-1)).toMatchObject({ kind: 'queue', blocker: { gateName: 'long-1' } })
   })
 })
