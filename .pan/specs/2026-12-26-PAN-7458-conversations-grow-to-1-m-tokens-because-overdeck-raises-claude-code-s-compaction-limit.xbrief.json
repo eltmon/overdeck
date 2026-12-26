@@ -4,17 +4,17 @@
     "created": "2026-12-26T23:38:57Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7458: Conversations grow to 1 M tokens because Overdeck raises Claude Code's compaction limit",
-    "updated": "2026-12-26T23:45:52.523Z"
+    "updated": "2026-12-26T23:46:17.450Z"
   },
   "plan": {
     "id": "pan-7458",
     "title": "Conversations grow to 1 M tokens because Overdeck raises Claude Code's compaction limit",
-    "status": "proposed",
+    "status": "running",
     "uid": "ae4cb0d7-d866-4d8a-96c0-f970b4ece67c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-26T23:38:57Z",
-    "updated": "2026-12-26T23:45:52.523Z",
+    "updated": "2026-12-26T23:46:17.450Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7458",
@@ -214,5 +214,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
