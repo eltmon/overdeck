@@ -45,6 +45,12 @@
  * waits. Its issue page gets one activity entry with the reason and what to do;
  * a different set of reasons posts again.
  *
+ * What it learned about a waiting issue survives a restart (PAN-7419): its merge,
+ * and why it waits. The reasons are read again when the issue or a pull request
+ * that names it changed (`changeMark`), and after `KEPT_WAIT_MAX_MS` in any case,
+ * because a deleted branch, or a pull request that names the issue only in its
+ * text, changes neither. Right before a close-out everything is read afresh.
+ *
  * An issue that waits is logged with the row it waits on when that changes, not
  * on every pass (PAN-7123).
  *
@@ -58,6 +64,7 @@ import { PARKED_LABEL } from '../backlog/pickup.js';
 import type { CloseOutHold } from '../lifecycle/close-out-holds.js';
 import type { DodRowResult } from '../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../lifecycle/types.js';
+import type { KeptAnswers } from '../kept-answers.js';
 import { hasWorkOfItsOwn, type AutoCloseOutCandidate } from './closed-by-reference.js';
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 
@@ -66,6 +73,13 @@ export const AUTO_CLOSE_OUT_RETRY_MS = 30 * 60_000;
 export const AUTO_CLOSE_OUT_MAX_PER_PASS = 3;
 /** A held issue's reasons are posted again after this long: the event store keeps an entry for 7 days. */
 export const CLOSE_OUT_HOLD_REPOST_MS = 5 * 24 * 60 * 60_000;
+
+/** How long a reason to wait is believed while nothing about the issue changed. */
+export const KEPT_WAIT_MAX_MS = 6 * 60 * 60_000;
+/** How long after its first look the patrol waits to learn what changed, before it asks GitHub about every issue. */
+export const UNKNOWN_CHANGES_WAIT_MS = 15 * 60_000;
+/** The next look while the local GitHub state does not know a repository yet, as in the first seconds after a start. */
+const UNKNOWN_CHANGES_SCAN_MS = 60_000;
 
 export interface AutoCloseOutSettings {
   auto: boolean;
@@ -86,7 +100,12 @@ export interface AutoCloseOutMerge {
 /** Why an issue has no merge to count from yet: the text the log shows for DoD row 4. */
 export interface AutoCloseOutWait {
   waitingOn: string;
+  /** A read failed, so this says nothing about the issue. */
+  unread?: true;
 }
+
+/** What is kept of an issue: its merge, or the log line that says why it waits. */
+export type KeptCloseOut = { merge: AutoCloseOutMerge } | { wait: string };
 
 export interface AutoCloseOutDeps {
   readSettings(): Promise<AutoCloseOutSettings>;
@@ -95,6 +114,13 @@ export interface AutoCloseOutDeps {
    * request of another issue closes by reference (PAN-7265).
    */
   listCandidates(): Promise<AutoCloseOutCandidate[]>;
+  /**
+   * PAN-7419: moves when the issue or a pull request that names it changes. Null while that is not known yet;
+   * undefined when nobody will know, and then every look reads GitHub.
+   */
+  changeMark?(candidate: AutoCloseOutCandidate): string | null | undefined;
+  /** Survives a restart of the deacon. */
+  kept?: Pick<KeptAnswers<KeptCloseOut>, 'get' | 'set' | 'delete'>;
   /** `getIssuePause(issueId).status`. */
   issuePause(issueId: string): 'unpaused' | 'paused' | 'unknown';
   /** The issue's merge time and commit, or why it does not count as merged yet. */
@@ -119,6 +145,7 @@ export interface AutoCloseOutDeps {
 const VERIFYING_ON_MAIN_LABEL = 'verifying-on-main';
 
 let lastScanAt: number | null = null;
+let firstScanAt: number | null = null;
 const retryAfter = new Map<string, number>();
 const mergeMemo = new Map<string, AutoCloseOutMerge>();
 /** The last wait logged per issue, so an unchanged wait is logged once, not every pass (PAN-7123). */
@@ -134,6 +161,7 @@ let passInFlight: Promise<void> | null = null;
 export function __resetAutoCloseOutPatrolForTests(): void {
   passInFlight = null;
   lastScanAt = null;
+  firstScanAt = null;
   retryAfter.clear();
   mergeMemo.clear();
   lastWait.clear();
@@ -257,6 +285,7 @@ async function announceRefusal(issueId: string, result: WorkflowResult, deps: Au
 export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOutDeps): Promise<string[]> {
   if (lastScanAt !== null && now - lastScanAt < AUTO_CLOSE_OUT_SCAN_INTERVAL_MS) return [];
   lastScanAt = now;
+  firstScanAt ??= now;
 
   const actions: string[] = [];
   let settings: AutoCloseOutSettings;
@@ -290,24 +319,54 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     actions.push(line);
   };
 
+  /** A merged PR stays merged, so its merge needs no mark. The keys of the two never meet. */
+  const keptMerge = (issueId: string): AutoCloseOutMerge | undefined => {
+    const kept = deps.kept?.get(`merge:${issueId}`, 'merged')?.value;
+    return kept && 'merge' in kept ? kept.merge : undefined;
+  };
+  const forgetMerge = (issueId: string): void => {
+    mergeMemo.delete(issueId);
+    deps.kept?.delete(`merge:${issueId}`);
+  };
+
   let ran = 0;
-  for (const { issueId, labels } of candidates) {
+  for (const candidate of candidates) {
+    const { issueId, labels } = candidate;
     if (ran >= AUTO_CLOSE_OUT_MAX_PER_PASS) break;
     if (labels.some((label) => label.toLowerCase() === PARKED_LABEL)) continue;
     if (deps.issuePause(issueId) !== 'unpaused') continue;
     const retryAt = retryAfter.get(issueId);
     if (retryAt !== undefined && now < retryAt) continue;
 
+    const mark = deps.changeMark?.(candidate);
+    if (mark === null && now - firstScanAt < UNKNOWN_CHANGES_WAIT_MS) {
+      lastScanAt = now - AUTO_CLOSE_OUT_SCAN_INTERVAL_MS + UNKNOWN_CHANGES_SCAN_MS;
+      continue;
+    }
+    const known = mark ? deps.kept?.get(`wait:${issueId}`, mark) : null;
+    if (known && 'wait' in known.value && now - known.at < KEPT_WAIT_MAX_MS) {
+      logWait(issueId, known.value.wait);
+      continue;
+    }
+    const keepWait = (line: string): void => {
+      logWait(issueId, line);
+      if (mark) deps.kept?.set(`wait:${issueId}`, mark, { wait: line });
+    };
+
     try {
       // A merged PR stays merged, so its merge is read once per issue.
-      const merge = mergeMemo.get(issueId) ?? await deps.readMerge(issueId);
+      const merge = mergeMemo.get(issueId) ?? keptMerge(issueId) ?? await deps.readMerge(issueId);
       const mergedAtMs = 'waitingOn' in merge ? Number.NaN : Date.parse(merge.mergedAt);
       if ('waitingOn' in merge || !Number.isFinite(mergedAtMs)) {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
-        logWait(issueId, `auto-close-out: ${issueId} waits on DoD row 4 (merged): ${'waitingOn' in merge ? merge.waitingOn : 'the merge time is not a date'}`);
+        const line = `auto-close-out: ${issueId} waits on DoD row 4 (merged): ${'waitingOn' in merge ? merge.waitingOn : 'the merge time is not a date'}`;
+        if ('waitingOn' in merge && merge.unread) logWait(issueId, line); else keepWait(line);
         continue;
       }
-      mergeMemo.set(issueId, merge);
+      if (mergeMemo.get(issueId) !== merge) {
+        mergeMemo.set(issueId, merge);
+        deps.kept?.set(`merge:${issueId}`, 'merged', { merge });
+      }
 
       const ctx = deps.resolveContext(issueId);
       if (!ctx) {
@@ -334,15 +393,16 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       const holds = await deps.readHolds(ctx);
       if (holds.length > 0) {
         // The pull request that finishes the issue may be a later one, so its merge is read again.
-        mergeMemo.delete(issueId);
+        forgetMerge(issueId);
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
-        logWait(issueId, await announceHolds(issueId, holds, now, deps));
+        const line = await announceHolds(issueId, holds, now, deps);
+        if (holds.some((hold) => hold.kind === 'unreadable')) logWait(issueId, line); else keepWait(line);
         continue;
       }
       // The pull request that finished the issue may have merged after the one the delay counted from.
       const newest = await deps.readMerge(issueId);
       if ('waitingOn' in newest || newest.mergedAt !== merge.mergedAt) {
-        mergeMemo.delete(issueId);
+        forgetMerge(issueId);
         continue;
       }
       const refusal = await deps.writeRefusal(issueId);
@@ -367,6 +427,7 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         retryAfter.delete(issueId);
         lastWait.delete(issueId);
         lastHold.delete(issueId);
+        forgetMerge(issueId);
         await deps.notifyClosed(issueId);
         actions.push(`auto-close-out: closed out ${issueId}`);
       } else if (result.steps.some((step) => step.step === 'close-out:operator-hold')) {
