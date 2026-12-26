@@ -1,0 +1,51 @@
+{
+  "version": "1",
+  "issueId": "PAN-7462",
+  "created": "2026-12-26T23:35:04Z",
+  "updated": "2026-12-26T23:35:04Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Harness and model are required fields of the event. If one is not known, there is no report, as today; an empty field would change the event.",
+      "recordedAt": "2026-12-26T23:35:04Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The check was added in July 2026 so that only issues in the pipeline are attributed. All three places that report have just moved such an issue, so it protects nothing there.",
+      "recordedAt": "2026-12-26T23:35:04Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "An issue that is not in the pipeline could now be reported, for example a work agent that verifies a branch of its own.",
+      "mitigation": "The report still needs a work agent of that issue. It says stage, harness and model family only."
+    }
+  ],
+  "items": {
+    "no-gather": {
+      "status": "pending"
+    },
+    "no-gather.ac1": {
+      "status": "pending"
+    },
+    "no-gather.ac2": {
+      "status": "pending"
+    },
+    "no-gather.ac3": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
