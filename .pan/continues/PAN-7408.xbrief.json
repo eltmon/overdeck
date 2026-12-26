@@ -1,0 +1,34 @@
+{
+  "version": "1",
+  "issueId": "PAN-7408",
+  "created": "2026-12-26T19:08:13Z",
+  "updated": "2026-12-26T19:08:13Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "On a phone it is a sign at the health dot, not a line across the page: PAN-7212 decided that what comes and goes by itself never moves the page. The phone view /m has no health dot, so it gets a line.",
+      "recordedAt": "2026-12-26T19:08:13Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The chip's width follows the window by breakpoints. Letting the group of buttons shrink instead would also shrink it when the chip is absent, and then the buttons overflow at the crumb's expense.",
+      "recordedAt": "2026-12-26T19:08:13Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Vitest applies no layout, so a unit test cannot show faults 2 and 3.",
+      "mitigation": "A Playwright spec on an isolated dashboard measures the boxes."
+    },
+    {
+      "id": "H2",
+      "summary": "Pull request 7397 is squash-merged, so its commits are not on main afterwards.",
+      "mitigation": "Move only the commits of this branch onto main (rebase --onto) before the first push."
+    }
+  ],
+  "items": {}
+}
