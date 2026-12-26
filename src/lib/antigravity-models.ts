@@ -21,6 +21,19 @@ export function antigravityModelIds(): string[] {
   return Object.keys(ANTIGRAVITY_MODEL_IDS);
 }
 
+/** The served ids that are Gemini models (the Claude ids belong to Anthropic and keep their own harness rules). */
+export function antigravityGeminiModelIds(): string[] {
+  return antigravityModelIds().filter((id) => id.startsWith('gemini-'));
+}
+
+/** PAN-7431: why a served Gemini model is refused on every other harness. Kept here, without a runtime import, for the dashboard bundle. */
+export const GEMINI_ANTIGRAVITY_ONLY_REASON = 'Gemini models run only through Antigravity. Select the Antigravity harness.';
+
+/** PAN-7431: why a Gemini model that Antigravity does not serve is refused on every harness. */
+export function geminiNotServedReason(modelId: string): string {
+  return `Antigravity does not serve ${modelId}, and Gemini models run on no other harness. Select one of: ${antigravityGeminiModelIds().join(', ')}.`;
+}
+
 export function translateAntigravityModelId(modelId: string): string {
   const value = (ANTIGRAVITY_MODEL_IDS as Record<string, string | undefined>)[modelId];
   if (!value) throw new Error(`Antigravity does not serve "${modelId}". Select one of: ${antigravityModelIds().join(', ')}.`);

@@ -10,7 +10,7 @@ Guide for testing Overdeck's provider routing with both the Claude Code and Pi h
 | Kimi (Moonshot) | Direct | ✅ Tested 2026-01-28 | Anthropic-compatible endpoint; Pi native |
 | GLM (Z.AI) | Direct | ✅ Tested 2026-01-28 | Anthropic-compatible endpoint; Pi native |
 | OpenAI | CLIProxy sidecar | ✅ Tested | Subscription via Codex CLI / CLIProxy |
-| Google Gemini | CLIProxy sidecar | ✅ Tested | API key bridged into CLIProxy |
+| Google Gemini | Antigravity harness only | ✅ Tested | `agy` with a Google sign-in; no other harness runs Gemini |
 | MiniMax | Direct | ✅ Tested | Anthropic-compatible endpoint; Pi native |
 | MiMo | Direct | ✅ Tested | Anthropic-compatible endpoint; Pi native |
 | OpenRouter | Direct | ✅ Tested | Anthropic-compatible endpoint; Pi native |
@@ -24,11 +24,14 @@ Guide for testing Overdeck's provider routing with both the Claude Code and Pi h
 - API key from provider
 - No additional setup needed
 
-### For CLIProxy Providers (OpenAI, Google)
+### For CLIProxy Providers (OpenAI)
 
 - OpenAI: Codex/ChatGPT subscription (OAuth) or OpenAI API key
-- Google: `GOOGLE_API_KEY` configured in Settings or `~/.overdeck.env`
 - CLIProxyAPI sidecar runs automatically with the dashboard
+
+### For Google Gemini
+
+- Antigravity CLI (`agy`) installed and signed in with `agy login`; `pan doctor` reports it
 
 ### For Pi Harness Testing
 
@@ -104,18 +107,22 @@ pan start PAN-997 --model gpt-5.4
 # Verify: No ANTHROPIC_AUTH_TOKEN (subscription auth is session-based via CLIProxy)
 ```
 
-### Test Google Gemini
+## Testing Google Gemini
 
 **Setup:**
 ```bash
-export GOOGLE_API_KEY="AIza..."
+agy login
 ```
 
 **Test via Overdeck agent:**
 ```bash
-pan start PAN-996 --model gemini-3.1-pro-preview
+pan start PAN-996 --model gemini-4-neon
 
-# Verify: ANTHROPIC_BASE_URL points to CLIProxy Gemini backend
+# Verify: state.json names the antigravity harness, and the agent runs `agy acp`
+grep '"harness"' ~/.overdeck/agents/agent-pan-996/state.json
+
+# Verify: another harness is refused with the reason
+pan start PAN-996 --harness pi --model gemini-4-neon
 ```
 
 ## Testing Pi Harness
@@ -136,7 +143,6 @@ or edit `~/.pi/agent/auth.json` manually.
 | Nous | `api_keys.nous` or `NOUS_API_KEY` | `NOUS_API_KEY` |
 | DashScope | `api_keys.dashscope` or `DASHSCOPE_API_KEY` | `DASHSCOPE_API_KEY` |
 | xAI | `api_keys.xai` or `XAI_API_KEY` | `XAI_API_KEY` |
-| Google | `api_keys.google` or `GOOGLE_API_KEY` | `GEMINI_API_KEY` |
 | QuantumLlama | `api_keys.quantumllama` or `QUANTUMLLAMA_API_KEY` | `QUANTUMLLAMA_API_KEY` |
 
 QuantumLlama is a fictional benchmark provider (no live endpoint) used for
@@ -286,7 +292,6 @@ pan down && pan up
 | Kimi | Direct | ~600ms | ~2.5s | Similar to Anthropic |
 | GLM | Direct | ~700ms | ~3s | Slightly slower |
 | OpenAI | CLIProxy | ~800ms | ~3s | +sidecar overhead |
-| Gemini | CLIProxy | ~900ms | ~4s | +sidecar overhead |
 
 ## Cost Comparison
 

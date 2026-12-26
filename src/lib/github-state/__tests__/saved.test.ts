@@ -56,3 +56,10 @@ it('writes several changes once', async () => {
   expect(collect).toHaveBeenCalledTimes(1);
   expect(Object.keys(await readSavedState(path))).toEqual(['o/r']);
 });
+
+it('reads the checks of a commit again whose status was saved without its link', async () => {
+  const status = { context: 'go-client/test', state: 'success', at: 1 };
+  const passed = { old: { runs: [], statuses: [status] }, new: { runs: [], statuses: [{ ...status, targetUrl: null }] }, none: { runs: [], statuses: [] } };
+  await writeSavedState({ 'o/r': { ...state['o/r']!, passed } } as unknown as SavedState, path);
+  expect(Object.keys((await readSavedState(path))['o/r']!.passed)).toEqual(['new', 'none']);
+});

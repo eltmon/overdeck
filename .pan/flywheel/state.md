@@ -1405,3 +1405,11 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Learned: ask independent advisers BEFORE accepting my own target; and my page checks right after a start raise the count (an open issue page asks GitHub itself), so no issue page in the first 5 minutes of a measured start.
 - Regression of #7397 repaired (#7427): "not known yet" counted as "has no pull request" for some minutes; only the display was wrong.
 - Gemini runs only through Antigravity (PAN-7431). My lookup printed a key from config.yaml: never grep that file's provider lines, only named non-secret keys.
+
+## 2026-12-26, 18:32 — first fair start, token audit
+
+- Start 18:23 with a filled store (#7421, #7444): 400 calls of server and Deacon in 5 minutes (454 at 15:59, 578 at 17:19). The simulated start says 6 to 16: a made-up world that lacks what the real one has proves nothing. Rule: a simulated measurement must first reproduce the real number of today.
+- Parallel parts of one epic that touch the same files collide after every merge (30 to 40 minutes each). Check all pairs with git merge-tree when they are planned, and fix the merge order at once.
+- Token audit (7 days): the advisor re-reads every conversation at full price (owner decides), Overdeck raises the compaction limit to 1 M (PAN-7458), the memory hook runs twice and its facts are cut off (PAN-7461), recorded costs are 30 % too low (PAN-7459), sequencer every 30 minutes (PAN-7460), 24 K needless tokens at the start (PAN-7457).
+- Page check after a restart found a contradiction at once (header "idle", page "Working for 21s"; PAN-7454). Keep doing it.
+- A login in Claude Code restarts this session and stops its background jobs: run restarts detached (setsid nohup). Running agents take over the new account with their next request.

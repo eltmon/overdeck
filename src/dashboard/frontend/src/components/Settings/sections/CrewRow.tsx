@@ -1,11 +1,14 @@
 import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
 import { useMoneyFormat } from '../../../lib/displayCurrency';
-import { MODELS_BY_PROVIDER } from '../modelCatalog';
+import { findModelDef, MODELS_BY_PROVIDER } from '../modelCatalog';
+import { sessionModels } from '../sessionModels';
 import type { TierFitnessWarning } from '../../../../../../lib/agents/tier-fitness.js';
 import type { Harness, SettingsConfig, WorkhorsesConfig } from '../types';
 import {
   blendedCost,
   crewLabel,
+  harnessChoices,
+  harnessForPickedModel,
   isWorkhorseModelRef,
   providerDefaultHarness,
   resolveWorkhorseModel,
@@ -14,8 +17,6 @@ import {
   type CrewEntry,
 } from './tiered-crews';
 
-const HARNESSES: Harness[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
-
 /** PAN-4191: a `workhorse:<slot>` ref follows the workhorse settings; the option shows what it resolves to. */
 export function WorkhorseOptions({ workhorses }: { workhorses: WorkhorsesConfig | undefined }) {
   return <optgroup label="Workhorse">
@@ -23,12 +24,28 @@ export function WorkhorseOptions({ workhorses }: { workhorses: WorkhorsesConfig 
   </optgroup>;
 }
 
+/** PAN-7431: the catalog's session models; a saved value that is not one of them keeps an option with its name. */
+export function SessionModelOptions({ value }: { value: string }) {
+  const offered = Object.keys(MODELS_BY_PROVIDER).some((id) => sessionModels(id).some((model) => model.id === value));
+  return <>
+    {!offered && !isWorkhorseModelRef(value) && <option value={value}>{findModelDef(value)?.name ?? value}</option>}
+    {Object.entries(MODELS_BY_PROVIDER).map(([id, provider]) => <optgroup key={id} label={provider.name}>{sessionModels(id).map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</optgroup>)}
+  </>;
+}
+
+/** The harnesses `model` may run on; a saved harness that is not one of them shows as a disabled option (PAN-7431). */
+export function HarnessOptions({ model, value, workhorses }: { model: string; value: Harness; workhorses: WorkhorsesConfig | undefined }) {
+  const choices = harnessChoices(model, workhorses);
+  return <>
+    {!choices.includes(value) && <option value={value} disabled>{value} (not allowed)</option>}
+    {choices.map((harness) => <option key={harness} value={harness}>{harness}</option>)}
+  </>;
+}
+
 export function ModelSelect({ value, onChange, workhorses, label = 'Model' }: { value: string; onChange: (value: string) => void; workhorses: WorkhorsesConfig | undefined; label?: string }) {
-  const known = isWorkhorseModelRef(value) || Object.values(MODELS_BY_PROVIDER).some((provider) => provider.models.some((model) => model.id === value));
   return <label className="space-y-1.5"><span className="text-xs font-medium text-foreground">{label}</span><select aria-label={label} value={value} title={isWorkhorseModelRef(value) ? `${value} = ${resolveWorkhorseModel(value, workhorses)}` : undefined} onChange={(event) => onChange(event.target.value)} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
-    {!known && <option value={value}>{value}</option>}
     <WorkhorseOptions workhorses={workhorses} />
-    {Object.entries(MODELS_BY_PROVIDER).map(([id, provider]) => <optgroup key={id} label={provider.name}>{provider.models.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</optgroup>)}
+    <SessionModelOptions value={value} />
   </select></label>;
 }
 
@@ -36,7 +53,7 @@ function HarnessSelect({ model, value, settings, onChange, label = 'Harness' }: 
   const automatic = providerDefaultHarness(model, settings);
   return <label className="space-y-1.5"><span className="text-xs font-medium text-foreground">{label}</span><select aria-label={label} value={value} onChange={(event) => onChange(event.target.value === 'auto' ? automatic : event.target.value as Harness)} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
     <option value="auto">auto ({automatic})</option>
-    {HARNESSES.map((harness) => <option key={harness} value={harness}>{harness}</option>)}
+    <HarnessOptions model={model} value={value} workhorses={settings.workhorses} />
   </select></label>;
 }
 
@@ -100,13 +117,13 @@ export function CrewRow({ crew, owned, ownedKinds, settings, open, onToggle, onC
     </summary>
     <div className="space-y-3 border-t border-border/70 px-4 py-3">
       {!entries ? <div className="grid gap-3 @xl:grid-cols-2">
-        <ModelSelect value={crew.model} workhorses={settings.workhorses} onChange={(model) => onChange({ ...crew, model })} />
+        <ModelSelect value={crew.model} workhorses={settings.workhorses} onChange={(model) => onChange({ ...crew, model, harness: harnessForPickedModel(model, crew, settings) })} />
         <HarnessSelect model={crew.model} value={crew.harness} settings={settings} onChange={(harness) => onChange({ ...crew, harness })} />
       </div> : <>
         <div className="h-2 overflow-hidden rounded-full bg-muted" aria-label="Crew weight distribution">{entries.map((entry, index) => <span key={`${entry.model}-${index}`} className="inline-block h-full bg-primary" style={{ width: `${entry.weight}%`, opacity: 1 - index * 0.12 }} />)}</div>
         <div className={`text-xs ${total === 100 ? 'text-muted-foreground' : 'text-destructive'}`}>Total: {total}% {total === 100 ? '' : '— must total 100%'}</div>
         {entries.map((entry, index) => <div key={index} className="grid gap-2 @xl:grid-cols-[1.4fr_1fr_90px_auto]">
-          <ModelSelect label={`Model ${index + 1}`} value={entry.model} workhorses={settings.workhorses} onChange={(model) => updateEntries(entries.map((item, i) => i === index ? { ...item, model } : item))} />
+          <ModelSelect label={`Model ${index + 1}`} value={entry.model} workhorses={settings.workhorses} onChange={(model) => updateEntries(entries.map((item, i) => i === index ? { ...item, model, harness: harnessForPickedModel(model, item, settings) } : item))} />
           <HarnessSelect label={`Harness ${index + 1}`} model={entry.model} value={entry.harness} settings={settings} onChange={(harness) => updateEntries(entries.map((item, i) => i === index ? { ...item, harness } : item))} />
           <label className="space-y-1.5"><span className="text-xs font-medium text-foreground">Weight</span><input aria-label={`Weight ${index + 1}`} type="number" min={0} max={100} value={entry.weight} onChange={(event) => updateEntries(entries.map((item, i) => i === index ? { ...item, weight: Number(event.target.value) } : item))} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs" /></label>
           <button type="button" aria-label={`Remove model ${index + 1}`} onClick={() => entries.length === 1 ? onChange({ ...crew, distribution: undefined }) : updateEntries(entries.filter((_, i) => i !== index))} className="self-end rounded-md border border-border px-2 py-1.5 text-xs">Remove</button>

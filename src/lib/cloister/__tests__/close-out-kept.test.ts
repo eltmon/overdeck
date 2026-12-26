@@ -36,6 +36,7 @@ function makeDeps() {
   return {
     readSettings: async () => ({ auto: true, delayMinutes: 60 }),
     listCandidates: async () => [...held, ...fresh].map((issueId) => ({ issueId, labels: ['verifying-on-main'], updatedAt: updatedAt.get(issueId) ?? 'u1' })),
+    noteOutlook: vi.fn(),
     issuePause: () => 'unpaused' as const,
     changeMark: vi.fn((candidate: { issueId: string; updatedAt?: string }) => (marks === 'known' ? { updatedAt: candidate.updatedAt!, pullRequests: naming.get(candidate.issueId) ?? [] } : marks)),
     kept: new KeptAnswers<KeptCloseOut>('close-out', { path: join(dir, 'kept.json'), now: () => now }),
@@ -88,6 +89,30 @@ describe('the close-out after a restart', () => {
     expect(readIssues(deps)).toEqual([]);
   });
 
+  it('knows again what holds an issue, without a read (PAN-7452)', async () => {
+    await firstLife();
+    const deps = makeDeps();
+    deps.listCandidates = async () => [{ issueId: 'PAN-100', labels: ['verifying-on-main'], updatedAt: 'u1' }];
+    await run(deps);
+    expect(readIssues(deps)).toEqual([]);
+    expect(deps.noteOutlook.mock.calls).toEqual([['PAN-100', expect.objectContaining({
+      status: 'held', reason: 'no merged pull request finishes it', details: expect.stringContaining('#1 merged without closing it'), needsYou: true,
+    })]]);
+  });
+
+  it('leaves an issue unknown whose kept reason has no outlook yet, and does not read it early (PAN-7452)', async () => {
+    const deps = makeDeps();
+    deps.listCandidates = async () => [{ issueId: 'PAN-100', labels: ['verifying-on-main'], updatedAt: 'u1' }];
+    deps.kept.set('wait:PAN-100', 'u1', { wait: 'waits', pullRequests: ['#1 merged u1'] });
+    await run(deps);
+    expect(readIssues(deps)).toEqual([]);
+    expect(deps.noteOutlook).not.toHaveBeenCalled();
+    now += KEPT_WAIT_MAX_MS;
+    await run(deps);
+    expect(readIssues(deps)).toEqual(['PAN-100']);
+    expect(deps.noteOutlook).toHaveBeenCalledTimes(1);
+  });
+
   it('reads only the issue that changed', async () => {
     await firstLife();
     updatedAt.set('PAN-103', 'u2');
@@ -107,6 +132,15 @@ describe('the close-out after a restart', () => {
   it.each([['a new pull request', ['#1 merged u1', '#8 open u1']], ['a new state of one', ['#1 merged u2']]])('reads an issue again after %s', async (_, now_) => {
     await firstLife();
     naming.set('PAN-104', now_);
+    const deps = makeDeps();
+    await run(deps);
+    expect(readIssues(deps)).toEqual(['PAN-104']);
+  });
+
+  it('reads an issue again when the pull request that was open is gone from the list', async () => {
+    naming.set('PAN-104', ['#80 open u1', '#1 merged u1']);
+    await firstLife();
+    naming.set('PAN-104', ['#1 merged u1']);
     const deps = makeDeps();
     await run(deps);
     expect(readIssues(deps)).toEqual(['PAN-104']);

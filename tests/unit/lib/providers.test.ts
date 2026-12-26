@@ -13,7 +13,7 @@ const EXPECTED_DEFAULT_HARNESSES: Record<ProviderName, RuntimeName> = {
   meta: 'muse',
   anthropic: 'claude-code',
   openai: 'codex',
-  google: 'pi',
+  google: 'antigravity',
   kimi: 'kimi-code',
   minimax: 'pi',
   zai: 'pi',
@@ -47,10 +47,11 @@ describe('providers', () => {
     expect(getBuiltInDefaultHarness('kimi')).toBe('kimi-code');
   });
 
-  it('defaults google, openrouter and xai models to pi (PAN-5212)', () => {
-    for (const model of ['gemini-3-flash-preview', 'deepseek/deepseek-v4', 'grok-4.3']) {
+  it('defaults openrouter and xai models to pi (PAN-5212) and google models to antigravity (PAN-7431)', () => {
+    for (const model of ['deepseek/deepseek-v4', 'grok-4.3']) {
       expect(getBuiltInDefaultHarness(getProviderForModel(model).name)).toBe('pi');
     }
+    expect(getBuiltInDefaultHarness(getProviderForModel('gemini-4-argon').name)).toBe('antigravity');
   });
 
   it('falls back to claude-code for unknown providers', () => {

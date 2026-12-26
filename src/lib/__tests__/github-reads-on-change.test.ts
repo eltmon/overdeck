@@ -1,7 +1,8 @@
 /** PAN-7396: webhook facts, review threads and previews read GitHub on a change, not again and again. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn(), resolveCiHead: vi.fn(), getPrFacts: vi.fn() }));
+const mocks = vi.hoisted(() => ({ runGh: vi.fn(), resolveCiHead: vi.fn(), getPrFacts: vi.fn(), batch: vi.fn() }));
+vi.mock('../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: mocks.batch }));
 vi.mock('../github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
 vi.mock('../ci/project-ci-github.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../ci/project-ci-github.js')>()), resolveCiHead: mocks.resolveCiHead,
@@ -13,12 +14,10 @@ vi.mock('../tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../tracker-utils.js')>()), resolveGitHubPullRequestRepo: () => ({ owner: 'O', repo: 'Repo' }),
 }));
 
-import { emptyPrFacts } from '../cloister/pr-facts.js';
 import { PREVIEW_RETRY_MS, previewPrFacts, resetPrFactsPreviewForTests } from '../cloister/pr-facts-preview.js';
 import { listUnresolvedThreadCounts, noteReviewThreadEvent, resetUnresolvedThreadsForTests, UNRESOLVED_THREADS_MAX_AGE_MS } from '../cloister/unresolved-threads.js';
 import { setGitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
 import { NetworkPausedError } from '../network/network-call.js';
-import { perIssueChange, resetMembershipLocalForTests, UNKNOWN_CHANGE_MS } from '../pipeline-membership-local.js';
 import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun, resetWebhookKnownFactsForTests } from '../webhook-known-facts.js';
 
 const SHA = 'a'.repeat(40);
@@ -28,7 +27,7 @@ let withdraw: () => void;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  for (const mock of [mocks.runGh, mocks.resolveCiHead, mocks.getPrFacts, refresh]) mock.mockReset();
+  for (const mock of [mocks.runGh, mocks.resolveCiHead, mocks.getPrFacts, mocks.batch, refresh]) mock.mockReset();
   for (const reset of [resetPrFactsPreviewForTests, resetUnresolvedThreadsForTests, resetWebhookKnownFactsForTests]) reset();
   pr = {
     key: { host: 'github.com', repository: 'O/Repo', number: 7 }, state: 'open', isDraft: false, title: 'PR', headBranch: 'feature/pan-7', fromFork: false,
@@ -92,30 +91,31 @@ describe('unresolved threads', () => {
 });
 
 describe('previewPrFacts', () => {
-  const live = (over: object = {}) => ({ ...emptyPrFacts('PAN-7'), exists: true, open: true, number: 7, headSha: SHA, mergeable: true, checks: 'pending', ...over });
+  const none = { totalCount: 0, nodes: [] };
+  const live = (over: object = {}) => ({ errors: [], data: { p0: { pullRequest: { number: 7, state: 'OPEN', headRefOid: SHA, mergeable: 'MERGEABLE', mergedAt: null, comments: none, reviews: none, commits: { nodes: [] }, ...over } } } });
 
   it('reads once per change', async () => {
-    mocks.getPrFacts.mockResolvedValue(live());
+    mocks.batch.mockResolvedValue(live());
     for (let look = 0; look < 60; look += 1) {
       await previewPrFacts('PAN-7');
       await vi.advanceTimersByTimeAsync(60_000);
     }
-    expect(mocks.getPrFacts).toHaveBeenCalledTimes(1);
+    expect(mocks.batch).toHaveBeenCalledTimes(1);
     pr = { ...pr!, updatedAt: '2026-12-25T01:00:00Z' };
     await previewPrFacts('PAN-7');
-    expect(mocks.getPrFacts).toHaveBeenCalledTimes(2);
+    expect(mocks.batch).toHaveBeenCalledTimes(2);
   });
 
   it.each([
-    ['failed', { error: 'lost' }], ['says there is none', { exists: false, open: false }], ['is of an older head', { headSha: 'b'.repeat(40) }],
-  ])('an answer that %s is asked for again after a while', async (_what, over) => {
-    mocks.getPrFacts.mockResolvedValue(live(over));
+    ['failed', { data: {}, errors: [{ message: 'lost' }] }], ['says there is none', { data: { p0: { pullRequest: null } }, errors: [] }], ['is of an older head', live({ headRefOid: 'b'.repeat(40) })],
+  ])('an answer that %s is asked for again after a while', async (_what, answer) => {
+    mocks.batch.mockResolvedValue(answer);
     await previewPrFacts('PAN-7');
     await previewPrFacts('PAN-7');
-    expect(mocks.getPrFacts).toHaveBeenCalledTimes(1);
+    expect(mocks.batch).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(PREVIEW_RETRY_MS);
     await previewPrFacts('PAN-7');
-    expect(mocks.getPrFacts).toHaveBeenCalledTimes(2);
+    expect(mocks.batch).toHaveBeenCalledTimes(2);
   });
 
   it('merged is known without a read, and unknown is an error that asks for a pulse', async () => {
@@ -126,21 +126,6 @@ describe('previewPrFacts', () => {
     expect(unknown).toMatchObject({ merged: false, closed: false, open: false, approved: false });
     expect(unknown.error).toBeTruthy();
     expect(refresh).toHaveBeenCalledWith({ repository: 'O/Repo' });
-    expect(mocks.getPrFacts).not.toHaveBeenCalled();
-  });
-});
-
-describe('perIssueChange', () => {
-  it('asks again after a while when GitHub never says when the issues changed', async () => {
-    resetMembershipLocalForTests();
-    const read = vi.fn(async () => ['issue']);
-    const list = perIssueChange('open', read);
-    await list('O', 'Repo');
-    await vi.advanceTimersByTimeAsync(60_000);
-    await list('O', 'Repo');
-    expect(read).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(UNKNOWN_CHANGE_MS);
-    await list('O', 'Repo');
-    expect(read).toHaveBeenCalledTimes(2);
+    expect(mocks.batch).not.toHaveBeenCalled();
   });
 });

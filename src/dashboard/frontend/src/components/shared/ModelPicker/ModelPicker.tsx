@@ -63,6 +63,16 @@ export function canUsePickerHarness(
   };
 }
 
+/** PAN-7431: the rows `harness` can launch: policy allows them there and they name no other harness. Empty groups are left out. */
+export function groupsForHarness(groups: ModelGroup[], harness: Harness, policyDecisions?: HarnessPolicyDecisions): ModelGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      models: group.models.filter((row) => (row.harness ?? harness) === harness && canUsePickerHarness(harness, row.id, policyDecisions).allowed),
+    }))
+    .filter((group) => group.models.length > 0);
+}
+
 export interface PickerModel {
   id: string;
   label: string;
@@ -405,11 +415,14 @@ export function HarnessSelect({
   }, [open]);
 
   // If the conversation already has a harness/model combo that policy now
-  // forbids (e.g. config drift), fall back to claude-code. The click handler
-  // below guards the user-driven case — this guards stale persisted state.
+  // forbids (e.g. config drift), fall back to claude-code, or to the first
+  // harness that may run the model (Gemini: only Antigravity, PAN-7431). The click
+  // handler below guards the user-driven case — this guards stale persisted state.
   useEffect(() => {
-    const decision = canUsePickerHarness(value, modelId, harnessPolicy);
-    if (!decision.allowed) onChange('claude-code');
+    const allowed = (id: Harness) => canUsePickerHarness(id, modelId, harnessPolicy).allowed;
+    if (allowed(value)) return;
+    const fallback = allowed('claude-code') ? 'claude-code' : HARNESS_OPTIONS.find((option) => allowed(option.id))?.id;
+    if (fallback) onChange(fallback);
   }, [value, modelId, harnessPolicy, onChange]);
 
   function handlePick(newHarness: Harness): void {
@@ -479,21 +492,23 @@ export function HarnessSelect({
 
 export function ModelHarnessPicker({
   model,
+  harness,
   onModelChange,
   groups,
   modelLabel = 'Model',
 }: {
   model: string;
   // Provider-default-only (PAN-1984): the harness is derived from the model's provider and
-  // is no longer user-selectable. `harness` / `onHarnessChange` / `harnessPolicy` remain in
-  // the prop type for call-site compatibility but are ignored — no harness selector is
-  // rendered. The backend (resolveHarness) resolves the harness from the chosen model.
+  // is no longer user-selectable. `onHarnessChange` / `harnessPolicy` remain in the prop type
+  // for call-site compatibility but are ignored — no harness selector is rendered. A row that
+  // names a harness (e.g. "— Antigravity") passes it to onModelChange, and `harness` shows that
+  // row as selected; for any other row the backend (resolveHarness) resolves the harness.
   harness?: Harness;
-  onModelChange: (model: string) => void;
+  onModelChange: (model: string, row?: PickerModel) => void;
   onHarnessChange?: (harness: Harness) => void;
   groups: ModelGroup[];
   harnessPolicy?: HarnessPolicyDecisions;
   modelLabel?: string;
 }) {
-  return <ModelSelect value={model} onChange={onModelChange} groups={groups} label={modelLabel} />;
+  return <ModelSelect value={model} onChange={onModelChange} groups={groups} label={modelLabel} selectedHarness={harness} />;
 }

@@ -33,7 +33,7 @@ import { decisionRead } from '../github-state/decision-read.js';
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { evaluateConflictRepairGate, type ConflictRepairGateResult } from './merge-gate.js';
 import { getPrFacts } from './pr-facts.js';
-import { localPrFacts, locateIssuePr, perPrChange, unknownPrFacts } from './pr-facts-preview.js';
+import { localPrFacts, locateIssuePr, lookedReviews, lookLogins, previewPrFacts, unknownPrFacts } from './pr-facts-preview.js';
 import {
   appendPipelineEntry,
   readPipelineJournal,
@@ -85,7 +85,6 @@ export function __resetConflictRepairStateForTests(): void {
   lastBackstopAt.clear();
   refusalsSurfaced.clear();
   declinesLogged.clear();
-  gates.clear();
 }
 
 /**
@@ -161,7 +160,6 @@ async function defaultProbeConflictPaths(workspacePath: string, issueId: string)
   return (await probeBranchConflictPaths(issueId, workspacePath, 'main')).paths;
 }
 
-const gates = perPrChange<ConflictRepairGateResult>((gate) => gate.facts.error !== undefined);
 const freshGate = (issueId: string): Promise<ConflictRepairGateResult> =>
   evaluateConflictRepairGate(issueId, { getFacts: (id) => getPrFacts(id, {}, { fresh: true }) });
 
@@ -177,7 +175,7 @@ async function previewGate(issueId: string): Promise<ConflictRepairGateResult> {
     return { conflicting: false, reason: 'PR is not conflicting', facts: localPrFacts(issueId, located) };
   }
   if (located.kind === 'not-listed') return { conflicting: false, reason: 'no open PR', facts: unknownPrFacts(issueId) };
-  return gates.get(issueId, located, () => freshGate(issueId));
+  return evaluateConflictRepairGate(issueId, { getFacts: previewPrFacts, readReviews: lookedReviews, overdeckLogins: lookLogins });
 }
 
 /** GitHub's answer now, or null: then nothing is done, and the next tick looks again. */

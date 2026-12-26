@@ -28,7 +28,9 @@ import { requireModelOverride } from '../model-validation.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { listSessionNames } from '../tmux.js';
 import { closeAgentPane, closeAgentPaneDetailed } from '../terminal-backends/launch.js';
-import { canUseHarness } from '../harness-policy.js';
+import { loadConfigSync, resolveModel } from '../config-yaml.js';
+import { canUseHarness, canUseModelWithAuth } from '../harness-policy.js';
+import { googleStartRefusal } from '../harness-resolve.js';
 import { EFFORT_LEVELS, isEffortLevel, KNOWN_HARNESSES } from '@overdeck/contracts';
 import type { RuntimeName } from '../runtimes/types.js';
 import type { AuthMode } from '../subscription-types.js';
@@ -178,19 +180,32 @@ function getProjectPath(linearProjectId?: string, issuePrefix?: string): string 
  * `claude-code` — a silent substitute would make an explicit kimi-code (or
  * any other harness) selection unreachable whenever the model changes the
  * policy decision (PAN-1837 review fix).
+ *
+ * Without a requested harness it returns undefined, so resolveHarness applies
+ * the provider default as on every other start path (PAN-7431).
  */
 export function resolvePlanningEffectiveHarness(
-  requestedHarness: RuntimeName,
+  requestedHarness: RuntimeName | undefined,
   modelOverride: string | undefined,
   authMode: AuthMode | undefined,
-): RuntimeName {
+): RuntimeName | undefined {
   if (typeof modelOverride === 'string' && modelOverride.trim()) {
-    const decision = canUseHarness(requestedHarness, modelOverride.trim(), authMode);
+    const model = modelOverride.trim();
+    const decision = requestedHarness ? canUseHarness(requestedHarness, model, authMode) : canUseModelWithAuth(model, authMode);
     if (!decision.allowed) {
-      throw new Error(decision.reason ?? `Harness "${requestedHarness}" is not allowed for model "${modelOverride.trim()}".`);
+      throw new Error(decision.reason ?? `Harness "${requestedHarness}" is not allowed for model "${model}".`);
     }
   }
   return requestedHarness;
+}
+
+/** The plan role's model, or undefined when config cannot resolve it; spawnPlanningSession reports that loudly. */
+function configuredPlanModel(issueId: string): string | undefined {
+  try {
+    return resolveModel('plan', undefined, loadConfigSync().config, `plan:${issueId.toUpperCase()}`);
+  } catch {
+    return undefined;
+  }
 }
 
 export function startPlanningForIssue(options: {
@@ -215,7 +230,7 @@ export function startPlanningForIssue(options: {
       auto = false,
       autoStart = false,
       probe = false,
-      harness = 'claude-code',
+      harness,
     } = body as any;
     void skipWorkspace;
     void startDocker;
@@ -233,7 +248,7 @@ export function startPlanningForIssue(options: {
     if (effort !== undefined && effort !== null && effort !== '' && !isEffortLevel(effort)) {
       return jsonResponse({ error: `Invalid effort "${effort}". Expected one of: ${EFFORT_LEVELS.join(', ')}.` }, { status: 400 });
     }
-    const requestedHarness: RuntimeName = typeof harness === 'string' && KNOWN_HARNESSES.has(harness) ? harness as RuntimeName : 'claude-code';
+    const requestedHarness: RuntimeName | undefined = typeof harness === 'string' && KNOWN_HARNESSES.has(harness) ? harness as RuntimeName : undefined;
 
     // PAN-1837 review fix: validate the explicit harness/model pair BEFORE any
     // mutation below (the workModel issue-record write, the preliminary
@@ -246,9 +261,13 @@ export function startPlanningForIssue(options: {
     const planningAuthMode = trimmedModelOverride
       ? yield* Effect.promise(() => getProviderAuthMode(trimmedModelOverride))
       : undefined;
-    let effectiveHarness: RuntimeName;
+    let effectiveHarness: RuntimeName | undefined;
     try {
       effectiveHarness = resolvePlanningEffectiveHarness(requestedHarness, trimmedModelOverride, planningAuthMode);
+      // PAN-7431: refuse a Gemini plan model Antigravity cannot run here, not inside the stream.
+      const planModel = trimmedModelOverride ?? configuredPlanModel(id);
+      const googleRefusal = planModel ? googleStartRefusal(planModel, effectiveHarness) : null;
+      if (googleRefusal) return jsonResponse({ error: googleRefusal }, { status: 400 });
     } catch (err) {
       return jsonResponse({ error: err instanceof Error ? err.message : String(err) }, { status: 400 });
     }
@@ -431,7 +450,7 @@ export function startPlanningForIssue(options: {
     yield* eventStore.append({
       type: 'planning.started',
       timestamp: new Date().toISOString(),
-      payload: { issueId: id, sessionName, harness: requestedHarness },
+      payload: { issueId: id, sessionName, ...(requestedHarness ? { harness: requestedHarness } : {}) },
     });
     // PAN-1048: lifecycle.transitionTo(id, 'in_planning') above already emits
     // issue.transitioned with state 'in_planning'. The redundant

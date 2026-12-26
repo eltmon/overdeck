@@ -71,8 +71,9 @@ describe('resolveHandoffAuthorModel order', () => {
   });
 
   it('accepts a provider with an API key', async () => {
-    state.apiKeys = { google: 'key' };
-    await expect(fromSource('gemini-3.8-flash')).resolves.toEqual({ model: 'gemini-3.8-flash', from: 'source-conversation' });
+    state.enabledProviders.add('zai');
+    state.apiKeys = { zai: 'key' };
+    await expect(fromSource('glm-5.3')).resolves.toEqual({ model: 'glm-5.3', from: 'source-conversation' });
   });
 });
 
@@ -107,7 +108,13 @@ describe('resolveHandoffAuthorModel refusals', () => {
   });
 
   it('refuses a source model whose provider has no API key', async () => {
-    expect(await refusal('gemini-3.8-flash')).toMatch(/gemini-3\.8-flash.*has no API key/);
+    state.enabledProviders.add('zai');
+    expect(await refusal('glm-5.3')).toMatch(/glm-5\.3.*has no API key/);
+  });
+
+  it('refuses a Gemini source model, also with a Google API key (PAN-7431)', async () => {
+    state.apiKeys = { google: 'key' };
+    expect(await refusal('gemini-3.8-flash')).toMatch(/gemini-3\.8-flash.*Claude Code writes the document and cannot run this model/);
   });
 
   it('refuses an unknown source model', async () => {

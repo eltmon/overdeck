@@ -7,9 +7,10 @@ import { join } from 'node:path';
 const refreshLimits = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../../../src/lib/github-quota/sampler.js', () => ({ refreshStaleRateLimits: refreshLimits }));
 
-import { doctorGithubQuotaCommand } from '../../../src/cli/commands/doctor-github-quota.js';
+import { checkGitHubStart, doctorGithubQuotaCommand } from '../../../src/cli/commands/doctor-github-quota.js';
 import { appendLedgerEntry, type LedgerEntryInput } from '../../../src/lib/github-quota/ledger.js';
 import { recordGitHubRefusal } from '../../../src/lib/github-quota/pause-gate.js';
+import { writeStartRecord } from '../../../src/lib/github-quota/start-record.js';
 
 function call(overrides: Partial<LedgerEntryInput>): LedgerEntryInput {
   return { kind: 'call', caller: 'pipeline-membership', pool: 'user', bucket: 'graphql', cost: 1, estimated: false, outcome: 'ok', ...overrides };
@@ -70,6 +71,36 @@ describe('pan doctor github-quota (PAN-4264)', () => {
     expect(text).toMatch(/no answer/);
     expect(text).toMatch(/pr-cache\s+3\s+0\s+1\s+4\s+no/);
     expect(refreshLimits).toHaveBeenCalled();
+  });
+
+  it('shows the last start: a row in pan doctor, by caller here, and lastStart in the JSON (PAN-7438)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const text = async () => {
+      log.mockClear();
+      await doctorGithubQuotaCommand();
+      return log.mock.calls.map(([line]) => String(line)).join('\n');
+    };
+    expect(checkGitHubStart()).toEqual([]);
+    expect(await text()).toContain('no start of the dashboard is recorded yet');
+
+    const startedAt = Date.parse('2026-12-26T16:00:00Z');
+    const start = {
+      startedAt, endedAt: startedAt + 300_000, limit: 20, enforced: false, automatic: 452, decisions: 30, writes: 12, deliberate: 9, connections: 178,
+      refused: 430, outsideDoor: 2, otherCommands: 17, estimated: false,
+      callers: [{ caller: 'close-out', from: 'deacon' as const, automatic: 167, decisions: 20, writes: 3, deliberate: 0, connections: 60, refused: 150 }],
+    };
+    await writeStartRecord(start);
+    expect(checkGitHubStart()).toEqual([{ name: 'GitHub requests at start', status: 'ok', message: '452 automatic in 5 minutes (goal: at most 20), 178 connections' }]);
+    const shown = await text();
+    expect(shown.indexOf('Last start')).toBeLessThan(shown.indexOf('Callers, last hour'));
+    expect(shown).toMatch(/close-out\s+deacon\s+167\s+20\s+3\s+0\s+60/);
+    expect(shown).toContain('it would have refused 430 calls');
+    log.mockClear();
+    await doctorGithubQuotaCommand({ json: true });
+    expect(JSON.parse(String(log.mock.calls[0]![0])).lastStart).toEqual(start);
+
+    await writeStartRecord({ ...start, endedAt: startedAt + 40_000 });
+    expect(checkGitHubStart()[0]!.message).toContain('452 automatic in less than a minute');
   });
 
   it('names the skipped project and the repo without the App in the text output', async () => {

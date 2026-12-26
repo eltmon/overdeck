@@ -18,13 +18,18 @@ vi.mock('node:child_process', async (importOriginal) => ({
   exec: mocks.exec,
 }));
 
-vi.mock('../pr-facts.js', () => ({ getPrFacts: mocks.getPrFacts }));
+vi.mock('../pr-facts.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../pr-facts.js')>()), getPrFacts: mocks.getPrFacts }));
+vi.mock('../stored-merge.js', () => ({ issuesStoredAsMerged: async (ids: string[]) => new Set(ids.filter((id) => id === 'PAN-1')) }));
+vi.mock('../../tracker-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../tracker-utils.js')>()), resolveGitHubPullRequestRepo: () => ({ owner: 'O', repo: 'R' }),
+}));
 
 vi.mock('../merged-docker-cleanup-worker.js', () => ({
   reconcileMergedDockerCleanupQueue: mocks.reconcileMergedDockerCleanupQueue,
 }));
 
 import { currentGitHubCaller } from '../../github-quota/caller-context.js';
+import { setGitHubLocalState, type GitHubLocalState } from '../../github-state/local-state.js';
 import { reconcileMergedIssueDocker } from '../merged-docker-reconcile.js';
 
 function dockerNetworks(stdout: string | Error) {
@@ -57,6 +62,19 @@ describe('reconcileMergedIssueDocker', () => {
     ]);
     expect(mocks.getPrFacts).toHaveBeenCalledWith('PAN-5559');
     expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith(['PAN-5559'], []);
+  });
+
+  it('queues one that merged too long ago to be listed, and keeps the queue entry of one that is not known (PAN-7420)', async () => {
+    const none = () => ({ value: [], confirmedAt: 0, restored: false });
+    const withdraw = setGitHubLocalState({ openPullRequests: none, finishedPullRequests: none } as unknown as GitHubLocalState);
+    try {
+      dockerNetworks('overdeck-feature-pan-1_devnet\noverdeck-feature-pan-2_devnet\n');
+      await reconcileMergedIssueDocker();
+      expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith(['PAN-1'], ['PAN-1', 'PAN-2']);
+      expect(mocks.getPrFacts).not.toHaveBeenCalled();
+    } finally {
+      withdraw();
+    }
   });
 
   it('ignores a leaked devnet whose PR the forge does not call merged', async () => {

@@ -31,4 +31,14 @@ describe('resolvePlanningEffectiveHarness (PAN-1837 review fix)', () => {
     expect(resolvePlanningEffectiveHarness('claude-code', 'claude-sonnet-5', undefined)).toBe('claude-code');
     expect(resolvePlanningEffectiveHarness('codex', 'claude-sonnet-5', undefined)).toBe('codex');
   });
+
+  it('returns undefined when no harness is requested, so the provider default applies (PAN-7431)', () => {
+    expect(resolvePlanningEffectiveHarness(undefined, undefined, undefined)).toBeUndefined();
+    expect(resolvePlanningEffectiveHarness(undefined, 'gemini-4-argon', undefined)).toBeUndefined();
+    expect(() => resolvePlanningEffectiveHarness(undefined, 'gpt-5.5', 'api-key')).toThrow(/ChatGPT\/Codex subscription/);
+  });
+
+  it('refuses Gemini on an explicit other harness (PAN-7431)', () => {
+    expect(() => resolvePlanningEffectiveHarness('claude-code', 'gemini-4-argon', undefined)).toThrow(/Gemini models run only through Antigravity/);
+  });
 });

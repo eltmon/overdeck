@@ -83,14 +83,14 @@ them.
 | Harness | Status | Runtime adapter |
 | --- | --- | --- |
 | `claude-code` | **Supported** (default; built-in harness for Anthropic models) | `src/lib/runtimes/claude-code.ts` (drives the `claude` CLI) |
-| `pi` | **Supported** (default for Google, xAI, MiniMax, Z.AI, MiMo, OpenRouter, Nous, DashScope, Groq, Cerebras and Mistral models) | `src/lib/runtimes/pi.ts` (shared pi-family adapter in `ohmypi.ts`) + vendored `packages/pi-extension/` |
+| `pi` | **Supported** (default for xAI, MiniMax, Z.AI, MiMo, OpenRouter, Nous, DashScope, Groq, Cerebras and Mistral models) | `src/lib/runtimes/pi.ts` (shared pi-family adapter in `ohmypi.ts`) + vendored `packages/pi-extension/` |
 | `ohmypi` | **Supported** (alternative) | `src/lib/runtimes/ohmypi.ts` + vendored `packages/ohmypi-extension/` |
 | `codex` | **Supported** (default for OpenAI models) | `src/lib/runtimes/codex.ts` |
 | `acp` | **Supported** (Kimi only) | `src/lib/runtimes/acp.ts` + vendored `packages/effect-acp/` |
 | `kimi-code` | **Supported** (native, Kimi only; default for Kimi models) | `src/lib/runtimes/kimi-code.ts` |
 | `opencode` | **Supported** (Go and Zen) | `src/lib/acp/opencode.ts` + shared ACP runtime |
 | `grok` | **Supported** (Grok Build sign-in) | `src/lib/acp/grok.ts` + shared ACP runtime |
-| `antigravity` | **Supported** (Google sign-in, Gemini API key or Agent Platform) | `src/lib/acp/antigravity.ts` + shared ACP runtime |
+| `antigravity` | **Supported** (the only harness for Google models; Google sign-in, Agent Platform or Gemini API key) | `src/lib/acp/antigravity.ts` + shared ACP runtime |
 | `muse` | **Supported** (Meta Muse models only) | `src/lib/runtimes/muse.ts` |
 | `prime-agent` | **Supported** (alternative; Anthropic models need API-key auth) | `src/lib/runtimes/prime-agent.ts` |
 
@@ -158,7 +158,7 @@ and should be re-checked before any decision.
 
 ### Claude Code: Supported (default)
 
-- **Vendor / model:** Anthropic. Anthropic models; other providers' models through their Anthropic-compatible endpoints (Kimi, MiniMax, Z.AI, MiMo, OpenRouter, local Ollama) or through the CLIProxy sidecar (GPT, Gemini).
+- **Vendor / model:** Anthropic. Anthropic models; other providers' models through their Anthropic-compatible endpoints (Kimi, MiniMax, Z.AI, MiMo, OpenRouter, local Ollama) or through the CLIProxy sidecar (GPT).
 - **OSS / license:** Proprietary (binary distribution).
 - **Auth:** Claude Code OAuth subscription **or** Anthropic API key (exclusive).
 - **Extensibility:** The richest surface in the field:
@@ -205,7 +205,7 @@ and should be re-checked before any decision.
 - **Headless:** `pi --mode rpc`, the same JSONL command/event protocol as omp
   (Overdeck delivers commands via the `rpc.in` named pipe). Resume is
   `--session <id>`.
-- **Why it's the default** for Google, xAI, MiniMax, Z.AI, MiMo, OpenRouter, Nous, DashScope, Groq, Cerebras and Mistral models: multi-provider without CLIProxy, Node-only install,
+- **Why it's the default** for xAI, MiniMax, Z.AI, MiMo, OpenRouter, Nous, DashScope, Groq, Cerebras and Mistral models: multi-provider without CLIProxy, Node-only install,
   and the same named-pipe RPC as omp; the only ToS-blocked cell is `pi` +
   Anthropic model + Anthropic subscription auth.
 - **Implementation files:** `src/lib/runtimes/pi.ts`, `src/lib/runtimes/pi-family.ts`,
@@ -297,8 +297,9 @@ credentials, models, effort, cost and known behavior.
   itself in the background.
 - **Auth:** `agy`'s own Google sign-in (`agy login`, runs on the Google AI plan
   quota), a Gemini API key, or Agent Platform (formerly Vertex AI) with
-  Application Default Credentials. Automatic order: sign-in, then key, then
-  Agent Platform; `models.providers.google.antigravity_auth` picks one. The
+  Application Default Credentials. Automatic order: sign-in, then
+  Agent Platform; the key is used only with
+  `models.providers.google.antigravity_auth: api-key`. The
   Google provider must be turned on; no API key is needed with Google sign-in.
   Clause 6 of Antigravity's [terms](https://antigravity.google/terms/) permits
   wrapping the unmodified harness over ACP, and Overdeck keeps three rules:

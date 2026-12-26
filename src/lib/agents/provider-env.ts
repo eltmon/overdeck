@@ -1,17 +1,18 @@
 import type { NormalizedCavemanConfig } from '../config-yaml.js';
 import { loadConfigSync as loadYamlConfig, resolveModel } from '../config-yaml.js';
 import { readCavemanVariant } from '../caveman/workspace.js';
-import { bridgeGeminiAuthToCliproxy, getCliproxyClientEnv } from '../cliproxy.js';
+import { getCliproxyClientEnv } from '../cliproxy.js';
 import { normalizeModelOverride, requireModelOverride } from '../model-validation.js';
 import { getOpenAIAuthStatus } from '../openai-auth.js';
 import { ensureOpenAICompatibleProxyRunning } from '../openai-compatible-proxy.js';
 import { validateProviderHealth } from '../provider-health.js';
 import { getProviderEnv, getProviderForModel } from '../providers.js';
+import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../antigravity-models.js';
+import { GeminiHarnessError, googleHarnessRefusal } from '../harness-policy.js';
 import { getOllamaLaunchEnv } from './ollama-launch-env.js';
 import { CLIPROXY_GPT56_CONTEXT_WINDOW, CLIPROXY_GPT56_LONG_CONTEXT_WINDOW, GPT56_LONG_CONTEXT_VARIANTS, OPENROUTER_MODEL_CONTEXT_WINDOWS, hasModelCapability, getModelCapability, resolveModelId } from '../model-capabilities.js';
 import type { Role } from './agent-state.js';
 import type { RuntimeName } from '../runtimes/types.js';
-import { getHarnessBehavior } from '../runtimes/behavior.js';
 
 /** Map abstract/future model names to CLIProxy-supported names.
  *  The CLIProxy registry has gpt-5.4 but not gpt-5.4-pro. */
@@ -32,6 +33,10 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
   if (provider.name === 'meta' && harness === 'muse') return {};
   // agy owns its credential; the ACP host resolves it before launch (PAN-5587 D5, PAN-6434).
   if (harness === 'antigravity') return {};
+  // PAN-7431: no other harness runs Gemini. A caller without a harness means Claude Code.
+  if (provider.name === 'google') {
+    throw new GeminiHarnessError(googleHarnessRefusal(harness ?? 'claude-code', model) ?? GEMINI_ANTIGRAVITY_ONLY_REASON);
+  }
 
   // PAN-1837 review fix: native kimi-code auth is host-owned via `kimi login`
   // (~/.kimi-code/config.toml) — it does not need config.apiKeys.kimi at all.
@@ -61,23 +66,6 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
   }
 
   const apiKey = config.apiKeys[provider.name as keyof typeof config.apiKeys];
-
-  if (provider.name === 'google') {
-    if (!apiKey) {
-      throw new Error(`Google API key not configured. Add GOOGLE_API_KEY in Settings → Google or ~/.overdeck.env before using model "${model}".`);
-    }
-    // pi and omp call Gemini directly with GEMINI_API_KEY; the CLIProxy bridge
-    // below serves Claude Code's Anthropic-compatible endpoint (PAN-5212).
-    if (harness && getHarnessBehavior(harness).usesRpcFifo) {
-      return { GEMINI_API_KEY: apiKey };
-    }
-
-    if (!await bridgeGeminiAuthToCliproxy(apiKey)) {
-      throw new Error(`Failed to bridge Google API key into CLIProxy before using model "${model}".`);
-    }
-
-    return await getCliproxyClientEnv();
-  }
 
   if (provider.name === 'openai') {
     const authStatus = await getOpenAIAuthStatus();

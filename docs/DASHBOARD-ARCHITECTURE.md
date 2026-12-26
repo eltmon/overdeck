@@ -317,11 +317,13 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   button. The membership query also joins the reconnect refetch above.
 
 **The issue list after a start (PAN-7251).** `GET /api/issues/resource-allocated` serves the last scan of
-each project. A start scans the projects one by one (`boot-warm`, spread over 60 s; 92 to 313 s in all on a
-machine with 24 projects), so `loadFirstResourceList()` first lists the issues with live agents, from the pane
+each project. A start scans every project once (`boot-warm`), which takes minutes on a machine with many, so `loadFirstResourceList()` first lists the issues with live agents, from the pane
 inventory and the runtime census, with no forge or git read. These rows are never stored and never part of the
-detailed list, and a project's own scan replaces them. Projects with a live agent are scanned first
-(`liveProjectsFirst`). `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
+detailed list, and a project's own scan replaces them. The scans wait for the first pulse of the GitHub state,
+at most 10 s, because it says which repositories changed (`services/resource-warm-up.ts`, PAN-7442). Projects
+with a live agent are scanned first, together; the others follow one at a time, each when the queue is idle. A
+project whose repository the pulse did not confirm yet fails at first, and is scanned once more as soon as it is
+confirmed. `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
 with the project's pipeline data ended, `waiting` before that, and `failed` when every scan so far failed or
 could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
 parameter the body stays the plain list, for tabs opened before an update. `fetchProjects()` is the one client
@@ -1590,6 +1592,8 @@ marker so the no-loss gate proves that no existing surface disappeared.
 **Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
 
 PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answered), a branch ahead of main alone no longer derives `working` — a squash merge leaves that forever, so leftover commits prove nothing once the tracker cannot confirm the issue is still open. `DerivedIssueState.agentLive` is present only when a live pane carries the issue's token, so a caller can tell "a live agent" from "unmerged commits, no agent" in the `working` case. When the live PR listing has no row for an issue and the tracker does not say it is open, `readStoredMergedPrs()` (`src/lib/overdeck/stored-merged-prs.ts`) is an opt-in fallback: a `conversation_pull_requests` row the pull-request sync sweep already wrote can still answer `merged`, no extra forge read. It has no default — only `workspace-registry.ts`'s `pipelineBadges`/`pipelineBadgeFor` pass it, so the reclaim and disk-action routes, which delete on `merged`/`closed`, never see a state derived from it.
+
+**When a merged issue closes (PAN-7452):** `DerivedIssueState.closeOut` says what happens next to a merged, open issue: `not-live`, `scheduled` (with `closesAt`), `held` (with `reason`, `details` and `needsYou`) or `manual`. Only the automatic close-out patrol knows this, and it runs in the deacon child. The child sends each changed outlook over IPC (`close-out-outlook`), `deacon-supervisor.ts` notes it in `src/lib/cloister/close-out-outlook.ts`, and a listener in `read-model.ts` schedules the derived refresh of that issue. `IssueDataService.refreshDerivedStates` then calls `addCloseOut` (`services/close-out-state.ts`), which adds the delay from Settings, leaves an issue that is not on GitHub to a person (`manual`, also when `close_out.auto` is off or the delay is not a number), and drops `needsYou` while an agent works on the issue. Without an outlook or the label `verifying-on-main` the field is absent, which means "not known". `PUT /api/cloister/close-out` refreshes every merged issue after `auto` or `auto_delay_minutes` changed. The field exists only in this feed (the snapshot and `issue_state.changed`): the batch doors above, which the board routes use, do not set it. Nothing here reads GitHub, and there is no timer.
 
 **A read that never answers (PAN-7164):** on 2026-12-23 one lost GitLab answer for one project left `GET /api/workspace-registry` and `GET /api/session-trees` open for ever. Both are polled, a browser has six HTTP/1.1 connections per host, and so no message could be sent. Three limits now apply, each a race with a timer that Overdeck owns (`src/lib/time-limit.ts`), because an abort signal alone is not a limit: on Node 22.22.0, an abort that fires as a gzip response finishes can leave `response.json()` pending for ever.
 
@@ -3428,10 +3432,14 @@ comes from the derived state alone; `src/lib/agents/liveness.ts` is
 server-only and the frontend never imports it. The Ship lane verb comes from
 `shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
 `getPipelineIssuePhase` actually places in `ship`: post-merge limbo
-membership → needs close-out, derived `ready` → ready to merge, derived
-`closed` → closed, anything else → needs close-out. The project tree's meta
+membership → merged, derived `ready` → ready to merge, derived
+`closed` → closed, anything else → merged. The project tree's meta
 line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
-disagree about a ship-lane row's status. The Pipeline page's Blocked/No PR
+disagree about a ship-lane row's status. What a merged row says after "Merged"
+comes from `mergedWords` (`lib/mergedWords.ts`, PAN-7452), which reads
+`DerivedIssueState.closeOut`; the issue header (`StatusNarrative.tsx`) uses it
+too, and `issueNextSteps` leaves its Close out button away while
+`closesByItself` is true. The Pipeline page's Blocked/No PR
 chips separately force an unmerged open-PR row into the ship group for
 display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
 `verbBadgeForPhase` detects that case before calling `shipRowStatus` and
@@ -6163,7 +6171,9 @@ database worker's `long` lane). A model gap over 10 minutes is no model time.
 **Recorder** (`services/delivery-timeline-recorder.ts`): `refreshOnPipelineJournalEntry` queues each
 `merge.completed` entry, and one merge is built at a time (`services/delivery-timeline-builder.ts`, GitHub
 reads in `services/delivery-timeline-github.ts` as caller `ci-repair`). When the primary dashboard starts,
-the merges of the last 7 days without a row follow, newest first, one start every 20 s. A build that fails
+the merges of the last 7 days without a row follow, newest first. The first build waits 10 minutes, off the
+boot burst of GitHub calls, and then one starts every 5 minutes (PAN-7437). A merge that completes in those
+10 minutes joins that queue; a later one is built at once. A build that fails
 or cannot read GitHub is tried again after 30 min until the merge is 7 days old. A peer dashboard records
 nothing. The GET route only reads rows: never a transcript, GitHub or the gate log.
 

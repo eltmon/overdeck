@@ -1,5 +1,5 @@
 /**
- * PAN-4264 Work Item 19: boot-warm and periodic-convergence refreshes enqueue
+ * PAN-4264 Work Item 19: staggered refreshes, as the periodic convergence makes them, enqueue
  * projects one at a time instead of one burst of GitHub calls.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

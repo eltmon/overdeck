@@ -6,7 +6,8 @@
 # ESLint or React Compiler allowlist entries and updating circular baseline paths to follow
 # source-file renames are always free. Raising any remaining ratchet must
 # happen in a commit whose message includes an issue reference matching
-# ([A-Z]+-[0-9]+|#[0-9]+).
+# ([A-Z]+-[0-9]+|#[0-9]+). A ratchet marked `locked` can only go down: no issue
+# reference allows a raise or a new row (PAN-7438).
 #
 # One Node process compares every commit (PAN-7178). Git is asked once per ratchet
 # file for the commits to audit, and once each for all parents and all contents.
@@ -43,6 +44,8 @@ const RATCHETS = [
   { file: 'scripts/tmux-session-exists-baseline.txt', raised: raisedCounts('tmux sessionExists baseline', 2) },
   { file: 'scripts/test-wall-clock-baseline.txt', raised: raisedCounts('test wall-clock baseline', 2) },
   { file: 'scripts/fetch-limit-baseline.txt', raised: raisedCounts('fetch limit baseline', 2) },
+  // Rows are "<count> <quiet|changed>/<caller>": what a start may ask GitHub (PAN-7438).
+  { file: 'scripts/github-start-ceilings.txt', raised: raisedCounts('GitHub start ceiling', 2), locked: true },
 ]
 
 function git(args, input) {
@@ -199,20 +202,28 @@ for (const commit of commits) {
     continue
   }
 
-  const increases = RATCHETS.flatMap(({ file, raised }) => {
+  const increases = RATCHETS.flatMap(({ file, raised, locked = false }) => {
     const text = contents.get(`${commit}:${file}`)
     const parentTexts = parents.map((parent) => contents.get(`${parent}:${file}`)).filter((value) => value !== undefined)
     // Without the file, or with the content of a parent, nothing was raised.
-    return text === undefined || parentTexts.includes(text) ? [] : raised(text, parentTexts, commit)
+    return text === undefined || parentTexts.includes(text) ? [] : raised(text, parentTexts, commit).map((line) => ({ line, locked }))
   })
   if (increases.length === 0) continue
+
+  const subject = mustGit(['log', '-1', '--format=%s', commit]).toString().trimEnd()
+  const forbidden = increases.filter(({ locked }) => locked)
+  if (forbidden.length > 0) {
+    console.log(`✖ ratchet audit: commit ${commit.slice(0, 12)} (${subject}) raises a locked ratchet`)
+    for (const { line } of forbidden) console.log(line)
+    console.log('A locked ratchet only goes down, also with an issue reference. Make the change cost less instead.')
+    process.exit(1)
+  }
 
   const message = mustGit(['log', '-1', '--format=%B', commit]).toString()
   if (ISSUE_REF_RE.test(message)) continue
 
-  const subject = mustGit(['log', '-1', '--format=%s', commit]).toString().trimEnd()
   console.log(`✖ ratchet audit: commit ${commit.slice(0, 12)} (${subject}) increases a ratchet without an issue reference`)
-  for (const increase of increases) console.log(increase)
+  for (const { line } of increases) console.log(line)
   console.log('A ratchet increase must reference an issue — amend the commit message with e.g. PAN-XXXX.')
   process.exit(1)
 }

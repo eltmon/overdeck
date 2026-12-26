@@ -201,6 +201,21 @@ function readLauncher(agentId: string): string {
   return readFileSync(join(getAgentDir(agentId), 'launcher.sh'), 'utf8');
 }
 
+describe('resumeAgent keeps a Gemini agent on Antigravity (PAN-7431)', () => {
+  it('relaunches it for a message without a provider-env error', async () => {
+    const agentId = 'agent-pan-7431-resume-gemini';
+    writeStoppedAgent(agentId, { harness: 'antigravity', model: 'gemini-4-argon' });
+    writeFileSync(join(getAgentDir(agentId), 'acp-session-id'), 'agy-session');
+    mocks.resolveHarness.mockResolvedValueOnce('antigravity');
+
+    const result = await resumeAgent(agentId, 'feedback');
+
+    expect(result).toMatchObject({ success: true, messageDelivered: true });
+    expect(mocks.prepareHarnessLaunch).toHaveBeenCalledWith('antigravity', { model: 'gemini-4-argon' });
+    expect(readLauncher(agentId)).toContain('gemini-4-argon');
+  });
+});
+
 describe('resumeAgent re-applies the persisted effort (PAN-4253)', () => {
   it('re-applies a persisted explicit effort and keeps it on state', async () => {
     const agentId = 'agent-pan-4253-resume-max';

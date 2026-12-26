@@ -1,16 +1,19 @@
 /**
- * PAN-7396: a GitHub for tests. It answers the pulse and the reader's REST
- * reads from one world, counts every request, and can be unreachable. Requests
+ * PAN-7396: a GitHub for tests. It answers the pulse, the reader's REST reads
+ * and the questions of the pipeline gather (PAN-7442) from one world, counts every request, and can be unreachable. Requests
  * pass the real door (`networkCall`), so the breaker and the caps take part.
  *
  * It holds the ETags itself. A test that uses the real `github-rest.js` mocks
  * `commitEtags` and `forgetEtags` onto `etags`, as `reader.test.ts` does.
+ *
+ * `answerGraphql` and `answerRest` answer without the door and count nothing, for a test
+ * that has the real doors above them (PAN-7438).
  */
 import type { GitHubRestRequest, GitHubRestResult } from '../../github-quota/github-rest.js';
 import { networkCall } from '../../network/network-call.js';
 
 export interface SimulatedCheck { id: number; name: string; status: string; conclusion: string | null }
-export interface SimulatedStatus { context: string; state: 'success' | 'failure' | 'pending' }
+export interface SimulatedStatus { context: string; state: 'success' | 'failure' | 'pending'; targetUrl?: string }
 export interface SimulatedPr {
   number: number;
   state?: 'open' | 'closed' | 'merged';
@@ -25,12 +28,17 @@ export interface SimulatedPr {
   /** The repository no longer has it. */
   gone?: boolean;
 }
+export interface SimulatedIssue { number: number; state?: 'open' | 'closed'; labels?: string[]; updatedAt?: string }
 export interface SimulatedRepository {
   prs: SimulatedPr[];
+  /** When the newest issue changed; `issues` say it themselves when there are any. */
   issuesAt: string | null;
+  issues?: SimulatedIssue[];
   head: { sha: string; rollup: string | null };
   /** Check runs by commit. The rollup of a commit is judged from these, advisory checks included. */
   checks: Record<string, SimulatedCheck[]>;
+  /** A required status that nobody reports: GitHub rolls the commit up as expected, and has no row for it. */
+  missesRequiredStatus?: boolean;
   /** Commit statuses by commit (the older API); they count in the rollup too. */
   statuses?: Record<string, SimulatedStatus[]>;
   /** The message GitHub answers instead of the repository. */
@@ -74,25 +82,51 @@ export class SimulatedGitHub {
   }
 
   readonly graphql = (query: string, signal?: AbortSignal): Promise<{ data: unknown; errors: unknown }> => {
-    const targets = [...query.matchAll(/^r(\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{(.*)\}$/gm)]
+    const repositories = this.#targets(query).map((target) => target.repository);
+    return this.#send({ kind: 'graphql', path: 'graphql', repositories }, signal, () => ({ status: 200, result: this.answerGraphql(query) }));
+  };
+
+  /** The answer to one pulse. */
+  answerGraphql(query: string): { data: Record<string, unknown>; errors: unknown[] } {
+    const errors: unknown[] = [];
+    const data: Record<string, unknown> = { rateLimit: { cost: 1, remaining: 4_999, limit: 5_000, resetAt: DEFAULT_TIME } };
+    for (const { alias, repository, body } of this.#targets(query)) {
+      const found = this.repositories.get(repository.toLowerCase());
+      const reason = found ? found.unreadable : `Could not resolve to a Repository with the name '${repository}'.`;
+      data[alias] = reason === null ? this.#graphqlRepository(found!, body) : null;
+      if (reason !== null) errors.push({ type: 'NOT_FOUND', path: [alias], message: reason });
+    }
+    return { data, errors };
+  }
+
+  #targets(query: string): Array<{ alias: string; repository: string; body: string }> {
+    return [...query.matchAll(/^r(\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{(.*)\}$/gm)]
       .map(([, index, owner, name, body]) => ({ alias: `r${index}`, repository: `${owner}/${name}`, body: body! }));
-    return this.#send({ kind: 'graphql', path: 'graphql', repositories: targets.map((target) => target.repository) }, signal, () => {
+  }
+
+  /** The gather's questions by number and by branch, as `gh api graphql` prints the answer. */
+  readonly graphqlText = async (query: string): Promise<string> => {
+    const [, owner, name] = /repository\(owner: "([^"]+)", name: "([^"]+)"\)/.exec(query)!;
+    const repository = `${owner}/${name}`;
+    return JSON.stringify(await this.#send({ kind: 'graphql', path: 'graphql', repositories: [repository] }, undefined, () => {
+      const { issues = [], prs } = this.repositories.get(repository.toLowerCase())!;
       const errors: unknown[] = [];
-      const data: Record<string, unknown> = { rateLimit: { cost: 1, remaining: 4_999, limit: 5_000, resetAt: DEFAULT_TIME } };
-      for (const { alias, repository, body } of targets) {
-        const found = this.repositories.get(repository.toLowerCase());
-        const reason = found ? found.unreadable : `Could not resolve to a Repository with the name '${repository}'.`;
-        data[alias] = reason === null ? this.#graphqlRepository(found!, body) : null;
-        if (reason !== null) errors.push({ type: 'NOT_FOUND', path: [alias], message: reason });
-      }
-      return { status: 200, result: { data, errors } };
-    });
+      const numbered = [...query.matchAll(/(i\d+): issue\(number: (\d+)\)/g)].map(([, alias, number]) => {
+        const issue = issues.find((candidate) => candidate.number === Number(number));
+        if (!issue) errors.push({ type: 'NOT_FOUND', path: ['repository', alias], message: `Could not resolve to an Issue with the number of ${number}.` });
+        return [alias, issue ? { state: (issue.state ?? 'open').toUpperCase() } : null];
+      });
+      const heads = [...query.matchAll(/(h\d+): pullRequests\(states: MERGED, headRefName: "([^"]+)"/g)].map(([, alias, head]) => [
+        alias, { nodes: prs.filter((pr) => pr.state === 'merged' && pr.branch === head).map(() => ({ headRepository: { name, owner: { login: owner } } })) },
+      ]);
+      return { status: 200, result: { data: { repository: Object.fromEntries([...numbered, ...heads]) }, errors } };
+    }));
   };
 
   readonly rest = <T>(request: Pick<GitHubRestRequest, 'repo' | 'path' | 'etagKey' | 'deferEtag'>): Promise<GitHubRestResult<T>> => {
     const etag = request.etagKey === undefined ? undefined : this.etags.get(request.etagKey);
     return this.#send<GitHubRestResult<T>>({ kind: 'rest', path: request.path, repositories: [request.repo], etag }, undefined, () => {
-      const answer = this.#restAnswer(request.repo, request.path);
+      const answer = this.answerRest(request.repo, request.path);
       if (answer === null) return { status: 404, result: { status: 404 } };
       const current = JSON.stringify(answer);
       if (etag === current) return { status: 304, result: { status: 304 } };
@@ -125,6 +159,7 @@ export class SimulatedGitHub {
     const checks = repository.checks[sha] ?? [];
     const statuses = repository.statuses?.[sha] ?? [];
     if (checks.length + statuses.length === 0) return null;
+    if (repository.missesRequiredStatus) return 'EXPECTED';
     if (checks.some((check) => check.status !== 'completed') || statuses.some(({ state }) => state === 'pending')) return 'PENDING';
     return checks.some((check) => check.conclusion === 'failure') || statuses.some(({ state }) => state === 'failure') ? 'FAILURE' : 'SUCCESS';
   }
@@ -149,12 +184,54 @@ export class SimulatedGitHub {
       .sort((a, b) => Date.parse(b.updatedAt ?? DEFAULT_TIME) - Date.parse(a.updatedAt ?? DEFAULT_TIME));
   }
 
+  #newestIssueAt({ issues, issuesAt }: SimulatedRepository): string | null {
+    if (!issues?.length) return issuesAt;
+    return issues.map(({ updatedAt = DEFAULT_TIME }) => updatedAt).sort().at(-1)!;
+  }
+
+  /** The question of `pipeline-membership-question.ts`: only the parts it asks for, a page at a time. */
+  #membership(repository: SimulatedRepository, body: string): unknown {
+    const at = (issue: SimulatedIssue) => Date.parse(issue.updatedAt ?? DEFAULT_TIME);
+    const all = repository.issues ?? [];
+    const open = all.filter(({ state = 'open' }) => state === 'open');
+    const page = (issues: SimulatedIssue[], args: string) => {
+      const from = Number(/after:"(\d+)"/.exec(args)?.[1] ?? 0);
+      const to = from + Number(/first:(\d+)/.exec(args)![1]);
+      return {
+        totalCount: issues.length, pageInfo: { hasNextPage: to < issues.length, endCursor: String(to) },
+        nodes: issues.slice(from, to).map(({ number, state = 'open', labels = [] }) => ({ number, state: state.toUpperCase(), labels: { nodes: labels.map((name) => ({ name })) } })),
+      };
+    };
+    return Object.fromEntries([...body.matchAll(/(\w+):(?:issues|pullRequests)\((.*?)\)\{/g)].map(([, part, args]) => {
+      if (part === 'newest') {
+        const newest = this.#newestIssueAt(repository);
+        return [part, { nodes: newest === null ? [] : [{ updatedAt: newest }] }];
+      }
+      if (part === 'count') return [part, { totalCount: open.length }];
+      if (part === 'labelled') {
+        const wanted = JSON.parse(/labels:(\[.*?\])/.exec(args!)![1]!) as string[];
+        return [part, page(all.filter(({ labels = [] }) => labels.some((label) => wanted.includes(label))), args!)];
+      }
+      if (part === 'issues') {
+        const since = /since:"([^"]+)"/.exec(args!)?.[1];
+        return [part, page(since ? all.filter((issue) => at(issue) >= Date.parse(since)).sort((a, b) => at(a) - at(b)) : open, args!)];
+      }
+      const merged = this.#sorted(repository, false).filter((pr) => pr.state === 'merged');
+      return [part, {
+        pageInfo: { hasNextPage: merged.length > 100 },
+        nodes: merged.slice(0, 100).map(({ number, branch = `feature/pan-${number}`, updatedAt = DEFAULT_TIME, fork }) => ({ headRefName: branch, updatedAt, isCrossRepository: fork === true })),
+      }];
+    }));
+  }
+
   #graphqlRepository(repository: SimulatedRepository, body: string): unknown {
+    if (/(?:issues|labelled):issues\(/.test(body)) return this.#membership(repository, body);
+    const newestIssueAt = this.#newestIssueAt(repository);
     const page = (part: string) => Number(new RegExp(`${part}:pullRequests\\([^)]*first:(\\d+)`).exec(body)?.[1]);
     const open = this.#sorted(repository, true);
     const branch = { name: 'main', target: { oid: repository.head.sha, statusCheckRollup: repository.head.rollup === null ? null : { state: repository.head.rollup } } };
     return {
-      issues: { nodes: repository.issuesAt === null ? [] : [{ updatedAt: repository.issuesAt }] },
+      issues: { nodes: newestIssueAt === null ? [] : [{ updatedAt: newestIssueAt }] },
       branch,
       ...(body.includes(' ci:ref(') ? { ci: { ...branch, name: /refs\/heads\/([^"]+)/.exec(body)![1] } } : {}),
       open: { totalCount: open.length, nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) },
@@ -175,12 +252,13 @@ export class SimulatedGitHub {
     };
   }
 
-  #restAnswer(name: string, path: string): { body: unknown; nextPath: string | null } | null {
+  /** The answer to a read of pull requests, checks or runs; null is a 404. */
+  answerRest(name: string, path: string): { body: unknown; nextPath: string | null } | null {
     const repository = this.repositories.get(name.toLowerCase());
     const url = new URL(path, 'https://api.github.com/');
     if (!repository || repository.unreadable !== null) return null;
     const commit = /\/commits\/([^/]+)\/(check-runs|status)$/.exec(url.pathname);
-    if (commit) return { body: commit[2] === 'status' ? { statuses: repository.statuses?.[commit[1]!] ?? [] } : { check_runs: repository.checks[commit[1]!] ?? [] }, nextPath: null };
+    if (commit) return { body: commit[2] === 'status' ? { statuses: (repository.statuses?.[commit[1]!] ?? []).map(({ targetUrl, ...status }) => ({ ...status, target_url: targetUrl ?? null })) } : { check_runs: repository.checks[commit[1]!] ?? [] }, nextPath: null };
     if (url.pathname.includes('/actions/')) return { body: { workflow_runs: [] }, nextPath: null };
     const one = /\/pulls\/(\d+)$/.exec(url.pathname);
     if (one) {
