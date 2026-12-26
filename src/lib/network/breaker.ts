@@ -48,6 +48,14 @@ export function hostOutage(host: string): { since: number; retryAt: number } | n
   return state?.retryAt == null || state.offlineSince === null ? null : { since: state.offlineSince, retryAt: state.retryAt };
 }
 
+/** Every host this process cannot reach. */
+export function hostOutages(): Array<{ host: string; since: number; retryAt: number }> {
+  return [...hosts.keys()].flatMap((host) => {
+    const outage = hostOutage(host);
+    return outage ? [{ host, ...outage }] : [];
+  });
+}
+
 /** Called when a host's reachability changes. A listener must not throw. Returns the unsubscribe function. */
 export function onHostReachabilityChange(listener: (host: string, reachability: HostReachability) => void): () => void {
   listeners.add(listener);

@@ -579,6 +579,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/memory/turn`
 - `/api/needs-you`
 - `/api/needs-you/feeds`
+- `/api/network/resume-held`
+- `/api/network/status`
 - `/api/notifications/pause`
 - `/api/orders`
 - `/api/orders/:id`
@@ -763,6 +765,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `model-presets`
 - `models`
 - `needs-you`
+- `network`
 - `no-resume-mode`
 - `notifications`
 - `orders`
