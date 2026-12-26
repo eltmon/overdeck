@@ -237,6 +237,69 @@ describe('the same answer as a live read', () => {
     expect(gh.calls.filter((call) => call.args[1] === 'graphql')).toHaveLength(1);
   });
 
+  describe('a commit status that runs after all checks have ended', () => {
+    const statusReads = (from = 0) => github.requests.filter((request) => request.at >= from && request.path.endsWith('/status?per_page=100') && request.path.includes('sha-1'));
+    const look1 = async () => (await previewPrFacts('PAN-1')).checks;
+    const start = async () => {
+      const repository = github.repositories.get(REPO.toLowerCase())!;
+      repository.checks['sha-1'] = [check(1, 'test', 'in_progress', null)];
+      world = startLocalReader(github);
+      await vi.advanceTimersByTimeAsync(SEEDED_MS);
+      expect(await look1()).toBe('pending');
+      repository.checks['sha-1'] = [check(1, 'test')];
+      repository.statuses = { 'sha-1': [{ context: 'deploy/preview', state: 'pending' }] };
+      return repository;
+    };
+
+    it('that never ends is asked about at most once per pulse, and more and more rarely', async () => {
+      await start();
+      const from = Date.now();
+      for (let minute = 0; minute < 180; minute += 1) {
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(await look1()).toBe('pending');
+      }
+      const reads = statusReads(from).map((request) => request.at);
+      const pulses = github.requests.filter((request) => request.kind === 'graphql' && request.at >= from).map((request) => request.at);
+      expect(reads.length).toBeGreaterThan(1);
+      // Between two pulses there is never more than one.
+      expect(pulses.slice(1).every((at, index) => reads.filter((read) => read >= pulses[index]! && read < at).length <= 1)).toBe(true);
+      expect(reads.length).toBeLessThanOrEqual(8);
+      expect(reads.at(-1)! - reads.at(-2)!).toBeGreaterThan(30 * MINUTE);
+    });
+
+    it('that cannot be read leaves the look pending, never green, until it answers', async () => {
+      const repository = await start();
+      github.fail = (request) => (request.path.includes('/status?') ? new Error('HTTP 502') : null);
+      for (let minute = 0; minute < 60; minute += 1) {
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(await look1()).toBe('pending');
+      }
+      expect(statusReads().length).toBeGreaterThan(1);
+      github.fail = null;
+      repository.statuses = { 'sha-1': [{ context: 'deploy/preview', state: 'success' }] };
+      for (let minute = 0; minute < 70; minute += 1) await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(await look1()).toBe('green');
+    });
+
+    it('that cannot be read is not green either when a webhook brought the end of the last check', async () => {
+      await start();
+      world!.store.applyCheckRun(REPO, 'sha-1', { id: 1, suiteId: null, name: 'test', status: 'completed', conclusion: 'success', startedAt: null, completedAt: null } as never);
+      github.fail = (request) => (request.path.includes('/status?') ? new Error('HTTP 502') : null);
+      for (let minute = 0; minute < 20; minute += 1) await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(statusReads().length).toBeGreaterThan(1);
+      expect(await look1()).toBe('pending');
+    });
+
+    it('that is required and never comes does not hold the look: a decision does not see it either', async () => {
+      const repository = await start();
+      // GitHub says "expected" for the commit, and has no row for it.
+      repository.statuses = {};
+      repository.missesRequiredStatus = true;
+      for (let minute = 0; minute < 20; minute += 1) await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(await look1()).toBe('green');
+    });
+  });
+
   it('a Dagger Cloud test status that comes as a webhook', async () => {
     const store = new GitHubStateStore();
     const record = { key: { repository: REPO.toLowerCase() }, headSha: 'abc' } as unknown as PrRecord;

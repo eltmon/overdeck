@@ -201,7 +201,8 @@ function noteChecks(id: string, look: Look, pr: LocalPullRequest): void {
   if (!pr.checksRead || look.facts.headSha !== pr.headSha) return;
   // With the advisory ones, as `gh pr view` lists them and a decision counts them.
   const checks = checkFactsOf([...pr.checkRows, ...pr.advisoryRows ?? []] as Parameters<typeof checkFactsOf>[0]);
-  const facts = { ...look.facts, ...checks };
+  const waits = pr.statusUnknown === true && (checks.checks === 'green' || checks.checks === 'none');
+  const facts = { ...look.facts, ...checks, ...(waits ? { checks: 'pending' as const, pendingChecks: 1 } : {}) };
   if (JSON.stringify(facts) === JSON.stringify(look.facts)) return;
   look.facts = facts;
   if (!look.unfinished && look.reviews) kept?.set(`look:${id}`, look.mark, { facts, reviews: look.reviews } satisfies Saved);

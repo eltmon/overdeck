@@ -23,6 +23,8 @@ export type LocalPullRequest = PrRecord & {
   checkRows: Array<CheckRow & { completedAt?: string | null }>;
   /** The advisory ones, which `checkRows` leaves out. Absent in what an older version saved. */
   advisoryRows?: LocalPullRequest['checkRows'];
+  /** True while GitHub says that something runs and no row shows what: the checks are not finished then, whatever the rows say. */
+  statusUnknown?: boolean;
   /**
    * False while the head commit's checks were not read: `checks` is then
    * `pending` and `checkRows` empty because nobody looked, not because none

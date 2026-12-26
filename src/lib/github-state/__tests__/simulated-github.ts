@@ -31,6 +31,8 @@ export interface SimulatedRepository {
   head: { sha: string; rollup: string | null };
   /** Check runs by commit. The rollup of a commit is judged from these, advisory checks included. */
   checks: Record<string, SimulatedCheck[]>;
+  /** A required status that nobody reports: GitHub rolls the commit up as expected, and has no row for it. */
+  missesRequiredStatus?: boolean;
   /** Commit statuses by commit (the older API); they count in the rollup too. */
   statuses?: Record<string, SimulatedStatus[]>;
   /** The message GitHub answers instead of the repository. */
@@ -125,6 +127,7 @@ export class SimulatedGitHub {
     const checks = repository.checks[sha] ?? [];
     const statuses = repository.statuses?.[sha] ?? [];
     if (checks.length + statuses.length === 0) return null;
+    if (repository.missesRequiredStatus) return 'EXPECTED';
     if (checks.some((check) => check.status !== 'completed') || statuses.some(({ state }) => state === 'pending')) return 'PENDING';
     return checks.some((check) => check.conclusion === 'failure') || statuses.some(({ state }) => state === 'failure') ? 'FAILURE' : 'SUCCESS';
   }

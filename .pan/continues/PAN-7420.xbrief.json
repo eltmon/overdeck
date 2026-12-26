@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7420",
   "created": "2026-12-26T20:56:09Z",
-  "updated": "2026-12-26T22:10:54Z",
+  "updated": "2026-12-26T22:15:28Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [
@@ -65,7 +65,7 @@
     },
     {
       "id": "D10",
-      "summary": "While GitHub says pending and no known row runs, the reader also asks for the commit statuses. Otherwise a look said green for a status that still runs.",
+      "summary": "While GitHub says pending and no known row runs, the reader also asks for the commit statuses. Otherwise a look said green for a status that still runs. Approved by the Flywheel for reader.ts: at most once per head and pulse, and pending, not green, until the statuses have answered. A required status that never comes does not hold a look, because a decision does not see it either.",
       "recordedAt": "2026-12-26T22:10:54Z"
     },
     {

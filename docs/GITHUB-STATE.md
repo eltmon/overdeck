@@ -121,6 +121,7 @@ What was known before the stop is still true until the pulse says that something
 
 - A look at a pull request (`previewPrFacts`, `previewIssueMergeGate`) takes its checks and whether it can merge from the local state and lays them over the kept answer. So a check that ends or fails, and a main that moves, cost no read. When GitHub has not said for 5 minutes whether it can merge, one read asks.
 - The rows of the local state carry what a decision judges by: the link of a commit status (a Dagger Cloud status is a test check by it) and, apart in `advisoryRows`, the advisory checks. `github-consumers-hour.test.ts` compares a look with a live read for each kind.
+- While GitHub says that a commit is pending and no known row runs, the reader asks for the commit statuses as well, at most once per pulse and more rarely while nothing changes. Until they answer, `statusUnknown` is set and a look says pending, not green.
 - One GraphQL query (`pull-request-batch.ts`) answers all pull requests that changed, up to 20, with facts and reviews. It gives the types `gh pr view` gives, so a look and a decision judge alike. Decisions do not use it.
 - A pull request that is not listed costs a look nothing and is not known: `error` is set, and it is not open, merged or closed. The list of open ones is complete, so it does prove that there is no open one. A merge that Overdeck has stored is a reason to look, and GitHub is read before anything is done.
 - A kept answer may make Overdeck wait or show something. Whatever closes, merges or deletes asks GitHub right before.

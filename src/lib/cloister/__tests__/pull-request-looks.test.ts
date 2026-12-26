@@ -59,7 +59,11 @@ const look = async (number: number) => {
   // The gate waits for a mergeability that GitHub still works out.
   let done = facts.mergeable !== null;
   void asked.finally(() => { done = true; });
-  while (!done) await vi.advanceTimersByTimeAsync(MERGEABILITY_REREAD_MS);
+  while (!done) {
+    // Real files are read on the way. The clock moves only for a timer that waits, or it would run minutes ahead.
+    await new Promise((resolve) => setImmediate(resolve));
+    if (!done && vi.getTimerCount() > 0) await vi.advanceTimersByTimeAsync(MERGEABILITY_REREAD_MS);
+  }
   const gate = await asked;
   await previewMemberReadyFacts(`PAN-${number}`, `https://github.com/O/R/pull/${number}`);
   return { facts, gate };
@@ -67,7 +71,7 @@ const look = async (number: number) => {
 const lookAtAll = async () => { for (const number of OPEN) await look(number); };
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: Date.parse('2026-12-26T12:00:00Z') });
+  vi.useFakeTimers({ now: Date.parse('2026-12-26T12:00:00Z'), toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   dir = mkdtempSync(join(tmpdir(), 'pull-request-looks-'));
   world = new World();
   stored.ids.clear();
@@ -259,6 +263,7 @@ describe('a pull request the pulse does not list', () => {
     const failed = mocks.runGh.mock.calls.length;
     mocks.runGh.mockImplementation(world.runGh);
     let merged = false;
+    // turn-count-ok: the clock is fake, and every turn moves it by 5 minutes.
     for (let minute = 0; minute < 90 && !merged; minute += 5) {
       merged = await defaultIsMerged(blocker);
       await vi.advanceTimersByTimeAsync(5 * MINUTE);
