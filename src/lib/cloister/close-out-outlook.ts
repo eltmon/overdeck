@@ -77,11 +77,12 @@ export function heldOutlook(issueId: string, holds: readonly CloseOutHold[]): Cl
   const has = (kind: CloseOutHold['kind']) => holds.some((hold) => hold.kind === kind);
   const reason = HOLD_REASONS.find(([kind]) => has(kind))?.[1];
   if (!reason) return null;
-  const texts = holds.filter((hold) => hold.kind !== 'unreadable').map((hold) => hold.text);
+  const texts = holds.filter((hold) => hold.kind !== 'unreadable').map((hold) => hold.text).join('; ');
   return {
     status: 'held',
     reason,
-    details: `${texts.join('; ')}. ${howAHeldIssueCloses(issueId)}`,
+    // The issue page shows it as a sentence.
+    details: `${texts.charAt(0).toUpperCase()}${texts.slice(1)}. ${howAHeldIssueCloses(issueId)}`,
     // With an open pull request, or after a reopen, the work goes on. A read that failed may hide either.
     needsYou: !has('open-pr') && !has('reopened') && !has('unreadable'),
   };

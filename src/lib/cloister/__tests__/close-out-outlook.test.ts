@@ -20,7 +20,7 @@ describe('heldOutlook', () => {
 
   it('gives every reason and what closes the issue, but no failed read', () => {
     expect(heldOutlook('PAN-9', [hold('partial'), hold('unreadable'), hold('open-branch')])).toMatchObject({
-      details: 'text of partial; text of open-branch. The issue closes by itself after a pull request that says "Closes #9" merges and nothing else of it is open. If it is finished already, run `pan close PAN-9`.',
+      details: 'Text of partial; text of open-branch. The issue closes by itself after a pull request that says "Closes #9" merges and nothing else of it is open. If it is finished already, run `pan close PAN-9`.',
     });
   });
 
