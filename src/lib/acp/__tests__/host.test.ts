@@ -9,6 +9,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -1362,6 +1363,19 @@ describe("AcpHost", () => {
     expect(shown).toContain('"type":"permission_request","toolCallId":"ses_child:call_1"');
     expect(shown).toContain('"chosenOptionId":"once"');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("tells the user to start again when OpenCode changed behind the cached probe (PAN-7028)", async () => {
+    const overdeckHome = await makeHome();
+    const detail = "OpenCode changed from 2.6.6 to 1.19.6 since Overdeck last checked it. Start the conversation again.";
+    // What the session runtime raises when assertLaunchedOpenCodeVersion throws.
+    const startError = new EffectAcpErrors.AcpTransportError({ operation: "call-rpc", method: "authenticate", detail, cause: new Error(detail) });
+    const host = new AcpHost({
+      agentId: "agent-opencode-changed", provider: "opencode", workspace: process.cwd(), overdeckHome,
+      runtime: (await makeStubRuntime({ startError })).runtime, openCodeVersion: "2.6.6",
+    });
+    await expect(host.start()).rejects.toThrow();
+    await expect(readFile(acpLaunchErrorPath(overdeckHome, "agent-opencode-changed"), "utf-8")).resolves.toContain(detail);
   });
 
   it("reports an unsupported OpenCode version as the launch error, and starts nothing (PAN-7028)", async () => {

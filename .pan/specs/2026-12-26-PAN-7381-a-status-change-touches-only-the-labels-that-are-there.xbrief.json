@@ -1,0 +1,173 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:01:14Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7381: Each merge removes workflow labels with about 14 separate gh calls"
+  },
+  "plan": {
+    "id": "pan-7381",
+    "title": "Each merge removes workflow labels with about 14 separate gh calls",
+    "status": "running",
+    "uid": "392781f3-447a-4c8f-b99b-9e9009ee7e14",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T21:01:14Z",
+    "updated": "2026-12-26T21:01:14Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7381",
+        "label": "PAN-7381",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7419",
+        "label": "PAN-7419, the trace that found it again",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "After a merge Overdeck takes every other workflow label off the issue, one gh call per label, whether the label is there or not. Measured on 2026-12-26: 33 issue edit calls for three merges, of which GitHub recorded 9 label changes. transitionTo in issue-lifecycle.ts does the same at every other status change, and cleanupLabelsGitHub writes one label per call.",
+      "Proposal": "Read the labels once and write only what changes. A merge then costs about 7 calls instead of about 19.",
+      "NonGoals": "- Which labels a status adds or removes does not change.\n- The reopen after a merge stays.\n- Linear, Jira and Rally do not change.\n- No new setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "transition",
+        "title": "A status change touches only the labels that are there",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:01:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7381",
+          "files_scope": [
+            "src/dashboard/server/services/issue-lifecycle.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "src/dashboard/server/services/__tests__/issue-lifecycle-label-calls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-lifecycle-label-calls.test.ts src/dashboard/server/services/__tests__/issue-lifecycle.test.ts src/dashboard/server/services/__tests__/issue-lifecycle.unit.test.ts"
+          ],
+          "expected_outputs": [
+            "issue-lifecycle-label-calls.test.ts passes",
+            "issue-lifecycle.test.ts passes",
+            "issue-lifecycle.unit.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "transitionTo and close in issue-lifecycle.ts read the issue's labels once (GitHubClient.getIssue), then add what is missing and remove what is there. When that read fails, all labels are written as today. transitionIssueToVerifyingOnMain in merge-agent.ts gives its GitHubClient a getIssue (gh issue view with state and labels) and loses the second label create of the same label."
+        },
+        "items": [
+          {
+            "id": "transition.ac1",
+            "title": "Given an issue labelled merged only, when it moves to verifying-on-main, then GitHub gets one read, one label create, one label added and one reopen, and nothing else",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transition.ac2",
+            "title": "Given an issue that has the label of its new status and no other workflow label, when it moves there again, then no label is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transition.ac3",
+            "title": "Given an issue with in-progress and planned, when it moves to in-review, then exactly these two are removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transition.ac4",
+            "title": "Given labels that cannot be read, when the issue moves, then every label of the table is written as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cleanup",
+        "title": "The cleanup after a merge is one read and one edit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:01:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7381",
+          "files_scope": [
+            "src/lib/lifecycle/label-cleanup.ts",
+            "tests/unit/lib/lifecycle/label-cleanup.test.ts",
+            "changelog.d/pan-7381.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/label-cleanup.test.ts"
+          ],
+          "expected_outputs": [
+            "label-cleanup.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "cleanupLabelsGitHub in label-cleanup.ts reads the labels first, then sends one gh issue edit that adds merged, unless it is there, and removes the workflow labels that are there, as applyLabelGitHubImpl in close-issue.ts does. Without anything to change nothing is written. changelog.d/pan-7381.md."
+        },
+        "items": [
+          {
+            "id": "cleanup.ac1",
+            "title": "Given an issue labelled in-review, when its pull request merged, then GitHub gets one label create, one read and one edit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cleanup.ac2",
+            "title": "Given the slice of an open epic without a workflow label, when it merged, then nothing is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cleanup.ac3",
+            "title": "Given labels that cannot be read, when the pull request merged, then merged is added on its own and the failure is not hidden behind it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cleanup.ac4",
+            "title": "Given changelog.d/pan-7381.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  }
+}
