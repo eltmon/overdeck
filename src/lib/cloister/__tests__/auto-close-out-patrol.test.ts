@@ -101,6 +101,7 @@ function makeDeps(overrides: Partial<AutoCloseOutDeps> = {}): AutoCloseOutDeps &
     checkDeploy: vi.fn(async () => row('deploy', 8, 'pass', `build contains merge ${MERGE_COMMIT.slice(0, 8)}`)),
     readHolds: vi.fn(async () => []),
     writeRefusal: vi.fn(async (): Promise<string | null> => null),
+    readOpenLabels: vi.fn(async (): Promise<string[] | null> => ['verifying-on-main']),
     runCloseOut: vi.fn(async (ctx: LifecycleContext) => passedCloseOut(ctx.issueId)),
     notifyClosed: vi.fn(async () => {}),
     // emitOnce's contract: one post per id, ever.
@@ -450,6 +451,22 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect(deps.runCloseOut).not.toHaveBeenCalled();
     at(121);
     await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['is closed, or GitHub gives no answer', null],
+    ['was parked meanwhile', ['verifying-on-main', 'Parked']],
+    ['lost its label', ['in-progress']],
+  ])('does not close out from an old list an issue that %s (PAN-7396)', async (_name, labels) => {
+    const readOpenLabels = vi.fn(async (): Promise<string[] | null> => labels);
+    const deps = makeDeps({ readOpenLabels, checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'not this project')) });
+    await autoCloseOutVerifiedIssues(MERGED_AT + 61 * MINUTE, deps);
+    expect(readOpenLabels).toHaveBeenCalledWith(ISSUE);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
+
+    readOpenLabels.mockResolvedValue(['verifying-on-main']);
+    await autoCloseOutVerifiedIssues(MERGED_AT + 61 * MINUTE + AUTO_CLOSE_OUT_SCAN_INTERVAL_MS, deps);
     expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
   });
 

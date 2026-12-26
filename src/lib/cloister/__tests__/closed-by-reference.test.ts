@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CLOSED_BY_REFERENCE_SCAN_MS, listClosedByReferenceIssues, resetClosedByReferenceForTests } from '../closed-by-reference.js';
+import { CLOSED_BY_REFERENCE_SCAN_MS, listClosedByReferenceIssues, resetClosedByReferenceForTests, UNANNOUNCED_SEARCH_MS } from '../closed-by-reference.js';
 
 interface Ref { number: number; branch: string; state?: string; repository?: string }
 const issue = (number: number, refs: Ref[], labels: string[] = [], state = 'OPEN') => ({
@@ -21,8 +21,8 @@ const PR_7230: Ref = { number: 7230, branch: 'feature/pan-7191' };
 const page = (nodes: unknown[], endCursor: string | null = null) => JSON.stringify({ data: { search: { pageInfo: { hasNextPage: endCursor !== null, endCursor }, nodes } } });
 const overdeck = { owner: 'eltmon', repo: 'overdeck', prefix: 'PAN' };
 
-function deps(gh: (args: string[]) => Promise<string>, extra: { repos?: typeof overdeck[]; workspaces?: string[] } = {}) {
-  return { repos: () => extra.repos ?? [overdeck], gh, hasWorkspace: (id: string) => extra.workspaces?.includes(id) ?? false };
+function deps(gh: (args: string[]) => Promise<string>, extra: { repos?: typeof overdeck[]; workspaces?: string[]; changeMark?: (slug: string) => string | null } = {}) {
+  return { repos: () => extra.repos ?? [overdeck], gh, hasWorkspace: (id: string) => extra.workspaces?.includes(id) ?? false, changeMark: extra.changeMark ?? (() => null) };
 }
 const ids = async (nodes: unknown[], workspaces?: string[]) =>
   (await listClosedByReferenceIssues(0, deps(async () => page(nodes), { workspaces }))).map(({ issueId }) => issueId);
@@ -74,5 +74,37 @@ describe('listClosedByReferenceIssues', () => {
     expect(await listClosedByReferenceIssues(CLOSED_BY_REFERENCE_SCAN_MS - 1, both)).toEqual([]);
     expect(await listClosedByReferenceIssues(CLOSED_BY_REFERENCE_SCAN_MS, both)).toHaveLength(1);
     vi.restoreAllMocks();
+  });
+
+  describe('how often a repository is searched (PAN-7396)', () => {
+    const scan = CLOSED_BY_REFERENCE_SCAN_MS;
+
+    it('only after its issues or its main branch changed, and gives the found ones in between', async () => {
+      let mark = 'a';
+      const gh = vi.fn(async () => page([issue(1, [PR_7230])]));
+      const d = deps(gh, { changeMark: () => mark });
+      for (let pass = 0; pass < 20; pass += 1) expect(await listClosedByReferenceIssues(pass * scan, d)).toHaveLength(1);
+      expect(gh).toHaveBeenCalledTimes(1);
+      mark = 'b';
+      await listClosedByReferenceIssues(20 * scan, d);
+      expect(gh).toHaveBeenCalledTimes(2);
+    });
+
+    it('every six hours while nobody knows whether it changed', async () => {
+      const gh = vi.fn(async () => page([]));
+      for (let at = 0; at < UNANNOUNCED_SEARCH_MS; at += scan) await listClosedByReferenceIssues(at, deps(gh));
+      expect(gh).toHaveBeenCalledTimes(1);
+      await listClosedByReferenceIssues(UNANNOUNCED_SEARCH_MS, deps(gh));
+      expect(gh).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks once, not for each repository, when GitHub does not answer', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const gh = vi.fn(async (): Promise<string> => { throw Object.assign(new Error('gh failed'), { stderr: 'error connecting to api.github.com' }); });
+      const repos = Array.from({ length: 27 }, (_, n) => ({ owner: 'o', repo: `r${n}`, prefix: `R${n}` }));
+      expect(await listClosedByReferenceIssues(0, deps(gh, { repos }))).toEqual([]);
+      expect(gh).toHaveBeenCalledTimes(1);
+      vi.restoreAllMocks();
+    });
   });
 });
