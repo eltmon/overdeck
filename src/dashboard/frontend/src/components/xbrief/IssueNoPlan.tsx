@@ -1,6 +1,7 @@
 /**
  * What the Plan tab shows for an issue without a plan (PAN-7198): why, and what the agent worked from instead.
- * PAN-7324: an issue that a conversation built says so, with a link to that conversation.
+ * PAN-7324: an issue that a conversation built says so, with a link to that conversation, and shows the message
+ * that gave it the job. The issue's own text always comes last.
  */
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -15,8 +16,23 @@ import { useIssueRecord } from '../issue-view/useIssueRecord';
 interface IssueBrief {
   text: string;
   truncated: boolean;
-  source: 'brief-file' | 'handoff-doc';
+  source: 'brief-file' | 'handoff-doc' | 'message';
   conversation: { name: string; title: string | null };
+  /** When the message was sent, for the source `message`. */
+  at?: string;
+}
+
+const BRIEF_HEADING: Record<IssueBrief['source'], string> = {
+  'brief-file': 'What the agent worked from: the handoff brief',
+  'handoff-doc': 'What the agent worked from: the handoff document',
+  message: 'The message that gave the job',
+};
+
+function briefNote({ at, conversation: { title } }: IssueBrief): string | null {
+  const sent = at ? `Sent ${new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : null;
+  const from = title ? `rom the conversation “${title}”` : null;
+  if (sent && from) return `${sent}, f${from}`;
+  return sent ?? (from && `F${from}`);
 }
 
 function useIssueBrief(issueId: string, enabled: boolean) {
@@ -71,7 +87,6 @@ export function IssueNoPlan({ issueId }: { issueId: string }) {
   const plan = useDerivedIssueState(issueId)?.plan;
   const wentOn = plan === 'missing' || plan === 'unrecorded';
   const { data: brief, isLoading } = useIssueBrief(issueId, wentOn);
-  const title = brief?.conversation.title;
   // An agent works in the issue's own workspace; its sentence is `sentenceFor`'s.
   const author = useWorkedConversations(issueId, wentOn).data?.find((row) => wroteIssue(row) && !row.name.startsWith('agent-'));
   return (
@@ -82,18 +97,16 @@ export function IssueNoPlan({ issueId }: { issueId: string }) {
           <button type="button" className="text-primary-ink hover:underline" onClick={() => openConversationRoute(author.name)}>{author.title || author.name}</button>
         </p>
       ) : <p className="text-[13px] text-body-foreground">{sentenceFor(plan)}</p>}
-      {isLoading ? null : brief ? (
-        <Source
-          heading={`What the agent worked from: the handoff ${brief.source === 'brief-file' ? 'brief' : 'document'}`}
-          note={title ? `From the conversation “${title}”` : null}
-        >
+      {brief ? (
+        <Source heading={BRIEF_HEADING[brief.source]} note={briefNote(brief)}>
           <ChatMarkdown text={brief.text} issueId={issueId} variant="document" />
-          {brief.truncated ? <p className={NOTE}>The brief is longer than what is shown here.</p> : null}
+          {brief.truncated ? <p className={NOTE}>The {brief.source === 'message' ? 'message' : 'brief'} is longer than what is shown here.</p> : null}
         </Source>
-      ) : (
+      ) : null}
+      {isLoading ? null : (
         <Description
           issueId={issueId}
-          heading={plan === 'missing' && !author ? 'What the agent worked from: the issue’s description' : 'The issue’s description'}
+          heading={plan === 'missing' && !author && !brief ? 'What the agent worked from: the issue’s description' : 'The issue’s description'}
         />
       )}
     </div>

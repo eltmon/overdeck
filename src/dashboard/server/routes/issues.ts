@@ -641,7 +641,7 @@ const getIssueBriefRoute = HttpRouter.add(
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
 
-    return jsonResponse({ brief: yield* Effect.promise(() => readIssueBrief(parsed.raw)) });
+    return jsonResponse({ brief: yield* Effect.promise(() => readIssueBrief(parsed.raw, conversationReadDependencies)) });
   })),
 );
 

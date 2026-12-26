@@ -3,16 +3,25 @@
  * of the conversation that took the issue on, `<worktree>/.pan/handoff-brief.md`,
  * or else that conversation's handoff document.
  *
+ * PAN-7324: a conversation that wrote the issue's commits is often linked to
+ * another issue. Its brief or document counts when it names this one, and else
+ * the first message to it that does: that message gave the job.
+ *
  * A brief is an untracked file in the conversation's folder. It goes away with
  * the worktree, and the same path can hold the brief of another task, so a brief
  * counts only when it names the issue. A file that is missing or cannot be read
  * is skipped, never an error.
  */
+import { createReadStream } from 'node:fs';
 import { open, realpath, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 
+import { isUserTextEntry } from '../ask-user-question-signals.js';
 import { firstIssueIdInTitle } from '../lifecycle/handoff-successors.js';
+import { stripPastedContentWrappers } from '../pasted-content.js';
+import { isAgentConversationName, type Conversation } from './conversations.js';
 import { getOverdeckDatabase } from './infra.js';
+import { listConversationsOnIssue, type IssueConversation } from './issue-conversations.js';
 
 /** The longest brief that is returned whole. */
 export const ISSUE_BRIEF_MAX_BYTES = 256 * 1024;
@@ -21,8 +30,14 @@ export interface IssueBrief {
   text: string;
   /** The file is longer than `ISSUE_BRIEF_MAX_BYTES`; `text` is its start. */
   truncated: boolean;
-  source: 'brief-file' | 'handoff-doc';
+  source: 'brief-file' | 'handoff-doc' | 'message';
   conversation: { name: string; title: string | null };
+  /** When the message was sent, for the source `message`. */
+  at?: string;
+}
+
+export interface IssueBriefDependencies {
+  resolveSessionFile(conversation: Conversation): Promise<string | null>;
 }
 
 interface BriefCandidate {
@@ -85,11 +100,77 @@ async function readBriefFile(cwd: string, issueId: string): Promise<{ text: stri
   }
 }
 
+const namesIssue = (issueId: string) => new RegExp(`(?<![A-Z0-9-])${issueId}(?![0-9])`, 'i');
+
+/** `isUserTextEntry` says that a person or another conversation sent it. */
+function messageText(entry: { message?: { content?: unknown } }): string {
+  const content = entry.message?.content;
+  const text = typeof content === 'string' ? content
+    : Array.isArray(content) ? content.flatMap((block: { type?: unknown; text?: unknown }) => (block?.type === 'text' && typeof block.text === 'string' ? [block.text] : [])).join('\n')
+      : '';
+  return stripPastedContentWrappers(text).trim();
+}
+
+type FoundMessage = { text: string; truncated: boolean; at?: string };
+
+/** A transcript only grows, so its first message about an issue stays the first one. */
+const foundMessages = new Map<string, FoundMessage>();
+const FOUND_MAX = 256;
+
+/**
+ * The first message in a Claude Code transcript that names the issue. The file
+ * is read as a stream and only up to that message. Another harness writes other
+ * records, so its transcript gives none.
+ */
+async function firstMessageAbout(path: string, issueId: string): Promise<FoundMessage | null> {
+  const key = `${path}\0${issueId}`;
+  const known = foundMessages.get(key);
+  if (known) return known;
+  const named = namesIssue(issueId);
+  const read = (line: string): FoundMessage | null => {
+    if (!line.includes('"user"') || !named.test(line)) return null;
+    let entry: { isSidechain?: unknown; timestamp?: unknown; message?: { content?: unknown } };
+    try { entry = JSON.parse(line); } catch { return null; }
+    if (entry.isSidechain === true || !isUserTextEntry(entry)) return null;
+    const text = messageText(entry);
+    if (!named.test(text)) return null;
+    return {
+      text: text.slice(0, ISSUE_BRIEF_MAX_BYTES),
+      truncated: text.length > ISSUE_BRIEF_MAX_BYTES,
+      ...(typeof entry.timestamp === 'string' ? { at: entry.timestamp } : {}),
+    };
+  };
+  try {
+    let rest = '';
+    // Leaving the loop closes the file.
+    for await (const chunk of createReadStream(path, 'utf8')) {
+      const lines = (rest + chunk).split('\n');
+      rest = lines.pop()!;
+      for (const line of lines) {
+        const found = read(line);
+        if (!found) continue;
+        foundMessages.set(key, found);
+        if (foundMessages.size > FOUND_MAX) foundMessages.delete(foundMessages.keys().next().value!);
+        return found;
+      }
+    }
+    return read(rest);
+  } catch {
+    return null;
+  }
+}
+
+/** The conversations, not agents, that wrote the issue's commits. Oldest first: the first one got the job. */
+async function listAuthors(issueId: string): Promise<IssueConversation[]> {
+  const worked = await listConversationsOnIssue(issueId, async () => false).catch(() => []);
+  return worked.filter((row) => row.issueWork.reasons.includes('commits') && !isAgentConversationName(row.name)).reverse();
+}
+
 /** What the issue's agent worked from, or null. `issueId` is a valid issue ID (`parseIssueId`). */
-export async function readIssueBrief(issueId: string): Promise<IssueBrief | null> {
+export async function readIssueBrief(issueId: string, deps: IssueBriefDependencies): Promise<IssueBrief | null> {
   const issue = issueId.toUpperCase();
   const candidates = listBriefCandidates(issue);
-  const conversationOf = ({ name, title }: BriefCandidate) => ({ name, title });
+  const conversationOf = ({ name, title }: Pick<BriefCandidate, 'name' | 'title'>) => ({ name, title });
   for (const candidate of candidates) {
     const brief = candidate.cwd ? await readBriefFile(candidate.cwd, issue) : null;
     if (brief) return { ...brief, source: 'brief-file', conversation: conversationOf(candidate) };
@@ -97,6 +178,16 @@ export async function readIssueBrief(issueId: string): Promise<IssueBrief | null
   for (const candidate of candidates) {
     const doc = candidate.handoffDocPath ? await readStart(candidate.handoffDocPath).catch(() => null) : null;
     if (doc) return { ...doc, source: 'handoff-doc', conversation: conversationOf(candidate) };
+  }
+  for (const author of await listAuthors(issue)) {
+    const conversation = conversationOf(author);
+    const brief = author.cwd ? await readBriefFile(author.cwd, issue) : null;
+    if (brief) return { ...brief, source: 'brief-file', conversation };
+    const doc = author.handoffDocPath ? await readStart(author.handoffDocPath).catch(() => null) : null;
+    if (doc && namesIssue(issue).test(doc.text)) return { ...doc, source: 'handoff-doc', conversation };
+    const path = await deps.resolveSessionFile(author).catch(() => null);
+    const message = path ? await firstMessageAbout(path, issue) : null;
+    if (message) return { ...message, source: 'message', conversation };
   }
   return null;
 }
