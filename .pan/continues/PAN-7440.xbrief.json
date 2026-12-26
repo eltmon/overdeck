@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7440",
   "created": "2026-12-26T21:47:16.215Z",
-  "updated": "2026-12-26T22:03:27.106Z",
+  "updated": "2026-12-26T22:03:27.622Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "git-band-on-change.ac4": {
       "status": "completed",
       "doneAt": "2026-12-26T22:03:27.106Z"
+    },
+    "links-last-route-first": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7440",
+      "claimedAt": "2026-12-26T22:03:27.622Z"
     }
   }
 }
