@@ -31,11 +31,19 @@ vi.mock('../event-store.js', async (original) => ({ ...await original<object>(),
 vi.mock('node:child_process', async (original) => {
   const actual = await original<Record<string, unknown>>();
   const starters = ['execFile', 'exec', 'spawn', 'fork', 'execFileSync', 'execSync', 'spawnSync'];
-  const recorded = Object.fromEntries(starters.map((name) => [name, (command: string, ...rest: unknown[]) => {
+  type Starter = (command: string, ...rest: unknown[]) => unknown;
+  const promisified = Symbol.for('nodejs.util.promisify.custom');
+  const record = (start: Starter): Starter => (command, ...rest) => {
     const args = Array.isArray(rest[0]) ? rest[0] : [];
     calls.push(`process: ${[command, ...args].join(' ')}`);
-    return (actual[name] as (...all: unknown[]) => unknown)(command, ...rest);
-  }]));
+    return start(command, ...rest);
+  };
+  const recorded = Object.fromEntries(starters.map((name) => {
+    const start = actual[name] as Starter & Record<symbol, Starter | undefined>;
+    const promised = start[promisified];
+    // Without its own promisified form, `promisify(execFile)` resolves to the text and not to `{ stdout, stderr }`.
+    return [name, promised ? Object.assign(record(start), { [promisified]: record(promised) }) : record(start)];
+  }));
   return { ...actual, ...recorded, default: { ...actual, ...recorded } };
 });
 
