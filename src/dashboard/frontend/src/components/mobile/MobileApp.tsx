@@ -43,6 +43,7 @@ import { MobileNeedsYou } from './MobileNeedsYou';
 import { MobileConversations } from './MobileConversations';
 import { LogoWatermark, MobileEmptyState, MobileScreenHeader, OverdeckLockup } from './brand';
 import { LogoSting } from './LogoSting';
+import { NetworkLine } from './NetworkLine';
 import { MobileHintsBanner, MobileSettingsSheet, useInstallPrompt } from './MobileChrome';
 import { useMobileAppearance } from './useMobileAppearance';
 import { MobileIssueSheet } from './MobileIssueSheet';
@@ -256,6 +257,8 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
               }
             />
           )}
+          {/* PAN-7408: the machine is offline or saves data. */}
+          {!fullScreen && <NetworkLine />}
           {!native && !fullScreen && <MobileHintsBanner prompt={installPrompt} />}
           {/* PAN-6644 review fix: on a full-screen route MobileScreenHeader does not
               render, so the notice is the first in-flow child and needs its own

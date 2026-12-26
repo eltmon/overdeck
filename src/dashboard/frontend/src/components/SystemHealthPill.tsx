@@ -260,9 +260,11 @@ export function HealthSection({ title, children }: { title: string; children: Re
   );
 }
 
-export function SystemHealthPill({ compact = false, signal = null, notices, children }: {
+export function SystemHealthPill({ compact = false, signal = null, sign, notices, children }: {
   compact?: boolean;
   signal?: TopBarSignal | null;
+  /** A second, small sign on the dot (PAN-7408), and the id of the text that says it. */
+  sign?: { node: ReactNode; textId: string };
   /** First in the popover: the sentence and the actions behind `signal`. */
   notices?: ReactNode;
   children?: ReactNode;
@@ -415,6 +417,7 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
         data-signal={signal?.phase ?? 'none'}
         data-testid="system-health-pill"
         aria-label={label}
+        aria-describedby={sign?.textId}
         title={errorMessage ? `${label} · ${errorMessage}` : label}
         aria-expanded={open}
         aria-controls={POPOVER_ID}
@@ -428,6 +431,7 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
           />
         )}
         {signal?.phase === 'new-build' && <ArrowUpCircle className="absolute right-0 top-0 h-3 w-3 text-warning-foreground" aria-hidden="true" />}
+        {sign?.node}
         <span className="sr-only">{label}</span>
       </button>
 

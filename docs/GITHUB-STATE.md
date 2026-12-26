@@ -104,7 +104,7 @@ Facts with an older `updated_at` than the store holds are dropped, because GitHu
 
 `GET /api/network/status` carries the data mode, the hosts that do not answer, the age of the GitHub data and what a start held. It makes no request itself. The page gets it through the page-status push (`services/page-status.ts`), checked every 15 seconds while a page is visible.
 
-The top bar has one item (`NetworkStatusChip.tsx`, texts in `lib/networkStatus.ts`), and only when something is not normal: `Offline since 14:05`, `Low data: iPhone hotspot`, `<host> not reachable since 14:05`, with ` · GitHub data 42 min old` when it is older than it should be.
+The top bar has one item (`NetworkStatusChip.tsx`, texts in `lib/networkStatus.ts`), and only when something is not normal: `Offline since 14:05`, `Low data: iPhone hotspot`, `<host> not reachable since 14:05`, with ` · GitHub data 42 min old` when it is older than it should be. It is shortened below 1440 px, so no button beside it leaves the window. `NetworkMenuNotice` says all of it first in the health menu at every width. Below 900 px the bar has no room for it, and `NetworkSign` marks the health dot instead, and `/m` has `mobile/NetworkLine.tsx` below its header (PAN-7408). All of them share one query. `tests/pan-7408-network-notices.spec.ts` measures the widths.
 
 Page rules:
 

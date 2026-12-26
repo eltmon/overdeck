@@ -27,7 +27,7 @@ vi.mock('../components/ClaudeAccountBanner', () => ({
   ClaudeAccountBanner: ({ variant }: { variant: string }) => <span data-testid={`mock-claude-account-${variant}`} />,
 }));
 vi.mock('../components/LowCostModePill', () => ({ LowCostModePill: marker('mock-low-cost') }));
-vi.mock('../components/NetworkStatusChip', () => ({ NetworkStatusChip: marker('mock-network-status') }));
+vi.mock('../components/NetworkStatusChip', () => ({ NetworkStatusChip: marker('mock-network-status'), NetworkMenuNotice: marker('mock-network-section') }));
 vi.mock('../components/StaleBuildChip', () => ({ StaleBuildChip: marker('mock-stale-build') }));
 vi.mock('../components/conversation-search-indexing/ConversationSearchIndexingIndicator', () => ({ ConversationSearchIndexingIndicator: marker('mock-indexing') }));
 vi.mock('../components/GitHubQuotaPill', () => ({ GitHubQuotaSection: marker('mock-quota-section') }));
@@ -48,7 +48,7 @@ vi.mock('../components/ShutdownBanner', async (importOriginal) => ({
 vi.mock('../components/ShutdownDialog', () => ({ ShutdownSystemControl: marker('mock-shutdown-control') }));
 // PAN-6445: the health/status leaves own their polls; AppHealthHosts.render-count.test.tsx covers them.
 vi.mock('./AppHealthHosts', () => ({
-  TopBarHealth: ({ children }: { children?: ReactNode }) => <div data-testid="mock-health-dot">{children}</div>,
+  TopBarHealth: ({ notice, children }: { notice?: ReactNode; children?: ReactNode }) => <div data-testid="mock-health-dot">{notice}{children}</div>,
   MissingTrackerKeysBanner: marker('mock-tracker-banner'),
   CliproxyDownBanner: marker('mock-cliproxy-banner'),
 }));
@@ -131,6 +131,11 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect(within(screen.getByTestId('topbar-exception-chips')).queryByTestId('mock-tts-control')).toBeNull();
     const order = domOrder('mock-health-dot', 'mock-tts-control', 'topbar-theme');
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('says the network state in the health menu too, where a phone finds it (PAN-7408)', () => {
+    renderChrome();
+    expect(within(screen.getByTestId('mock-health-dot')).getByTestId('mock-network-section')).toBeInTheDocument();
   });
 
   it('renders the six exception chips between Needs you and the health dot', () => {

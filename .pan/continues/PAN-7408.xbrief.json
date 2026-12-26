@@ -16,6 +16,11 @@
       "id": "D2",
       "summary": "The chip's width follows the window by breakpoints. Letting the group of buttons shrink instead would also shrink it when the chip is absent, and then the buttons overflow at the crumb's expense.",
       "recordedAt": "2026-12-26T19:08:13Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The sign takes over from the chip below 900 px, not 640 px as the plan says: measured with three agents at work, the bar fits at every width without the chip, but is 15 to 131 px too wide between 640 and 768 px even with the shortened one. 900 px is where the page changes to its narrow form.",
+      "recordedAt": "2026-12-26T19:08:13Z"
     }
   ],
   "hazards": [

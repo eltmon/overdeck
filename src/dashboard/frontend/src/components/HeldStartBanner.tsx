@@ -26,7 +26,8 @@ async function resumeHeld(): Promise<ResumeHeldResult | null> {
  * not resume agents or rebuild stacks by itself. Says what waits, with one
  * button that starts all of it. It stays after the link is normal again,
  * because only the operator resumes it. After a start without a network, the
- * server resumes it when a normal connection appears.
+ * server resumes it when a normal connection appears. Below 640 px it has a row
+ * of its own (PAN-7408).
  */
 export function HeldStartBanner() {
   const queryClient = useQueryClient();
@@ -48,7 +49,7 @@ export function HeldStartBanner() {
   if (!held || held.items.length === 0) return null;
 
   return (
-    <div data-testid="held-start-banner" className="min-w-0 flex-1 badge-bg-warning px-4 py-1.5 text-xs text-warning-foreground">
+    <div data-testid="held-start-banner" className="min-w-[22rem] flex-1 max-sm:min-w-full badge-bg-warning px-4 py-1.5 text-xs text-warning-foreground">
       <div className="flex items-center gap-2">
         <PauseCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <p className="min-w-0 flex-1">
