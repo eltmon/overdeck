@@ -81,6 +81,8 @@ const shareOf = (value: number, total: number) => (total > 0 ? value / total : 0
 export interface ModelBreakdownRow {
   rank: number;
   model: string;
+  /** Calls to this model as the advisor inside another model's request; a row of their own (PAN-7459). */
+  advisor: boolean;
   provider: string;
   cost: number;
   tokens: number;
@@ -93,24 +95,26 @@ export interface ModelBreakdownRow {
 }
 
 export function byModel(rows: readonly PricedRow[]): ModelBreakdownRow[] {
-  const groups = new Map<string, Sums & { provider: string; unpricedTokens: number; inferred: boolean }>();
+  const groups = new Map<string, Sums & { model: string; advisor: boolean; provider: string; unpricedTokens: number; inferred: boolean }>();
   let total = 0;
   for (const row of rows) {
-    let group = groups.get(row.model);
+    const key = `${row.model}\u0000${row.advisor}`;
+    let group = groups.get(key);
     if (!group) {
-      group = { ...emptySums(), provider: row.provider, unpricedTokens: 0, inferred: false };
-      groups.set(row.model, group);
+      group = { ...emptySums(), model: row.model, advisor: row.advisor, provider: row.provider, unpricedTokens: 0, inferred: false };
+      groups.set(key, group);
     }
     add(group, row);
     if (row.source === 'unpriced') group.unpricedTokens += processedTokens(row);
     if (row.source === 'inferred') group.inferred = true;
     total += row.effectiveCost;
   }
-  return [...groups.entries()]
-    .sort(([, a], [, b]) => b.cost - a.cost || b.tokens - a.tokens)
-    .map(([model, group], index) => ({
+  return [...groups.values()]
+    .sort((a, b) => b.cost - a.cost || b.tokens - a.tokens)
+    .map((group, index) => ({
       rank: index + 1,
-      model,
+      model: group.model,
+      advisor: group.advisor,
       provider: group.provider,
       cost: group.cost,
       tokens: group.tokens,

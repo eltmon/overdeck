@@ -187,6 +187,8 @@ export interface IssueAggregate {
   providers: Record<string, number>;
   stages: Record<string, StageBreakdown>;
   budget?: number;
+  /** Cache-write tokens without a recorded duration, counted at the lower 5-minute price (PAN-7459). One-issue reads only. */
+  unknownCacheWrite?: number;
 }
 
 function getModelBreakdownForIssueSync(issueId: string): Record<string, ModelBreakdown> {
@@ -466,7 +468,11 @@ export function getCostForIssueAggregate(issueId: string): IssueAggregate | null
               SUM(output)      AS output_tokens,
               SUM(cache_read)  AS cache_read_tokens,
               SUM(cache_write) AS cache_write_tokens,
-              MAX(ts)          AS last_updated
+              MAX(ts)          AS last_updated,
+              -- The usage ledger's rule (unknownCacheWrite in usage-ledger.ts).
+              SUM(CASE WHEN cache_write_1h IS NULL AND provider = 'anthropic' AND cost > 0
+                        AND COALESCE(source_file, '') NOT LIKE 'background:%'
+                       THEN cache_write ELSE 0 END) AS unknown_cache_write
        FROM cost_events
        WHERE UPPER(issue_id) = UPPER(?)
        GROUP BY UPPER(issue_id)`,
@@ -479,6 +485,7 @@ export function getCostForIssueAggregate(issueId: string): IssueAggregate | null
     cache_read_tokens: number;
     cache_write_tokens: number;
     last_updated: number;
+    unknown_cache_write: number | null;
   } | undefined;
 
   if (!row) return null;
@@ -495,6 +502,7 @@ export function getCostForIssueAggregate(issueId: string): IssueAggregate | null
     models: getModelBreakdownForIssueSync(row.issue_id),
     providers: getProviderBreakdownForIssueSync(row.issue_id),
     stages: getStageBreakdownForIssueSync(row.issue_id),
+    unknownCacheWrite: row.unknown_cache_write ?? 0,
   };
 }
 

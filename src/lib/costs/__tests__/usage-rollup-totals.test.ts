@@ -72,7 +72,7 @@ async function summary(): Promise<{ week: { totalCost: number }; month: { totalC
 function row(overrides: Partial<UsageRow>): UsageRow {
   return {
     hour: 0, provider: 'anthropic', model: 'claude-sonnet-4-6', issueId: 'PAN-1', agentId: 'agent-pan-1', sessionId: 's1',
-    accountKey: null, storedPriced: true, cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, count: 1, firstTs: 0, lastTs: 0,
+    accountKey: null, storedPriced: true, advisor: false, cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, cacheWriteUnknown: 0, count: 1, firstTs: 0, lastTs: 0,
     ...overrides,
   };
 }
@@ -198,5 +198,29 @@ describe('cacheMetrics', () => {
   it('computes the hit rate and counts turns that read no cache', () => {
     const priced = priceRows([row({ input: 100, cacheRead: 300, count: 4 }), row({ input: 100, cacheRead: 0, count: 3 })], NO_PRICING);
     expect(cacheMetrics(priced)).toEqual({ hit: 0.6, zeroCacheReadTurns: 3 });
+  });
+});
+
+describe('cache writes of both durations (PAN-7459)', () => {
+  // claude-sonnet-4-6: $3.75 per 1M for a 5-minute write, $6 for a 1-hour write.
+  const mixed = row({ cacheWrite: 1_000_000, cacheWrite1h: 600_000, cost: 0.4 * 3.75 + 0.6 * 6 });
+
+  it('puts the whole cost of 1-hour writes under Cache write, none under Other', () => {
+    const cost = Object.fromEntries(shares(priceRows([mixed], NO_PRICING)).cost.map((part) => [part.key, part.value]));
+    expect(cost['cacheWrite']).toBeCloseTo(5.1, 10);
+    expect(cost['other']).toBe(0);
+  });
+
+  it('sums the unknown tokens before it limits them to 0, in totals and per bucket', () => {
+    const now = Date.parse('2026-12-05T12:00:00.000Z');
+    const today = Math.floor(now / DAY_MS) * DAY_MS;
+    const priced = priceRows([
+      row({ hour: today, cacheWriteUnknown: 100 }),
+      row({ hour: today, accountKey: 'api', cacheWriteUnknown: -40 }),
+      row({ hour: today - DAY_MS, cacheWriteUnknown: -10 }),
+    ], NO_PRICING);
+    expect(totals(priced).unknownCacheWrite).toBe(50);
+    expect(totals(priceRows([row({ cacheWriteUnknown: -10 })], NO_PRICING)).unknownCacheWrite).toBe(0);
+    expect(series(priced, '7d', now).slice(-2).map((bucket) => bucket.total.unknownCacheWrite)).toEqual([0, 60]);
   });
 });

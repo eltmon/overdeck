@@ -10,7 +10,7 @@
  * like the summary, but never in the series or heatmap.
  */
 import { isPlanAccountKey } from './account-key.js';
-import { effectivePricing, type PricingSource, type Rates, type ReadPricing } from './read-pricing.js';
+import { cacheWriteCost, effectivePricing, type PricingSource, type Rates, type ReadPricing } from './read-pricing.js';
 import { usageWindowStarts } from './request-digest.js';
 
 export type UsagePeriod = '24h' | '7d' | '30d' | '90d';
@@ -30,11 +30,14 @@ export interface UsageRow {
   sessionId: string;
   accountKey: string | null;
   storedPriced: boolean;
+  advisor: boolean;
   cost: number;
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  cacheWrite1h: number;
+  cacheWriteUnknown: number;
   count: number;
   firstTs: number;
   lastTs: number;
@@ -94,6 +97,8 @@ export interface UsageTotals {
   cacheSavings: number;
   /** Cost served by plan accounts ÷ cost. */
   planShare: number;
+  /** Cache-write tokens without a recorded duration: counted at the lower 5-minute price (PAN-7459). */
+  unknownCacheWrite: number;
 }
 
 export function cacheSavingsOf(row: PricedRow): number {
@@ -109,6 +114,7 @@ export function totals(rows: readonly PricedRow[]): UsageTotals {
   let unpricedTokens = 0;
   let cacheSavings = 0;
   let planCost = 0;
+  let unknownCacheWrite = 0;
   for (const row of rows) {
     cost += row.effectiveCost;
     events += row.count;
@@ -122,6 +128,7 @@ export function totals(rows: readonly PricedRow[]): UsageTotals {
     cacheSavings += cacheSavingsOf(row);
     if (isPlanAccountKey(row.accountKey)) planCost += row.effectiveCost;
     sessions.add(sessionKey(row));
+    unknownCacheWrite += row.cacheWriteUnknown;
   }
   return {
     cost,
@@ -131,6 +138,7 @@ export function totals(rows: readonly PricedRow[]): UsageTotals {
     unpricedShare: tokens.processed > 0 ? unpricedTokens / tokens.processed : 0,
     cacheSavings,
     planShare: cost > 0 ? planCost / cost : 0,
+    unknownCacheWrite: Math.max(0, unknownCacheWrite),
   };
 }
 
@@ -138,7 +146,7 @@ export interface SeriesBucket {
   /** Bucket start in ms (UTC hour for 24h, UTC day otherwise). */
   start: number;
   byProvider: Record<string, { cost: number; tokens: number }>;
-  total: { cost: number; tokens: number };
+  total: { cost: number; tokens: number; unknownCacheWrite: number };
 }
 
 /** One bucket per UTC hour (24h) or UTC day, from the period start through now, every provider seen. */
@@ -154,7 +162,7 @@ export function series(rows: readonly PricedRow[], period: UsagePeriod, now: num
     const bucket: SeriesBucket = {
       start,
       byProvider: Object.fromEntries(providers.map((provider) => [provider, { cost: 0, tokens: 0 }])),
-      total: { cost: 0, tokens: 0 },
+      total: { cost: 0, tokens: 0, unknownCacheWrite: 0 },
     };
     buckets.push(bucket);
     index.set(start, bucket);
@@ -168,7 +176,9 @@ export function series(rows: readonly PricedRow[], period: UsagePeriod, now: num
     bucket.byProvider[row.provider]!.tokens += tokens;
     bucket.total.cost += row.effectiveCost;
     bucket.total.tokens += tokens;
+    bucket.total.unknownCacheWrite += row.cacheWriteUnknown;
   }
+  for (const { total } of buckets) total.unknownCacheWrite = Math.max(0, total.unknownCacheWrite);
   return buckets;
 }
 
@@ -183,9 +193,9 @@ const SHARE_LABELS: Record<SharePart['key'], string> = {
 };
 
 /**
- * Tokens by type, and cost by type: each token type at its effective rate.
- * Recorded cost that the rates cannot split (long-context tiers, 1 h cache
- * writes, unknown rates) goes to "Other".
+ * Tokens by type, and cost by type: each token type at its effective rate, and
+ * cache writes at the rate of their duration. Recorded cost that the rates
+ * cannot split (long-context tiers, unknown rates) goes to "Other".
  */
 export function shares(rows: readonly PricedRow[]): { tokens: SharePart[]; cost: SharePart[] } {
   const tokenSums = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
@@ -202,7 +212,7 @@ export function shares(rows: readonly PricedRow[]): { tokens: SharePart[]; cost:
     const split = {
       input: (row.input * row.rates.input) / 1e6,
       cacheRead: (row.cacheRead * row.rates.cacheRead) / 1e6,
-      cacheWrite: (row.cacheWrite * row.rates.cacheWrite) / 1e6,
+      cacheWrite: cacheWriteCost(row, row.rates) / 1e6,
       output: (row.output * row.rates.output) / 1e6,
     };
     const splitSum = split.input + split.cacheRead + split.cacheWrite + split.output;
