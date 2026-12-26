@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7442",
   "created": "2026-12-26T21:55:30.306Z",
-  "updated": "2026-12-26T21:55:30.306Z",
+  "updated": "2026-12-26T21:59:18.841Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "membership-question": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7442",
-      "claimedAt": "2026-12-26T21:55:30.306Z"
+      "claimedAt": "2026-12-26T21:55:30.306Z",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
     }
   }
 }
