@@ -22,6 +22,8 @@ export interface NetworkOutage {
 export interface NetworkGitHubStatus {
   lastPulseAt: number | null
   nextPulseAt: number | null
+  /** Until the first pulse after a start: when GitHub last confirmed what is shown from disk. Absent when nothing was saved. */
+  savedAt?: number
   /** Why the last pulse got no answer at all; null when it did. */
   failure: { reason: string; since: number } | null
   /** Keyed by `owner/name`, in lower case. */

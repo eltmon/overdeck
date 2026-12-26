@@ -18,6 +18,8 @@ export interface GitHubReaderStatus {
   /** The start of the last pulse GitHub answered (ms), and when the next one is due. */
   lastPulseAt: number | null;
   nextPulseAt: number | null;
+  /** Until the first pulse after a start: when GitHub last confirmed what is shown from disk. Absent when nothing was saved. */
+  savedAt?: number;
   /** Why the last pulse got no answer at all; null when it did. */
   failure: { reason: string; since: number } | null;
   repositories: Record<string, { confirmedAt: number | null; failure: { reason: string; since: number } | null }>;

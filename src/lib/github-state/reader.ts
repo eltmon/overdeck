@@ -28,7 +28,7 @@ import {
   askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, MAX_OPEN_PAGE, OPEN_PAGE_SPARE,
   type PulseAnswer, type PulseBranch, type PulseGraphql, type PulsePullRequest, type PulseTarget, type Rollup,
 } from './pulse.js';
-import type { SavedChecks, SavedRepository, SavedState } from './saved.js';
+import { confirmedAtOf, type SavedChecks, type SavedRepository, type SavedState } from './saved.js';
 import type { GitHubStateStore } from './store.js';
 import { factsFromRest, type PrRecord, type RestPullRequest } from './types.js';
 
@@ -191,6 +191,7 @@ export class GitHubStateReader {
   readonly #deps: GitHubStateReaderDeps;
   readonly #repos = new Map<string, RepoState>();
   readonly #saved: SavedState;
+  readonly #savedAt: number | null;
   readonly #holds = new Map<string, number>();
   readonly #spent = new Map<ReaderLimit, number[]>();
   readonly #usage: ReaderUsage = { app: 0, user: 0, graphql: 0, notModified: 0 };
@@ -225,6 +226,7 @@ export class GitHubStateReader {
   constructor(deps: GitHubStateReaderDeps) {
     this.#deps = deps;
     this.#saved = deps.saved ?? {};
+    this.#savedAt = confirmedAtOf(this.#saved);
     deps.store.onCommitDropped = (repository, sha) => forgetEtags(checksEtagKeys(repository, sha));
   }
 
@@ -269,6 +271,7 @@ export class GitHubStateReader {
   status(): GitHubReaderStatus {
     return {
       lastPulseAt: this.#fullAt,
+      ...(this.#fullAt === null && this.#savedAt !== null ? { savedAt: this.#savedAt } : {}),
       nextPulseAt: this.#stopped ? null : Math.max(this.#fullDueAt(), this.#notBefore()),
       failure: this.#failure,
       repositories: Object.fromEntries([...this.#repos].map(([repository, { confirmedAt, failure }]) => [repository, { confirmedAt, failure }])),
