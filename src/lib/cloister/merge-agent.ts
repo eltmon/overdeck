@@ -533,7 +533,8 @@ async function defaultReadTrackerIssue(issueId: string) {
   return readIssueFromTracker(issueId);
 }
 
-async function transitionIssueToVerifyingOnMain(issueId: string, projectPath: string): Promise<void> {
+/** Exported for the test that counts its GitHub calls. */
+export async function transitionIssueToVerifyingOnMain(issueId: string, projectPath: string): Promise<void> {
   const [effectModule, issueLifecycleModule, githubModule, linearModule, rallyModule, errorsModule] = await Promise.all([
     import('effect'),
     import('../../dashboard/server/services/issue-lifecycle.js'),
@@ -550,13 +551,18 @@ async function transitionIssueToVerifyingOnMain(issueId: string, projectPath: st
   const { IssueNotFound } = errorsModule;
   const gh = (args: string[]) => runGh(args, { caller: 'lifecycle', cwd: projectPath, timeout: 0 });
   const githubLayer = Layer.succeed(GitHubClient, {
-    getIssue: (_owner: string, _repo: string, number: number) => Effect.fail(new IssueNotFound({ id: String(number) })),
+    // PAN-7381: read once, so that only the labels that are there are taken off.
+    getIssue: (owner: string, repo: string, number: number) => Effect.tryPromise({
+      try: async () => {
+        const { stdout } = await gh(['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'title,state,labels']);
+        const issue = JSON.parse(stdout) as { title: string; state: string; labels: Array<{ name: string }> };
+        return { number, title: issue.title, body: '', state: issue.state.toUpperCase() === 'CLOSED' ? 'closed' as const : 'open' as const, labels: issue.labels.map(({ name }) => ({ id: 0, name })), htmlUrl: `https://github.com/${owner}/${repo}/issues/${number}` };
+      },
+      catch: () => new IssueNotFound({ id: String(number) }),
+    }),
     closeIssue: (owner: string, repo: string, number: number) => Effect.promise(() => gh(['issue', 'close', String(number), '--repo', `${owner}/${repo}`]).then(() => undefined)),
     reopenIssue: (owner: string, repo: string, number: number) => Effect.promise(() => gh(['issue', 'reopen', String(number), '--repo', `${owner}/${repo}`]).then(() => undefined, () => undefined)),
     addLabel: (owner: string, repo: string, number: number, label: string) => Effect.promise(async () => {
-      if (label === 'verifying-on-main') {
-        await gh(['label', 'create', label, '--repo', `${owner}/${repo}`, '--color', 'fbca04', '--description', 'Merged — awaiting verification on main', '--force']).catch(() => undefined);
-      }
       await gh(['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', label]);
     }),
     removeLabel: (owner: string, repo: string, number: number, label: string) => Effect.promise(() => gh(['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--remove-label', label]).then(() => undefined, () => undefined)),
