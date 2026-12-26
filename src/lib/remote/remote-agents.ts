@@ -394,6 +394,11 @@ function foldersWithRemoteState(): string[] {
   return [...folders.remote];
 }
 
+/** The agents that have a `remote-state.json`, running or not. For readers that would otherwise open it for every agent there ever was. */
+export function agentsWithRemoteState(): ReadonlySet<string> {
+  return new Set(foldersWithRemoteState());
+}
+
 /** For the full look: finds a remote state file that appeared or went away without a note. */
 export async function recheckRemoteStateFiles(names: readonly string[]): Promise<void> {
   await withConcurrencyLimit(names.map((name) => async (): Promise<void> => {
