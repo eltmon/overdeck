@@ -8,7 +8,7 @@ export type GraphqlArguments = Record<string, unknown>;
 export interface GraphqlObject { [field: string]: ((args: GraphqlArguments) => unknown) | object | string | number | boolean | null | undefined }
 
 interface Field { alias: string; name: string; args: GraphqlArguments; fields: Selection[] | null }
-type Selection = Field | { spread: string } | { inline: Selection[] };
+type Selection = Field | { spread: string } | { inline: Selection[]; type: string };
 
 const TOKEN = /"(?:[^"\\]|\\.)*"|\.\.\.|-?\d+(?:\.\d+)?|\$?\w+|[{}()[\]:!=@]/g;
 
@@ -53,8 +53,9 @@ export function answerQuery(query: string, variables: GraphqlArguments, root: Gr
       if (tokens[at] === '...') {
         take();
         if (tokens[at] === 'on') {
-          at += 2;
-          found.push({ inline: selections() });
+          take();
+          const type = take();
+          found.push({ type, inline: selections() });
         } else found.push({ spread: take() });
         continue;
       }
@@ -85,7 +86,10 @@ export function answerQuery(query: string, variables: GraphqlArguments, root: Gr
   const read = (object: GraphqlObject, chosen: readonly Selection[]): Record<string, unknown> => {
     const answer: Record<string, unknown> = {};
     for (const selection of chosen) {
-      if ('inline' in selection) Object.assign(answer, read(object, selection.inline));
+      if ('inline' in selection) {
+        // An object that names its type gets only the fields of that one.
+        if ((object.__typename ?? selection.type) === selection.type) Object.assign(answer, read(object, selection.inline));
+      }
       else if ('spread' in selection) Object.assign(answer, read(object, fragments.get(selection.spread) ?? []));
       else {
         if (!(selection.name in object)) throw new Error(`no answer for the field ${selection.name}`);

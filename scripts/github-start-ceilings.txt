@@ -4,8 +4,6 @@
 1 quiet/close-out
 3 quiet/github-state
 1 quiet/other
-1 quiet/pr-cache
-4 quiet/pr-facts
 1 quiet/quota-sampler
 6 changed/ci-repair
 3 changed/close-out
@@ -13,6 +11,4 @@
 1 changed/issue-poller
 1 changed/other
 1 changed/pipeline-membership
-1 changed/pr-cache
-2 changed/pr-facts
 1 changed/quota-sampler

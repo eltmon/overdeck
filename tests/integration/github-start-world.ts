@@ -281,13 +281,18 @@ export class StartWorld {
     };
   }
 
-  #graphqlPullRequest(repository: string, { number, state = 'open', branch = '', sha = `sha-${number}`, updatedAt = '' }: SimulatedPr): GraphqlObject {
+  #graphqlPullRequest(repository: string, { number, state = 'open', branch = '', sha = `sha-${number}`, updatedAt = '', reviewDecision = null, mergeable = true }: SimulatedPr): GraphqlObject {
     const [owner, name] = repository.split('/');
+    const rows = (this.github.repositories.get(repository)!.checks[sha] ?? []).map((check) => ({
+      __typename: 'CheckRun', name: check.name, status: check.status.toUpperCase(), conclusion: check.conclusion?.toUpperCase() ?? null, detailsUrl: null, startedAt: updatedAt, checkSuite: null,
+    }));
     return {
       number, state: state.toUpperCase(), title: `PR ${number}`, body: '', url: `https://github.com/${repository}/pull/${number}`, isDraft: false, updatedAt,
-      createdAt: updatedAt, mergedAt: state === 'merged' ? updatedAt : null, headRefName: branch, headRefOid: sha, baseRefName: 'main', author: { login: 'octo' },
+      createdAt: updatedAt, mergedAt: state === 'merged' ? updatedAt : null, headRefName: branch, headRefOid: sha, baseRefName: 'main', author: { __typename: 'User', login: 'octo' },
+      reviewDecision, mergeable: mergeable === null ? 'UNKNOWN' : mergeable ? 'MERGEABLE' : 'CONFLICTING', isCrossRepository: false,
+      commits: { nodes: [{ commit: { oid: sha, committedDate: updatedAt, authoredDate: updatedAt, statusCheckRollup: rows.length === 0 ? null : { contexts: { totalCount: rows.length, nodes: rows } } } }] },
       repository: { nameWithOwner: repository }, headRepository: { name, owner: { login: owner } }, reviewThreads: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-      reviews: { nodes: [] }, comments: { nodes: [] }, closingIssuesReferences: { nodes: [] },
+      reviews: { totalCount: 0, nodes: [] }, comments: { totalCount: 0, nodes: [] }, closingIssuesReferences: { nodes: [] },
     };
   }
 
