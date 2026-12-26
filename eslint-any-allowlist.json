@@ -31,7 +31,6 @@
   "src/cli/commands/start.ts",
   "src/cli/commands/strike.ts",
   "src/cli/commands/sync-main.ts",
-  "src/cli/commands/sync.ts",
   "src/cli/commands/tell.ts",
   "src/cli/commands/test.ts",
   "src/cli/commands/triage.ts",
