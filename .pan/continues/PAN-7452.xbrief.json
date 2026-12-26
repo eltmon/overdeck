@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7452",
   "created": "2026-12-26T22:45:25.252Z",
-  "updated": "2026-12-26T22:45:25.252Z",
+  "updated": "2026-12-26T22:52:09.559Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "server-outlook": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7452",
-      "claimedAt": "2026-12-26T22:45:25.252Z"
+      "claimedAt": "2026-12-26T22:45:25.252Z",
+      "doneAt": "2026-12-26T22:52:09.558Z"
+    },
+    "server-outlook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:52:09.558Z"
+    },
+    "server-outlook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:52:09.558Z"
+    },
+    "server-outlook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:52:09.558Z"
+    },
+    "server-outlook.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:52:09.558Z"
+    },
+    "server-outlook.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:52:09.558Z"
     }
   }
 }
