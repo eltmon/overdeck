@@ -5,7 +5,8 @@
  * window. The server (src/dashboard/server/services/delivery-attempts.ts) builds attempts from git
  * merges, review_run_records, cost_events, release records and the append-only delivery_facts
  * and delivery_timelines tables; the dashboard folds them (deriveDeliveryMetrics in components/factory-metrics.tsx) for
- * Work → Analytics. A null measure means unknown or unavailable, never zero.
+ * Work → Analytics. The server answers from the last answer it kept (PAN-7371,
+ * src/dashboard/server/services/delivery-metrics-store.ts). A null measure means unknown or unavailable, never zero.
  *
  * Runtime-dependency-free: types and two path helpers only.
  */
@@ -110,7 +111,15 @@ export type DeliveryMetricsResponse =
       /** Sources that could not be read: merges (git), tracker, release (release store). */
       unavailableSources: DeliverySourceName[]
       attempts: DeliveryAttempt[]
+      /** PAN-7371: newer numbers are being worked out; ask again. Absent from an older server, like the next two. */
+      refreshing?: boolean
+      /** The last refresh failed, so these numbers stay as old as `nowMs` says. */
+      refreshFailed?: boolean
+      /** Merged pull requests of the project whose timeline is still to be built. */
+      timelinesPending?: number
     }
+  /** PAN-7371: no numbers yet; the server is working them out. */
+  | { status: "building"; projectKey: string }
   | { status: "unavailable"; projectKey: string; reason: "unsupported-layout" }
 
 export const deliveryMetricsPath = (projectKey: string) =>
