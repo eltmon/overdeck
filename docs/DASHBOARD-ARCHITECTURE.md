@@ -1712,6 +1712,19 @@ wrapped in its own `<Suspense fallback={null}>` (or, for a route, the
 branch's existing skeleton), so a chunk is requested only once the element
 actually mounts.
 
+**The palette's eager host and lazy body (PAN-7374).** The one overlay whose
+window is not lazy is the command palette. `App.tsx` mounts
+`components/CommandPaletteHost.tsx` through a static import: it renders the
+dialog, the `<Command>` root, the search input and the query state, so the input
+takes the keys in the same update as Ctrl+K. The results, scope chips and footer
+(`CommandPalette.tsx`) stay lazy inside the host's `<Suspense>`, whose fallback
+is the "Loading search…" line. With `fallback={null}` around the whole palette,
+keys typed while the chunk loaded went to the Home composer, where Enter starts
+a conversation. Two rules keep it that way: the host imports only types from
+`CommandPalette.tsx` (a value import would make the body eager), and `cmdk` is
+part of the eager bundle, because the input must sit inside the `<Command>` that
+later holds the rows.
+
 **The drawer URL-sync rule.** `IssueDrawer` mounts only while
 `drawer.issueId` is set, which is too late for it to sync itself from
 `?issue=`/`/issues/:id` on a fresh load — nothing has opened it yet. `App.tsx`

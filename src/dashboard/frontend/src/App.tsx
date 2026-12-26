@@ -54,7 +54,6 @@ import {
   TAB_PATHS,
 } from './App/routes';
 import {
-  CommandPalette,
   IssueDrawer,
   PrdViewerHost,
   SearchModal,
@@ -69,6 +68,7 @@ import {
   XBriefViewerHost,
 } from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
+import { CommandPaletteHost } from './components/CommandPaletteHost';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, type DeckNavigation } from './components/frame/deck/deckNavigation';
@@ -687,9 +687,8 @@ function DesktopApp() {
       <DesktopWebLinks />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
-      {isPaletteOpen && <Suspense fallback={null}>
-        <CommandPalette
-          isOpen
+      {isPaletteOpen && (
+        <CommandPaletteHost
           initialScope={paletteInitialScope}
           onClose={() => setIsPaletteOpen(false)}
           onNavigate={(tab, issueId) => {
@@ -700,7 +699,7 @@ function DesktopApp() {
           onSelectWorkspace={onSelectWorkspace}
           onNewWorkspace={() => onNewWorkspace()}
         />
-      </Suspense>}
+      )}
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}
       <EmergencyStopOverlay />

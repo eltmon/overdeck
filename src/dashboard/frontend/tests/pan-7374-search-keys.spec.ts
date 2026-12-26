@@ -60,6 +60,9 @@ async function installFixtures(page: Page): Promise<unknown[]> {
   await page.route('**/api/registered-projects', (route) => route.fulfill({
     json: [{ key: 'overdeck', name: 'overdeck', path: '/home/user/Projects/overdeck' }],
   }));
+  // Empty search legs, so "No results" does not depend on the isolated server's indexes.
+  await page.route('**/api/palette/search*', (route) => route.fulfill({ json: { memory: [], observations: [], summaries: [], conversations: [] } }));
+  await page.route('**/api/fleet/search*', (route) => route.fulfill({ json: { machines: [] } }));
   await page.route('**/api/conversations', (route) => {
     if (route.request().method() !== 'POST') return route.fulfill({ json: [] });
     started.push(route.request().postDataJSON());
