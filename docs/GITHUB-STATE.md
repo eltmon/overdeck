@@ -19,7 +19,7 @@ Overdeck asks GitHub rarely, never in bursts, and not at all while it cannot be 
 
 The lane comes from the call, else from the nearest `withNetworkLane`, else from the GitHub caller (`laneForGitHubCaller`), else it is `background`. In the CLI everything is `foreground`. Wrap a route that answers a page the operator opened in `withNetworkLane('foreground', …)`, and make sure that page does not ask on a timer.
 
-A call that was not sent throws `NetworkPausedError` with `reason` (`offline`, `low-data`, `busy`, or `not-yet` while it is not known what changed since the start) and `until`. That is never a statement about the thing asked for. `isNoAnswer(error)` (`src/lib/github-quota/no-answer.ts`) is the one test for "GitHub did not answer". Such a call must not be tried again through another program.
+A call that was not sent throws `NetworkPausedError` with `reason` (`offline`, `low-data` or `busy`) and `until`. That is never a statement about the thing asked for. `isNoAnswer(error)` (`src/lib/github-quota/no-answer.ts`) is the one test for "GitHub did not answer". Such a call must not be tried again through another program.
 
 ### Slots
 
@@ -67,7 +67,7 @@ A pulse says which few things need a read of their own. These are REST requests 
 What was known before a stop is kept, and the first pulse says what changed since. So until GitHub has answered it, an automatic read would mostly ask for what is known already (PAN-7441). The **first answer** is the first pulse after a start that GitHub answered for all tracked repositories.
 
 - **The first pulse goes out at once.** Automatic reads wait for its answer: every call in the `background` lane, at the door (`src/lib/network/first-answer.ts`), and every `decisionRead`, because a timer's decision from before the answer rests on old facts. `foreground` calls, writes and the pulse itself are sent without waiting.
-- **They wait at most 10 seconds,** counted once from the moment the pulse was asked for, not for each call. After that, or as soon as the pulse failed, they end as "not known": `NetworkPausedError` with the reason `not-yet`, for which `isNoAnswer` is true. That goes on until a pulse is answered. There is no time after which readers ask on their own.
+- **They wait at most 10 seconds,** counted once from the moment the pulse was asked for, not for each call. After that, or as soon as the pulse failed, they end as "not known": `NetworkPausedError` with a reason of its own, `not-yet`, for which `isNoAnswer` is true. That goes on until a pulse is answered. There is no time after which readers ask on their own.
 - **Two exceptions,** because waiting cannot help: the reader is off or has no repository to ask about, and the pulse failed twice in a row because `gh` has no valid login. Then reads go out as if nothing were held.
 - **One repository without an answer,** while the pulse itself came, holds nobody. The close-out waits 15 minutes for it, counted from its first look, and then asks. Otherwise the issues of a repository that the `gh` user cannot read would never close.
 - **The door is only the safety net.** A call held there was already decided on. A patrol that chooses what to ask by what changed must wait before it chooses: start it through `whenGitHubKnown(pass)` (`local-state.ts`). It runs the patrol once the answer is there, skips this tick when there is none, and starts it at once where no GitHub state is served. A new patrol uses it too. The deacon does so for the closed-issue reaper and the automatic close-out; its other routines are not held up.
@@ -143,7 +143,8 @@ What was known before the stop is still true until the pulse says that something
 - A red, an unfinished or a failed answer is never kept, and neither is a reason that could not be read.
 - Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
 - The CI of a default branch is kept only when it has settled and is not red, so a red main is read after every start.
-- A repository that the first pulse did not answer for is waited for 15 minutes; then the close-out asks as if nothing had been kept.
+- While the pulse has not said yet what changed, the close-out waits, for at most 15 minutes. Then it asks as if nothing had been kept.
+- Those 15 minutes are for a single repository that the pulse left out. While no pulse is answered at all, the close-out does not start, see [Before the first answer](#before-the-first-answer).
 - What is old is spread out. In the first pass after a start the close-out still believes a reason that only became too old, and a pass examines at most 3 issues at GitHub, the least recently examined first.
 - An entry of the reaper only makes it skip a folder. When an agent or a session of the issue runs, it asks the tracker all the same.
 - A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later. `pan close` and the dashboard's **Close Out** never read what is kept.
@@ -184,10 +185,10 @@ The store publishes `github.pr_state_changed` and `github.ci_state_changed` over
 | Part | File |
 |---|---|
 | Door, lanes, slots | `src/lib/network/network-call.ts` |
-| The wait for the first answer | `src/lib/network/first-answer.ts` |
 | Breaker, what counts as a connection failure | `src/lib/network/breaker.ts`, `failure.ts` |
 | Data mode and its setting | `src/lib/network/data-mode.ts`, `data-mode-setting.ts`, `config.ts` |
 | What a low-data start held | `src/lib/network/start-hold.ts` |
+| The wait for the first answer | `src/lib/network/first-answer.ts` |
 | Answers kept over a restart | `src/lib/kept-answers.ts` |
 | Marks of the close-out's lists and the reaper | `src/lib/cloister/repository-mark.ts` |
 | Conditional REST door, `gh` user token | `src/lib/github-quota/github-rest.ts`, `user-token.ts` |

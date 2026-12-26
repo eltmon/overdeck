@@ -130,6 +130,9 @@ const count = <T>(what: string, repository: string, value: T): T => { reads.push
 /** One life of server and deacon; returns what they sent while it lasted. */
 async function live(minutes: number): Promise<string[]> {
   for (const reset of [__resetAutoCloseOutPatrolForTests, resetClosedByReferenceForTests, resetVerifyingListingForTests, resetMembershipLocalForTests, resetMergedHeadsSeenForTests, resetRedMainWatchForTests]) reset();
+  // As network-boot does, before the reader.
+  resetFirstAnswerForTests();
+  holdForFirstAnswer('api.github.com');
   const files = new Map<KeptName, KeptAnswers<unknown>>();
   const file = <T>(name: KeptName) => {
     if (!files.has(name)) files.set(name, new KeptAnswers<unknown>(name, { path: join(dir, `${name}.json`) }));
@@ -145,9 +148,6 @@ async function live(minutes: number): Promise<string[]> {
   setKnownClosedStore(store);
   const stopStates = enableIssueStateCache();
   keepWatchedCi(file('ci'));
-  // As network-boot does, before the reader.
-  resetFirstAnswerForTests();
-  holdForFirstAnswer('api.github.com');
   const world = startLocalReader(github);
 
   const mergedAt = new Date(Date.parse('2026-12-20T09:00:00Z')).toISOString();
