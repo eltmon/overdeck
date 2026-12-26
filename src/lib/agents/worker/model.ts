@@ -75,7 +75,7 @@ export async function resolveWorkerModel(
 
   const explicitModel = normalizeModelOverride(input.model);
   if (explicitModel) {
-    const reason = unservedReason(harness, explicitModel);
+    const reason = await unfit(harness, explicitModel, policy);
     if (reason) {
       throw new Error(`--harness ${harness} cannot run --model ${explicitModel}: ${endWithPeriod(reason)}`);
     }

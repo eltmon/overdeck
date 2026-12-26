@@ -26,7 +26,7 @@ import {
   resolveRoutedSpawnModel,
   wipeAgentStateDirs,
 } from '../../../../lib/agents.js';
-import { canUseHarness } from '../../../../lib/harness-policy.js';
+import { canUseHarness, GeminiHarnessError } from '../../../../lib/harness-policy.js';
 import { normalizeModelOverride, requireModelOverride } from '../../../../lib/model-validation.js';
 import { operatorInterventionEvent } from '../../../../lib/operator-interventions.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
@@ -215,9 +215,10 @@ export const postAgentRecoverRoute = HttpRouter.add(
     const recovery = yield* Effect.promise(() => recoverAgent(id, {
       ...(recoveryModel ? { modelOverride: recoveryModel } : {}),
       force,
-    }).catch((err: unknown) => { if (isBudgetRefusal(err)) return err; throw err; }));
+    }).catch((err: unknown) => { if (isBudgetRefusal(err) || err instanceof GeminiHarnessError) return err; throw err; }));
     // PAN-6517: a budget refusal is an operator hold, not a server error.
     if (isBudgetRefusal(recovery)) return jsonResponse({ success: false, code: recovery.code, error: recovery.message }, { status: 409 });
+    if (recovery instanceof GeminiHarnessError) return jsonResponse({ success: false, error: recovery.message }, { status: 409 }); // PAN-7431
     const result = recovery;
     if (!result || result.action === 'already-running') {
       const error = result ? `No recovery performed: agent ${id} already has a live harness runtime` : `Could not recover agent ${id}`;

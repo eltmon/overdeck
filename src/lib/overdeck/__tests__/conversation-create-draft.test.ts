@@ -49,6 +49,7 @@ vi.mock('../../../dashboard/server/event-store.js', () => ({
 
 vi.mock('../../harness-resolve.js', () => ({
   resolveHarness: vi.fn(() => 'claude-code'),
+  HarnessResolutionError: class HarnessResolutionError extends Error {},
 }));
 
 import { handleConversationCreate, startConversationRuntime } from '../conversation-runtime.js';

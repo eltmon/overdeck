@@ -416,6 +416,22 @@ describe('POST /api/planning/:issueId/message: plan model resolution (PAN-4160)'
     expect(existsSync(join(planningDir, 'CONTINUATION_PROMPT.md'))).toBe(false);
   });
 
+
+  it('answers 409 and touches nothing when the plan model is a Gemini model (PAN-7431)', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'pane-dead' });
+    mocks.resolveModel.mockReturnValue('gemini-4-argon');
+
+    const response = await call('POST', `/api/planning/${ISSUE}/message`, { message: 'continue' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toBe(
+      `Gemini models run only through Antigravity. Select the Antigravity harness. Start planning again: pan plan ${ISSUE}.`,
+    );
+    expect(mocks.closeAgentPane).not.toHaveBeenCalled();
+    expect(mocks.launchAgentPane).not.toHaveBeenCalled();
+    expect(existsSync(join(mocks.projectPath, 'workspaces', 'feature-pan-3960', '.pan', 'CONTINUATION_PROMPT.md'))).toBe(false);
+  });
+
   it('returns a 500 and touches nothing when the auto-approve-hook guard refuses the launch (PAN-5151)', async () => {
     mocks.isAlive.mockResolvedValue({ alive: false, reason: 'pane-dead' });
     mocks.ensureAutoApproveHookReady.mockRejectedValue(new Error('auto-approve hook not registered; run pan sync'));
