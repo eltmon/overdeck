@@ -3,6 +3,7 @@ import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
+import { issuesDevServersQueryKey } from '../../../../lib/browserDevServers'
 import { useCookieImportWizard } from '../../../../lib/cookieImportWizardStore'
 import { DialogProvider } from '../../../DialogProvider'
 import { BrowserNewTabPage, DISCOVERY_OFF_LINE, engineLine } from './BrowserNewTabPage'
@@ -151,13 +152,13 @@ describe('BrowserNewTabPage dev servers (PAN-6047)', () => {
     ...over,
   })
   const list = (servers: unknown[], extra: Record<string, unknown> = {}) => ({ servers, discovery: 'on', unreachable: [], ...extra })
-  const render = () =>
+  const render = (queryClient = client()) =>
     renderWithBrowserChrome(
       <DialogProvider>
         <BrowserNewTabPage />
       </DialogProvider>,
       fakeBrowserChrome({ snapshot: browserTestSnapshot({ navStatus: { _tag: 'Idle' } }) }),
-      client(),
+      queryClient,
     )
 
   it('asks before Stop and then posts to the stop route', async () => {
@@ -171,6 +172,17 @@ describe('BrowserNewTabPage dev servers (PAN-6047)', () => {
     await vi.waitFor(() =>
       expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/browser/dev-servers/stop', expect.objectContaining({ method: 'POST', body: JSON.stringify({ pid: 4242, port: 5173 }) })),
     )
+  })
+
+  it("refreshes Home's browser card after a stop (PAN-7369)", async () => {
+    devServersBody = list([row()])
+    const queryClient = client()
+    const card = issuesDevServersQueryKey(['PAN-1'])
+    queryClient.setQueryData(card, [])
+    render(queryClient)
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stop' }))
+    await vi.waitFor(() => expect(queryClient.getQueryState(card)?.isInvalidated).toBe(true))
   })
 
   it("shows a refused stop's message under the row", async () => {

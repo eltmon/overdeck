@@ -196,7 +196,10 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
 - One read per page start (PAN-7369): readers of the same address join a request that is
   under way, and never reuse an answer that has arrived, because a read after a save must
   not show the old value. `fetchProjects` gets the projects through the
-  `['registered-projects']` query with `staleTime: 0`. `readSettings()`
+  `['registered-projects']` query with `staleTime: 0`. So the project poll
+  refetches that query every 30 s, and an outage puts it into an error state although the
+  list is still there: a reader that replaces its content on an error checks
+  `isLoadingError` (nothing was ever loaded), not `isError`. `readSettings()`
   (`src/dashboard/frontend/src/lib/settingsRead.ts`) does the same for `GET /api/settings`;
   use it for a read that can run while the page starts. The version in the left column's
   footer comes from the `['backend-health']` poll.

@@ -167,8 +167,10 @@ export async function loadIssuesDevServers(issueIds: readonly string[], fetchImp
 const ownerKey = (owner: BrowserTabOwner): string =>
   owner.kind === 'issue' ? `issue:${owner.issueId}` : owner.kind === 'conversation' ? `conversation:${owner.name}` : 'floating'
 
-export const browserDevServersQueryKey = (owner: BrowserTabOwner) => ['browser-dev-servers', ownerKey(owner)] as const
-export const issuesDevServersQueryKey = (issueIds: readonly string[]) => ['browser-dev-servers', 'issues', ...issueIds] as const
+/** The prefix of every dev-server list. */
+export const BROWSER_DEV_SERVERS_KEY = ['browser-dev-servers'] as const
+export const browserDevServersQueryKey = (owner: BrowserTabOwner) => [...BROWSER_DEV_SERVERS_KEY, ownerKey(owner)] as const
+export const issuesDevServersQueryKey = (issueIds: readonly string[]) => [...BROWSER_DEV_SERVERS_KEY, 'issues', ...issueIds] as const
 
 /**
  * D-13: a surface that shows the list refetches every 10 s and on window focus. Polling is opt-in

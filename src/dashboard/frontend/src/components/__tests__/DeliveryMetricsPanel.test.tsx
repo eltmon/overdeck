@@ -4,7 +4,7 @@
  */
 import { createElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contracts';
 
@@ -179,6 +179,23 @@ describe('DeliveryMetricsPanel', () => {
     routes['/api/projects/store/delivery-metrics'] = () => json({ ...ready('store', STORE_ATTEMPTS), unavailableSources: ['merges'] });
     renderPanel('store');
     expect(await screen.findByTestId('delivery-metrics-coverage')).toHaveTextContent('merge history unavailable');
+  });
+
+  it('keeps all projects on screen when a later read of the registry fails (PAN-7369)', async () => {
+    routes['/api/registered-projects'] = () => json([{ key: 'store', name: 'Store' }]);
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(createElement(QueryClientProvider, { client }, createElement(DeliveryMetricsPanel, { project: null, query: '' })));
+    await screen.findByTestId('delivery-metrics-totals');
+
+    routes['/api/registered-projects'] = () => json({ error: 'down' }, 500);
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['registered-projects'] });
+      await new Promise((resolve) => setTimeout(resolve, 0)); // the query tells its readers in the next task
+    });
+    expect(client.getQueryState(['registered-projects'])?.status).toBe('error');
+    expect(screen.getByTestId('delivery-metrics-totals')).toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-metrics-error')).not.toBeInTheDocument();
   });
 
   it('ignores a registry error once a project is selected', async () => {

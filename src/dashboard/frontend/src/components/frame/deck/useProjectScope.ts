@@ -61,7 +61,7 @@ const NO_CONVERSATIONS: Conversation[] = [];
 export function useProjectScope(deckKey: string | null, conversationsOverride?: Conversation[]): ProjectScope {
   const { projectsWithSessions, isFetched: projectsFetched, sessionTreesLoaded } = useDeckProjects();
   const showPlannedBacklog = usePlannedBacklogVisibility((state) => state.showPlannedBacklog);
-  const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isError: registeredProjectsError } = useQuery({
+  const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isLoadingError: registeredProjectsError } = useQuery({
     queryKey: ['registered-projects'],
     queryFn: fetchRegisteredProjects,
     staleTime: 60000,

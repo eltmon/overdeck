@@ -8,8 +8,9 @@ const TIMEOUT_MS = 60_000;
 let underWay: Promise<SettingsConfig | null> | null = null;
 
 /**
- * Joins a read that is under way, and never reuses an answer that has arrived:
- * a read after a save must not show the old value. Gives `null` for an answer
+ * Joins a read that is under way, and never reuses an answer that has arrived.
+ * For readers at the page start. A reader that must see a save it just made
+ * needs a request of its own, because a joined one can be older. Gives `null` for an answer
  * that is not OK and rejects when there is no answer. The object is shared by
  * all joined readers, so do not change it.
  */
