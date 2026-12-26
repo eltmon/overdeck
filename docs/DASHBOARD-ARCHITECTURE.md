@@ -5398,11 +5398,19 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   the program: under 1 ms of main-thread time, and the same result and errors
   as a promisified `execFile`.
   - Use `execFileRead` for a program that **only reads**. When the helper
-    dies, what it was running is asked again directly, so a merge, push,
-    commit, message or any other write uses `execFile`.
+    dies, what it was running is asked again directly.
+  - Use `execFileOnce` for a program that writes only what its caller can
+    throw away and begin anew (PAN-7387). When the helper dies, it rejects
+    with `SpawnHelperLostError` and starts nothing again: the lost program can
+    still run. A checkpoint is the one caller. A try that lost the helper
+    refuses every later git, because a capture ignores some errors on
+    purpose, and the whole checkpoint is taken once more with a new temporary
+    index, unless its caller stopped waiting.
+  - A merge, push, fetch, commit on a branch, message or any other write uses
+    `execFile`.
   - `backgroundExecFile`, `runGh` for known reads (`isGhRead`), the tmux
     queries, `ps`, the Docker polls, the git guard's own reads and the reads
-    of a checkpoint use it. An option it does not take starts directly. A
+    of a checkpoint use `execFileRead`. An option it does not take starts directly. A
     wrapper that also writes picks by the exact command (`DOCKER_READS`,
     `PR_HEAD_READS`), never by a guess.
   - `input` in its options is text for the program's standard input, for
@@ -5412,8 +5420,8 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   - Each request carries the whole environment as the caller gave it, so a
     pinned git environment (PAN-6895) arrives unchanged. The helper logs
     nothing. It ends its programs and itself when the server goes away.
-  - Without a helper (a `pan` command, a test, after it died) `execFileRead`
-    is `execFile`. It is started again after 1 s, then up to 60 s later.
+  - Without a helper (a `pan` command, a test, after it died) both functions
+    are `execFile`. It is started again after 1 s, then up to 60 s later.
   - `spawn-helper.mjs` is copied beside the bundle, not bundled, and imports
     only Node, so that it stays small. The desktop staging script copies it too
     and asks it for one program under the packaged Electron.

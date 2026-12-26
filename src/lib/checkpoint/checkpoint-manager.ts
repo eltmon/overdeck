@@ -18,7 +18,7 @@ import { Effect } from 'effect'
 import { CheckpointError, InvalidAgentIdError, VcsError } from '../errors.js'
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js'
 import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js'
-import { execFileRead } from '../spawn-helper/client.js'
+import { execFileOnce, execFileRead, SpawnHelperLostError } from '../spawn-helper/client.js'
 import { PAN_RUNTIME_SUBDIRS } from '../state-plane.js'
 import { diffOptionArgs, parseNumstatWithStatus, type DiffOptions, type TurnDiffFileChange } from '../diffs/diff-output.js'
 import { seedFromOwnIndex, WHOLE_INDEX } from './own-index.js'
@@ -29,28 +29,45 @@ const execFileAsync = promisify(execFile)
 /**
  * Every git call here. PAN-6850: an agent may write the `.git` in `cwd`, so git runs pinned to the
  * worktree the registered checkout records (`gitEnvForFolder`); `env` adds to that. A command that only
- * reads starts in the spawn helper (PAN-7253); one that writes must not run twice, so it never does.
+ * reads starts in the spawn helper (PAN-7253). One that writes must not run twice, so `write` starts it: directly,
+ * or for a capture as `gitOfOneTry` says.
  */
 const READS = new Set(['cat-file', 'diff', 'diff-files', 'for-each-ref', 'ls-files', 'rev-list', 'rev-parse', 'show'])
 
+interface GitOptions { cwd: string; env?: NodeJS.ProcessEnv; encoding?: 'utf-8'; maxBuffer?: number }
+
 async function git(
   args: string[],
-  { input, ...options }: { cwd: string; env?: NodeJS.ProcessEnv; encoding?: 'utf-8'; maxBuffer?: number; input?: string },
+  options: GitOptions,
+  write: (file: string, args: string[], options: GitOptions & { encoding: 'utf-8' }) => Promise<{ stdout: string }> = execFileAsync,
 ): Promise<{ stdout: string }> {
   const pinned = await gitEnvForFolder(options.cwd)
-  const execOptions = {
+  return (READS.has(args[0]!) ? execFileRead : write)('git', args, {
     ...options,
-    encoding: 'utf-8' as const,
+    encoding: 'utf-8',
     ...(pinned || options.env ? { env: { ...(pinned ?? process.env), ...options.env } } : {}),
+  })
+}
+
+type CaptureGit = (args: string[], options: GitOptions & { input?: string }) => Promise<{ stdout: string }>
+
+/**
+ * The git of one try at a capture (PAN-7387). Its writes start in the spawn helper too, and never twice: a git whose
+ * helper died can still run, and hold or change this try's temporary index. So a try that lost the helper is
+ * over, and every later git of it is refused. A capture ignores some errors on purpose, and must not go on
+ * without the step that was lost.
+ */
+function gitOfOneTry(): CaptureGit {
+  let lost: SpawnHelperLostError | null = null
+  return async (args, { input, ...options }) => {
+    if (lost) throw lost
+    try {
+      return await git(args, options, (file, gitArgs, execOptions) => execFileOnce(file, gitArgs, { ...execOptions, input }))
+    } catch (error) {
+      if (error instanceof SpawnHelperLostError) lost = error
+      throw error
+    }
   }
-  if (READS.has(args[0]!)) return execFileRead('git', args, execOptions)
-  const run = execFileAsync('git', args, execOptions)
-  if (input !== undefined) {
-    // A git that ends before it has read everything breaks the pipe; its exit code tells the caller.
-    run.child.stdin?.on('error', () => undefined)
-    run.child.stdin?.end(input)
-  }
-  return run
 }
 
 const CHECKPOINT_REF_PREFIX = 'refs/pan/turn'
@@ -163,7 +180,7 @@ async function resolveCheckpointPair(cwd: string, agentId: string, fromTurnId: s
  * Commits `tree` and points the hidden ref of the checkpoint at the commit. Not once `signal` is aborted: the
  * caller stopped waiting and went on, so the tree can hold what an agent wrote after the moment the id names.
  */
-async function commitCheckpoint(cwd: string, agentId: string, turnId: string, tree: string, signal?: AbortSignal): Promise<void> {
+async function commitCheckpoint(git: CaptureGit, cwd: string, agentId: string, turnId: string, tree: string, signal?: AbortSignal): Promise<void> {
   const env: NodeJS.ProcessEnv = {
     GIT_AUTHOR_NAME: CHECKPOINT_AUTHOR_NAME,
     GIT_AUTHOR_EMAIL: CHECKPOINT_AUTHOR_EMAIL,
@@ -180,7 +197,7 @@ async function commitCheckpoint(cwd: string, agentId: string, turnId: string, tr
   await git(['update-ref', checkpointRef(agentId, turnId), commit], { cwd })
 }
 
-async function captureCheckpointBody(cwd: string, agentId: string, turnId: string, signal?: AbortSignal): Promise<void> {
+async function captureCheckpointBody(git: CaptureGit, cwd: string, agentId: string, turnId: string, signal?: AbortSignal): Promise<void> {
   assertSafeAgentId(agentId)
   const tempDir = await mkdtemp(join(tmpdir(), 'pan-checkpoint-'))
   const tempIndex = join(tempDir, `index-${randomUUID()}`)
@@ -241,9 +258,12 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
       throw new Error('git write-tree returned empty tree oid')
     }
 
-    await commitCheckpoint(cwd, agentId, turnId, tree, signal)
+    await commitCheckpoint(git, cwd, agentId, turnId, tree, signal)
   } finally {
-    await rm(tempDir, { recursive: true, force: true })
+    // A git that outlived its helper can still write there. What stays is one temporary index, and no reason to fail.
+    await rm(tempDir, { recursive: true, force: true, maxRetries: 3 }).catch((error: unknown) => {
+      console.warn(`[checkpoint] Could not remove ${tempDir}: ${error instanceof Error ? error.message : String(error)}`)
+    })
   }
 }
 
@@ -255,7 +275,7 @@ const lastTurnCheckpoints = new Map<string, { stamp: string; ref: string }>()
  * folder's last checkpoint is then committed again: 3 gits, where a capture starts up to 14. A message to the agent
  * waits for this, so none of its gits goes through the background limit.
  */
-async function captureTurnCheckpointBody(cwd: string, agentId: string, turnId: string, signal?: AbortSignal): Promise<void> {
+async function captureTurnCheckpointBody(git: CaptureGit, cwd: string, agentId: string, turnId: string, signal?: AbortSignal): Promise<void> {
   assertSafeAgentId(agentId)
   const toplevel = await findFolderToplevel(cwd)
   const readStamp = async (): Promise<string | null> => {
@@ -266,14 +286,14 @@ async function captureTurnCheckpointBody(cwd: string, agentId: string, turnId: s
   const last = lastTurnCheckpoints.get(cwd)
   if (stamp && last?.stamp === stamp) {
     try {
-      await commitCheckpoint(cwd, agentId, turnId, `${last.ref}^{tree}`, signal)
+      await commitCheckpoint(git, cwd, agentId, turnId, `${last.ref}^{tree}`, signal)
       return
     } catch {
       signal?.throwIfAborted()
       // The last checkpoint was pruned: take one.
     }
   }
-  await captureCheckpointBody(cwd, agentId, turnId, signal)
+  await captureCheckpointBody(git, cwd, agentId, turnId, signal)
   // An edit made during the capture and undone after it is in the tree, but in no later stamp.
   if (stamp && await readStamp() === stamp) lastTurnCheckpoints.set(cwd, { stamp, ref: checkpointRef(agentId, turnId) })
   else lastTurnCheckpoints.delete(cwd)
@@ -418,14 +438,13 @@ export async function readCheckpointSummaries(
       // so `<to> <from>` describes the changes from `from` to `to`.
       const input = pairs.map((pair) => `${pair.to} ${pair.from}`).join('\n') + '\n'
       const pinned = await gitEnvForFolder(cwd)
-      const run = execFileAsync('git', ['diff-tree', '--stdin', '--always', '-r', '-M', '--raw', '--numstat', '--no-color'], {
+      ;({ stdout } = await execFileRead('git', ['diff-tree', '--stdin', '--always', '-r', '-M', '--raw', '--numstat', '--no-color'], {
         cwd,
         encoding: 'utf-8',
         maxBuffer: 50 * 1024 * 1024,
+        input,
         ...(pinned ? { env: pinned } : {}),
-      })
-      run.child?.stdin?.end(input)
-      stdout = (await run).stdout
+      }))
     } catch {
       stdout = ''
     }
@@ -646,7 +665,18 @@ function captureWith(
     // Never spawn git again for a workspace already known not to be a git repo.
     if (isCheckpointTargetDisabled(cwd)) return
     yield* Effect.tryPromise({
-      try: (signal) => capture(cwd, agentId, turnId, signal),
+      try: async (signal) => {
+        const tryOnce = (): Promise<void> => capture(gitOfOneTry(), cwd, agentId, turnId, signal)
+        try {
+          await tryOnce()
+        } catch (error) {
+          if (!(error instanceof SpawnHelperLostError)) throw error
+          signal.throwIfAborted()
+          // Once more from the start. A git left from the first try has its own index; if it still sets the ref,
+          // then to the first try's commit, which is a whole checkpoint too.
+          await tryOnce()
+        }
+      },
       catch: (cause) => {
         noteCheckpointCaptureFailure(cwd, cause)
         return new CheckpointError({ agentId, operation: 'capture', message: String(cause), cause })
