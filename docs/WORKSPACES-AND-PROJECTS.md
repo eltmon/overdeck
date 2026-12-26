@@ -622,7 +622,7 @@ route reads the local refs and asks `knownRemoteHead`
 since the start: the default branch, or the head of an open pull request that is
 not from a fork. It fetches only when that head differs from the tracking ref,
 and once per head, because right after a push the ref here is newer than
-GitHub's last answer. It does not fetch in low-data mode. When nobody knows the
+GitHub's last answer. A fetch that failed is tried again for the same head. It does not fetch in low-data mode. When nobody knows the
 head (no pull request, GitLab, a peer dashboard, only saved state), nothing is
 fetched. `fetch=refresh` is the Refresh button: it fetches at once, also in
 low-data mode. `fetch=1` from an older page reads like `fetch=0`. All fetches

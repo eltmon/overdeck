@@ -285,6 +285,23 @@ describe('fetches only after a change (PAN-7440)', () => {
     expect(fetches()).toBe(2);
   });
 
+  it('tries a failed fetch for the same head again after the window, until one succeeds', async () => {
+    let online = false;
+    routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
+      gitState({ fetchedAt: options.fetch && online ? Date.now() : null, fetchFailed: options.fetch === true && !online }));
+    github('b', 'a');
+    expect((await read()).fetchFailed).toBe(true);
+    vi.advanceTimersByTime(29_000);
+    await read();
+    expect(fetches()).toBe(1);
+    online = true;
+    vi.advanceTimersByTime(1_000);
+    expect((await read()).fetchFailed).toBe(false);
+    vi.advanceTimersByTime(60_000);
+    await read();
+    expect(fetches()).toBe(2);
+  });
+
   it('does not fetch right after a push from here, when GitHub still names the head before it', async () => {
     github('a', 'a');
     await read();

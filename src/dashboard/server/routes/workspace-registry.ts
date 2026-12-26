@@ -636,8 +636,10 @@ async function readGitState(path: string, asked: boolean): Promise<WorkspaceGitS
   if (known === null) return withFreshness(state, path);
   const current = known.head === known.tracking;
   if (!current && lastKnownHeadByPath.get(path) !== known.head && !isLowData() && fetchIsDue(path, Date.now())) {
-    lastKnownHeadByPath.set(path, known.head);
-    return withFreshness(await fetchGitState(path), path);
+    const fetched = await fetchGitState(path);
+    // A fetch that failed is tried again for this head, at most once per window.
+    if (fetched.fetchedAt !== null) lastKnownHeadByPath.set(path, known.head);
+    return withFreshness(fetched, path);
   }
   if (current) lastKnownHeadByPath.set(path, known.head);
   return withFreshness(state, path, current ? known.confirmedAt : null);
