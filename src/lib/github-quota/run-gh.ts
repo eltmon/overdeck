@@ -39,6 +39,7 @@ import { priceGhListCall } from './gh-cost.js';
 import { gitHubNetworkCall } from './github-door.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
+import { liftPauseFromHeaders, rateLimitHeaderFields } from './rest-meter.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -182,9 +183,12 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
   const maxBuffer = opts.maxBuffer ?? DEFAULT_MAX_BUFFER;
   const base: LedgerEntryInput = { kind: 'call', caller, pool, bucket, cost: 1, estimated, outcome: 'ok', family, op };
 
+  let headerFields: Partial<LedgerEntry> = {};
+  const onHeaders = (headers: Headers) => { headerFields = rateLimitHeaderFields(headers); };
+
   let result: { stdout: string };
   try {
-    const answer = answersApiReads && !opts.exec && !opts.env ? await fetchGhApi(args, { timeout, maxBuffer, caller }) : null;
+    const answer = answersApiReads && !opts.exec && !opts.env ? await fetchGhApi(args, { timeout, maxBuffer, caller, onHeaders }) : null;
     // `gh auth token` reads a local file.
     const run = args[0] === 'auth' && args[1] === 'token' ? (start: () => Promise<{ stdout: string }>) => start()
       : (start: () => Promise<{ stdout: string }>) => gitHubNetworkCall({ caller, write: !isGhRead(args), waitLimitMs: timeout }, start);
@@ -208,7 +212,7 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       const status = typeof stderr === 'string' ? /\bHTTP (\d{3})\b/.exec(stderr)?.[1] : undefined;
       const pause = await recordGitHubRefusal({
         pool, bucket, caller, refusal,
-        ledger: { family, op, ...(status === undefined ? {} : { status: Number(status) }) },
+        ledger: { ...headerFields, family, op, ...(status === undefined ? {} : { status: Number(status) }) },
       });
       throw new GitHubRateLimitedError(pause, { cause: error });
     }
@@ -219,7 +223,7 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
     // A failure GitHub never saw (bad args, no git remote, ENOENT, …) spent
     // nothing: only charge when stderr shows GitHub actually answered.
     const reachedGitHub = typeof stderr === 'string' && (/\bHTTP \d{3}\b/.test(stderr) || /GraphQL:/.test(stderr));
-    queueLedgerEntry({ ...base, outcome: 'error', ...(reachedGitHub ? {} : { cost: 0, estimated: false }) });
+    queueLedgerEntry({ ...base, ...headerFields, outcome: 'error', ...(reachedGitHub ? {} : { cost: 0, estimated: false }) });
     throw error;
   }
 
@@ -238,6 +242,7 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       // NFR-2: a metering parse failure never fails the call.
     }
   }
-  queueLedgerEntry({ ...base, cost, ...extra, kind: 'call', caller, pool, bucket, outcome: 'ok' });
+  queueLedgerEntry({ ...base, ...headerFields, cost, ...extra, kind: 'call', caller, pool, bucket, outcome: 'ok' });
+  await liftPauseFromHeaders(pool, bucket, headerFields);
   return result;
 }

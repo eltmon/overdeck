@@ -1,5 +1,10 @@
 /**
- * PAN-4264: sample GitHub's rate limits every 5 minutes.
+ * PAN-4264: sample GitHub's rate limits, when somebody asks for them.
+ *
+ * There is no timer (PAN-7396): the ledger reads the limits off the response
+ * headers of ordinary calls. `refreshStaleRateLimits` asks GitHub only for a
+ * pool that the last hour's ledger says nothing about, from `pan doctor
+ * github-quota` and `GET /api/github-quota`.
  *
  * REST `/rate_limit` is free, so sampling never spends the quota it measures,
  * but its `resources.graphql` bucket can badly under-report the GraphQL
@@ -11,8 +16,8 @@
  * gate reads these to tell a visible exhausted limit from a hidden per-user
  * one, and the snapshot reports the latest sample per pool and bucket.
  *
- * `quota-sampler` is an essential caller: the sampler keeps running during a
- * pause, which is exactly when the operator needs the numbers. Every
+ * `quota-sampler` is an essential caller: it may ask during a pause, which is
+ * exactly when the operator needs the numbers. Every
  * successful user-pool sample also reconciles the active pause on its
  * bucket (`reconcileGitHubPauseWithSample`), so a pause lifts or is
  * corrected to the window's real reset as soon as a fresh sample lands,
@@ -24,13 +29,13 @@
 
 import type { GitHubQuotaBucket, GitHubQuotaPool } from '@overdeck/contracts';
 import { getAppRateLimit, isGitHubAppConfigured } from '../github-app.js';
-import { appendLedgerEntry } from './ledger.js';
+import { withNetworkLane } from '../network/network-call.js';
+import { aggregateLedger, appendLedgerEntry, readLedgerWindow } from './ledger.js';
 import { reconcileGitHubPauseWithSample } from './pause-gate.js';
 import { runGh, type GhExecFn } from './run-gh.js';
 
-/** First sample this long after start, so boot traffic settles first. */
-export const QUOTA_SAMPLER_INITIAL_DELAY_MS = 2 * 60_000;
-export const QUOTA_SAMPLER_INTERVAL_MS = 5 * 60_000;
+/** After an attempt, also a failed one, a stale pool is not asked about again for this long. */
+export const STALE_LIMITS_RETRY_MS = 60_000;
 
 /** `dryRun: true` reads the bucket without spending anything. */
 const GRAPHQL_RATE_LIMIT_QUERY = 'query{rateLimit(dryRun:true){limit remaining resetAt}}';
@@ -53,6 +58,8 @@ export interface GitHubQuotaSamplerDeps {
   exec?: GhExecFn;
   isAppConfigured?: () => boolean;
   readAppRateLimit?: () => Promise<unknown>;
+  /** The pools to ask about; default both. */
+  pools?: ReadonlyArray<'user' | 'app'>;
 }
 
 interface WrittenSample {
@@ -122,9 +129,10 @@ async function writeGraphQLRateLimitSample(response: unknown, nowMs: number): Pr
   return { remaining: rateLimit.remaining, ...(resetAt ? { resetAt } : {}) };
 }
 
-/** Take one sample of every configured pool. Never throws (NFR-2). */
+/** Take one sample of each asked, configured pool. Never throws (NFR-2). */
 export async function sampleGitHubRateLimits(deps: GitHubQuotaSamplerDeps = {}): Promise<void> {
   const nowMs = Date.now();
+  const pools = deps.pools ?? ['user', 'app'];
 
   const sampleUserRest = async (): Promise<WrittenSample | undefined> => {
     try {
@@ -172,30 +180,38 @@ export async function sampleGitHubRateLimits(deps: GitHubQuotaSamplerDeps = {}):
   // (PRD D1: REST sample first, then GraphQL) — both read-modify-write the
   // same pause.json, and running them concurrently could lose one bucket's
   // reconciliation to a last-writer-wins race.
-  const [restWritten, graphqlWritten] = await Promise.all([sampleUserRest(), sampleUserGraphQL(), sampleApp()]);
+  const [restWritten, graphqlWritten] = await Promise.all([
+    pools.includes('user') ? sampleUserRest() : undefined,
+    pools.includes('user') ? sampleUserGraphQL() : undefined,
+    pools.includes('app') ? sampleApp() : undefined,
+  ]);
   if (restWritten) await reconcileGitHubPauseWithSample({ pool: 'user', bucket: 'rest', ...restWritten }, nowMs);
   if (graphqlWritten) await reconcileGitHubPauseWithSample({ pool: 'user', bucket: 'graphql', ...graphqlWritten }, nowMs);
 }
 
+let refreshing: Promise<void> | null = null;
+let askedAt = Number.NEGATIVE_INFINITY;
+
 /**
- * Sample at +2 minutes, then every `intervalMs`. Timers are unref'd. Returns
- * the stop function.
+ * Ask GitHub for the limits the last hour's ledger does not show. A person
+ * waits for the numbers, so it is a foreground call. Never throws.
  */
-export function startGitHubQuotaSampler(
-  intervalMs: number = QUOTA_SAMPLER_INTERVAL_MS,
-  deps: GitHubQuotaSamplerDeps = {},
-): () => void {
-  let interval: ReturnType<typeof setInterval> | null = null;
-  const initial = setTimeout(() => {
-    void sampleGitHubRateLimits(deps);
-    interval = setInterval(() => {
-      void sampleGitHubRateLimits(deps);
-    }, intervalMs);
-    interval.unref?.();
-  }, QUOTA_SAMPLER_INITIAL_DELAY_MS);
-  initial.unref?.();
-  return () => {
-    clearTimeout(initial);
-    if (interval) clearInterval(interval);
-  };
+export function refreshStaleRateLimits(deps: GitHubQuotaSamplerDeps = {}): Promise<void> {
+  if (refreshing) return refreshing;
+  const nowMs = Date.now();
+  if (nowMs - askedAt < STALE_LIMITS_RETRY_MS) return Promise.resolve();
+  const { samples } = aggregateLedger(readLedgerWindow(nowMs));
+  const pools = [
+    ...(samples.user?.graphql && samples.user.rest ? [] : ['user' as const]),
+    ...(samples.app?.rest || !(deps.isAppConfigured ?? isGitHubAppConfigured)() ? [] : ['app' as const]),
+  ];
+  if (pools.length === 0) return Promise.resolve();
+  askedAt = nowMs;
+  refreshing = withNetworkLane('foreground', () => sampleGitHubRateLimits({ ...deps, pools })).finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+export function resetStaleRateLimitsForTests(): void {
+  refreshing = null;
+  askedAt = Number.NEGATIVE_INFINITY;
 }

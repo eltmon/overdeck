@@ -4,6 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const refreshLimits = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('../../../src/lib/github-quota/sampler.js', () => ({ refreshStaleRateLimits: refreshLimits }));
+
 import { doctorGithubQuotaCommand } from '../../../src/cli/commands/doctor-github-quota.js';
 import { appendLedgerEntry, type LedgerEntryInput } from '../../../src/lib/github-quota/ledger.js';
 import { appendSoakEntry } from '../../../src/lib/github-state/soak-log.js';
@@ -52,6 +55,22 @@ describe('pan doctor github-quota (PAN-4264)', () => {
     // Operator grouping is off by default: the remote view says why it is unavailable.
     expect(report.otherInstalls).toMatchObject({ available: false, installs: [] });
     expect(report.otherInstalls.reason).toContain('operator_grouping');
+  });
+
+  it('counts requests without an answer per caller, apart from the calls (PAN-7396)', async () => {
+    await appendLedgerEntry(call({ caller: 'pr-cache', cost: 3 }));
+    for (let i = 0; i < 4; i += 1) await appendLedgerEntry(call({ caller: 'pr-cache', cost: 0, outcome: 'unreachable', family: 'graphql', op: 'pr list' }));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await doctorGithubQuotaCommand({ json: true });
+    const report = JSON.parse(String(log.mock.calls[0]![0]));
+    expect(report.callers).toEqual([{ caller: 'pr-cache', graphql: { points: 3, calls: 1 }, rest: { points: 0, calls: 0 }, estimated: false, unreachable: 4 }]);
+    expect(report.topOps).toEqual([]);
+    log.mockClear();
+    await doctorGithubQuotaCommand();
+    const text = log.mock.calls.map(([line]) => String(line)).join('\n');
+    expect(text).toMatch(/no answer/);
+    expect(text).toMatch(/pr-cache\s+3\s+0\s+1\s+4\s+no/);
+    expect(refreshLimits).toHaveBeenCalled();
   });
 
   it('reports the hours in shadow, the unexplained divergences and the events the App lacks (PAN-6698 WI-15)', async () => {

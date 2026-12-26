@@ -113,7 +113,7 @@ describe('reading agent ledger files as untrusted input (PAN-6862)', () => {
     const aggregate = aggregateLedger(readLedgerWindow(Date.now() + 1_000));
     expect(aggregate.byCaller['pr-sync']?.graphql.points).toBe(3);
     expect(aggregate.byCaller.agent).toEqual({
-      graphql: { points: 2, calls: 2 }, rest: { points: 1, calls: 1 }, estimated: true,
+      graphql: { points: 2, calls: 2 }, rest: { points: 1, calls: 1 }, estimated: true, unreachable: 0,
     });
   });
 

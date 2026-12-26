@@ -98,8 +98,10 @@ export async function githubGraphqlPartial<T>(
   // GraphQL refuses with a 200 whose error has this type; an unread repository's error must not count as a refusal.
   const limited = errors.some((error) => error.type === 'RATE_LIMITED');
   if (!response.ok || limited || data === null) {
+    // GraphQL has a limit per user that these headers do not show, so budget left in them does not make this a burst limit.
+    const seenEmpty = !limited || seen.remaining === 0;
     const refusal = classifyGitHubRefusal({
-      status: response.ok ? 403 : status, headers, family: LINE.family,
+      status: response.ok ? 403 : status, ...(seenEmpty ? { headers } : {}), family: LINE.family,
       message: limited ? `API rate limit exceeded: ${messages}` : messages,
     });
     if (refusal) {
