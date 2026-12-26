@@ -98,6 +98,16 @@ describe('listClosedByReferenceIssues', () => {
       expect(gh).toHaveBeenCalledTimes(2);
     });
 
+    it('searches again after a failure that says nothing about the network', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const gh = vi.fn(async () => page([issue(1, [PR_7230])]));
+      gh.mockRejectedValueOnce(new Error('something odd'));
+      const d = deps(gh, { changeMark: () => 'a' });
+      expect(await listClosedByReferenceIssues(0, d)).toEqual([]);
+      expect(await listClosedByReferenceIssues(scan, d)).toHaveLength(1);
+      vi.restoreAllMocks();
+    });
+
     it('asks once, not for each repository, when GitHub does not answer', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       const gh = vi.fn(async (): Promise<string> => { throw Object.assign(new Error('gh failed'), { stderr: 'error connecting to api.github.com' }); });

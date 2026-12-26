@@ -103,12 +103,16 @@ async function openIssuesWithPullRequests(slug: string, deps: ClosedByReferenceD
   return issues;
 }
 
+/** An epic, or an issue that is planned or worked on by its label. */
+export function hasWorkOfItsOwn(labels: readonly string[]): boolean {
+  return hasEpicLabel([...labels]) || labels.some((label) => OWN_WORK_LABELS.has(label.toLowerCase()));
+}
+
 function isClosedByAnotherIssue(issue: IssueNode, prefix: string, slug: string): boolean {
   if (issue.state !== 'OPEN') return false;
   const issueId = `${prefix}-${issue.number}`;
   const namesIssue = new RegExp(`(^|[^a-z0-9])${prefix}-\\d+`, 'i');
-  const labels = issue.labels.nodes.map(({ name }) => name.toLowerCase());
-  if (hasEpicLabel(labels) || labels.some((label) => OWN_WORK_LABELS.has(label))) return false;
+  if (hasWorkOfItsOwn(issue.labels.nodes.map(({ name }) => name.toLowerCase()))) return false;
   const merged = issue.closedByPullRequestsReferences.nodes
     .filter((ref) => ref.state === 'MERGED' && ref.repository.nameWithOwner.toLowerCase() === slug.toLowerCase());
   return merged.some((ref) => namesIssue.test(ref.headRefName ?? '')) && !merged.some((ref) => branchNamesIssue(ref.headRefName ?? '', issueId));
@@ -140,7 +144,6 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
       }
     } catch (error) {
       if (trackerGaveNoAnswer(error)) unreachable = true;
-      else searches.set(slug, { at: now, mark, found: last?.found ?? [] });
       console.warn(`[deacon-lite] auto close-out could not list the issues of ${slug} that merged pull requests close: ${error instanceof Error ? error.message : String(error)}`);
     }
     candidates.push(...(searches.get(slug)?.found ?? []).filter(({ issueId }) => !deps.hasWorkspace(issueId)));

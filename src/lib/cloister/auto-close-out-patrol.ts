@@ -58,6 +58,7 @@ import { PARKED_LABEL } from '../backlog/pickup.js';
 import type { CloseOutHold } from '../lifecycle/close-out-holds.js';
 import type { DodRowResult } from '../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../lifecycle/types.js';
+import { hasWorkOfItsOwn } from './closed-by-reference.js';
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 
 export const AUTO_CLOSE_OUT_SCAN_INTERVAL_MS = 5 * 60_000;
@@ -357,7 +358,8 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       }
       const labelsNow = (await deps.readOpenLabels(issueId))?.map((label) => label.toLowerCase());
       const wasLabelled = labels.some((label) => label.toLowerCase() === VERIFYING_ON_MAIN_LABEL);
-      if (!labelsNow || labelsNow.includes(PARKED_LABEL) || (wasLabelled && !labelsNow.includes(VERIFYING_ON_MAIN_LABEL))) {
+      if (!labelsNow || labelsNow.includes(PARKED_LABEL) || (wasLabelled ? !labelsNow.includes(VERIFYING_ON_MAIN_LABEL) : hasWorkOfItsOwn(labelsNow))) {
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
         logWait(issueId, `auto-close-out: ${issueId} waits: ${labelsNow ? 'its labels changed' : 'GitHub does not confirm that it is open'}`);
         continue;
       }
