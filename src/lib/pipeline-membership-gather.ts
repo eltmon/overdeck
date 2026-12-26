@@ -5,8 +5,7 @@
  * retry-once) lives in ./github-graphql-run.ts (PAN-3924). Never import
  * disposable-state or sync-process modules here; see the import-graph test.
  */
-import { isProvenComplete, listOpenIssuesKept, trustProvenList, type OpenIssue } from './open-issue-list.js';
-import { listPhaseLabeledKept, shareChanges } from './phase-labeled-list.js';
+import { isProvenComplete } from './open-issue-list.js';
 import { forgetClosedIssue, noteIssueStates, stillClosedIssues, type OpenIssueListing } from './known-closed-issues.js';
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -15,7 +14,7 @@ import type { MembershipUnavailableReason } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
 import type { ForgeType } from './forge.js';
-import { createAppFallbackIssueListers } from './pipeline-membership-app-fallback.js';
+import { GitHubStateUnknownError } from './pipeline-membership-batch.js';
 import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
 import { backgroundExecFile } from './background-exec.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from './concurrency.js';
@@ -27,7 +26,7 @@ import { withGitHubCaller } from './github-quota/caller-context.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { runGh } from './github-quota/run-gh.js';
 import { withNetworkLane } from './network/network-call.js';
-import { GitHubStateUnknownError, issueStatesPerChange, knownIssuesStamp, localOpenPullRequests, mergedHeadsPerChange, perIssueChange, phaseLabeledStore, type PullRequestRow } from './pipeline-membership-local.js';
+import { issueStatesPerChange, localOpenPullRequests, membershipIssues, mergedHeadsPerChange, type PullRequestRow } from './pipeline-membership-local.js';
 import { hasEpicLabel } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
@@ -189,14 +188,6 @@ export async function listIssueStatesBatched(
     }));
   }
   return states;
-}
-
-async function countOpenIssues(owner: string, repo: string): Promise<number> {
-  const query = `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { issues(states: OPEN) { totalCount } }${GRAPHQL_RATE_LIMIT_SELECTION} }`;
-  const response = JSON.parse(await runGitHubGraphql(query)) as { data?: { repository?: { issues?: { totalCount?: unknown } } } };
-  const total = response.data?.repository?.issues?.totalCount;
-  if (typeof total !== 'number') throw new Error('Incomplete open-issue count response');
-  return total;
 }
 
 /** PAN-5261: how long a GraphQL issue-state answer is reused across gathers. */
@@ -460,31 +451,15 @@ export interface PipelineMembershipGatherDeps {
   run(command: string, args: string[], cwd?: string): Promise<string>;
 }
 
-// PAN-4264: App-backed issue listings fall back to the gh user token on a
-// repo where the App is not installed (a 404), and skip the App there for 6 h.
-const appFallbackListers = createAppFallbackIssueListers();
-
 const RUN_LIMITS = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 };
 
 /** For a question about one issue, which close-out waits for: not behind the limit of the project-wide gather. */
 const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd) =>
   (await execFileRead(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
 
-const listChangedOnce = shareChanges(appFallbackListers.listChangedIssues, knownIssuesStamp);
-
 const defaultDeps: PipelineMembershipGatherDeps = {
-  listOpenIssues: perIssueChange<OpenIssue[]>('open', (owner, repo) => listOpenIssuesKept(owner, repo, {
-    listAll: appFallbackListers.listOpenIssues, listChanged: listChangedOnce, count: countOpenIssues,
-  }), {
-    pack: (issues) => ({ issues, proven: isProvenComplete(issues) }),
-    unpack: (data) => {
-      const { issues, proven } = data as { issues: OpenIssue[]; proven: boolean };
-      return proven ? trustProvenList(issues) : issues;
-    },
-  }),
-  listPhaseLabeledIssues: perIssueChange('labelled', (owner, repo) => listPhaseLabeledKept(owner, repo, {
-    listAll: appFallbackListers.listPhaseLabeledIssues, listChanged: listChangedOnce, ...phaseLabeledStore,
-  })),
+  listOpenIssues: async (owner, repo) => (await membershipIssues(owner, repo)).open,
+  listPhaseLabeledIssues: async (owner, repo) => (await membershipIssues(owner, repo)).phaseLabeled,
   listOpenPullRequests: listOpenPullRequestsSnapshot,
   listOpenMergeRequests: listOpenGitLabMergeRequests,
   listMergedPullRequestHeads: mergedHeadsPerChange((owner, repo, heads) => listMergedPullRequestHeadsBatched(owner, repo, heads)),

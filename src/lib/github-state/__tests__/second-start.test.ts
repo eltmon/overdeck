@@ -27,8 +27,7 @@ import { listClosedByReferenceIssues, resetClosedByReferenceForTests, type AutoC
 import { listVerifyingOnMainIssues, resetVerifyingListingForTests } from '../../cloister/verifying-on-main-listing.js';
 import { KeptAnswers, type KeptName } from '../../kept-answers.js';
 import { createProjectCiFillState, fillAllProjectCi } from '../../overdeck/project-ci-fill.js';
-import { listPhaseLabeledKept, shareChanges } from '../../phase-labeled-list.js';
-import { issueStatesPerChange, keepMembershipAnswers, knownIssuesStamp, mergedHeadsPerChange, perIssueChange, phaseLabeledStore, resetMembershipLocalForTests } from '../../pipeline-membership-local.js';
+import { issueStatesPerChange, keepMembershipAnswers, mergedHeadsPerChange, resetMembershipLocalForTests } from '../../pipeline-membership-local.js';
 import { startLocalReader } from './local-reader-world.js';
 import { SimulatedGitHub } from './simulated-github.js';
 
@@ -101,13 +100,10 @@ async function live(minutes: number): Promise<string[]> {
     workspacePath: () => null, announce: async () => 'posted',
   } as unknown as AutoCloseOutDeps;
 
-  const listChanged = shareChanges(async (owner, repo) => count('changes', `${owner}/${repo}`, { issues: [], complete: true }), knownIssuesStamp);
-  const open = perIssueChange('open', async (owner, repo) => count('open', `${owner}/${repo}`, [{ number: 1, labels: [] }]));
-  const labelled = perIssueChange('labelled', (owner, repo) => listPhaseLabeledKept(owner, repo, { listAll: async () => count('labels', `${owner}/${repo}`, []), listChanged, ...phaseLabeledStore }));
   const states = issueStatesPerChange(async (owner, repo, numbers) => count('states', `${owner}/${repo}`, numbers.map((number) => ({ number, state: 'closed' as const }))));
   const heads = mergedHeadsPerChange(async (owner, repo) => count('heads', `${owner}/${repo}`, []));
   const membership = async (owner: string, repo: string) => {
-    await Promise.allSettled([open(owner, repo), labelled(owner, repo), states(owner, repo, [2, 3]), heads(owner, repo, ['feature/x'])]);
+    await Promise.allSettled([states(owner, repo, [2, 3]), heads(owner, repo, ['feature/x'])]);
   };
 
   const ghApi = async (path: string): Promise<unknown> => {
@@ -168,6 +164,5 @@ describe('a second start', () => {
     const second = await live(5);
     expect(second.filter((read) => /^(merge|holds) /.test(read))).toEqual(['merge R1-104', 'holds R1-104']);
     expect(second.filter((read) => !/r1$|R1-104$|^verifying all$/.test(read))).toEqual([]);
-    expect(second.filter((read) => read.startsWith('labels'))).toEqual([]);
   });
 });

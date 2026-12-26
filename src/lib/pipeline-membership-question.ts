@@ -11,10 +11,12 @@
  */
 import { EPIC_LABEL } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
-import type { ChangedIssue } from './open-issue-list.js';
 
 /** Every label a gather reads. */
 export const PIPELINE_LABELS: readonly string[] = [...STALE_PIPELINE_LABELS, 'ready', EPIC_LABEL];
+
+export interface OpenIssue { number: number; labels: string[] }
+export interface ChangedIssue extends OpenIssue { state: 'open' | 'closed' }
 
 export interface RepositoryQuestion {
   /** `owner/name`. */
@@ -41,7 +43,8 @@ export interface RepositoryAnswer {
 
 export type MembershipGraphql = (query: string) => Promise<{ data: unknown; errors: unknown }>;
 
-const PAGE = 100;
+/** Rows on one page. */
+export const PAGE = 100;
 /** Issue lists in one request. */
 const MAX_LISTS = 20;
 

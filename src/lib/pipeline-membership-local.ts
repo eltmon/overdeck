@@ -6,15 +6,27 @@
  * In the dashboard the answers survive a restart (PAN-7419), each under the mark
  * it is compared by anyway, so a start asks only about what changed meanwhile.
  */
+import { githubGraphqlPartial } from './github-quota/graphql-partial.js';
 import { gitHubLocalState, type GitHubLocalState } from './github-state/local-state.js';
 import type { KeptAnswers } from './kept-answers.js';
-import type { PhaseLabeledList } from './phase-labeled-list.js';
+import { issuesDue, repositoryIssues, type RepositoryIssues } from './open-issue-list.js';
+import { createMembershipBatch, GitHubStateUnknownError } from './pipeline-membership-batch.js';
+
+/** A repository of a registered project. */
+export interface MembershipRepository {
+  /** `owner/name`. */
+  repository: string;
+  /** Whether its issues are the project's tickets; else a gather needs no issue lists of it. */
+  issues: boolean;
+}
 
 let kept: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
+let registered: () => readonly MembershipRepository[] = () => [];
 
-/** Only the dashboard calls this: one process writes the file. */
-export function keepMembershipAnswers(next: typeof kept): void {
+/** Only the dashboard calls this: one process writes the file. `repositories` are asked about together. */
+export function keepMembershipAnswers(next: typeof kept, repositories: typeof registered = () => []): void {
   kept = next;
+  registered = repositories;
 }
 
 export interface PullRequestRow {
@@ -25,14 +37,6 @@ export interface PullRequestRow {
   state?: string;
   isDraft?: boolean;
   baseRefName?: string;
-}
-
-/** GitHub was not asked, because the local state will say it soon. Never "none". */
-export class GitHubStateUnknownError extends Error {
-  constructor(repository: string) {
-    super(`The GitHub state of ${repository} is not known yet`);
-    this.name = 'GitHubStateUnknownError';
-  }
 }
 
 function openPullRequests(state: GitHubLocalState, repository: string) {
@@ -62,52 +66,48 @@ export function localOpenPullRequests(owner: string, repo: string): PullRequestR
 /** How long an answer is kept for a repository whose newest issue is not known. */
 export const UNKNOWN_CHANGE_MS = 6 * 60 * 60_000;
 
-/** Moves when any issue of the repository changes. Undefined when this process holds no GitHub state. */
-function issuesStamp(owner: string, repo: string): string | undefined {
-  const state = gitHubLocalState();
-  if (!state) return undefined;
-  const repository = `${owner}/${repo}`;
+/** Moves when any issue of the repository changes; null while the state does not know the repository. */
+function issuesMark(state: GitHubLocalState, repository: string): string | null {
   const changed = state.issuesChangedAt(repository);
   if (changed) return changed.value;
   // A repository without issues has no newest one; one that was not asked about yet has no pull requests either.
-  openPullRequests(state, repository);
+  if (!state.openPullRequests(repository)) return null;
   // GitHub may also have failed to answer this one part, again and again: then no change would ever be seen.
   return `none since ${Math.floor(Date.now() / UNKNOWN_CHANGE_MS)}`;
 }
 
-/** The stamp for a reader that must not fail while nothing is known: undefined then. */
-export function knownIssuesStamp(owner: string, repo: string): string | undefined {
-  try {
-    return issuesStamp(owner, repo);
-  } catch {
-    return undefined;
-  }
+/** Undefined when this process holds no GitHub state. Throws, and asks for a pulse, when that does not know the repository. */
+function issuesStamp(repository: string): string | undefined {
+  const state = gitHubLocalState();
+  if (!state) return undefined;
+  const mark = issuesMark(state, repository);
+  if (mark !== null) return mark;
+  void state.refresh({ repository });
+  throw new GitHubStateUnknownError(repository);
 }
 
-interface Kept { stamp: string; value: unknown }
-/** For an answer that says more than its data, such as a list that was proven complete. */
-interface Shape<T> { pack: (value: T) => unknown; unpack: (data: unknown) => T }
-const keptLists = new Map<string, Kept>();
-
-/** `read`, once per change of the repository's issues. */
-export function perIssueChange<T>(kind: string, read: (owner: string, repo: string) => Promise<T>, shape?: Shape<T>): (owner: string, repo: string) => Promise<T> {
-  return async (owner, repo) => {
-    const stamp = issuesStamp(owner, repo);
-    if (stamp === undefined) return read(owner, repo);
-    const key = `${kind}:${owner}/${repo}`.toLowerCase();
-    const known = keptLists.get(key);
-    if (known?.stamp === stamp) return known.value as T;
-    const saved = kept?.get(key, stamp);
-    if (saved) {
-      const value = shape ? shape.unpack(saved.value) : saved.value as T;
-      keptLists.set(key, { stamp, value });
-      return value;
-    }
-    const value = await read(owner, repo);
-    keptLists.set(key, { stamp, value });
-    kept?.set(key, stamp, shape ? shape.pack(value) : value);
-    return value;
+function newBatch(): ReturnType<typeof createMembershipBatch> {
+  const markOf = (repository: string): string | undefined => {
+    const state = gitHubLocalState();
+    return (state && issuesMark(state, repository)) ?? undefined;
   };
+  return createMembershipBatch({
+    graphql: (query) => githubGraphqlPartial(query, {}, { caller: 'pipeline-membership' }),
+    repositories: () => registered().filter(({ issues }) => issues).map(({ repository }) => repository),
+    needOf: (repository) => {
+      const mark = markOf(repository);
+      return mark === undefined ? null : issuesDue(repository, mark);
+    },
+    markOf,
+    wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+  });
+}
+
+let batch = newBatch();
+
+/** The issue lists of one repository. When GitHub must be asked, every registered repository that changed is asked along. */
+export function membershipIssues(owner: string, repo: string): Promise<RepositoryIssues> {
+  return repositoryIssues(owner, repo, { mark: issuesStamp, ask: batch.ask });
 }
 
 type IssueStates = Array<{ number: number; state: 'open' | 'closed' }>;
@@ -118,7 +118,7 @@ export function issueStatesPerChange(
   read: (owner: string, repo: string, numbers: number[]) => Promise<IssueStates>,
 ): (owner: string, repo: string, numbers: number[]) => Promise<IssueStates> {
   return async (owner, repo, numbers) => {
-    const stamp = issuesStamp(owner, repo);
+    const stamp = issuesStamp(`${owner}/${repo}`);
     if (stamp === undefined) return read(owner, repo, numbers);
     const key = `${owner}/${repo}`.toLowerCase();
     let known = keptStates.get(key);
@@ -185,21 +185,8 @@ export function mergedHeadsPerChange(
   };
 }
 
-const labelledLists = new Map<string, PhaseLabeledList>();
-
-/** Where `listPhaseLabeledKept` keeps its lists: always in memory, in the dashboard also over a restart. */
-export const phaseLabeledStore = {
-  load: (repository: string): PhaseLabeledList | null =>
-    labelledLists.get(repository) ?? (kept?.get(`phase:${repository}`, 'phase')?.value as PhaseLabeledList | undefined) ?? null,
-  save: (repository: string, list: PhaseLabeledList): void => {
-    labelledLists.set(repository, list);
-    kept?.set(`phase:${repository}`, 'phase', list);
-  },
-};
-
 export function resetMembershipLocalForTests(): void {
-  labelledLists.clear();
-  keptLists.clear();
+  batch = newBatch();
   keptStates.clear();
   keptHeads.clear();
 }

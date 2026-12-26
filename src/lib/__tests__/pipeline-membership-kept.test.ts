@@ -1,27 +1,29 @@
-/** PAN-7419: the lists of the pipeline gather survive a restart, and labels come from one read of changes. */
+/** PAN-7419, PAN-7442: what the pipeline gather knows survives a restart, and one question covers every repository that changed. */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const mocks = vi.hoisted(() => ({ graphql: vi.fn() }));
+vi.mock('../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: mocks.graphql }));
+
 import { setGitHubLocalState, type GitHubLocalState } from '../github-state/local-state.js';
 import { KeptAnswers } from '../kept-answers.js';
-import { isProvenComplete, listOpenIssuesKept, setOpenIssueListStore, trustProvenList, type ChangedIssue, type OpenIssue } from '../open-issue-list.js';
-import { listPhaseLabeledKept, shareChanges } from '../phase-labeled-list.js';
-import { issueStatesPerChange, keepMembershipAnswers, knownIssuesStamp, mergedHeadsPerChange, perIssueChange, phaseLabeledStore, resetMembershipLocalForTests } from '../pipeline-membership-local.js';
+import { isProvenComplete, setOpenIssueListStore } from '../open-issue-list.js';
+import { issueStatesPerChange, keepMembershipAnswers, membershipIssues, mergedHeadsPerChange, resetMembershipLocalForTests, UNKNOWN_CHANGE_MS, type MembershipRepository } from '../pipeline-membership-local.js';
 
-const DAY = 24 * 60 * 60_000;
 let dir: string;
 let now: number;
 let changedAt: string;
 let sha: string;
 let kept: KeptAnswers<unknown>;
 let unregister: () => void;
+let repositories: MembershipRepository[];
 const answer = <T>(value: T) => ({ value, confirmedAt: 1, restored: false });
 
 const startDashboard = () => {
   resetMembershipLocalForTests();
-  keepMembershipAnswers(kept = new KeptAnswers('membership', { path: join(dir, 'kept.json'), now: () => now }));
+  keepMembershipAnswers(kept = new KeptAnswers('membership', { path: join(dir, 'kept.json'), now: () => now }), () => repositories);
 };
 const restart = async () => { await kept.flush(); startDashboard(); };
 
@@ -30,6 +32,7 @@ beforeEach(() => {
   now = Date.parse('2026-12-26T20:00:00Z');
   changedAt = 'c1';
   sha = 's1';
+  repositories = [];
   unregister = setGitHubLocalState({
     openPullRequests: () => answer([]), finishedPullRequests: () => answer([]), issuesChangedAt: () => answer(changedAt),
     defaultBranch: () => answer({ sha, checks: 'success' }), refresh: vi.fn(),
@@ -44,32 +47,6 @@ afterEach(() => {
 });
 
 describe('after a restart', () => {
-  it('a list is read again only when an issue of the repository changed', async () => {
-    const read = vi.fn(async () => [{ number: 1, labels: ['bug'] }]);
-    const list = perIssueChange('open', read);
-    await list('O', 'R');
-    await restart();
-    expect(await list('O', 'R')).toEqual([{ number: 1, labels: ['bug'] }]);
-    expect(read).toHaveBeenCalledTimes(1);
-    changedAt = 'c2';
-    await list('O', 'R');
-    expect(read).toHaveBeenCalledTimes(2);
-  });
-
-  it('a list that was proven complete still counts as proven, and another one does not', async () => {
-    const shape = {
-      pack: (issues: OpenIssue[]) => ({ issues, proven: isProvenComplete(issues) }),
-      unpack: (data: unknown) => { const { issues, proven } = data as { issues: OpenIssue[]; proven: boolean }; return proven ? trustProvenList(issues) : issues; },
-    };
-    const proven = perIssueChange('open', async () => trustProvenList([{ number: 1, labels: [] }]), shape);
-    const cut = perIssueChange('cut', async (): Promise<OpenIssue[]> => [{ number: 2, labels: [] }], shape);
-    await proven('O', 'R');
-    await cut('O', 'R');
-    await restart();
-    expect(isProvenComplete(await proven('O', 'R'))).toBe(true);
-    expect(isProvenComplete(await cut('O', 'R'))).toBe(false);
-  });
-
   it('the states of issues are asked again after a change, all of them', async () => {
     const read = vi.fn(async (_o: string, _r: string, numbers: number[]) => numbers.map((number) => ({ number, state: 'closed' as const })));
     const states = issueStatesPerChange(read);
@@ -96,124 +73,95 @@ describe('after a restart', () => {
     expect(read).toHaveBeenLastCalledWith('O', 'R', ['open']);
   });
 
-  it('without the file of the dashboard everything is asked once, as before', async () => {
-    const read = vi.fn(async () => [1]);
-    keepMembershipAnswers(null);
-    const list = perIssueChange('open', read);
-    await list('O', 'R');
-    resetMembershipLocalForTests();
-    await list('O', 'R');
-    expect(read).toHaveBeenCalledTimes(2);
-  });
 });
 
-describe('the issues with a phase label', () => {
-  const issue = (number: number, labels: string[], state: 'open' | 'closed' = 'open'): ChangedIssue => ({ number, state, labels });
-  const listAll = vi.fn(async () => [issue(1, ['in-progress']), issue(2, ['in-review', 'bug'], 'closed')]);
-  const listChanged = vi.fn(async (_o: string, _r: string, _since: string) => ({ issues: [] as ChangedIssue[], complete: true }));
-  const list = () => listPhaseLabeledKept('O', 'R', { listAll, listChanged, ...phaseLabeledStore }, () => now);
-  beforeEach(() => { listAll.mockClear(); listChanged.mockReset().mockResolvedValue({ issues: [], complete: true }); });
-
-  it('come from one read of what changed while Overdeck was down', async () => {
-    await list();
-    await restart();
-    now += 8 * 60 * 60_000;
-    listChanged.mockResolvedValue({ issues: [issue(1, ['bug']), issue(2, ['planning'], 'closed'), issue(3, ['in-planning']), issue(4, ['bug'])], complete: true });
-    expect((await list()).map(({ number, labels }) => [number, labels])).toEqual([[2, ['planning']], [3, ['in-planning']]]);
-    expect(listAll).toHaveBeenCalledTimes(1);
-    expect(listChanged).toHaveBeenCalledWith('O', 'R', '2026-12-26T19:55:00.000Z');
+describe('the issue lists', () => {
+  interface Simulated { changedAt: string; issues: Array<{ number: number; state: 'OPEN' | 'CLOSED'; labels: string[] }> }
+  const github = new Map<string, Simulated>();
+  const rows = new Map<string, unknown>();
+  /** The repositories of every request. */
+  const requests: string[][] = [];
+  const connection = (issues: Simulated['issues']) => ({
+    totalCount: issues.length, pageInfo: { hasNextPage: false, endCursor: null },
+    nodes: issues.map(({ number, state, labels }) => ({ number, state, labels: { nodes: labels.map((name) => ({ name })) } })),
   });
-
-  it('are read in full when more changed than one page holds, and once a day', async () => {
-    await list();
-    listChanged.mockResolvedValue({ issues: [], complete: false });
-    await list();
-    expect(listAll).toHaveBeenCalledTimes(2);
-    now += DAY;
-    await list();
-    expect(listAll).toHaveBeenCalledTimes(3);
-    expect(listChanged).toHaveBeenCalledTimes(1);
-  });
-
-  it('keep the old list when the read of changes fails, so nothing between the two is missed', async () => {
-    await list();
-    now += 60_000;
-    listChanged.mockRejectedValueOnce(new Error('offline'));
-    await expect(list()).rejects.toThrow('offline');
-    now += 60_000;
-    await list();
-    expect(listChanged).toHaveBeenLastCalledWith('O', 'R', '2026-12-26T19:55:00.000Z');
-  });
-});
-
-describe('shareChanges', () => {
-  /** GitHub's issues: number -> labels, and the reads that were sent. */
-  let labels: Record<number, string[]>;
-  const read = vi.fn(async (_o: string, _r: string, _since: string) => ({ issues: Object.entries(labels).map(([number, names]): ChangedIssue => ({ number: Number(number), state: 'open', labels: names })), complete: true }));
-  const gather = () => {
-    const listChanged = shareChanges(read, knownIssuesStamp);
-    const listAll = async (): Promise<ChangedIssue[]> => Object.entries(labels).map(([number, names]) => ({ number: Number(number), state: 'open', labels: names }));
-    const labelled = perIssueChange('labelled', (owner, repo) => listPhaseLabeledKept(owner, repo, { listAll, listChanged, ...phaseLabeledStore }, () => now));
-    return { listChanged, labelled };
+  const life = () => {
+    startDashboard();
+    setOpenIssueListStore({ getStale: (_tracker, key) => (rows.has(key) ? { data: rows.get(key) } : null), set: (_tracker, key, data) => void rows.set(key, structuredClone(data)) });
   };
-  beforeEach(() => { labels = { 1: ['in-progress'] }; read.mockClear(); });
+  const list = async (repo: string) => {
+    const { open, phaseLabeled } = await membershipIssues('O', repo);
+    return { open: open.map(({ number }) => number), phase: phaseLabeled.map(({ number }) => number), proven: isProvenComplete(open) };
+  };
 
-  it('answers both lists of one gather with one request', async () => {
-    const { listChanged } = gather();
-    await Promise.all([listChanged('O', 'R', '2026-12-26T10:00:00Z'), listChanged('O', 'R', '2026-12-26T10:00:01Z')]);
-    expect(read).toHaveBeenCalledTimes(1);
-    await Promise.all([listChanged('O', 'R', '2026-12-26T10:00:00Z'), listChanged('O', 'Other', '2026-12-26T10:00:00Z'), listChanged('O', 'R', '2026-12-26T09:00:00Z')]);
-    expect(read).toHaveBeenCalledTimes(4);
+  beforeEach(() => {
+    vi.useFakeTimers({ now });
+    github.clear();
+    rows.clear();
+    requests.length = 0;
+    for (const repo of ['a', 'b', 'c']) github.set(`O/${repo}`, { changedAt: '2026-12-26T19:00:00Z', issues: [{ number: 1, state: 'OPEN', labels: ['in-review'] }, { number: 2, state: 'OPEN', labels: [] }] });
+    repositories = [...['O/a', 'O/b', 'O/c'].map((repository) => ({ repository, issues: true })), { repository: 'O/tickets-elsewhere', issues: false }];
+    unregister();
+    unregister = setGitHubLocalState({
+      openPullRequests: (name: string) => (github.has(name) ? answer([]) : null), finishedPullRequests: () => answer([]),
+      issuesChangedAt: (name: string) => { const at = github.get(name)?.changedAt; return at ? answer(at) : null; },
+      defaultBranch: () => null, refresh: vi.fn(),
+    } as unknown as GitHubLocalState);
+    mocks.graphql.mockReset().mockImplementation(async (query: string) => {
+      const targets = [...query.matchAll(/^(r\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)/gm)].map(([, alias, owner, name]) => ({ alias: alias!, name: `${owner}/${name}` }));
+      requests.push(targets.map(({ name }) => name));
+      return { errors: [], data: Object.fromEntries(targets.map(({ alias, name }) => {
+        const { changedAt: at, issues } = github.get(name)!;
+        return [alias, {
+          newest: { nodes: at ? [{ updatedAt: at }] : [] }, count: { totalCount: issues.filter(({ state }) => state === 'OPEN').length },
+          issues: connection(query.includes('states:OPEN,first') ? issues.filter(({ state }) => state === 'OPEN') : issues),
+          labelled: connection(issues.filter(({ labels }) => labels.length > 0)), merged: { pageInfo: { hasNextPage: false }, nodes: [] },
+        }];
+      })) };
+    });
+    life();
+  });
+  afterEach(() => { setOpenIssueListStore(null); vi.useRealTimers(); });
+
+  it('of all repositories come from one question, and after a restart from none', async () => {
+    for (const repo of ['a', 'b', 'c']) expect(await list(repo)).toEqual({ open: [1, 2], phase: [1], proven: true });
+    expect(requests).toEqual([['O/a', 'O/b', 'O/c']]);
+    expect(mocks.graphql).toHaveBeenCalledWith(expect.any(String), {}, { caller: 'pipeline-membership' });
+    life();
+    for (const repo of ['a', 'b', 'c']) expect(await list(repo)).toEqual({ open: [1, 2], phase: [1], proven: true });
+    expect(requests).toHaveLength(1);
   });
 
-  it('shows the second of two changes a few seconds apart, and keeps that one', async () => {
-    const { labelled } = gather();
-    await labelled('O', 'R');
-    changedAt = 'c2';
-    await labelled('O', 'R');
-    now += 4_000;
-    labels = { 1: ['in-review'] };
-    changedAt = 'c3';
-    expect((await labelled('O', 'R'))[0]!.labels).toEqual(['in-review']);
-    await restart();
-    now += 30 * 60_000;
-    expect((await gather().labelled('O', 'R'))[0]!.labels).toEqual(['in-review']);
+  it('are asked for again only where an issue changed, by whoever is gathered first', async () => {
+    await list('a');
+    await list('b');
+    await list('c');
+    vi.advanceTimersByTime(60_000);
+    github.set('O/b', { changedAt: '2026-12-26T20:01:00Z', issues: [{ number: 1, state: 'CLOSED', labels: ['in-review'] }, { number: 2, state: 'OPEN', labels: ['planning'] }] });
+    github.get('O/c')!.changedAt = '2026-12-26T20:01:00Z';
+    expect(await list('a')).toMatchObject({ open: [1, 2] });
+    expect(requests).toHaveLength(1);
+    await list('c');
+    expect(await list('b')).toEqual({ open: [2], phase: [2, 1], proven: true });
+    expect(requests.slice(1).map((names) => names.sort())).toEqual([['O/b', 'O/c']]);
   });
 
-  it('does not answer a change from a request that is still on its way from before it', async () => {
-    const { listChanged } = gather();
-    let answer!: (value: { issues: ChangedIssue[]; complete: boolean }) => void;
-    read.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-    const before = listChanged('O', 'R', '2026-12-26T10:00:00Z');
-    changedAt = 'c2';
-    labels = { 1: ['in-review'] };
-    expect((await listChanged('O', 'R', '2026-12-26T10:00:00Z')).issues[0]!.labels).toEqual(['in-review']);
-    answer({ issues: [], complete: true });
-    await before;
-    expect(read).toHaveBeenCalledTimes(2);
+  it('are not known while the state does not know the repository, and nothing is asked', async () => {
+    github.delete('O/a');
+    await expect(list('a')).rejects.toThrow('not known yet');
+    expect(requests).toEqual([]);
   });
 
-  it('is asked again after every page was read, so an issue that closed meanwhile is not taken for open', async () => {
-    const { listChanged } = gather();
-    const store = new Map<string, unknown>([['o/r', { asOf: now - 60_000, fullAt: now - 60_000, issues: [{ number: 1, labels: [] }, { number: 9, labels: [] }] }]]);
-    setOpenIssueListStore({ getStale: (_tracker, key) => (store.has(key) ? { data: store.get(key) } : null), set: (_tracker, key, data) => void store.set(key, data) });
-    try {
-      const closed = { number: 1, state: 'closed' as const, labels: [] };
-      read.mockResolvedValueOnce({ issues: [], complete: true }).mockResolvedValueOnce({ issues: [closed], complete: true });
-      // GitHub has 2 and 3; 1 closed and 3 slipped off the pages while they were read.
-      const issues = await listOpenIssuesKept('O', 'R', { listAll: async () => [{ number: 1, labels: [] }, { number: 2, labels: [] }], listChanged, count: async () => 2 + (read.mock.calls.length < 2 ? 1 : 0) }, () => now);
-      expect(issues.map(({ number }) => number)).toEqual([2]);
-      expect(isProvenComplete(issues)).toBe(false);
-      expect(read).toHaveBeenCalledTimes(2);
-    } finally {
-      setOpenIssueListStore(null);
-    }
-  });
-
-  it('shares nothing while nobody knows whether an issue changed', async () => {
-    const shared = shareChanges(read, () => undefined);
-    await Promise.all([shared('O', 'R', '2026-12-26T10:00:00Z'), shared('O', 'R', '2026-12-26T10:00:00Z')]);
-    expect(read).toHaveBeenCalledTimes(2);
+  it('are asked for again after a while when GitHub never says when the issues changed', async () => {
+    repositories = [];
+    github.get('O/a')!.changedAt = '';
+    await list('a');
+    vi.advanceTimersByTime(60_000);
+    await list('a');
+    expect(requests).toHaveLength(1);
+    vi.advanceTimersByTime(UNKNOWN_CHANGE_MS);
+    await list('a');
+    expect(requests).toHaveLength(2);
   });
 });
 
@@ -228,13 +176,13 @@ describe('only what GitHub answered is kept', () => {
   });
 
   it('nothing is kept of a read that failed, or while the repository is not known', async () => {
-    const list = perIssueChange('open', vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue([{ number: 1 }]));
-    await expect(list('O', 'R')).rejects.toThrow('offline');
+    const states = issueStatesPerChange(vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue([{ number: 1, state: 'open' }]));
+    await expect(states('O', 'R', [1])).rejects.toThrow('offline');
     await restart();
-    expect(await list('O', 'R')).toEqual([{ number: 1 }]);
+    expect(await states('O', 'R', [1])).toEqual([{ number: 1, state: 'open' }]);
     unregister();
     unregister = setGitHubLocalState({ openPullRequests: () => null, finishedPullRequests: () => null, issuesChangedAt: () => null, defaultBranch: () => null, refresh: vi.fn() } as unknown as GitHubLocalState);
-    await expect(perIssueChange('other', async () => [])('O', 'R')).rejects.toThrow('not known yet');
+    await expect(states('O', 'R', [2])).rejects.toThrow('not known yet');
     await expect(mergedHeadsPerChange(async () => [])('O', 'R', ['x'])).rejects.toThrow('not known yet');
     await kept.flush();
     expect(new KeptAnswers('membership', { path: join(dir, 'kept.json'), now: () => now }).get('heads:o/r', 'heads')).toBeNull();

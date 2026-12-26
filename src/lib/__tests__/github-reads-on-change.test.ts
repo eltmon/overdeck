@@ -18,7 +18,6 @@ import { PREVIEW_RETRY_MS, previewPrFacts, resetPrFactsPreviewForTests } from '.
 import { listUnresolvedThreadCounts, noteReviewThreadEvent, resetUnresolvedThreadsForTests, UNRESOLVED_THREADS_MAX_AGE_MS } from '../cloister/unresolved-threads.js';
 import { setGitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
 import { NetworkPausedError } from '../network/network-call.js';
-import { perIssueChange, resetMembershipLocalForTests, UNKNOWN_CHANGE_MS } from '../pipeline-membership-local.js';
 import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun, resetWebhookKnownFactsForTests } from '../webhook-known-facts.js';
 
 const SHA = 'a'.repeat(40);
@@ -127,20 +126,5 @@ describe('previewPrFacts', () => {
     expect(unknown.error).toBeTruthy();
     expect(refresh).toHaveBeenCalledWith({ repository: 'O/Repo' });
     expect(mocks.getPrFacts).not.toHaveBeenCalled();
-  });
-});
-
-describe('perIssueChange', () => {
-  it('asks again after a while when GitHub never says when the issues changed', async () => {
-    resetMembershipLocalForTests();
-    const read = vi.fn(async () => ['issue']);
-    const list = perIssueChange('open', read);
-    await list('O', 'Repo');
-    await vi.advanceTimersByTimeAsync(60_000);
-    await list('O', 'Repo');
-    expect(read).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(UNKNOWN_CHANGE_MS);
-    await list('O', 'Repo');
-    expect(read).toHaveBeenCalledTimes(2);
   });
 });
