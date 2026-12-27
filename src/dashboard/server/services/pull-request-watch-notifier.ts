@@ -69,19 +69,21 @@ function phrase(event: WatchEvent, last: PullRequestWatchBaseline, snapshot: Pul
 /** PAN-4943 D-3 to D-5: pure comparison of one watch's baseline with a fresh snapshot. */
 export function watchWake(watch: PullRequestWatch, seen: WatchedPullRequestSnapshot): WatchWakeResult {
   const last = watch.last;
-  // Whoever was told that the checks passed would else be told again.
-  const snapshot = seen.unconfirmed && last.checks === 'green' ? { ...seen, checks: last.checks } : seen;
+  // Whoever was told that the checks passed, or failed, would else be told again.
+  const snapshot = seen.unconfirmed && last.checks !== 'pending' ? { ...seen, checks: last.checks } : seen;
+  // What was told holds for one commit (PAN-7643). What nobody confirmed says nothing about another one.
+  const head = seen.unconfirmed ? last.headSha : seen.headSha ?? last.headSha;
+  const isOtherCommit = last.headSha !== undefined && head !== last.headSha;
   const events: WatchEvent[] = [];
   if (last.state === 'open' && snapshot.state === 'merged') events.push('merged');
   if (last.state === 'open' && snapshot.state === 'closed') events.push('closed');
-  if (snapshot.checks === 'red' && last.checks !== 'red') events.push('checks-failed');
+  if (snapshot.checks === 'red' && (last.checks !== 'red' || isOtherCommit)) events.push('checks-failed');
   if (snapshot.checks === 'green' && last.checks !== 'green') events.push('checks-passed');
   if (snapshot.mergeable === false && last.mergeable !== false) events.push('conflicting');
   if (snapshot.reviewState !== last.reviewState) events.push('review-changed');
 
-  // Told holds for one commit. A pass that nobody confirmed says nothing about another one.
-  const passedHead = snapshot.checks !== 'green' ? undefined : seen.unconfirmed ? last.headSha : seen.headSha ?? last.headSha;
-  const nextLast: PullRequestWatchBaseline = { ...baselineFromSnapshot(snapshot, last), ...(passedHead ? { headSha: passedHead } : {}) };
+  const isOver = snapshot.checks === 'green' || snapshot.checks === 'red';
+  const nextLast: PullRequestWatchBaseline = { ...baselineFromSnapshot(snapshot, last), ...(isOver && head ? { headSha: head } : {}) };
   if (events.length === 0) return { events, last: nextLast, quietWakes: watch.quietWakes, ends: false, text: null };
 
   let quietWakes = watch.quietWakes;

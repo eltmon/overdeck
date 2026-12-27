@@ -40,7 +40,7 @@ export interface PullRequestWatchBaseline {
   checks: PrChecksState;
   reviewState: PrReviewState;
   mergeable: boolean | null;
-  /** The commit whose passed checks were told or confirmed (PAN-7643). Missing while they did not pass, and in a file from before. */
+  /** The commit that `checks` were told or confirmed about (PAN-7643). Missing while they run, and in a file from before. */
   headSha?: string;
 }
 
