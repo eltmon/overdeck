@@ -10,11 +10,18 @@
  * When the phone loses that race anyway, a `GET`, `HEAD` or `OPTIONS` that
  * died on a reused channel before any response byte is resent once on a fresh
  * channel (PAN-4740).
+ *
+ * The phone asks for gzip, and an answer that comes packed is unpacked here
+ * (PAN-7186), so every caller sees the plain body. `gunzipSync` of `fflate`
+ * does it, because iOS 15 has no `DecompressionStream`.
  */
+import { gunzipSync } from 'fflate';
+
 import {
   type HttpRequest,
   type HttpResponse,
   HttpParseError,
+  MAX_RESPONSE_BODY_BYTES,
   ResponseParser,
   serializeRequest,
 } from './http1.js';
@@ -76,8 +83,32 @@ export function abortReason(signal: AbortSignal): unknown {
   return new DOMException('The operation was aborted.', 'AbortError');
 }
 
+/** The answer with its plain body, without the two headers that described the packed bytes. */
+function unpacked(response: HttpResponse): HttpResponse {
+  const { body } = response;
+  const packed = response.headers.some(([name, value]) => name === 'content-encoding' && value.toLowerCase() === 'gzip');
+  if (!packed || body.byteLength === 0) return response;
+  // `gunzipSync` reserves the size that the last 4 bytes name, so check it first.
+  const size = body.byteLength < 4 ? 0 : new DataView(body.buffer, body.byteOffset, body.byteLength).getUint32(body.byteLength - 4, true);
+  if (size > MAX_RESPONSE_BODY_BYTES) {
+    throw new HttpParseError('body-too-large', `Response body unpacks to more than ${MAX_RESPONSE_BODY_BYTES} bytes`);
+  }
+  let plain: Uint8Array;
+  try {
+    plain = gunzipSync(body);
+  } catch (error) {
+    throw new HttpParseError('bad-encoding', `Response body is not valid gzip: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return {
+    ...response,
+    headers: response.headers.filter(([name]) => name !== 'content-encoding' && name !== 'content-length'),
+    body: plain,
+  };
+}
+
 /**
- * Sends one request on `stream` and resolves with the whole response. Every
+ * Sends one request on `stream` and resolves with the whole response, its body
+ * unpacked. Every
  * listener it adds is removed when it settles, so the next request on the
  * same channel starts clean. A parse error, an `error` event or an abort
  * destroys the stream.
@@ -126,9 +157,10 @@ export function requestOnChannel(
       try {
         const step = parser.push(chunk);
         if (step.state !== 'done') return;
+        const response = unpacked(step.response);
         cleanup();
         resolve({
-          response: step.response,
+          response,
           // An answer that came before the whole request was written leaves the connection mid-request.
           reusable: step.keepAlive && step.leftover.length === 0 && !stream.destroyed && written >= bytes.byteLength,
           keepAliveTimeoutMs: step.keepAliveTimeoutMs,
@@ -142,8 +174,9 @@ export function requestOnChannel(
       try {
         const step = parser.end();
         if (step.state !== 'done') throw new HttpParseError('truncated', 'The channel ended mid-response');
+        const response = unpacked(step.response);
         cleanup();
-        resolve({ response: step.response, reusable: false, keepAliveTimeoutMs: step.keepAliveTimeoutMs });
+        resolve({ response, reusable: false, keepAliveTimeoutMs: step.keepAliveTimeoutMs });
       } catch (error) {
         if (error instanceof HttpParseError && error.code === 'truncated') {
           fail(

@@ -1,6 +1,7 @@
 /** PAN-4834 WI-2: one request on a channel, and the phone's keep-alive channel pool. */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { type Duplex, duplexPair } from 'node:stream';
+import { gzipSync } from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -165,6 +166,81 @@ describe('channel pool against a real Node HTTP server', () => {
     const next = await pool.request({ method: 'GET', path: '/api/after' });
     expect(text(next.body)).toBe('after');
     expect(dial).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('gzip answers (PAN-7186)', () => {
+  const plain = Buffer.from(JSON.stringify(Array.from({ length: 5_000 }, (_, index) => `Größe ${index}`)));
+
+  /** A pool whose machine answers every request with these bytes. */
+  function answering(headers: string[], body: Buffer) {
+    const clients: Duplex[] = [];
+    const dial = vi.fn(async () => {
+      const [client, peer] = linkedPair();
+      peer.on('data', () => {
+        peer.write(`HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\n${headers.map((line) => `${line}\r\n`).join('')}\r\n`);
+        peer.write(body);
+      });
+      clients.push(client);
+      return client;
+    });
+    return { dial, clients, pool: track(createChannelPool({ dial })) };
+  }
+
+  async function rejection(body: Buffer) {
+    const { dial, clients, pool } = answering(['Content-Encoding: gzip'], body);
+    const failure = await pool.request({ method: 'GET', path: '/api/a' }).catch((error: unknown) => error) as ChannelHttpError;
+    expect(failure).toBeInstanceOf(ChannelHttpError);
+    expect(failure.code).toBe('parse');
+    expect(clients[0]!.destroyed).toBe(true);
+    expect(dial).toHaveBeenCalledTimes(1);
+    return failure.cause;
+  }
+
+  it('gives the plain body without the headers of the packed one, and uses the channel again', async () => {
+    const { dial, pool } = answering(['Content-Encoding: gzip', 'Content-Type: application/json', 'X-Mark: m1'], gzipSync(plain));
+    for (let read = 0; read < 2; read++) {
+      const response = await pool.request({ method: 'GET', path: '/api/a' });
+      expect(Buffer.from(response.body).equals(plain)).toBe(true);
+      expect(response.headers).toEqual([['content-type', 'application/json'], ['x-mark', 'm1']]);
+    }
+    expect(dial).toHaveBeenCalledTimes(1);
+  });
+
+  it('unpacks an answer whose end is the end of the channel', async () => {
+    const [client, peer] = linkedPair();
+    peer.once('data', () => {
+      peer.write('HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n');
+      peer.end(gzipSync(plain));
+    });
+    const response = await track(createChannelPool({ dial: async () => client })).request({ method: 'GET', path: '/api/a' });
+    expect(Buffer.from(response.body).equals(plain)).toBe(true);
+  });
+
+  it('leaves the plain answer of an older machine as it is', async () => {
+    const { pool } = answering(['Content-Type: application/json'], plain);
+    const response = await pool.request({ method: 'GET', path: '/api/a' });
+    expect(Buffer.from(response.body).equals(plain)).toBe(true);
+    expect(response.headers).toEqual([['content-length', String(plain.length)], ['content-type', 'application/json']]);
+  });
+
+  it('never unpacks an empty body', async () => {
+    const { pool } = answering(['Content-Encoding: gzip'], Buffer.alloc(0));
+    expect((await pool.request({ method: 'GET', path: '/api/a' })).body).toHaveLength(0);
+  });
+
+  it('refuses a body that names more than 32 MiB, before it reserves the memory', async () => {
+    const body = gzipSync(plain);
+    body.writeUInt32LE(32 * 1024 * 1024 + 1, body.length - 4);
+    expect(await rejection(body)).toMatchObject({ name: 'HttpParseError', code: 'body-too-large' });
+  });
+
+  it.each([
+    ['is not gzip', Buffer.from('plain text in a gzip answer\0\0\0\0')],
+    ['is cut off', Buffer.concat([gzipSync(plain).subarray(0, 200), Buffer.alloc(8)])],
+    ['is too short', Buffer.from('gz')],
+  ])('refuses a body that %s', async (_what, body) => {
+    expect(await rejection(body)).toMatchObject({ name: 'HttpParseError', code: 'bad-encoding' });
   });
 });
 

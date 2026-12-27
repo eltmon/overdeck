@@ -22,6 +22,8 @@ import { pollUntil, startPair, startProxy, type Machine, type Pair, type Proxy }
 
 const ROWS = 206;
 const READ_EVERY_MS = 15_000;
+/** The first whole list was 265 KB before PAN-7186. */
+const FIRST_LIST_MAX_BYTES = 64 * 1024;
 const TITLE_EVERY_MS = 10_000;
 const MAX_KB_PER_MINUTE = 200;
 const LIST_MARK_HEADER = 'x-overdeck-list-mark';
@@ -135,7 +137,9 @@ describe('Idle bytes of a link and of a phone channel (PAN-7186)', () => {
   }, 60_000);
 
   it('counts what both download in 30 s', async () => {
+    const beforeFirst = phoneProxy!.fromB.bytes;
     let { mark, response } = await phoneList('new');
+    expect(phoneProxy!.fromB.bytes - beforeFirst).toBeLessThan(FIRST_LIST_MAX_BYTES);
     expect(json<Row[]>(response).filter((row) => row.name.startsWith('@'))).toHaveLength(ROWS);
     titleTimer = setInterval(() => changeOneTitle(pair.b), TITLE_EVERY_MS);
     await sleep(3_000);

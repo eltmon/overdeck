@@ -95,8 +95,10 @@ dashboard's Node HTTP server as if it were a TCP socket. A WebView cannot point 
 
 - **One channel is one HTTP/1.1 connection**, with one request in flight at a time.
   `serializeRequest` always sends `Host: link.invalid`, `Connection: keep-alive` and
-  `Accept-Encoding: identity`, so the response is never compressed. It drops the caller's
-  `Origin`, `Cookie`, `Host` and framing headers. A phone credential skips the server's Origin
+  `Accept-Encoding: gzip`. `requestOnChannel` unpacks a gzip answer (PAN-7186) and drops its
+  `Content-Encoding` and `Content-Length`, so callers always see the plain body; an answer that
+  would unpack to more than 32 MiB, or is not valid gzip, destroys the channel. An older machine
+  answers plainly. WebSocket frames stay uncompressed. `serializeRequest` drops the caller's `Origin`, `Cookie`, `Host` and framing headers. A phone credential skips the server's Origin
   and CSRF checks, so the phone sends no `Origin` at all.
 - **`ResponseParser`** is incremental: bytes can arrive one at a time. It reads
   `Content-Length`, `chunked` and read-to-close bodies, and no body for `HEAD`, 204 and 304. It
