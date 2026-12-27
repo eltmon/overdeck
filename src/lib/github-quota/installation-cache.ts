@@ -90,6 +90,14 @@ export function cachedInstallationId(appId: string, owner: string, repo: string,
   return live(repos[`${owner}/${repo}`.toLowerCase()], nowMs) ?? live(owners[owner.toLowerCase()], nowMs);
 }
 
+/** The one that was known last, when it was still good at `sinceMs`: a single answer can be older than what the lists say of the account. */
+export function lastInstallationId(appId: string, owner: string, repo: string, sinceMs: number): string | null {
+  const { owners, repos } = load(appId);
+  const [newest] = [repos[`${owner}/${repo}`.toLowerCase()], owners[owner.toLowerCase()]]
+    .filter((entry) => entry !== undefined).sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt));
+  return live(newest, sinceMs);
+}
+
 export function installationListingDue(appId: string, nowMs: number): boolean {
   const { listedUntil } = load(appId);
   return listedUntil === undefined || Date.parse(listedUntil) <= nowMs;
@@ -102,14 +110,14 @@ export function installationLists(appId: string, nowMs: number): { mark: string;
   return mark !== undefined && until > nowMs ? { mark, until } : null;
 }
 
-/** Store the lists: account login → installation id, and `owner/repo` → installation id, null when GitHub refused that one. */
-export function storeInstallationListing(appId: string, owners: ReadonlyMap<string, string>, repositories: ReadonlyMap<string, string> | null, nowMs: number): void {
+/** Store the lists: account login → installation id, and `owner/repo` → installation id, null when that one could not be read. `goodForMs`: until they are read again. */
+export function storeInstallationListing(appId: string, owners: ReadonlyMap<string, string>, repositories: ReadonlyMap<string, string> | null, nowMs: number, goodForMs = APP_LISTING_TTL_MS): void {
   const expiresAt = new Date(nowMs + APP_INSTALLATION_TTL_MS).toISOString();
   const byName = (entries: ReadonlyMap<string, string>) => [...entries].map(([name, id]) => [name.toLowerCase(), id] as const).sort(([a], [b]) => a.localeCompare(b));
   const single = Object.entries(load(appId).repos).filter(([, { isListed }]) => !isListed || !repositories);
   save({
     appId,
-    listedUntil: new Date(nowMs + APP_LISTING_TTL_MS).toISOString(),
+    listedUntil: new Date(nowMs + goodForMs).toISOString(),
     // Without the second list nothing says that a repository is in neither.
     ...(repositories ? { mark: createHash('sha256').update(JSON.stringify([byName(owners), byName(repositories)])).digest('hex').slice(0, 16) } : {}),
     owners: Object.fromEntries(byName(owners).map(([login, id]) => [login, { id, expiresAt }])),

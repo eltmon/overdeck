@@ -40,15 +40,18 @@ import {
   forgetInstallation,
   installationListingDue,
   installationLists,
+  lastInstallationId,
   storeInstallationListing,
   storeRepoInstallation,
 } from './github-quota/installation-cache.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
-import { clearAppNotes, isAppMarkedNotInstalled, markAppNotInstalled, wasNotInstalledUnder } from './github-quota/repo-notes.js';
+import { clearAppNotes, clearAppNotesOf, clearAppNotInstalled, isAppMarkedNotInstalled, markAppNotInstalled, wasNotInstalledUnder } from './github-quota/repo-notes.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
 import { goodSince } from './github-quota/start-wait.js';
 
 const LISTING_PAGE_SIZE = 100;
+/** After a list that got no answer. */
+const LISTING_RETRY_MS = 15 * 60_000;
 
 export interface RepoInstallationDeps {
   isConfigured?: () => boolean;
@@ -61,6 +64,8 @@ export interface RepoInstallationDeps {
 /** Lookups under way, by lowercase owner/repo. */
 const lookups = new Map<string, Promise<string | null>>();
 let listing: Promise<void> | null = null;
+/** Goes up when GitHub says that something changed: an answer from before that is not kept. */
+let generation = 0;
 
 /** Forget every known installation id (used by `pan doctor`'s fresh check and by tests). */
 export function resetRepoInstallationCache(): void {
@@ -71,6 +76,7 @@ export function resetRepoInstallationCache(): void {
 
 /** GitHub said that the App was installed, removed or given other repositories: ask again for all. */
 export function forgetAppInstallations(): void {
+  generation += 1;
   resetRepoInstallationCache();
   clearAppNotes();
 }
@@ -107,6 +113,7 @@ interface InstallationRow {
 
 /** Take the App's own listing. A refusal stores nothing; without an answer it throws. */
 async function listInstallations(config: GitHubAppConfig, deps: RepoInstallationDeps): Promise<void> {
+  const began = generation;
   const owners = new Map<string, string>();
   const selected: string[] = [];
   for (let page = 1; ; page += 1) {
@@ -122,16 +129,20 @@ async function listInstallations(config: GitHubAppConfig, deps: RepoInstallation
     if (body.length < LISTING_PAGE_SIZE) break;
   }
   let repositories: Map<string, string> | null = new Map();
+  let goodForMs: number | undefined;
   for (const id of selected) {
     const names = await listRepositories(id, config, deps);
-    for (const name of names ?? []) repositories?.set(name, id);
-    if (names === null) repositories = null;
+    if (Array.isArray(names)) for (const name of names) repositories?.set(name, id);
+    else repositories = null;
+    if (names === 'no answer') goodForMs = LISTING_RETRY_MS;
   }
-  storeInstallationListing(config.appId, owners, repositories, (deps.now ?? Date.now)());
+  if (began !== generation) return;
+  storeInstallationListing(config.appId, owners, repositories, (deps.now ?? Date.now)(), goodForMs);
+  clearAppNotesOf((owner, repo) => cachedInstallationId(config.appId, owner, repo, (deps.now ?? Date.now)()) !== null);
 }
 
-/** The repositories of an installation that has only selected ones; null when GitHub refuses the list. Without an answer it throws. */
-async function listRepositories(id: string, config: GitHubAppConfig, deps: RepoInstallationDeps): Promise<string[] | null> {
+/** The repositories of an installation that has only selected ones. Never rejects: the first list and the question for a single repository say enough. */
+async function listRepositories(id: string, config: GitHubAppConfig, deps: RepoInstallationDeps): Promise<string[] | 'refused' | 'no answer'> {
   try {
     const token = await getInstallationAccessToken(id);
     const names: string[] = [];
@@ -139,13 +150,12 @@ async function listRepositories(id: string, config: GitHubAppConfig, deps: RepoI
       const { body } = await appGet<{ repositories?: Array<{ full_name?: string }> }>(
         'GET installation repositories', `/installation/repositories?per_page=${LISTING_PAGE_SIZE}&page=${page}`, config, deps, token,
       );
-      if (!Array.isArray(body?.repositories)) return null;
+      if (!Array.isArray(body?.repositories)) return 'refused';
       names.push(...body.repositories.flatMap(({ full_name: name }) => name ?? []));
       if (body.repositories.length < LISTING_PAGE_SIZE) return names;
     }
   } catch (error) {
-    if (isNoAnswer(error)) throw error;
-    return null;
+    return isNoAnswer(error) ? 'no answer' : 'refused';
   }
 }
 
@@ -156,6 +166,7 @@ async function lookUpInstallationId(
   deps: RepoInstallationDeps,
 ): Promise<string | null> {
   const now = deps.now ?? Date.now;
+  const began = generation;
   if (installationListingDue(config.appId, now())) {
     listing ??= listInstallations(config, deps).finally(() => { listing = null; });
     await listing;
@@ -169,7 +180,7 @@ async function lookUpInstallationId(
   }
   const { status, body } = await appGet<{ id?: unknown }>('GET repo installation', `/repos/${owner}/${repo}/installation`, config, deps);
   if (status === 404) {
-    markAppNotInstalled(owner, repo, now(), { lists: lists?.mark });
+    if (began === generation) markAppNotInstalled(owner, repo, now(), { lists: lists?.mark });
     return null;
   }
   if (status !== 200) throw new Error(`GitHub App installation lookup for ${owner}/${repo} failed: ${status}`);
@@ -177,7 +188,9 @@ async function lookUpInstallationId(
     throw new Error(`GitHub App installation lookup for ${owner}/${repo} returned no id`);
   }
   const id = String(body.id);
+  if (began !== generation) return id;
   storeRepoInstallation(config.appId, owner, repo, id, now());
+  clearAppNotInstalled(owner, repo);
   return id;
 }
 
@@ -191,12 +204,19 @@ export async function resolveRepoInstallationId(
   deps: RepoInstallationDeps = {},
 ): Promise<string | null> {
   if (!(deps.isConfigured ?? isGitHubAppConfigured)()) return null;
-  const nowMs = goodSince((deps.now ?? Date.now)());
+  const nowMs = (deps.now ?? Date.now)();
   if (isAppMarkedNotInstalled(owner, repo, nowMs)) return null;
   const config = (deps.loadConfig ?? loadGitHubAppConfig)();
   if (!config) return null;
   const cached = cachedInstallationId(config.appId, owner, repo, nowMs);
   if (cached !== null) return cached;
+  const sinceMs = goodSince(nowMs);
+  if (sinceMs < nowMs) {
+    // What ran out while the server was off. A note is always the newer one: it goes when the App is found.
+    if (isAppMarkedNotInstalled(owner, repo, sinceMs)) return null;
+    const last = lastInstallationId(config.appId, owner, repo, sinceMs);
+    if (last !== null) return last;
+  }
 
   const key = `${owner}/${repo}`.toLowerCase();
   const running = lookups.get(key);
