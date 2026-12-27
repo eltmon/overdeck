@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6601",
   "created": "2026-12-27T22:46:23.509Z",
-  "updated": "2026-12-27T22:52:23.780Z",
+  "updated": "2026-12-27T22:52:24.194Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "thread-records.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T22:52:23.779Z"
+    },
+    "request-reading": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6601",
+      "claimedAt": "2026-12-27T22:52:24.193Z"
     }
   }
 }
