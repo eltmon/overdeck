@@ -1,0 +1,179 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T13:21:32Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7593: no review without a pull request, no second review of a covered commit",
+    "updated": "2026-12-27T13:23:15.437Z"
+  },
+  "plan": {
+    "id": "pan-7593",
+    "title": "No review without a pull request, and no second review of a covered commit",
+    "status": "proposed",
+    "uid": "d4275f08-7b20-4bf9-aabe-4da608d787fa",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T13:21:32Z",
+    "updated": "2026-12-27T13:23:15.437Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7593",
+        "label": "PAN-7593",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7428",
+        "label": "PAN-7428",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "review",
+      "pipeline"
+    ],
+    "narratives": {
+      "Problem": "A review of a branch without a pull request runs, and its verdict cannot be recorded. A pull request that is opened or leaves draft starts a second verification and review of a commit that is already covered.",
+      "Proposal": "Open the missing pull request before the reviewer starts, or refuse with a sentence. Hold back pull request events for covered commits. Try again when the forge does not answer.",
+      "NonGoals": "- No change for whoever asks for a review\n- No change to how drafts are reviewed\n- No new setting, timer, table or journal entry type"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "pull-request-first",
+        "title": "Open the pull request before the reviewer, and wait for a forge that does not answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T13:21:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7593",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/review-pipeline.ts",
+            "src/dashboard/server/routes/workspaces/review-pull-request.ts",
+            "src/lib/cloister/review-dispatch-failure.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts",
+            "src/lib/cloister/__tests__/review-dispatch-failure.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-7593.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts src/lib/cloister/__tests__/review-dispatch-failure.test.ts src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Ask for the pull request in dispatchReview and in the Review button's run, and journal a forge that did not answer so that the deacon asks again."
+        },
+        "items": [
+          {
+            "id": "pull-request-first.ac1",
+            "title": "Given a branch without a pull request, when a review is requested, then a test shows it opened after the push and before the reviewer, beside and after verification",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pull-request-first.ac2",
+            "title": "Given a pull request that cannot be opened, when a review is requested or the Review button is pressed, then tests show no reviewer and a sentence that says what to do",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pull-request-first.ac3",
+            "title": "Given a forge that does not answer six times, when the deacon looks each hour, then a test shows the review requested again each time, and a real refusal ended at its second failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "covered-commit",
+        "title": "Start no second review of a covered commit for a pull request event",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T13:21:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7593",
+          "files_scope": [
+            "src/lib/cloister/covered-commit.ts",
+            "src/lib/cloister/request-review-pipeline.ts",
+            "src/lib/cloister/follow-up-pr.ts",
+            "src/dashboard/server/routes/workspaces/review-pipeline.ts",
+            "src/lib/cloister/__tests__/covered-commit.test.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts",
+            "docs/MERGE-WORKFLOW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/covered-commit.test.ts src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Ask commitCoveredBy in the review door for webhook requests, and enter the Review button's run in the queue."
+        },
+        "items": [
+          {
+            "id": "covered-commit.ac1",
+            "title": "Given a commit whose verdict the pull request carries, when the pull request leaves draft, then a test through the real door shows no verification, no review and no journal entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "covered-commit.ac2",
+            "title": "Given a review that ended without a recorded verdict, a newer commit or a new pull request, when the event arrives, then tests show the commit not covered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "covered-commit.ac3",
+            "title": "Given the Review button, when the pull request it opens causes an event, then a test shows one verification and one reviewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7593-no-review-without-a-pull-request-and-no-second-review-of-a-covered-commit.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
