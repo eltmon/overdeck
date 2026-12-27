@@ -1,0 +1,327 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T01:42:22Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7496: Three looks still ask GitHub for whole lists of issues"
+  },
+  "plan": {
+    "id": "pan-7496",
+    "title": "Three looks still ask GitHub for whole lists of issues",
+    "status": "running",
+    "uid": "0980750e-a81c-4474-89af-76f875cd0120",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T01:42:22Z",
+    "updated": "2026-12-27T01:42:22Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7496",
+        "label": "PAN-7496",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Three looks throw away what they know as soon as any issue of a repository changes, and ask for all of it again. At the start of 20:30:33 on 2026-12-26 that was 17 of 90 calls: 7 pages of open issues with a linked pull request (close-out patrol), 6 batches of issues that no list holds (issue service), 4 lists of issue states (pipeline membership). They repeat all day.",
+      "Proposal": "The question of the pipeline membership (PAN-7442) already brings every issue that changed since the last look, for all repositories in one request. Its answer now also updates the issue states and tells the issue service which kept issues changed. The close-out patrol runs in another process, so it asks one question of its own for what changed since its last search: the changed issues and the pull requests merged since, for all repositories together. Tried live on 2026-12-27: 1 point.",
+      "NonGoals": "- Which issues the patrol closes, and what the pipeline shows, does not change.\n- What closes, merges or deletes keeps its own live read.\n- Nothing in src/lib/network, src/lib/github-quota or the gh shim changes (PAN-7439).\n- Issues in Linear, Jira and Rally are read as before.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "changes",
+        "title": "One place knows which issues of a repository changed since a moment",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:42:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7496",
+          "files_scope": [
+            "src/lib/issue-changes.ts",
+            "src/lib/pipeline-membership-local.ts",
+            "src/lib/__tests__/issue-changes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/issue-changes.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New issue-changes.ts: noteIssueChanges(repository, answer) is fed by onAnswer of the membership batch; changedSince(repository, at) gives the numbers with their state, or null when the answers do not reach back that far. An answer with all open issues says that every issue missing in it is not open."
+        },
+        "items": [
+          {
+            "id": "changes.ac1",
+            "title": "Given answers that follow each other without a gap, when somebody asks for the changes since a moment between them, then it gets every issue that changed after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes.ac2",
+            "title": "Given a gap between two answers, or a moment before the first, when somebody asks, then the answer is null and never an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "states",
+        "title": "The issue states survive a change of another issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:42:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7496",
+          "files_scope": [
+            "src/lib/pipeline-membership-local.ts",
+            "src/lib/__tests__/pipeline-membership-local.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pipeline-membership-local.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "pipeline-membership-local.ts, issueStatesPerChange: when the mark moved, the states of the changed issues are replaced and the others stay. Without the changes everything is read again, as today."
+        },
+        "items": [
+          {
+            "id": "states.ac1",
+            "title": "Given 40 known states and one issue that was closed, when the pipeline is gathered again, then only states that are not known are asked for and the closed issue reads closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "states.ac2",
+            "title": "Given a restart, when the mark moved while Overdeck was down, then the kept states of unchanged issues are used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "states.ac3",
+            "title": "Given changes that are not known, when the pipeline is gathered, then all states are read, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "missing",
+        "title": "An issue that no list holds is read once until it changes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:42:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7496",
+          "files_scope": [
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/dashboard/server/services/__tests__/order-book-lookup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/order-book-lookup.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "issue-title-fallback.ts keeps what it found over a restart. An open one is read again when it is among the changes, or, while these are not known, after 10 minutes as today. `Not found` stays a day and is not kept over a restart."
+        },
+        "items": [
+          {
+            "id": "missing.ac1",
+            "title": "Given 300 issues that no list holds, when Overdeck starts again and none changed, then no request is sent for them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing.ac2",
+            "title": "Given one of them that was closed meanwhile, when the changes say so, then it alone is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing.ac3",
+            "title": "Given a person who opens one, when it is shown, then it is read live, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked",
+        "title": "The patrol asks what changed since its last search",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:42:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7496",
+          "files_scope": [
+            "src/lib/cloister/closed-by-reference.ts",
+            "src/lib/cloister/__tests__/closed-by-reference-changes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/closed-by-reference-changes.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "closed-by-reference.ts: one question for all repositories that changed, with the issues changed since the last search and the pull requests updated since with the issues they close. The whole search runs for a repository without a kept answer, when more than one page changed, and once a day."
+        },
+        "items": [
+          {
+            "id": "linked.ac1",
+            "title": "Given 700 open issues with a linked pull request and 5 that changed, when the patrol searches, then one request is sent and the candidates equal those of the whole search",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked.ac2",
+            "title": "Given a pull request that merged and closes an issue which GitHub did not mark as changed, when the patrol searches, then the issue is a candidate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked.ac3",
+            "title": "Given an issue that was closed or got a label of its own work, when the patrol searches, then it is no candidate any more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked.ac4",
+            "title": "Given an answer with more than one page or a failed one, when the patrol searches, then the whole search runs or the last answer stands, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say how these answers follow a change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:42:22Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7496",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7496.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: the table of kept answers and the rules below it. changelog.d/pan-7496.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the issue states, the missing issues and the linked issues, then it says what each is kept under and what a change does",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "changes",
+        "to": "states",
+        "type": "blocks"
+      },
+      {
+        "from": "states",
+        "to": "missing",
+        "type": "blocks"
+      },
+      {
+        "from": "missing",
+        "to": "linked",
+        "type": "blocks"
+      },
+      {
+        "from": "linked",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}
