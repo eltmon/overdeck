@@ -11,6 +11,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../../lib/orders/brief.js';
+import { bookWorkView } from '../../../lib/orders/book-work.js';
 import { openCandidates } from '../../../lib/orders/candidates.js';
 import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueLanding, orderIssueStoreStatus, readBookSpanningLandings, releasesDependents, type SpanningLandingDeps } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
@@ -92,6 +93,7 @@ interface OrdersReadSnapshot {
   issueLookup: OrderIssueLookup;
   hasPrd: (issueId: string) => boolean;
   storeStarted: boolean;
+  issueStates: OrderIssueStates;
   issueSources?: OrderIssueSources;
   /** PAN-6944: the pinned home of every spanning issue in `books`. */
   pinnedHomes: OrderPinnedHomes;
@@ -324,6 +326,7 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
     issueLookup,
     hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot, sources, pinnedHomes),
     storeStarted: storeStartedFor(deps),
+    issueStates: issueStatesFor(deps),
     issueSources: sources,
     pinnedHomes,
   };
@@ -411,11 +414,13 @@ function enrichBook(
   // PAN-6944: cached release evidence only; a read never waits on git or the forge.
   const releaseCache = deps.releaseEvidence ?? (deps.issueLookup ? undefined : releaseEvidenceCache);
   const releaseStates = releaseCache ? peekBookReleaseStates(book, issueLookup ?? liveOrderIssueLookup, releaseCache) : {};
+  const progress = computeBookProgress(book, issueLookup, landings);
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
     ...(phaseMap.get(book.id) ?? fallbackPhase(book)),
-    progress: computeBookProgress(book, issueLookup, landings),
+    progress,
+    work: bookWorkView(progress.items, snapshot?.issueStates ?? issueStatesFor(deps)),
     validation: validateBookForStart(stateRoot, book, {
       issueLookup,
       hasPrd,

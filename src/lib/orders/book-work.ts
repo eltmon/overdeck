@@ -38,6 +38,17 @@ export function countBookWork(
   return work;
 }
 
+/** What the server adds to every book it answers with: the counts and the sentence. */
+export type BookWorkView = BookWork & { sentence: string | null };
+
+export function bookWorkView(
+  items: readonly BookWorkItem[],
+  states: ReadonlyMap<string, { state: string }>,
+): BookWorkView {
+  const work = countBookWork(items, (issue) => states.get(issue.toUpperCase())?.state);
+  return { ...work, sentence: bookWorkSentence(work) };
+}
+
 /** Null for an empty book, which has nothing to say yet. */
 export function bookWorkSentence(work: BookWork): string | null {
   if (work.total === 0) return null;

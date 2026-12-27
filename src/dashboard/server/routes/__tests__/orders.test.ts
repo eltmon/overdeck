@@ -609,6 +609,28 @@ describe('/api/orders routes', () => {
     });
   });
 
+  it.each([
+    ['all', ['PAN-1', 'PAN-2', 'PAN-3'], { landed: 3, remaining: 0, sentence: 'All 3 landed. Nothing left to start.' }],
+    ['some', ['PAN-1'], { landed: 2, remaining: 1, sentence: '1 of 3 still to do.' }],
+    ['none', [], { landed: 0, remaining: 3, sentence: '3 of 3 still to do.' }],
+  ])('show-same-words.ac1: says what is left of a draft with %s of its issues done', async (name, closed, expected) => {
+    const root = gitFixture();
+    const layer = makeOrdersRouteLayer({
+      stateRoot: () => root,
+      hasPrd: () => true,
+      issueLookup: (ids) => new Map(ids.map((id) => [id, { issue: id, open: !closed.includes(id), parked: false }])),
+      // PAN-2 is merged and still open in the tracker, which counts as landed.
+      issueStates: () => new Map(name === 'some' ? [['PAN-2', { issueId: 'PAN-2', state: 'merged' as const }]] : []),
+    });
+    const id = '2026-07-18-work';
+    await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id, name: 'Work' }));
+    await requestOrdersRoute(layer, `/api/orders/${id}/items`, mutation('POST', { items: ['PAN-1', 'PAN-2', 'PAN-3'].map((issue) => ({ issue, lane: 'A' })) }));
+
+    const work = { total: 3, parked: 0, abandoned: 0, ...expected };
+    expect((await requestOrdersRoute(layer, `/api/orders/${id}`)).body['work']).toEqual(work);
+    expect((await requestOrdersRoute(layer, '/api/orders')).body).toMatchObject({ books: [{ work }] });
+  });
+
   describe('suggestions hold only what can start (PAN-7627)', () => {
     const backlog = ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4', 'PAN-5', 'PAN-6', 'LIN-7', 'PAN-8', 'PAN-9'];
     const open = (issue: string, facts: Partial<OrderIssueState> = {}): [string, OrderIssueState] =>

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { runOrdersAdd, runOrdersCreate } from '../../../src/cli/commands/orders.js';
+import { createOrdersCommand, runOrdersAdd, runOrdersCreate } from '../../../src/cli/commands/orders.js';
 import {
   registerOrdersEditCommands,
   runOrdersAddWarnings,
@@ -16,6 +16,7 @@ import {
   runOrdersResume,
   runOrdersRename,
   runOrdersSet,
+  runOrdersWorkLines,
 } from '../../../src/cli/commands/orders-edit.js';
 import * as dashboardCall from '../../../src/cli/commands/dashboard-call.js';
 import { DashboardUnreachableError } from '../../../src/cli/commands/dashboard-call.js';
@@ -388,6 +389,89 @@ describe('pan orders preview, candidates, check (PAN-5598 WI-9)', () => {
       await expect(runOrdersCheck('b', { projectKey: 'p', callDashboard }))
         .rejects.toThrow('The dashboard is not reachable. Start it with pan up, then retry.');
       expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+});
+
+describe('pan orders show says what is left (PAN-7627)', () => {
+  const noAnswer = 'The dashboard did not answer, so what is left to do is not shown.';
+  const landed = { work: { sentence: 'All 9 landed. Nothing left to start.' }, validation: { blocks: [], warns: [] } };
+  const block = { code: 'issue-abandoned', issue: 'PAN-5', message: 'PAN-5 was closed without its work being done.' };
+  const answers = (body: unknown) => vi.fn(async () => Response.json(body));
+
+  it('returns the sentence of the server, then one line per block', async () => {
+    const callDashboard = answers(landed);
+    expect(await runOrdersWorkLines('b', { projectKey: 'p', callDashboard })).toEqual(['All 9 landed. Nothing left to start.']);
+    expect(callDashboard).toHaveBeenCalledWith('/api/orders/b?project=p', expect.objectContaining({ method: 'GET' }));
+
+    expect(await runOrdersWorkLines('b', {
+      projectKey: 'p',
+      callDashboard: answers({ work: { sentence: '3 of 8 still to do.' }, validation: { blocks: [], warns: [block] } }),
+    })).toEqual(['3 of 8 still to do.']);
+
+    expect(await runOrdersWorkLines('b', {
+      projectKey: 'p',
+      callDashboard: answers({ work: { sentence: '1 of 4 still to do.' }, validation: { blocks: [block], warns: [] } }),
+    })).toEqual(['1 of 4 still to do.', 'To fix: PAN-5 PAN-5 was closed without its work being done.']);
+  });
+
+  it('returns one line and does not throw without a dashboard', async () => {
+    const callDashboard = vi.fn(async () => { throw new DashboardUnreachableError('refused'); });
+    expect(await runOrdersWorkLines('b', { projectKey: 'p', callDashboard })).toEqual([noAnswer]);
+  });
+
+  it('gives up after 3 seconds when the body stalls', async () => {
+    vi.useFakeTimers();
+    try {
+      const callDashboard = vi.fn(async (_path: string, init: { signal?: AbortSignal }) => ({
+        ok: true,
+        json: () => new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new Error('body read aborted')));
+        }),
+      } as unknown as Response));
+      let lines: string[] | undefined;
+      const pending = runOrdersWorkLines('b', { projectKey: 'p', callDashboard }).then((value) => { lines = value; });
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(lines).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(lines).toEqual([noAnswer]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('the command', () => {
+    async function show(flags: string[], answer: () => Promise<Response>) {
+      const panDir = gitFixture();
+      const book = await createBook(panDir, { id: '2026-07-18-shown', name: 'Shown', createdAt: at });
+      mockGetProjectSync.mockReturnValue({ name: 'app', path: '/fake/app' } as ProjectConfig);
+      mockGetProjectPanPaths.mockReturnValue({ panDir });
+      const callDashboard = vi.spyOn(dashboardCall, 'callDashboard').mockImplementation(answer);
+      const out = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await createOrdersCommand().parseAsync(['show', book.id, '--project', 'app', ...flags], { from: 'user' });
+      expect(out).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(out.mock.calls[0]?.[0]))).toMatchObject({ id: book.id, name: 'Shown' });
+      return { err: err.mock.calls.map((call) => String(call[0])), callDashboard };
+    }
+
+    it('show-same-words.ac2: prints the JSON alone to stdout and the words to stderr', async () => {
+      const { err } = await show([], async () => Response.json({ work: { sentence: '1 of 4 still to do.' }, validation: { blocks: [block] } }));
+      expect(err).toEqual(['1 of 4 still to do.', 'To fix: PAN-5 PAN-5 was closed without its work being done.']);
+    });
+
+    it('show-same-words.ac3: --json leaves the words out', async () => {
+      const { err, callDashboard } = await show(['--json'], async () => Response.json(landed));
+      expect(err).toEqual([]);
+      expect(callDashboard).not.toHaveBeenCalled();
+    });
+
+    it('show-same-words.ac4: still prints the book and succeeds without a dashboard', async () => {
+      const { err } = await show([], async () => { throw new DashboardUnreachableError('refused'); });
+      expect(err).toEqual([noAnswer]);
+      expect(process.exitCode).toBeUndefined();
     });
   });
 });

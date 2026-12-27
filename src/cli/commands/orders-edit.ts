@@ -259,6 +259,26 @@ export async function runOrdersCheck(
   return { blocks: body.validation?.blocks ?? [], warns: body.validation?.warns ?? [], closed };
 }
 
+/** `pan orders show` prints the book from its file, so it waits only this long for the words about it. */
+const ORDERS_WORK_TIMEOUT_MS = 3_000;
+
+/**
+ * PAN-7627: what the order book page says about the book, one line per fact: what is left to do,
+ * then each problem to fix. Never throws: without a dashboard, one line says that this is missing.
+ */
+export async function runOrdersWorkLines(bookId: string, deps: OrdersCheckDeps = {}): Promise<string[]> {
+  try {
+    const { work, validation } = await readDashboard<{
+      work?: { sentence: string | null };
+      validation?: { blocks?: OrderBookFinding[] };
+    }>(`/api/orders/${encodeURIComponent(bookId)}`, deps, ORDERS_WORK_TIMEOUT_MS);
+    const toFix = (validation?.blocks ?? []).map((block) => `To fix: ${block.issue} ${block.message}`);
+    return work?.sentence ? [work.sentence, ...toFix] : toFix;
+  } catch {
+    return ['The dashboard did not answer, so what is left to do is not shown.'];
+  }
+}
+
 /** PAN-7627: asks the dashboard, because only it knows which backlog issues are open and which ones somebody works on. */
 export async function runOrdersCandidates(
   limit: number,
