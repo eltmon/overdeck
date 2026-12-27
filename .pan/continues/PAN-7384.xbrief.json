@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7384",
   "created": "2026-12-27T13:23:23.736Z",
-  "updated": "2026-12-27T13:23:23.736Z",
+  "updated": "2026-12-27T13:26:26.034Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "breadcrumb-rate-room": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7384",
-      "claimedAt": "2026-12-27T13:23:23.736Z"
+      "claimedAt": "2026-12-27T13:23:23.736Z",
+      "doneAt": "2026-12-27T13:26:26.034Z"
+    },
+    "breadcrumb-rate-room.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:26:26.034Z"
+    },
+    "breadcrumb-rate-room.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:26:26.034Z"
     }
   }
 }
