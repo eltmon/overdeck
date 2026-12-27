@@ -432,6 +432,34 @@ the PR head is the test gate**:
   cancels the previous commit's in-progress jobs, and GitHub reports them with
   the PR's new head) is not reported, so no feedback is written. A failing
   job whose check also fails on main is marked inherited from main.
+- **A setup that failed at the network (PAN-7556).** When a download or a
+  checkout fails at GitHub, no test ran and the agent has nothing to repair
+  (`cloister/ci-setup-failure.ts`). A failed job is a *setup failure* when both
+  are true: its step `setup failed: network` ran, and the output of the setup
+  step that failed names a network error. A job whose first failed step is `The
+  jobs it needs passed` only collects other jobs. The relay reads the steps
+  (`actions/jobs/{id}`) only when a job log on the head has the line. When
+  every failed job on the head is one of these two, and at least one is a setup
+  failure, the relay does one of three things:
+  - **Holds** until the check suite has finished, because GitHub does not run a
+    run again while it still runs. Nothing is written, sent or counted.
+  - **Runs again**, when the check suite of a setup failure has finished and
+    its run is on attempt 1: `rerun-failed-jobs`, with up to three tries. It
+    reads `run_attempt` from GitHub before each request, so a second event or a
+    lost answer starts no second rerun. Nobody is told.
+  - **Reports**, when a job is on attempt 2 or later, or GitHub refused the
+    rerun three times. The work agent gets one message that no test ran and that
+    its code is not at fault. It is not a failure of the test gate and uses no
+    attempt.
+
+  Any other failure on the head, a failed setup step without a network error
+  (a missing ref, a lockfile error), or a cancelled job in the same suite is
+  reported and counted as before, and nothing runs again. The end of the suite
+  comes from the `check_suite` webhook; if that event is lost, the pull request
+  stays red without a message. Another project gets this behavior when its
+  workflow uses the same two step names; `.github/workflows/ci.yml` and
+  [BUILD.md](BUILD.md), "Downloads and checkouts in CI", show how. A red `main`
+  is a different path (`services/red-main.ts`).
 - **Semgrep checks (PAN-4592).** A failing check whose name
   `isSemgrepCheckName` accepts (`semgrep`, `Semgrep OSS`, `semgrep / scan`;
   not `semgrepx` or `run-semgrep`) gets the Semgrep findings excerpt instead

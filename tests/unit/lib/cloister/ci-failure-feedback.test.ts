@@ -1273,6 +1273,140 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     expect(readPipelineJournal(workspacePath)).toEqual([]);
     expect(log).toHaveBeenCalledWith(expect.stringContaining('tests are not in CI mode'));
   });
+
+  describe('PAN-7556: only setups failed at the network', () => {
+    const LINE = '##[error]setup failed: network, unless the error above names another cause. No test ran.';
+    type FakeJob = { id: number; name: string; steps: Array<[name: string, conclusion: string, output: string]> };
+    const setupJob = (output = 'curl: (28) Failed to connect to github.com port 443'): FakeJob => (
+      { id: 11, name: 'test-shard (1/4)', steps: [['Install ripgrep', 'failure', output], ['setup failed: network', 'success', LINE]] });
+    const collectorJob: FakeJob = { id: 12, name: 'build (22)', steps: [['The jobs it needs passed', 'failure', 'dist: failure']] };
+    const redTest: FakeJob = { id: 13, name: 'test-shard (2/4)', steps: [['Test', 'failure', ' FAIL  tests/a.test.ts > a'], ['setup failed: network', 'skipped', '']] };
+    const time = (index: number, second: number) => `2026-12-27T08:0${index}:0${second}`;
+
+    /** A run of GitHub Actions: suite 5, run 900. */
+    let run: { attempt: number; status: string; jobs: FakeJob[]; posts: number; post: () => void };
+
+    beforeEach(() => {
+      run = { attempt: 1, status: 'in_progress', jobs: [setupJob(), collectorJob], posts: 0, post: () => { run.attempt = 2; run.status = 'queued'; run.jobs = []; } };
+      const answer = (args: string[]): string => {
+        const path = args.at(-1)!;
+        if (args[0] === 'run') return '[]';
+        if (args.includes('POST')) { run.posts += 1; run.post(); return '{}'; }
+        if (path.includes('/commits/main/')) return '[{"check_runs":[]}]';
+        if (path.includes('/check-runs')) {
+          return JSON.stringify([{ check_runs: run.jobs.map(({ id, name }) => ({ id, name, conclusion: 'failure', check_suite: { id: 5 }, app: { slug: 'github-actions' } })) }]);
+        }
+        if (path.endsWith('/actions/runs/900')) return JSON.stringify({ run_attempt: run.attempt, status: run.status });
+        const [, id, logs] = /actions\/jobs\/(\d+)(\/logs)?$/.exec(path)!;
+        const { steps } = run.jobs.find((job) => job.id === Number(id))!;
+        return logs
+          ? steps.map(([, , output], index) => `${time(index, 1)}.0000000Z ${output}`).join('\n')
+          : JSON.stringify({ run_id: 900, run_attempt: run.attempt, steps: steps.map(([name, conclusion], index) => ({ name, conclusion, started_at: `${time(index, 0)}Z`, completed_at: `${time(index, 2)}Z` })) });
+      };
+      (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation((_file: string, args: string[], _opts: unknown, callback: (err: Error | null, stdout?: string) => void) => {
+        try { callback(null, answer(args)); } catch (err) { callback(err as Error); }
+      });
+    });
+
+    const readPrFacts = async () => facts({ checks: 'red', testChecks: run.jobs.length > 0 ? 'red' : 'pending' });
+    const checkRun = (job: FakeJob = setupJob()) => relayCiFailureFeedback({ ...relayOpts, trigger: { name: job.name, conclusion: 'failure', jobId: job.id } }, { readPrFacts });
+    const suiteEnd = () => {
+      if (run.attempt === 1) run.status = 'completed';
+      return relayCiFailureFeedback({ ...relayOpts, source: 'check_suite', finishedSuiteId: 5 }, { readPrFacts });
+    };
+    const expectSilence = () => {
+      expect(mockMessageAgent).not.toHaveBeenCalled();
+      expect(mockDeliverVerificationFeedback).not.toHaveBeenCalled();
+      expect(mockWriteFeedbackFile).not.toHaveBeenCalled();
+      expect(failedEntries()).toEqual([]);
+      expect(runArtifacts()).toEqual([]);
+    };
+
+    it('says nothing at the check run, runs the jobs again when the suite ends, and counts no attempt', async () => {
+      expect(await checkRun()).toEqual({ agentMessageSent: false, setup: 'held' });
+      expect(run.posts).toBe(0);
+      expect(await suiteEnd()).toEqual({ agentMessageSent: false, setup: 'rerun' });
+      expect(run.posts).toBe(1);
+      expectSilence();
+    });
+
+    it('asks once when the suite event comes twice, and stays silent for a late event of a job it ran again', async () => {
+      await suiteEnd();
+      await suiteEnd();
+      await checkRun();
+      expect(run.posts).toBe(1);
+      expectSilence();
+    });
+
+    it('asks once when the answer of the request is lost', async () => {
+      vi.useFakeTimers();
+      run.post = () => { run.attempt = 2; run.status = 'queued'; throw new Error('socket hang up'); };
+      const done = suiteEnd();
+      await vi.runAllTimersAsync();
+      expect(await done).toEqual({ agentMessageSent: false, setup: 'rerun' });
+      expect(run.posts).toBe(1);
+      expectSilence();
+    });
+
+    it('reports the second attempt once, not as a failure of the test gate', async () => {
+      run.attempt = 2;
+      const result = await checkRun();
+      expect(result).toEqual({ agentMessageSent: true, feedbackPath: expect.any(String) });
+      await suiteEnd();
+
+      expect(run.posts).toBe(0);
+      expect(mockMessageAgent).toHaveBeenCalledTimes(1);
+      expect(mockMessageAgent.mock.calls[0]![1]).toBe(
+        'SPECIALIST FEEDBACK: ci-monitor: the setup of test-shard (1/4) failed at the network for PAN-1801. No test ran.\n\n'
+        + `MUST READ: ${result.feedbackPath}`);
+      const body = mockWriteFeedbackFile.mock.calls[0]![0].markdownBody as string;
+      expect(body).toContain('```\nsetup failed: network\n');
+      expect(body).toContain('Your code is not at fault');
+      expect(body).toContain('Overdeck already ran them again once. Run them again with `gh run rerun 900 --failed --repo test-owner/test-repo`.');
+      expect(body).not.toContain('Fix the failing checks');
+      expect(body).not.toContain('is the verification test gate');
+      expect(mockDeliverVerificationFeedback).not.toHaveBeenCalled();
+      expect(failedEntries()).toEqual([]);
+      expect(runArtifacts()).toEqual([]);
+    });
+
+    it('reports a rerun that GitHub refused three times, with the reason', async () => {
+      vi.useFakeTimers();
+      run.post = () => { throw new Error('HTTP 403: Resource not accessible'); };
+      const done = suiteEnd();
+      await vi.runAllTimersAsync();
+      expect(await done).toMatchObject({ agentMessageSent: true });
+      expect(run.posts).toBe(3);
+      expect(mockWriteFeedbackFile.mock.calls[0]![0].markdownBody).toContain('Overdeck could not run them again: HTTP 403: Resource not accessible.');
+      expect(failedEntries()).toEqual([]);
+    });
+
+    it('reports nothing about a second attempt to an issue without a work agent', async () => {
+      run.attempt = 2;
+      mockGetAgentStateSync.mockReturnValue(null);
+      expect(await checkRun()).toEqual({ agentMessageSent: false });
+      expect(mockWriteFeedbackFile).not.toHaveBeenCalled();
+    });
+
+    it('reports a red test beside a setup failure as today, and runs nothing again', async () => {
+      run.jobs = [setupJob(), redTest];
+      expect(await suiteEnd()).toMatchObject({ testGateFailed: true, cycleCount: 1 });
+      expect(run.posts).toBe(0);
+      expect(mockDeliverVerificationFeedback).toHaveBeenCalledTimes(1);
+      expect(failedEntries()).toHaveLength(1);
+      const body = mockWriteFeedbackFile.mock.calls[0]![0].markdownBody as string;
+      expect(body).toContain('### test-shard (1/4)\n\nJob log: `gh api repos/test-owner/test-repo/actions/jobs/11/logs`  \n```\nsetup failed: network\n');
+      expect(body).toContain('FAIL  tests/a.test.ts > a');
+      expect(body).toContain('Fix the failing checks');
+    });
+
+    it('reports a checkout of a missing ref as today, although the step ran', async () => {
+      run.jobs = [setupJob("fatal: couldn't find remote ref refs/heads/x")];
+      expect(await suiteEnd()).toMatchObject({ testGateFailed: true, cycleCount: 1 });
+      expect(run.posts).toBe(0);
+      expect(mockWriteFeedbackFile.mock.calls[0]![0].markdownBody).toContain('Fix the failing checks');
+    });
+  });
 });
 
 describe('PAN-4534: failures come from the head\'s check runs, with the failing test named', () => {

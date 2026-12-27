@@ -10,6 +10,7 @@ import { dirname, join, matchesGlob, normalize } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { withoutAggregateChecks } from '../../src/lib/cloister/ci-check-run-failures.js';
+import { COLLECTOR_STEP, SETUP_FAILED_STEP } from '../../src/lib/cloister/ci-setup-failure.js';
 
 const root = join(import.meta.dirname, '..', '..');
 interface Step { id?: string; name?: string; if?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
@@ -139,9 +140,6 @@ describe('jobs that a pull request can skip', () => {
     expect(inputs.filter((file) => !covered('install', file))).toEqual([]);
   });
 });
-
-const SETUP_FAILED_STEP = 'setup failed: network';
-const COLLECTOR_STEP = 'The jobs it needs passed';
 
 describe('a job whose setup failed at the network says so (PAN-7556)', () => {
   const PULL_REQUEST_WORKFLOWS = ['ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'okf-vendor-pin.yml'];
