@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-7662",
+  "created": "2026-12-27T21:17:12Z",
+  "updated": "2026-12-27T21:42:54.835Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A head event has all suites of its commit, because the refill reads them. A suite event has one.",
+      "recordedAt": "2026-12-27T21:17:12Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A project whose refill never succeeds keeps no new state.",
+      "mitigation": "Then the older one is shown with its time, which is what is known."
+    }
+  ],
+  "items": {
+    "quiet": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    },
+    "quiet.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    },
+    "quiet.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    },
+    "quiet.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    },
+    "say": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    },
+    "say.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    },
+    "say.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    },
+    "strip": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    },
+    "strip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    },
+    "strip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
+    }
+  }
+}
