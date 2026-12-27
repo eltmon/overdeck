@@ -923,8 +923,11 @@ export function foldActivityFeed(
 const JOURNAL_TEXT: Readonly<Record<string, string>> = {
   "verification.passed": "Verification passed.",
   "verification.started": "Verification started.",
+  "verification.deferral-escalated": "Checks could not run and need you.",
+  "planning.finalized": "Planning finished.",
   "review.requested": "Review requested.",
   "review.dispatched": "Review agent started.",
+  "review.stall-escalated": "Review stalled and needs you.",
   "handoff.requested": "Work agent start requested.",
   "handoff.deferred": "The work agent could not start yet. Overdeck will try again.",
   "handoff.retried": "Overdeck tried to start the work agent again.",
@@ -934,6 +937,7 @@ const JOURNAL_TEXT: Readonly<Record<string, string>> = {
   "feedback.followup_filed": "A follow-up issue was filed for the remaining review comments.",
   "feedback.followup_settled": "All review comments were settled before the merge.",
   "conflict.repair-requested": "Overdeck asked the work agent to fix a merge conflict.",
+  "conflict.repair-escalated": "Conflict repair needs you.",
   "merge.repair-requested": "Overdeck asked the work agent to merge main, because GitHub refused the merge.",
   "blocked.woken": "The blocker finished.",
   "merge.attempted": "Merge started.",
@@ -1004,7 +1008,13 @@ export function buildIssueTimeline(
       at,
       kind: "stage",
       stage: moved ? (trail[trail.length - 1]?.stage ?? null) : null,
-      text: wasReset ? "The issue was reset." : changed && issue ? issue.summary : journalText(entry?.type ?? event.type),
+      // A journal entry can change a row that words something else, such as an open question or an alert:
+      // the row's sentence is about this entry only when their times are equal (PAN-7594).
+      text: wasReset
+        ? "The issue was reset."
+        : changed && issue && (!entry || issue.at === at)
+          ? issue.summary
+          : journalText(entry?.type ?? event.type),
       details: entry ? (str(entry.data.error) ?? str(entry.data.reason) ?? str(entry.data.note) ?? str(entry.data.answer) ?? str(entry.data.summary)) : null,
       level: "info",
       source: entry?.source ?? null,
