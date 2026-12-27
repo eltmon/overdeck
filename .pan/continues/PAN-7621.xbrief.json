@@ -1,0 +1,66 @@
+{
+  "version": "1",
+  "issueId": "PAN-7621",
+  "created": "2026-12-27T16:28:25Z",
+  "updated": "2026-12-27T16:31:57.058Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The price: a ticket that is reopened, and whose event is lost, can show as closed for up to 15 minutes. It is only shown and ordered by this.",
+      "recordedAt": "2026-12-27T16:28:25Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Expected: 5 looks fewer in a start like that of 11:16:31, none in the other five. In normal operation 5 requests fewer for each gather after a changed ticket.",
+      "recordedAt": "2026-12-27T16:28:25Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A reopened ticket is left out.",
+      "mitigation": "An answer of GitHub for the changes since the kept list names it, and so does its event."
+    }
+  ],
+  "items": {
+    "rests": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:31:57.058Z"
+    },
+    "rests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:31:57.058Z"
+    },
+    "rests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:31:57.058Z"
+    },
+    "rests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:31:57.058Z"
+    },
+    "rests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:31:57.058Z"
+    },
+    "rests.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:31:57.058Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:31:57.058Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:31:57.058Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:31:57.058Z"
+    }
+  }
+}
