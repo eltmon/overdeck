@@ -264,6 +264,49 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(github.count(from, Infinity, 'graphql')).toBe(1);
   });
 
+  describe('the runs of main after a merge (PAN-7561)', () => {
+    const reads = () => github.restPaths().filter((path) => path.includes('/actions/')).length;
+    let updated = 0;
+    const event = (suite: number, file: string, sha: string, status: string, conclusion: string | null) => {
+      const at = new Date(Date.now() + (updated += 1)).toISOString();
+      noteGitHubWebhook('workflow_run', { action: status, repository, workflow_run: { event: 'push', check_suite_id: suite, head_sha: sha, head_branch: 'main', path: `.github/workflows/${file}`, status, conclusion, created_at: at, updated_at: at } } as never);
+    };
+    const pulse = async (sha: string, rollup: string) => {
+      github.repositories.get('o/r')!.head = { sha, rollup };
+      await vi.advanceTimersByTimeAsync(16 * MINUTE);
+      return reads();
+    };
+    beforeEach(async () => {
+      await started();
+      await vi.advanceTimersByTimeAsync(1_000);
+      noteGitHubWebhook('pull_request', { action: 'opened', repository, pull_request: pullRequest }); // Webhooks arrive.
+      await Promise.all([githubStateSource().readCi('o/r', 'main'), vi.advanceTimersByTimeAsync(1_000)]);
+      expect(reads()).toBe(1);
+    });
+
+    it.each([['all events came', true, 1], ['the last event got lost', false, 2]])('%s', async (_name, allCame, times) => {
+      noteGitHubWebhook('push', { repository, ref: 'refs/heads/main', after: 'main-2' });
+      event(9, 'ci.yml', 'main-2', 'in_progress', null);
+      expect(await pulse('main-2', 'PENDING')).toBe(1);
+      if (allCame) event(9, 'ci.yml', 'main-2', 'completed', 'success');
+      expect(await pulse('main-2', 'SUCCESS')).toBe(times);
+    });
+
+    it('the end of one workflow got lost, and another one failed', async () => {
+      event(9, 'ci.yml', 'main-2', 'in_progress', null);
+      event(10, 'guard.yml', 'main-2', 'completed', 'failure');
+      expect(await pulse('main-2', 'PENDING')).toBe(1);
+      expect(await pulse('main-2', 'FAILURE')).toBe(2);
+    });
+
+    it('a commit runs again, and the end of that got lost', async () => {
+      event(9, 'ci.yml', 'main-1', 'in_progress', null);
+      expect(await pulse('main-1', 'PENDING')).toBe(1);
+      // The state is the one of the first read again.
+      expect(await pulse('main-1', 'SUCCESS')).toBe(2);
+    });
+  });
+
   it('a busy hour with webhooks: eight agents push, get checked and reviewed all the time', async () => {
     const names = Array.from({ length: 8 }, (_, index) => `o/busy${index}`);
     for (const name of names) github.add(name, { prs: [{ number: 7 }], checks: { 'sha-7': [{ id: 1, name: 'lint', status: 'completed', conclusion: 'success' }] } });
