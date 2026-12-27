@@ -64,7 +64,7 @@ interface FullRead {
   named: number[];
   /** The rows are shown and right but for a deleted one, so it takes its time. */
   isSlow: boolean;
-  /** From when to when it needed pages of one moment. Their border moves when an issue changes, and then one is in neither. */
+  /** From when to when an issue may be missing: it needed pages of one moment, and their border moves when an issue changes. */
   paged?: Array<readonly [from: string, to: string]>;
 }
 
@@ -93,6 +93,12 @@ function positionAfter({ since, page }: IssueQuestion, { updated }: IssuePiece):
   return Number.isFinite(end) && (since === undefined || end > Date.parse(since)) ? { since: new Date(end).toISOString(), page: 1 } : { since, page: page + 1 };
 }
 
+/** Every moment. */
+const ALWAYS = ['1970-01-01T00:00:00Z', '9999-01-01T00:00:00Z'] as const;
+
+/** One that the version before saved says only that it had pages, and not of when. */
+const withSpans = ({ hadPages, ...reading }: FullRead & { hadPages?: boolean }): FullRead => (hadPages ? { ...reading, paged: [ALWAYS] } : reading);
+
 function isFullRead(value: unknown): value is FullRead {
   const read = value as Partial<FullRead> | null | undefined;
   return (read?.list === 'open' || read?.list === 'closed') && Number.isInteger(read.page) && Number.isFinite(read.startedAt)
@@ -113,7 +119,7 @@ export class IssueCursors {
       if (!Number.isFinite(Date.parse(cursor?.since)) || !Number.isFinite(cursor.fullAt)) continue;
       this.cursors.set(repository, {
         since: cursor.since, fullAt: cursor.fullAt, coveredAt: Number.isFinite(cursor.coveredAt) ? cursor.coveredAt! : cursor.fullAt,
-        ...(Number.isInteger(cursor.page) ? { page: cursor.page } : {}), ...(isFullRead(cursor.reading) ? { reading: cursor.reading } : {}),
+        ...(Number.isInteger(cursor.page) ? { page: cursor.page } : {}), ...(isFullRead(cursor.reading) ? { reading: withSpans(cursor.reading) } : {}),
       });
     }
   }
@@ -211,9 +217,10 @@ export class IssueCursors {
     if (!reading || !answer) return false;
     reading.named.push(...answer.numbers);
     reading.newest = newest([reading.newest, ...answer.updated]);
+    // What a border that moved hides stood right before the first one of this page, and can be later than all of the page before it.
+    if (question.page > 1) (reading.paged ??= []).push([question.since ?? ALWAYS[0], answer.updated[0] ?? ALWAYS[1]]);
     if (answer.isFull) {
       Object.assign(reading, positionAfter(question, answer));
-      if (reading.page > 1) (reading.paged ??= []).push([question.since ?? '', newest(answer.updated) ?? '']);
       return true;
     }
     if (reading.list === 'open') {

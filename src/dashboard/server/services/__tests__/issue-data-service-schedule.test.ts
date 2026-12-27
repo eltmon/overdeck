@@ -887,8 +887,17 @@ describe('IssueDataService polling (PAN-7396)', () => {
           const open = failAfter(0, limited);
           await vi.advanceTimersByTimeAsync(MINUTE);
           expect(limited).toHaveBeenCalledTimes(1);
-          open();
-          await vi.advanceTimersByTimeAsync(4 * MINUTE);
+          // The pause ends, and a real failure follows: it is the first one, and waits 15 minutes.
+          const failed = vi.fn(() => Object.assign(new Error('Not Found'), { status: 404, response: { headers: {} } }));
+          failAfter(0, failed);
+          await vi.advanceTimersByTimeAsync(2 * MINUTE);
+          expect(failed).toHaveBeenCalledTimes(1);
+          await vi.advanceTimersByTimeAsync(11 * MINUTE);
+          expect(failed).toHaveBeenCalledTimes(1);
+          await vi.advanceTimersByTimeAsync(7 * MINUTE);
+          expect(failed).toHaveBeenCalledTimes(2);
+          failAfter(Infinity);
+          await vi.advanceTimersByTimeAsync(HOUR);
           expect(ids(service).filter((id) => id.startsWith('C-'))).toHaveLength(249);
         });
 
