@@ -179,6 +179,33 @@ export const DerivedCloseOut = Schema.Struct({
 })
 export type DerivedCloseOut = typeof DerivedCloseOut.Type
 
+/**
+ * PAN-7616: the steps of an issue on its way to closed. `start`: planned, waits for a start. `tests`, `merge`,
+ * `restart` and `closing` wait for the thing they name; in `plan`, `build` and `review` somebody works.
+ */
+export const IssueStep = Schema.Literals(["plan", "start", "build", "review", "tests", "merge", "restart", "closing"])
+export type IssueStep = typeof IssueStep.Type
+
+/** One stay in a step. The moments are epoch ms; a duration would change the state with every read. */
+export const IssueStepSpan = Schema.Struct({
+  step: IssueStep,
+  /** `null`: not known. Only on the present span. */
+  from: Schema.NullOr(Schema.Number),
+  /** Absent on the present span. */
+  to: Schema.optional(Schema.Number),
+  /** On `tests`: nobody knows when they passed, so the wait for the merge is in this span too. */
+  includesMerge: Schema.optional(Schema.Literal(true)),
+})
+export type IssueStepSpan = typeof IssueStepSpan.Type
+
+export const DerivedIssueTimes = Schema.Struct({
+  /** Oldest first. */
+  spans: Schema.Array(IssueStepSpan),
+  /** By step: the median time (ms) of one stay in it, from the merged issues of the project. A step with too few of them is absent. */
+  usual: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
+})
+export type DerivedIssueTimes = typeof DerivedIssueTimes.Type
+
 /** Everything the dashboard needs to render an issue's pipeline position. */
 export const DerivedIssueState = Schema.Struct({
   issueId: Schema.String,
@@ -228,6 +255,8 @@ export const DerivedIssueState = Schema.Struct({
   ticket: Schema.optional(DerivedTicket),
   /** PAN-7452: present only while `state` is `merged`; absent while it is not known. */
   closeOut: Schema.optional(DerivedCloseOut),
+  /** PAN-7616: how long the issue was in each step. Absent in the backlog, and 24 hours after the issue closed. */
+  times: Schema.optional(DerivedIssueTimes),
   /**
    * PAN-7198: work went on and no plan was found. `missing`: the workspace is
    * here and has none. `unrecorded`: none on disk or on the remote default
