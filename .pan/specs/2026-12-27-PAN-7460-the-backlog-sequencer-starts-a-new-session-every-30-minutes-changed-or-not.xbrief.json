@@ -1,0 +1,333 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T00:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7460: The backlog sequencer starts a new session every 30 minutes, changed or not",
+    "updated": "2026-12-27T00:26:36.807Z"
+  },
+  "plan": {
+    "id": "pan-7460",
+    "title": "The backlog sequencer starts a new session every 30 minutes, changed or not",
+    "status": "running",
+    "uid": "f2ea0b45-fe5a-4f66-91cc-ba186b7dfe89",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T00:20:00Z",
+    "updated": "2026-12-27T00:26:36.807Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7460",
+        "label": "PAN-7460",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "backlog",
+      "sequencer",
+      "cost"
+    ],
+    "narratives": {
+      "Problem": "Automatic sequencer passes start about 25 times a day, because the pause is 30 minutes, a restart clears it, and a comment or a workflow label counts as a change; only 1 of 147 sequence commits changed which issue came next.",
+      "Proposal": "Pause 4 hours from the last pass as recorded on disk, compare only facts that can change the order, and run early for an urgent new issue or when nothing is left to start.",
+      "NonGoals": "- No placing of unranked issues by rule in pickup, the forecast, the order-book builder or the Backlog page: an urgent new issue triggers a pass (PRD D-4).\n- No early pass while the only issues left wait for a dependency, a code area or a lane; they start when the issue before them lands (PRD D-5).\n- No early pass for a label or priority change on an issue that is already ranked; it waits for the next pass.\n- No change to the content, model or session start of a pass: the 102 K tokens a pass reads first stay as they are.\n- No new setting, flag or environment variable for the pause.\n- No change to the regenerate route, to the Backlog page, or to the Flywheel skill and role prompts.\n- No polling timer, and no GitHub request to detect a change."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The pause is 4 hours, not longer.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The time of the last pass comes from disk, and a pass a person started counts.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Only an open issue's id, title, body, priority and order-relevant labels count as a change; closing an issue counts.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "An urgent new issue triggers a pass instead of being placed by rule; P2 counts as urgent.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "'Nothing left that can start' runs a pass only when the pass can fill the list, or once each time the list runs out.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "An early pass keeps 30 minutes from the last pass.",
+        "rationale": "PRD D-6"
+      }
+    ],
+    "items": [
+      {
+        "id": "order-key",
+        "title": "Compare only what can change the order",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7460",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/backlog-input.ts",
+            "src/lib/backlog/sequence-io.ts",
+            "src/lib/backlog/backlog-scratch.ts",
+            "src/lib/backlog/sequencer-agent.ts",
+            "src/lib/backlog/__tests__/backlog-input.test.ts",
+            "src/lib/backlog/__tests__/spawn-sequencer.test.ts",
+            "src/lib/backlog/__tests__/sequencer-agent.test.ts",
+            "src/lib/backlog/__tests__/write-sequence.test.ts",
+            "src/lib/backlog/__tests__/backlog-scratch.test.ts",
+            ".gitignore",
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/XBRIEF.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/backlog-input.test.ts src/lib/backlog/__tests__/spawn-sequencer.test.ts src/lib/backlog/__tests__/sequencer-agent.test.ts src/lib/backlog/__tests__/write-sequence.test.ts src/lib/backlog/__tests__/backlog-scratch.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7460.md: replace the manifest comparison of skipWhenUnchanged with a hash of the facts that can change the order."
+        },
+        "items": [
+          {
+            "id": "order-key.ac1",
+            "title": "Given only updatedAt, a workflow label, a pickup label, a workspace, a PRD or a spec changed since the last submitted pass, when an automatic pass is due, then spawnSequencerAgent returns null and spawns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-key.ac2",
+            "title": "Given an issue was added or closed, or a title, body, priority or any other label (for example blocks-main) changed, when an automatic pass is due, then spawnSequencerAgent spawns a pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-key.ac3",
+            "title": "Given a pass started but never submitted a ranking, when the next automatic pass is due with the same facts, then it still spawns, because only a sequencer write records the examined order key; an operator edit records none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-key.ac4",
+            "title": "Given the spawn fails, then the earlier manifest.json and order-key.txt are on disk again, and .pan/backlog/.gitignore contains order-key.txt and examined-order-key.txt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-key.ac5",
+            "title": "docs/BACKLOG-SEQUENCING.md names the two key files in the \"Backlog dir\" bullet, and docs/XBRIEF.md shows which changes count for an automatic pass instead of a manifest difference",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pause-four-hours",
+        "title": "Pause 4 hours between automatic passes, also across a restart",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7460",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/backlog-auto-trigger.ts",
+            "src/lib/backlog/__tests__/backlog-auto-trigger.test.ts",
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/XBRIEF.md",
+            "features/flywheel.mdx",
+            "changelog.d/pan-7460.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/backlog-auto-trigger.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "backlog-auto-trigger.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7460.md: raise the pause to 4 hours and read the time of the last pass from disk instead of module memory."
+        },
+        "items": [
+          {
+            "id": "pause-four-hours.ac1",
+            "title": "Given a pass ran less than 4 hours ago, when backlog changes arrive, then they collapse into one automatic pass that spawns at the end of the 4 hours (fake timers)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-four-hours.ac2",
+            "title": "Given the dashboard restarted inside the pause, when a change arrives, then no pass spawns before the 4 hours since the last pass are over, whether the time comes from the agent row or from the examined manifest file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-four-hours.ac3",
+            "title": "Given a person started the last pass, then the 4 hours count from that pass; given getSequencerStartFailure reports that the last start failed, then that start does not count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-four-hours.ac4",
+            "title": "Given a change arrives for a project while fire is still reading the last pass time, then its newer timer survives and is not replaced by the end of the pause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-four-hours.ac5",
+            "title": "Then features/flywheel.mdx, docs/BACKLOG-SEQUENCING.md and docs/XBRIEF.md state 4 hours, counted from the last pass and kept across a restart, and none of them contains a 30-minute window for automatic passes; changelog.d/pan-7460.md contains the entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "early-pass",
+        "title": "Run early for an urgent new issue and when nothing is left to start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7460",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/early-pass.ts",
+            "src/lib/backlog/backlog-auto-trigger.ts",
+            "src/lib/backlog/__tests__/early-pass.test.ts",
+            "src/lib/backlog/__tests__/backlog-auto-trigger.test.ts",
+            "src/lib/backlog/__tests__/spawn-sequencer.test.ts",
+            "docs/BACKLOG-SEQUENCING.md",
+            "features/flywheel.mdx",
+            "changelog.d/pan-7460.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/early-pass.test.ts src/lib/backlog/__tests__/backlog-auto-trigger.test.ts src/lib/backlog/__tests__/spawn-sequencer.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7460.md: add early-pass.ts and let fire start a pass inside the pause when it returns a reason."
+        },
+        "items": [
+          {
+            "id": "early-pass.ac1",
+            "title": "Given a pass ran one hour ago, when an open issue that is not ranked has priority 1 or 2 or a label blocks-main, critical, urgent, p0, p1 or p2, then a pass spawns after the 30-second debounce and the reason is logged; a ranked, parked, vetoed or in-pipeline issue spawns none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "early-pass.ac2",
+            "title": "Given nothing can start and no issue waits for a slot, when an open issue that is not ranked passes the pickup gate, then a pass spawns after the debounce",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "early-pass.ac3",
+            "title": "Given an earlier check saw a candidate and now none is left (none startable, none waiting, no order-book item), when an order-relevant change arrives, then one pass spawns, and no further one for that reason until a check has seen a candidate again; a spawn skipped as unchanged does not use up that one pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "early-pass.ac4",
+            "title": "Given the last pass started less than 30 minutes ago, when an early reason exists, then the pass spawns 30 minutes after that pass; given no reason exists or the check throws, then the pass is held to the end of the 4 hours",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "early-pass.ac5",
+            "title": "Given a pass ran one minute ago and nothing changed, when a person starts a pass (spawnSequencerAgent without skipWhenUnchanged, as the regenerate route calls it), then it spawns at once; features/flywheel.mdx and docs/BACKLOG-SEQUENCING.md show the rules for an early pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "order-key",
+        "to": "pause-four-hours",
+        "type": "blocks"
+      },
+      {
+        "from": "pause-four-hours",
+        "to": "early-pass",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7460-the-backlog-sequencer-starts-a-new-session-every-30-minutes-changed-or-not.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

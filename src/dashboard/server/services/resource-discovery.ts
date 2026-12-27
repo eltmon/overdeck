@@ -142,7 +142,7 @@ function deriveStateLabel(
   membership?: PipelineMembership,
 ): string {
   const trackerState = issue.trackerState ?? '';
-  if (membership?.bucket === 'post_merge_limbo') return 'Merged — Needs Close-Out';
+  if (membership?.bucket === 'post_merge_limbo') return 'Merged — Close-Out Pending';
   if (membership?.lenses.L3_issueOpen === false) {
     return hasTmux ? 'Closed' : 'Done';
   }

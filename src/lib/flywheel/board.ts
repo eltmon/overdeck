@@ -24,6 +24,7 @@ import type {
   IssueAttention,
   IssueState,
 } from '@overdeck/contracts';
+import { paneAgentKey } from '@overdeck/contracts';
 
 import { isFlywheelStartedBy } from '../agents/provenance.js';
 import type { PipelineJournalEntry, PipelineJournalEntryType } from '../cloister/pipeline-journal.js';
@@ -362,7 +363,7 @@ function cardState(state: BackendPane['state'] | undefined): FlywheelCardAgent['
 }
 
 function conversationForPane(pane: BackendPane, conversations: readonly BoardConversation[]): string {
-  const key = pane.agentId ?? pane.terminalId ?? pane.id;
+  const key = paneAgentKey(pane);
   const match = conversations.find((conv) => conv.tmuxSession === key || `conv-${conv.name}` === key || conv.name === key);
   return match?.name ?? key.replace(/^conv-/, '');
 }

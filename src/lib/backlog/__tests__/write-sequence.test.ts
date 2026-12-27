@@ -324,6 +324,8 @@ describe('writeSequenceMd change detection (PAN-5357)', () => {
   const seqPath = () => join(tmpDir, '.pan/backlog/sequence.md');
   const manifestPath = () => join(tmpDir, '.pan/backlog/manifest.json');
   const examinedPath = () => join(tmpDir, '.pan/backlog/examined-manifest.json');
+  const keyPath = () => join(tmpDir, '.pan/backlog/order-key.txt');
+  const examinedKeyPath = () => join(tmpDir, '.pan/backlog/examined-order-key.txt');
 
   beforeEach(() => {
     tmpDir = mkdtempSync(join(tmpdir(), 'sequence-changedetect-test-'));
@@ -416,6 +418,29 @@ describe('writeSequenceMd change detection (PAN-5357)', () => {
 
     expect(result).toEqual({ written: false });
     expect(readFileSync(examinedPath(), 'utf-8')).toBe('[{"id":"PAN-2"}]');
+  });
+
+  it('an AI write copies order-key.txt to examined-order-key.txt, also when the ranking is unchanged (PAN-7460)', () => {
+    mkdirSync(join(tmpDir, '.pan/backlog'), { recursive: true });
+    writeFileSync(keyPath(), 'key-one', 'utf-8');
+
+    writeSequenceMd(tmpDir, SAMPLE_DOC);
+    expect(readFileSync(examinedKeyPath(), 'utf-8')).toBe('key-one');
+
+    writeFileSync(keyPath(), 'key-two', 'utf-8');
+    const result = writeSequenceMd(tmpDir, { ...SAMPLE_DOC, generatedAt: '2026-06-20T00:00:00Z' });
+
+    expect(result).toEqual({ written: false });
+    expect(readFileSync(examinedKeyPath(), 'utf-8')).toBe('key-two');
+  });
+
+  it('an operator edit records no examined order key (PAN-7460)', () => {
+    mkdirSync(join(tmpDir, '.pan/backlog'), { recursive: true });
+    writeFileSync(keyPath(), 'key-one', 'utf-8');
+
+    writeSequenceMd(tmpDir, SAMPLE_DOC, { operatorEdit: true });
+
+    expect(existsSync(examinedKeyPath())).toBe(false);
   });
 
   it('an operator edit never writes examined-manifest.json', () => {

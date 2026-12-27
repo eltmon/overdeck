@@ -203,7 +203,7 @@ describe('shared model list: OpenCode rows (PAN-4918 D-6a, D-9, D-10)', () => {
     const user = userEvent.setup();
     render(<LoadedSelect onChange={onChange} />);
     await waitFor(() => expect(screen.getByRole('button', { name: /Claude Sonnet 5/ })).toBeInTheDocument());
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy')));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'), expect.anything()));
     await user.click(screen.getByRole('button', { name: /Claude Sonnet 5/ }));
     return user;
   }
@@ -240,6 +240,47 @@ describe('shared model list: OpenCode rows (PAN-4918 D-6a, D-9, D-10)', () => {
     }];
     render(<ModelSelect value="gemini-4-neon" onChange={vi.fn()} groups={shared} label="Model" selectedHarness="antigravity" />);
     expect(screen.getByRole('button', { name: /Gemini 4 Neon — Antigravity/ })).toBeInTheDocument();
+  });
+
+  describe('with other pickers and saves (PAN-7440)', () => {
+    const LISTS = ['available-models', 'harness-policy', 'openrouter/models'];
+    /** The lists that were asked for, in order of name. */
+    const asked = () => vi.mocked(globalThis.fetch).mock.calls.map(([url]) => LISTS.find((list) => String(url).includes(list))).filter(Boolean).sort();
+    const picker = <LoadedSelect onChange={vi.fn()} />;
+
+    it('asks for each list once', async () => {
+      stubFetch();
+      invalidateAvailableModelsCache();
+      render(<>{picker}{picker}</>);
+      await waitFor(() => expect(screen.getAllByRole('button', { name: /Claude Sonnet 5/ })).toHaveLength(2));
+      expect(asked()).toEqual(LISTS);
+    });
+
+    it('asks again after a save, and keeps the answer from after it, although the older one comes last', async () => {
+      stubFetch();
+      const served = globalThis.fetch;
+      const lists: Array<(name: string) => void> = [];
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url.includes('available-models')
+        ? new Promise((resolve) => { lists.push((name) => resolve({ json: async () => ({ anthropic: [{ id: 'claude-sonnet-5', name, costPer1MTokens: 3 }] }) })); })
+        : served(url, init))));
+
+      invalidateAvailableModelsCache();
+      const before = render(picker);
+      await waitFor(() => expect(lists).toHaveLength(1));
+      before.unmount();
+      invalidateAvailableModelsCache(); // the save
+      const after = render(picker);
+      await waitFor(() => expect(lists).toHaveLength(2));
+      lists[1]!('Saved state');
+      expect(await screen.findByRole('button', { name: /Saved state/ })).toBeInTheDocument();
+      after.unmount();
+
+      lists[0]!('Old state');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      render(picker);
+      expect(await screen.findByRole('button', { name: /Saved state/ })).toBeInTheDocument();
+      expect(lists).toHaveLength(2);
+    });
   });
 });
 

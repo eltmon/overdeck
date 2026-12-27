@@ -247,6 +247,8 @@ test.describe('PAN-6650 top-bar TTS control', () => {
 
   test('the real route reports TTS off on a fresh home and keeps a mute across a reload', async ({ browser }) => {
     const { context, page } = await newPage(browser, DESKTOP);
+    // A page start takes this answer from the combined route, and this test is about the own one.
+    await pollStatusRoutes(page);
     await loadAndExpectState(page, () => page.goto(`${dashboard.baseUrl}/`), 'off');
     await expect(page.getByTestId('topbar-tts-mute')).toHaveCount(0);
 

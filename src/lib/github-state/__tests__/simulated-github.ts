@@ -5,6 +5,9 @@
  *
  * It holds the ETags itself. A test that uses the real `github-rest.js` mocks
  * `commitEtags` and `forgetEtags` onto `etags`, as `reader.test.ts` does.
+ *
+ * `answerGraphql` and `answerRest` answer without the door and count nothing, for a test
+ * that has the real doors above them (PAN-7438).
  */
 import type { GitHubRestRequest, GitHubRestResult } from '../../github-quota/github-rest.js';
 import { networkCall } from '../../network/network-call.js';
@@ -32,6 +35,8 @@ export interface SimulatedRepository {
   issuesAt: string | null;
   issues?: SimulatedIssue[];
   head: { sha: string; rollup: string | null };
+  /** The id of `.github/workflows` on the default branch; null without the folder, `unsaid` when GitHub does not answer it. */
+  workflows?: string | null;
   /** Check runs by commit. The rollup of a commit is judged from these, advisory checks included. */
   checks: Record<string, SimulatedCheck[]>;
   /** A required status that nobody reports: GitHub rolls the commit up as expected, and has no row for it. */
@@ -79,20 +84,27 @@ export class SimulatedGitHub {
   }
 
   readonly graphql = (query: string, signal?: AbortSignal): Promise<{ data: unknown; errors: unknown }> => {
-    const targets = [...query.matchAll(/^r(\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{(.*)\}$/gm)]
-      .map(([, index, owner, name, body]) => ({ alias: `r${index}`, repository: `${owner}/${name}`, body: body! }));
-    return this.#send({ kind: 'graphql', path: 'graphql', repositories: targets.map((target) => target.repository) }, signal, () => {
-      const errors: unknown[] = [];
-      const data: Record<string, unknown> = { rateLimit: { cost: 1, remaining: 4_999, limit: 5_000, resetAt: DEFAULT_TIME } };
-      for (const { alias, repository, body } of targets) {
-        const found = this.repositories.get(repository.toLowerCase());
-        const reason = found ? found.unreadable : `Could not resolve to a Repository with the name '${repository}'.`;
-        data[alias] = reason === null ? this.#graphqlRepository(found!, body) : null;
-        if (reason !== null) errors.push({ type: 'NOT_FOUND', path: [alias], message: reason });
-      }
-      return { status: 200, result: { data, errors } };
-    });
+    const repositories = this.#targets(query).map((target) => target.repository);
+    return this.#send({ kind: 'graphql', path: 'graphql', repositories }, signal, () => ({ status: 200, result: this.answerGraphql(query) }));
   };
+
+  /** The answer to one pulse. */
+  answerGraphql(query: string): { data: Record<string, unknown>; errors: unknown[] } {
+    const errors: unknown[] = [];
+    const data: Record<string, unknown> = { rateLimit: { cost: 1, remaining: 4_999, limit: 5_000, resetAt: DEFAULT_TIME } };
+    for (const { alias, repository, body } of this.#targets(query)) {
+      const found = this.repositories.get(repository.toLowerCase());
+      const reason = found ? found.unreadable : `Could not resolve to a Repository with the name '${repository}'.`;
+      data[alias] = reason === null ? this.#graphqlRepository(found!, body) : null;
+      if (reason !== null) errors.push({ type: 'NOT_FOUND', path: [alias], message: reason });
+    }
+    return { data, errors };
+  }
+
+  #targets(query: string): Array<{ alias: string; repository: string; body: string }> {
+    return [...query.matchAll(/^r(\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{(.*)\}$/gm)]
+      .map(([, index, owner, name, body]) => ({ alias: `r${index}`, repository: `${owner}/${name}`, body: body! }));
+  }
 
   /** The gather's questions by number and by branch, as `gh api graphql` prints the answer. */
   readonly graphqlText = async (query: string): Promise<string> => {
@@ -116,7 +128,7 @@ export class SimulatedGitHub {
   readonly rest = <T>(request: Pick<GitHubRestRequest, 'repo' | 'path' | 'etagKey' | 'deferEtag'>): Promise<GitHubRestResult<T>> => {
     const etag = request.etagKey === undefined ? undefined : this.etags.get(request.etagKey);
     return this.#send<GitHubRestResult<T>>({ kind: 'rest', path: request.path, repositories: [request.repo], etag }, undefined, () => {
-      const answer = this.#restAnswer(request.repo, request.path);
+      const answer = this.answerRest(request.repo, request.path);
       if (answer === null) return { status: 404, result: { status: 404 } };
       const current = JSON.stringify(answer);
       if (etag === current) return { status: 304, result: { status: 304 } };
@@ -223,6 +235,7 @@ export class SimulatedGitHub {
     return {
       issues: { nodes: newestIssueAt === null ? [] : [{ updatedAt: newestIssueAt }] },
       branch,
+      ...(repository.workflows === 'unsaid' ? {} : { workflows: repository.workflows === null ? null : { oid: repository.workflows ?? 'workflows-1' } }),
       ...(body.includes(' ci:ref(') ? { ci: { ...branch, name: /refs\/heads\/([^"]+)/.exec(body)![1] } } : {}),
       open: { totalCount: open.length, nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) },
       finished: { nodes: this.#sorted(repository, false).slice(0, page('finished')).map((pr) => this.#graphqlPr(repository, pr)) },
@@ -242,7 +255,8 @@ export class SimulatedGitHub {
     };
   }
 
-  #restAnswer(name: string, path: string): { body: unknown; nextPath: string | null } | null {
+  /** The answer to a read of pull requests, checks or runs; null is a 404. */
+  answerRest(name: string, path: string): { body: unknown; nextPath: string | null } | null {
     const repository = this.repositories.get(name.toLowerCase());
     const url = new URL(path, 'https://api.github.com/');
     if (!repository || repository.unreadable !== null) return null;

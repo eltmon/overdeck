@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { applyCodexPromptMemory, CODEX_PROMPT_MEMORY_TIMEOUT_MS } from '../prompt-memory.js';
+import { applyCodexPromptMemory, createCodexTurnMemory, CODEX_PROMPT_MEMORY_TIMEOUT_MS } from '../prompt-memory.js';
 
 const BASE_URL = 'http://127.0.0.1:3011';
 
@@ -144,5 +144,50 @@ describe('applyCodexPromptMemory (PAN-5359)', () => {
     await vi.advanceTimersByTimeAsync(CODEX_PROMPT_MEMORY_TIMEOUT_MS);
 
     await expect(resultPromise).resolves.toEqual({ text: 'build it', contextChars: 0 });
+  });
+});
+
+describe('createCodexTurnMemory (PAN-7461)', () => {
+  const answers = (...statuses: number[]) => vi.fn(async (_url: string, _init?: RequestInit) =>
+    new Response(JSON.stringify({ ok: true, context: '' }), { status: statuses.shift() ?? 202 }));
+  const turnMemory = (fetchImpl: ReturnType<typeof answers>) => createCodexTurnMemory(deps({ fetchImpl: fetchImpl as unknown as typeof fetch }));
+  const sent = (fetchImpl: ReturnType<typeof answers>) =>
+    fetchImpl.mock.calls.map(([, init]) => (JSON.parse(init!.body as string) as { compacted?: boolean }).compacted);
+  const turn = { prompt: 'build it', agentId: 'conv-c1', sessionId: 's1' };
+
+  it.each([
+    { method: 'item/completed', params: { threadId: 't', item: { type: 'contextCompaction', id: 'c' } } },
+    { method: 'thread/compacted', params: { threadId: 't' } },
+  ])('reports $method once', async (notification) => {
+    const fetchImpl = answers();
+    const memory = turnMemory(fetchImpl);
+    await memory.apply(turn);
+    memory.observe({ method: 'item/completed', params: { item: { type: 'agentMessage' } } });
+    memory.observe({ method: 'turn/completed' });
+    await memory.apply(turn);
+    memory.observe(notification);
+    await memory.apply(turn);
+    await memory.apply(turn);
+    expect(sent(fetchImpl)).toEqual([undefined, undefined, true, undefined]);
+  });
+
+  it('reports it again after a failed request', async () => {
+    const fetchImpl = answers(500, 202);
+    const memory = turnMemory(fetchImpl);
+    memory.observe({ method: 'thread/compacted' });
+    await memory.apply(turn);
+    await memory.apply(turn);
+    await memory.apply(turn);
+    expect(sent(fetchImpl)).toEqual([true, true, undefined]);
+  });
+
+  it('keeps a compaction that happens while a request is running', async () => {
+    const fetchImpl = answers();
+    const memory = turnMemory(fetchImpl);
+    const running = memory.apply(turn);
+    memory.observe({ method: 'thread/compacted' });
+    await running;
+    await memory.apply(turn);
+    expect(sent(fetchImpl)).toEqual([undefined, true]);
   });
 });

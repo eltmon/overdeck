@@ -931,6 +931,14 @@ flaky-test issue is opened; the activity feed names the test instead.
    request wakes the project at the next look. If GitHub does not answer the
    question, the project counts as active. An old pull request that merges into a
    quiet red `main` is not held; its merge is the push that wakes the project.
+8. **After a restart (PAN-7437).** The patrol keeps a settled verdict, green,
+   quiet red or "no push run yet", and does not read GitHub again while the local
+   GitHub state names the same commit with the same result
+   ([GITHUB-STATE.md](GITHUB-STATE.md)). It also keeps which recovered runs it has
+   written down, so it does not load their logs again. A red that holds merges, an
+   unfinished run and a failed read are not kept: the patrol reads them after every
+   start. A merge never uses what was kept: `redMainHold` asks GitHub until the
+   patrol itself has read a red since the start.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 
@@ -1253,7 +1261,11 @@ At boot, the primary dashboard waits 30 s and then runs
 [`merged-agent-recovery.ts`](../src/lib/cloister/merged-agent-recovery.ts) once.
 For each live work or planning agent whose PR merged after the agent started or
 last resumed, it runs the handoff again. An agent started after the merge (a
-reopened issue) is left alone.
+reopened issue) is left alone. The merge comes from the
+[local GitHub state](GITHUB-STATE.md), so agents that work cost no request
+(PAN-7463). While that does not know a repository, its issues are looked at
+again every minute, at most 15 times; then the log names them. The handoff
+itself asks GitHub live before it stops anything.
 
 An issue tracked outside GitHub has no webhook to report a hand merge, so the
 dashboard also runs the
@@ -1545,7 +1557,9 @@ given and never materializes the rest of the config into the file. Four keys:
   issue with the `parked` label or an operator-paused work agent, and reads
   the pause again just before teardown (PAN-6809). It also leaves an issue open
   that a merged pull request did not finish: "Part of #n" alone, another open
-  pull request, or a pushed branch with unmerged commits (PAN-7259). `pan close`
+  pull request, or a pushed branch with unmerged commits (PAN-7259), except a
+  branch `evidence/<issue>` with only pictures and one whose content was merged
+  through another branch (PAN-7453). `pan close`
   prints the same reasons as warnings and goes on. A missed
   row leaves the issue open and posts one activity entry naming the row.
   PAN-3917 had removed automatic close-out; this restores it.

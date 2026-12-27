@@ -71,6 +71,8 @@ const costEventsTable = sqliteTable('cost_events', {
   sourceFile:  text('source_file'),
   effort:      text('effort'),
   accountKey:  text('account_key'),
+  cacheWrite1h:  integer('cache_write_1h'),
+  contextTokens: integer('context_tokens'),
 });
 
 // ── Entities ─────────────────────────────────────────────────────────────────
@@ -100,6 +102,11 @@ export const CostEvent = Schema.Struct({
   sourceFile:  Schema.NullOr(Schema.String),
   effort:      Schema.optional(Schema.NullOr(EffortLevelSchema)),
   accountKey:  Schema.optional(Schema.NullOr(Schema.String)),
+  cacheWrite1h:    Schema.optional(Schema.NullOr(Schema.Number)),
+  contextTokens:   Schema.optional(Schema.NullOr(Schema.Number)),
+  // Archive line only: cost_events has no column for these two (PAN-7459).
+  correction:      Schema.optional(Schema.Literal('cache-ttl')),
+  cacheWriteKnown: Schema.optional(Schema.Number),
   warnings:    Schema.optional(Schema.Array(Schema.Struct({
     type:     Schema.String,
     provider: Schema.NullOr(Schema.String),
@@ -493,6 +500,8 @@ export const CostResolverLive = Layer.effect(
           sourceFile:  r.sourceFile  ?? null,
           effort:      isEffortLevel(r.effort) ? r.effort : null,
           accountKey:  r.accountKey ?? null,
+          cacheWrite1h:  r.cacheWrite1h ?? null,
+          contextTokens: r.contextTokens ?? null,
         })) as ReadonlyArray<CostEvent>;
       });
 

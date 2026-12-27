@@ -443,6 +443,34 @@ Limits:
   line, and so is a project whose first numbers are still being worked out. **Export aggregates**
   stays off until every project has answered, and the file records how many projects it covers.
 
+### Claude context by role
+
+Every request sends the model its whole context: the instructions, the conversation so far and
+everything the agent has read. A larger context costs more on every request, so a role whose context
+creeps up over weeks gets slowly more expensive. Work → Analytics shows this above the delivery
+metrics, in two tables with one row per role and one column for each of the last five weeks. A week
+is the 7 days that end now, 7 days ago, and so on.
+
+| Table | What it shows |
+| --- | --- |
+| First request (median) | How much context a session of this role starts with: instructions, rules, skills and the first message. Half of the sessions that began in that week started with less. |
+| Context (average) | The average context of all requests of that week. |
+
+**Change** compares this week with the oldest week that has a value. A rise of 10 % or more is in the
+warning colour. "—" means that the week has no value.
+
+The roles are `plan`, `work`, `review` and the others Overdeck starts; `conversation` is a Claude Code
+conversation you started yourself. One line below the tables gives this week's advisor calls with their
+tokens and cost (see [Costs and spend](/features/costs#api-prices-not-your-plan-bill)).
+
+Limits:
+
+- Only Claude Code sessions are counted. Subagents and advisor calls are left out, because they start
+  with a small context of their own and would pull a role's numbers down.
+- A session that began before the five weeks is left out of the first table, and so is one whose first
+  request Overdeck recorded without its context.
+- The numbers can be 5 minutes old.
+
 ### Customer feedback
 
 The **Feedback** tab collects customer feedback you choose to keep, groups similar feedback into
@@ -631,8 +659,9 @@ can be bookmarked. A row shows priority, issue ID, title, status badge, an auto-
 `hold` or `default`), project, labels, agent and model, runtime and cost; click or `Enter` opens the
 drawer, right-click opens the action menu, and clicking the auto-merge badge switches it between auto
 and hold. A Ship-lane row's status badge reads `READY TO MERGE` only for an approved, green, mergeable
-pull request; a merged issue that still needs close-out reads `MERGED · NEEDS CLOSE-OUT`, and a closed
-one `CLOSED`.
+pull request, and `CLOSED` for a closed issue. A merged issue that is still open reads `MERGED`, and the
+text beside the badge says what happens next, for example `closes by itself at 17:44` (see
+[After merge](/features/issue-pipeline#after-merge-close-out)).
 
 ## Awaiting Merge
 

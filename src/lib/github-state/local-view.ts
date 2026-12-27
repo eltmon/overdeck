@@ -3,14 +3,14 @@
  * builds it from the store, saves it to disk, and serves it to the deacon; all
  * three turn it into the same `GitHubLocalState` here.
  */
-import type { GitHubLocalState, LocalAnswer, LocalPullRequest } from './local-state.js';
-import type { Rollup } from './pulse.js';
+import { firstAnswer } from '../network/first-answer.js';
+import type { GitHubLocalState, LocalAnswer, LocalDefaultBranch, LocalPullRequest } from './local-state.js';
 
 export interface RepositoryView {
   open: LocalAnswer<LocalPullRequest[]> | null;
   finished: LocalAnswer<LocalPullRequest[]> | null;
   issuesChangedAt: LocalAnswer<string> | null;
-  defaultBranch: LocalAnswer<{ sha: string; checks: Rollup }> | null;
+  defaultBranch: LocalAnswer<LocalDefaultBranch> | null;
 }
 
 /** How current the reader's data is, for the operator. */
@@ -31,6 +31,8 @@ export interface GitHubLocalStateSnapshot {
   version: string;
   status: GitHubReaderStatus;
   repositories: Record<string, RepositoryView>;
+  /** PAN-7441: GitHub has not answered since the dashboard's start, so this is not known to be current. */
+  waiting?: true;
 }
 
 export function asRestored(view: RepositoryView): RepositoryView {
@@ -40,7 +42,7 @@ export function asRestored(view: RepositoryView): RepositoryView {
 
 export function localStateFrom(
   viewOf: (repository: string) => RepositoryView | null,
-  actions: Pick<GitHubLocalState, 'refresh' | 'hold' | 'onChange'>,
+  actions: Pick<GitHubLocalState, 'refresh' | 'hold' | 'onChange'> & Partial<Pick<GitHubLocalState, 'current'>>,
 ): GitHubLocalState {
   const view = (repository: string) => viewOf(repository.toLowerCase());
   const find = (repository: string, matches: (pr: LocalPullRequest) => boolean): LocalAnswer<LocalPullRequest> | null => {
@@ -54,6 +56,7 @@ export function localStateFrom(
     return null;
   };
   return {
+    current: () => firstAnswer('api.github.com') === null,
     ...actions,
     openPullRequests: (repository) => view(repository)?.open ?? null,
     finishedPullRequests: (repository) => view(repository)?.finished ?? null,

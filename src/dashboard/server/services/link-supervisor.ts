@@ -6,7 +6,8 @@
  * stream, and owns the link's live state:
  *
  *  - `connecting`: probing every route in parallel (2.5 s each); first success
- *    in rank order wins, the others are closed.
+ *    in rank order wins, the others are closed. Without an open channel, the
+ *    stored route that worked last is dialled alone for up to 1 s first (PAN-7440).
  *  - `online`: the heartbeat arrives every 15 s. Late at 17.5 s ⇒ `connecting`
  *    with fresh probes while the old channel stays open; nothing by 20 s ⇒
  *    `offline` and the old channel is closed.
@@ -40,6 +41,8 @@ import {
   type MachineLinkView,
   NO_DIRECT_PATH_MESSAGE,
   overdeckInstallCommand,
+  ROUTE_KINDS,
+  type RouteKind,
 } from '@overdeck/contracts';
 
 import type { ChannelSocket } from '../../../lib/anywhere/channel/channel-socket.js';
@@ -59,6 +62,8 @@ export const HEARTBEAT_INTERVAL_MS = 15_000;
 export const HEARTBEAT_LATE_MS = 17_500;
 export const HEARTBEAT_DEAD_MS = 20_000;
 export const PROBE_TIMEOUT_MS = 2_500;
+/** How long the route that worked last is dialled alone; what is left of `PROBE_TIMEOUT_MS` is for the others (PAN-7440 D-6). */
+export const ROUTE_HEAD_START_MS = 1_000;
 /** A WebRTC path needs signalling and ICE checks first (D-2356-8). */
 export const DIRECT_PROBE_TIMEOUT_MS = 10_000;
 export const RELAY_PROBE_TIMEOUT_MS = 10_000;
@@ -87,6 +92,12 @@ export interface LinkSupervisorDeps {
   dynamicRoutes?: (link: MachineLink) => LinkRoute[];
   /** PAN-2356: whether the account's plan includes the relay. */
   relayEntitled?: () => boolean;
+  /** PAN-7440: the stored route this link was last reached over, also before a restart; null when not known. */
+  lastRoute?: (link: MachineLink) => string | null;
+  /** PAN-7440: called with the winner of each connect; null when it was a WebRTC route, which is not stored. */
+  rememberRoute?: (link: MachineLink, url: string | null) => void;
+  /** PAN-7440: after a connect that found no channel, or one that an SSH forward would beat. */
+  needForward?: (link: MachineLink) => void;
   /** PAN-4897 D-2/D-3: confirms a LAN `EHOSTUNREACH` against this process's own macOS Local Network access; injected only on darwin. */
   localNetworkAccess?: () => Promise<LocalNetworkAccess>;
   /** PAN-4897 D-6: the path named in the Local Network message. */
@@ -219,6 +230,8 @@ function probeTimeoutFor(route: LinkRoute): number {
 }
 
 const isWebRtc = (route: LinkRoute): boolean => route.kind === 'direct' || route.kind === 'relay';
+
+const ranksBelowSsh = (kind: RouteKind): boolean => ROUTE_KINDS.indexOf(kind) > ROUTE_KINDS.indexOf('ssh');
 
 export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
   private readonly entries = new Map<string, Entry>();
@@ -373,9 +386,9 @@ export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
   /**
    * D-2356-8: stored-kind routes first; `direct` only when that found nothing and no peer refused
    * our key; `relay` last. A failure with no relay to fall back on, because the plan has none, is
-   * reported as NO_DIRECT_PATH_MESSAGE.
+   * reported as NO_DIRECT_PATH_MESSAGE. `first` gets a head start in phase 1.
    */
-  private async probePhased(entry: Entry, signal: AbortSignal): Promise<ProbeOutcome> {
+  private async probePhased(entry: Entry, signal: AbortSignal, first: string | null): Promise<ProbeOutcome> {
     const routes = this.allRoutes(entry);
     const phase1 = routes.filter((route) => !isWebRtc(route));
     const direct = routes.filter((route) => route.kind === 'direct');
@@ -383,7 +396,7 @@ export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
     let outcome: ProbeOutcome | null = null;
     if (phase1.length > 0 || (direct.length === 0 && relay.length === 0)) {
       entry.lastProbePhase = 'stored';
-      outcome = await this.probe(entry, phase1, signal);
+      outcome = await this.probe(entry, phase1, signal, first);
       if (outcome.ok || outcome.failure === 'unknown-peer' || outcome.failure === 'unsupported' || signal.aborted) return outcome;
     }
     if (direct.length > 0) {
@@ -543,8 +556,13 @@ export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
     entry.deadTimer.unref?.();
   }
 
-  /** Probe every route in parallel; first success in rank order wins, the rest are closed. */
-  private async probe(entry: Entry, routes: readonly LinkRoute[], signal: AbortSignal): Promise<ProbeOutcome> {
+  /**
+   * Probe every route in parallel; first success in rank order wins, the rest are closed.
+   * With `first`, that route is dialled alone until it settles or for ROUTE_HEAD_START_MS, and
+   * wins when it answers. The others then have the rest of its 2.5 s to beat each other: once
+   * that is over, any open channel is enough, because callers wait no longer (PAN-7440).
+   */
+  private async probe(entry: Entry, routes: readonly LinkRoute[], signal: AbortSignal, first: string | null = null): Promise<ProbeOutcome> {
     const ranked = rankRoutes(routes);
     if (ranked.length === 0) return { ok: false, failure: 'unreachable', detail: 'no routes' };
     let localKey: MachineKeyPair;
@@ -553,13 +571,40 @@ export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
     } catch (error) {
       return { ok: false, failure: 'unreachable', detail: `machine key unavailable: ${(error as Error).message}` };
     }
-    const attempts = ranked.map((route) =>
+    const lead = ranked.length > 1 ? ranked.find((route) => route.url === first) : undefined;
+    /** Ends the attempts that still run when an open channel is enough. */
+    const enough = new AbortController();
+    const dialSignal = lead ? AbortSignal.any([signal, enough.signal]) : signal;
+    const dial = (route: LinkRoute) =>
       this.deps.openChannel(route.url as TransportUrl, {
-        mode: 'link', localKey, remoteKeyHex: entry.link.machineKey, timeoutMs: probeTimeoutFor(route), signal,
+        mode: 'link', localKey, remoteKeyHex: entry.link.machineKey, timeoutMs: probeTimeoutFor(route), signal: dialSignal,
       }).then(
         (channel) => ({ route, channel, error: null as ChannelOpenError | Error | null }),
         (error: ChannelOpenError | Error) => ({ route, channel: null as ChannelSocket | null, error }),
-      ));
+      );
+    let attempts: Array<ReturnType<typeof dial>>;
+    let budget: NodeJS.Timeout | null = null;
+    if (lead) {
+      const leading = dial(lead);
+      let headStart: NodeJS.Timeout | undefined;
+      const settled = await Promise.race([leading, new Promise<null>((resolve) => { headStart = setTimeout(() => resolve(null), ROUTE_HEAD_START_MS); })]);
+      clearTimeout(headStart);
+      if (settled?.channel && !signal.aborted) {
+        entry.routeStatus.set(lead.url, 'reachable');
+        return { ok: true, channel: settled.channel, route: lead };
+      }
+      attempts = signal.aborted ? [leading] : ranked.map((route) => (route === lead ? leading : dial(route)));
+      if (settled === null) {
+        let open = false;
+        let over = false;
+        const check = (): void => { if (open && over) enough.abort(); };
+        budget = setTimeout(() => { over = true; check(); }, PROBE_TIMEOUT_MS - ROUTE_HEAD_START_MS);
+        for (const attempt of attempts) void attempt.then(({ channel }) => { if (channel) { open = true; check(); } });
+      }
+    } else {
+      attempts = ranked.map(dial);
+    }
+    const codeOf = (error: Error): string | null => (error instanceof ChannelOpenError ? error.code : null);
     let winner: { route: LinkRoute; channel: ChannelSocket } | null = null;
     const failures: Array<{ route: LinkRoute; error: ChannelOpenError | Error }> = [];
     for (const attempt of attempts) {
@@ -572,12 +617,12 @@ export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
           winner = { route: settled.route, channel: settled.channel };
           entry.routeStatus.set(settled.route.url, 'reachable');
         }
-      } else if (settled.error) {
+      } else if (settled.error && !(enough.signal.aborted && codeOf(settled.error) === 'aborted')) {
         failures.push({ route: settled.route, error: settled.error });
         entry.routeStatus.set(settled.route.url, 'unreachable');
       }
     }
-    const codeOf = (error: Error): string | null => (error instanceof ChannelOpenError ? error.code : null);
+    if (budget) clearTimeout(budget);
     const unknownPeer = failures.find((failure) => codeOf(failure.error) === 'unknown-peer');
     if (unknownPeer) {
       winner?.channel.destroy();
@@ -616,7 +661,8 @@ export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
     }
     const controller = new AbortController();
     entry.probing = controller;
-    const outcome = await this.probePhased(entry, controller.signal);
+    // A late heartbeat dials everything at once: the old route is the one in doubt.
+    const outcome = await this.probePhased(entry, controller.signal, opts.keepChannel ? null : this.deps.lastRoute?.(entry.link) ?? null);
     if (entry.probing === controller) entry.probing = null;
     if (entry.generation !== generation || controller.signal.aborted) {
       if (outcome.ok) outcome.channel.destroy();
@@ -628,6 +674,7 @@ export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
       }
       if (outcome.failure === 'unknown-peer') return this.markRevoked(entry, outcome.detail);
       if (outcome.failure === 'unsupported') return this.markUnsupported(entry, outcome.install);
+      this.deps.needForward?.(entry.link);
       let detail = outcome.detail;
       if (outcome.failure === 'unreachable' && outcome.lanBlocked?.length && this.deps.localNetworkAccess) {
         const access = await this.deps.localNetworkAccess();
@@ -651,6 +698,8 @@ export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
       return;
     }
     await this.adopt(entry, outcome.channel, outcome.route, generation);
+    if (this.stopped || entry.generation !== generation || (entry.state as LinkState) === 'unsupported') return;
+    if (entry.channel !== outcome.channel || ranksBelowSsh(outcome.route.kind)) this.deps.needForward?.(entry.link);
   }
 
   /** Verify the peer through the new channel, open its heartbeat, and make it the link's channel. */
@@ -733,6 +782,7 @@ export class LinkSupervisor implements LinkStatusSource, LinkRouteSource {
     entry.heartbeat = heartbeat;
     entry.currentRoute = route.url;
     entry.state = 'online';
+    this.deps.rememberRoute?.(entry.link, isWebRtc(route) ? null : route.url);
     this.reportChannel(entry, { route: route.kind, ok: true, error_class: 'none' });
     entry.stateDetail = null;
     entry.attempt = 0;

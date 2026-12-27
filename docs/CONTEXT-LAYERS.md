@@ -149,9 +149,10 @@ model's context:
 | Launch bundle: machine + bundled rules + project + workspace layers (`claudeSystemPromptFiles` → `--append-system-prompt-file`; Codex `developer_instructions`; Pi system context; Kimi launcher context) | composed and delivered | not composed; no compose or receipt step in the launcher |
 | Session briefing (`~/.overdeck/session-context.md`) | part of the bundle | skipped |
 | ACP `--context-file`, Muse developer-prompt file, Kimi first-message context envelope | delivered | skipped |
-| `session-start-hook`: memory briefing from `/api/memory/session/start`, post-compaction note | injected as `additionalContext` | hook stops after its observing half |
-| `user-prompt-submit-hook`: `/api/memory/inject` (`overdeck-memory-context`, `overdeck-briefing-update`) | printed into every prompt | skipped |
-| Codex app-server host: `/api/memory/inject` before each turn, wrapped in `<overdeck-turn-context>` | prepended to the turn | skipped (`OVERDECK_BARE_CONTEXT=1`) |
+| `session-start-hook`: memory briefing from `/api/memory/session/start`, post-compaction note and the lines that point at the session's records. Its `source` resets what counts as sent: facts at `compact`, facts and index at `startup` and `clear` | injected as `additionalContext` | hook stops after its observing half |
+| `pre-compact-hook`: summary instructions ("Open work"), in managed sessions | printed as instructions for the compaction summary | not printed; the compacting event is still sent |
+| `user-prompt-submit-hook`: `/api/memory/inject` (`overdeck-memory-context`, `overdeck-briefing-update`, and `overdeck-knowledge-index` with the first message) | printed with the prompt, at most 2,000 characters (9,500 with index or docs); each part once per session, nothing when nothing is new | skipped |
+| Codex app-server host: `/api/memory/inject` before each turn, wrapped in `<overdeck-turn-context>`; the request after a compaction of the owner thread says `compacted` | prepended to the turn | skipped (`OVERDECK_BARE_CONTEXT=1`) |
 | Resume contract (`CONVERSATION RESUME: …`) and Kimi resume context | typed on resume | not sent |
 
 The launcher exports `OVERDECK_BARE_CONTEXT=1`; the injecting hooks check it and
@@ -349,7 +350,7 @@ Changing the transport does not disable a user's native instructions.
 | Bundled rules | `sync-sources/rules/*.md` | Applicable scope and enabled rules, each labeled with its source path |
 | Project context | `<project>/.overdeck/context/project.md` | Resolved from the registered project at launch |
 | Workspace context | `<workspace>/.overdeck/context/workspace.md` | Issue metadata, memory, and status |
-| Project memory | `<planHome>/.overdeck/memory/*.md` | Rendered index (one line per active fact) after the project layer, every harness; non-`always` facts are also ranked and injected with their bodies at prompt time (Claude Code, Pi, and every agent's first prompt), up to 6 under a 1,500-token budget |
+| Project memory | `<planHome>/.overdeck/memory/*.md` | Rendered index (one line per active fact) after the project layer, every harness; non-`always` facts are also ranked and injected at prompt time: up to 6 with their bodies in every agent's first prompt (1,500-token budget), up to 3 short ones with a later prompt (Claude Code, Codex, Pi) |
 | Operator memory | `~/.overdeck/context/memory/*.md` | Rendered index after project memory, every harness; synced across machines when set up |
 | Machine memory | `~/.overdeck/context/machine-memory/*.md` | Rendered index after operator memory, every harness on this machine |
 | Legacy context paths | `.pan/context/project.md`, `.pan/context/workspace.md` | Read fallback only when the canonical file is absent |

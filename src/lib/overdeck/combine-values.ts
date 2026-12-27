@@ -12,10 +12,10 @@ export interface PlanFileVersions {
   readonly history: <T>(side: Side, read: (text: string | null) => T) => Promise<T[]>;
 }
 
-export type Combined<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string };
+export type Combined<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string; /** The same for the operator: no file names and no git terms. */ readonly plain: string };
 
 export const taken = <T>(value: T): Combined<T> => ({ ok: true, value });
-export const refused = (reason: string): Combined<never> => ({ ok: false, reason });
+export const refused = (reason: string, plain: string): Combined<never> => ({ ok: false, reason, plain });
 
 export interface ValueVersions<T> {
   readonly base: T;

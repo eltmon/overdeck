@@ -9,13 +9,10 @@
  * Async git only — this is server-reachable through the skill-override store.
  */
 
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { hostGitEnv } from '../git/folder-git.js';
 import { PROJECT_LEVEL_PAN_PATHS } from '../pan-dir/types.js';
 import { findProjectByPath, listProjectsSync, type ProjectConfig } from '../projects.js';
-
-const execFileAsync = promisify(execFile);
+import { execFileRead } from '../spawn-helper/client.js';
 
 export type ProjectArtifactCommitDecision =
   | { readonly commit: true; readonly basis: 'config' | 'upstream'; readonly branch: string; readonly upstream?: string }
@@ -54,7 +51,7 @@ export async function decideProjectArtifactCommit(
   }
   const git = async (args: readonly string[]): Promise<string | null> => {
     try {
-      const { stdout } = await execFileAsync('git', [...args], { cwd: planHome, ...(env ? { env } : {}) });
+      const { stdout } = await execFileRead('git', args, { cwd: planHome, ...(env ? { env } : {}) });
       return stdout.trim();
     } catch {
       return null;

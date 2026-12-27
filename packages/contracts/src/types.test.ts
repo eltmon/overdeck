@@ -59,6 +59,11 @@ describe("DerivedIssueState", () => {
     expect(decodeDerived(input)).toEqual(input)
   })
 
+  it("round-trips closeOut (PAN-7452)", () => {
+    const input = { issueId: "PAN-7", state: "merged", closeOut: { status: "held", reason: "short", details: "full", needsYou: true } }
+    expect(encodeDerived(decodeDerived(input))).toEqual(input)
+  })
+
   it("round-trips pr.merged true", () => {
     const input = {
       issueId: "PAN-4290",

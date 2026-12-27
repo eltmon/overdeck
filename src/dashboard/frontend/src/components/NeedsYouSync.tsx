@@ -12,44 +12,21 @@ import { useEffect, useState } from 'react';
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NeedsYouListItem } from '@overdeck/contracts';
 import { ACTIVITY_FEED_QUERY_KEY, loadActivityFeed } from '../lib/activityFeedLoad';
-import { AGENT_QUESTIONS_QUERY_KEY } from '../lib/agentQuestions';
-import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../lib/backendRestartRecovery';
-import { BUDGET_HOLDS_QUERY_KEY } from '../lib/budgetHolds';
 import { useConnectionState } from '../lib/connectionState';
 import { type IssueStateGaps, NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../lib/needsYouPush';
 import { useDashboardStore } from '../lib/store';
 import { isTabVisible, useTabVisible } from '../lib/tabVisible';
-import { USAGE_LIMIT_HOLD_QUERY_KEY } from '../lib/usageLimitHold';
 import { useWatchedAnswers, type WatchedBody } from '../lib/useWatchedAnswers';
-import { MCP_OAUTH_APPROVALS_QUERY_KEY } from './Settings/anywhere/anywhereApi';
-import { BOTS_ACCESS_REQUESTS_QUERY_KEY, BOTS_CONNECTOR_NOTICES_QUERY_KEY } from './Settings/anywhere/botsApi';
+import { NEEDS_YOU_FEEDS, needsYouFeedData } from '../lib/watchedFeedKeys';
 
 export const NEEDS_YOU_FEEDS_QUERY_KEY = ['needs-you-feeds'] as const;
-
-const rowsIn = (field: string) => (body: unknown): unknown => (body as Record<string, unknown> | null)?.[field];
-const whole = (body: unknown): unknown => body;
-
-/** Each feed: its query key, and what its readers keep of the route's body. */
-const FEEDS: Record<string, { queryKey: readonly string[]; pick: (body: unknown) => unknown; rows: boolean }> = {
-  pendingInput: { queryKey: ['conv-ask-user-question'], pick: whole, rows: true },
-  agentRequests: { queryKey: ['agent-requests'], pick: rowsIn('requests'), rows: true },
-  questions: { queryKey: AGENT_QUESTIONS_QUERY_KEY, pick: whole, rows: false },
-  mcpSignIns: { queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY, pick: rowsIn('approvals'), rows: true },
-  connectorRequests: { queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY, pick: rowsIn('requests'), rows: true },
-  connectorNotices: { queryKey: BOTS_CONNECTOR_NOTICES_QUERY_KEY, pick: rowsIn('notices'), rows: true },
-  budgetHolds: { queryKey: BUDGET_HOLDS_QUERY_KEY, pick: rowsIn('holds'), rows: true },
-  usageLimitHold: { queryKey: USAGE_LIMIT_HOLD_QUERY_KEY, pick: whole, rows: false },
-  backendRestart: { queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY, pick: whole, rows: false },
-  fleet: { queryKey: ['fleet-needs-you'], pick: whole, rows: false },
-};
 
 type NeedsYouBody = WatchedBody & { issueStateGaps?: Partial<IssueStateGaps>; list?: NeedsYouListItem[] };
 
 function applyFeeds(client: QueryClient, { feeds, issueStateGaps, list }: NeedsYouBody): void {
-  for (const [name, feed] of Object.entries(FEEDS)) {
-    if (!(name in feeds)) continue;
-    const data = feed.pick(feeds[name]);
-    if (feed.rows ? !Array.isArray(data) : typeof data !== 'object' || data === null) continue;
+  for (const [name, feed] of Object.entries(NEEDS_YOU_FEEDS)) {
+    const data = needsYouFeedData(feed, feeds[name]);
+    if (data === undefined) continue;
     // An answer of the feed's own route that is still under way is older than this one.
     void client.cancelQueries({ queryKey: feed.queryKey, exact: true });
     client.setQueryData(feed.queryKey, data);

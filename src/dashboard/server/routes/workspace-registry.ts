@@ -38,6 +38,7 @@ import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import * as NodePath from '@effect/platform-node/NodePath';
 import type { WorkspaceGitState, WorkspaceRow } from '../../../lib/workspaces/types.js';
 import { getWorkspaceGitState, pullWorkspaceFastForward } from '../../../lib/workspaces/git-state.js';
+import { knownRemoteHead } from '../../../lib/workspaces/remote-head.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { getDerivedIssueState, loadIssueStatesForProject } from '../services/derived-issue-state.js';
 import { createLastGoodReader } from '../services/last-good-read.js';
@@ -47,7 +48,8 @@ import { readIssueMembersSync, type IssueMembers } from '../../../lib/workspace-
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { cachedIssueTitle } from '../services/cached-issue-title.js';
 import { wakePageStatus } from '../services/page-status-wake.js';
-import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
+import { withDeliberateLane } from '../../../lib/network/network-call.js';
 
 /**
  * PAN-3917 FR-6: the pipeline badge is the derived issue state, not five
@@ -544,8 +546,8 @@ const getWorkspaceRegistryMemoryRoute = HttpRouter.add(
 // ─── GET /api/workspace-registry/:id/git ────────────────────────────────────
 
 /**
- * Fetch throttling, per workspace path. A card that judges freshness from refs
- * nobody refreshed is lying, so the GET route fetches — but at most once per
+ * Fetch throttling, per workspace path. The GET route fetches when a person asks
+ * or when GitHub is known to have another head — but at most once per
  * FETCH_MIN_INTERVAL_MS, so a 30s poll (or several open views) cannot turn into
  * a fetch storm.
  *
@@ -568,6 +570,8 @@ const fetchFailedByPath = new Set<string>();
 /** In-flight fetches, so concurrent callers share one `git fetch` per path. */
 const inFlightFetchByPath = new Map<string, Promise<WorkspaceGitState>>();
 const FETCH_MIN_INTERVAL_MS = 30_000;
+/** The head GitHub had when this checkout was last fetched for it or found current: no second fetch for the same one. */
+const lastKnownHeadByPath = new Map<string, string>();
 
 function fetchIsDue(path: string, now: number): boolean {
   const last = lastFetchAttemptByPath.get(path);
@@ -584,44 +588,61 @@ function recordFetchOutcome(path: string, state: WorkspaceGitState): void {
   }
 }
 
-function withFreshness(state: WorkspaceGitState, path: string): WorkspaceGitState {
+function withFreshness(state: WorkspaceGitState, path: string, confirmedAt: number | null = null): WorkspaceGitState {
+  const readAt = state.fetchedAt ?? lastFetchSuccessByPath.get(path) ?? null;
   return {
     ...state,
-    fetchedAt: state.fetchedAt ?? lastFetchSuccessByPath.get(path) ?? null,
+    // GitHub's word that the refs are current is as good as a fetch of our own.
+    fetchedAt: confirmedAt === null ? readAt : Math.max(confirmedAt, readAt ?? 0),
     // Sticky until a fetch succeeds, so a background poll cannot quietly
     // upgrade unreachable-remote counts back to confident ones.
     fetchFailed: state.fetchFailed || fetchFailedByPath.has(path),
   };
 }
 
-/**
- * Reads state, fetching first when the caller asked and the throttle allows.
- * `fetchedAt` reports the last successful fetch for this path — not only the one
- * this call performed — so a throttled read still shows honest freshness.
- */
-async function readGitState(path: string, wantFetch: boolean, asked = false): Promise<WorkspaceGitState> {
-  if (wantFetch) {
-    // A fetch already running for this checkout is the fetch this caller wanted.
-    const inFlight = inFlightFetchByPath.get(path);
-    if (inFlight) return withFreshness(await inFlight, path);
+/** Fetch and read, together with every caller that wants it meanwhile. */
+function fetchGitState(path: string): Promise<WorkspaceGitState> {
+  const inFlight = inFlightFetchByPath.get(path);
+  if (inFlight) return inFlight;
+  // Claim the window before awaiting anything: two requests that arrive in
+  // the same tick would otherwise both see a stale timestamp and each spawn
+  // a `git fetch` against the same refs.
+  lastFetchAttemptByPath.set(path, Date.now());
+  const run = getWorkspaceGitState(path, { fetch: true })
+    .then((state) => {
+      recordFetchOutcome(path, state);
+      return state;
+    })
+    .finally(() => { inFlightFetchByPath.delete(path); });
+  inFlightFetchByPath.set(path, run);
+  return run;
+}
 
-    // A person who asks after a failed or withheld fetch does not wait out its window.
-    if (fetchIsDue(path, Date.now()) || (asked && fetchFailedByPath.has(path))) {
-      // Claim the window before awaiting anything: two requests that arrive in
-      // the same tick would otherwise both see a stale timestamp and each spawn
-      // a `git fetch` against the same refs.
-      lastFetchAttemptByPath.set(path, Date.now());
-      const run = getWorkspaceGitState(path, { fetch: true })
-        .then((state) => {
-          recordFetchOutcome(path, state);
-          return state;
-        })
-        .finally(() => { inFlightFetchByPath.delete(path); });
-      inFlightFetchByPath.set(path, run);
-      return withFreshness(await run, path);
-    }
+/**
+ * Reads state. Fetches first when a person asked and the throttle allows, and
+ * otherwise only when GitHub is known to have another head than the tracking
+ * ref (PAN-7440), once per head: right after a push the ref here is newer than
+ * GitHub's last answer. When nobody knows the head, nothing is fetched.
+ * `fetchedAt` reports the last successful fetch for this path, or GitHub's later
+ * confirmation, so a read without a fetch still shows honest freshness.
+ */
+async function readGitState(path: string, asked: boolean): Promise<WorkspaceGitState> {
+  // A person who asks after a failed or withheld fetch does not wait out its window.
+  if (asked && (inFlightFetchByPath.has(path) || fetchIsDue(path, Date.now()) || fetchFailedByPath.has(path))) {
+    return withFreshness(await fetchGitState(path), path);
   }
-  return withFreshness(await getWorkspaceGitState(path, { fetch: false }), path);
+  const state = await getWorkspaceGitState(path, { fetch: false });
+  const known = state.upstreamRef === null ? null : await knownRemoteHead(path, state.upstreamRef);
+  if (known === null) return withFreshness(state, path);
+  const current = known.head === known.tracking;
+  if (!current && lastKnownHeadByPath.get(path) !== known.head && !isLowData() && fetchIsDue(path, Date.now())) {
+    const fetched = await fetchGitState(path);
+    // A fetch that failed is tried again for this head, at most once per window.
+    if (fetched.fetchedAt !== null) lastKnownHeadByPath.set(path, known.head);
+    return withFreshness(fetched, path);
+  }
+  if (current) lastKnownHeadByPath.set(path, known.head);
+  return withFreshness(state, path, current ? known.confirmedAt : null);
 }
 
 const getWorkspaceRegistryGitRoute = HttpRouter.add(
@@ -629,18 +650,18 @@ const getWorkspaceRegistryGitRoute = HttpRouter.add(
   '/api/workspace-registry/:id/git',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    // Authenticated: `fetch=1` reaches out to the remote and rewrites
-    // remote-tracking refs, so this read has a side effect worth protecting.
+    // Authenticated: this read can reach out to the remote and rewrite
+    // remote-tracking refs, so it has a side effect worth protecting.
     const authError = rejectUnauthorizedDashboardRequest(request);
     if (authError) return authError;
     const id = (yield* HttpRouter.params)['id'] ?? '';
     const workspace = getWorkspaceById(id);
     if (!workspace) return jsonResponse({ error: `Workspace not found: ${id}` }, { status: 404 });
     if (!workspace.isGitRepository) return jsonResponse({ git: null });
-    // `1`: the page opened. `refresh`: the operator asked, so also in low-data mode (PAN-7396).
-    const fetchParam = new URL(request.url, 'http://localhost').searchParams.get('fetch');
-    const read = () => readGitState(workspace.path, fetchParam === '1' || fetchParam === 'refresh', fetchParam === 'refresh');
-    const git = yield* Effect.promise(() => (fetchParam === 'refresh' ? withNetworkLane('foreground', read) : read()));
+    // `refresh`: the operator asked, so also in low-data mode (PAN-7396). `1`, from an older page, is an ordinary read.
+    const asked = new URL(request.url, 'http://localhost').searchParams.get('fetch') === 'refresh';
+    const read = () => readGitState(workspace.path, asked);
+    const git = yield* Effect.promise(() => (asked ? withDeliberateLane(read) : read()));
     return jsonResponse({ git });
   })),
 );

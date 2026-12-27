@@ -40,19 +40,20 @@ describe('StatusNarrative parts', () => {
     expect(screen.queryByTestId('status-narrative-next')).toBeNull();
   });
 
-  it('says why automatic close-out leaves a merged issue open, from the issue history (PAN-7259)', async () => {
-    const text = 'Automatic close-out leaves PAN-1 open: no merged pull request closes PAN-1: #7 merged without closing it';
-    const item = { at: '2026-12-24T07:52:12.000Z', kind: 'activity', stage: null, level: 'info', source: 'cloister', link: null };
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(String(url).endsWith('/api/issues/PAN-1/activity')
-      ? { issueId: 'PAN-1', title: null, trail: [], items: [
-        { ...item, id: 'other', text: 'Something else', details: null },
-        { ...item, id: `auto-close-out-hold:PAN-1:x`, text, details: 'If it is finished already, run `pan close PAN-1`.' },
-      ] }
-      : {})));
-    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'merged' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
-    renderNarrative({ workRunning: false, showNext: true });
-    expect(await screen.findByText('Merged, but the issue is not finished')).toBeInTheDocument();
-    expect(screen.getByTestId('status-narrative-next')).toHaveTextContent(`${text}. If it is finished already, run \`pan close PAN-1\`.`);
+  it('says what holds a merged issue, in the colour of what needs you, without a read of its history (PAN-7452)', () => {
+    const show = (closeOut: Record<string, unknown>) => {
+      useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'merged', closeOut } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+      const { unmount } = renderNarrative({ workRunning: false, showNext: true });
+      const headline = screen.getByTestId('status-narrative');
+      const shown = [headline.textContent, screen.getByTestId('status-narrative-next').textContent, headline.classList.contains('text-state-needs-you')];
+      unmount();
+      return shown;
+    };
+    const held = { status: 'held', reason: 'no merged pull request finishes it', details: '#7 merged without closing it.' };
+    const words = ['Merged · not closed: no merged pull request finishes it', '#7 merged without closing it. Overdeck looks again by itself.'];
+    expect(show({ ...held, needsYou: true })).toEqual([...words, true]);
+    expect(show(held)).toEqual([...words, false]);
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.endsWith('/activity'))).toEqual([]);
   });
 
   it('part="next" renders only the next sentence', () => {

@@ -19,7 +19,8 @@ vi.mock('../../terminal-backends/launch.js', () => ({
   closeAgentPane: vi.fn().mockResolvedValue(false),
 }));
 
-vi.mock('../backlog-input.js', () => ({
+vi.mock('../backlog-input.js', async (importOriginal) => ({
+  backlogOrderKey: (await importOriginal<typeof import('../backlog-input.js')>()).backlogOrderKey,
   normalizeBacklogIssues: vi.fn((raw) => raw),
   collectOpenBacklog: vi.fn().mockResolvedValue({
     manifest: [{ id: 'PAN-1', title: 'Test', labels: [], priority: 1, ageMs: 0, inPipeline: false, hasPrd: false, ready: false }],
@@ -679,7 +680,7 @@ describe('one sequencer per project (PAN-1999)', () => {
   });
 });
 
-describe('spawnSequencerAgent skipWhenUnchanged (PAN-5357)', () => {
+describe('spawnSequencerAgent skipWhenUnchanged (PAN-5357, PAN-7460)', () => {
   const MANIFEST = [{
     id: 'PAN-1', title: 'Test', labels: [], priority: 1, ageMs: 0,
     inPipeline: false, hasPrd: false, ready: false, updatedAt: '2026-06-19T00:00:00Z', isEpic: false,
@@ -691,76 +692,124 @@ describe('spawnSequencerAgent skipWhenUnchanged (PAN-5357)', () => {
     edges: [],
   };
 
+  const ISSUE = {
+    ref: 'PAN-1', title: 'Test', description: 'Body.', state: 'open', labels: ['bug'], priority: 3,
+    updatedAt: '2026-06-19T00:00:00Z',
+  };
+  const SECOND = { ...ISSUE, ref: 'PAN-2', title: 'Second' };
+
   let dir: string;
+  const scratch = (name: string) => join(dir, '.pan', 'backlog', name);
+  const collects = async (manifest: typeof MANIFEST) => {
+    const { collectOpenBacklog } = await import('../backlog-input.js');
+    (collectOpenBacklog as ReturnType<typeof vi.fn>).mockResolvedValue({
+      manifest,
+      bodies: { count: 1, getBatch: () => [] },
+      priorSequence: PRIOR_SEQUENCE,
+    });
+  };
+  const automaticPass = (issues: Array<Record<string, unknown>>) =>
+    spawnSequencerAgent('incremental', { projectRoot: dir, skipWhenUnchanged: true, issues });
+  /** What a sequencer's write does: the key of its spawn becomes the examined key. */
+  const submit = async () => writeFile(scratch('examined-order-key.txt'), await readFile(scratch('order-key.txt'), 'utf-8'), 'utf-8');
+  const passAndSubmit = async (issues: Array<Record<string, unknown>>) => {
+    await automaticPass(issues);
+    await submit();
+    vi.mocked(spawnRun).mockClear();
+  };
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'seq-skip-'));
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
-    const { collectOpenBacklog } = await import('../backlog-input.js');
-    (collectOpenBacklog as ReturnType<typeof vi.fn>).mockResolvedValue({
-      manifest: MANIFEST,
-      bodies: { count: 1, getBatch: () => [] },
-      priorSequence: PRIOR_SEQUENCE,
-    });
+    await collects(MANIFEST);
   });
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it('returns null and spawns nothing when examined-manifest.json matches', async () => {
-    await mkdir(join(dir, '.pan', 'backlog'), { recursive: true });
-    await writeFile(join(dir, '.pan', 'backlog', 'examined-manifest.json'), JSON.stringify(MANIFEST), 'utf-8');
+  it.each([
+    ['updatedAt', { updatedAt: '2026-06-20T00:00:00Z' }],
+    ['a workflow label', { labels: ['bug', 'in-review'] }],
+    ['a pickup label', { labels: ['bug', 'released'] }],
+  ])('returns null and spawns nothing when only %s changed', async (_what, change) => {
+    await passAndSubmit([ISSUE]);
 
-    const result = await spawnSequencerAgent('incremental', { projectRoot: dir, skipWhenUnchanged: true, issues: [] });
-
-    expect(result).toBeNull();
+    expect(await automaticPass([{ ...ISSUE, ...change }])).toBeNull();
     expect(spawnRun).not.toHaveBeenCalled();
-    await expect(readFile(join(dir, '.pan', 'backlog', 'manifest.json'), 'utf-8')).rejects.toThrow();
   });
 
-  it('spawns when only manifest.json matches (a pass that spawned but never submitted)', async () => {
-    await mkdir(join(dir, '.pan', 'backlog'), { recursive: true });
-    await writeFile(join(dir, '.pan', 'backlog', 'manifest.json'), JSON.stringify(MANIFEST), 'utf-8');
+  it('returns null when only the workspace, PRD and spec of an issue changed', async () => {
+    await passAndSubmit([ISSUE]);
+    await collects([{ ...MANIFEST[0]!, inPipeline: true, hasPrd: true, ready: true }]);
 
-    const result = await spawnSequencerAgent('incremental', { projectRoot: dir, skipWhenUnchanged: true, issues: [] });
+    expect(await automaticPass([ISSUE])).toBeNull();
+    expect(spawnRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an issue was added', [ISSUE, SECOND, { ...ISSUE, ref: 'PAN-3' }]],
+    ['an issue was closed', [ISSUE, { ...SECOND, state: 'closed' }]],
+    ['a title changed', [{ ...ISSUE, title: 'Renamed' }, SECOND]],
+    ['a body changed', [{ ...ISSUE, description: 'New body.' }, SECOND]],
+    ['a priority changed', [{ ...ISSUE, priority: 1 }, SECOND]],
+    ['a blocks-main label was added', [{ ...ISSUE, labels: ['bug', 'blocks-main'] }, SECOND]],
+  ])('spawns a pass when %s', async (_what, issues) => {
+    await passAndSubmit([ISSUE, SECOND]);
+
+    expect(await automaticPass(issues)).not.toBeNull();
+    expect(spawnRun).toHaveBeenCalledOnce();
+  });
+
+  it('spawns again with the same facts when the earlier pass never submitted', async () => {
+    await automaticPass([ISSUE]);
+
+    expect(await automaticPass([ISSUE])).not.toBeNull();
+    expect(spawnRun).toHaveBeenCalledTimes(2);
+  });
+
+  it('without skipWhenUnchanged an unchanged backlog still spawns', async () => {
+    await passAndSubmit([ISSUE]);
+
+    const result = await spawnSequencerAgent('incremental', { projectRoot: dir, issues: [ISSUE] });
 
     expect(result).not.toBeNull();
     expect(spawnRun).toHaveBeenCalledOnce();
   });
 
-  it('spawns when the examined manifest differs', async () => {
-    await mkdir(join(dir, '.pan', 'backlog'), { recursive: true });
-    const differentManifest = [{ ...MANIFEST[0], updatedAt: '2026-06-20T00:00:00Z' }];
-    await writeFile(join(dir, '.pan', 'backlog', 'examined-manifest.json'), JSON.stringify(differentManifest), 'utf-8');
+  it('a pass a person asks for starts at once, one minute after a pass with nothing changed (PAN-7460)', async () => {
+    await passAndSubmit([ISSUE]);
+    const oneMinuteAgo = new Date(Date.now() - 60_000);
+    await writeFile(scratch('examined-manifest.json'), await readFile(scratch('manifest.json'), 'utf-8'), 'utf-8');
+    await utimes(scratch('examined-manifest.json'), oneMinuteAgo, oneMinuteAgo);
 
-    const result = await spawnSequencerAgent('incremental', { projectRoot: dir, skipWhenUnchanged: true, issues: [] });
+    // The regenerate route passes no skipWhenUnchanged.
+    const agent = await spawnSequencerAgent('auto', { projectRoot: dir, issues: [ISSUE] });
 
-    expect(result).not.toBeNull();
+    expect(agent).not.toBeNull();
     expect(spawnRun).toHaveBeenCalledOnce();
   });
 
-  it('without skipWhenUnchanged an identical manifest still spawns', async () => {
-    await mkdir(join(dir, '.pan', 'backlog'), { recursive: true });
-    await writeFile(join(dir, '.pan', 'backlog', 'examined-manifest.json'), JSON.stringify(MANIFEST), 'utf-8');
-
-    const result = await spawnSequencerAgent('incremental', { projectRoot: dir, issues: [] });
-
-    expect(result).not.toBeNull();
-    expect(spawnRun).toHaveBeenCalledOnce();
-  });
-
-  it('restores the prior manifest.json when spawnRun rejects', async () => {
+  it('restores the prior manifest.json and order-key.txt when spawnRun rejects', async () => {
     await mkdir(join(dir, '.pan', 'backlog'), { recursive: true });
     const priorManifestText = JSON.stringify([{ id: 'PAN-0' }]);
-    await writeFile(join(dir, '.pan', 'backlog', 'manifest.json'), priorManifestText, 'utf-8');
+    await writeFile(scratch('manifest.json'), priorManifestText, 'utf-8');
+    await writeFile(scratch('order-key.txt'), 'prior-key', 'utf-8');
     (spawnRun as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('already running'));
 
-    await expect(
-      spawnSequencerAgent('incremental', { projectRoot: dir, issues: [] }),
-    ).rejects.toThrow('already running');
+    await expect(automaticPass([ISSUE])).rejects.toThrow('already running');
 
-    const manifestAfter = await readFile(join(dir, '.pan', 'backlog', 'manifest.json'), 'utf-8');
-    expect(manifestAfter).toBe(priorManifestText);
+    expect(await readFile(scratch('manifest.json'), 'utf-8')).toBe(priorManifestText);
+    expect(await readFile(scratch('order-key.txt'), 'utf-8')).toBe('prior-key');
+    const ignored = (await readFile(scratch('.gitignore'), 'utf-8')).split('\n');
+    expect(ignored).toEqual(expect.arrayContaining(['order-key.txt', 'examined-order-key.txt']));
+  });
+
+  it('removes order-key.txt when the first pass ever fails to spawn', async () => {
+    (spawnRun as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('already running'));
+
+    await expect(automaticPass([ISSUE])).rejects.toThrow('already running');
+
+    await expect(readFile(scratch('order-key.txt'), 'utf-8')).rejects.toThrow();
   });
 });

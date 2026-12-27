@@ -1,0 +1,194 @@
+{
+  "version": "1",
+  "issueId": "PAN-7440",
+  "created": "2026-12-26T21:47:16.215Z",
+  "updated": "2026-12-27T01:01:52.585Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T22:45Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-26T22:45:02.770Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T22:47Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-26T22:47:29.127Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T22:53Z] verification-gate → FAILED — seq 3",
+      "timestamp": "2026-12-26T22:53:17.666Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T23:10Z] review-agent → CHANGES-REQUESTED — seq 4",
+      "timestamp": "2026-12-26T23:10:36.872Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T23:16Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-26T23:16:51.588Z"
+    }
+  ],
+  "items": {
+    "due-times-survive": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7440",
+      "claimedAt": "2026-12-26T21:47:16.215Z",
+      "doneAt": "2026-12-26T21:57:36.803Z"
+    },
+    "due-times-survive.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:36.803Z"
+    },
+    "due-times-survive.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:36.803Z"
+    },
+    "due-times-survive.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:36.803Z"
+    },
+    "due-times-survive.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:36.803Z"
+    },
+    "due-times-survive.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:36.803Z"
+    },
+    "plan-usage-survives": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7440",
+      "claimedAt": "2026-12-26T21:57:41.669Z",
+      "doneAt": "2026-12-26T22:01:06.123Z"
+    },
+    "plan-usage-survives.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:01:06.123Z"
+    },
+    "plan-usage-survives.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:01:06.123Z"
+    },
+    "plan-usage-survives.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:01:06.123Z"
+    },
+    "plan-usage-survives.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:01:06.123Z"
+    },
+    "plan-usage-survives.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:01:06.123Z"
+    },
+    "git-band-on-change": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7440",
+      "claimedAt": "2026-12-26T22:01:06.722Z",
+      "doneAt": "2026-12-26T22:03:27.106Z"
+    },
+    "git-band-on-change.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:03:27.106Z"
+    },
+    "git-band-on-change.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:03:27.106Z"
+    },
+    "git-band-on-change.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:03:27.106Z"
+    },
+    "git-band-on-change.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:03:27.106Z"
+    },
+    "links-last-route-first": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7440",
+      "claimedAt": "2026-12-26T22:03:27.622Z",
+      "doneAt": "2026-12-26T22:07:48.617Z"
+    },
+    "links-last-route-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:07:48.617Z"
+    },
+    "links-last-route-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:07:48.617Z"
+    },
+    "links-last-route-first.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:07:48.617Z"
+    },
+    "links-last-route-first.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:07:48.617Z"
+    },
+    "first-page-asks-once": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7440",
+      "claimedAt": "2026-12-26T22:07:49.056Z",
+      "doneAt": "2026-12-27T01:01:52.584Z"
+    },
+    "first-page-asks-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:20:29.989Z"
+    },
+    "first-page-asks-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:20:29.989Z"
+    },
+    "first-page-asks-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:20:29.989Z"
+    },
+    "first-page-asks-once.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:20:29.989Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-26T22:45:02Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7440\n\n# Review — PAN-7440\n## Verdict: CHANGES REQUESTED — with an empty profile both first-page bundles get 401, so 22 bundled routes are still asked and 64 requests leave in 5 s (criterion: none, at most 45)\n## Context\n- Run ID: agent-pan-7440-review-6123fc8a\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7440/.pan/review/agent-pan-7440-review-6123fc8a/context.json\n- Branch / workspace: feature/pan-7440, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7440, PR https://github.com/eltmon/overdeck/pull/7451\n- HEAD reviewed: 6123fc8ae01161a5648167c946f66cc30f5076e1\n- Base / prior cycle SHA: 126b401836bab3362fc08b0735bbe697755244b4 / none (first cycle)\n- Author replies, CodeRabbit findings, stub-UI findings: none. Semgrep: absent.\n\n## Blocking Findings\n### [requirements, performance] The bundles leave before the session exists, so a first visit still asks every small status alone — `src/dashboard/frontend/src/lib/bootAnswers.ts:28`, `src/dashboard/frontend/src/lib/bootRequests.ts:75`\n- Severity: !\n- Classification / requirement scope: implementation defect against an explicit criterion, together with a specification defect (see below); in_pr_scope (first-page-asks-once.ac1, FR-7).\n- Trigger and changed-code connection: `startBootRequests` sends `POST /api/dashboard/session` and, in a microtask of the same task, both bundles. A browser without the session cookie (new profile, private window, newly paired device, expired cookie) therefore sends the bundles without a credential. Both routes call `rejectUnauthorizedDashboardRequest` and answer 401. `bootAnswerQueries` then fails all 23 keys, `prefetchBesideSession` invalidates them after the mint, and every mounted reader asks its own route. The early read is not repeated after the mint; the regular bundle reads of `PageStatusSync` and `NeedsYouSync` answer 200 only later (about 1.6 s in the probe), too late to spare those requests.\n- Expected: \"When / opens on the isolated dashboard with an empty profile and its own browser, then no route is requested whose answer a bundle carries, except /api/notifications/pause, and at most 45 API requests leave in the first 5 s.\"\n- Observed, with the build that CI's `dist` job made from this exact head, on an isolated home and a new Chromium context:\n\n  | Visit | Bundles | Own routes of bundled statuses asked | API requests in 5 s |\n  | --- | --- | --- | --- |\n  | Empty profile | 401, 401 | 22 of 23 | 64 |\n  | Same profile, second visit | 200, 200 | 0 | 34 |\n\n- Impact: the criterion fails on both numbers. The saving exists only for a browser that already has the cookie. On a first visit the two bundle reads are extra requests, and the small statuses wait for the mint before their own request leaves.\n- The branch's own `tests/pan-7440-first-paint.spec.ts` asserts exactly this on an empty profile (`IN_A_BUNDLE` must be empty, at most 45). By this measurement it fails in `test-e2e-shard`. That job was still queued when I looked, so this is a prediction from the probe, not a CI result. No unit test shows it, because `bootAnswers.test.tsx` treats the 401 fallback as the wanted result.\n- Evidence: runtime reproduction above. Independent check of a running dashboard without a cookie: `page-status` and `needs-you/feeds` 401; `deacon/pause`, `disk-alert`, `available-models` 200. The probe repeats the environment of `tests/fixtures/isolated-dashboard.ts` but is my own script, not the spec itself.\n- Specification conflict: first-page-asks-once.ac3 and PRD WI-5 say that a bundle \"refused before the session exists\" sends each reader to its own route. On an empty profile the bundle is always refused that way, so ac1 and ac3 cannot both hold.\n- Fix: when a bundle answers 401, wait for the session promise and send that bundle once more; fail the keys only when the second answer fails too. `bootAnswerQueries` needs the session promise for that. Then correct ac3 and WI-5 to \"refused again after the session exists\", and change the 401 case in `bootAnswers.test.tsx` to expect one more bundle request and no own-route request. 64 minus 22, plus 2 repeated bundles, is about 44, so check the ceiling of 45 against the number the spec prints. Do not make every page wait for the mint: a page with a cookie works well now.\n\n## Non-blocking Findings\n- `~` [correctness] A failed automatic fetch is not tried again for the same head — `src/dashboard/server/routes/workspace-registry.ts`, `readGitState`. `lastKnownHeadByPath` is set before the fetch runs. After a short network failure the card keeps \"Could not reach the remote\" and the old counts until a person presses Refresh or GitHub's head moves again. The state is shown honestly and Refresh works, so it does not block. Recording the head only after a successful fetch would fix it; the 30 s window already limits retries. Static trace, not run.\n- `?` [requirements] The \"failed\" pass also checks programs whose failure was temporary when another program has a lasting one (`harness-auto-update-service.ts`, `runPass`). The criterion says \"a check of only that program\"; WI-1 says \"the CLIs in failedUpdates only\". The code follows WI-1. Cost: one version request.\n- Pre-existing: none that matters here.\n\n## Coverage\n### Changed files (73)\n- Reviewed, server and lib: main.ts, routes/page-status.ts, routes/workspace-registry.ts, services/{anywhere-boot, harness-auto-update-service, issue-data-service, kept-answers-start, kept-polls, kept-starts, link-supervisor, operator-memory-sync-service, page-status, plan-usage-collectors, plan-usage-kept, plan-usage-pool-records, plan-usage-service, poll-cadence, ssh-forward-supervisor, ssh-machine-service, vault-service, watched-reads}.ts, lib/kept-answers.ts, lib/vault/sync.ts, lib/workspaces/remote-head.ts, packages/contracts/src/machines.ts, cli/commands/machines.ts.\n- Reviewed, frontend: AppHealthHosts, NeedsYouSync, PageStatusSync, MachinesPanel, chat/ModelPicker, shared/ModelPicker, WorkspaceActionBand, lib/{bootAnswers, bootRequests, modelCatalogRead, settingsRead, watchedFeedKeys}.ts, tests/pan-7440-first-paint.spec.ts.\n- Reviewed, tests: bootAnswers, restart-within-a-minute and quiet-connections in full; the added cases and assertions of plan-usage-restart, workspace-registry-git, remote-head and routes/page-status. Run, but not read line by line: bootRequests, modelCatalogRead, both ModelPicker suites, ComposerFooter.model-picker, WorkspaceActionBand, WorkspaceView, AddSshMachineDialog, issue-data-service-schedule, kept-starts, link-supervisor-routes, ssh-forward-supervisor, operator-memory-sync-service, services/page-status, vault/sync.\n- Reviewed, docs: the changes in changelog.d, linked-machines.mdx, network.mdx, ANYWHERE-ARCHITECTURE, DASHBOARD-ARCHITECTURE, GITHUB-STATE, TESTING, WORKSPACES-AND-PROJECTS, pan-1990-surface-inventory. They match the code; \"Boot order\" needs a change with the fix.\n- Planning artifacts: the draft was read in full, the spec for its criteria. The continue file is not applicable (task state).\n\n### Dimensions\n- Correctness: traced boot order in `main.ts`. The kept store is set at line 266. Agent programs (305), operator memory (435), the vault (453) and plan usage (565, through `startCliproxyWatchdogForDashboard`) start after it. `startAnywhere` begins at 242, but waits at its first line, and no await stands between 242 and 266. Also traced: clock set back, changed configuration, low-data and offline runs, recreated vault loop, in-flight plan-usage units, the head start with its 2.5 s budget and channel cleanup, `need()` before and during `start()`, joined reads after a save. One finding above.\n- Security: `small=1` keeps authentication and the per-feed access rule. Kept files use mode 0600; the vault address, logins and tracker keys appear only as hashes; vault error texts are cleaned. No finding.\n- Performance: no blocking child process on a server path; the band adds up to three short local git calls per read. The first-visit request count is the blocker.\n- Requirements and UX: matrix below.\n\n### Non-goals\nAll 11 checked against the diff; none is violated. In particular: no change to GitHub API requests, no counter in `src/lib/network`, no new setting, flag, route or `SshForwardState` literal, no kept answer for team membership, no head start for rtc routes or at a late heartbeat, no bundles for `/m`, pop-outs, terminal or branch review.\n\n### Acceptance criteria\n| # | Criterion | Result | Evidence |\n| --- | --- | --- | --- |\n| 1 | No clock work before its due time | met | restart-within-a-minute, issue-data-service-schedule |\n| 2 | Overdue work runs once; Linear reads changes only | met | same; trace of `keptPolls.restore` and `pollLinear` |\n| 3 | Failed update shown at once, lasting failure checked | met | restart-within-a-minute; see the `?` note |\n| 4 | Skipped, off or offline runs do not count | met | restart-within-a-minute; `refused` in issue-data-service |\n| 5 | Team membership as before | met | restart-within-a-minute |\n| 6 | Plan usage: 0 requests after 60 s, same windows | met | plan-usage-restart; the page's 5-minute floor |\n| 7 | Each unit read once when due | met | plan-usage-restart |\n| 8 | Retry-After and refused login survive | met | plan-usage-restart |\n| 9 | Changed, removed or withdrawn login restores nothing | met | plan-usage-restart; trace of `markOf` |\n| 10 | Mode 0600, no token or key | met | plan-usage-restart |\n| 11 | Ten workspaces, no fetch; Refresh fetches | met | workspace-registry-git |\n| 12 | One fetch per changed head, none after a push | met | workspace-registry-git, remote-head |\n| 13 | Unknown head: no fetch, no claimed read | met | workspace-registry-git, remote-head |\n| 14 | \"Remote read\" line | met | WorkspaceActionBand |\n| 15 | Only the remembered route is dialled | met | link-supervisor-routes |\n| 16 | Head start, refusal, late heartbeat | met | link-supervisor-routes; trace of `probe` |\n| 17 | SSH forward off until needed | met | ssh-forward-supervisor, link-supervisor-routes, AddSshMachineDialog |\n| 18 | Quiet connections for 10 minutes | met | quiet-connections |\n| 19 | Empty profile: no bundled route, at most 45 requests | **unmet** | probe: 22 routes, 64 requests |\n| 20 | Model lists asked once; again after a save | met | probe: 1 each; ModelPicker suites |\n| 21 | Fallback to the own route | met as written | bootAnswers; conflicts with 19 |\n| 22 | `small=1` content and access | met | routes/page-status, services/page-status |\n\n## Verification\n- Focused Vitest runs on this head, all green: 10 server and lib files (144 tests), 4 server and lib files (77), 2 service files (77), 5 frontend files (99), 4 frontend files (77), and `tests/unit/dashboard/server/services/vault-service.test.ts`.\n- First-page probe: CI artifact `build-output` of run 52018411491, unpacked in a scratch directory with this commit's `drizzle`, `sync-sources`, `roles` and `scripts`; own port, own `HOME` and `OVERDECK_HOME`, Deacon off. The operator's dashboard was only asked five read-only GETs without a credential.\n- CI, looked at while running: `dist` and `integrations` passed; tests, lint and end-to-end shards were queued. Unverified, not counted as green.\n- `npm run lint:effect-diagnostics` on this head: passed (217 known findings, none new). A first run hit my own 290 s limit without a result; the second one finished.\n- Not run: the full suite, a real SSH machine or linked peer, a real provider.\n## Scope Note\nCriteria 19 and 21 contradict each other on an empty profile. The fix needs a small correction of the PRD and of criterion 21; no operator decision is needed.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7440/.pan/review/agent-pan-7440-review-6123fc8a/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7440 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T22:47:29Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7440\n\nPull request: https://github.com/eltmon/overdeck/pull/7451 (head `6123fc8a`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160837765916/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52018411491/job/160837765916  \n```\nrphan process: pid (2689) (node)\nTerminate orphan process: pid (2706) (overdeck-spawn-helper)\nTerminate orphan process: pid (2825) (node)\nTerminate orphan process: pid (3314) (cliproxy)\nTerminate orphan process: pid (6257) (tmux: server)\nTerminate orphan process: pid (11990) (tmux: server)\nTerminate orphan process: pid (14487) (tmux: server)\nTerminate orphan process: pid (25544) (tmux: server)\nTerminate orphan process: pid (28227) (tmux: server)\nTerminate orphan process: pid (31731) (tmux: server)\nTerminate orphan process: pid (35721) (tmux: server)\nTerminate orphan process: pid (49745) (tmux: server)\nTerminate orphan process: pid (52533) (tmux: server)\nTerminate orphan process: pid (74356) (tmux: server)\nTerminate orphan process: pid (106577) (bash)\nTerminate orphan process: pid (142643) (tmux: server)\nTerminate orphan process: pid (145931) (tmux: server)\nTerminate orphan process: pid (154553) (tmux: server)\nTerminate orphan process: pid (154554) (tmux: server)\nTerminate orphan process: pid (159396) (tmux: server)\nTerminate orphan process: pid (161624) (tmux: server)\nTerminate orphan process: pid (163395) (tmux: server)\nTerminate orphan process: pid (164840) (tmux: server)\nTerminate orphan process: pid (168042) (tmux: server)\nTerminate orphan process: pid (170739) (tmux: server)\nTerminate orphan process: pid (171022) (tmux: server)\nTerminate orphan process: pid (181307) (tmux: server)\nTerminate orphan process: pid (181470) (tmux: server)\nTerminate orphan process: pid (184041) (sleep)\nTerminate orphan process: pid (188667) (tmux: server)\nTerminate orphan process: pid (191697) (tmux: server)\nTerminate orphan process: pid (193042) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T22:53:17Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7440 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/GITHUB-STATE.md\n  - src/dashboard/server/services/kept-answers-start.ts\n  - src/lib/kept-answers.ts\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7440 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 4,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-26T23:10:36Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7440\n\n# Review — PAN-7440\n## Verdict: CHANGES REQUESTED — the branch's own first-paint browser spec fails on this head: it still expects one `page-status?small=1` request, and the fix sends two\n## Context\n- Run ID: agent-pan-7440-review-80b4df67\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7440/.pan/review/agent-pan-7440-review-80b4df67/context.json\n- Branch / workspace: feature/pan-7440, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7440, PR https://github.com/eltmon/overdeck/pull/7451\n- HEAD reviewed: 80b4df67a723072bdee30a297f0a755568aced42\n- Base / prior cycle SHA: 12cf2a12c238c1ee39b5523a8db15971a3e9a2ff / 6123fc8ae01161a5648167c946f66cc30f5076e1\n- Author replies, CodeRabbit findings, stub-UI findings: none. Semgrep: absent.\n\nThe product code is right now. Only the test below has to change.\n\n## Prior findings\n| Finding of 6123fc8a | State | Evidence |\n| --- | --- | --- |\n| Both bundles refused on a first visit, 22 own routes, 64 requests | fixed | CI's build of this head, empty profile: 0 own routes, 39 requests in 5 s. Second visit: 0 and 34 |\n| A failed automatic fetch was not tried again for its head | fixed | `readGitState` records the head only after a success; new test in workspace-registry-git |\n| Temporary failures are also checked in the `failed` pass | unchanged, advisory | the code follows WI-1 |\n\nCI's log for the previous head confirms the first finding: its `test-e2e-shard (3/4)` failed on the first-paint spec, with 59 requests.\n\n## Blocking Findings\n### [requirements, correctness] The first-paint spec contradicts the fix and fails — `src/dashboard/frontend/tests/pan-7440-first-paint.spec.ts:48`\n- Severity: !\n- Classification / requirement scope: validation gap (stale test); in_pr_scope (first-page-asks-once.ac1, whose check this spec is).\n- Trigger and changed-code connection: commit 10858cd3427 makes `readFeeds` send a bundle again after a 401. The spec opens the page with an empty profile, so `GET /api/page-status?small=1` normally leaves twice. Line 48 still says `expect(count('/api/page-status?small=1')).toBe(1)`. The spec was last changed in 7fc4bc11b04, before the fix.\n- Expected: the spec that holds this criterion passes.\n- Observed: `Expected: 1, Received: 2`, from the branch's own spec against the build that CI's `dist` job made from this head.\n- Impact: `test-e2e-shard` is part of the required CI `test` job, so this head cannot merge. The assertions after line 48 (no bundled route, each model list once, the ceiling) are not reached, so CI does not hold the criterion.\n- Changing the number to 2 is not enough. On a scratch copy with `toBe(2)`, 2 of 3 runs passed and one failed with `Received: 1`: the session was there before the server judged the first read. Both counts are correct behaviour.\n- Fix: allow 1 or 2 requests for `/api/page-status?small=1` (at least 1 and at most 2), with a comment on the 401. Then set `MOST_REQUESTS` from the number CI prints, as the PRD's checkpoint says. I saw 37 to 42 on this machine.\n- My previous report named this spec and proposed the second bundle request, but did not say that line 48 has to change with it.\n\n## Non-blocking Findings\n- `?` [requirements] Criterion 21 in the spec file keeps its old wording (\"refused before the session exists … falls back\"). The author could not change it after planning. The PRD and the docs are corrected, and the code follows them. Read it as \"refused again after the session exists\".\n- `?` [correctness] When the session request itself fails, `readFeeds` rejects and `prefetchBesideSession` does not invalidate, so the affected readers wait for their own polling. The page shows its sign-in state then. No harm found; static trace, not run.\n\n## Coverage\n### Changed files (81)\n- For each file outside `.pan` I compared its own change against main at the last reviewed head and at this one. 16 differ; they are reviewed here. The others carry the same change as in cycle 1 and keep the ledger of `agent-pan-7440-review-6123fc8a/review.md`.\n- Reviewed now: bootAnswers.ts, bootRequests.ts, bootAnswers.test.tsx, routes/workspace-registry.ts, workspace-registry-git.test.ts, lib/kept-answers.ts, DASHBOARD-ARCHITECTURE.md, WORKSPACES-AND-PROJECTS.md, tests/fixtures/{needs-you-feeds, page-status, theme-pages}.ts, and the specs pan-6195, pan-6650, pan-7057, pan-7201, pan-7408.\n- Merge of main (80b4df67a72): three conflicts, in GITHUB-STATE.md, kept-answers-start.ts and kept-answers.ts. Both sides are kept. In `main.ts` the store is still set (266) before agent programs (305), operator memory (435), the vault (453) and plan usage (565). Main also changed both model pickers; the shared requests and main's harness rules work together, and both suites pass.\n- Planning artifacts: the change of the PRD was read. The continue file is not applicable (task state).\n\n### Dimensions\n- Correctness: a refused bundle is sent once more, not in a loop; readers that mounted meanwhile keep waiting for it; a second refusal leads to one own request each. The fetch retry stays inside the 30 s window. One finding, in the test.\n- Security: the retry sends no new credential and changes no access rule. Kept files are unchanged since cycle 1. No finding.\n- Performance: a first visit now sends 39 requests instead of 64, a repeated one 34.\n- Requirements and UX: matrix below. The 11 non-goals still hold.\n\n### Acceptance criteria\n| # | Result | Evidence |\n| --- | --- | --- |\n| 1 to 5, timed work | met | restart-within-a-minute, issue-data-service-schedule, harness-auto-update-service, vault-service, vault/sync, operator-memory-sync-service |\n| 6 to 10, plan usage | met | plan-usage-restart, plan-usage-service |\n| 11 to 13, git band on the server | met | workspace-registry-git, remote-head |\n| 14, \"Remote read\" line | met | WorkspaceActionBand |\n| 15 to 18, links and forwards | met | link-supervisor-routes, link-supervisor, ssh-forward-supervisor, quiet-connections; the Settings text from cycle 1 (AddSshMachineDialog, file unchanged) |\n| 19, first page with an empty profile | met by the product; **its spec fails** | probe: 0 bundled routes, 39 requests; finding above |\n| 20, model lists once, again after a save | met | probe: 1 each; ModelPicker suites |\n| 21, fallback | met as corrected in the PRD | bootAnswers |\n| 22, `small=1` | met | routes/page-status, services/page-status |\n\n## Verification\n- Vitest on this head, all green: 10 server and lib files (145 tests), 7 more (181), 6 frontend files (145).\n- Playwright, against CI's `build-output` artifact of run 52021852518 in a scratch tree with this commit's tests: pan-6650 and pan-7408 passed (15 tests); pan-6195, pan-7057 and pan-7201 passed (12); pan-7134-theme-parity passed (9); **pan-7440-first-paint failed**. The scratch copy with `toBe(2)` passed 2 of 3 runs.\n- First-page probe as in cycle 1, on an isolated home with the Deacon off. A longer probe with 12 first visits hit its time limit; nothing here rests on it.\n- `npm run lint:effect-diagnostics` on this head: passed (217 known findings, none new).\n- CI for this head, looked at while running: `dist` and `integrations` passed, the test shards were queued. Unverified.\n- Not run: the full suite, a real SSH machine or linked peer, a real provider.\n## Scope Note\nNone. One assertion in one test file is left.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7440/.pan/review/agent-pan-7440-review-80b4df67/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7440 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T23:16:51Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7440\n\nPull request: https://github.com/eltmon/overdeck/pull/7451 (head `80b4df67`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160848652089/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52021852518/job/160848652089  \n```\nrphan process: pid (2656) (node)\nTerminate orphan process: pid (2725) (overdeck-spawn-helper)\nTerminate orphan process: pid (2839) (node)\nTerminate orphan process: pid (3332) (cliproxy)\nTerminate orphan process: pid (6098) (tmux: server)\nTerminate orphan process: pid (12778) (tmux: server)\nTerminate orphan process: pid (15848) (tmux: server)\nTerminate orphan process: pid (26412) (tmux: server)\nTerminate orphan process: pid (29772) (tmux: server)\nTerminate orphan process: pid (30151) (tmux: server)\nTerminate orphan process: pid (37427) (tmux: server)\nTerminate orphan process: pid (49447) (tmux: server)\nTerminate orphan process: pid (56587) (tmux: server)\nTerminate orphan process: pid (80309) (tmux: server)\nTerminate orphan process: pid (113235) (bash)\nTerminate orphan process: pid (143562) (tmux: server)\nTerminate orphan process: pid (146827) (tmux: server)\nTerminate orphan process: pid (155636) (tmux: server)\nTerminate orphan process: pid (155929) (tmux: server)\nTerminate orphan process: pid (160626) (tmux: server)\nTerminate orphan process: pid (162902) (tmux: server)\nTerminate orphan process: pid (164742) (tmux: server)\nTerminate orphan process: pid (165859) (tmux: server)\nTerminate orphan process: pid (168694) (tmux: server)\nTerminate orphan process: pid (171876) (tmux: server)\nTerminate orphan process: pid (174305) (tmux: server)\nTerminate orphan process: pid (182440) (tmux: server)\nTerminate orphan process: pid (186137) (tmux: server)\nTerminate orphan process: pid (188059) (sleep)\nTerminate orphan process: pid (189600) (tmux: server)\nTerminate orphan process: pid (193671) (tmux: server)\nTerminate orphan process: pid (194250) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

@@ -4,11 +4,12 @@ import { currentGitHubCaller, withGitHubCaller } from '../../github-quota/caller
 import { GitHubQuotaPausedError } from '../../github-quota/pause-gate.js';
 import { hostReachability, resetBreakersForTests } from '../../network/breaker.js';
 import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
+import { firstAnswer, holdForFirstAnswer } from '../../network/first-answer.js';
 import { currentNetworkLane, networkCall, resetNetworkCallsForTests, withNetworkLane } from '../../network/network-call.js';
 import { localStateFrom } from '../local-view.js';
-import { gitHubLocalState, gitHubLocalStateForDisplay, setGitHubLocalState } from '../local-state.js';
+import { gitHubLocalState, gitHubLocalStateForDisplay, NO_ISSUES, setGitHubLocalState } from '../local-state.js';
 import {
-  FIRST_PULSE_DELAY_MS, GITHUB_STATE_HOURLY_LIMIT, GitHubStateReader, STARTUP_MS, STARTUP_READS, type GitHubStateReaderDeps,
+  GITHUB_STATE_HOURLY_LIMIT, GitHubStateReader, STARTUP_MS, STARTUP_READS, type GitHubStateReaderDeps,
 } from '../reader.js';
 import { GitHubStateStore } from '../store.js';
 import { SimulatedGitHub } from './simulated-github.js';
@@ -24,6 +25,8 @@ const START = Date.parse('2026-12-25T12:00:00Z');
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
+/** A second more, so that an hour counted from here begins after the pulse that is due then. */
+const HALF_HOUR = 30 * MINUTE + SECOND;
 const LATER = '2026-12-25T12:30:00Z';
 const check = (id: number, name: string, status = 'completed', conclusion: string | null = status === 'completed' ? 'success' : null) => ({ id, name, status, conclusion });
 
@@ -49,7 +52,7 @@ function start(overrides: Partial<GitHubStateReaderDeps> = {}): void {
 }
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 /** The first pulse and what it asked for. */
-const seed = () => pass(FIRST_PULSE_DELAY_MS + SECOND);
+const seed = () => pass(SECOND);
 const pulses = () => github.requests.filter((request) => request.kind === 'graphql');
 const pulseTimes = () => pulses().map((request) => Math.round((request.at - START) / SECOND));
 const reads = (part: string) => github.restPaths().filter((path) => path.includes(part)).length;
@@ -82,7 +85,7 @@ describe('request budgets (PAN-7396)', () => {
   it('AC-1: an idle hour with 27 repositories and no webhooks takes 12 pulses and nothing else', async () => {
     manyRepositories();
     start();
-    await pass(30 * MINUTE);
+    await pass(HALF_HOUR);
     const from = Date.now();
     await pass(HOUR);
     expect(github.count(from)).toBe(12);
@@ -108,7 +111,7 @@ describe('request budgets (PAN-7396)', () => {
     manyRepositories();
     setDataModeState({ setting: 'low', low: true, reason: 'set in the config' });
     start();
-    await pass(30 * MINUTE);
+    await pass(HALF_HOUR);
     const from = Date.now();
     await pass(HOUR);
     expect(github.count(from)).toBe(4);
@@ -132,23 +135,23 @@ describe('request budgets (PAN-7396)', () => {
     github.add('o/quiet');
     start({ webhooksArrive: (repository) => live && repository === REPO });
     await pass(31 * MINUTE);
-    expect(pulseTimes()).toEqual([5, 905, 1805]);
+    expect(pulseTimes()).toEqual([0, 900, 1800]);
     live = false;
     await pass(11 * MINUTE);
-    expect(pulseTimes().slice(3)).toEqual([2105, 2405]);
+    expect(pulseTimes().slice(3)).toEqual([2100, 2400]);
   });
 
   it('asks every 30 minutes with no page open and nothing running', async () => {
     github.add(REPO);
     start({ attended: async () => false });
-    await pass(HOUR);
-    expect(pulseTimes()).toEqual([5, 1805]);
+    await pass(HOUR - SECOND);
+    expect(pulseTimes()).toEqual([0, 1800]);
   });
 
   it('follow-ups of many busy repositories share one pulse every 2 minutes, and in low-data mode wait for the next full one', async () => {
     manyRepositories();
     start({ webhooksArrive: () => true });
-    await pass(30 * MINUTE);
+    await pass(HALF_HOUR);
     const busyHour = async () => {
       const from = Date.now();
       for (let at = 0; at < 180; at += 1) {
@@ -278,7 +281,7 @@ describe('what a pulse makes the reader read', () => {
     github.add(REPO, { prs: [{ number: 7, mergeable: null }] });
     start();
     await pass(4 * MINUTE + 30 * SECOND);
-    expect(pulseTimes()).toEqual([5, 125, 245]);
+    expect(pulseTimes()).toEqual([0, 120, 240]);
     github.pr(REPO, 7).mergeable = true;
     await pass(2 * MINUTE);
     expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(true);
@@ -298,7 +301,21 @@ describe('what a pulse makes the reader read', () => {
     repository.head = { sha: 'main-2', rollup: 'SUCCESS' };
     await pass(5 * MINUTE);
     expect(readCi).toHaveBeenCalledTimes(2);
-    expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-2', checks: 'success' });
+    expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-2', checks: 'success', workflows: 'workflows-1' });
+  });
+
+  it.each([
+    ['main', 'workflows-1', { workflows: 'workflows-1' }],
+    ['main', null, { workflows: null }],
+    ['main', 'unsaid', {}],
+    [null, 'workflows-1', { workflows: 'workflows-1' }],
+    // The folder of `main` says nothing about another branch.
+    ['dev', 'workflows-1', {}],
+  ])('with CI on %s and the workflows %s, the default branch says %o (PAN-7477)', async (ciBranch, workflows, says) => {
+    github.add(REPO, { workflows });
+    start({ ciBranch: () => ciBranch });
+    await pass(2 * MINUTE);
+    expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-1', checks: 'success', ...says });
   });
 
   it('a label change of any issue moves issuesChangedAt and is heard, by pulse and by webhook', async () => {
@@ -344,21 +361,28 @@ describe('what triggers a pulse', () => {
     await pass(20 * SECOND);
     expect(done).not.toHaveBeenCalled();
     await pass(10 * SECOND);
-    expect(pulseTimes()).toEqual([5, 35]);
+    expect(pulseTimes()).toEqual([0, 30]);
     expect(done).toHaveBeenCalledTimes(5);
   });
 
-  it('a page opened on data younger than a minute asks nothing', async () => {
+  it('a page opened on data younger than 5 minutes asks nothing, and one opened later asks once', async () => {
     github.add(REPO);
-    start();
-    await seed();
-    await pass(40 * SECOND);
-    reader.pageOpened();
+    // Nobody looked before, so without the page the next pulse is due after 30 minutes.
+    let open = false;
+    start({ attended: async () => open });
+    const openPage = async (ms: number) => {
+      open = true;
+      reader.pageOpened();
+      await pass(ms);
+      open = false;
+    };
     await pass(MINUTE);
-    expect(pulseTimes()).toEqual([5]);
-    reader.pageOpened();
-    await pass(SECOND);
-    expect(pulses()).toHaveLength(2);
+    await openPage(MINUTE);
+    expect(pulseTimes()).toEqual([0]);
+    await pass(4 * MINUTE);
+    expect(pulseTimes()).toEqual([0]);
+    await openPage(MINUTE);
+    expect(pulseTimes()).toEqual([0, 360]);
   });
 
   it('a held repository without webhooks is asked about alone every minute, every 2 in low-data mode, until released', async () => {
@@ -388,6 +412,105 @@ describe('what triggers a pulse', () => {
       await pass(20 * SECOND);
     }
     expect(pulses()).toHaveLength(1);
+  });
+});
+
+describe('the first answer (PAN-7441)', () => {
+  /** A background read that waits, and what it finds. */
+  const heldRead = () => {
+    const found = vi.fn();
+    void networkCall({ host: 'api.github.com', lane: 'background' }, async () => gitHubLocalState()!.issuesChangedAt(REPO)?.value ?? null)
+      .then(found, (error: Error) => found(error.message));
+    return found;
+  };
+  const NOT_YET = 'api.github.com not asked: what changed is not known yet';
+
+  it('is asked for at second 0, and a waiting read goes out after it was applied', async () => {
+    github.add(REPO);
+    holdForFirstAnswer('api.github.com');
+    const found = heldRead();
+    start();
+    await pass(0);
+    expect(pulseTimes()).toEqual([0]);
+    expect(found.mock.calls).toEqual([['2026-12-25T11:00:00Z']]);
+  });
+
+  it('comes also when one repository could not be read', async () => {
+    github.add(REPO);
+    github.add('o/unreadable', { unreadable: 'Resource not accessible' });
+    holdForFirstAnswer('api.github.com');
+    start();
+    await pass(0);
+    expect(firstAnswer('api.github.com')).toBeNull();
+  });
+
+  it('keeps every read back while the pulse fails, and lets them go with the first one that is answered', async () => {
+    github.add(REPO);
+    github.fail = () => new Error('GitHub GraphQL: HTTP 502');
+    holdForFirstAnswer('api.github.com');
+    const waiting = heldRead();
+    start();
+    await pass(0);
+    expect(waiting.mock.calls).toEqual([[NOT_YET]]);
+    await pass(30 * MINUTE);
+    const late = heldRead();
+    await pass(0);
+    expect(late.mock.calls).toEqual([[NOT_YET]]);
+    github.fail = null;
+    await pass(15 * MINUTE);
+    const after = heldRead();
+    await pass(0);
+    expect(after.mock.calls).toEqual([['2026-12-25T11:00:00Z']]);
+  });
+
+  it.each(['GitHub GraphQL: no gh login', 'GitHub GraphQL: HTTP 401: Bad credentials'])('is no longer waited for after two failures in a row for "%s"', async (message) => {
+    github.add(REPO);
+    github.fail = () => new Error(message);
+    holdForFirstAnswer('api.github.com');
+    start();
+    await pass(0);
+    expect(firstAnswer('api.github.com')).not.toBeNull();
+    await pass(MINUTE);
+    expect(pulses()).toHaveLength(2);
+    expect(firstAnswer('api.github.com')).toBeNull();
+  });
+
+  it('is still waited for when only one of two failures was the login', async () => {
+    github.add(REPO);
+    github.fail = () => new Error(pulses().length === 1 ? 'GitHub GraphQL: HTTP 502' : 'GitHub GraphQL: no gh login');
+    holdForFirstAnswer('api.github.com');
+    start();
+    await pass(MINUTE);
+    expect(pulses()).toHaveLength(2);
+    expect(firstAnswer('api.github.com')).not.toBeNull();
+  });
+
+  it('is not waited for without a tracked repository, but is when they could not be listed', async () => {
+    holdForFirstAnswer('api.github.com');
+    start({ listRepositories: async () => { throw new Error('projects.yaml'); } });
+    await pass(SECOND);
+    expect(firstAnswer('api.github.com')).not.toBeNull();
+    reader.stop();
+    unregister();
+    start({ listRepositories: async () => [] });
+    await pass(SECOND);
+    expect(firstAnswer('api.github.com')).toBeNull();
+  });
+
+  it('says of a repository without issues that it has none, until one is opened', async () => {
+    const repository = github.add(REPO, { issuesAt: null });
+    start();
+    await seed();
+    expect(gitHubLocalState()!.issuesChangedAt(REPO)).toMatchObject({ value: NO_ISSUES, restored: false });
+    const heard = vi.fn();
+    gitHubLocalState()!.onChange(heard);
+    await pass(5 * MINUTE);
+    expect(heard).not.toHaveBeenCalled();
+    reader.issuesChanged(REPO, LATER);
+    expect(gitHubLocalState()!.issuesChangedAt(REPO)?.value).toBe(LATER);
+    repository.issuesAt = LATER;
+    await pass(5 * MINUTE);
+    expect(gitHubLocalState()!.issuesChangedAt(REPO)?.value).toBe(LATER);
   });
 });
 
@@ -476,10 +599,10 @@ describe('failures', () => {
     await pass(MINUTE);
     await gitHubLocalState()!.refresh();
     await pass(5 * MINUTE);
-    expect(pulseTimes()).toEqual([5]);
+    expect(pulseTimes()).toEqual([0]);
     github.fail = null;
     await pass(MINUTE + SECOND);
-    expect(pulseTimes()).toEqual([5, 420]);
+    expect(pulseTimes()).toEqual([0, 420]);
   });
 
   it('a pulse too big for GitHub is asked in smaller parts', async () => {

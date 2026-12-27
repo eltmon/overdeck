@@ -63,10 +63,13 @@ preserving the empty stdout result contract.
 The hook injection flow is:
 
 1. Claude Code `UserPromptSubmit` calls `POST /api/memory/inject`.
-2. The route computes the existing fast advisory context.
+2. The route computes the existing fast advisory context: memory, compliance warning and new briefing
+   lines, at most 2,000 characters, plus the knowledge index with the first message of a session.
 3. `buildDocsInjectionContext` evaluates the docs gate, queries the live index,
-   records budget and telemetry on a hit, and formats a `<overdeck-docs>` block.
-4. The route appends that block to the returned `context`.
+   records budget and telemetry on a hit, and formats a `<overdeck-docs>` block. `maxChars` is the room
+   left: it drops the lowest-ranked excerpts, then shortens the last one, and never cuts the block itself.
+4. The route appends that block to the returned `context`. The whole answer has at most 9,500 characters
+   (`src/lib/memory/prompt-answer.ts`), because Claude Code cuts a longer hook answer to a 2 KB preview.
 5. The hook prints the returned context to stdout for the harness to inject.
 
 Docs injection is intentionally only in the fast route path. The fire-and-forget

@@ -24,7 +24,8 @@
  * The service never refreshes an OAuth token or writes a credential file
  * (NFR-5), never blocks or reroutes a spawn (NFR-1), and makes no model call.
  * Fixture mode (D-9, `OVERDECK_PLAN_USAGE_FIXTURE`) publishes a JSON file
- * and makes no upstream call. The snapshot lives in memory only.
+ * and makes no upstream call. The snapshot lives in memory; each unit's readings
+ * and schedule are kept over a restart (PAN-7440, `plan-usage-kept.ts`).
  *
  * PAN-6055: the S2 collectors, hubs and HTTP sources run as more units
  * (`plan-usage-collectors.ts`), and the snapshot lists every provider in the
@@ -63,7 +64,6 @@ import { listLiveCodexSessionIds } from '../../../lib/codex/auth-failure-scan.js
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { claudePlanLabel, fetchClaudeUsage, parseClaudeOAuthUsage, parseClaudeStatuslineDrop } from '../../../lib/plan-usage/claude.js';
 import {
-  codexPlanLabel,
   fetchCodexUsage,
   mergeCodexReading,
   parseCodexRateLimitSnapshot,
@@ -86,9 +86,10 @@ import {
   writeClaudeNativeCache,
   type LiveDrop,
 } from './plan-usage-files.js';
+import { forgetUsageUnit, keepUsageUnit, restoreUsageUnit, type NativeLogins } from './plan-usage-kept.js';
+import { poolRecord, routingNeedsUsage, routingRanks } from './plan-usage-pool-records.js';
 import { maskEmails, redactSnapshotEmails } from './plan-usage-redact.js';
 import {
-  PLAN_USAGE_KEEP_GOOD_MS,
   failAccount,
   httpError,
   mergeLive,
@@ -107,8 +108,10 @@ import {
 import {
   USAGE_ACCESS_OFF,
   defaultCollectorDeps,
+  getPlanUsageSourceStatus,
   reconcileRuntimeUnits,
   resetCollectorRuntime,
+  restoreRuntimeUnit,
   runRuntimeUnit,
   runtimeUnitIds,
   runtimeUnitRecords,
@@ -260,6 +263,8 @@ let activeWorkCheck: { at: number; active: boolean } | null = null;
 /** The pool was read upstream once since start (the boot read always happens); a read still running. */
 let poolReadOnce = false;
 let poolReadPending: Promise<PoolSnapshot> | null = null;
+/** The last pool reading, as given to `setPoolSnapshot`. */
+let lastPool: PoolSnapshot | null = null;
 /** PAN-6058: a fixture-mode switch or redeem, published instead of re-reading the fixture file. */
 let fixtureOverride: PlanUsageSnapshot | null = null;
 /** Live-drop mtimes already ingested, by file name: an unchanged drop is skipped. */
@@ -292,6 +297,7 @@ function resetState(): void {
   activeWorkCheck = null;
   poolReadOnce = false;
   poolReadPending = null;
+  lastPool = null;
   fixtureOverride = null;
   seenDrops.clear();
 }
@@ -452,6 +458,9 @@ async function pollClaude(): Promise<UnitOutcome> {
   }
 }
 
+const codexLogin = (token: NativeCodexToken | null): string | null =>
+  (token?.mode === 'oauth' ? token.accountId ?? token.email?.toLowerCase() ?? null : null);
+
 async function pollCodex(): Promise<UnitOutcome> {
   const record = codexNative;
   if (nativeDenied('codex')) {
@@ -467,7 +476,7 @@ async function pollCodex(): Promise<UnitOutcome> {
     setNoUsage(record, 'unavailable', 'API-key login has no plan usage');
     return { ok: true };
   }
-  noteIdentity(record, token.accountId ?? token.email?.toLowerCase() ?? null);
+  noteIdentity(record, codexLogin(token));
   record.email = token.email;
   try {
     const response = await withTimeout((signal) => deps.fetchCodex(token.accessToken, token.accountId, signal));
@@ -483,56 +492,6 @@ async function pollCodex(): Promise<UnitOutcome> {
     failAccount(record, requestError(err));
     return { ok: false, retryAfterSec: null };
   }
-}
-
-/** 1-based order by descending priority among a provider's enabled accounts; null without a priority. */
-function routingRanks(accounts: readonly PoolAccount[]): Map<string, number> {
-  const ranks = new Map<string, number>();
-  for (const provider of ['claude', 'codex']) {
-    const ranked = accounts
-      .filter((account) => account.provider === provider && !account.disabled && account.priority !== null)
-      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-    ranked.forEach((account, index) => ranks.set(account.name, index + 1));
-  }
-  return ranks;
-}
-
-function poolRecord(account: PoolAccount, rank: number | null, checkedAt: number, prev: AccountRecord | undefined): AccountRecord {
-  const provider = account.provider as 'claude' | 'codex';
-  const record: AccountRecord = {
-    key: `${provider}:pool:${account.name}`,
-    provider,
-    label: account.name.replace(/\.json$/, ''),
-    email: account.email,
-    isNative: false,
-    plan: provider === 'codex' ? codexPlanLabel(account.plan).plan : account.plan,
-    routingRank: rank,
-    status: 'ok',
-    error: null,
-    source: 'pool',
-    checkedAt: prev?.checkedAt ?? null,
-    good: prev?.good ?? null,
-    keepGoodMs: PLAN_USAGE_KEEP_GOOD_MS,
-    fetching: false,
-    identity: null,
-    needsSignIn: false,
-  };
-  if (account.disabled) {
-    record.status = 'unavailable';
-    record.error = 'Disabled in CLIProxy';
-  } else if (account.error !== null) {
-    failAccount(record, account.error, Number(/^HTTP (\d{3}) from provider$/.exec(account.error)?.[1] ?? 0));
-  } else if (account.usage) {
-    record.checkedAt = checkedAt;
-    record.good = { ...account.usage, at: checkedAt };
-  }
-  return record;
-}
-
-/** A ranked provider has 2+ enabled accounts, so reset-first routing needs fresh usage. */
-function routingNeedsUsage(accounts: readonly PoolAccount[]): boolean {
-  return ['claude', 'codex'].some((provider) =>
-    accounts.filter((account) => account.provider === provider && !account.disabled).length >= 2);
 }
 
 /**
@@ -590,6 +549,7 @@ async function pollPool(): Promise<UnitOutcome> {
   snapshot = { ...snapshot, accounts: snapshot.accounts.map((account) => (isDuplicate(account) ? fromNative(account) : account)) };
   if (snapshot.managementAvailable) snapshot = await deps.applyPoolRouting(snapshot);
   deps.setPoolSnapshot(snapshot);
+  lastPool = snapshot;
   const nowMs = deps.now();
   const ranks = routingRanks(snapshot.accounts);
   // A duplicate of a native login (codex-primary.json, or the same email) lends the native account its rank.
@@ -623,10 +583,42 @@ function unitRecords(id: UnitId): AccountRecord[] {
 function allUnitIds(): UnitId[] {
   const ids = [...UNITS, ...runtimeUnitIds(deps)];
   reconcileRuntimeUnits(ids);
-  for (const id of [...units.keys()]) if (!ids.includes(id)) units.delete(id);
+  for (const id of [...units.keys()]) if (!ids.includes(id) && units.delete(id)) forgetUsageUnit(id);
   for (const id of ids) if (!units.has(id)) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0, authRejections: 0 });
   seedRuntimeRecords(deps);
   return ids;
+}
+
+/** PAN-7440: for the next start. The three S1 units share logins and ranks, so a run of one keeps them all. */
+function keepUnit(ran: UnitId): void {
+  const logins: NativeLogins = { claude: claudeNative.identity, codex: codexNative.identity };
+  for (const id of UNITS.includes(ran) ? UNITS : [ran]) {
+    keepUsageUnit(id, logins, deps.readConfig(), {
+      state: units.get(id)!,
+      records: unitRecords(id),
+      ...(id === 'pool' && lastPool ? { pool: lastPool } : {}),
+      ...(/^(hub|http):/.test(id) ? { source: getPlanUsageSourceStatus(id.slice(id.indexOf(':') + 1)) } : {}),
+    });
+  }
+}
+
+/** PAN-7440: before the first publish, what the life before read for these logins, and when each unit is due. */
+function restoreUnits(logins: NativeLogins): void {
+  const config = deps.readConfig();
+  const nowMs = deps.now();
+  for (const id of allUnitIds()) {
+    const kept = restoreUsageUnit(id, logins, config, nowMs);
+    if (!kept) continue;
+    units.set(id, kept.state);
+    if (id === 'claude') claudeNative = kept.records[0]!;
+    else if (id === 'codex') codexNative = kept.records[0]!;
+    else if (id === 'pool') {
+      poolAccounts = new Map(kept.records.map((record) => [record.key, record]));
+      deps.setPoolSnapshot((lastPool = kept.pool!));
+      // An overdue pool is read at the start although nobody looks, like after a first start.
+      poolReadOnce = kept.state.nextDueAt > nowMs;
+    } else restoreRuntimeUnit(id, kept.records, kept.source);
+  }
 }
 
 /** Poll one unit, schedule its next attempt (backoff on failure), then publish. */
@@ -642,6 +634,7 @@ async function runUnit(id: UnitId): Promise<void> {
   }
   Object.assign(state, nextAttempt(state, outcome, deps.now(), deps.readConfig().refreshMinutes));
   for (const record of unitRecords(id)) record.fetching = false;
+  if (units.get(id) === state) keepUnit(id);
   if (!stopped) publish();
 }
 
@@ -944,7 +937,7 @@ function publishOverride(snapshot: PlanUsageSnapshot): PlanUsageSnapshot {
 }
 
 /**
- * Start the service: emit the initial snapshot (natives `fetching`, or
+ * Start the service: emit the initial snapshot (kept readings, else natives `fetching`, or
  * `not_configured` without a credential; no pool accounts yet, D-18), then
  * tick at once and every 15 s. In fixture mode publish the fixture only.
  * Returns the stop function. A second start is a no-op.
@@ -965,10 +958,11 @@ export function startPlanUsageService(overrides: Partial<PlanUsageServiceDeps> =
       nativeDenied('claude') ? null : deps.readClaudeToken().catch(() => null),
       nativeDenied('codex') ? null : deps.readCodexToken().catch(() => null),
     ]);
+    const claudeEmail = claudeToken ? await deps.readClaudeEmail().catch(() => null) : null;
+    if (stopped) return;
+    restoreUnits({ claude: claudeEmail?.toLowerCase() ?? null, codex: codexLogin(codexToken) });
     if (!claudeToken) setNoUsage(claudeNative, 'not_configured', nativeDenied('claude') ? USAGE_ACCESS_OFF : null);
     if (!codexToken) setNoUsage(codexNative, 'not_configured', nativeDenied('codex') ? USAGE_ACCESS_OFF : null);
-    allUnitIds();
-    if (stopped) return;
     publish();
     schedule(0);
   })();

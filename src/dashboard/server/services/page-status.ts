@@ -68,9 +68,9 @@ export function ttsControlChangeKey({ speaking: _, daemon, ...rest }: { speaking
   return { ...rest, daemon: shown };
 }
 
-/** These move with every read of GitHub, and the page shows none of them. */
-export function networkChangeKey({ outages, gitHub, ...rest }: NetworkStatus): unknown {
-  return { ...rest, outages: outages.map(({ host, since }) => ({ host, since })), gitHub: gitHub && { lastPulseAt: gitHub.lastPulseAt, failure: gitHub.failure } };
+/** These move with every read of GitHub. The page shows none of them but the numbers of the start, and those are news when it is over. */
+export function networkChangeKey({ outages, gitHub, gitHubStart, ...rest }: NetworkStatus): unknown {
+  return { ...rest, gitHubStart: gitHubStart && { startedAt: gitHubStart.startedAt, isOver: gitHubStart.endedAt !== null }, outages: outages.map(({ host, since }) => ({ host, since })), gitHub: gitHub && { lastPulseAt: gitHub.lastPulseAt, failure: gitHub.failure } };
 }
 
 /** After an announcement, or a change of the sound control, the daemon is asked every second for this long. */
@@ -112,6 +112,12 @@ export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   workspaceRegistry: { everyMs: 60_000, large: true, read: async () => (await import('../routes/workspace-registry.js')).workspaceRegistryList() },
   ...announcedSources,
 };
+
+/**
+ * The answers that a page start asks for in one read (PAN-7440). Without the large ones and what is only
+ * announced, which includes the Docker listing of `workspaceStacks`, nothing slow holds up the small ones.
+ */
+export const SMALL_PAGE_STATUS_NAMES: readonly PageStatusName[] = PAGE_STATUS_NAMES.filter((name) => !(name in ANNOUNCED_ROUTES) && !pageStatusSources[name].large);
 
 /** What can change a row of the workspace list: a workspace, or the state its badge shows (branch, PR, agent). */
 const WORKSPACE_LIST_EVENTS: ReadonlySet<string> = new Set([

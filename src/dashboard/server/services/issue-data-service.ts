@@ -24,6 +24,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import type { KnownIssueState } from '../../../lib/cloister/issue-state-index.js';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
+import { addCloseOut } from './close-out-state.js';
 import { beginFullRead, NOT_A_FULL_READ } from './issue-states-known.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
@@ -39,6 +40,7 @@ import { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningSta
 export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
 import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-rows.js';
 import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
+import { KeptPolls, type KeptTracker } from './kept-polls.js';
 import { IssueCursors, mergeIssueChanges, type KnownIssues } from './github-issue-changes.js';
 import { gitHubIssueRow } from './github-issue-row.js';
 import { onOlderPullRequests } from '../../../lib/overdeck/pr-listing-local.js';
@@ -70,6 +72,8 @@ interface TrackerState {
   /** Polls in a row that failed, and the time before which none is made (PAN-7396). */
   failures: number;
   holdUntil: number;
+  /** Low-data mode refused the last poll, so it was not made (PAN-7440). */
+  refused: boolean;
 }
 
 type TrackerName = keyof typeof POLL_INTERVALS;
@@ -134,6 +138,7 @@ export class IssueDataService {
   private loadConfig: typeof loadConfigSync;
   private trackers: Record<string, TrackerState> = {};
   private linearLastFullRefresh = 0;
+  private readonly keptPolls: KeptPolls;
   /** PAN-7396: the issues of a repository are read once in full, then by change. */
   private readonly issueCursors = new IssueCursors();
   private readonly githubSchedule = new GitHubIssueSchedule((repository) => this.issueCursors.fullReadAt(repository));
@@ -184,6 +189,7 @@ export class IssueDataService {
 
   constructor(cache: CacheService, options?: { loadConfig?: typeof loadConfigSync }) {
     this.cache = cache;
+    this.keptPolls = new KeptPolls(cache);
     this.loadConfig = options?.loadConfig ?? loadConfigSync;
 
     for (const tracker of ['github', 'linear', 'rally', 'jira'] as const) {
@@ -199,6 +205,7 @@ export class IssueDataService {
         cadenceGeneration: 0,
         failures: 0,
         holdUntil: 0,
+        refused: false,
       };
     }
   }
@@ -236,23 +243,29 @@ export class IssueDataService {
       return;
     }
 
-    // Kick off all tracker fetches in the background — do NOT await.
+    const waiting = await Promise.all(TRACKERS.map((tracker) => tracker !== 'github' && this.resumePolls(tracker)));
+    if (!this.started) return;
+    const due = TRACKERS.filter((_, index) => !waiting[index]);
+
+    // Kick off all due tracker fetches in the background — do NOT await.
     // Each poll calls pushUpdated() when done → incremental client updates.
-    void Promise.allSettled([
-      this.poll('github', { localState: 'missing' }),
-      this.poll('linear'),
-      this.poll('rally'),
-      this.poll('jira'),
-    ]).then(() => {
+    void Promise.allSettled(due.map((tracker) => this.poll(tracker, tracker === 'github' ? { localState: 'missing' } : {}))).then(() => {
       this.endFirstPoll();
       // Final snapshot push after all initial fetches complete
       this.pushSnapshot();
       // Start recurring timers (after first fetch completes)
-      this.scheduleNext('github');
-      this.scheduleNext('linear');
-      this.scheduleNext('rally');
-      this.scheduleNext('jira');
+      for (const tracker of due) this.scheduleNext(tracker);
     });
+  }
+
+  /** PAN-7440: goes on with the wait of the life before. False when the tracker is to be polled now. */
+  private async resumePolls(tracker: KeptTracker): Promise<boolean> {
+    const { wait, fullReadAt } = await this.keptPolls.restore(tracker);
+    if (tracker === 'linear') this.linearLastFullRefresh = fullReadAt;
+    if (!wait || !this.started) return false;
+    this.trackers[tracker].unchangedStreak = wait.unchangedStreak;
+    this.armPoll(tracker, wait.delayMs);
+    return true;
   }
 
   /**
@@ -548,7 +561,7 @@ export class IssueDataService {
       if (state.timer) clearTimeout(state.timer);
       state.timer = null;
       // Force a full refresh (not incremental) so issues added to the cycle externally are discovered immediately.
-      if (tracker === 'linear') this.linearLastFullRefresh = 0;
+      if (tracker === 'linear') this.keptPolls.keepLinearFullRead(this.linearLastFullRefresh = 0);
       await this.poll(tracker, options);
     }
     state.unchangedStreak = 0;
@@ -605,13 +618,14 @@ export class IssueDataService {
     const until = askAgainAt(error);
     state.lastError = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
     state.failures += 1;
+    state.refused = lowDataRefusalUntil(error) !== null;
     // A door that names the time of its next try sent nothing: asking it again is cheap.
     const limits = until === null ? FAILED_POLL_BACKOFF : { ...FAILED_POLL_BACKOFF, maxMs: 300_000 };
     state.holdUntil = Math.max(until ?? 0, Date.now() + noAnswerBackoffMs(state.failures, limits));
   }
 
   private notePollSuccess(tracker: TrackerName): void {
-    Object.assign(this.trackers[tracker], { lastError: null, failures: 0, holdUntil: 0 });
+    Object.assign(this.trackers[tracker], { lastError: null, failures: 0, holdUntil: 0, refused: false });
   }
 
   private gitHubRepositories(): string[] {
@@ -652,8 +666,6 @@ export class IssueDataService {
       intervals = { ...intervals, min: SOON_MS, default: Math.min(Math.max(dueInMs, SOON_MS), intervals.default) };
     }
 
-    // At most one armed timer per tracker.
-    if (state.timer) clearTimeout(state.timer);
     let delayMs: number;
     try {
       // PAN-4507: unchanged backoff vs rate-limit backoff, then suspension (waits for the
@@ -681,6 +693,14 @@ export class IssueDataService {
         state.intervalReason = 'quota-pause';
       }
     }
+    this.armPoll(tracker as TrackerName, delayMs);
+    this.keptPolls.keepNextPoll(tracker, { nextPollAt: state.refused ? null : state.nextPollAt, unchangedStreak: state.unchangedStreak });
+  }
+
+  private armPoll(tracker: TrackerName, delayMs: number): void {
+    const state = this.trackers[tracker];
+    // At most one armed timer per tracker.
+    if (state.timer) clearTimeout(state.timer);
     state.currentInterval = delayMs;
     state.nextPollAt = Date.now() + delayMs;
 
@@ -690,12 +710,12 @@ export class IssueDataService {
       const generation = state.cadenceGeneration;
       try {
         // Only scheduled polls move the streak; a skipped or failed poll (null) or a throw leaves it.
-        const changed = await this.poll(tracker as TrackerName);
+        const changed = await this.poll(tracker);
         if (changed === true) state.unchangedStreak = 0;
         else if (changed === false && tracker !== 'github' && state.cadenceGeneration === generation) state.unchangedStreak++;
       } catch (err: any) {
         console.error(`[IssueDataService] Error polling ${tracker}:`, err.message);
-        this.notePollFailure(tracker as TrackerName, err);
+        this.notePollFailure(tracker, err);
       }
       this.scheduleNext(tracker);
     }, delayMs);
@@ -995,7 +1015,7 @@ export class IssueDataService {
       const key = keyOf.get(projectPath)!;
       read.started(key);
       try {
-        const states = await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs });
+        const states = await addCloseOut(await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs }), issues);
         for (const [issueId, state] of states) {
           if ((this.derivedWrittenRun.get(issueId) ?? 0) > run) continue;
           this.derivedWrittenRun.set(issueId, run);
@@ -1038,9 +1058,10 @@ export class IssueDataService {
   /**
    * PAN-7396: open or closed as the rows held now say, without waiting for a
    * tracker. An issue that no poll returns (closed long ago) is unknown at first,
-   * and is read in a batch in the background for the next question.
+   * and is read in a batch in the background for the next question, unless the
+   * caller must not cause a request to a tracker (`heldOnly`, PAN-7462).
    */
-  issueStates(issueIds: readonly string[]): Map<string, KnownIssueState> {
+  issueStates(issueIds: readonly string[], { heldOnly = false }: { heldOnly?: boolean } = {}): Map<string, KnownIssueState> {
     const wanted = new Set(issueIds.map((id) => id.trim().toUpperCase()));
     const states = new Map<string, KnownIssueState>([...wanted].map((id) => [id, 'unknown']));
     const polled = new Set<string>();
@@ -1055,7 +1076,7 @@ export class IssueDataService {
       polled.add(id);
       note(row, id);
     }
-    if (polled.size < wanted.size && this.started) void this.backfillIssues([...wanted].filter((id) => !polled.has(id))).catch(() => {});
+    if (!heldOnly && polled.size < wanted.size && this.started) void this.backfillIssues([...wanted].filter((id) => !polled.has(id))).catch(() => {});
     return states;
   }
 
@@ -1321,7 +1342,7 @@ export class IssueDataService {
       } else if (needsFullRefresh || sinceUpdatedAt === null) {
         // Full refresh
         allIssues = fetchedIssues;
-        this.linearLastFullRefresh = now;
+        this.keptPolls.keepLinearFullRead(this.linearLastFullRefresh = now);
       } else {
         // No new data from incremental fetch
         allIssues = this.trackers.linear.lastFetchedIssues;

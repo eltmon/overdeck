@@ -18,7 +18,7 @@ describe('effectiveCost', () => {
     );
     // claude-sonnet-4 row: $3 in, $15 out, $0.30 cache read, $3.75 cache write per 1M.
     expect(result.source).toBe('mapped');
-    expect(result.rates).toEqual({ input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 });
+    expect(result.rates).toEqual({ input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75, cacheWrite1h: 6 });
     expect(result.cost).toBeCloseTo(3 + 1.5 + 0.6 + 0.0375, 10);
   });
 
@@ -84,5 +84,19 @@ describe('effectiveCost', () => {
     const aggregate = effectiveCost({ model: 'm', input: 21, output: 16 }, p).cost;
     expect(aggregate).toBeCloseTo(sum, 15);
     expect(aggregate).toBe((21 * 0.3 + 16 * 0.7) / 1e6);
+  });
+});
+
+describe('1-hour cache writes (PAN-7459)', () => {
+  const event = { provider: 'custom', model: 'x', cost: 0, cacheWrite: 1_000_000, cacheWrite1h: 600_000 };
+
+  it('prices them at the 1-hour rate of the mapped model', () => {
+    expect(effectiveCost(event, pricing({ x: { mapTo: 'claude-sonnet-4-5' } })).cost).toBeCloseTo(0.4 * 3.75 + 0.6 * 6, 10);
+  });
+
+  it('uses a cache_write the user set, and a LiteLLM rate, for both durations', () => {
+    expect(effectiveCost(event, pricing({ x: { mapTo: 'claude-sonnet-4-5', cacheWrite: 2 } })).cost).toBeCloseTo(2, 10);
+    expect(effectiveCost(event, pricing({ x: { input: 1, output: 1, cacheWrite: 5 } })).cost).toBeCloseTo(5, 10);
+    expect(effectiveCost(event, pricing({}, { x: { input: 1, output: 1, cacheWrite: 4 } })).cost).toBeCloseTo(4, 10);
   });
 });

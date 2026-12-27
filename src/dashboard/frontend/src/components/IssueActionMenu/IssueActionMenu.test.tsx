@@ -712,6 +712,18 @@ describe('IssueActionMenu', () => {
       expect(leading.compareDocumentPosition(screen.getByTestId('issue-action-startAgent')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it('lists Close out in the Actions menu of a merged issue without a header button (PAN-7452)', () => {
+      mockStore({
+        currentIssue: issue({ status: 'In Review', state: 'in_review', hasPlan: true, labels: ['verifying-on-main'] }),
+        derived: { 'PAN-1': { issueId: 'PAN-1', state: 'merged', closeOut: { status: 'not-live' } } },
+      });
+      renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
+
+      expect(screen.queryByTestId('issue-action-closeOut')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+      expect(within(screen.getByTestId('issue-action-overflow-menu')).getAllByText(/close out/i).length).toBeGreaterThan(0);
+    });
+
     it('lists Message agent and Finish work and start review in the Actions menu for a working issue', () => {
       mockStore({
         currentIssue: issue({ status: 'In Progress', state: 'in_progress', hasPlan: true, hasTasks: true, workspacePath: '/tmp/pan-1' }),

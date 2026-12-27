@@ -50,8 +50,8 @@ vi.mock('../../chat/ConversationPanel', async () => {
 vi.mock('../../EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('../../../hooks/useCodexAutoRetry', () => ({ useCodexAutoRetry: () => undefined }));
 vi.mock('../../XTerminal', () => ({
-  XTerminal: ({ sessionName, focusKey }: { sessionName: string; focusKey?: string }) => (
-    <div data-testid="xterminal" data-focus-key={focusKey ?? ''}>{sessionName}</div>
+  XTerminal: ({ sessionName, focusKey, wayOut }: { sessionName: string; focusKey?: string; wayOut?: import('react').ReactNode }) => (
+    <div data-testid="xterminal" data-focus-key={focusKey ?? ''}>{sessionName}{wayOut}</div>
   ),
 }));
 
@@ -257,6 +257,9 @@ describe('FlywheelConversationPane (PAN-3964 FR-13)', () => {
     await screen.findByTestId('conversation-panel');
     fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
     expect(screen.getByTestId('xterminal')).toHaveTextContent('conv-flywheel');
+    // PAN-7454: a terminal that is gone leads back to the conversation.
+    fireEvent.click(screen.getByRole('button', { name: 'Open conversation' }));
+    expect(await screen.findByTestId('conversation-panel')).toBeInTheDocument();
   });
 
   it('the popout route renders the pane without chrome or its own Pop out button', async () => {

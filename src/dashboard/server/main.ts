@@ -92,6 +92,7 @@ import { startConversationSweeps, stopConversationSweeps } from './services/conv
 import { startVaultService, stopVaultService } from './services/vault-service.js';
 import { startVaultBrowseService } from './services/vault-browse-service.js';
 import { startGitHubQuotaServices } from './services/github-quota-services.js';
+import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
 import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
@@ -140,6 +141,7 @@ installDashboardExceptionHandlers(); // PAN-7249: after the log file, so what it
 console.log(`[boot-timing] module graph loaded at +${Math.round(performance.now())}ms (since process start)`);
 console.log(`[overdeck] Boot gates: ${formatBootGateState(resolveBootGates())}`);
 const networkBoot = startNetworkBoot({ isPeerDashboard: isPeerDashboardProcess() }); // PAN-7396: whether this link is to be spared
+startServerGitHubBudget({ isPeerDashboard: isPeerDashboardProcess() }); // PAN-7438: before anything can ask GitHub
 void networkBoot.ready.then(() => startTerminalBackendBoot()); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr; PAN-7052: starts one a reboot left dead
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
@@ -307,6 +309,7 @@ if (!isPeerDashboard) {
 }
 if (!isPeerDashboard) (await import('./services/stack-reclaim-service.js')).startStackReclaimService(); // PAN-5623
 if (!isPeerDashboard) (await import('./services/github-app-check-service.js')).startGitHubAppCheckService(); // PAN-6896
+if (!isPeerDashboard) (await import('./services/plan-home-drift-service.js')).startPlanHomeDriftService(); // PAN-7324
 if (!isPeerDashboard) (await import('./services/claude-account-sessions.js')).startClaudeAccountUseTriggers(); // PAN-6360
 
 // Enable demand-driven agent output capture. The poller starts only while an
@@ -433,7 +436,7 @@ startSyncAutoService({ autoRun: !isPeerDashboard });
 console.log(`[overdeck] Sync auto service started${isPeerDashboard ? ' (peer: observe only)' : ''}`);
 if (!isPeerDashboard) {
   startOperatorMemorySyncService();
-  console.log('[overdeck] Operator memory sync service started (60 s after boot, then every 15 min, when synced)');
+  console.log('[overdeck] Operator memory sync service started (every 15 min, at the earliest 60 s after boot, when synced)');
 }
 
 const conversationSearchWatcher = startConversationSearchWatcher({ startUpgrade: true });
@@ -451,7 +454,7 @@ if (!isPeerDashboard) startConversationSweeps();
 if (!isPeerDashboard || process.env.OVERDECK_VAULT_IN_PEER === '1') {
   startVaultBrowseService();
   startVaultService();
-  console.log('[vault] started (boot +5s, then vault syncIntervalSec; browse copies on each sync)');
+  console.log('[vault] started (every vault syncIntervalSec, at the earliest boot +5s; browse copies on each sync)');
 }
 
 // PAN-4264: derive the opt-in operatorHash once, when operator grouping is on.
@@ -641,6 +644,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   await stopAllKnowledgeViewers().catch((err) => console.warn('[knowledge-viewer] shutdown failed:', err?.message ?? err));
   await stopServerBrowser().catch((err) => console.warn('[browser] shutdown failed:', err?.message ?? err));
   await stopDeaconChild().catch((err) => console.warn('[deacon-supervisor] child shutdown failed:', err?.message ?? err));
+  await finishServerStart(); // PAN-7438: a start that was not 5 minutes old gets its line now
   try {
     // Reap only quality-gate trees owned by this dashboard process. Normal
     // verification runs in a detached supervised worker, whose process-local

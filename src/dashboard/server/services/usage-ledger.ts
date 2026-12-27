@@ -18,7 +18,7 @@
  * read again, in the database worker (`rebuild`), never on the main thread.
  *
  * Grain: one row per (UTC hour, provider, model, issueId, agentId, sessionId,
- * accountKey, storedPriced). `storedPriced` splits events whose stored cost
+ * accountKey, storedPriced, advisor). `storedPriced` splits events whose stored cost
  * was above 0 from those recorded at 0: read-time pricing (`read-pricing.ts`)
  * keeps the first and may price the second, so a row must not mix them for
  * per-row pricing to equal per-event pricing. An hour that contains a local
@@ -26,6 +26,13 @@
  * (PAN-6894) no row spans two local days. Like GET /api/costs/summary,
  * the ledger does not remove duplicate request ids, and a line without a
  * parseable `ts` lands in hour -1, which every period counts.
+ *
+ * PAN-7459: `advisor` rows are calls to the advisor model made inside a request.
+ * `cacheWriteUnknown` counts Claude cache writes recorded without their duration,
+ * so priced at the lower 5-minute rate. A `correction` line adds only cost to
+ * requests recorded earlier: it is no request, and it takes the tokens whose
+ * duration is now known off `cacheWriteUnknown`. That can take one row below 0
+ * (another hour half, another account), so readers limit to 0 after summing.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { open as openFile, readFile, rename, rm, stat as statFile, writeFile } from 'node:fs/promises';
@@ -45,11 +52,17 @@ export interface LedgerRow {
   accountKey: string | null;
   /** True when every event in the row had a stored cost above 0. */
   storedPriced: boolean;
+  /** True for calls to the advisor model made inside a request. */
+  advisor: boolean;
   cost: number;
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  /** The part of `cacheWrite` written for 1 hour. */
+  cacheWrite1h: number;
+  /** The part of `cacheWrite` whose duration was not recorded. */
+  cacheWriteUnknown: number;
   count: number;
   /** Earliest and latest event ts in ms; -1 in an hour -1 row. */
   firstTs: number;
@@ -78,7 +91,7 @@ export interface UsageLedgerDeps {
 
 interface KeptLedger {
   /** Raise it when `fold` changes what a row holds or how rows are told apart: kept rows outlive an update. */
-  version: 1;
+  version: 2;
   inode: number;
   /** Everything before it is in `rows`; it is the start of a line. */
   offset: number;
@@ -109,6 +122,15 @@ function str(value: unknown, fallback: string): string {
 
 function num(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+/** Cache-write tokens of a priced Claude line that does not say how long they live. */
+function unknownCacheWrite(event: Record<string, unknown>, cost: number): number {
+  const source = event['source'];
+  if (cost <= 0 || event['provider'] !== 'anthropic' || typeof event['cacheWrite1h'] === 'number') return 0;
+  // Overdeck's own background calls record no duration, now or ever.
+  if (typeof source === 'string' && source.startsWith('background:')) return 0;
+  return num(event['cacheWrite']);
 }
 
 export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
@@ -163,7 +185,10 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
     if (hasTs && hour < minHour) return;
 
     const cost = num(event['cost']);
-    const row: Omit<LedgerRow, 'cost' | 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'count' | 'firstTs' | 'lastTs'> = {
+    const correction = event['correction'] === 'cache-ttl';
+    const count = correction ? 0 : 1;
+    const cacheWriteUnknown = correction ? -num(event['cacheWriteKnown']) : unknownCacheWrite(event, cost);
+    const row: Omit<LedgerRow, 'cost' | 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'cacheWrite1h' | 'cacheWriteUnknown' | 'count' | 'firstTs' | 'lastTs'> = {
       hour,
       provider: str(event['provider'], 'unknown'),
       model: str(event['model'], 'unknown'),
@@ -171,9 +196,11 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       agentId: str(event['agentId'], 'unknown'),
       sessionId: str(event['sessionId'], ''),
       accountKey: typeof event['accountKey'] === 'string' ? event['accountKey'] : null,
-      storedPriced: cost > 0,
+      // A correction belongs to priced requests, also when it adds nothing.
+      storedPriced: correction || cost > 0,
+      advisor: event['sessionType'] === 'advisor',
     };
-    const key = [row.hour, row.provider, row.model, row.issueId, row.agentId, row.sessionId, row.accountKey ?? '', row.storedPriced ? 1 : 0, hasTs && afterMidnightInHour(tsMs, hour) ? 1 : 0]
+    const key = [row.hour, row.provider, row.model, row.issueId, row.agentId, row.sessionId, row.accountKey ?? '', row.storedPriced ? 1 : 0, row.advisor ? 1 : 0, hasTs && afterMidnightInHour(tsMs, hour) ? 1 : 0]
       .join(KEY_SEPARATOR);
     const ts = hasTs ? tsMs : -1;
     const existing = rowMap.get(key);
@@ -183,7 +210,9 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       existing.output += num(event['output']);
       existing.cacheRead += num(event['cacheRead']);
       existing.cacheWrite += num(event['cacheWrite']);
-      existing.count += 1;
+      existing.cacheWrite1h += num(event['cacheWrite1h']);
+      existing.cacheWriteUnknown += cacheWriteUnknown;
+      existing.count += count;
       if (ts < existing.firstTs) existing.firstTs = ts;
       if (ts > existing.lastTs) existing.lastTs = ts;
       return;
@@ -195,7 +224,9 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       output: num(event['output']),
       cacheRead: num(event['cacheRead']),
       cacheWrite: num(event['cacheWrite']),
-      count: 1,
+      cacheWrite1h: num(event['cacheWrite1h']),
+      cacheWriteUnknown,
+      count,
       firstTs: ts,
       lastTs: ts,
     });
@@ -252,7 +283,7 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
     if (!deps.keptFile) return;
     try {
       const kept = JSON.parse(await readFile(deps.keptFile, 'utf8')) as KeptLedger;
-      if (kept.version !== 1 || kept.inode !== info.ino || !(kept.offset > 0) || kept.offset > info.size
+      if (kept.version !== 2 || kept.inode !== info.ino || !(kept.offset > 0) || kept.offset > info.size
         || kept.timeZone !== timeZone() || kept.retainMs !== retainMs || !Array.isArray(kept.rows)
         || kept.before !== await hashBefore(path, kept.offset)) return;
       for (const [key, row] of kept.rows) rowMap.set(key, row);
@@ -271,7 +302,7 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
     try {
       const end = offset - carry.length;
       const before = await hashBefore(path, end);
-      const kept: KeptLedger = { version: 1, inode: ino, offset: end, before, timeZone: timeZone(), retainMs, oldest, rows: [...rowMap] };
+      const kept: KeptLedger = { version: 2, inode: ino, offset: end, before, timeZone: timeZone(), retainMs, oldest, rows: [...rowMap] };
       await writeFile(temporary, JSON.stringify(kept), { mode: 0o600 });
       await rename(temporary, deps.keptFile);
     } catch (error) {

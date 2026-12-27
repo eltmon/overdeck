@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Agent } from '../../types';
@@ -7,6 +8,7 @@ import { useDashboardStore } from '../../lib/store';
 import { useConnectionState } from '../../lib/connectionState';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { DrawerAgentSession, pickDefaultDrawerAgent, pickDefaultSessionId, sortIssueAgents } from './DrawerAgentSession';
+import type { ActivitySection } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { agentDisplayName } from '../../lib/agentConversation';
 
 const useQueryMock = vi.fn(() => ({ data: null }));
@@ -21,9 +23,11 @@ vi.mock('../chat/ConversationPanel', () => ({
   ),
 }));
 
+/** Each mount of the real terminal opens its own socket. */
+const terminalMounts = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../XTerminal', () => ({
-  XTerminal: ({ sessionName }: { sessionName: string }) => (
-    <div data-testid="xterminal">{sessionName}</div>
+  XTerminal: ({ sessionName, wayOut }: { sessionName: string; wayOut?: import('react').ReactNode }) => (
+    <div data-testid="xterminal" data-mount={useState(() => ++terminalMounts.count)[0]}>{sessionName}{wayOut}</div>
   ),
 }));
 
@@ -248,6 +252,55 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     expect(screen.queryByTestId('drawer-no-agent-pr-notice')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
     useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  it('PAN-7454: an agent shown through its conversation row says what it does, never a guessed "idle"', () => {
+    // GET /api/issues/:id/conversations sends an agent's row without `isWorking`.
+    const row = linkedConversation({ name: 'agent-pan-1', tmuxSession: 'agent-pan-1' });
+    delete (row as { isWorking?: boolean }).isWorking;
+    const section = { type: 'work', sessionId: 'agent-pan-1', model: 'claude-opus-5-6', startedAt: '2026-12-26T22:50:27.992Z', duration: 60, status: 'running' };
+    const tab = (sections?: ActivitySection[]) => (
+      <DrawerAgentSession view="conversation" agents={[]} conversations={[row]} agentId={row.name} sections={sections}
+        onSelectAgent={vi.fn()} issueId="PAN-1" layout="conversation-header" />
+    );
+    const status = () => screen.getByTestId('drawer-agent-status').textContent;
+    const { rerender } = render(tab());
+    expect(status()).toBe('open');
+    rerender(tab([{ ...section, presence: 'active' }]));
+    expect(status()).toBe('working');
+    rerender(tab([{ ...section, presence: 'idle', runningBackgroundTaskCount: 1 }]));
+    expect(status()).toBe('waiting for a command it started');
+  });
+
+  it('PAN-7454: the agent header uses the same words, and its dot pulses only for live work', () => {
+    const section: ActivitySection = { type: 'work', sessionId: 'agent-pan-1', model: 'claude-opus-5-6', startedAt: '2026-12-26T22:50:27.992Z', duration: 60, status: 'running', presence: 'active' };
+    const tab = (presence: ActivitySection['presence']) => (
+      <DrawerAgentSession view="conversation" agents={[agent({ id: 'agent-pan-1', role: 'work' })]} agentId="agent-pan-1" sections={[{ ...section, presence }]}
+        onSelectAgent={vi.fn()} issueId="PAN-1" layout="conversation-header" />
+    );
+    const { rerender } = render(tab('active'));
+    expect(screen.getByTestId('drawer-agent-status')).toHaveTextContent('working');
+    expect(screen.getByTestId('drawer-agent-pulse')).toBeInTheDocument();
+    rerender(tab('idle'));
+    expect(screen.getByTestId('drawer-agent-status')).toHaveTextContent('idle');
+    expect(screen.queryByTestId('drawer-agent-pulse')).toBeNull();
+  });
+
+  it('PAN-7454: an open terminal stays when the agent ends, so it can say so', () => {
+    const tab = (status: string) => (
+      <DrawerAgentSession view="terminal" agents={[agent({ id: 'agent-pan-1', role: 'work', status })]} agentId="agent-pan-1" onSelectAgent={vi.fn()} />
+    );
+    const { rerender, unmount } = render(tab('running'));
+    const mount = () => Number(screen.getByTestId('xterminal').getAttribute('data-mount'));
+    const first = mount();
+    rerender(tab('stopped'));
+    expect(mount()).toBe(first);
+    // Resumed: a fresh terminal attaches to the agent that runs now.
+    rerender(tab('running'));
+    expect(mount()).toBe(first + 1);
+    unmount();
+    render(tab('stopped'));
+    expect(screen.queryByTestId('xterminal')).toBeNull();
   });
 
   it('opens the terminal of a live conversation and disables it for an ended one', () => {
@@ -802,6 +855,21 @@ describe('DrawerAgentSession pinned agent-request card (PAN-5541 WI-6b)', () => 
       return { data: null };
     });
   }
+
+  it('PAN-7454: a terminal that is gone switches to the conversation', () => {
+    const onChangeView = vi.fn();
+    render(
+      <DrawerAgentSession
+        view="terminal"
+        agents={[agent({ id: 'agent-pan-1', role: 'work' })]}
+        agentId="agent-pan-1"
+        onSelectAgent={vi.fn()}
+        onChangeView={onChangeView}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open conversation' }));
+    expect(onChangeView).toHaveBeenCalledWith('conversation');
+  });
 
   it('renders the password input in the terminal view (AC1)', () => {
     seedPendingRequest();

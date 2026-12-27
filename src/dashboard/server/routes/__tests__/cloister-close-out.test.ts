@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   reloadDurableCloisterConfig: vi.fn(() => ({ accepted: true as const })),
   collectClosedIssueWorkspaces: vi.fn(),
   cleanupClosedIssueWorkspaces: vi.fn(),
+  refreshMergedIssueStates: vi.fn(),
 }));
 
 class MockCloseOutSettingsError extends Error {
@@ -29,6 +30,8 @@ vi.mock('../../services/cloister-control-surface.js', async (importOriginal) => 
   ...(await importOriginal<typeof import('../../services/cloister-control-surface.js')>()),
   reloadDurableCloisterConfig: mocks.reloadDurableCloisterConfig,
 }));
+
+vi.mock('../../services/issue-pr-refresh.js', () => ({ refreshMergedIssueStates: mocks.refreshMergedIssueStates }));
 
 vi.mock('../../../../lib/workspaces/closed-issue-workspaces.js', () => ({
   collectClosedIssueWorkspaces: mocks.collectClosedIssueWorkspaces,
@@ -101,6 +104,15 @@ describe('cloister close-out routes', () => {
     expect(result.status).toBe(200);
   });
 
+  it.each([['auto', false, 1], ['auto_delay_minutes', 90, 1], ['remove_workspace', false, 0]])(
+    'PAN-7452: PUT /api/cloister/close-out of %s derives the merged issues again only when it says when they close',
+    async (key, value, times) => {
+      mocks.writeCloseOutSetting.mockResolvedValue(SETTINGS_VIEW);
+      await requestCloisterRoute('/api/cloister/close-out', { method: 'PUT', body: JSON.stringify({ key, value }) });
+      expect(mocks.refreshMergedIssueStates).toHaveBeenCalledTimes(times);
+    },
+  );
+
   it('PUT /api/cloister/close-out returns the error status and does not reload on failure', async () => {
     mocks.writeCloseOutSetting.mockRejectedValue(
       new MockCloseOutSettingsError('auto_delay_minutes must be a whole number of minutes from 0 to 10080', 400),
@@ -116,6 +128,7 @@ describe('cloister close-out routes', () => {
       body: { error: 'auto_delay_minutes must be a whole number of minutes from 0 to 10080' },
     });
     expect(mocks.reloadDurableCloisterConfig).not.toHaveBeenCalled();
+    expect(mocks.refreshMergedIssueStates).not.toHaveBeenCalled();
   });
 
   it('GET /api/cloister/close-out/disk returns the collected report', async () => {

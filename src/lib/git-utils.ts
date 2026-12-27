@@ -5,14 +5,13 @@
 import { existsSync, unlinkSync, readdirSync } from 'fs';
 import { join } from 'path';
 import {
-  exec,
   execFile,
   type ChildProcess,
   type ExecException,
 } from 'child_process';
 import { promisify } from 'util';
+import { execFileRead } from './spawn-helper/client.js';
 
-const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 const DEFAULT_PROCESS_PROBE_TIMEOUT_MS = 30_000;
 
@@ -441,7 +440,7 @@ export async function snapshotWorkspaceHeads(
       return undefined;
     }
     try {
-      const { stdout } = await execAsync('git rev-parse HEAD', { cwd: root.dir, encoding: 'utf-8', timeout: 10_000, env });
+      const { stdout } = await execFileRead('git', ['rev-parse', 'HEAD'], { cwd: root.dir, encoding: 'utf-8', timeout: 10_000, env });
       const sha = stdout.trim();
       if (sha) heads.push(composite ? `${root.repoKey}@${sha}` : sha);
       else if (members) throw incomplete(root.repoKey, 'has no HEAD');

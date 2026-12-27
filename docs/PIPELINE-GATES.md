@@ -602,6 +602,11 @@ main's CI treat a commit without a decisive run as "keep looking," not
   branch head. It falls back to the branch head when the project has no such
   workflow. Both the REST fill (`overdeck/project-ci-fill.ts`) and the
   `check_suite` webhook (`webhook-handlers.ts`) verify against this CI head.
+  The fill asks once per commit whether the workflow is missing. After a
+  restart the record is empty until the first fill, 2 minutes after the start.
+  The fill puts back what was kept while the local GitHub state still names the
+  same commit and the same result, and reads only the projects where it does
+  not (PAN-7437, [GITHUB-STATE.md](GITHUB-STATE.md)).
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
   in-progress and `cancelled` runs), and the deploy rule is
@@ -3994,13 +3999,16 @@ dashboard sees a note that `pan doctor` cleared on its next lookup.
 JSON line to `~/.overdeck/github-quota/ledger-<YYYYMMDDHH>.jsonl` (UTC hour):
 `{ ts, pid, kind: 'call' | 'sample', caller, pool, bucket, cost, estimated,
 outcome, remaining?, limit?, resetAt?, agent?, family?, op?, status?,
-notModified?, resource?, retryAfterSec? }`. `family` is the endpoint family of
+notModified?, resource?, retryAfterSec?, at? }`. `family` is the endpoint family of
 the call (`graphql`, `core`, `actions`, `checks`, `search` or `other`) and `op`
 names the operation without its ids: the `gh` subcommand pair (`pr view`) or
 the REST method plus a path template (`GET repos/:o/:r/actions/runs`). A REST
 door also records the HTTP `status`, `notModified` for a 304, and the
 `x-ratelimit-resource` header as `resource`; a refusal records `retryAfterSec`
-(PAN-6698). The agent `gh` shim records the same `family`, and as `op` the
+(PAN-6698). `at` names the functions that led to the call, nearest first
+(`fetchIssuePullRequest<readPrFacts<getPrFacts<…`), because many share one
+`caller` (PAN-7476). The names stay in this local file: telemetry does not send
+them, and an agent's line has none. The agent `gh` shim records the same `family`, and as `op` the
 subcommand pair or, for any `gh api` call, just `api`. A line from an older
 process or agent shim has no `family`, and readers count it as `unknown`. Within one process,
 appends land in call order: each write starts after the previous one
@@ -4009,7 +4017,8 @@ Lines from different processes interleave in arrival order. The pool is
 the identity spent: `user` (the `gh` CLI token), `pat` (`GITHUB_TOKEN`) or
 `app` (GitHub App installation tokens). Readers aggregate the last 60
 minutes from the current and previous hour files; files older than 3 hours
-are deleted on the hour rollover. The dashboard, the deacon child, CLI
+are deleted on the hour rollover. What each dashboard start sent
+is kept apart, in `starts.jsonl` beside them ([GITHUB-STATE.md](GITHUB-STATE.md#the-budget)). The dashboard, the deacon child, CLI
 processes and the agent
 `gh` shim (beside the agent git guard; conversations get it beside a trailer-only `git` shim, PAN-5281), which
 counts every call and, for agent panes and the Flywheel conversation, refuses
@@ -5160,7 +5169,9 @@ running is skipped and logged, never stacked.
         `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
         "Part of #n" never does, and neither does one that merged before
         Overdeck last closed the issue out (its newest `closed-out` label
-        event) or before someone reopened it. A reopen within 5 minutes after
+        event).
+      - Someone reopened the issue after the merge that finished it (kind
+        `reopened`, PAN-7452). A reopen within 5 minutes after
         the label `verifying-on-main` is the post-merge step's own and does
         not count. An issue with registered member projects, or adopted from an
         existing pull request, is exempt: its member set says when it is
@@ -5170,7 +5181,27 @@ running is skipped and logged, never stacked.
         reference.
       - A pushed branch that names the issue has commits that neither a
         merged pull request nor the default branch holds. A squash-merged
-        branch that was kept does not count.
+        branch that was kept does not count. Two kinds of branch never hold
+        (PAN-7453):
+        - `evidence/<issue>` (lower case, nothing after it) with nothing but
+          pictures and recordings in its whole tree. This is where the pictures
+          that a pull request shows belong: one commit without a parent, made
+          of these files only. The branch must stay, or the pull request loses
+          its pictures, and no clean-up deletes it. With any other file on it,
+          it counts like every branch.
+        - A branch whose whole content came in with a merged pull request of
+          the issue, such as a second attempt or a work-in-progress copy
+          (`lifecycle/branch-content.ts`): merging it into the last commit of
+          that pull request changes nothing. Not compared by patch, because
+          GitHub merges a pull request as one new commit, and not with the
+          default branch, which goes on changing the same lines.
+
+        For any other branch, one running session is told once per tip
+        (`lifecycle/leftover-branch-notice.ts`): the conversation that signed
+        the branch's commits, else the issue's work agent, else the Flywheel.
+        Nothing is started for it. The message lists the commits and asks for a
+        pull request, or for word to the Flywheel that the branch can go.
+        `pan close` prints the same holds and tells nobody.
       - One of these reads failed.
 
       GitHub itself closes none of these issues: a merge by the App's bot
@@ -5178,9 +5209,9 @@ running is skipped and logged, never stacked.
       only `issues: read` (see `configuration/github-app.mdx`), and in this
       repository none of 221 such merges closed one.
 
-      The issue gets one `timeline` entry with the reasons and what to do, and
-      the issue page's status line shows it instead of "Wrapping up"
-      (`StatusNarrative.tsx`). Changed reasons post again, and unchanged ones
+      The issue gets one `timeline` entry with the reasons and what to do. The
+      rows and the issue page do not read that entry: they show the outlook
+      below. Changed reasons post again, and unchanged ones
       after 5 days, because the event store keeps an entry for 7. When a later
       pull request finishes the issue, the delay and the deploy check count
       from that merge. A failed read is only logged. The routine
@@ -5195,8 +5226,32 @@ running is skipped and logged, never stacked.
       the issue and the set of missed rows, so the event store's
       idempotency key keeps it to one post across scans and deacon
       restarts, and a different set of misses posts again. A miss or a
-      failure after the gate backs the issue off for 30 minutes, and a scan
-      runs at most 3 close-outs.
+      failure after the gate backs the issue off for 30 minutes, and a miss
+      keeps doing so over a deacon restart while nothing about the issue
+      changed. A scan examines at most 3 issues at GitHub, the least recently
+      examined first, so it also closes at most 3 (PAN-7441).
+    - **Outlook (PAN-7452).** Each look notes what it learned about the issue
+      in `cloister/close-out-outlook.ts`:
+
+      | What the look found | Outlook | Needs a person |
+      |---|---|---|
+      | the `parked` label, a pause of its agent, or row 4 waits | held | no |
+      | the live build lacks the merge (row 8) | not-live | |
+      | the delay runs | scheduled, with the start of the delay | |
+      | holds (**Unfinished issues** above) | held; the short reason is the first of open pull request, reopened, no finishing pull request, open branch | yes, unless a pull request is open, the issue was reopened, or one of the reads failed |
+      | the GitHub issue may not be this ticket, a gate row missed, or a step failed | held | yes |
+      | closed, no project, an unreadable pause, or changed labels | unknown | |
+      | a failed read, an error, a back-off, or the delay is over and the holds are not read yet | the last outlook stays | |
+
+      It is in memory only, so after a start an issue is unknown until it is
+      looked at: in the first pass, or, when nothing is kept of it, in a later
+      one that has room to examine it. The kept reason (`KeptCloseOut`) of a
+      held issue, or of one that missed a gate row, carries its outlook, so
+      that one needs no GitHub read. The deacon child sends each
+      change to the dashboard over the IPC channel of `patrol-done`, as
+      `close-out-outlook`. See "When a merged issue closes" in
+      [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md) for what the
+      dashboard makes of it.
 17. `watchStartableOrderItems` (`cloister/flywheel-startable-watch.ts`,
     PAN-6956) runs right after `watchFlywheelLoop`. It catches a loop that
     keeps ticking but leaves order-book items at "Starts next". It reads the

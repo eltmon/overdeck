@@ -9,6 +9,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { DollarSign, TrendingUp, AlertTriangle, ArrowRightLeft } from 'lucide-react';
 import { Money } from './shared/Money';
+import { RoleContextPanel } from './RoleContextPanel';
 import { DeliveryMetricsPanel } from './DeliveryMetricsPanel';
 
 interface MetricsSummary {
@@ -167,6 +168,8 @@ export function MetricsPage({ project = null, query = '' }: { project?: string |
           </div>
         </div>
       )}
+
+      <RoleContextPanel />
 
       <DeliveryMetricsPanel project={project} query={query} />
 

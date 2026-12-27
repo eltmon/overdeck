@@ -6,12 +6,17 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   paginate: vi.fn(),
   config: vi.fn(),
   linearKey: vi.fn((): string | null => null),
+  rally: vi.fn((): { apiKey: string } | null => null),
+  rallyIssues: vi.fn(),
+  jiraProjects: vi.fn(async (): Promise<unknown[]> => []),
+  jiraPoll: vi.fn(async () => ({ rows: [] as unknown[], failures: [] as unknown[] })),
 }));
 
 vi.mock('@octokit/rest', () => ({
@@ -25,9 +30,15 @@ vi.mock('../tracker-config.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../tracker-config.js')>()),
   getGitHubConfig: mocks.config,
   getLinearApiKey: mocks.linearKey,
-  getRallyConfig: () => null,
+  getRallyConfig: mocks.rally,
 }));
-vi.mock('../jira-issue-poller.js', () => ({ fetchJiraDashboardIssues: async () => ({ rows: [], failures: [] }) }));
+vi.mock('../jira-issue-poller.js', () => ({ fetchJiraDashboardIssues: mocks.jiraPoll }));
+vi.mock('../../../../lib/tracker/tracker-projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/tracker/tracker-projects.js')>()),
+  findJiraProjectsAsync: mocks.jiraProjects,
+  findProjectsByRallyProject: () => [],
+}));
+vi.mock('../../../../lib/tracker/rally.js', () => ({ RallyTracker: class { listIssues = () => Effect.promise(async () => mocks.rallyIssues()); } }));
 
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
@@ -117,6 +128,10 @@ describe('IssueDataService polling (PAN-7396)', () => {
     github = new FakeGitHub();
     mocks.paginate.mockReset().mockImplementation(github.paginate);
     mocks.linearKey.mockReturnValue(null);
+    mocks.rally.mockReturnValue(null);
+    mocks.rallyIssues.mockReset().mockReturnValue([]);
+    mocks.jiraProjects.mockResolvedValue([]);
+    mocks.jiraPoll.mockReset().mockResolvedValue({ rows: [], failures: [] });
     cache = memoryCache();
     useRepos('a', 'b');
     github.issues.set('a', [{ number: 1, state: 'open', updated_at: iso(START - HOUR) }]);
@@ -460,6 +475,147 @@ describe('IssueDataService polling (PAN-7396)', () => {
       await start();
       await vi.advanceTimersByTimeAsync(HOUR);
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('over a restart (PAN-7440)', () => {
+    const linearIssue = { id: '1', identifier: 'LIN-1', title: 'x', updatedAt: iso(START), state: { name: 'Todo', type: 'unstarted' } };
+    let nodes: unknown[];
+    let asked: string[];
+    let linearError: (() => Error) | null;
+    let polledAt: Record<'linear' | 'rally' | 'jira', number[]>;
+
+    beforeEach(() => {
+      useRepos();
+      nodes = [linearIssue];
+      asked = [];
+      linearError = null;
+      polledAt = { linear: [], rally: [], jira: [] };
+      mocks.rallyIssues.mockImplementation(() => { polledAt.rally.push(Date.now()); return []; });
+      mocks.jiraPoll.mockImplementation(async () => { polledAt.jira.push(Date.now()); return { rows: [], failures: [] }; });
+      mocks.linearKey.mockReturnValue('key');
+      vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init: { body: string }) => {
+        polledAt.linear.push(Date.now());
+        asked.push(init.body.includes('updatedAt: { gt:') ? 'changes' : 'full');
+        if (linearError) throw linearError();
+        return new Response(JSON.stringify({ data: { issues: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } }));
+      }));
+    });
+
+    const nextPollAt = (service: IssueDataService, tracker: string) => Date.parse(service.getDiagnostics()[tracker].nextPollAt);
+    /** Stops `service` and starts another one `offMs` later, on the same cache. */
+    const restart = async (service: IssueDataService, offMs: number) => {
+      service.stop();
+      await vi.advanceTimersByTimeAsync(offMs);
+      asked = [];
+      polledAt = { linear: [], rally: [], jira: [] };
+      return start();
+    };
+
+    it('Linear, Rally and Jira send nothing before their next poll, also with an empty list, and then poll once', async () => {
+      nodes = [];
+      mocks.rally.mockReturnValue({ apiKey: 'rally' });
+      mocks.jiraProjects.mockResolvedValue([{ key: 'j', config: { name: 'J', tracker: 'jira' } }]);
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+      const due = Object.fromEntries(['linear', 'rally', 'jira'].map((tracker) => [tracker, nextPollAt(first, tracker)]));
+      const streak = first.getDiagnostics().linear.unchangedStreak;
+      expect(Math.min(...Object.values(due)) - Date.now()).toBeGreaterThan(2 * MINUTE);
+
+      const second = await restart(first, MINUTE);
+      expect(second.hasPolledOnce()).toBe(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(second.hasPolledOnce()).toBe(true);
+      expect(second.getDiagnostics().linear.unchangedStreak).toBe(streak);
+      for (const tracker of ['linear', 'rally', 'jira']) expect(nextPollAt(second, tracker)).toBe(due[tracker]);
+      await vi.advanceTimersByTimeAsync(Math.max(...Object.values(due)) - Date.now());
+      expect({ linear: polledAt.linear[0], rally: polledAt.rally[0], jira: polledAt.jira[0] }).toEqual(due);
+      expect([polledAt.rally.length, polledAt.jira.length]).toEqual([1, 1]);
+    });
+
+    it('an overdue Linear is polled at once, for changes only while its full read is under an hour old', async () => {
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE / 2);
+      expect(asked).toEqual(['full']);
+
+      const second = await restart(first, 40 * MINUTE);
+      await vi.advanceTimersByTimeAsync(MINUTE / 2);
+      expect(asked).toEqual(['changes']);
+      expect(ids(second)).toEqual(['LIN-1']);
+
+      await restart(second, 30 * MINUTE);
+      await vi.advanceTimersByTimeAsync(MINUTE / 2);
+      expect(asked).toEqual(['full']);
+    });
+
+    it('a new key is read at once and in full; a removed one clears its rows without a request', async () => {
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE / 2);
+      mocks.linearKey.mockReturnValue('another');
+      const second = await restart(first, 1_000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked).toEqual(['full']);
+
+      mocks.linearKey.mockReturnValue(null);
+      const third = await restart(second, 1_000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked).toEqual([]);
+      expect(ids(third)).toEqual([]);
+    });
+
+    it('the wait after a failure and a rate-limit pause longer than the longest interval survive', async () => {
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE / 2);
+      linearError = offline;
+      await vi.advanceTimersByTimeAsync(3 * HOUR);
+      // The wait is spread at random, so start from the moment one begins.
+      await vi.advanceTimersByTimeAsync(nextPollAt(first, 'linear') - Date.now());
+      const due = nextPollAt(first, 'linear');
+      expect(due - Date.now()).toBeGreaterThan(MINUTE);
+      const second = await restart(first, 1_000);
+      expect(nextPollAt(second, 'linear')).toBe(due);
+      second.stop();
+
+      linearError = null;
+      resetBreakersForTests(); // the outage above is over
+      cache = Object.assign(memoryCache(), { getSuspensionMs: (tracker: string) => (tracker === 'linear' ? 50 * MINUTE : 0) });
+      const third = await start();
+      await vi.advanceTimersByTimeAsync(0);
+      const resetAt = Date.now() + 50 * MINUTE;
+      const fourth = await restart(third, MINUTE);
+      expect(nextPollAt(fourth, 'linear')).toBe(resetAt);
+      await vi.advanceTimersByTimeAsync(resetAt - 1 - Date.now());
+      expect(asked).toEqual([]);
+    });
+
+    it('a poll that low-data mode refused is made at the next start', async () => {
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE / 2);
+      setDataModeState({ setting: 'low', low: true, reason: 'test' });
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      setDataModeState({ setting: 'normal', low: false, reason: null });
+      await restart(first, 1_000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked).toEqual(['changes']);
+    });
+
+    it('a time written before the clock was set back says nothing', async () => {
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE / 2);
+      first.stop();
+      vi.setSystemTime(START - 24 * HOUR);
+      asked = [];
+      await start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked).toEqual(['full']);
+    });
+
+    it('a dashboard that does not poll keeps nothing', async () => {
+      const service = new IssueDataService(cache as never);
+      services.push(service);
+      await service.start({ skipPolling: true });
+      await service.invalidateTracker('linear');
+      expect([...cache.rows.keys()].filter((key) => /next-poll|full-refresh-at/.test(key))).toEqual([]);
     });
   });
 });

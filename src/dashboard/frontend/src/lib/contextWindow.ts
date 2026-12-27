@@ -120,7 +120,8 @@ export function formatContextWindowTokens(value: number | null): string {
  * CP-3 result (Claude Code 2.1.337): the threshold comes from the context
  * window minus an internal "autocompact buffer", adjusted by
  * CLAUDE_AUTOCOMPACT_PCT_OVERRIDE and CLAUDE_CODE_AUTO_COMPACT_WINDOW (which
- * Overdeck itself sets per session). The buffer's formula could not be
+ * Overdeck sets only for proxied and local models; Anthropic models keep
+ * Claude Code's default or the user's own setting). The buffer's formula could not be
  * confirmed from the minified binary, so no harness reports a number and the
  * meter says "Context compacts automatically when needed." instead of
  * guessing a value that would be wrong.
