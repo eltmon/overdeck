@@ -1,0 +1,25 @@
+{
+  "version": "1",
+  "issueId": "PAN-7603",
+  "created": "2026-12-27T14:14:46.224Z",
+  "updated": "2026-12-27T14:14:46.225Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wait-for-work": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:14:46.224Z"
+    },
+    "wait-for-work.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:14:46.224Z"
+    },
+    "wait-for-work.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:14:46.224Z"
+    }
+  }
+}

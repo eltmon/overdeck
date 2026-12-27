@@ -28,6 +28,7 @@ vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => ({
 }));
 
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { SimulatedGitHub, type SimulatedPr } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import { ISSUE_CHECK_MS } from '../../../../lib/github-state/issue-events.js';
@@ -109,8 +110,16 @@ async function pass(): Promise<{ looks: number; queued: boolean; reason?: string
   });
   return { looks: look.mock.calls.length - before, queued: schedule.mock.calls.length > queued, reason: (outcomes[0] as { reason?: string } | undefined)?.reason };
 }
-/** The local state asks GitHub now. */
-const pulse = async () => { void gitHubLocalState()!.refresh(); await vi.advanceTimersByTimeAsync(20_000); };
+/**
+ * The local state asks GitHub now, and has the answer. It also does real work, so moving the fake clock alone does not
+ * say that it is done (PAN-7603); `eventually` moves the clock on until it is.
+ */
+const pulse = async () => {
+  let done = false;
+  void gitHubLocalState()!.refresh().finally(() => { done = true; });
+  await vi.advanceTimersByTimeAsync(20_000);
+  await eventually(() => expect(done).toBe(true));
+};
 const nextMinute = async () => { await vi.advanceTimersByTimeAsync(MINUTE); return pass(); };
 
 beforeEach(async () => {
@@ -136,6 +145,7 @@ beforeEach(async () => {
     listRepositories: async () => ['O/R'], coversRepo: async () => true, attended: async () => true, relayRunning: () => true,
   });
   await vi.advanceTimersByTimeAsync(2 * MINUTE);
+  await eventually(() => expect(gitHubLocalState()?.openPullRequests('o/r')?.value).toHaveLength(1));
 });
 afterEach(async () => {
   stop();
@@ -221,7 +231,10 @@ describe('the pass that queues merges', () => {
     const early = answer();
     let arrive: (value: unknown) => void = () => undefined;
     look.mockImplementationOnce(() => new Promise((resolve) => { arrive = resolve; }));
+    const asked = look.mock.calls.length;
     const slow = pass();
+    // Before the look is asked there is nothing to answer, and the pass gets there by real work (PAN-7603).
+    await eventually(() => expect(look.mock.calls.length).toBe(asked + 1), { advanceFakeTimers: false });
     await vi.advanceTimersByTimeAsync(5_000);
     await approve();
     await vi.advanceTimersByTimeAsync(30_000);
