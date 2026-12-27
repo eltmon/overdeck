@@ -60,6 +60,8 @@ function seedRow(db: SqliteDatabase, table: string, values: Record<string, unkno
 function seedAll(key: string): void {
   const db = openDatabase(dbPath);
   try {
+    // One commit: a disk sync for each row takes seconds on a busy disk.
+    db.exec('BEGIN');
     for (const ddl of LAZY_DDL) db.exec(ddl);
     seedRow(db, 'projects', { id: key, primary_path: `/p/${key}` });
     for (const column of PROJECT_KEY_COLUMNS) {
@@ -67,6 +69,7 @@ function seedAll(key: string): void {
       seedRow(db, column.table, { [column.column]: key });
     }
     db.prepare('INSERT INTO events (type, timestamp, payload) VALUES (?, ?, ?)').run('ci', 1, JSON.stringify({ projectKey: OLD }));
+    db.exec('COMMIT');
   } finally {
     db.close();
   }
