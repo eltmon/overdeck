@@ -22,6 +22,7 @@ import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { syncMainIntoWorkspace } from '../../../../lib/cloister/merge-agent.js';
 import { listGitOperations } from '../../../../lib/git-activity.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
+import { isRallyId } from '../../../../lib/issue-id-pattern.js';
 import { enqueueMerge, getCurrentMerge, markMergeProcessing, dequeueMerge, getAllActiveQueues } from '../../../../lib/overdeck/merge.js';
 import { releaseMergeSlots, reserveMergeSlots, spanningMergeSlotKeys, takeMergeSlotWaiters } from '../../../../lib/overdeck/merge-slots.js';
 import { getPrFacts } from '../../../../lib/cloister/pr-facts.js';
@@ -1108,7 +1109,7 @@ const postWorkspaceMergeRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    if (!/^[A-Z]+-\d+$/i.test(issueId)) {
+    if (!isRallyId(issueId) && !/^[A-Z]+-\d+$/i.test(issueId)) {
       return jsonResponse({ error: 'Invalid issue ID format' }, { status: 400 });
     }
     const eventStore = yield* EventStoreService;
@@ -1143,7 +1144,7 @@ const postForgeApproveRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    if (!/^[A-Z]+-\d+$/i.test(issueId)) {
+    if (!isRallyId(issueId) && !/^[A-Z]+-\d+$/i.test(issueId)) {
       return jsonResponse({ error: 'Invalid issue ID format' }, { status: 400 });
     }
 
@@ -1265,7 +1266,7 @@ const postForgeMergeRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    if (!/^[A-Z]+-\d+$/i.test(issueId)) {
+    if (!isRallyId(issueId) && !/^[A-Z]+-\d+$/i.test(issueId)) {
       return jsonResponse({ error: 'Invalid issue ID format' }, { status: 400 });
     }
 

@@ -36,8 +36,9 @@ import { channelOfRequest } from '../channel-peer.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveDashboardCredential } from './dashboard-auth.js';
 import type { HeaderMap } from './origin-validation.js';
 import { httpHandler } from './http-handler.js';
+import { RALLY_TYPES } from '../../../lib/issue-id-pattern.js';
 
-const ISSUE_ID_PATTERN = /^[A-Z][A-Z0-9]{0,31}-\d{1,9}$/;
+const ISSUE_ID_PATTERN = new RegExp(`^(?:(?:${RALLY_TYPES})|[A-Z][A-Z0-9]{0,31}-)\\d{1,9}$`);
 
 export interface DeliveryMetricsRouteDeps {
   /** The per-route dashboard guard, run before any read; the route passes the real one. */

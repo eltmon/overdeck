@@ -250,6 +250,12 @@ describe('POST /api/merge-train/strikes/:issueId/merge', () => {
     expect(mockPostStrikeMergePayload).not.toHaveBeenCalled();
   });
 
+  it('accepts a Rally id, and refuses one with a dash behind it (PAN-6605)', async () => {
+    mockPostStrikeMergePayload.mockResolvedValue({ status: 200, body: { success: true } });
+    expect((await postStrikeMerge('US100', AUTHED)).status).not.toBe(400);
+    expect((await postStrikeMerge('US100-', AUTHED)).status).toBe(400);
+  });
+
   it('returns 400 on a bad issue id', async () => {
     const res = await postStrikeMerge('not-an-issue', AUTHED);
     expect(res).toEqual({ status: 400, body: { error: 'Invalid issue ID' } });
