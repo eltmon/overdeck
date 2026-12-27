@@ -638,6 +638,16 @@ jobs:
           DASHBOARD_URL: http://localhost:3011
         run: cd src/dashboard/frontend && npm run test:playwright -- --shard ${{ matrix.shard }}/4
 
+      - name: Keep the page descriptions of failed specs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: playwright-failures-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: src/dashboard/frontend/test-results/*/error-context.md
+          if-no-files-found: ignore
+          retention-days: 7
+
   # PAN-4733: the browser specs (tests/e2e/browser/*.slow.test.ts: Vite dev
   # server and/or Chromium) run here, one file at a time, instead of in the
   # loaded test shards. It feeds the `test` aggregator below, so a red browser
