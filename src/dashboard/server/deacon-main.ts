@@ -23,6 +23,7 @@ import { keepReapedIssues } from '../../lib/cloister/closed-issue-reaper.js';
 import { keepPullRequestAnswers, setPullRequestLooks } from '../../lib/cloister/pr-facts-preview.js';
 import type { DomainEvent } from '@overdeck/contracts';
 import { startAgentStateFullLook } from './services/agent-state-full-look.js';
+import { primeRemoteAgentFolders } from '../../lib/remote/remote-agent-folders.js';
 
 // PAN-7396: before anything reads the environment to start a process.
 adoptStartHoldFromParent();
@@ -142,8 +143,9 @@ process.once('SIGTERM', () => void shutdown('SIGTERM'));
 process.once('SIGINT', () => void shutdown('SIGINT'));
 process.once('disconnect', () => void shutdown('SIGTERM'));
 
-// PAN-7396: the first patrol already knows whether to spare the network.
-void dataMode.ready.then(() => getCloisterService().start()).catch((err) => {
+// PAN-7396: the first patrol already knows whether to spare the network. PAN-7188: it lists remote agents without a
+// synchronous look into every agent folder.
+void Promise.all([dataMode.ready, primeRemoteAgentFolders()]).then(() => getCloisterService().start()).catch((err) => {
   console.error('[deacon-child] Cloister start failed:', err);
   emitActivityEntry({
     source: 'supervisor',
