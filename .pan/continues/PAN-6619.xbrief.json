@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6619",
   "created": "2026-12-27T23:12:55.747Z",
-  "updated": "2026-12-27T23:17:53.763Z",
+  "updated": "2026-12-27T23:28:52.341Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -31,6 +31,9 @@
       "status": "blocked",
       "claimedBy": "agent-pan-6619",
       "claimedAt": "2026-12-27T23:17:22.904Z"
+    },
+    "public-verify": {
+      "status": "blocked"
     }
   }
 }
