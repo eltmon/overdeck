@@ -70,7 +70,7 @@ export interface DeliveryTimelineDeps {
   /** Epoch ms, or null when the file is missing. */
   transcriptModifiedAt(path: string): Promise<number | null>;
   readActivity(query: TranscriptActivityQuery): Promise<TranscriptActivity | null>;
-  readGates(fromMs: number, toMs: number): Promise<{ since: number | null; entries: GateLogEntry[] }>;
+  readGates(fromMs: number, toMs: number, nowMs: number): Promise<{ since: number | null; entries: GateLogEntry[] }>;
   record(row: DeliveryTimelineRow): TimelineWrite;
 }
 
@@ -114,7 +114,7 @@ const defaultDeps: DeliveryTimelineDeps = {
   listTranscripts: (sessionId, cwd) => listAgentTranscriptCandidates(sessionId, cwd),
   transcriptModifiedAt: async (path) => (await stat(path).catch(() => null))?.mtimeMs ?? null,
   readActivity: (query) => runDashboardDbJob<TranscriptActivity | null>('readTranscriptActivity', query),
-  readGates: (fromMs, toMs) => readGateLog(gateLogRoot(), fromMs, toMs),
+  readGates: (fromMs, toMs, nowMs) => readGateLog(gateLogRoot(), fromMs, toMs, nowMs),
   record: (row) => recordDeliveryTimeline(row),
 };
 
@@ -239,7 +239,7 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
   const workAgents = pipelineAgents.filter((session) => session.role !== 'plan');
   const workStartKnown = builtByPipeline && !workAgents.some((session) => hides(session, previousMergeAt));
 
-  const gateLog = await deps.readGates(windowStart, mergedAt);
+  const gateLog = await deps.readGates(windowStart, mergedAt, deps.now());
   const agentRoots = agents.flatMap((agent) => (agent.workspace ? [agent.workspace] : []));
   const ownGates = gateLog.entries.filter((gate) => {
     if (gate.issueId?.toUpperCase() === merge.issueId || agentRoots.some((root) => isInFolder(gate.workspace, root))) return true;

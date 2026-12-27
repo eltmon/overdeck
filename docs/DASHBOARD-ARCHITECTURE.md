@@ -6403,7 +6403,7 @@ A step is unknown when its source, or a source above it, is unknown:
 | Author | no author record was found, or an author transcript from after the previous merge cannot be read | 2 and below |
 | Journal | the timeline starts more than 7 days before the computation and the workspace journal is gone | 4 and below |
 | CI | GitHub could not be read for 24 hours after the merge | 6 and below |
-| Gate log | the timeline starts before the log did, or an author ran a gate that uses the queue and no line belongs to the timeline | only the split of 4 and 5; `gate_ms` stays known |
+| Gate log | the timeline starts before the log did or before the oldest kept day, or an author ran a gate that uses the queue and no line belongs to the timeline | only the split of 4 and 5; `gate_ms` stays known |
 
 The timeline starts at the first author record after the previous merge of the issue, so an issue with
 several pull requests does not count its time twice. When the author is unknown, `started_at` is NULL and

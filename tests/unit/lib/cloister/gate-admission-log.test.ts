@@ -147,7 +147,7 @@ describe('readGateLog', () => {
     await appendGateLog(root, later)
 
     // `after` was released past the range but ran inside it.
-    expect(await readGateLog(root, midnight - 120_000, midnight + 60_000)).toEqual({
+    expect(await readGateLog(root, midnight - 120_000, midnight + 60_000, midnight + DAY_MS)).toEqual({
       since: outside.releasedAt - 1_000,
       entries: [before, after],
     })
@@ -157,11 +157,27 @@ describe('readGateLog', () => {
     const midnight = Date.parse('2026-12-21T00:00:00.000Z')
     const overnight = entry(midnight + 60_000, { ranMs: 120_000 })
     await appendGateLog(root, overnight)
-    expect((await readGateLog(root, midnight - 50_000, midnight - 30_000)).entries).toEqual([overnight])
+    expect((await readGateLog(root, midnight - 50_000, midnight - 30_000, midnight + DAY_MS)).entries).toEqual([overnight])
   })
 
   it('returns no start when nothing was ever logged', async () => {
-    expect(await readGateLog(root, START, START + DAY_MS)).toEqual({ since: null, entries: [] })
+    expect(await readGateLog(root, START, START + DAY_MS, START + DAY_MS)).toEqual({ since: null, entries: [] })
+  })
+
+  it('starts no earlier than the oldest kept day, and leaves the marker as it is (PAN-7362)', async () => {
+    await appendGateLog(root, entry(START - 31 * DAY_MS))
+    await appendGateLog(root, entry(START - 29 * DAY_MS))
+    const marker = readFileSync(join(root, 'gate-log-started.json'), 'utf8')
+
+    await pruneGateLog(root, START)
+
+    expect((await readGateLog(root, START - DAY_MS, START, START)).since).toBe(Date.parse('2026-11-20T00:00:00.000Z'))
+    expect(readFileSync(join(root, 'gate-log-started.json'), 'utf8')).toBe(marker)
+  })
+
+  it('returns a start that is newer than the oldest kept day as it is (PAN-7362)', async () => {
+    await appendGateLog(root, entry(START - DAY_MS))
+    expect((await readGateLog(root, START - DAY_MS, START, START)).since).toBe(START - DAY_MS - 1_000)
   })
 })
 

@@ -270,6 +270,12 @@ describe('buildDeliveryTimeline', () => {
     const during = T0 + 30 * MIN;
     const entries = (...list: ReturnType<typeof gate>[]) => ({ readGates: async () => ({ since: 1, entries: list }) });
 
+    it('is read from the start of the timeline to the merge, as of now (PAN-7362)', async () => {
+      const readGates = vi.fn(async () => ({ since: 1, entries: [] }));
+      await build(working, { readGates });
+      expect(readGates).toHaveBeenCalledWith(T0, MERGED, MERGED + HOUR);
+    });
+
     it("does not count another issue's workspace below the primary checkout", async () => {
       const { row } = await build(working, {
         listAgents: async () => [agent('work', { workspace: PRIMARY })],

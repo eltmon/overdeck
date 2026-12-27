@@ -6,7 +6,7 @@
  * admission root beside the tickets and slots, whose readers take other names
  * only. `gate-log-started.json` keeps the start of the capture: before it, no
  * line does not mean no gate. The dashboard deletes files older than 30 days
- * when it starts.
+ * when it starts, so the same is true before the oldest kept day.
  *
  * Measurement only, and best effort: a failed write never fails or refuses a
  * gate. Imports no SQLite, because the Vitest global setup and the tsc wrapper
@@ -40,6 +40,8 @@ const DAY_MS = 24 * 60 * 60 * 1_000
 const KEEP_MS = 30 * DAY_MS
 
 const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
+/** The day files from this UTC day on are kept. */
+const oldestKeptDay = (nowMs: number): string => utcDay(nowMs - KEEP_MS)
 
 export function gateLogEntry(
   request: { gateName: string; workspacePath: string; issueId?: string; footprintKey?: string },
@@ -83,12 +85,15 @@ function parseEntry(line: string): GateLogEntry | null {
 }
 
 /**
- * The entries whose wait or run overlaps `fromMs` to `toMs`, and the start of
- * the capture (null = nothing was ever logged). A gate is filed under the day
- * of its release, so the day after `toMs` is read too.
+ * The entries whose wait or run overlaps `fromMs` to `toMs`, and the time from
+ * which the log is complete: the start of the capture, or the start of the
+ * oldest day kept at `nowMs` when that is later (null = nothing was ever
+ * logged). A gate is filed under the day of its release, so the day after
+ * `toMs` is read too.
  */
-export async function readGateLog(root: string, fromMs: number, toMs: number): Promise<{ since: number | null; entries: GateLogEntry[] }> {
-  const since = await readSinceMarker(join(root, STARTED_FILE))
+export async function readGateLog(root: string, fromMs: number, toMs: number, nowMs: number): Promise<{ since: number | null; entries: GateLogEntry[] }> {
+  const started = await readSinceMarker(join(root, STARTED_FILE))
+  const since = started === null ? null : Math.max(started, Date.parse(oldestKeptDay(nowMs)))
   const entries: GateLogEntry[] = []
   const lastDay = utcDay(toMs + DAY_MS)
   for (let at = fromMs; utcDay(at) <= lastDay; at += DAY_MS) {
@@ -104,7 +109,7 @@ export async function readGateLog(root: string, fromMs: number, toMs: number): P
 /** Delete day files older than 30 days. Never throws. */
 export async function pruneGateLog(root: string, nowMs: number): Promise<void> {
   try {
-    const oldestKept = utcDay(nowMs - KEEP_MS)
+    const oldestKept = oldestKeptDay(nowMs)
     for (const name of await readdir(root)) {
       const day = DAY_FILE.exec(name)?.[1]
       if (day && day < oldestKept) await unlink(join(root, name)).catch(() => undefined)
