@@ -180,6 +180,40 @@ describe('how long a look is missing (PAN-7648)', () => {
     expect(looks(budget)).toMatchObject({ wanted: 18, made: 17, refused: 2, longestGapMs: 100_000 });
   });
 
+  it('a refused look that sent nothing was none: neither wanted nor refused nor missing (PAN-7653)', async () => {
+    const budget = await full();
+    const call = (id: string): BudgetCall => ({ id, caller: 'pr-facts', class: 'background', from: 'server' });
+    budget.enter(call('1-901'));
+    budget.enter(call('1-902'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    budget.settle(call('1-901'), { requests: 0, connections: 0, estimated: false });
+    // The other one is still missing.
+    expect(looks(budget)).toMatchObject({ wanted: 16, made: 15, refused: 1, longestGapMs: 10_000 });
+    budget.settle(call('1-902'), { requests: 0, connections: 0, estimated: false });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(looks(budget)).toMatchObject({ wanted: 15, made: 15, refused: 0, longestGapMs: 0, longestGapCaller: null });
+    expect(budget.report().refused).toBe(0);
+  });
+
+  it('a refused look that sent its request stays refused and missing (PAN-7653)', async () => {
+    const budget = await full();
+    const call: BudgetCall = { id: '1-903', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    budget.settle(call, { requests: 1, connections: 1, estimated: false });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(looks(budget)).toMatchObject({ wanted: 16, refused: 1, longestGapMs: 5_000 });
+    expect(budget.report().refused).toBe(1);
+  });
+
+  it.each([[0, { wanted: 16, made: 16, refused: 0 }], [3, { wanted: 19, made: 16, refused: 1 }]])('a refused look whose caller had a place meanwhile was still not made, with %i requests (PAN-7653)', async (requests, expected) => {
+    const budget = await full();
+    const call: BudgetCall = { id: '1-904', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    expect(ask(budget, 'pulse', 'pr-facts')).toBe(true);
+    budget.settle(call, { requests, connections: 1, estimated: false });
+    expect(looks(budget)).toMatchObject(expected);
+  });
+
   it('a look that needs several requests is wanted and made as often', () => {
     const budget = budgetFor(false);
     const call = callOf('background');

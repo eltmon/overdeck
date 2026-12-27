@@ -73,6 +73,12 @@ describe('NetworkSection (PAN-7396)', () => {
       expect(screen.getByTestId('network-github-late')).toHaveClass('text-warning-foreground');
     });
 
+    it('has words for a merge, and shows no internal name for a caller without words (PAN-7653)', () => {
+      const late = (caller: string) => ({ ...row, caller, refused: 1, longestGapMs: 90_000 });
+      show(looks({ refused: 2, longestGapMs: 90_000, callers: [late('merge'), late('app-rest')] as GitHubLooks['callers'] }));
+      expect(screen.getByTestId('network-github-late')).toHaveTextContent('What a merge looks for was missing for 90 seconds. Something in the background was missing for 90 seconds.');
+    });
+
     it('while the limit only counts, it says what would have been', () => {
       show(waited(61), false);
       expect(screen.getByTestId('network-github-hour')).toHaveTextContent('2 would have had to wait for the limit, which only counts so far, 61 seconds at most. What is known of pull requests would have been missing for 61 seconds.');

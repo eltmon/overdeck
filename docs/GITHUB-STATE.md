@@ -126,7 +126,7 @@ Work can join a read that a look started (`getPrFacts`). When the budget refuses
 |---|---|
 | `wanted` | requests of looks that Overdeck wanted to make. Trying again is the same look |
 | `made` | those that had a place |
-| `refused` | looks that found no place at first |
+| `refused` | looks that found no place at first. One that then sent nothing is in none of the numbers (PAN-7653) |
 | `longestGapMs` | the longest time from a refusal to the next place of the same caller in the same process |
 
 While the limit only counts, every look goes out and nobody asks again. So the budget works out what would come of it: it tries a refused look once more at the time that it was told, and gives it a place then. When that fails, the look is missing until its caller gets the next one. These numbers are an estimate, because a look that is held back can lead to fewer or more later ones. The hours leave one line each in `~/.overdeck/github-quota/hours.jsonl`, the newest 72, 90 seconds after they end or at the shutdown. The line of the start is written 90 seconds after its 5 minutes for the same reason: what was refused in them has found its place by then.

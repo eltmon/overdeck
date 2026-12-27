@@ -159,6 +159,7 @@ export class GitHubBudget implements BudgetDoor {
     if (isLook(entered.class) && entered.counted > 0) {
       this.#looks.want(entered.period, call, more);
       if (entered.missing) this.#looks.resize(entered.missing, more);
+      if (entered.missing && inStart && sent.requests === 0) this.#row(call).refused -= 1;
     }
     // A place of the start does not come back as one of the time after it.
     if (entered.hasPlace) this.#take(more, more < 0 ? inStart : now < this.#startEnds);
