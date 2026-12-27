@@ -117,6 +117,7 @@ const GITHUB_DOOR_FILES = [
   'src/lib/github-quota/octokit-meter.ts',
   'src/lib/github-quota/gh-api-fetch.ts',
   'src/lib/github-quota/graphql-partial.ts',
+  'src/lib/github-quota/graphql-write.ts',
   'src/lib/github-app.ts',
   // Both send their one release lookup through gitHubNetworkCall.
   'src/lib/update-manager.ts',

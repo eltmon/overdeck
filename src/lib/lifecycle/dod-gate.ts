@@ -136,7 +136,7 @@ export async function readMergedRowPullRequest(ctx: LifecycleContext, branchName
   return (await readPullRequestWithRetry(fetchIssuePullRequest, ctx.issueId)) ?? {};
 }
 
-const defaultMergedRowDeps: MergedRowDeps = {
+export const defaultMergedRowDeps: MergedRowDeps = {
   verifyMerged: async () => ({
     step: 'close-out:verify-merged',
     success: false,
@@ -173,7 +173,7 @@ interface MainVerifyRowDeps {
   confirmMainProvenance?: (ctx: LifecycleContext, mergeCommit: string, sha: string) => Promise<boolean>;
 }
 
-function configuredMainVerifyChecks(ctx: LifecycleContext): string[] {
+export function configuredMainVerifyChecks(ctx: LifecycleContext): string[] {
   const project = resolveProjectForIssue(ctx.issueId) ?? getProjectConfigFromWorkspacePath(ctx.projectPath);
   return resolveMainVerifyChecks(project, ctx.github ? `${ctx.github.owner}/${ctx.github.repo}` : undefined);
 }
@@ -198,7 +198,7 @@ export async function readContainingDefaultBranchCommits(
   return stdout.split('\n').map(line => line.trim()).filter(Boolean);
 }
 
-const defaultMainVerifyRowDeps: MainVerifyRowDeps = {
+export const defaultMainVerifyRowDeps: MainVerifyRowDeps = {
   readCheckRuns: async (ctx, commit) => {
     if (!ctx.github) return { total: 0, names: [], successful: [], failed: [], pending: [] };
     return fetchCommitCheckRuns(ctx.github.owner, ctx.github.repo, commit);
@@ -305,7 +305,7 @@ export function openEpicMergedObserved(issueId: string, observed: string): strin
     + `merge evidence: ${observed}`;
 }
 
-const defaultEvaluateDodGateDeps: EvaluateDodGateDeps = {
+export const defaultEvaluateDodGateDeps: EvaluateDodGateDeps = {
   review: (issueId, settlement, landing) => checkReviewRow(issueId, defaultDeps, settlement, landing),
   tests: (issueId, settlement, landing) => checkTestsRow(issueId, defaultDeps, settlement, landing),
   verification: (issueId, settlement, landing) => checkVerificationRow(issueId, defaultDeps, settlement, landing),
@@ -346,7 +346,7 @@ function readReviewFactsFromPr(issueId: string, pr: IssuePullRequestData): Promi
   return getPrFacts(issueId, { fetchGitHubPr: async () => ({ issueId, pr }) });
 }
 
-const defaultDeps: DodStatusRowDeps = {
+export const defaultDeps: DodStatusRowDeps = {
   readPullRequest: issueId => readPullRequestWithRetry(fetchIssuePullRequest, issueId),
   readVerification: issueId => {
     const workspacePath = getIssueWorkspacePath(issueId);

@@ -1621,6 +1621,44 @@ disk line and "Clean up now" are the backstop for when the reaper cannot run —
 for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.
 
+#### What a close-out asks GitHub (PAN-7465)
+
+For an issue with one repository on GitHub, a close-out sends three requests, in
+this order:
+
+1. **The question** (`readCloseOutFacts`, `src/lib/lifecycle/close-out-facts.ts`).
+   One live GraphQL query brings the issue with its labels and history, its pull
+   requests, its pushed branches, the required checks and the checks of the merge
+   commit. The Definition-of-Done rows and the holds judge by it
+   (`close-out-gate.ts`); what they decide, and their texts, did not change. A
+   part that GitHub did not answer is "not known", and its row misses.
+2. **The last look** (`readLastLook`), right before anything is deleted. The
+   close-out stops, with the step `close-out:last-look`, when the issue was
+   reopened or got the label `parked`, when a pull request was opened on one of
+   its branches (the review, feature and strike branch), when a pushed branch of
+   the issue moved or appeared, and when GitHub does not answer. A pull request that is
+   still open on `feature/<issue>` also stops it. The patrol looks again
+   30 minutes later. The check for unsaved work comes after the last look.
+3. **The write** (`close-out-write.ts`). One mutation leaves the comment, closes
+   the issue, adds `closed-out` and removes the workflow labels. When GitHub
+   refuses to close, the labels are put back. An issue that is closed already
+   gets only its labels. After a lost connection the issue
+   is read, and only what is missing is sent.
+
+A fourth request reads the checks of later commits when the merge commit lacks a
+required check. A fifth looks for the origin of a later commit that is not on
+the direct line of `main`. For an issue that the pull request of another issue
+closes, that pull request and its checks are read apart, in two more requests.
+The patrol asks the first question for its holds and
+hands the answer on when it is younger than 30 seconds. It finishes one issue
+before it starts the next.
+
+Every other issue is read and closed as before, part by part: code on GitLab,
+several repositories (also when the second one on GitHub is read-only) or member
+projects, a ticket in another tracker,
+`--abandon`, `--residue`, and more than 100 branches whose names contain the
+issue id.
+
 #### Before a workspace is deleted (PAN-7304)
 
 Whatever deletes a workspace by itself asks two questions right before it
