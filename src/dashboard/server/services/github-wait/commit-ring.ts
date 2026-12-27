@@ -237,12 +237,15 @@ export function doubtPushedCommits(): void {
 
 /**
  * PAN-7576: every suite of the newest commit of the branch, from events alone, or null when GitHub has to be asked: its
- * push or a workflow name was missed, no CI ran for it, or the pulse says something else about it.
+ * push or a workflow name was missed, no CI ran for it, the pulse says something else about it, or another commit is as
+ * new or newer. An event can still be missing here, so the answer is shown and confirmed later.
  */
 export function pushedSuites(repository: string, branch: string, sha: string, rollup: 'success' | 'failure' | 'pending' | 'none'): CommitSuite[] | null {
   const record = readBranchRecord(repository, branch);
   const commit = record?.commits.get(sha);
   if (!record || !commit?.pushed || !eventsAgree(repository, branch, sha, rollup)) return null;
+  // The pulse can be behind the events: then this commit is not the newest one.
+  if ([...record.commits.values()].some((other) => other !== commit && other.suites.size > 0 && other.firstSeenAt >= commit.firstSeenAt)) return null;
   const suites = [...commit.suites.values()];
   return suites.some(isCiSuite) ? suites : null;
 }

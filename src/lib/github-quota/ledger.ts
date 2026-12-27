@@ -30,7 +30,7 @@ import type {
 } from '@overdeck/contracts';
 import { callSite } from '../call-site.js';
 import { getOverdeckHome } from '../paths.js';
-import { currentAbout } from './about.js';
+import { recordedAbout } from './about.js';
 import { agentLedgerDir, listAgentLedgerOwners, readAgentLedger, type AgentLedgerOwner } from './agent-ledger.js';
 import { currentGitHubEvent } from './event.js';
 
@@ -152,7 +152,7 @@ function prepareLedgerAppend(input: LedgerEntryInput): PreparedLedgerAppend | nu
     const nowMs = Date.now();
     const at = input.kind === 'call' ? callSite() : undefined;
     const event = input.kind === 'call' ? currentGitHubEvent() : null;
-    const about = input.kind === 'call' ? currentAbout() : undefined;
+    const about = input.kind === 'call' ? recordedAbout() : undefined;
     const entry: LedgerEntry = { ...input, ...(at === undefined ? {} : { at }), ...(event ? { event: `${event.kind} ${event.subject}` } : {}), ...(about === undefined ? {} : { about }), ts: input.ts ?? new Date(nowMs).toISOString(), pid: input.pid ?? process.pid };
     const entryMs = Date.parse(entry.ts);
     const fileMs = Number.isFinite(entryMs) ? entryMs : nowMs;

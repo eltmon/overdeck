@@ -23,7 +23,7 @@ const run = (id: number, head_sha: string, conclusion: string | null) => ({
   html_url: `https://ci/${id}`, created_at: '2026-12-26T20:00:00Z', updated_at: '2026-12-26T20:10:00Z',
 });
 const conditional = async (path: string) => answer(path);
-const record = () => readBranchRuns('acme/web', 'main', conditional, true);
+const record = () => readBranchRuns('acme/web', 'main', conditional, () => false);
 const watch = (live = false) => readMainCiState('acme/web', 'main', projectCiGhApi, Date.parse('2026-12-26T20:11:00Z'), { live });
 const webhook = () => ciHeadForSuite('acme/web', 'main', { id: 2, sha: 'b', completed: true });
 
@@ -71,7 +71,7 @@ describe('the newest runs of main (PAN-7513)', () => {
 
   it('do not reach the others as "nothing changed" when the record asked conditionally', async () => {
     const unchanged = new Error('304');
-    const asked = readBranchRuns('acme/web', 'main', async () => { throw unchanged; }, true);
+    const asked = readBranchRuns('acme/web', 'main', async () => { throw unchanged; }, (error) => error === unchanged);
     const watched = watch();
     await expect(asked).rejects.toBe(unchanged);
     expect((await watched).verdict).toMatchObject({ kind: 'red', sha: 'b' });

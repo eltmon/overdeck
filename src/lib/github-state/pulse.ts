@@ -13,7 +13,7 @@
  */
 import { aboutRequest } from '../github-quota/about.js';
 import type { PrFacts } from './types.js';
-import { takePulseAskers } from './pulse-askers.js';
+import { pulseAskers } from './pulse-askers.js';
 
 export type Rollup = 'success' | 'failure' | 'pending' | 'none';
 
@@ -191,7 +191,8 @@ interface GraphqlError { path?: unknown; message?: unknown; type?: unknown }
 
 /** One request for `targets`. Throws when GitHub gave no answer at all; one unreadable repository fails alone. */
 export async function askPulse(targets: readonly PulseTarget[], graphql: PulseGraphql, signal?: AbortSignal): Promise<PulseResult[]> {
-  const { data, errors } = await aboutRequest('pulse for', takePulseAskers(), () => graphql(pulseQuery(targets), signal));
+  const askers = pulseAskers(targets.map(({ repository }) => repository));
+  const { data, errors } = await aboutRequest('pulse for', askers.names, () => graphql(pulseQuery(targets), signal), askers.sent);
   const list = (Array.isArray(errors) ? errors : []) as GraphqlError[];
   const messageOf = (error: GraphqlError | undefined): string | undefined => (typeof error?.message === 'string' ? error.message : undefined);
   if (data === null || typeof data !== 'object') throw new Error(`the pulse got no data: ${messageOf(list[0]) ?? 'no reason given'}`);

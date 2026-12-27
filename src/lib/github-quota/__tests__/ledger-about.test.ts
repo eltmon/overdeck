@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askPulse } from '../../github-state/pulse.js';
 import { pulseWanted, pulseWantedByEvent, resetPulseAskersForTests } from '../../github-state/pulse-askers.js';
 import { listIssueStatesBatched } from '../../pipeline-membership-gather.js';
-import { aboutRequest } from '../about.js';
+import { aboutRequest, numbersOf } from '../about.js';
 import { flushLedgerWrites, queueLedgerEntry, readLedgerWindow } from '../ledger.js';
 
 let home: string;
@@ -18,7 +18,7 @@ const sent = async <T>(answer: T): Promise<T> => {
   queueLedgerEntry({ kind: 'call', caller: 'github-state', pool: 'user', bucket: 'graphql', cost: 1, estimated: false, outcome: 'ok' });
   return answer;
 };
-const pulse = () => askPulse([{ repository: 'o/r', openPage: 1, finishedPage: 1, numbers: [] }], () => sent({ data: {}, errors: [] }));
+const pulse = (repository = 'o/r', send: () => Promise<{ data: unknown; errors: unknown }> = () => sent({ data: {}, errors: [] })) => askPulse([{ repository, openPage: 1, finishedPage: 1, numbers: [] }], send);
 async function lines(): Promise<Array<string | undefined>> {
   await flushLedgerWrites();
   return readLedgerWindow(Date.now()).map(({ about }) => about);
@@ -40,7 +40,7 @@ afterEach(async () => {
 describe('the field about', () => {
   it('names all who wait for a pulse, and nobody once they have their answer', async () => {
     function boardLooks() { return pulseWanted(); }
-    const answered = [boardLooks(), pulseWanted('the Deacon')];
+    const answered = [boardLooks(), pulseWanted('O/R', 'the Deacon'), pulseWanted('o/other', 'somebody else')];
     await pulse();
     for (const done of answered) done();
     await pulse();
@@ -48,11 +48,24 @@ describe('the field about', () => {
   });
 
   it('names an event once', async () => {
-    pulseWantedByEvent('push');
-    pulseWantedByEvent('push');
+    pulseWantedByEvent('o/r', 'push');
+    pulseWantedByEvent('O/R', 'push');
     await pulse();
     await pulse();
     expect(await lines()).toEqual(['pulse for: event push', 'pulse for: the reader']);
+  });
+
+  it('keeps the reason of an event until a request about its repository was sent', async () => {
+    pulseWantedByEvent('o/r', 'push');
+    await pulse('o/other');
+    await expect(pulse('o/r', () => Promise.reject(new Error('refused before it left')))).rejects.toThrow();
+    await pulse();
+    expect(await lines()).toEqual(['pulse for: the reader', 'pulse for: event push']);
+  });
+
+  it('names the repository only when there are several', () => {
+    expect(numbersOf([{ repository: 'o/r', number: 1 }, { repository: 'O/R', number: 2 }])).toEqual(['#1', '#2']);
+    expect(numbersOf([{ repository: 'o/r', number: 1 }, { repository: 'o/web', number: 1 }])).toEqual(['r#1', 'web#1']);
   });
 
   it('names the numbers of a question, at most 20', async () => {

@@ -48,7 +48,8 @@ const reads = new ReadsAfterEvents<Listed>(({ holdsNewest }) => holdsNewest);
 const began = new Map<string, number>();
 const branches = new Map<string, Branch>();
 const lists = new Map<string, Began & { runs: MainPushRun[] }>();
-const asking = new Map<string, Began>();
+/** What a reader that asks for changes only got last. An answer "unchanged" is about that list and no other. */
+const conditional = new Map<string, MainPushRun[]>();
 const keyOf = (repo: string, branch: string): string => `${repo.toLowerCase()}@${branch}`;
 
 function branchOf(key: string): Branch {
@@ -97,11 +98,15 @@ function pulseMark(repo: string): string | null {
   return known ? JSON.stringify([known.sha, known.checks]) : null;
 }
 
-/** GitHub answered the read that just ended with "unchanged": the last list is as new as that read. */
-export function mainRunsUnchanged(repo: string, branch: string): void {
-  const key = keyOf(repo, branch);
-  const [list, begun] = [lists.get(key), asking.get(key)];
-  if (list && begun) lists.set(key, { ...begun, runs: list.runs });
+/** Whether the list holds a run of the commit that the last event named. GitHub can be a moment behind its events. */
+const holdsNewest = (key: string, runs: readonly MainPushRun[]): boolean => {
+  const { sha } = branchOf(key);
+  return sha === null || runs.some((run) => run.head_sha === sha);
+};
+
+/** Keeps the list for looks, unless it lacks the newest commit or a read that began later has answered already. */
+function keepList(key: string, begun: Began, runs: MainPushRun[]): void {
+  if (holdsNewest(key, runs) && (lists.get(key)?.at ?? 0) <= begun.at) lists.set(key, { ...begun, runs });
 }
 
 /** The last list when it still stands for a look, or null. */
@@ -118,6 +123,8 @@ export interface MainRunsOptions {
   live?: boolean;
   /** Whether the answer is shared. By default the one of `projectCiGhApi` is; a caller with a reader of its own says so. */
   shared?: boolean;
+  /** The caller asks for changes only. Whether this failure of its `ghApi` is the answer "unchanged"; it is thrown all the same. */
+  isUnchanged?: (error: unknown) => boolean;
   /** For a look: the last list also answers when it is no older than this and nothing changed since. */
   standingMs?: number;
 }
@@ -138,13 +145,17 @@ export async function newestPushRuns(repo: string, branch: string, ghApi: Projec
     isMine = true;
     began.set(key, Date.now());
     const begun: Began = { at: Date.now(), event: branchOf(key).event, mark: pulseMark(repo) };
-    asking.set(key, begun);
-    const runs = await rememberCallers(list);
-    lists.set(key, { ...begun, runs });
-    const { sha, suites } = branchOf(key);
+    const runs = await rememberCallers(list).catch((error: unknown) => {
+      const before = conditional.get(key);
+      if (before && options.isUnchanged?.(error)) keepList(key, begun, before);
+      throw error;
+    });
+    if (options.isUnchanged) conditional.set(key, runs);
+    keepList(key, begun, runs);
+    const { suites } = branchOf(key);
     // What was listed is no news when its event comes in (PAN-7530). An event that came in meanwhile is counted all the same.
     for (const run of runs) if (run.check_suite_id != null) noteSuite(suites, String(run.check_suite_id), saysOf(run));
-    return { runs, holdsNewest: sha === null || runs.some((run) => run.head_sha === sha) };
+    return { runs, holdsNewest: holdsNewest(key, runs) };
   };
   const event = options.live ? reads.event() : branchOf(key).event;
   try {
@@ -190,5 +201,5 @@ export function resetMainRunsForTests(): void {
   began.clear();
   branches.clear();
   lists.clear();
-  asking.clear();
+  conditional.clear();
 }

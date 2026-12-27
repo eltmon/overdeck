@@ -43,8 +43,10 @@ interface Filled {
   mark: string;
   /** The CI record that others keep, as it was when somebody last had one. */
   record: string | null;
-  /** A suite had not finished, or the fill failed: the next look fills again. */
+  /** A suite had not finished, the fill failed, or events told it: the next look fills again. */
   open: boolean;
+  /** Events told it. An event can be missing, so the next fill under the same mark reads GitHub (PAN-7576). */
+  told?: boolean;
 }
 
 /** The CI head that the red-main patrol has just read at this commit of the branch, or null. */
@@ -258,7 +260,8 @@ export async function fillAllProjectCi(
     // Without a CI workflow it is the head of the branch, and the pulse names that one when it names the workflows (PAN-7546).
     const hasNoCi = branch?.workflows !== undefined && ciWorkflowMissingAt(project.config.github_repo, workflowsMark(branch));
     const ciHead = branch && record === null ? deps.ciHead?.(project.key, branch.sha) ?? (hasNoCi ? branch.sha : null) : null;
-    const told = branch && deps.suitesFromEvents?.(project.config.github_repo, branchOf(project), branch.sha, branch.checks);
+    const last = state.filled.get(project.key);
+    const told = branch && !(last?.told && last.mark === mark) && deps.suitesFromEvents?.(project.config.github_repo, branchOf(project), branch.sha, branch.checks);
     const observation = told ? {
       projectKey: project.key, repo: project.config.github_repo, branch: branchOf(project), headSha: branch.sha, observedAt: deps.now?.() ?? new Date().toISOString(),
       suites: Object.fromEntries(told.map(({ id, status, conclusion, htmlUrl, updatedAt }) => [id, { status, conclusion, ...(htmlUrl ? { htmlUrl } : {}), observedAt: updatedAt }])),
@@ -277,8 +280,8 @@ export async function fillAllProjectCi(
     const fingerprint = observation && projectionFingerprint(observation);
     const stored = observation !== null && (state.fingerprints.get(project.key) === fingerprint
       || await append({ type: 'project.ci_head_observed', timestamp: observation.observedAt, payload: observation }));
-    state.filled.set(project.key, { mark, record, open: !stored || !Object.values(observation!.suites).every(isFinishedSuite) });
-    const keepAs = stored && branch ? keepMark(observation, branch) : null;
+    state.filled.set(project.key, { mark, record, told: Boolean(told), open: !stored || Boolean(told) || !Object.values(observation!.suites).every(isFinishedSuite) });
+    const keepAs = stored && branch && !told ? keepMark(observation, branch) : null;
     if (keepAs !== null) state.kept?.set(keptKey(project), keepAs, { observation: observation! } satisfies KeptFill);
     // An older answer must not come back for the same commit.
     else state.kept?.delete(keptKey(project));
