@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7694",
   "created": "2026-12-27T23:45:51.172Z",
-  "updated": "2026-12-27T23:54:17.342Z",
+  "updated": "2026-12-27T23:55:14.699Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,46 @@
       "doneAt": "2026-12-27T23:54:16.468Z"
     },
     "site-pages": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7694",
-      "claimedAt": "2026-12-27T23:54:17.342Z"
+      "claimedAt": "2026-12-27T23:54:17.342Z",
+      "doneAt": "2026-12-27T23:55:14.699Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/21 at 86a0c417b2f32212d3269f95ee3e1b81a3e749af (draft, unmerged). Build exits 0; render-legal --draft --check ok for /privacy/ and /terms/; screenshots at 390 and 1280 px show the footer and no sideways scroll."
+      }
+    },
+    "site-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:55:14.699Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/21 at 86a0c417b2f32212d3269f95ee3e1b81a3e749af (draft, unmerged). Build exits 0; render-legal --draft --check ok for /privacy/ and /terms/; screenshots at 390 and 1280 px show the footer and no sideways scroll."
+      }
+    },
+    "site-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:55:14.699Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/21 at 86a0c417b2f32212d3269f95ee3e1b81a3e749af (draft, unmerged). Build exits 0; render-legal --draft --check ok for /privacy/ and /terms/; screenshots at 390 and 1280 px show the footer and no sideways scroll."
+      }
+    },
+    "site-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:55:14.699Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/21 at 86a0c417b2f32212d3269f95ee3e1b81a3e749af (draft, unmerged). Build exits 0; render-legal --draft --check ok for /privacy/ and /terms/; screenshots at 390 and 1280 px show the footer and no sideways scroll."
+      }
+    },
+    "site-pages.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:55:14.699Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/21 at 86a0c417b2f32212d3269f95ee3e1b81a3e749af (draft, unmerged). Build exits 0; render-legal --draft --check ok for /privacy/ and /terms/; screenshots at 390 and 1280 px show the footer and no sideways scroll."
+      }
     }
   }
 }
