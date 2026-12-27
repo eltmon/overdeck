@@ -117,8 +117,8 @@ async function sendWithinBudget<T>(door: BudgetDoor, call: BudgetCall, event: Gi
 const namedWithoutEvent = new Set<string>();
 
 /** PAN-7520: a live read that names no work is a look, and an enforced budget can refuse it. Named once for each place in the code. */
-function nameWithoutEvent(write: boolean): void {
-  const line = `${write ? 'a write' : 'a live read'} without an event: ${callSite() ?? 'unknown'}`;
+function nameWithoutEvent(write: boolean, caller: GitHubQuotaCaller | undefined): void {
+  const line = `${write ? 'a write' : 'a live read'} without an event: ${callSite() ?? `(no name, caller ${caller ?? 'unknown'})`}`;
   if (namedWithoutEvent.has(line)) return;
   namedWithoutEvent.add(line);
   console.log(`[github-budget] ${line}`);
@@ -131,7 +131,7 @@ export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, ru
   // Taken here: the wait for a turn can be longer than the event.
   const event = currentGitHubEvent();
   const kind = classOfGitHubCall(caller, write, lane, event !== null);
-  if (event === null && kind !== 'deliberate' && (write || lane === 'foreground') && gitHubBudgetDoor() !== null) nameWithoutEvent(write);
+  if (event === null && kind !== 'deliberate' && (write || lane === 'foreground') && gitHubBudgetDoor() !== null) nameWithoutEvent(write, caller);
   const wait = new AbortController();
   // A write keeps waiting: giving it up would lose a decision that is already taken.
   const maxWaitMs = transport === null || program || lane !== 'foreground' ? undefined : write ? Infinity : LIVE_READ_WAIT_MS;
