@@ -47,8 +47,8 @@ export function IssueStateLine({ issueId, standing, state, opened, needsYou = fa
             </span>
           </span>
           {extra.length > 0 && (
-            <span data-testid="issue-state-extra" title={extra.join(' · ')} className={`${styles.group} min-w-0 max-w-max flex-[1_1_0] truncate`}>
-              <span aria-hidden>· </span>{extra.join(' · ')}
+            <span data-testid="issue-state-extra" title={extra.join(' · ')} className={`${styles.group} ${styles.dotted} min-w-0 max-w-max flex-[1_1_0] truncate`}>
+              {extra.join(' · ')}
             </span>
           )}
           {(time || open !== null) && (
