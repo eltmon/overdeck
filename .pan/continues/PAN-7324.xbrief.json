@@ -1,0 +1,125 @@
+{
+  "version": "1",
+  "issueId": "PAN-7324",
+  "created": "2026-12-27T00:16:22.000Z",
+  "updated": "2026-12-27T00:16:22.000Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Commits that touch only planning files (order books, backlog, the Flywheel's state) are no work on the issue they name. In a squash commit only the parts with such subjects are skipped.",
+      "recordedAt": "2026-12-27T00:16:22.000Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The message that gave a job is read from Claude Code transcripts only: the first message of a person or an agent in the author's transcript that names the issue. The issue's own description always comes last.",
+      "recordedAt": "2026-12-27T00:16:22.000Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The look counts only commits that touch .pan/, which is narrower than the plan's 'commits its upstream lacks'. A project whose person works on an unpushed branch must not get an item, and only planning files are repaired here.",
+      "recordedAt": "2026-12-27T00:16:22.000Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Why the last push stopped cannot be derived, and the Activity feed records a repeated reason only once. So every push writes or removes one small text file in the checkout's git directory. It is shown, never decided by.",
+      "recordedAt": "2026-12-27T00:16:22.000Z"
+    },
+    {
+      "id": "D5",
+      "summary": "The repair runs in the server process. Tried on the real drift of 189 commits: 4 programs started directly instead of 296, longest block 13 ms, 4.1 s, and the same tree as the repair of 2026-12-26. For this plan-artifact-commit.ts and project-artifact-policy.ts start git that only reads or adds objects through the spawn helper; fetch and push go through the network door.",
+      "recordedAt": "2026-12-27T00:16:22.000Z"
+    },
+    {
+      "id": "D6",
+      "summary": "The repair route checks for a person's credential (dashboard session, paired device, phone), not only for the scope 'approve': the internal token passes every scope, and agents can hold it.",
+      "recordedAt": "2026-12-27T00:16:22.000Z"
+    },
+    {
+      "id": "D7",
+      "summary": "The item comes only with the server's list. The page's own feeds do not have it, so no new poll was added.",
+      "recordedAt": "2026-12-27T00:16:22.000Z"
+    },
+    {
+      "id": "D8",
+      "summary": "A look that began before a repair must not bring the item back: only the newest look at a plan home counts.",
+      "recordedAt": "2026-12-27T00:16:22.000Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "items": {
+    "planning-commits": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "planning-commits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "planning-commits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "planning-commits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "job-message": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "job-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "job-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "job-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "job-message.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "job-message.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "plan-home-notice": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "plan-home-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "plan-home-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "plan-home-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "plan-home-button": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "plan-home-button.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "plan-home-button.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    },
+    "plan-home-button.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:16:22.000Z"
+    }
+  }
+}

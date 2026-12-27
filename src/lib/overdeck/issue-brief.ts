@@ -19,7 +19,7 @@ import { join, sep } from 'node:path';
 import { isUserTextEntry } from '../ask-user-question-signals.js';
 import { firstIssueIdInTitle } from '../lifecycle/handoff-successors.js';
 import { stripPastedContentWrappers } from '../pasted-content.js';
-import { isAgentConversationName, type Conversation } from './conversations.js';
+import { isAgentConversationName, type LegacyConversation } from './conversations.js';
 import { getOverdeckDatabase } from './infra.js';
 import { listConversationsOnIssue, type IssueConversation } from './issue-conversations.js';
 
@@ -37,7 +37,7 @@ export interface IssueBrief {
 }
 
 export interface IssueBriefDependencies {
-  resolveSessionFile(conversation: Conversation): Promise<string | null>;
+  resolveSessionFile(conversation: LegacyConversation): Promise<string | null>;
 }
 
 interface BriefCandidate {

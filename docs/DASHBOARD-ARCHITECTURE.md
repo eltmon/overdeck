@@ -3232,6 +3232,27 @@ spike sampler and the runaway-process patrol) store
 `{ category: 'resources', targetKind, ... }`, which `routes/resources/history.ts` queries
 as `$.details.category`, and Diagnostics shows an object as indented JSON (PAN-6483).
 
+## Plan homes that drift (PAN-7324)
+
+A push of planning files that stops leaves its commits on the local branch, and each later push stops there too.
+`services/plan-home-drift-service.ts` (primary dashboard only) looks at every registered plan home whose files may be
+committed (`decideProjectArtifactCommit`): first 3 minutes after the start, then 10 minutes after each look. The look
+(`src/lib/overdeck/plan-home-drift.ts`) reads local refs only, asks no forge, and starts its git through the spawn helper.
+
+- **What counts:** commits that touch `.pan/` and whose change the upstream lacks. More than 20, or an oldest one of more
+  than 24 hours, is a drift: the limits above which a verb leaves a conflict to a person. A branch that is only behind, or
+  whose unpushed commits hold no planning files, is none. Commits that a combined push sent already do not count.
+- **What the operator sees:** one non-blocking Needs-you item per plan home (`planHomeDrift`), with the number, the date and
+  the reason the last push stopped. Every push writes or removes that reason in the checkout's git directory
+  (`overdeck/plan-push-stopped.txt`, `plan-push-stopped.ts`), because most pushes run in a CLI process. Nothing decides by it.
+- **Routes:** `GET /api/plan-homes/drift` serves the last look. `POST /api/plan-homes/:project/repair` runs
+  `pushPlanArtifacts` with `byPerson` (`docs/BACKLOG-SEQUENCING.md`, "When both sides changed") and looks again. It takes only
+  a person's credential; an agent's token, a CLI token and the internal token get 403. The phone shows the item without the button.
+
+The item comes only with the server's list (`GET /api/needs-you`), so no page polls for it. A repair of 189 commits takes about
+4 s. `plan-artifact-commit.ts` starts the git that only reads or adds objects through the spawn helper, so 4 programs start
+directly instead of 296, and the server is never blocked for more than about 15 ms at a time.
+
 ## Needs-you push (PAN-2354)
 
 The primary dashboard pushes a notification to the operator's phone when an
@@ -7281,7 +7302,8 @@ recognition live in `packages/xbrief/model.mjs` for every host.
   `GET /api/workspaces/:issueId/plan?source=file` and share `IssuePlanDocument`
   and one draft per issue (`issueDraftKey`). See [XBRIEF.md](XBRIEF.md#dashboard-viewer).
 - **An issue without a plan:** `IssueNoPlan` reads `GET /api/issues/:id/brief`,
-  the brief or handoff document of the issue's newest conversation. A brief reads
+  the brief or handoff document of the issue's newest conversation, or else the
+  first message to it that names the issue. A brief reads
   like a conversation, so the route is not in `route-scopes.ts` and needs `admin`.
   `GET /api/issues/:id/conversations` names the conversation that built the issue
   (PAN-7324, [ISSUE-VIEW.md](ISSUE-VIEW.md#a-phase-that-did-not-happen)).

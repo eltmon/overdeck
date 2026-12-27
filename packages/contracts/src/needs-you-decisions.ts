@@ -17,6 +17,7 @@ import {
   type PendingPaneChoice,
   type PermissionPromptView,
 } from './needs-you-input';
+import type { PlanHomeDrift, PlanHomeDriftSnapshot } from './plan-home-drift';
 import type { PlanUsageSnapshot, PlanUsageWindow } from './plan-usage';
 import { nearLimitWindows } from './plan-usage-limits';
 import type { UsageLimitHoldSnapshot } from './usage-limit-hold';
@@ -221,6 +222,8 @@ export interface NeedsYouDecision {
   unreachableMachine?: UnreachableMachineRow;
   /** PAN-5108 — set on a harness update failure; the card ignores `source`. */
   harnessUpdate?: HarnessAutoUpdateFailure;
+  /** PAN-7324 — set on a plan home whose planning files no longer reach its upstream; the card ignores `source`. */
+  planHomeDrift?: PlanHomeDrift;
   /** PAN-6896 — set when the GitHub App lacks something; the card ignores `source`. */
   githubApp?: GitHubAppGap;
   /** PAN-5091: set on the terminal-backend restart recovery offer; the card ignores `source`. */
@@ -429,6 +432,21 @@ export function harnessUpdateDecisions(snapshot: HarnessAutoUpdateSnapshot | nul
     since: failure.failedAt,
     blocking: false,
     harnessUpdate: failure,
+  }));
+}
+
+/** PAN-7324 — one non-blocking item per plan home that drifts from its upstream. */
+export function planHomeDriftDecisions(snapshot: PlanHomeDriftSnapshot | null): NeedsYouDecision[] {
+  // As above: a body of another shape must not crash Needs you.
+  if (!snapshot || !Array.isArray(snapshot.homes)) return [];
+  return snapshot.homes.map((home: PlanHomeDrift) => ({
+    id: `plan-home-drift:${home.project}`,
+    source: 'agent',
+    label: `${home.name}: ${home.commits} ${home.commits === 1 ? 'commit' : 'commits'} with planning files not pushed since ${home.since.slice(0, 10)}`,
+    kinds: ['planHomeDrift'],
+    since: home.since,
+    blocking: false,
+    planHomeDrift: home,
   }));
 }
 
@@ -717,6 +735,7 @@ export interface NeedsYouDecisionFeeds {
   readonly backendRestart?: BackendRestartRecoverySnapshot | null;
   readonly diskAlert?: DiskAlertSnapshot | null;
   readonly harnessAutoUpdate?: HarnessAutoUpdateSnapshot | null;
+  readonly planHomeDrift?: PlanHomeDriftSnapshot | null;
   readonly githubApp?: GitHubAppGap | null;
   readonly planUsage?: { readonly snapshot: PlanUsageSnapshot | null; readonly warnPercent: number };
   readonly derived?: Readonly<Record<string, Pick<DerivedIssueState, 'operatorPush'> | undefined>>;
@@ -736,6 +755,7 @@ export function feedDecisions(feeds: NeedsYouDecisionFeeds, titles: IssueTitles)
     ...agentQuestionDecisions(rowsOf(feeds.questions)),
     ...diskAlertDecisions(feeds.diskAlert ?? null),
     ...harnessUpdateDecisions(feeds.harnessAutoUpdate ?? null),
+    ...planHomeDriftDecisions(feeds.planHomeDrift ?? null),
     ...githubAppDecisions(feeds.githubApp ?? null),
     ...backendRestartDecisions(feeds.backendRestart ?? null),
     ...usageLimitHoldDecisions(feeds.usageLimitHold ?? null),

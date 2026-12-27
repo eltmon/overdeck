@@ -597,6 +597,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/phones/self/notification-preferences`
 - `/api/phones/self/push-key`
 - `/api/pipeline/membership`
+- `/api/plan-homes/:project/repair`
+- `/api/plan-homes/drift`
 - `/api/plan-usage`
 - `/api/plan-usage/refresh`
 - `/api/plan-usage/tightest`
@@ -776,6 +778,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `parked`
 - `phones`
 - `pipeline`
+- `plan-homes`
 - `plan-usage`
 - `planning`
 - `prereqs`

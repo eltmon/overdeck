@@ -316,6 +316,18 @@ describe('MobileNeedsYou', () => {
     expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
   });
 
+  it('PAN-7324: names a plan home that drifts, and leaves the repair to the desktop', () => {
+    decisions = [{
+      id: 'plan-home-drift:demo', source: 'agent', label: 'Demo: 21 commits with planning files not pushed since 2026-12-20', kinds: ['planHomeDrift'],
+      since: '2026-12-20T00:00:00.000Z', blocking: false,
+      planHomeDrift: { project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', commits: 21, since: '2026-12-20T00:00:00.000Z', reason: null },
+    }] as Decision[];
+    render(<MobileNeedsYou subjectId={null} />);
+    expect(screen.getByText(/21 commits with planning files not pushed since 2026-12-20/)).toBeInTheDocument();
+    expect(screen.getByText('Repair it from the desktop dashboard.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+  });
+
   it('PAN-5108: renders a failed harness update as a read-only line, no Open or Answer', () => {
     decisions = [{
       id: 'harness-update:claude',
