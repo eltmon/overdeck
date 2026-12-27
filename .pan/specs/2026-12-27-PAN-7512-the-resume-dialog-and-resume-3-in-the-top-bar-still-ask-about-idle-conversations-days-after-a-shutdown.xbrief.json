@@ -4,17 +4,17 @@
     "created": "2026-12-27T03:50:54Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7512: The resume dialog and \"Resume 3\" in the top bar still ask about idle conversations, days after a shutdown",
-    "updated": "2026-12-27T03:57:10.177Z"
+    "updated": "2026-12-27T03:57:31.017Z"
   },
   "plan": {
     "id": "pan-7512",
     "title": "The resume dialog and \"Resume 3\" in the top bar still ask about idle conversations, days after a shutdown",
-    "status": "proposed",
+    "status": "running",
     "uid": "7bd7da37-3eef-45fe-bf65-421ae624166c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T03:50:54Z",
-    "updated": "2026-12-27T03:57:10.177Z",
+    "updated": "2026-12-27T03:57:31.017Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7512",
@@ -316,5 +316,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
