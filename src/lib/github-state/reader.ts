@@ -26,7 +26,7 @@ import { firstAnswerAsked, firstAnswerCame, firstAnswerFailed } from '../network
 import { asWaitedFor, isDeliberate, withNetworkLane } from '../network/network-call.js';
 import { isLowData, onDataModeChange } from '../network/data-mode.js';
 import { isOverBudget, messageOf, NO_LOGIN, ReadPostponed, SpreadOut, TOO_BIG, untilOf } from './read-errors.js';
-import { askFirstChecks, COMMITS_PER_QUESTION } from './checks-batch.js';
+import { againTogether, askFirstChecks, firstChecksDue } from './checks-batch.js';
 import { checksEtagKeys, listOpenPullRequests, MAX_LIST_PAGES, readCommitChecks, TOO_MANY_OPEN, type ListPage } from './detail-reads.js';
 import { Holds } from './holds.js';
 import { NO_ISSUES, type LocalAnswer, type LocalDefaultBranch, type LocalPullRequest } from './local-state.js';
@@ -35,7 +35,7 @@ import {
   askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, MAX_OPEN_PAGE, OPEN_PAGE_SPARE,
   type PulseAnswer, type PulseBranch, type PulsePullRequest, type PulseTarget, type Rollup,
 } from './pulse.js';
-import { isRunning, quietWait, type GitHubStateReaderDeps, type ReaderLimit, type ReaderUsage, type RepoState, type Task, type Waiter } from './reader-state.js';
+import { backoff, isRunning, quietWait, type GitHubStateReaderDeps, type ReaderLimit, type ReaderUsage, type RepoState, type Task, type Waiter } from './reader-state.js';
 import { confirmedAtOf, type SavedChecks, type SavedRepository, type SavedState } from './saved.js';
 import { factsFromRest, type PrRecord, type RestPullRequest } from './types.js';
 
@@ -79,14 +79,12 @@ export const STARTUP_MS = 2 * MINUTE;
 const PULSE_BATCH = 40;
 const MIN_PULSE_BATCH = 8;
 const MAX_ASKED_BY_NUMBER = 50;
-const FIRST_RETRY_MS = 30 * SECOND;
-const MAX_RETRY_MS = 15 * MINUTE;
 
 export type { GitHubStateReaderDeps, ReaderLimit, ReaderUsage };
 
 /** Then the full size is tried again: GitHub may only have had a bad hour. */
 const BATCH_CUT_MS = 6 * HOUR;
-const backoff = (count: number): number => Math.min(FIRST_RETRY_MS * 2 ** (count - 1), MAX_RETRY_MS);
+const isCiWanted = ({ ciWantedAt }: RepoState): boolean => ciWantedAt !== null && Date.now() - ciWantedAt < CI_WANTED_MS;
 
 export class GitHubStateReader {
   readonly #deps: GitHubStateReaderDeps;
@@ -340,7 +338,7 @@ export class GitHubStateReader {
   /** A webhook changed the CI branch's suites. Nothing is read when a `workflow_run` event names the suite meanwhile (PAN-7561). */
   ciChanged(repository: string): void {
     const state = this.#repos.get(repository.toLowerCase());
-    if (!state || !this.#ciWanted(state) || !this.#deps.ciUnsettled(state.repository).unidentified) return;
+    if (!state || !isCiWanted(state) || !this.#deps.ciUnsettled(state.repository).unidentified) return;
     this.#want(state, 'ci', Math.max(Date.now() + FOLLOW_UP_DELAY_MS, (state.ci?.at ?? 0) + HELD_PULSE_MS), async () => {
       if (this.#deps.ciUnsettled(state.repository).unidentified) await this.#readCi(state);
     });
@@ -503,7 +501,7 @@ export class GitHubStateReader {
       } while (this.#runAgain && !this.#stopped);
     } catch (error) {
       console.warn(`[github-state] ${messageOf(error)}`);
-      this.#retryAt = Date.now() + FIRST_RETRY_MS;
+      this.#retryAt = Date.now() + backoff(1);
       this.#overBudget = false;
     } finally {
       this.#running = false;
@@ -809,16 +807,12 @@ export class GitHubStateReader {
     return now - (last?.at ?? 0) >= quietWait(held ? 0 : last?.quiet ?? 0);
   }
 
-  #ciWanted(state: RepoState): boolean {
-    return state.ciWantedAt !== null && Date.now() - state.ciWantedAt < CI_WANTED_MS;
-  }
-
   #planCi(state: RepoState, answer: PulseAnswer): void {
     const branch = this.#deps.ciBranch(state.repository);
     if (branch === null) return;
     const head = [answer.ciBranch, answer.defaultBranch].find((candidate) => candidate?.name === branch);
     if (head) state.ciHead = head;
-    if (!state.ciHead || !this.#ciWanted(state)) return;
+    if (!state.ciHead || !isCiWanted(state)) return;
     const { sha, rollup } = state.ciHead;
     const { running, unidentified } = this.#deps.ciUnsettled(state.repository);
     const live = this.#deps.webhooksArrive(state.repository);
@@ -946,12 +940,7 @@ export class GitHubStateReader {
    */
   async #readFirstChecks(states: readonly RepoState[], now: number, onlyAsked: boolean): Promise<boolean> {
     const { store, graphql } = this.#deps;
-    const due = states.flatMap((state) => [...state.tasks].flatMap(([key, task]) => {
-      const number = key.startsWith('checks #') ? Number(key.slice(8)) : NaN;
-      const sha = task.at <= now ? store.getPrByNumber(state.repository, number)?.headSha : null;
-      if (!sha || this.#alone.has(`${state.repository}@${sha}`) || store.checksFreshness(state.repository, sha)?.complete) return [];
-      return [{ state, key, number, sha, repository: state.repository, asked: task.asked === true }];
-    })).sort((a, b) => Number(b.asked) - Number(a.asked)).slice(0, COMMITS_PER_QUESTION);
+    const due = firstChecksDue(states, now, store, this.#alone);
     const asked = due[0]?.asked === true;
     if (due.length === 0 || (onlyAsked && !asked)) return false;
     // Whatever comes of the question: a commit is in one only once.
@@ -963,15 +952,7 @@ export class GitHubStateReader {
     });
     const reads = await (asked ? asWaitedFor(ask) : ask()).catch((error: unknown) => {
       if (!this.#stopped && !isNoAnswer(error) && !(error instanceof ReadPostponed)) console.warn(`[github-state] the checks of ${due.length} commits could not be read together: ${messageOf(error)}`);
-      if (isOverBudget(error)) {
-        // Nobody asked GitHub. One question for all of them comes when a place is free, not one for each (PAN-7668).
-        const at = Math.max(untilOf(error) ?? 0, Date.now() + SECOND);
-        for (const { state, key, repository, sha } of due) {
-          this.#alone.delete(`${repository}@${sha}`);
-          const task = state.tasks.get(key);
-          if (task) task.at = at;
-        }
-      }
+      if (isOverBudget(error)) againTogether(due, Math.max(untilOf(error) ?? 0, Date.now() + SECOND), this.#alone);
       return due.map(() => null);
     });
     for (const [index, { state, key, number, sha, repository }] of due.entries()) {

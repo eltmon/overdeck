@@ -6,13 +6,38 @@
  * many pull requests (PAN-5042).
  */
 import type { PulseGraphql } from './pulse.js';
+import type { RepoState } from './reader-state.js';
+import type { GitHubStateStore } from './store.js';
 import type { CheckRunRecord, StatusRecord } from './types.js';
 
-export const COMMITS_PER_QUESTION = 10;
+const COMMITS_PER_QUESTION = 10;
 const ROWS = 100;
 
 export interface CommitOf { repository: string; sha: string }
 export interface CommitChecksRead { runs: CheckRunRecord[]; statuses: StatusRecord[] }
+
+interface DueCommit extends CommitOf { state: RepoState; key: string; number: number; asked: boolean }
+const nameOf = ({ repository, sha }: CommitOf): string => `${repository}@${sha}`;
+
+/** The commits of the next question, those that somebody asked for first. `alone`: they were in one that failed. */
+export function firstChecksDue(states: readonly RepoState[], now: number, store: GitHubStateStore, alone: ReadonlySet<string>): DueCommit[] {
+  return states.flatMap((state) => [...state.tasks].flatMap(([key, task]) => {
+    const { repository } = state;
+    const number = key.startsWith('checks #') ? Number(key.slice(8)) : NaN;
+    const sha = task.at <= now ? store.getPrByNumber(repository, number)?.headSha : null;
+    if (!sha || alone.has(nameOf({ repository, sha })) || store.checksFreshness(repository, sha)?.complete) return [];
+    return [{ state, key, number, sha, repository, asked: task.asked === true }];
+  })).sort((a, b) => Number(b.asked) - Number(a.asked)).slice(0, COMMITS_PER_QUESTION);
+}
+
+/** The limit for looks refused the question, so nobody asked GitHub: it comes again as one, not as one for each commit (PAN-7668). */
+export function againTogether(due: readonly DueCommit[], at: number, alone: Set<string>): void {
+  for (const commit of due) {
+    alone.delete(nameOf(commit));
+    const task = commit.state.tasks.get(commit.key);
+    if (task) task.at = at;
+  }
+}
 
 const FRAGMENT = `
 fragment K on Commit{oid statusCheckRollup{contexts(first:${ROWS}){totalCount nodes{__typename
