@@ -17,6 +17,7 @@
  */
 
 import { NON_ESSENTIAL_GITHUB_CALLERS } from '@overdeck/contracts';
+import { rememberCallers } from '../call-site.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { isGitHubAppConfigured } from '../github-app.js';
 import { currentGitHubCaller, withDefaultGitHubCaller } from '../github-quota/caller-context.js';
@@ -565,13 +566,13 @@ export async function getPrFacts(
   const tier = isWaitingForGitLab() ? 'waiting'
     : NON_ESSENTIAL_GITHUB_CALLERS.has(currentGitHubCaller() ?? 'other') ? 'deferrable' : 'essential';
   if (options.fresh) forgetPrFacts(issue);
-  return prFactsCache(`${tier}:${issue}`, async () => {
+  return prFactsCache(`${tier}:${issue}`, () => rememberCallers(async () => {
     const facts = await readPrFacts(issueId, deps, options);
     // #4066 review: a trusted marker naming the head, read here by any
     // caller, also answers the board's `ready` for that head.
     if (!facts.error) recordReadApprovalAtHead(facts);
     return facts;
-  });
+  }));
 }
 
 let warnedMarkerApprovalTrust = false;

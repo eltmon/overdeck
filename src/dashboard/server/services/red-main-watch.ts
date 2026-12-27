@@ -14,7 +14,7 @@
  */
 import type { ProjectCiSnapshot } from '@overdeck/contracts';
 
-import { ciWorkflowMissingAt, isFailedSuite, isFinishedSuite, isNotFoundAnswer, noteCiWorkflowMissing } from '../../../lib/ci/project-ci-github.js';
+import { ciWorkflowMissingAt, isFailedSuite, isFinishedSuite, isNotFoundAnswer, noteCiWorkflowMissing, workflowsMark } from '../../../lib/ci/project-ci-github.js';
 import type { MainCiState, MainRepair } from '../../../lib/ci/red-main.js';
 import { gitHubLocalState, type GitHubLocalState } from '../../../lib/github-state/local-state.js';
 import type { KeptAnswers } from '../../../lib/kept-answers.js';
@@ -149,9 +149,9 @@ export async function watchCi(project: { key: string; repo: string }, record: Pr
     if (!open || Date.now() - last.at < UNFINISHED_REREAD_MS) return last.state;
   }
   const at = Date.now();
-  const missing = ciWorkflowMissingAt(project.repo, branch.sha);
+  const missing = ciWorkflowMissingAt(project.repo, workflowsMark(branch));
   const answer: CiAnswer = missing ? { state: UNKNOWN, error: new Error('HTTP 404') } : await read();
-  if (!missing && answer.error !== undefined && isNotFoundAnswer(answer.error)) noteCiWorkflowMissing(project.repo, branch.sha);
+  if (!missing && answer.error !== undefined && isNotFoundAnswer(answer.error)) noteCiWorkflowMissing(project.repo, workflowsMark(branch));
   const now = { sha: branch.sha, record: suitesOf(record), at };
   // A refused or lost read says nothing: what was known stands until the next try.
   const next: Seen = answer.error !== undefined && !isNotFoundAnswer(answer.error) && last

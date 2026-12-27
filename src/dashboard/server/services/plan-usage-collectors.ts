@@ -196,6 +196,12 @@ export function reconcileRuntimeUnits(ids: readonly string[]): void {
   }
 }
 
+/** PAN-7440: a runtime unit's records, and its source's status, from the life before. */
+export function restoreRuntimeUnit(unitId: string, records: readonly AccountRecord[], source?: PlanUsageSourceStatus): void {
+  unitRecordMaps.set(unitId, new Map(records.map((record) => [record.key, record])));
+  if (source) sourceStatuses.set(unitId.slice(unitId.indexOf(':') + 1), source);
+}
+
 export function runtimeUnitRecords(unitId: string): AccountRecord[] {
   return [...(unitRecordMaps.get(unitId)?.values() ?? [])];
 }

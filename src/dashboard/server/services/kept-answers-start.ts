@@ -1,6 +1,7 @@
 /**
  * PAN-7419: the primary dashboard keeps answers of GitHub over a restart
- * (`lib/kept-answers.ts`). A peer shares the home and must not write the files.
+ * (`lib/kept-answers.ts`), and when its timed work last ran (PAN-7440). A peer
+ * shares the home and must not write the files.
  */
 import { keepMissingWorkflows } from '../../../lib/ci/project-ci-github.js';
 import { KeptAnswers } from '../../../lib/kept-answers.js';
@@ -9,6 +10,7 @@ import { keepFinishedPullRequests } from '../../../lib/overdeck/pr-listing-local
 import { keepMembershipAnswers, type MembershipRepository } from '../../../lib/pipeline-membership-local.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
 import { getIssuePrefix, listProjectsSync } from '../../../lib/projects.js';
+import { setKeptStarts } from './kept-starts.js';
 import { keepWatchedCi } from './red-main-watch.js';
 
 let ci: KeptAnswers<unknown> | null = null;
@@ -27,6 +29,7 @@ export function startKeptAnswers(options: { isPeerDashboard: boolean }): void {
   keepWatchedCi(ci);
   keepMissingWorkflows(ci);
   keepMembershipAnswers(new KeptAnswers('membership'), membershipRepositories);
+  setKeptStarts(new KeptAnswers('starts'));
   const pullRequests = new KeptAnswers<unknown>('pull-requests');
   keepPullRequestAnswers(pullRequests);
   keepFinishedPullRequests(pullRequests);

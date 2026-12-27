@@ -102,7 +102,7 @@ function incidentText(link: MachineLinkView): string | null {
 export function sshLine(ssh: SshLinkInfo): string {
   const launch = ssh.launch === 'managed' ? 'Started by Overdeck' : 'Already running';
   const detail = ssh.forward === 'attention' && ssh.forwardDetail ? ` (${ssh.forwardDetail})` : '';
-  return `SSH ${ssh.destination} · forward ${ssh.forward}${detail} · ${launch}`;
+  return `SSH ${ssh.destination} · forward ${ssh.forwardIdle ? 'off, not needed' : ssh.forward}${detail} · ${launch}`;
 }
 
 /** PAN-4651 FR-6/FR-7: ` · CPU 3% · 41 GB · 2 agents · tags: docker, linux · reserved` (muted, part of the meta line). */
@@ -180,7 +180,7 @@ function MachineLinkRow({ link, onChanged, thisLabel }: { link: MachineLinkView;
     await run(() => (keepServer ? unlinkMachineKeepingServer(link.id) : unlinkMachine(link.id)), `Could not remove ${link.label}`);
   };
 
-  const showReconnect = link.state === 'offline' || link.state === 'unsupported' || ssh?.forward === 'down' || ssh?.forward === 'attention';
+  const showReconnect = link.state === 'offline' || link.state === 'unsupported' || (ssh?.forward === 'down' && !ssh.forwardIdle) || ssh?.forward === 'attention';
   const incident = incidentText(link);
   const health = [
     link.peerVersion ? `Overdeck ${link.peerVersion}` : null,

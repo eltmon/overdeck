@@ -25,10 +25,10 @@ export function paneLooksLikeApiError(text: string): boolean {
  */
 export async function readTmuxPaneText(pane: BackendPane): Promise<string> {
   // Only the tmux fallback writes the session name into BOTH `id` and
-  // `terminalId`; a Herdr pane's terminalId is its own handle. Matching on the
+  // `agentId`; a Herdr pane's id is its own handle (`w1:p2`). Matching on the
   // id's shape would shell out to `capture-pane` for a Herdr pane whose
   // adapter happened to reuse a session-like name.
-  if (pane.terminalId !== pane.id) return '';
+  if (pane.agentId !== pane.id) return '';
   try {
     const { capturePane } = await import('../tmux.js');
     return await capturePane(pane.id, 40);

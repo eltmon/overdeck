@@ -268,4 +268,62 @@ describe('SshForwardSupervisor (PAN-4404 WI-5, D-4404-10)', () => {
     expect(h.children[0]!.kill).toHaveBeenCalledWith('SIGTERM');
     expect(h.spawned()).toBe(1);
   });
+
+  describe('a machine last reached without its forward (PAN-7440)', () => {
+    const LAN = 'tcp://192.168.1.20:3011';
+
+    it('starts no ssh process and says so; need() starts one, once', async () => {
+      const h = harness();
+      h.deps.lastRoute = () => LAN;
+      await h.supervisor.start();
+      expect(h.spawned()).toBe(0);
+      expect(h.supervisor.status('rec-1')).toEqual({ forward: 'down', detail: null, idle: true });
+
+      h.supervisor.need('another-link');
+      expect(h.spawned()).toBe(0);
+      h.supervisor.need('link-1');
+      h.supervisor.need('link-1');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.spawned()).toBe(1);
+      expect(h.supervisor.status('rec-1')).toEqual({ forward: 'up', detail: null });
+      h.supervisor.stop();
+    });
+
+    it.each([
+      ['its ssh route', 'tcp://127.0.0.1:41234'],
+      ['a route the link no longer has', 'tcp://192.168.1.99:3011'],
+      ['no known route', null],
+    ])('starts the forward of a link last reached over %s', async (_case, url) => {
+      const h = harness();
+      h.deps.lastRoute = () => url;
+      await h.supervisor.start();
+      expect(h.spawned()).toBe(1);
+      h.supervisor.stop();
+    });
+
+    it('starts it when the link asked before start() came to the record, and always on Reconnect', async () => {
+      const early = harness();
+      early.deps.lastRoute = () => LAN;
+      early.supervisor.need('link-1');
+      await early.supervisor.start();
+      expect(early.spawned()).toBe(1);
+      early.supervisor.stop();
+
+      const h = harness();
+      h.deps.lastRoute = () => LAN;
+      await h.supervisor.start();
+      await h.supervisor.ensure('rec-1');
+      expect(h.supervisor.status('rec-1')).toEqual({ forward: 'up', detail: null });
+      h.supervisor.stop();
+    });
+
+    it('still stops a forward left over from the life before', async () => {
+      const h = harness([record({ forwardPid: 4242 })]);
+      h.commandLines.set(4242, 'ssh -N -L 127.0.0.1:41234:127.0.0.1:3011 -- me@desk');
+      h.deps.lastRoute = () => LAN;
+      await h.supervisor.start();
+      expect(h.kill).toHaveBeenCalledWith(4242, 'SIGTERM');
+      expect(h.spawned()).toBe(0);
+    });
+  });
 });

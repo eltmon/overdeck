@@ -288,6 +288,8 @@ describe('startBootRequests project list (PAN-7369)', () => {
   const ISSUES = '/api/issues/resource-allocated'
   const PROJECTS = '/api/registered-projects'
   const MINT = '/api/dashboard/session'
+  /** The two bundles of small statuses, and the settings (PAN-7440). */
+  const SMALL = ['/api/page-status', '/api/needs-you/feeds', '/api/settings']
 
   beforeEach(() => {
     vi.resetModules()
@@ -317,16 +319,16 @@ describe('startBootRequests project list (PAN-7369)', () => {
     for (let i = 0; i < 5; i++) await Promise.resolve()
   }
 
-  it.each(['/', '/command-deck/overdeck', '/work/board', '/settings', '/machines'])('sends the mint, the issue list and the projects before React renders %s', async (pathname) => {
+  it.each(['/', '/command-deck/overdeck', '/work/board', '/settings', '/machines'])('sends the mint, the issue list, the projects and the small answers before React renders %s', async (pathname) => {
     const asked = stubServer()
     await boot(new QueryClient(), { pathname })
-    expect(asked).toEqual([MINT, ISSUES, PROJECTS])
+    expect(asked).toEqual([MINT, ISSUES, PROJECTS, ...SMALL])
   })
 
   it.each([
     ['/m'], ['/m/'], ['/m/browser'], ['/popout/conversation/7'], ['/popout/pane'], ['/terminal/agent-pan-1'], ['/review'],
     ['/', '?terminal=agent-pan-1'],
-  ])('sends no project list on %s%s', async (pathname, search = '') => {
+  ])('sends no project list and no small answers on %s%s', async (pathname, search = '') => {
     const asked = stubServer()
     await boot(new QueryClient(), { pathname, search })
     expect(asked).toEqual([MINT])
@@ -347,7 +349,7 @@ describe('startBootRequests project list (PAN-7369)', () => {
 
     await waitFor(() => expect(result.current.deck.data).toHaveLength(1))
     expect(result.current.registry.data).toHaveLength(1)
-    expect(asked).toEqual([MINT, ISSUES, PROJECTS])
+    expect(asked).toEqual([MINT, ISSUES, PROJECTS, ...SMALL])
   })
 
   it('sends the lists again after the mint when they were refused before it', async () => {
@@ -370,6 +372,6 @@ describe('startBootRequests project list (PAN-7369)', () => {
     resolveMint()
 
     await waitFor(() => expect(result.current.data).toHaveLength(1))
-    expect(asked).toEqual([MINT, ISSUES, PROJECTS, ISSUES, PROJECTS])
+    expect(asked.filter((path) => !SMALL.includes(path))).toEqual([MINT, ISSUES, PROJECTS, ISSUES, PROJECTS])
   })
 })

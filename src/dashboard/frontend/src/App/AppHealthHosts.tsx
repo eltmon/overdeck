@@ -248,7 +248,7 @@ export function CliproxyDownBanner() {
     refetchInterval: (query) => (query.state.data?.running === false ? 10_000 : polling.refetchInterval),
     retry: 1,
     retryDelay: 1000,
-    staleTime: 0,
+    staleTime: 5_000, // PAN-7440: the first answers of the page may already have brought it
   });
   const restartCliproxyMutation = useMutation({
     mutationFn: restartCliproxy,

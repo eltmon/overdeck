@@ -17,6 +17,7 @@ import { startDataModeWatch } from '../../lib/network/data-mode.js';
 import { readDataModeSetting } from '../../lib/network/data-mode-setting.js';
 import { adoptStartHoldFromParent, heldStart, releaseStartHold } from '../../lib/network/start-hold.js';
 import { flushKeptAnswers, KeptAnswers } from '../../lib/kept-answers.js';
+import { keepReapedIssues } from '../../lib/cloister/closed-issue-reaper.js';
 import { keepPullRequestAnswers } from '../../lib/cloister/pr-facts-preview.js';
 import type { DomainEvent } from '@overdeck/contracts';
 import { startAgentStateFullLook } from './services/agent-state-full-look.js';
@@ -50,6 +51,7 @@ function domainEvent(type: string, payload: unknown): Omit<DomainEvent, 'sequenc
 
 // PAN-7396: patrols read GitHub state from the dashboard, never from GitHub.
 const stopGitHubLocalState = startRemoteGitHubLocalState({ dashboardUrl: internalDashboardUrl(), token: ensureInternalToken() });
+keepReapedIssues(new KeptAnswers('reaped-issues')); // PAN-7441
 keepPullRequestAnswers(new KeptAnswers('pull-requests-deacon')); // PAN-7420: the dashboard writes the other file
 startAgentStateFullLook({ ownsNotes: false }); // PAN-7379: this process keeps its own lists of agents
 setActivityEventStoreProvider(() => eventClient);

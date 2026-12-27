@@ -1,0 +1,528 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:40:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7440: Fewer other requests and open connections at a start: providers, updates, git, links, browser tab",
+    "updated": "2026-12-26T21:47:08.526Z"
+  },
+  "plan": {
+    "id": "pan-7440",
+    "title": "Fewer other requests and open connections at a start: providers, updates, git, links, browser tab",
+    "status": "running",
+    "uid": "8c62ab40-7823-43dc-b8d1-09b37c4d52ff",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-26T21:40:33Z",
+    "updated": "2026-12-26T21:47:08.526Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7440",
+        "label": "PAN-7440",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "network",
+      "startup",
+      "dashboard",
+      "anywhere"
+    ],
+    "metadata": {
+      "sizeJustification": "Epic PAN-7436 fixes one plan and one pull request for each part, and this is part 6. The issue asks for all of its points together and measures them in one start.",
+      "canonicalFilename": "2026-12-26-PAN-7440-fewer-other-requests-and-open-connections-at-a-start-providers-updates-git-links-browser-tab.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A start repeats timed work, dials every route and SSH machine, fetches git for each opened workspace, and sends 66 API requests for the first page.",
+      "Proposal": "Keep due times and results in the shared store, dial what worked last, fetch git on change, and send the page's small answers in two bundles.",
+      "NonGoals": "- No change to requests to GitHub's API: App check, quota sampler, pipeline membership, pull request facts and the pulse belong to other parts of PAN-7436.\n- No counter or limit for requests or connections in src/lib/network; that is PAN-7438.\n- No setting, flag or environment variable, and no low-data mode switched on.\n- No longer interval for team membership or revoked access, and no kept answer for them.\n- No link that opens only on use, and no change to heartbeat, back-off or the 60 s check for a better route.\n- No head start for rtc routes, and none on a late heartbeat.\n- No webhooks over overdeck.ai; smee.io stays.\n- No new HTTP route and no new literal in SshForwardState.\n- No boot bundles for /m, pop-outs, the bare terminal and the branch review page.\n- No change to the size of the first socket snapshot.\n- No access token, management key or vault address in a kept file."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Links stay open; they do not open only on use.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Webhooks over overdeck.ai are not worth it now; no issue is filed.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "One plan and one pull request instead of sibling issues.",
+        "rationale": "The epic says each part has its own plan and pull request; see plan.metadata.sizeJustification."
+      },
+      {
+        "summary": "The bundles are the two existing routes, sent earlier, not a larger first socket message.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Plan-usage readings, with account emails, are kept on disk with mode 0600.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The first page is judged by its routes; the ceiling of 45 requests is tightened from the CI count.",
+        "rationale": "PRD WI-5, checkpoint. 66 were measured on a dashboard in use, not on the test's empty home."
+      },
+      {
+        "summary": "A run that was skipped, switched off or offline does not count as done.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "After a start, only agent programs whose last update failed for a lasting reason are checked early, although a restart triggers it.",
+        "rationale": "PRD D-3"
+      }
+    ],
+    "items": [
+      {
+        "id": "due-times-survive",
+        "title": "Updates, memory sync, vault sync and trackers run when due, not at each start",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:40:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7440",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/kept-answers.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/dashboard/server/services/kept-starts.ts",
+            "src/dashboard/server/services/harness-auto-update-service.ts",
+            "src/dashboard/server/services/operator-memory-sync-service.ts",
+            "src/dashboard/server/services/vault-service.ts",
+            "src/lib/vault/sync.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/poll-cadence.ts",
+            "src/dashboard/server/services/__tests__/kept-starts.test.ts",
+            "src/dashboard/server/services/__tests__/restart-within-a-minute.test.ts",
+            "src/dashboard/server/services/__tests__/harness-auto-update-service.test.ts",
+            "src/dashboard/server/services/__tests__/operator-memory-sync-service.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts",
+            "tests/unit/dashboard/server/services/vault-service.test.ts",
+            "tests/unit/lib/vault/sync.test.ts",
+            "docs/GITHUB-STATE.md",
+            "configuration/network.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/kept-starts.test.ts src/dashboard/server/services/__tests__/restart-within-a-minute.test.ts src/dashboard/server/services/__tests__/harness-auto-update-service.test.ts src/dashboard/server/services/__tests__/operator-memory-sync-service.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts tests/unit/dashboard/server/services/vault-service.test.ts tests/unit/lib/vault/sync.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "restart-within-a-minute.test.ts reports 0 requests in the second life",
+            "the changed service test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "plan-usage-survives",
+            "links-last-route-first"
+          ],
+          "parallelSafeReason": "Touches only the timed services and the shared store; later items wait for it by edge."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7440.md: keep the time and result of the last run in the shared store and schedule from it. First run `pan sync-main PAN-7440` and check that src/lib/kept-answers.ts exists."
+        },
+        "items": [
+          {
+            "id": "due-times-survive.ac1",
+            "title": "Given all runs succeeded, when Overdeck restarts 60 s later, then before the stored due times it sends 0 requests for agent program versions, operator memory, the vault, Linear, Rally and Jira; for a tracker the due time is its stored next poll, also when its list is empty.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "due-times-survive.ac2",
+            "title": "Given the stored due time has passed while Overdeck was off, when it starts, then each of these runs exactly once after its boot delay, and Linear reads only changes when its last full read is under one hour old.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "due-times-survive.ac3",
+            "title": "Given an agent program update had failed, when Overdeck restarts, then the snapshot returns that failure at once, and a failure that is not temporary leads to a check of only that program 2 minutes after the start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "due-times-survive.ac4",
+            "title": "Given a run was skipped by low-data mode, found auto-update off or ended offline, when Overdeck starts again, then that run is not counted as done and runs after its boot delay.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "due-times-survive.ac5",
+            "title": "When Overdeck restarts, then team membership sends its read at once and again every 30 s, as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-usage-survives",
+        "title": "Plan usage keeps its readings and its schedule over a restart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:40:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/plan-usage-kept.ts",
+            "src/dashboard/server/services/plan-usage-pool-records.ts",
+            "src/dashboard/server/services/plan-usage-collectors.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-restart.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-restart.test.ts src/dashboard/server/services/__tests__/plan-usage-service.test.ts src/dashboard/server/services/__tests__/plan-usage-backoff.test.ts src/dashboard/server/services/__tests__/plan-usage-collectors.test.ts"
+          ],
+          "expected_outputs": [
+            "plan-usage-restart.test.ts passes",
+            "the three existing plan-usage files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7440.md: keep each unit's state and records and restore them before the first publish."
+        },
+        "items": [
+          {
+            "id": "plan-usage-survives.ac1",
+            "title": "Given every unit was read, when Overdeck restarts 60 s later and a page opens and posts its usage refresh, then it sends 0 usage requests, the pool included, and the first published snapshot returns the same windows with their original checkedAt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-usage-survives.ac2",
+            "title": "Given the refresh interval has passed since the last read, when Overdeck starts, then each unit is read exactly once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-usage-survives.ac3",
+            "title": "Given a provider sent Retry-After or a login was refused three times, when Overdeck restarts, then that unit is not read before the kept time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-usage-survives.ac4",
+            "title": "Given the Claude or Codex login changed, was removed, or usage access was withdrawn while Overdeck was off, when it starts, then the old reading is not published.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-usage-survives.ac5",
+            "title": "The kept file is written with mode 0600 and contains no access token or management key of the test fixture.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-band-on-change",
+        "title": "A workspace band fetches on request or when the branch moved on GitHub",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:40:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspaces/remote-head.ts",
+            "src/dashboard/server/routes/workspace-registry.ts",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceActionBand.tsx",
+            "src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceActionBand.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceView.test.tsx",
+            "tests/unit/dashboard/workspace-registry-git.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/workspace-registry-git.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/workspace/__tests__/WorkspaceActionBand.test.tsx src/components/workspace/__tests__/WorkspaceView.test.tsx"
+          ],
+          "expected_outputs": [
+            "workspace-registry-git.test.ts passes",
+            "both workspace component test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7440.md: let the server compare the known GitHub head with the local tracking ref before it fetches."
+        },
+        "items": [
+          {
+            "id": "git-band-on-change.ac1",
+            "title": "Given nothing is known to have changed, when ten workspaces are opened, then no git fetch runs; Refresh still runs one at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-band-on-change.ac2",
+            "title": "Given GitHub's confirmed head of the branch differs from the tracking ref, when the band reads, then one fetch runs for that head, and later reads with the same head run none, also right after a local push.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-band-on-change.ac3",
+            "title": "Given the branch has no known head (no pull request, not GitHub, a peer dashboard, only restored state), then nothing is fetched and the answer does not claim a new read time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-band-on-change.ac4",
+            "title": "The band renders 'Remote read <age>' when a read or GitHub's confirmation is known, else 'Remote not read since Overdeck started. Refresh reads it.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "links-last-route-first",
+        "title": "Links dial the route that worked last first, and SSH forwards start only when needed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:40:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/link-supervisor.ts",
+            "src/dashboard/server/services/ssh-forward-supervisor.ts",
+            "src/dashboard/server/services/ssh-machine-service.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "packages/contracts/src/machines.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/MachinesPanel.tsx",
+            "src/dashboard/server/services/__tests__/link-supervisor-routes.test.ts",
+            "src/dashboard/server/services/__tests__/ssh-forward-supervisor.test.ts",
+            "src/dashboard/server/services/__tests__/quiet-connections.test.ts",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "configuration/linked-machines.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/link-supervisor.test.ts src/dashboard/server/services/__tests__/link-supervisor-routes.test.ts src/dashboard/server/services/__tests__/link-supervisor-phases.test.ts src/dashboard/server/services/__tests__/ssh-forward-supervisor.test.ts src/dashboard/server/services/__tests__/quiet-connections.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five service test files pass, link-supervisor.test.ts ac5 unchanged",
+            "quiet-connections.test.ts reports 1 directory socket, 1 channel per link and 0 SSH processes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-8"
+          ],
+          "parallelSafeReason": "Touches only the machine-link files; its one input is kept-starts.ts, which its edge provides."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7440.md: remember the winning stored route, give it a head start of 1 s, and leave unneeded SSH forwards off."
+        },
+        "items": [
+          {
+            "id": "links-last-route-first.ac1",
+            "title": "Given a link with three routes and a remembered one that answers, when Overdeck starts, then only that route is dialled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-last-route-first.ac2",
+            "title": "Given the remembered route is silent, then the other routes are dialled after 1,000 ms and the link is online within 2.5 s of the start; given it refuses, they are dialled at once; at a late heartbeat all are dialled at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-last-route-first.ac3",
+            "title": "Given an SSH machine last reached over LAN or Tailscale, when Overdeck starts, then no ssh process runs and Settings shows 'forward off, not needed'; when that route is gone, the forward starts and the link moves to it, also when the relay answered first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-last-route-first.ac4",
+            "title": "Given a directory, two links of three routes each and the MCP relay off, when the dashboard is quiet for 10 minutes, then exactly 1 directory socket and 1 channel per link are open, no ssh process and no relay socket, and each link receives every heartbeat.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-page-asks-once",
+        "title": "The first page gets its small answers in two bundles and each model list once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:40:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7440",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/bootRequests.ts",
+            "src/dashboard/frontend/src/lib/bootAnswers.ts",
+            "src/dashboard/frontend/src/lib/watchedFeedKeys.ts",
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/frontend/src/lib/modelCatalogRead.ts",
+            "src/dashboard/frontend/src/components/PageStatusSync.tsx",
+            "src/dashboard/frontend/src/components/NeedsYouSync.tsx",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/server/services/watched-reads.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/routes/page-status.ts",
+            "src/dashboard/frontend/src/lib/__tests__/bootAnswers.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/modelCatalogRead.test.ts",
+            "src/dashboard/server/services/__tests__/page-status.test.ts",
+            "src/dashboard/frontend/tests/pan-7440-first-paint.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/TESTING.md",
+            "changelog.d/pan-7440.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/page-status.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/bootAnswers.test.tsx src/lib/__tests__/modelCatalogRead.test.ts src/lib/__tests__/bootRequests.test.ts src/App/AppHealthHosts.requests.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the named Vitest files pass",
+            "lint:docs exits 0",
+            "the CI job for Playwright specs passes pan-7440-first-paint.spec.ts and prints the request count"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Touches only the frontend boot path and the page-status files, which no other item edits."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7440.md: send the two bundle reads at boot, feed the readers' query keys from them, and join duplicate catalog reads."
+        },
+        "items": [
+          {
+            "id": "first-page-asks-once.ac1",
+            "title": "When / opens on the isolated dashboard with an empty profile and its own browser, then no route is requested whose answer a bundle carries, except /api/notifications/pause, and at most 45 API requests leave in the first 5 s.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-page-asks-once.ac2",
+            "title": "When that page opens, then available-models, openrouter/models and harness-policy are each requested once; when settings are saved, then the model lists are requested again and the pickers show the saved state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-page-asks-once.ac3",
+            "title": "Given a bundle fails, lacks a feed, or is refused before the session exists, then each affected reader falls back to one request to its own route and shows its value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-page-asks-once.ac4",
+            "title": "GET /api/page-status?small=1 returns only the small answers, does not wait for the large ones, and leaves out each feed whose own route the caller may not read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "due-times-survive",
+        "to": "plan-usage-survives",
+        "type": "blocks"
+      },
+      {
+        "from": "due-times-survive",
+        "to": "links-last-route-first",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-usage-survives",
+        "to": "first-page-asks-once",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

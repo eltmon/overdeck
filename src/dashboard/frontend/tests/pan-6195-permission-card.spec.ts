@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { pollNeedsYouRoutes } from './fixtures/needs-you-feeds.js';
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
 test.setTimeout(120_000);
@@ -77,6 +78,7 @@ test.afterAll(async () => {
 
 /** Route every conversation request the embedded flywheel panel makes. */
 async function routeFlywheelConversation(page: Page, pendingPermission: unknown): Promise<void> {
+  await pollNeedsYouRoutes(page);
   await page.route('**/api/flywheel/status', (route) => route.fulfill({ json: FLYWHEEL_STATUS }));
   await page.route('**/api/conversations/conv-flywheel', (route) => route.fulfill({ json: FLYWHEEL_CONVERSATION }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({

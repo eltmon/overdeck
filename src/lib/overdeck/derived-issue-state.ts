@@ -75,7 +75,7 @@ import type {
   PrChecksState,
   PrReviewState,
 } from '@overdeck/contracts';
-import { isPaneStateLive } from '@overdeck/contracts';
+import { isPaneStateLive, terminalHandle } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { loadOperatorPushFacts, visibleOperatorPush } from './derived-operator-push.js';
@@ -585,7 +585,7 @@ export function paneFromBackendSnapshot(
     stateSince: previous && previous.state === snapshot.state && previous.stateSince !== undefined
       ? previous.stateSince
       : now,
-    terminalId: snapshot.terminalId,
+    terminalId: terminalHandle(snapshot.terminalId),
   };
   if (tokens.issue) pane.issue = tokens.issue;
   if (tokens.role) pane.role = tokens.role;

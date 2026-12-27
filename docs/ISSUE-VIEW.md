@@ -63,6 +63,25 @@ The Command Deck issue tree (`src/dashboard/frontend/src/components/CommandDeck/
 - **Resource cluster** — `ResourceCluster` (`ProjectTree/ResourceCluster.tsx`) is the single icon-only home for resource facts (workspace, branch, tmux, xBRIEF, PRD, tasks, PR, docker) on the row's meta line, in both collapsed and expanded states; a hover popover carries full identifiers. The expanded `ResourcesGroup` lists only live docker containers, headed "Containers" — it no longer repeats branches or PRs (`BranchNode`/`PrNode` were removed).
 - **Pipeline pips** — the five-segment plan/work/review/test/merge strip is labelled, not decorative: `describePipeline()` (`ProjectTree/pipelineStrip.ts`) names the current step in the strip's `title`/`aria-label`, and each segment carries its own per-phase title.
 
+### What a session row says
+
+An agent's row under an issue has two lines: the name, marks and cost, then what the session does now, when it was last heard and its model. The words come from one function, `sessionActivityWords` (`lib/sessionActivityWords.ts`, PAN-7454). `AgentStepRow` (left column and cockpit) and `IssueSessionList` (the Conversation tab) both call it, so they always agree. The first match wins:
+
+| The row says | It means |
+| --- | --- |
+| ended | the session is over and nothing more is known |
+| ended unexpectedly | it stopped without finishing; the only red text |
+| ended · plan finalized (or another outcome) | it is over, and this is how it ended |
+| waiting for you | it asked a question or needs a permission |
+| paused | it is suspended and can be resumed |
+| working | it runs a tool or waits for its model |
+| waiting for its tests | a Review, reviewer or Test finished its turn while a command it started still runs |
+| waiting for a command it started | the same for any other agent |
+| approved / changes requested | an idle Review whose pull request has this verdict |
+| idle | it is open and does nothing |
+
+The server counts the running commands from the transcript (`runningBackgroundTaskCount`), only for an idle live agent whose harness records them. In `IssueSessionList`, a row the activity route does not know keeps "open" or "ended". The status in the header of the open session (`DrawerAgentSession`) uses the same words, also when an agent is shown through its conversation row.
+
 ### Header title
 
 The drawer and Stage tab headers render through `IssueTitleRow`, and with the phone sheet header through `IssueHeaderTitle`, backed by `useIssueRecord`: the list entry wins when the store already has it; the per-issue read (`GET /api/issues/:id`) covers issues the list lacks — the snapshot still loading, a new issue, a backlog or canceled issue, or an issue aged out of the tracker sync window. While the read is pending the header shows a skeleton bar; on failure it shows the issue id with "title unavailable" or "not found on tracker". It never shows a placeholder string (PAN-5171).

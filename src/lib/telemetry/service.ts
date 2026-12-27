@@ -310,14 +310,7 @@ export class AnalyticsService {
   }
 
   private getClient(): PostHog | undefined {
-    let enabled = false;
-    try {
-      enabled = !telemetryBlockedForProcess() && resolveTelemetryEnabled();
-    } catch {
-      // A configuration read failure must fail closed.
-    }
-
-    if (!enabled) {
+    if (!isTelemetryOn()) {
       void this.shutdown();
       return undefined;
     }
@@ -347,6 +340,15 @@ export class AnalyticsService {
 
 const telemetryFetch: NonNullable<PostHogOptions['fetch']> = (url, options) =>
   networkFetch(url, options as RequestInit, { lane: 'background', write: false }) as ReturnType<NonNullable<PostHogOptions['fetch']>>;
+
+/** Whether an event would be sent now. A configuration that cannot be read means no. */
+export function isTelemetryOn(): boolean {
+  try {
+    return !telemetryBlockedForProcess() && resolveTelemetryEnabled();
+  } catch {
+    return false;
+  }
+}
 
 export function getAnalyticsService(clientType: AnalyticsClientType): AnalyticsService {
   const existing = sharedAnalyticsServices.get(clientType);

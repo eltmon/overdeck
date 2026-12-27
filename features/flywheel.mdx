@@ -175,7 +175,12 @@ The same menu has **Edit code areas…** and **Delete the ranking…**, which as
 
 Each registered project has its own sequence and its own sequencer. The picker at the top of the Backlog page chooses the project, and the choice stays in the address as `?project=<key>`. Each pass runs a `sequencer-<project>` agent for that project (for example `sequencer-overdeck`) on `roles.sequencer.model`; see [Model routing](/configuration/model-routing) for what that role resolves to. The sequencer reads each issue's body from a file the dashboard writes, so projects on any tracker can be ranked.
 
-The dashboard also starts an automatic incremental pass on its own, at most once every 30 minutes per project, whenever that project's backlog changes, and runs one automatic pass at a time. The dashboard's own project gets automatic passes as before. Any other project gets them only after its first pass was started from the Backlog page. To stop a project's passes, run `pan pause sequencer-<project>`.
+The dashboard also starts an automatic incremental pass on its own, at most once every 4 hours per project, when something that can change the order changed, and runs one automatic pass at a time. The 4 hours count from the last pass, also a pass you started, and a dashboard restart does not reset them. A pass you start from the Backlog page runs at once. An automatic pass also runs before the 4 hours are over, 30 minutes after the last pass at the earliest, in two cases:
+
+- A new issue that is not ranked yet is urgent: priority 1 or 2, or a label `blocks-main`, `critical`, `urgent`, `p0`, `p1` or `p2`. A parked or vetoed issue, or one that already has a workspace, does not count.
+- Nothing is left to start: either a new issue that passes the pickup gate waits to be ranked while nothing can start and nothing waits for an agent slot, or the list of issues to start has just run out.
+
+The dashboard's own project gets automatic passes as before. Any other project gets them only after its first pass was started from the Backlog page. To stop a project's passes, run `pan pause sequencer-<project>`.
 
 The sequence lives at `.pan/backlog/sequence.md` in the plan home, committed on `main`. `pan backlog write-sequence <file>` is how the sequencer agent writes it: it validates the file's fields (`issue`, `rank`, `size`, `importance`, `score`, `condition`, `zones`, `why`, `gate`, `planning`) and its dependency and conflict-zone edges, refuses a dependency cycle, renumbers every rank, commits and pushes; see [Pipeline commands](/cli/pipeline-commands) for the full command. Never hand-edit the file.
 

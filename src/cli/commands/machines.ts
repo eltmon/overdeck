@@ -125,7 +125,7 @@ export async function runMachinesList(options: { json?: boolean }): Promise<void
         formatLinkState(link),
         link.currentRoute ?? link.routes[0]?.url ?? '-',
         link.access,
-        link.ssh ? `${link.ssh.destination} (${link.ssh.forward}, ${link.ssh.launch})` : '-',
+        link.ssh ? `${link.ssh.destination} (${link.ssh.forwardIdle ? 'off, not needed' : link.ssh.forward}, ${link.ssh.launch})` : '-',
         link.fingerprint,
         ...loadCell(link),
       ]),

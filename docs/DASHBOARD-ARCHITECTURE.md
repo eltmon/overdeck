@@ -91,11 +91,27 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   `terminalReconnectPolicy.ts`: delays are 1s, 2s, 4s, then a flat 5s.
 - Reconnect state stays outside xterm scrollback in a status overlay; exhaustion keeps
   the terminal mounted and offers a manual Reconnect action.
-- Close code `4404` means the tmux session is still gone after the server-side wait and
-  is fatal: the overlay says "This session has ended". Close code `4504` means Herdr did not
-  answer, so the client names the backend and keeps retrying (PAN-7053). Close code `4503` means the dashboard is gracefully restarting, so the UI
-  shows calm "Dashboard restarting" copy and uses the same patient reconnect policy;
-  `handleShutdownSignal` broadcasts `4503` before server teardown.
+- The close code is the server's answer, and the page repeats what it says
+  (`lib/terminalCloseStatus.ts`, PAN-7454). Only a close without an answer reads "Connection lost":
+
+  | Close | Text on the page | Retries |
+  |---|---|---|
+  | `1000` (the session stopped) | "Checking whether this session is still running…" | yes, the patient policy |
+  | first `4404 session-not-found` | "Checking whether this session is still running…" | once, after 3 s (a respawn may bring the pane back) |
+  | second `4404`, this terminal showed output before | "This session has ended." | no; **Try again** |
+  | second `4404`, no output yet | "There is no terminal for this session." | no; **Try again** |
+  | `4404 stale-terminal-handle` | "This tab's terminal is gone. Open the agent from its issue." | no |
+  | `4503` (planned restart, sent by `handleShutdownSignal`) | "Dashboard restarting — reconnecting automatically…" | yes, the patient policy |
+  | `4504` (Herdr did not answer, PAN-7053) | names Herdr as the backend that does not answer | yes, the patient policy |
+  | `1006`, `1008` and any other | "Connection lost — reconnecting…" | yes, the patient policy |
+
+  When the terminal is gone, the host adds a way out, such as **Open conversation** (`wayOut`).
+  An open terminal stays when its session ends, and a fresh one attaches when that session runs again
+  (`lib/useKeptTerminal.ts`).
+- The session is an agent name. A saved Herdr handle (`term_…`) attaches to the agent whose live pane
+  carries it; without one the server closes with `4404 stale-terminal-handle`.
+- The server logs one line for every terminal it closes, with the session, the code and the reason
+  (`closeTerminal` in `ws-terminal-close.ts`), except for its own planned restart.
 - PTY waits for the tmux session to exist (`sessionExists` + respawn-pending waits) before spawning
 - Attach uses a deterministic snapshot protocol: the server sends a `snapshot` control frame,
   the client acks `ready`, and only then does live data flow (`readyForLiveData` in XTerminal.tsx);
@@ -183,14 +199,26 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   (`src/dashboard/frontend/src/lib/bootRequests.ts`) before React renders. It sends
   `POST /api/dashboard/session` first, and on a deep link (`?issue=<ID>` or
   `/issues/<ID>`) it prefetches `GET /api/issues/<ID>` into the `issueRecordQueryKey`
-  cache entry. A tab open sends about 45 REST requests in one React commit. On an
+  cache entry. A tab open sends dozens of REST requests in one React commit (the 45 that
+  stood here was an estimate; PAN-7440 counted 66 in 12 s, before the change below). On an
   HTTP/1.1 origin the browser sends 6 at a time, and on HTTP/2 the burst reaches the
   server together, so a request issued late in it waits 1 to 2 s. `WsTransport` sends
   no RPC until the session mint returns, so the mint must go first. Right after it, on
   every page with the desktop shell, go the two reads that the first rows wait for: the
   issue list and `GET /api/registered-projects`, prefetched as `['command-deck-projects']`
   (PAN-7369). `/m`, `/popout`, `/terminal`, `/review` and `?terminal=` get no prefetch.
-  A prefetch that failed before the session was there is sent again after the mint. The
+  A prefetch that failed before the session was there is sent again after the mint.
+  Then follow three more reads (PAN-7440): `GET /api/page-status?small=1` and
+  `GET /api/needs-you/feeds`, which carry the answers of 23 routes, and the settings. The
+  first read of each small status waits for its part of a bundle (`lib/bootAnswers.ts`), and
+  a reader that mounts meanwhile joins it. A browser without the session cookie, as on a
+  first visit, is refused with 401 before the mint has answered; a refused bundle is sent
+  once more after it. When a bundle fails, lacks a feed or is refused again, that reader
+  asks its own route once. `small=1` leaves out the large
+  answers and the announced ones, so no list and no Docker listing holds up the small ones.
+  So a new small status needs no request of its own at the page start: add its source on the
+  server and its query key in `lib/watchedFeedKeys.ts`, and give its reader a `staleTime`
+  above 0. The
   shared-conversation route (`#/shared/<code>`) sends none of these requests. New code that
   must beat the burst belongs in `startBootRequests`, not in a component effect.
 - One read per page start (PAN-7369): readers of the same address join a request that is
@@ -201,7 +229,10 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   error state although the list is still there: a reader that replaces its content on an error checks
   `isLoadingError` (nothing was ever loaded), not `isError`. `readSettings()`
   (`src/dashboard/frontend/src/lib/settingsRead.ts`) does the same for `GET /api/settings`;
-  use it for a read that can run while the page starts. The version in the left column's
+  use it for a read that can run while the page starts. `lib/modelCatalogRead.ts` does it for
+  the model list, the OpenRouter list and the harness policy (PAN-7440). After a save,
+  `invalidateAvailableModelsCache()` also makes the next readers send requests of their own,
+  because one that is under way can be older than the save. The version in the left column's
   footer comes from the `['backend-health']` poll.
 - The snapshot's agent `status` is derived when it is served, not copied from the stored
   record (#4098). A row stored as `running`/`starting` with no non-exited pane in the
@@ -682,7 +713,7 @@ door that does not exist; a real record read door would be a separate change.
   (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
   batch before the worker continues its single-pass scan. This limits transfer memory
   without repeated parsing while preserving EventBus publication and durable skip-cache
-  updates. Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  updates. (The `claude-correction` source is the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
   (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
   inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
   byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
@@ -1627,7 +1658,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: four feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
   - **Page.** `NeedsYouSync` (`components/NeedsYouSync.tsx`, mounted in `main.tsx` and, for the phone app, in `apps/mobile/src/shell/MachineView.tsx`) reads the route when the stream goes live, on each event, when the tab is shown, and every 60 s in a visible tab, in case an event was lost. It writes each answer into the feed's own query key.
   - **Readers.** A query on one of these keys takes its polling options from `useNeedsYouPolling()` (`lib/needsYouPush.ts`), never a fixed `refetchInterval`: one fixed interval brings the poll back for everyone. The feeds poll their own routes every 5 s, as before, while the stream is down, after a failed read, and against an older server without the route. Two readers still poll while they need more than changes: the open restart dialog (live free memory) and `useHeldMessageRelease` while a message is held.
-  - **A new feed** needs a source in `needs-you-state.ts`, a row in `NeedsYouSync`, its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
+  - **A new feed** needs a source in `needs-you-state.ts`, a row in `NEEDS_YOU_FEEDS` (`lib/watchedFeedKeys.ts`), its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
 - **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
   - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects`, its text begins with "2 questions", and it counts as two: every number is `countNeedsYou()` of the list, what has to be answered, never the number of entries. The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
   - **Every entry names something a person can do (PAN-7478).** Work that a machine does, or waits for by itself, belongs in the feed and never here. `NEEDS_YOU_ACTION` in `packages/contracts/src/needs-you-input.ts` gives the action of each kind. A kind whose action is `null` never makes an item (`actionableKinds`), a new kind does not compile without a decision, and a decision item shows its action as its text. An Activity row with `needsYou: true` says in its own message what to do next:
@@ -1659,7 +1690,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **Pace and change rule.** These rules are for the 14 small answers. `everyMs` is at least the interval the page polled at while all was well. Stranded sessions, Codex sign-in and the workspace list cost the main thread 58 to 85 ms per read, so they are read once a minute, and the list also at most 10 s after an event that can change it (`WORKSPACE_LIST_EVENTS`). All 14 together cost about 0.3 s a minute; the budget is 0.5 s. A reader that polled faster during a problem still does (a blocked Linear sign-in, CLIProxy down). `changeKey` leaves out what moves on every read, such as `checkedAt`, free space without an alert, and the sound daemon's queue and video memory; without it, every check would send an event. A view that shows such a number keeps its own poll while it is open (the sound menu).
   - **Age.** The answer gives each status's age. A page takes one only when it was read later than what the page holds, so an older shared answer never undoes a click. The workspace list is `large`: the answer gives only the time since it changed, and the page then reads the list's own route.
   - **Access.** Each status follows its own route's row in `route-scopes.ts`.
-  - **A new status** needs a route and a source in `page-status.ts` and a query key in `PageStatusSync`. A route file that announces its own write calls `wakePageStatus('<name>')` from `services/page-status-wake.ts`; importing `page-status.ts` there would be an import cycle.
+  - **A new status** needs a route and a source in `page-status.ts` and a query key in `PAGE_STATUS_KEYS` (`lib/watchedFeedKeys.ts`). A route file that announces its own write calls `wakePageStatus('<name>')` from `services/page-status-wake.ts`; importing `page-status.ts` there would be an import cycle.
 - **The Command Deck's own answers are announced (PAN-7355).** `services/page-status-announced.ts` adds eleven answers to the same set, so that an idle tab does not read one again to learn that nothing changed. An idle, visible tab sends 6 requests a minute, or 8 while a container runs: `version`, `page-status`, `needs-you/feeds` and `costs/by-issue` once each, the epics of the Workspaces section twice, and the container numbers twice. The change summary of an open conversation adds 2 while that conversation works.
 
   | Name | Own route | Checked every | What counts as a change |
@@ -4226,9 +4257,14 @@ User docs: `features/usage.mdx`.
   so a saved key, source edit or access change still reads at once. Manual
   refresh (`refreshPlanUsage({ manual: true })`) enforces this failure backoff
   on every unit, native `claude`/`codex`/`pool` included, not only the S2
-  `collector:`/`hub:`/`http:` units below. This per-unit state is process-local
-  and in memory only: it is lost, and every unit reads at once, across a
-  dashboard restart. Parsers
+  `collector:`/`hub:`/`http:` units below. Each unit's readings
+  and schedule survive a dashboard restart (PAN-7440,
+  `services/plan-usage-kept.ts`): they are kept in `kept-starts.json` under a
+  hash of the unit, its usage access and its login (Claude's email, Codex's
+  account, a source's URL). A start publishes them first and then reads only
+  what is due; a `Retry-After` and the 6-hour wait of a refused login hold.
+  Another login or a withdrawn access restores nothing. The file is 0600 and
+  holds account emails, never a token, key or URL. Parsers
   live in `src/lib/plan-usage/` (`claude.ts`, `codex.ts`); the pool reader uses
   the same parsers. After each pool read the service applies reset-first routing
   to that same reading (`applyPoolRouting`) and stores it (`setPoolSnapshot`),
@@ -4491,7 +4527,7 @@ root renders so App's first tab is already `usage`.
   last `catchUp()`, in async 1 MiB chunks; an inode change or a file shorter
   than the offset drops every row and rescans. Rows are per UTC hour ×
   provider × model × issue × agent × session × `accountKey` × `storedPriced`
-  (stored cost above 0), kept 91 days; an hour that contains a local midnight
+  (stored cost above 0) × `advisor` (calls to an advisor model, PAN-7459), kept 91 days; an hour that contains a local midnight
   (half-hour time zones) is split into two rows, one per local day, so
   "today" is exact there too; a line without a parseable `ts` lands in
   hour -1, which every period counts. It does not
@@ -4501,6 +4537,23 @@ root renders so App's first tab is already `usage`.
   1 GB. They count only for the same file (inode), when it is not shorter than the kept offset, the 4 KB before
   that offset are the same, and the time zone and the days to keep are. Otherwise, or with more than 16 MB unread,
   the database worker reads every line (`rebuildUsageLedger`), never the main thread, unless the worker fails.
+  `KeptLedger.version` is 2 since PAN-7459: raise it when `fold` changes what a row holds.
+- **Cache-write durations** (PAN-7459). A row's `cacheWrite1h` is the part of `cacheWrite` written for 1 hour, and
+  `cacheWriteUnknown` the part of priced Claude lines that have no `cacheWrite1h` field. Above 0, after summing, the
+  page says "At least this much" and marks the day with `≥`; `getCostForIssueAggregate` applies the same rule in SQL
+  (`cost_events.cache_write_1h IS NULL`). A line with `correction: 'cache-ttl'` adds its `cost` and `cacheWrite1h`,
+  takes `cacheWriteKnown` off `cacheWriteUnknown`, and counts as no request.
+- **Correction of past Claude cost** (`src/lib/costs/claude-cost-correction.ts`, PAN-7459). `costReconcileSweep` with
+  `source: 'claude-correction'` runs last in a cost-reconcile tick, with every full sweep and while transcripts remain,
+  for at most 30 s. Unlike the other sources the worker writes to both stores itself. It never rewrites an event: it
+  adds the advisor calls, the requests of a recorded session that have no row, and one correction event per file, hour
+  and identity, then fills `cache_write_1h` and `context_tokens` of the old rows, then saves the file state (path
+  `claude-correction:<file>` in `cost_reconcile_file_state`). A correction event's id depends only on the file, its
+  start offset and the identity, so repeating a file adds nothing. But forks and some subagent transcripts repeat
+  request ids of another file, and only the filled columns keep that file from correcting them again. So before its
+  correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
+  file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
+  marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`

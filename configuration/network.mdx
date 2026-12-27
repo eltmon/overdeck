@@ -39,7 +39,7 @@ The top bar shows one item when something is not normal, and nothing otherwise:
 
 | Text | Meaning |
 |---|---|
-| `Offline since 14:05` | GitHub cannot be reached since then. Overdeck tries again by itself, at least about every 2 minutes. |
+| `Offline since 14:05` | GitHub cannot be reached since then. After a day it names the day instead, and its tooltip has both. Overdeck tries again by itself, at least about every 2 minutes. |
 | `Low data: iPhone hotspot` | Overdeck saves data, and why |
 | `GitHub data 42 min old` | What you see about pull requests and CI is this old |
 
@@ -58,6 +58,10 @@ Overdeck counts what it asks GitHub in the first 5 minutes after it starts. **Se
 Open **By part of Overdeck** to see which part sent them. In a terminal, `pan doctor` shows the same number in the row "GitHub requests at start", and `pan doctor github-quota` lists it by part.
 
 The goal is a goal: Overdeck counts, and does not hold back a request because of it.
+
+## After a restart
+
+A restart does not repeat daily and timed checks. Updates of agent programs, the sync of your memory and the vault, and the polls of Linear, Rally and Jira run when they are due, and until then Overdeck shows what they last found. A check that became due while Overdeck was off runs once, shortly after the start. Programs whose last update failed for a lasting reason are checked again 2 minutes after a start, so a repair followed by a restart is noticed. Changing the key of a tracker makes the next start read it at once.
 
 ## Turn off the shared GitHub reader
 

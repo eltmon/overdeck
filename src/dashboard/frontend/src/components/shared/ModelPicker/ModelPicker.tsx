@@ -9,6 +9,8 @@ import type { DisplayCurrency } from '@overdeck/contracts';
 import { CostWarningBadge, costWarningLevel } from '../costWarning';
 import { HarnessLogo, PROVIDER_BRANDS, ProviderLogo } from '../branding';
 import { formatPrice } from '../../../lib/displayCurrency';
+import { forgetModelCatalogReads, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../../lib/modelCatalogRead';
+import { forgetSettingsRead, readSettings } from '../../../lib/settingsRead';
 import styles from './ModelPicker.module.css';
 
 export const FALLBACK_COMPACTION_MODEL = 'claude-haiku-5-5';
@@ -157,107 +159,96 @@ let availableModelsPromise: Promise<AvailableModelsState> | null = null;
 export function invalidateAvailableModelsCache(): void {
   availableModelsCache = null;
   availableModelsPromise = null;
+  // A read that is under way can be from before the save (PAN-7440).
+  forgetModelCatalogReads();
+  forgetSettingsRead();
+}
+
+/** The model groups and what each harness may run, in as few requests as the pickers need together. */
+async function loadCatalog(): Promise<Pick<AvailableModelsState, 'groups' | 'harnessPolicy'>> {
+  const [availRes, orRes] = await Promise.allSettled([
+    readAvailableModels<Record<string, Array<{ id: string; name: string; costPer1MTokens: number; harness?: string }>>>(),
+    readOpenRouterModels<{
+      models: Array<{ id: string; name: string; promptCostPer1M: number | null }>;
+      favorites: string[];
+    }>(),
+  ]);
+  const avail = availRes.status === 'fulfilled' ? availRes.value : {};
+  const orData = orRes.status === 'fulfilled' ? orRes.value : { models: [], favorites: [] };
+  let newGroups: ModelGroup[] = [];
+
+  for (const [prov, models] of Object.entries(avail)) {
+    if (prov === 'openrouter') continue;
+    if (!Array.isArray(models) || models.length === 0) continue;
+    newGroups.push({
+      provider: prov,
+      label: providerLabel(prov),
+      models: models.map((m) => ({
+        id: m.id,
+        label: harnessOnlyRowLabel(m.name, prov, providerLabel(prov)),
+        provider: prov,
+        ...(isPickerHarness(m.harness) ? { harness: m.harness } : {}),
+        costDisplay: formatCost(m.costPer1MTokens, prov),
+        costPer1MTokens: m.costPer1MTokens,
+      })),
+    });
+  }
+  newGroups = orderHarnessOnlyGroupsLast(newGroups);
+
+  const orFavorites = new Set(orData.favorites ?? []);
+  const orFavoriteModels = (orData.models ?? []).filter((m) => orFavorites.has(m.id));
+  if (orFavoriteModels.length > 0) {
+    newGroups.push({
+      provider: 'openrouter',
+      label: providerLabel('openrouter'),
+      models: orFavoriteModels.map((m) => ({
+        id: m.id,
+        label: m.name,
+        provider: 'openrouter',
+        costDisplay: formatCost(m.promptCostPer1M),
+        costPer1MTokens: m.promptCostPer1M ?? undefined,
+      })),
+    });
+  }
+
+  const groups = newGroups.length > 0 ? newGroups : FALLBACK_GROUPS;
+  const modelIds = groups.flatMap((group) => group.models.map((model) => model.id));
+  // Asked for as soon as the ids are known, as the chat picker does, so that both share the request.
+  const policy = await readHarnessPolicy<{ decisions?: HarnessPolicyDecisions }>(modelIds).catch(() => ({ decisions: {} }));
+  return { groups, harnessPolicy: policy.decisions ?? {} };
 }
 
 async function loadAvailableModelsState(): Promise<AvailableModelsState> {
   if (availableModelsCache) return availableModelsCache;
   if (availableModelsPromise) return availableModelsPromise;
 
-  availableModelsPromise = (async () => {
-    let groups = FALLBACK_GROUPS;
-    let compactionModel = FALLBACK_COMPACTION_MODEL;
-    let handoffAuthorModel: string | undefined;
-    let authModes: Partial<Record<string, AuthMode>> = {};
-    let harnessPolicy: HarnessPolicyDecisions = {};
-
-    try {
-      await ensureDefaultConversationModel();
-      const [availRes, orRes, settingsRes, claudeAuthRes] = await Promise.allSettled([
-        fetch('/api/settings/available-models').then((r) => r.json()) as Promise<
-          Record<string, Array<{ id: string; name: string; costPer1MTokens: number; harness?: string }>>
-        >,
-        fetch('/api/settings/openrouter/models').then((r) => r.json()) as Promise<{
-          models: Array<{ id: string; name: string; promptCostPer1M: number | null }>;
-          favorites: string[];
-        }>,
-        fetch('/api/settings').then((r) => r.json()) as Promise<{
-          conversations?: { compaction_model?: string; handoff_author_model?: string };
-        }>,
-        fetch('/api/settings/claude-auth').then((r) => r.json()) as Promise<{
-          loggedIn?: boolean;
-          hasAnthropicApiKey?: boolean;
-        }>,
-      ]);
-
-      if (settingsRes.status === 'fulfilled' && settingsRes.value?.conversations?.compaction_model) {
-        compactionModel = settingsRes.value.conversations.compaction_model;
-      }
-      if (settingsRes.status === 'fulfilled' && settingsRes.value?.conversations?.handoff_author_model) {
-        handoffAuthorModel = settingsRes.value.conversations.handoff_author_model;
-      }
-      if (claudeAuthRes.status === 'fulfilled') {
-        authModes = {
-          anthropic: claudeAuthRes.value.hasAnthropicApiKey
-            ? 'api-key'
-            : (claudeAuthRes.value.loggedIn ? 'subscription' : undefined),
-        };
-      }
-
-      const avail = availRes.status === 'fulfilled' ? availRes.value : {};
-      const orData = orRes.status === 'fulfilled' ? orRes.value : { models: [], favorites: [] };
-      let newGroups: ModelGroup[] = [];
-
-      for (const [prov, models] of Object.entries(avail)) {
-        if (prov === 'openrouter') continue;
-        if (!Array.isArray(models) || models.length === 0) continue;
-        newGroups.push({
-          provider: prov,
-          label: providerLabel(prov),
-          models: models.map((m) => ({
-            id: m.id,
-            label: harnessOnlyRowLabel(m.name, prov, providerLabel(prov)),
-            provider: prov,
-            ...(isPickerHarness(m.harness) ? { harness: m.harness } : {}),
-            costDisplay: formatCost(m.costPer1MTokens, prov),
-            costPer1MTokens: m.costPer1MTokens,
-          })),
-        });
-      }
-      newGroups = orderHarnessOnlyGroupsLast(newGroups);
-
-      const orFavorites = new Set(orData.favorites ?? []);
-      const orFavoriteModels = (orData.models ?? []).filter((m) => orFavorites.has(m.id));
-      if (orFavoriteModels.length > 0) {
-        newGroups.push({
-          provider: 'openrouter',
-          label: providerLabel('openrouter'),
-          models: orFavoriteModels.map((m) => ({
-            id: m.id,
-            label: m.name,
-            provider: 'openrouter',
-            costDisplay: formatCost(m.promptCostPer1M),
-            costPer1MTokens: m.promptCostPer1M ?? undefined,
-          })),
-        });
-      }
-
-      if (newGroups.length > 0) groups = newGroups;
-
-      const modelIds = groups.flatMap((group) => group.models.map((model) => model.id));
-      if (modelIds.length > 0) {
-        const policy = await fetch(`/api/settings/harness-policy?models=${encodeURIComponent(modelIds.join(','))}`)
-          .then((r) => r.json()) as { decisions?: HarnessPolicyDecisions };
-        harnessPolicy = policy.decisions ?? {};
-      }
-    } catch {
-      // keep fallback
-    }
-
-    availableModelsCache = { groups, compactionModel, ...(handoffAuthorModel ? { handoffAuthorModel } : {}), authModes, harnessPolicy };
-    return availableModelsCache;
+  const load = (async (): Promise<AvailableModelsState> => {
+    // Before the wait below, so that both share one GET /api/settings.
+    const settingsRead = readSettings();
+    settingsRead.catch(() => {}); // handled by allSettled, which attaches later
+    await ensureDefaultConversationModel();
+    const [catalogRes, settingsRes, claudeAuthRes] = await Promise.allSettled([
+      loadCatalog(),
+      settingsRead,
+      fetch('/api/settings/claude-auth').then((r) => r.json()) as Promise<{
+        loggedIn?: boolean;
+        hasAnthropicApiKey?: boolean;
+      }>,
+    ]);
+    const conversations = settingsRes.status === 'fulfilled' ? settingsRes.value?.conversations : undefined;
+    const handoffAuthorModel = conversations?.handoff_author_model;
+    const claudeAuth = claudeAuthRes.status === 'fulfilled' ? claudeAuthRes.value : null;
+    return {
+      ...(catalogRes.status === 'fulfilled' ? catalogRes.value : { groups: FALLBACK_GROUPS, harnessPolicy: {} }),
+      compactionModel: conversations?.compaction_model || FALLBACK_COMPACTION_MODEL,
+      ...(handoffAuthorModel ? { handoffAuthorModel } : {}),
+      authModes: claudeAuth ? { anthropic: claudeAuth.hasAnthropicApiKey ? 'api-key' : (claudeAuth.loggedIn ? 'subscription' : undefined) } : {},
+    };
   })();
-
-  return availableModelsPromise;
+  availableModelsPromise = load;
+  // A save meanwhile made this answer old: whoever waits for it gets it, but it is not kept.
+  void load.then((state) => { if (availableModelsPromise === load) availableModelsCache = state; });
+  return load;
 }
 
 export function useAvailableModels(): AvailableModelsState & { defaultModel: string } {

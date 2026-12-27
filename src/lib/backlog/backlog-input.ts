@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { WORKFLOW_LABELS } from '../../core/state-mapping.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import type { Issue, IssueState, TrackerType } from '../tracker/interface.js';
@@ -105,6 +107,36 @@ export function projectScopedIssues(raw: ReadonlyArray<Record<string, unknown>>,
 /** The open ones: the set the next pass for `projectKey` would rank (same CLOSED_STATES rule as collectOpenBacklog). */
 export function openProjectIssues(raw: ReadonlyArray<Record<string, unknown>>, projectKey: string | null): Issue[] {
   return projectScopedIssues(raw, projectKey).filter((issue) => !CLOSED_STATES.has(issue.state));
+}
+
+/**
+ * PAN-7460: labels that move with the pipeline or that pickup reads live. A
+ * ranking does not depend on them, so they never make a pass due.
+ */
+const ORDER_IGNORED_LABELS = new Set([
+  ...WORKFLOW_LABELS,
+  'in-planning', 'ready-for-merge', 'closed-out', 'todo', 'review: approved', 'review: failed',
+  'merge-agent', 'auto-merge', 'hold-for-uat', 'ready', 'released', 'parked', 'needs-design',
+  'needs-discussion', 'vetoed', 'objection',
+]);
+
+/**
+ * PAN-7460: the facts that can change the order, as one hash: the set of open
+ * issues and each one's title, body, priority and labels. A closed issue leaves
+ * the set, so closing one changes the key.
+ */
+export function backlogOrderKey(issues: readonly Issue[]): string {
+  const facts = issues
+    .filter((issue) => !CLOSED_STATES.has(issue.state))
+    .sort((a, b) => a.ref.localeCompare(b.ref))
+    .map((issue) => [
+      issue.ref,
+      issue.title,
+      issue.description,
+      issue.priority ?? null,
+      issue.labels.map((label) => label.toLowerCase()).filter((label) => !ORDER_IGNORED_LABELS.has(label)).sort(),
+    ]);
+  return createHash('sha256').update(JSON.stringify(facts)).digest('hex');
 }
 
 const EPIC_TITLE_RE = /^\s*\[EPIC\]/i;

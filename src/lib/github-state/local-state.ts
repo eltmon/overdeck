@@ -8,6 +8,7 @@
  * `null` always means "not known". It is never "none", "closed" or "merged": a
  * caller that guards an action must read GitHub itself, whatever this says.
  */
+import { firstAnswer } from '../network/first-answer.js';
 import type { PrRecord } from './types.js';
 import type { CheckRow } from '../ci/checks-rule.js';
 
@@ -33,17 +34,32 @@ export type LocalPullRequest = PrRecord & {
   checksRead: boolean;
 };
 
+/** `issuesChangedAt` of a repository without issues. GitHub said so, which differs from "not known". */
+export const NO_ISSUES = 'none';
+
+export interface LocalDefaultBranch {
+  sha: string;
+  checks: 'success' | 'failure' | 'pending' | 'none';
+  /**
+   * The id of the folder `.github/workflows`, null without one (PAN-7477). Left out when GitHub did not
+   * say, and when the project's CI runs on another branch.
+   */
+  workflows?: string | null;
+}
+
 export interface GitHubLocalState {
+  /** False until GitHub's first answer after a start, and while a copy of the state is too old to say what changed. */
+  current: () => boolean;
   /** The repository's open pull requests. */
   openPullRequests: (repository: string) => LocalAnswer<LocalPullRequest[]> | null;
   /** Pull requests that merged or closed lately, newest first. A PR absent from it may still have merged. */
   finishedPullRequests: (repository: string) => LocalAnswer<LocalPullRequest[]> | null;
   pullRequest: (repository: string, number: number) => LocalAnswer<LocalPullRequest> | null;
   pullRequestByHead: (repository: string, branch: string) => LocalAnswer<LocalPullRequest> | null;
-  /** GitHub's `updatedAt` of the repository's most recently changed issue: it moves when any issue changes. */
+  /** GitHub's `updatedAt` of the repository's most recently changed issue: it moves when any issue changes. `NO_ISSUES` when it has none. */
   issuesChangedAt: (repository: string) => LocalAnswer<string> | null;
   /** Head commit and rolled-up CI state of the default branch. */
-  defaultBranch: (repository: string) => LocalAnswer<{ sha: string; checks: 'success' | 'failure' | 'pending' | 'none' }> | null;
+  defaultBranch: (repository: string) => LocalAnswer<LocalDefaultBranch> | null;
   /** Ask for a pulse soon; several requests become one. Resolves when it has been applied, or could not be made. */
   refresh: (options?: { repository?: string }) => Promise<void>;
   /** Somebody waits on this repository, so it is asked about more often until the returned function is called. */
@@ -74,6 +90,21 @@ export function gitHubLocalState(): GitHubLocalState | null {
     issuesChangedAt: (repository) => confirmed(held.issuesChangedAt(repository)),
     defaultBranch: (repository) => confirmed(held.defaultBranch(repository)),
   };
+}
+
+/**
+ * PAN-7441: runs `pass`, a patrol that asks GitHub about what changed, once
+ * that is known. The network door would hold its calls too, but by then it has
+ * chosen its candidates, and would ask for what the answer makes needless.
+ *
+ * Runs at once where this process holds no GitHub state. When nothing is known
+ * at the end of the wait, `pass` does not run: the patrol's next tick tries again.
+ */
+export function whenGitHubKnown(pass: () => void): void {
+  const run = () => { if (provider?.current() ?? true) pass(); };
+  const first = firstAnswer('api.github.com');
+  if (first) void first.then(run);
+  else run();
 }
 
 /**

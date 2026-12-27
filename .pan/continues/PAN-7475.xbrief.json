@@ -1,0 +1,58 @@
+{
+  "version": "1",
+  "issueId": "PAN-7475",
+  "created": "2026-12-27T00:26:17Z",
+  "updated": "2026-12-27T00:26:17Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A time alone is clear for a day: at 00:20, 23:38 can only be the evening before.",
+      "recordedAt": "2026-12-27T00:26:17Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The clock of the page stands still at a fixed date, so the test is the same at any hour and in any zone of the machine.",
+      "recordedAt": "2026-12-27T00:26:17Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Other tests could depend on the time of day too.",
+      "mitigation": "81 test files that count back from now and deal with days ran at 00:24 UTC with TZ=UTC: all passed. The browser tests that count back were read one by one."
+    }
+  ],
+  "items": {
+    "notice": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:39Z"
+    },
+    "notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:39Z"
+    },
+    "notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:39Z"
+    },
+    "notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:39Z"
+    },
+    "browser-test": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:39Z"
+    },
+    "browser-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:39Z"
+    },
+    "browser-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:39Z"
+    }
+  }
+}

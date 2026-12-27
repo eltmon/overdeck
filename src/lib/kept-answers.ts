@@ -21,8 +21,8 @@ const SAVE_DELAY_MS = 5_000;
 
 interface Entry<T> { mark: string; value: T; at: number }
 
-/** The deacon writes the two of the close-out and its own of the pull requests; the dashboard the others. */
-export type KeptName = 'close-out' | 'close-out-searches' | 'pull-requests' | 'pull-requests-deacon' | 'membership' | 'ci';
+/** The deacon writes the three of the close-out, `reaped-issues` and its own of the pull requests; the dashboard the others. */
+export type KeptName = 'close-out' | 'close-out-listings' | 'close-out-searches' | 'reaped-issues' | 'pull-requests' | 'pull-requests-deacon' | 'membership' | 'ci' | 'starts';
 
 /** Those with answers that are not on disk yet. */
 const unsaved = new Set<{ flush: () => Promise<void> }>();
@@ -51,6 +51,11 @@ export class KeptAnswers<T> {
     const entry = this.#load().get(key);
     if (!entry || entry.mark !== mark || this.#now() - entry.at > KEPT_MAX_AGE_MS) return null;
     return { value: entry.value, at: entry.at };
+  }
+
+  /** Whether anything is kept under the key, whatever its mark. */
+  has(key: string): boolean {
+    return this.#load().has(key);
   }
 
   set(key: string, mark: string, value: T): void {
