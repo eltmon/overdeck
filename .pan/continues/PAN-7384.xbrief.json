@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7384",
+  "created": "2026-12-27T13:23:23.736Z",
+  "updated": "2026-12-27T13:23:23.736Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "breadcrumb-rate-room": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7384",
+      "claimedAt": "2026-12-27T13:23:23.736Z"
+    }
+  }
+}
