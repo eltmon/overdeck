@@ -6,8 +6,9 @@
  * (D-4661-4), so there is one definition of "active issue", one phase order
  * and one sort. A row is marked `Needs you` per D-4661-6. Before a snapshot
  * has loaded it shows `Loading pipeline…`; with a snapshot and no active
- * issue, `No active issues.` (D-4661-8). Rows show the project and age and
- * use the shared phone row classes (PAN-5208 D-16). An empty phase list
+ * issue, `No active issues.` (D-4661-8). Rows show the project, what the issue
+ * waits for, how long it is in that state and how long it is open (PAN-7616),
+ * and use the shared phone row classes (PAN-5208 D-16). An empty phase list
  * before a live snapshot has applied on this page renders a skeleton, never
  * `No active issues.`: the cache may have been stripped by the storage quota
  * (PAN-6156 D-5).
@@ -15,7 +16,6 @@
 import { useMemo } from 'react';
 
 import { useConnectionState } from '../../lib/connectionState';
-import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import {
   derivedForIssue,
   firstAgentByIssueId,
@@ -26,8 +26,9 @@ import {
 } from '../../lib/pipeline-state';
 import { useDashboardStore, selectAgents, selectIssues } from '../../lib/store';
 import type { Agent, DerivedIssueState, Issue } from '../../types';
+import { IssueStateLine } from '../issue-times/IssueStateLine';
 import PhaseHeader, { PHASE_LABELS } from '../primitives/PhaseHeader';
-import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MobileEmptyState } from './brand';
+import { MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MobileEmptyState } from './brand';
 
 export function issueNeedsOperator(derived?: DerivedIssueState | null, agent?: Agent | null): boolean {
   return issueNeedsYou(derived) || hasActualPendingQuestion(agent);
@@ -62,7 +63,6 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
     return <MobileEmptyState title="No active issues." detail="Issues being planned, worked or reviewed show up here." />;
   }
 
-  const now = new Date();
   return (
     <section aria-label="Pipeline">
       {nonEmptyPhases.map((phase) => (
@@ -80,17 +80,15 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
                     onClick={() => onOpen(issue.identifier)}
                     className={MOBILE_ROW_CLASS}
                   >
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className={MOBILE_ROW_META_CLASS}>
                         <span className="font-mono">{issue.identifier}</span>
                         {issue.project ? ` · ${issue.project.name}` : ''}
                       </span>
                       <span className="block line-clamp-2 break-words text-[15px] font-medium text-foreground">{issue.title}</span>
+                      <IssueStateLine issueId={issue.identifier} className="mt-0.5 text-xs" />
                     </span>
-                    <span className="flex shrink-0 flex-col items-end gap-1">
-                      <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(issue.updatedAt, now)}</span>
-                      {needsYou && <NeedsYouMark />}
-                    </span>
+                    {needsYou && <NeedsYouMark />}
                   </button>
                 </li>
               );

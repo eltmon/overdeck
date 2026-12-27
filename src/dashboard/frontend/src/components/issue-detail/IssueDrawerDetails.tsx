@@ -12,7 +12,7 @@ import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { presenceForPaneState, type BackendPane } from '@overdeck/contracts';
 
-import type { Agent } from '../../types';
+import type { Agent, Issue } from '../../types';
 import { cn } from '../../lib/utils';
 import { githubCompareUrl, trackerIssueUrl } from '../../lib/issueLinks';
 import { PHASES, phaseLabel, planSkippedReason, type Phase, type PhaseStepState } from '../../lib/simple/phases';
@@ -180,8 +180,8 @@ function PipelineStepRow({ phase, state, skippedReason, agent, pane, now, cost, 
 }
 
 /** A component of its own, so that the clock renders this section alone. */
-function TimeSection({ issueId }: { issueId: string }) {
-  const model = useIssueTimes(issueId);
+function TimeSection({ issueId, issue }: { issueId: string; issue: Issue | null }) {
+  const model = useIssueTimes(issueId, null, issue);
   return (
     <section data-section="IssueTimes" data-testid="drawer-details-time">
       <h3 className={HEADING_CLASS}>Time</h3>
@@ -249,7 +249,7 @@ export function IssueDrawerDetails({
           <StatusNarrative issueId={issueId} hasPlan={hasPlan} workRunning={workRunning} part="next" />
         </section>
 
-        <TimeSection issueId={issueId} />
+        <TimeSection issueId={issueId} issue={issue} />
 
         <section data-section="CrewStage" data-testid="drawer-details-pipeline">
           <h3 className={HEADING_CLASS}>Pipeline</h3>
