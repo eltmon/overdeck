@@ -183,8 +183,8 @@ describe('PipelineView', () => {
 
   it.each<[string, DerivedIssueState['closeOut'], string | null]>([
     ['not known', undefined, null],
-    ['not live', { status: 'not-live' }, 'live after the next restart'],
-    ['scheduled', { status: 'scheduled', closesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() }, 'closes by itself at 23:59'],
+    ['not live', { status: 'not-live' }, 'waits for a restart'],
+    ['scheduled', { status: 'scheduled', closesAt: new Date(Date.now() + 90 * 60_000 + 30_000).toISOString() }, 'closes by itself in 1h 31m'],
     ['held', { status: 'held', reason: 'it is parked', details: 'Full.' }, 'not closed: it is parked'],
     ['manual', { status: 'manual', details: 'Off.' }, 'close it yourself'],
   ])('a merged row whose close-out is %s says what happens next beside its badge (PAN-7452)', (_name, closeOut, next) => {

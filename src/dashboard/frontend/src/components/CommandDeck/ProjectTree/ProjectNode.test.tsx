@@ -100,6 +100,25 @@ describe('ProjectNode (PAN-7480 WI-4)', () => {
     expect(screen.getByTestId('feature-PAN-4').compareDocumentPosition(screen.getByTestId('after')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('orders the open rows and the merged ones by their moments (PAN-7616)', () => {
+    const since = (step: string, from: number | null) => ({ times: { spans: [{ step, from }] } });
+    const features = [...FEATURES, makeFeature('PAN-6')];
+    derive({
+      'PAN-1': { state: 'working', ...since('build', 300) }, 'PAN-2': { state: 'working', ...since('build', null) }, 'PAN-3': { state: 'in-review', ...since('review', 100) },
+      'PAN-4': { state: 'merged', ...since('closing', 500) }, 'PAN-5': { ...STATES['PAN-5'], ...since('closing', 200) }, 'PAN-6': { state: 'merged', ...since('closing', 400) },
+    });
+    useDashboardStore.setState({ issuesRaw: [1, 2, 3, 4, 5, 6].map((n) => ({ identifier: `PAN-${n}`, createdAt: new Date([0, 60, 10, 50, 20, 30, 40][n]! * 1000).toISOString() })) } as unknown as State);
+    fireEvent.click((show({ features, sort: 'state' }), screen.getByTestId('issues-merged')));
+    expect(listed()).toEqual(['PAN-3', 'PAN-5', 'PAN-1', 'PAN-2', 'PAN-6', 'PAN-4']);
+    cleanup();
+    show({ features, sort: 'open' });
+    expect(listed()).toEqual(['PAN-2', 'PAN-5', 'PAN-3', 'PAN-1', 'PAN-4', 'PAN-6']);
+    cleanup();
+    show({ features, sort: 'newest' });
+    expect(listed()).toEqual(['PAN-1', 'PAN-3', 'PAN-5', 'PAN-2', 'PAN-6', 'PAN-4']);
+    useDashboardStore.setState({ issuesRaw: [] } as unknown as State);
+  });
+
   it('remembers the open line, and has none without a merged issue', () => {
     const view = show();
     fireEvent.click(screen.getByTestId('issues-merged'));

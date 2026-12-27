@@ -185,11 +185,11 @@ describe('deriveNarrative', () => {
   })
   it.each<[DerivedIssueState['closeOut'], string, string, boolean]>([
     [undefined, 'Merged', 'Merged. It is not known yet when the issue closes.', false],
-    [{ status: 'not-live' }, 'Merged · live after the next restart', 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.', false],
-    [{ status: 'scheduled', closesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() }, 'Merged · closes by itself at 23:59', 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false],
-    [{ status: 'held', reason: 'short', details: 'Full.', needsYou: true }, 'Merged · not closed: short', 'Full. Overdeck looks again by itself.', true],
-    [{ status: 'held', reason: 'short', details: 'Full.' }, 'Merged · not closed: short', 'Full. Overdeck looks again by itself.', false],
-    [{ status: 'manual', details: 'Off.' }, 'Merged · close it yourself', 'Off. Use Close out in the Actions menu.', false],
+    [{ status: 'not-live' }, 'Merged, waits for a restart', 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.', false],
+    [{ status: 'scheduled', closesAt: new Date(Date.now() + 90 * 60_000 + 30_000).toISOString() }, 'Merged, closes by itself in 1h 31m', 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false],
+    [{ status: 'held', reason: 'short', details: 'Full.', needsYou: true }, 'Merged, not closed: short', 'Full. Overdeck looks again by itself.', true],
+    [{ status: 'held', reason: 'short', details: 'Full.' }, 'Merged, not closed: short', 'Full. Overdeck looks again by itself.', false],
+    [{ status: 'manual', details: 'Off.' }, 'Merged, close it yourself', 'Off. Use Close out in the Actions menu.', false],
   ])('says of a merged issue with closeOut %j: %s', (closeOut, headline, next, needsYou) => {
     expect(merged(closeOut)).toEqual({ headline, next, needsYou })
     // A question of the Flywheel or an agent still counts.
@@ -208,7 +208,7 @@ describe('deriveNarrative', () => {
       issue: { issueId: 'PAN-1', state: 'merged', ticket: { tracker: 'jira', status: 'QA', closedOut: false }, closeOut: { status: 'manual', details: 'Off.' } },
     })
     expect(model).toEqual({
-      headline: 'Merged · close it yourself',
+      headline: 'Merged, close it yourself',
       next: 'The ticket is QA in Jira. Close out cleans up the workspace and leaves the ticket alone.',
       needsYou: false,
     })

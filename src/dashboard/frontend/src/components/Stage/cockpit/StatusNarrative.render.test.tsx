@@ -50,7 +50,7 @@ describe('StatusNarrative parts', () => {
       return shown;
     };
     const held = { status: 'held', reason: 'no merged pull request finishes it', details: '#7 merged without closing it.' };
-    const words = ['Merged · not closed: no merged pull request finishes it', '#7 merged without closing it. Overdeck looks again by itself.'];
+    const words = ['Merged, not closed: no merged pull request finishes it', '#7 merged without closing it. Overdeck looks again by itself.'];
     expect(show({ ...held, needsYou: true })).toEqual([...words, true]);
     expect(show(held)).toEqual([...words, false]);
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.endsWith('/activity'))).toEqual([]);

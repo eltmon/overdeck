@@ -221,6 +221,16 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
     expect(screen.queryByTestId('issue-ALP-3')).not.toBeInTheDocument();
   });
 
+  it('sorts from the same menu, and names the order (PAN-7616)', () => {
+    renderSection();
+    fireEvent.click(screen.getByTestId('issues-filter'));
+    expect(screen.getByRole('menuitemradio', { name: 'Project order' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Open the longest' }));
+    expect(screen.getByTestId('issues-filter')).toHaveAccessibleName('Filter issues, now Sort: Open the longest');
+    expect(screen.getByTestId('issues-filter-dot')).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('closes its menu when the other tab comes to the front', () => {
     chooseLeftList('alpha', 'issues');
     renderSection();

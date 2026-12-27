@@ -1695,7 +1695,7 @@ describe('FeatureItem compact collapsed row (PAN-5293 F-D16)', () => {
         onSelect={() => {}}
       />,
     );
-    expect(screen.getByTestId('feature-meta-words')).toHaveTextContent('Building · opus-5-5 · 3 of 8 items');
+    expect(screen.getByTestId('issue-state-words')).toHaveTextContent('Building · opus-5-5 · 3 of 8 items');
   });
 
   it('has the dot, the title and the cost on its first line, and the issue ID before the words on its second (PAN-7480)', () => {
@@ -1705,7 +1705,7 @@ describe('FeatureItem compact collapsed row (PAN-5293 F-D16)', () => {
     expect(first).toContainElement(screen.getByText('Keep the draft'));
     expect(first.firstElementChild).toBe(screen.getByTestId('issue-row-dot'));
     expect(first).not.toHaveTextContent('PAN-821');
-    const second = line(screen.getByTestId('feature-meta-words'));
+    const second = line(screen.getByTestId('issue-state-words'));
     expect(second.firstElementChild).toHaveTextContent('PAN-821');
     expect(second).not.toBe(first);
   });
@@ -1727,7 +1727,7 @@ describe('FeatureItem compact collapsed row (PAN-5293 F-D16)', () => {
       derivedIssueStateByIssueId: { 'PAN-821': { issueId: 'PAN-821', state: 'working', attention: 'needs-you' } },
     } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     renderFeature(<FeatureItem feature={makeFeature({ stateLabel: 'Todo' })} isSelected={false} onSelect={() => {}} />);
-    expect(screen.getByTestId('feature-meta-words').textContent).toMatch(/^Needs you/);
+    expect(screen.getByTestId('issue-state-words').textContent).toMatch(/^Needs you/);
   });
 
   it('shows the PR badge and Merge button only after the row is expanded', () => {

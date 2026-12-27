@@ -129,7 +129,7 @@ describe('FeatureItem and the conversation that builds the issue (PAN-7562)', ()
     id: 41, name: '20261224-41cb', title: 'Fix login', status: 'active', sessionAlive: true, isWorking: true, issueId: 'PAN-9',
     workedIssues: [{ issueId: 'PAN-821', at: '2026-12-27T08:00:00.000Z', by: 'commits' }], ...over,
   });
-  const words = () => screen.getByTestId('feature-meta-words').textContent;
+  const words = () => screen.getByTestId('issue-state-words').textContent;
   const dot = () => screen.getByTestId('issue-row-dot').dataset.dot;
 
   it.each([

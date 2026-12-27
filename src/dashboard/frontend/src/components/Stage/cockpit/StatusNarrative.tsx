@@ -13,6 +13,7 @@ import { useIssueStanding } from '../../CommandDeck/useIssueStanding'
 import { usePlanQuery } from '../../xbrief/usePlanQuery'
 import { isWaiting, questionIssueIds, useAgentQuestionFeed } from '../../../lib/agentQuestions'
 import { flywheelRowIssueIds, useFlywheelNeedsYouRows } from '../../../lib/selectors/needsYou'
+import { OPERATOR_PUSH_WORDS } from '../../../lib/issueStateWords'
 import { mergedWords } from '../../../lib/mergedWords'
 import { isClosedIssue } from '../../../lib/pipeline-state'
 import { taskStatusRollup } from '../../../lib/taskStatus'
@@ -109,7 +110,7 @@ export function deriveNarrative(args: {
     next = 'This epic ships in slices; the next slice starts when it’s picked up.'
   } else if (issue?.operatorPush) {
     // PAN-7128: push_policy is operator; the next move is the operator's push or pull request.
-    headline = { push: 'Ready, waiting for your push', 'pull-request': 'Pushed, waiting for the pull request', 'nothing-to-push': 'Finished, nothing to push' }[issue.operatorPush.status]
+    headline = OPERATOR_PUSH_WORDS[issue.operatorPush.status]
     next = issue.operatorPush.fix
     needsYou = true
   } else if (issue?.state === 'ready') {

@@ -48,7 +48,6 @@ import { FeatureMetaWords } from './FeatureMetaWords';
 import { bucketFeaturePhase, issueStanding } from '../pipeline-helpers';
 import { useIssueBuilder } from '../../../lib/issueBuilders';
 import { IssueRowDot } from './IssueRowDot';
-import rowStyles from './issueRow.module.css';
 import styles from '../styles/command-deck.module.css';
 export type TreeSessionFilter = 'all' | 'alive' | 'failed';
 interface FeatureItemProps {
@@ -775,10 +774,10 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               <span className={styles.featureCost}><Money usd={cost} mode="compact" /></span>
             )}
           </span>
-          <span className={`${styles.featureMetaLine} ${rowStyles.words}`}>
-            <span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>
-            <span className={styles.featureMetaLine} data-testid="feature-meta-words"><FeatureMetaWords phase={phase} needsYou={needsYou} shipStatus={shipStatus} closeOut={storeDerived?.closeOut} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals} /></span>
-          </span>
+          <FeatureMetaWords
+            issueId={feature.issueId} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
+            lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
+          />
         </button>
       </ContextMenuTrigger>
       </div>
