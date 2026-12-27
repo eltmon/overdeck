@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7627",
   "created": "2026-12-27T17:00:24.303Z",
-  "updated": "2026-12-27T17:11:00.846Z",
+  "updated": "2026-12-27T17:11:01.757Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "page-says-what-is-left.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T17:11:00.846Z"
+    },
+    "open-suggestions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7627",
+      "claimedAt": "2026-12-27T17:11:01.756Z"
     }
   }
 }
