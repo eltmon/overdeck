@@ -118,7 +118,7 @@ per request — a stdio server serves one caller for its whole life.
   user settings and the `--settings` file apply, however a project file reached the directory (a write, a checkout, an
   item worktree cut from the agent's commit). What the project source used to carry is supplied another way:
   - *Overdeck's hooks and deny rules.* `overdeckClaudeSettings` (`agent-isolation/overdeck-settings.ts`) puts the
-    memory and caveman hooks (`overdeckWorkspaceHooks`) and `OVERDECK_INFRA_DENY_PATTERNS` into the `--settings` file.
+    memory `turn` hook and the caveman hooks (`overdeckWorkspaceHooks`) and `OVERDECK_INFRA_DENY_PATTERNS` into the `--settings` file.
     They are built from Overdeck's code and config. **Never build them from the workspace's `.claude/settings*.json`:**
     that would run the file's hooks after all. New Overdeck config for a workspace's project settings must be added
     there too, or isolated agents will not have it. `apiKeyHelper` (`setupCredentialFileAuth`) is not: no provider

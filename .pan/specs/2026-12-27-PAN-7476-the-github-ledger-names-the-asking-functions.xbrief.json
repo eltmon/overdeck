@@ -1,0 +1,158 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T00:21:42Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7476: The GitHub ledger does not say which function asked"
+  },
+  "plan": {
+    "id": "pan-7476",
+    "title": "The GitHub ledger does not say which function asked",
+    "status": "running",
+    "uid": "79957429-7d7c-4eb0-80c0-f0993edb880b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T00:21:42Z",
+    "updated": "2026-12-27T00:21:42Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7476",
+        "label": "PAN-7476",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "A ledger line has a caller label that many functions share. After the start of 19:01:58 on 2026-12-26, 18 live reads labelled pr-facts had no known author; one of them repeats every 120 seconds in the Deacon.",
+      "Proposal": "Every call line gets `at`: the names of the functions that led to it, nearest first, taken from the stack when the line is made. A stack goes back across await, but it ends at a shared cache. getPrFacts therefore remembers its callers across its cache.",
+      "NonGoals": "- No request is added, removed or delayed.\n- Telemetry and the agent shim do not get the names.\n- No new label for callers and no counting per event: that is PAN-7439.\n- Stopping the read that repeats every 120 seconds is a change of its own, once its name is known.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "call-site",
+        "title": "A ledger line names the functions that led to the call",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:21:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7476",
+          "files_scope": [
+            "src/lib/call-site.ts",
+            "src/lib/github-quota/ledger.ts",
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/github-quota/__tests__/ledger-call-site.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/ledger-call-site.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New src/lib/call-site.ts: callSite(skip) reads the names from the stack, rememberCallers(work) keeps them for what runs inside. ledger.ts sets `at` on each line of kind call. pr-facts.ts: the load of prFactsCache runs in rememberCallers."
+        },
+        "items": [
+          {
+            "id": "call-site.ac1",
+            "title": "Given a patrol that reads the facts of a pull request, when the call is recorded, then `at` names getPrFacts and the patrol",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "call-site.ac2",
+            "title": "Given two patrols that ask at the same time for two issues, when both calls are recorded, then each line names its own patrol",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "call-site.ac3",
+            "title": "Given a call that fails or is refused, when it is recorded, then its line has `at` too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "call-site.ac4",
+            "title": "Given a stack without a name, when a line is made, then it is written without `at` and the call is not affected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs name the field",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:21:42Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7476",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/PIPELINE-GATES.md, the ledger line: `at`, what it holds, and that it stays on this machine."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/PIPELINE-GATES.md, when the ledger line is described, then `at` is explained",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the same place, when a reader asks who gets the names, then it says that they stay in the local ledger and an agent's line has none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "call-site",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -24,6 +24,7 @@
  * `runAutoCloseOutPass` (PAN-4547, in auto-close-out-patrol.ts) also runs beside
  * it: it closes out a `verifying-on-main` issue whose Definition of Done passes
  * once `close_out.auto_delay_minutes` have passed since its merge went live.
+ * Both start only when it is known what changed at GitHub (PAN-7441).
  * See docs/PIPELINE-GATES.md and the PAN-3917 PRD ("The patrol loop",
  * FR-11, D1/D4/D5/D6/D7).
  *
@@ -46,6 +47,7 @@ import { listWorkspaces } from '../workspaces/resolver.js';
 import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
+import { whenGitHubKnown } from '../github-state/local-state.js';
 import { heldAtStart, heldStartPass } from '../network/start-hold.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests } from './stuck-work-nudge.js';
@@ -771,9 +773,9 @@ export async function runDeaconLite(): Promise<void> {
   // PAN-6066: the reaper runs beside the patrol, never in it. A first pass
   // after a deacon restart revisits every closed issue and took ~40 minutes,
   // holding every routine below (deferred hand-off retries among them).
-  void runClosedIssueReapPass();
+  whenGitHubKnown(() => void runClosedIssueReapPass());
   // PAN-4547: automatic close-out, also beside the patrol (a close-out tears down a workspace).
-  void runAutoCloseOutPass(productionAutoCloseOutDeps({ listWorkspaces: workspaces }), logActions);
+  whenGitHubKnown(() => void runAutoCloseOutPass(productionAutoCloseOutDeps({ listWorkspaces: workspaces }), logActions));
   await runRoutine('recoverStalledReviews', () => recoverStalledReviews(Date.now(), tick));
   tick.refreshAgents();
   // PAN-5762: after the retry pass, so a refusal escalated there is announced this tick.

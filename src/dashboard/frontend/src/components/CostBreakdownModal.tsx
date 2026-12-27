@@ -4,6 +4,7 @@ import { costBucketLabel } from '../lib/cost-bucket-labels';
 import { Modal } from './shared/Modal';
 import { Money } from './shared/Money';
 import formStyles from './shared/ModalForm.module.css';
+import { unknownCacheWriteText } from './usage/format';
 import { OpenInUsageLink } from './usage/OpenInUsageLink';
 
 interface CostBreakdownModalProps {
@@ -34,6 +35,7 @@ interface CostBreakdownData {
   lastUpdated: string;
   models: Record<string, ModelBreakdown>;
   stages: Record<string, StageBreakdown>;
+  unknownCacheWrite?: number;
 }
 
 // Stage display config: label, color
@@ -43,6 +45,7 @@ const STAGE_CONFIG: Record<string, { label: string; color: string }> = {
   review: { label: 'Review', color: 'text-amber-400' },
   test: { label: 'Testing', color: 'text-success' },
   merge: { label: 'Merge', color: 'text-emerald-400' },
+  advisor: { label: 'Advisor', color: 'text-foreground' },
   interactive: { label: 'Interactive', color: 'text-cyan-400' },
   unknown: { label: 'Other', color: 'text-muted-foreground' },
 };
@@ -129,6 +132,9 @@ export function CostBreakdownModal({ issueId, isOpen, onClose }: CostBreakdownMo
               <span className="text-muted-foreground text-sm">Total Cost</span>
               <span className="text-2xl font-bold text-emerald-400"><Money usd={totalCost} /></span>
             </div>
+            {(data.unknownCacheWrite ?? 0) > 0 && (
+              <p className="text-xs text-muted-foreground">{unknownCacheWriteText(data.unknownCacheWrite ?? 0)}</p>
+            )}
 
             {/* Token summary */}
             <div className="grid grid-cols-4 gap-2 text-xs">

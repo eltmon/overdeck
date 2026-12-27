@@ -3,8 +3,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createDeaconSupervisor } from '../../../src/dashboard/server/services/deacon-supervisor.js';
 import { serverGitHubBudget, startServerGitHubBudget } from '../../../src/lib/github-quota/budget-link.js';
 import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests, START_HOLD_ENV } from '../../../src/lib/network/start-hold.js';
+import { closeOutOutlook } from '../../../src/lib/cloister/close-out-outlook.js';
 import { resetDataModeForTests } from '../../../src/lib/network/data-mode.js';
 import { LINK_CHECK_MS, startNetworkBoot } from '../../../src/dashboard/server/services/network-boot.js';
+import { firstAnswer, resetFirstAnswerForTests } from '../../../src/lib/network/first-answer.js';
 
 function fakeChild(pid: number) {
   const emitter = new EventEmitter() as EventEmitter & {
@@ -247,6 +249,27 @@ describe('deacon supervisor', () => {
       expect(supervisor.lastPatrolReport()).toBeNull();
     });
 
+    it('notes the close-out outlook the child reports, and ignores a bad one (PAN-7452)', async () => {
+      const child = fakeChild(506);
+      const supervisor = createDeaconSupervisor({
+        fork: vi.fn(() => child as never),
+        readState: () => ({ running: false }),
+      });
+      await supervisor.startDeaconChild();
+      const outlook = { status: 'scheduled', since: '2026-12-26T10:00:00.000Z' };
+      const send = (message: Record<string, unknown>) => child.emit('message', { type: 'close-out-outlook', issueId: 'PAN-1', ...message });
+
+      send({ outlook });
+      expect(closeOutOutlook('PAN-1')).toEqual(outlook);
+      send({ outlook: { status: 'scheduled', since: 'soon' } });
+      send({ issueId: 7, outlook: null });
+      send({});
+      expect(closeOutOutlook('PAN-1')).toEqual(outlook);
+      send({ outlook: null });
+      expect(closeOutOutlook('PAN-1')).toBeNull();
+      expect(supervisor.lastPatrolReport()).toBeNull();
+    });
+
     it('keeps the stored report across an exit + respawn until the new child reports', async () => {
       const children = [fakeChild(504), fakeChild(505)];
       const fork = vi.fn(() => {
@@ -361,5 +384,15 @@ describe('a start in low-data mode (PAN-7396)', () => {
     expect(heldStart()).toBeNull();
     await startNetworkBoot({ isPeerDashboard: true }, { watch: watch(true), releaseDeacon: vi.fn() }).ready;
     expect(heldStart()).toBeNull();
+  });
+
+  it('PAN-7441: automatic GitHub reads wait from the first statement of the start, but not in a peer dashboard', () => {
+    const start = (isPeerDashboard: boolean) => {
+      resetFirstAnswerForTests();
+      startNetworkBoot({ isPeerDashboard }, { watch: watch(false), releaseDeacon: vi.fn(), hasLink: async () => true }).stop();
+      return firstAnswer('api.github.com') !== null;
+    };
+    expect([start(false), start(true)]).toEqual([true, false]);
+    resetFirstAnswerForTests();
   });
 });

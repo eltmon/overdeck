@@ -15,6 +15,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { createSign } from 'crypto';
+import { rememberCallers } from './call-site.js';
 import { gitHubNetworkCall, isWriteMethod, type GitHubNetworkCallOptions } from './github-quota/github-door.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
 import { withRequestLimit } from './time-limit.js';
@@ -50,7 +51,8 @@ export class GitHubRequestTimeoutError extends Error {
  * race (`withRequestLimit`) makes the bound hold even if the request ignores the signal.
  * The limit starts when the request is sent, so its end tells the breaker that
  * GitHub did not answer. `operation` starts with the HTTP method, which says
- * whether the request is a write; `write` overrides it.
+ * whether the request is a write; `write` overrides it. A stack ends at the limit,
+ * so who asked is remembered for the ledger line (PAN-7476).
  */
 export async function withGitHubTimeout<T>(
   operation: string,
@@ -58,10 +60,10 @@ export async function withGitHubTimeout<T>(
   options: { timeoutMs?: number; write?: boolean; caller?: GitHubNetworkCallOptions['caller']; ledger?: GitHubNetworkCallOptions['ledger'] } = {},
 ): Promise<T> {
   const { timeoutMs = GITHUB_API_TIMEOUT_MS, write = isWriteMethod(operation.split(' ')[0]), caller, ledger } = options;
-  return gitHubNetworkCall(
+  return rememberCallers(() => gitHubNetworkCall(
     { caller, ledger, write, waitLimitMs: timeoutMs },
     () => withRequestLimit(operation, timeoutMs, run, () => new GitHubRequestTimeoutError(operation, timeoutMs)),
-  );
+  ));
 }
 
 export interface GitHubAppConfig {

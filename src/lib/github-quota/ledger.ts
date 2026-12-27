@@ -28,6 +28,7 @@ import type {
   GitHubQuotaFamily,
   GitHubQuotaPool,
 } from '@overdeck/contracts';
+import { callSite } from '../call-site.js';
 import { getOverdeckHome } from '../paths.js';
 import { agentLedgerDir, listAgentLedgerOwners, readAgentLedger, type AgentLedgerOwner } from './agent-ledger.js';
 
@@ -74,6 +75,8 @@ export interface LedgerEntry {
   resource?: string;
   /** PAN-6698: `retry-after` seconds on a refusal. */
   retryAfterSec?: number;
+  /** PAN-7476: the functions that led to the call, nearest first, joined by `<`. Not in an agent's line. */
+  at?: string;
 }
 
 /** A ledger entry before `appendLedgerEntry` stamps `ts` and `pid`. */
@@ -141,7 +144,8 @@ interface PreparedLedgerAppend {
 function prepareLedgerAppend(input: LedgerEntryInput): PreparedLedgerAppend | null {
   try {
     const nowMs = Date.now();
-    const entry: LedgerEntry = { ...input, ts: input.ts ?? new Date(nowMs).toISOString(), pid: input.pid ?? process.pid };
+    const at = input.kind === 'call' ? callSite() : undefined;
+    const entry: LedgerEntry = { ...input, ...(at === undefined ? {} : { at }), ts: input.ts ?? new Date(nowMs).toISOString(), pid: input.pid ?? process.pid };
     const entryMs = Date.parse(entry.ts);
     const fileMs = Number.isFinite(entryMs) ? entryMs : nowMs;
     const dir = getGitHubQuotaDir();

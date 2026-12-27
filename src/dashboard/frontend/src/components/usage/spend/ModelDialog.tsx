@@ -26,7 +26,7 @@ export function ModelDialog({ detail, planShare = 0, onClose, onSetPrice }: {
   const series = detail.daily.map((point) => ({
     start: point.start,
     byProvider: { [detail.provider]: { cost: point.cost, tokens: point.tokens } },
-    total: { cost: point.cost, tokens: point.tokens },
+    total: { cost: point.cost, tokens: point.tokens, unknownCacheWrite: 0 },
   }));
   const hourly = detail.daily.length > 1 && detail.daily[1]!.start - detail.daily[0]!.start < 24 * 60 * 60 * 1000;
   const stat = (label: string, value: React.ReactNode) => (

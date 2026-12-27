@@ -12,6 +12,7 @@ import {
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import type { SessionNodePresence } from '@overdeck/contracts';
 import type { DocumentPlace } from '../../xbrief/ReadFromLine';
 import { FORGE_READ_SPACING_MS, readForgeAnswer, useForgeRefresh } from '../../../lib/forgeRead';
 import type { SettingsConfig } from '../../Settings/types';
@@ -71,6 +72,9 @@ export interface ActivitySection {
   startedAt: string;
   duration: number | null;
   status: string;
+  /** What the server read from the agent's pane; absent on an older server. */
+  presence?: SessionNodePresence;
+  runningBackgroundTaskCount?: number;
   transcript?: string;
   tmuxSession?: string;
   role?: string;

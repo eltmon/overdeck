@@ -97,9 +97,10 @@ checkout pulls, not the agent's own next session inside that same workspace.
 
 The launch index above is budget-cut, so a large store can omit a fact's index line entirely. Beyond
 that index, Claude Code's, Codex app-server's and Pi's per-turn prompts, and every agent's first prompt, also rank the
-active, non-`always` facts across all three stores against the prompt and inject up to 6 of them,
-each with its description and body, under a shared 1,500-token budget, so a fact the launch index
-cut can still reach the turn that names its topic. An `always` fact is never a retrieval candidate; it
+active, non-`always` facts across all three stores against the prompt, so a fact the launch index
+cut can still reach the turn that names its topic. An agent's first prompt gets up to 6 facts with
+description and body, under a shared 1,500-token budget. A later prompt gets up to 3, each at most 420
+characters: the description, the start of the body, and the `pan memory show` command for the rest. An `always` fact is never a retrieval candidate; it
 only ever reaches an agent through the launch index, where it always sorts first (see **Adding and
 curating facts** below). Launch budgets and the overflow line are unchanged. Every retrieval decision
 is logged to `rag-runs` alongside the other prompt-time candidate groups.
@@ -237,14 +238,29 @@ exits 1.
 | What | Short, durable, human-reviewable truths | Automatically extracted session logs | Long-form concepts and architecture |
 | Who writes | You, or an agent via `pan memory add` | The memory pipeline, automatically | A human (or agent) through `/okf author`, committed by the bundle's `write_mode` |
 | Where | `<planHome>/.overdeck/memory/` (repo), `~/.overdeck/context/memory/` (operator, synced when set up), `~/.overdeck/context/machine-memory/` (this machine) | `~/.overdeck/memory/{projectId}/{workspaceId}/` | A separate knowledge-bundle repository |
-| How injected | A rendered index every launch, plus up to 6 ranked facts per prompt-time turn (not `always` facts) | Prompt-time retrieval and rollups | Prompt-time concept index, when configured |
+| How injected | A rendered index every launch, plus up to 6 ranked facts with an agent's first prompt and up to 3 with a later one (not `always` facts) | Prompt-time retrieval and rollups | Concept index with the first message of a session, when configured |
 
 Facts use the same frontmatter keys (`type`, `title`, `description`, `tags`) OKF's indexer reads.
 
 ## Per-turn retrieval
 
 Every prompt, not just session start, can pull relevant memory, briefing updates and docs context in
-front of it. Which harnesses get this, and how:
+front of it. The answer is short, because every character stays in the conversation and is paid for
+again on each later turn:
+
+- An ordinary answer has at most 2,000 characters: up to 3 facts first, then up to 2 observations,
+  summaries or sibling hits, then briefing lines that are new to this session. A session does not get its
+  own observations back.
+- The knowledge index and pinned docs come with the first message of a session, and docs excerpts come
+  only when their trigger fires. Such an answer has at most 9,500 characters. Claude Code shows the agent
+  only a 2 KB preview of a hook answer longer than 10,000 characters.
+- The workspace status is not in the answer. The session briefing carries it.
+- Each fact, hit and briefing line comes once per session, and the knowledge index comes once. A question
+  you repeat adds nothing, so a match that did not fit in the first answer does not come later either. After a compaction the facts and hits may come again, because the agent no
+  longer has them; the index does not. An answer that takes longer than 750 ms arrives empty, and its
+  content does not count as sent. Pi does not report a compaction, so facts can repeat there.
+
+Which harnesses get this, and how:
 
 - **Claude Code** calls it from the global `user-prompt-submit-hook`, registered once in your
   user-global `~/.claude/settings.json`. It fires for every Claude Code session on the machine, in any
@@ -359,7 +375,8 @@ An annotated `rag-decision` line, trimmed to the fields that explain a decision:
   "outcome": "injected",           // injected | skipped | no-hits | expansion-failed | context-too-large | budget-truncated
   "reason": "provider-auth-failed", // see the rules below
   "query": "verification gate block review findings", // the keyword query actually searched, not the raw prompt
-  "hitCounts": { "status": 1, "observations": 2, "summaries": 0, "sibling": 1, "knowledgeIndex": 0, "facts": 0 },
+  "contextChars": 1412,             // length of the memory text returned
+  "hitCounts": { "status": 0, "observations": 2, "summaries": 0, "sibling": 1, "knowledgeIndex": 0, "facts": 0 },
   "expansion": { "status": "fallback", "reason": "provider-auth-failed", "cacheKey": "..." }
 }
 ```
@@ -372,7 +389,7 @@ This example is a failed expansion (`expansion.status: "fallback"`) that still i
 | --- | --- |
 | `injected` | The expansion's reason, or `null` when expansion succeeded. |
 | `skipped` | `prompt-time-injection-disabled` |
-| `no-hits`, `expansion-failed` | The expansion's reason, else `no-memory-hits`. |
+| `no-hits`, `expansion-failed` | `already-sent` when the session already has everything that matched. Otherwise the expansion's reason, else `no-memory-hits`. |
 | `context-too-large` | `memory-context-exceeds-token-budget` |
 | `budget-truncated` | `memory-context-truncated-to-budget` |
 

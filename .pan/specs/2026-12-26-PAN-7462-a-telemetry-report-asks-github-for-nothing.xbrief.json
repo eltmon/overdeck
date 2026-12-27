@@ -1,0 +1,149 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T23:35:04Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7462: A telemetry report asks GitHub for the pipeline lists of the whole project"
+  },
+  "plan": {
+    "id": "pan-7462",
+    "title": "A telemetry report asks GitHub for the pipeline lists of the whole project",
+    "status": "running",
+    "uid": "7d55ab43-96ad-4cc0-8ecc-50fe67a33ad3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T23:35:04Z",
+    "updated": "2026-12-26T23:35:04Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7462",
+        "label": "PAN-7462",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Before a pipeline stage is reported, resolvePipelineTelemetryContext gathers the pipeline lists of the whole project, only to learn whether this one issue is in the pipeline. Measured at the start of 18:23:19 on 2026-12-26: 145 calls for 5 reports.",
+      "Proposal": "The membership read goes. The three callers have just verified, merged or are closing the issue. Harness and model come from the state file of its work agent, as today. Without them nothing is reported, as today.",
+      "NonGoals": "- The event, its fields and the times it is sent do not change.\n- No new store, setting, flag or environment variable.\n- No other telemetry changes."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "no-gather",
+        "title": "A stage report reads only the state file of the work agent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:35:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7462",
+          "files_scope": [
+            "src/lib/telemetry/pipeline.ts",
+            "tests/unit/lib/telemetry/pipeline-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/telemetry/pipeline-events.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/telemetry/pipeline.ts: remove readCanonicalPipelineMembership, PipelineMembershipReader and the readMembership parameter. resolvePipelineTelemetryContext keeps its signature for the callers in lifecycle/workflows.ts."
+        },
+        "items": [
+          {
+            "id": "no-gather.ac1",
+            "title": "Given a work agent with harness and model, when a verification passed, a merge or a close-out is reported, then the event has its stage, harness and model and no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-gather.ac2",
+            "title": "Given an issue without a work agent, or one without a model, when a stage is reported, then nothing is reported and no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-gather.ac3",
+            "title": "Given the module, when it is loaded, then it imports nothing that gathers the pipeline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say what a stage report reads",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:35:04Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7462",
+          "files_scope": [
+            "docs/TELEMETRY.md",
+            "changelog.d/pan-7462.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/TELEMETRY.md: the row of pipeline_stage_changed names its source. changelog.d/pan-7462.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/TELEMETRY.md, when a reader looks for pipeline_stage_changed, then its row names the state file of the work agent as the only source",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given changelog.d/pan-7462.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "no-gather",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

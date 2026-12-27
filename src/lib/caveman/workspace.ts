@@ -15,6 +15,7 @@ import { existsSync } from 'fs';
 import { chmod, mkdir, readFile, writeFile } from 'fs/promises';
 import { homedir } from 'os';
 import { join } from 'path';
+import { atomicWriteJson } from '../claude-settings-file.js';
 import type { NormalizedCavemanConfig } from '../config-yaml.js';
 import { areMemoryObservationsEnabled } from '../memory/settings.js';
 import { getCavemanHooksDir } from './setup.js';
@@ -24,6 +25,8 @@ export type CavemanVariant = 'enabled' | 'disabled' | 'off';
 
 const CAVEMAN_VARIANT_FILE = '.caveman-variant';
 const MEMORY_HOOK_SCRIPT = 'overdeck-memory-hook.js';
+/** PAN-7461: the workspace entries that repeat the global hooks, under any product name. */
+const DUPLICATE_MEMORY_HOOK = /\/hooks\/memory\/[^/"]*-memory-hook\.js"?\s+(?:prompt-inject|session-start)\b/;
 
 type HookEntry = { matcher?: string; hooks: Array<{ type: string; command: string; timeout?: number }> };
 
@@ -62,9 +65,10 @@ export async function injectMemoryHookSettings(workspacePath: string): Promise<v
   const hooks = (settings.hooks ?? {}) as Record<string, HookEntry[]>;
   settings.hooks = hooks;
 
+  removeMemoryHooks(hooks, isDuplicateMemoryHook);
   // Remove memory hooks when observations are disabled; skip installation otherwise.
   if (!await areMemoryObservationsEnabled()) {
-    settings.hooks = removeMemoryHooks(hooks);
+    removeMemoryHooks(hooks, (command) => command.includes(MEMORY_HOOK_SCRIPT));
     await writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf-8');
     return;
   }
@@ -74,11 +78,48 @@ export async function injectMemoryHookSettings(workspacePath: string): Promise<v
   await writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf-8');
 }
 
+/**
+ * True for a workspace hook that asks for prompt memory or a session briefing. The global
+ * `user-prompt-submit-hook` and `session-start-hook` already do both in every directory (PAN-7461).
+ */
+export function isDuplicateMemoryHook(command: string): boolean {
+  return DUPLICATE_MEMORY_HOOK.test(command);
+}
+
+/**
+ * PAN-7461: remove the duplicate memory hooks from checkouts set up before the workspace hook kept
+ * only `turn`, and rewrite the installed script, so sessions that loaded the old registration go
+ * quiet too. A missing or unparseable settings file is left alone, and one that cannot be written does not
+ * stop the others. Returns the settings files rewritten.
+ */
+export async function repairWorkspaceMemoryHooks(checkouts: string[]): Promise<string[]> {
+  const updated: string[] = [];
+  for (const checkout of checkouts) {
+    for (const name of ['settings.json', 'settings.local.json']) {
+      const path = join(checkout, '.claude', name);
+      let settings: { hooks?: Record<string, HookEntry[]> } | null;
+      try {
+        settings = JSON.parse(await readFile(path, 'utf-8'));
+      } catch {
+        continue;
+      }
+      if (!settings?.hooks || removeMemoryHooks(settings.hooks, isDuplicateMemoryHook) === 0) continue;
+      try {
+        atomicWriteJson(path, settings);
+        updated.push(path);
+      } catch (error) {
+        console.warn(`Could not remove the duplicate memory hook from ${path}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+  if (existsSync(join(memoryHooksDir(), MEMORY_HOOK_SCRIPT))) await installTrustedMemoryHookScript();
+  return updated;
+}
+
+/** Only `turn`: the global hooks already ask for prompt memory and the session briefing (PAN-7461). */
 async function addMemoryHooks(hooks: Record<string, HookEntry[]>): Promise<void> {
   const scriptPath = await installTrustedMemoryHookScript();
   upsertHook(hooks, 'Stop', `node "${scriptPath}" turn`, 1);
-  upsertHook(hooks, 'SessionStart', `node "${scriptPath}" session-start`, 1);
-  upsertHook(hooks, 'UserPromptSubmit', `node "${scriptPath}" prompt-inject`, 2);
 }
 
 /**
@@ -161,8 +202,12 @@ async function readWorkspaceSettings(settingsPath: string): Promise<Record<strin
   }
 }
 
+function memoryHooksDir(): string {
+  return join(process.env.OVERDECK_HOME || join(homedir(), '.overdeck'), 'hooks', 'memory');
+}
+
 async function installTrustedMemoryHookScript(): Promise<string> {
-  const hooksDir = join(process.env.OVERDECK_HOME || join(homedir(), '.overdeck'), 'hooks', 'memory');
+  const hooksDir = memoryHooksDir();
   await mkdir(hooksDir, { recursive: true, mode: 0o700 });
   await chmod(hooksDir, 0o700);
   const scriptPath = join(hooksDir, MEMORY_HOOK_SCRIPT);
@@ -177,14 +222,25 @@ function upsertHook(hooks: Record<string, HookEntry[]>, hookType: string, comman
   list.push({ matcher: '.*', hooks: [{ type: 'command', command, timeout }] });
 }
 
-function removeMemoryHooks(hooks: Record<string, HookEntry[]>): Record<string, HookEntry[]> {
-  const scriptName = MEMORY_HOOK_SCRIPT;
-  const result: Record<string, HookEntry[]> = {};
+/**
+ * Drop each hook whose command matches, in place, and return how many went. A group or an event goes
+ * only when that leaves it empty, so a user's own hook in the same group stays.
+ */
+function removeMemoryHooks(hooks: Record<string, HookEntry[]>, matches: (command: string) => boolean): number {
+  let removed = 0;
   for (const [type, list] of Object.entries(hooks)) {
-    const filtered = list.filter((entry) => !entry.hooks?.some((hook) => hook.command?.includes(scriptName)));
-    if (filtered.length > 0) result[type] = filtered;
+    if (!Array.isArray(list)) continue;
+    const kept = list.flatMap((entry) => {
+      if (!Array.isArray(entry?.hooks)) return [entry];
+      const keptHooks = entry.hooks.filter((hook) => typeof hook?.command !== 'string' || !matches(hook.command));
+      if (keptHooks.length === entry.hooks.length) return [entry];
+      removed += entry.hooks.length - keptHooks.length;
+      return keptHooks.length > 0 ? [{ ...entry, hooks: keptHooks }] : [];
+    });
+    if (kept.length > 0 || list.length === 0) hooks[type] = kept;
+    else delete hooks[type];
   }
-  return result;
+  return removed;
 }
 
 function memoryHookScript(): string {
@@ -196,32 +252,13 @@ const endpoint = process.argv[2];
 const baseUrl = process.env.OVERDECK_DASHBOARD_URL || 'http://localhost:3011';
 const chunks = [];
 process.stdin.on('data', chunk => chunks.push(chunk));
-process.stdin.on('end', async () => {
+process.stdin.on('end', () => {
+  // PAN-7461: only turn. An old registration may still pass another argument; it gets no request and no output.
+  if (endpoint !== 'turn') return;
   const raw = Buffer.concat(chunks).toString('utf8') || '{}';
   let input;
   try { input = JSON.parse(raw); } catch { input = {}; }
-  try {
-    if (endpoint === 'turn') {
-      void post('/api/memory/turn', input, 500).catch(() => {});
-      return;
-    }
-    if (endpoint === 'session-start') {
-      void post('/api/memory/session/start', input, 500).catch(() => {});
-      return;
-    }
-    if (endpoint === 'prompt-inject') {
-      const response = await post('/api/memory/inject', {
-        prompt: input.prompt || input.message || input.input || '',
-        sessionId: input.session_id || input.sessionId || '',
-        agentId: input.agent_id || input.agentId,
-        identity: input.identity,
-      }, 1800);
-      const json = await response.json().catch(() => null);
-      if (json && json.ok === true && typeof json.context === 'string' && json.context.length > 0) {
-        process.stdout.write(json.context + '\\n');
-      }
-    }
-  } catch {}
+  void post('/api/memory/turn', input, 500).catch(() => {});
 });
 async function post(path, body, timeoutMs) {
   const controller = new AbortController();

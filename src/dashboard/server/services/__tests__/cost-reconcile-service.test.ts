@@ -45,6 +45,7 @@ function agentPane(agentId: string): BackendPane {
 }
 
 const BATCH = 250;
+const NOTHING_TO_CORRECT = { filesRead: 0, remaining: 0, corrected: 0, advisorCalls: 0, missingRequests: 0, addedUsd: 0, errors: [] };
 
 function piEvent(i: number) {
   return {
@@ -61,6 +62,10 @@ function codexEvent(i: number) {
   };
 }
 
+/** The pi and codex sweeps; the Claude correction has its own tests below. */
+const collectorSweeps = () => mocks.runDashboardDbJob.mock.calls
+  .filter(([op, payload]) => op === 'costReconcileSweep' && (payload as { source: string }).source !== 'claude-correction');
+
 describe('cost reconcile service (PAN-6109)', () => {
   let home: string;
 
@@ -71,6 +76,7 @@ describe('cost reconcile service (PAN-6109)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     mocks.runDashboardDbJob.mockImplementation(async (op: string, payload: { source: string }, onProgress: (p: unknown) => Promise<void>) => {
       if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
+      if (payload.source === 'claude-correction') return NOTHING_TO_CORRECT;
       if (payload.source === 'pi') {
         await onProgress({
           events: Array.from({ length: BATCH }, (_, i) => piEvent(i)),
@@ -135,6 +141,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       op: string, payload: { source: string }, onProgress?: (p: unknown) => Promise<void>,
     ) => {
       if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
+      if (payload.source === 'claude-correction') return NOTHING_TO_CORRECT;
       if (payload.source === 'pi') {
         await onProgress!({
           events: [],
@@ -160,7 +167,7 @@ describe('cost reconcile service (PAN-6109)', () => {
     startCostReconcileService();
     await vi.advanceTimersByTimeAsync(0);
 
-    const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+    const sweepCalls = collectorSweeps();
     expect(sweepCalls).toHaveLength(2);
     for (const [, payload] of sweepCalls) {
       expect(payload).toMatchObject({ maxEvents: 250, maxVerdicts: 100 });
@@ -172,7 +179,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       startCostReconcileService();
       await vi.advanceTimersByTimeAsync(0);
 
-      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      const sweepCalls = collectorSweeps();
       expect(sweepCalls).toHaveLength(2);
       for (const [, payload] of sweepCalls) {
         expect(payload).not.toHaveProperty('agentIds');
@@ -188,7 +195,7 @@ describe('cost reconcile service (PAN-6109)', () => {
 
       await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
 
-      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      const sweepCalls = collectorSweeps();
       expect(sweepCalls).toHaveLength(2);
       for (const [, payload] of sweepCalls) {
         expect(payload).toMatchObject({ agentIds: ['agent-pan-1', 'agent-pan-2'] });
@@ -204,12 +211,12 @@ describe('cost reconcile service (PAN-6109)', () => {
 
       // Exactly 30 minutes since agent-pan-1 was last seen: the grace window (> 30 min) has not yet elapsed.
       await vi.advanceTimersByTimeAsync(RECENT_AGENT_GRACE_MS);
-      const atThirty = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      const atThirty = collectorSweeps();
       expect(atThirty.at(-1)?.[1]).toMatchObject({ agentIds: ['agent-pan-1', 'agent-pan-always'] });
 
       mocks.runDashboardDbJob.mockClear();
       await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS); // 35 minutes: agent-pan-1's grace window has elapsed.
-      const atThirtyFive = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      const atThirtyFive = collectorSweeps();
       const payload = atThirtyFive.at(-1)?.[1] as { agentIds?: string[] };
       expect(payload?.agentIds).toEqual(['agent-pan-always']);
     });
@@ -221,7 +228,7 @@ describe('cost reconcile service (PAN-6109)', () => {
 
       await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
 
-      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      const sweepCalls = collectorSweeps();
       expect(sweepCalls).toHaveLength(0);
       expect(mocks.runDashboardDbJob).toHaveBeenCalledWith('reclassifyUnknownCostEvents');
     });
@@ -234,7 +241,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       // No agent ever appears, so every intermediate tick is idle; only the 60-minute full-sweep tick dispatches.
       await vi.advanceTimersByTimeAsync(FULL_SWEEP_INTERVAL_MS);
 
-      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      const sweepCalls = collectorSweeps();
       expect(sweepCalls).toHaveLength(2);
       for (const [, payload] of sweepCalls) {
         expect(payload).not.toHaveProperty('agentIds');
@@ -248,6 +255,7 @@ describe('cost reconcile service (PAN-6109)', () => {
         op: string, payload: { source: string }, onProgress?: (p: unknown) => Promise<void>,
       ) => {
         if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
+      if (payload.source === 'claude-correction') return NOTHING_TO_CORRECT;
         if (payload.source === 'pi') {
           await onProgress?.({ events: [], verdicts: [] });
           return { events: [], verdicts: [], stats: { scanned: 0, cacheSkipped: 0, sessionsWithData: 0 }, errors: [] };
@@ -261,11 +269,74 @@ describe('cost reconcile service (PAN-6109)', () => {
 
       await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
 
-      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      const sweepCalls = collectorSweeps();
       expect(sweepCalls).toHaveLength(2);
       for (const [, payload] of sweepCalls) {
         expect(payload).not.toHaveProperty('agentIds');
       }
     });
+  });
+});
+
+describe('Claude cost correction (PAN-7459)', () => {
+  let home: string;
+  let corrections: number;
+  let answer: () => Promise<unknown>;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-7459-reconcile-service-'));
+    process.env.OVERDECK_HOME = home;
+    vi.useFakeTimers();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    corrections = 0;
+    answer = async () => NOTHING_TO_CORRECT;
+    mocks.getBackendPanes.mockReset().mockResolvedValue([]);
+    mocks.runDashboardDbJob.mockReset().mockImplementation(async (op: string, payload?: { source: string }) => {
+      if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
+      if (payload!.source === 'claude-correction') {
+        corrections += 1;
+        return answer();
+      }
+      return { events: [], verdicts: [], stats: { scanned: 0, cacheSkipped: 0, sessionsWithData: 0 }, errors: [] };
+    });
+  });
+
+  afterEach(() => {
+    stopCostReconcileService();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    mocks.runDashboardDbJob.mockReset();
+    closeOverdeckDatabase();
+    delete process.env.OVERDECK_HOME;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('runs last, goes on every tick while transcripts remain, then only with a full sweep', async () => {
+    answer = async () => ({ ...NOTHING_TO_CORRECT, filesRead: 5, remaining: 3 });
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.runDashboardDbJob.mock.calls.at(-1)).toEqual(['costReconcileSweep', { source: 'claude-correction', maxMs: 30_000 }]);
+    expect(corrections).toBe(1);
+
+    answer = async () => ({ ...NOTHING_TO_CORRECT, filesRead: 3 });
+    await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+    expect(corrections).toBe(2);
+    await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+    expect(corrections).toBe(2);
+    await vi.advanceTimersByTimeAsync(FULL_SWEEP_INTERVAL_MS - 2 * RECONCILE_INTERVAL_MS);
+    expect(corrections).toBe(3);
+  });
+
+  it('logs a failure and leaves the other sweeps of the tick finished', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    answer = async () => { throw new Error('disk full'); };
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warn).toHaveBeenCalledWith('[cost-reconciler] Claude cost correction failed:', 'disk full');
+    const sources = mocks.runDashboardDbJob.mock.calls.map(([, payload]) => (payload as { source: string } | undefined)?.source);
+    expect(sources).toEqual(['pi', undefined, 'codex', 'claude-correction']);
+    // The tick counts as a full sweep, so the next one is scoped and corrects nothing.
+    await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+    expect(corrections).toBe(1);
   });
 });

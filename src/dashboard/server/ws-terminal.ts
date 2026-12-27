@@ -38,7 +38,9 @@ import { handleMemberTerminalUpgrade } from './ws-terminal-member.js';
 import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
 import { isRespawnPending, waitForSessionRespawn } from './services/pending-respawn.js';
-import { HerdrTerminalProcess, herdrGaveNoAnswer, resolveHerdrTerminalId, resolveTerminalAttachTarget } from './services/terminal-service.js';
+import { agentForTerminalHandle, HerdrTerminalProcess, herdrGaveNoAnswer, resolveHerdrTerminalId, resolveTerminalAttachTarget } from './services/terminal-service.js';
+import { getBackendPanes } from './services/backend-inventory.js';
+import { closeTerminal } from './ws-terminal-close.js';
 import { startTerminalHeartbeat, wantsTerminalHeartbeat } from './ws-terminal-heartbeat.js';
 
 // Worst-case respawn window for switch-model / resume / restart-all: on Herdr
@@ -58,6 +60,8 @@ const READY_TIMEOUT_MS = 10_000;
 const PRE_ATTACH_MAX_MESSAGES = 32;
 const PRE_ATTACH_MAX_BYTES = 64 * 1024;
 const SESSION_NOT_FOUND_CLOSE_CODE = 4404;
+/** 4404 for a saved Herdr handle that no live pane carries: the page says so and stops (PAN-7454). */
+const STALE_TERMINAL_HANDLE_REASON = 'stale-terminal-handle';
 export const SERVER_RESTARTING_CLOSE_CODE = 4503;
 /** Herdr did not answer: the client keeps retrying and names the backend (PAN-7053). */
 const BACKEND_DOWN_CLOSE_CODE = 4504;
@@ -114,8 +118,7 @@ function armReadyTimeout(hub: PtyHub, ws: WebSocket, sessionName: string): Retur
   const timer = setTimeout(() => {
     const state = hub.clientStates.get(ws);
     if (ws.readyState === WebSocket.OPEN && state && !state.ready) {
-      console.warn(`[ws-terminal] Closing unready terminal client for ${sessionName}`);
-      ws.close(1008, 'terminal-ready-timeout');
+      closeTerminal(ws, sessionName, 1008, 'terminal-ready-timeout');
     }
   }, READY_TIMEOUT_MS);
   ws.once('close', () => clearTimeout(timer));
@@ -217,7 +220,7 @@ function serveHerdrTerminal(
   });
 
   bridge.onExit((code) => {
-    if (ws.readyState === WebSocket.OPEN) ws.close(1000, `Session ended (${code})`);
+    closeTerminal(ws, sessionName, 1000, `Session ended (${code})`);
   });
 
   const handleMessage = (message: string): void => {
@@ -234,6 +237,15 @@ function serveHerdrTerminal(
   ws.on('close', () => bridge.close());
   for (const message of pendingMessages) handleMessage(message);
   return handleMessage;
+}
+
+/** Close the terminal when its device or access token is revoked, with the same log line as every other close. */
+function trackTerminalDevice(credential: Parameters<typeof trackDeviceSocket>[0], ws: WebSocket, request: http.IncomingMessage): void {
+  const sessionName = new URL(request.url ?? '', 'http://localhost').searchParams.get('session') ?? '(no session)';
+  trackDeviceSocket(credential, {
+    close: (code = 1000, reason = '') => closeTerminal(ws, sessionName, code, reason),
+    once: (event, listener) => ws.once(event, listener),
+  });
 }
 
 /**
@@ -254,7 +266,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
         void handleMemberTerminalUpgrade({
           request, socket, channel, sessionName: new URL(request.url ?? '', 'http://localhost').searchParams.get('session'),
           open: (credential) => wss.handleUpgrade(request, socket, head, (ws) => {
-            trackDeviceSocket(credential, ws);
+            trackTerminalDevice(credential, ws, request);
             wss.emit('connection', ws, request);
           }),
         });
@@ -270,7 +282,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
       // PAN-5754: an isolated agent's token never attaches to a pane.
       if (isolatedAgentFence(auth.credential, 'GET', '/ws/terminal')) return rejectUpgrade(socket, 403, ISOLATED_FENCED_MESSAGE);
       wss.handleUpgrade(request, socket, head, (ws) => {
-        trackDeviceSocket(auth.credential, ws);
+        trackTerminalDevice(auth.credential, ws, request);
         wss.emit('connection', ws, request);
       });
     },
@@ -285,7 +297,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
     const sessionName = url.searchParams.get('session');
 
     if (!sessionName) {
-      ws.close(1008, 'Session name required');
+      closeTerminal(ws, '(no session)', 1008, 'Session name required');
       return;
     }
 
@@ -305,14 +317,14 @@ export function setupTerminalWebSocket(server: http.Server): void {
       }
       const [cookieSessionName, terminalToken] = decodedToken.split(':');
       if (cookieSessionName !== sessionName || !consumeReauthTerminalToken(sessionName, terminalToken)) {
-        ws.close(1008, 'Invalid or missing re-auth token');
+        closeTerminal(ws, sessionName, 1008, 'Invalid or missing re-auth token');
         return;
       }
     }
 
     console.log(`[ws-terminal] WebSocket connected for session: ${sessionName}`);
 
-    if (wantsTerminalHeartbeat(url)) startTerminalHeartbeat(ws, () => sendControl(ws, { type: 'ping' }));
+    if (wantsTerminalHeartbeat(url)) startTerminalHeartbeat(ws, () => sendControl(ws, { type: 'ping' }), sessionName);
 
     // Buffer messages immediately to avoid losing them during async setup.
     // The client sends resize dimensions immediately on connect, but we have async
@@ -325,7 +337,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
     const bufferPreAttachMessage = (message: string): boolean => {
       preAttachBytes += Buffer.byteLength(message);
       if (earlyMessages.length >= PRE_ATTACH_MAX_MESSAGES || preAttachBytes > PRE_ATTACH_MAX_BYTES) {
-        ws.close(1008, 'attach-handshake-too-large');
+        closeTerminal(ws, sessionName, 1008, 'attach-handshake-too-large');
         return false;
       }
       earlyMessages.push(message);
@@ -365,18 +377,23 @@ export function setupTerminalWebSocket(server: http.Server): void {
           isRespawnPending,
           waitForRespawn: waitForSessionRespawn,
           backendDown: (name) => herdrGaveNoAnswer(name),
+          agentForHandle: async (handle) => agentForTerminalHandle(handle, await getBackendPanes()),
         });
         if (target.kind === 'missing') {
-          ws.close(SESSION_NOT_FOUND_CLOSE_CODE, 'session-not-found');
+          closeTerminal(ws, sessionName, SESSION_NOT_FOUND_CLOSE_CODE, 'session-not-found');
+          return;
+        }
+        if (target.kind === 'stale-handle') {
+          closeTerminal(ws, sessionName, SESSION_NOT_FOUND_CLOSE_CODE, STALE_TERMINAL_HANDLE_REASON);
           return;
         }
         if (target.kind === 'backend-down') {
-          ws.close(BACKEND_DOWN_CLOSE_CODE, 'terminal-backend-down');
+          closeTerminal(ws, sessionName, BACKEND_DOWN_CLOSE_CODE, 'terminal-backend-down');
           return;
         }
         if (target.kind === 'herdr') herdrTerminalId = target.terminalId;
       } catch (err) {
-        ws.close(1008, `Failed to list tmux sessions: ${err}`);
+        closeTerminal(ws, sessionName, 1008, 'session-lookup-failed', err);
         return;
       }
 
@@ -385,7 +402,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
       const attachPromise = new Promise<Extract<ClientControlMessage, { type: 'attach' }> | null>((resolve) => {
         resolvePendingAttach = resolve;
         attachTimer = setTimeout(() => {
-          ws.close(1008, 'attach-handshake-timeout');
+          closeTerminal(ws, sessionName, 1008, 'attach-handshake-timeout');
           resolve(null);
         }, ATTACH_TIMEOUT_MS);
       });
@@ -399,7 +416,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
           remainingBytes += Buffer.byteLength(msg);
           remainingMessages.push(msg);
         } else {
-          ws.close(1008, 'attach-handshake-too-large');
+          closeTerminal(ws, sessionName, 1008, 'attach-handshake-too-large');
           return;
         }
       }
@@ -416,7 +433,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
         }
         remainingBytes += Buffer.byteLength(message);
         if (remainingMessages.length >= PRE_ATTACH_MAX_MESSAGES || remainingBytes > PRE_ATTACH_MAX_BYTES) {
-          ws.close(1008, 'attach-handshake-too-large');
+          closeTerminal(ws, sessionName, 1008, 'attach-handshake-too-large');
           resolvePendingAttach?.(null);
           resolvePendingAttach = null;
           return;
@@ -586,18 +603,16 @@ export function setupTerminalWebSocket(server: http.Server): void {
               && await Effect.runPromise(sessionExists(sessionName));
           }
           if (!exists) {
-            console.log(`[ws-terminal] Session ${sessionName} does not exist — closing without PTY spawn`);
             // Use 4404 (private-use range) so the client can distinguish
             // "session doesn't exist" from "normal disconnect". The client
             // should NOT retry on 4404 — the session is gone.
             activePtyHubs.delete(sessionName);
-            ws.close(SESSION_NOT_FOUND_CLOSE_CODE, 'session-not-found');
+            closeTerminal(ws, sessionName, SESSION_NOT_FOUND_CLOSE_CODE, 'session-not-found', 'no tmux session, no PTY spawned');
             return;
           }
-        } catch {
-          console.log(`[ws-terminal] Session ${sessionName} does not exist — closing without PTY spawn`);
+        } catch (err) {
           activePtyHubs.delete(sessionName);
-          ws.close(SESSION_NOT_FOUND_CLOSE_CODE, 'session-not-found');
+          closeTerminal(ws, sessionName, SESSION_NOT_FOUND_CLOSE_CODE, 'session-not-found', err);
           return;
         }
 
@@ -641,7 +656,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
         snapshot = await captureFreshSnapshot(sessionName, requestedCols, requestedRows);
       } catch (err) {
         activePtyHubs.delete(sessionName);
-        ws.close(1008, `Failed to capture terminal snapshot: ${err}`);
+        closeTerminal(ws, sessionName, 1008, 'snapshot-failed', err);
         return;
       }
       sendControl(ws, { type: 'snapshot', cols: snapshot.cols, rows: snapshot.rows, data: snapshot.data });

@@ -33,6 +33,12 @@ import { ConversationPanel } from '../chat/ConversationPanel';
 import { PendingAgentRequestCards } from '../chat/PendingAgentRequestCard';
 import { StartAgentCta } from '../issue-view/StartAgentCta';
 import { XTerminal } from '../XTerminal';
+import { OpenConversationButton } from '../XTerminalStatusBanner';
+import { SESSION_TONE_TEXT } from '../../lib/sessionActivityWords';
+import { useKeptTerminal } from '../../lib/useKeptTerminal';
+import { useSessionActivityWords } from '../../lib/useSessionActivityWords';
+import type { ActivitySection } from '../CommandDeck/ZoneCOverviewTabs/queries';
+import { toSessionNode } from '../issue-view/useIssueView';
 import { useConversationUiState } from '../../hooks/useConversationUiState';
 import { agentDisplayName, agentToConversation, isEndedAgent, sortIssueAgents, type SessionAgent } from '../../lib/agentConversation';
 import { getFriendlyModelName } from '../../lib/dashboard-utils';
@@ -106,8 +112,16 @@ function isLinkedTo(conversation: Conversation, issueId: string | null | undefin
   return Boolean(issueId) && conversation.issueId?.toUpperCase() === issueId?.toUpperCase();
 }
 
-function conversationStatus(conversation: Conversation): 'working' | 'idle' | 'ended' {
-  return !conversation.sessionAlive ? 'ended' : conversation.isWorking ? 'working' : 'idle';
+/** `open`: the row does not say whether it works (the issue's own conversation rows leave it out), so neither do we. */
+function conversationStatus(conversation: Conversation): 'working' | 'idle' | 'open' | 'ended' {
+  if (!conversation.sessionAlive) return 'ended';
+  return conversation.isWorking ? 'working' : conversation.isWorking === false ? 'idle' : 'open';
+}
+
+/** The header's status: the same words as the session's row in the list and in the left column (PAN-7454). */
+function SectionStatus({ section, issueId }: { section: ActivitySection; issueId: string | null | undefined }) {
+  const words = useSessionActivityWords(toSessionNode(section), issueId);
+  return <span data-testid="drawer-agent-status" className={SESSION_TONE_TEXT[words.tone]}>{words.text}</span>;
 }
 
 function agentOptionLabel(agent: SessionAgent): string {
@@ -116,6 +130,13 @@ function agentOptionLabel(agent: SessionAgent): string {
 
   const role = agent.role ? `${agent.role[0]!.toUpperCase()}${agent.role.slice(1)}` : 'Agent';
   return `${role} · ${agent.id}`;
+}
+
+/** The pulse beside the agent's name, only while the words say that the machine works. */
+function SectionDot({ section, issueId }: { section: ActivitySection; issueId: string | null | undefined }) {
+  return useSessionActivityWords(toSessionNode(section), issueId).tone === 'live'
+    ? <span aria-hidden data-testid="drawer-agent-pulse" className="h-2 w-2 animate-pulse rounded-full bg-info motion-reduce:animate-none" />
+    : null;
 }
 
 interface DrawerAgentSessionProps {
@@ -130,6 +151,8 @@ interface DrawerAgentSessionProps {
   onSelectAgent: (agentId: string) => void;
   /** Switch the shared session surface between transcript and terminal modes. */
   onChangeView?: (view: 'conversation' | 'terminal') => void;
+  /** What `useActivityQuery(issueId)` holds: the header's status comes from here when it knows the session. */
+  sections?: readonly ActivitySection[] | undefined;
   /** Needed for the no-agent start surface (StartAgentCta). */
   issueId?: string | null;
   /** Hide ConversationPanel's composer — the parent provides its own (simple mode). */
@@ -236,6 +259,9 @@ function SessionSelect({ agents, conversations, selectedId, onSelect }: SessionP
 
 interface LinkedConversationSessionProps {
   conversation: Conversation;
+  /** What the server reports for this session when it is one of the issue's agents. */
+  section: ActivitySection | undefined;
+  issueId: string | null | undefined;
   view: 'conversation' | 'terminal';
   layout: 'toolbar' | 'conversation-header';
   viewToggle: ReactNode;
@@ -267,7 +293,7 @@ function AgentMetaRow({ items }: { items: readonly ReactNode[] }) {
  * PAN-6824: a conversation linked to the issue. It renders the listed row, not
  * a synthesized one: its terminal session and transcript are not its name.
  */
-function LinkedConversationSession({ conversation, view, layout, viewToggle, toolsButton, picker, hideToolCalls, onToggleHideToolCalls, hideComposer, onChangeView, notice }: LinkedConversationSessionProps) {
+function LinkedConversationSession({ conversation, section, issueId, view, layout, viewToggle, toolsButton, picker, hideToolCalls, onToggleHideToolCalls, hideComposer, onChangeView, notice }: LinkedConversationSessionProps) {
   const status = conversationStatus(conversation);
   const started = new Date(conversation.createdAt);
   const panel = (
@@ -292,7 +318,9 @@ function LinkedConversationSession({ conversation, view, layout, viewToggle, too
     );
   }
   const metaItems: ReactNode[] = [
-    <span data-testid="drawer-agent-status" className={status === 'working' ? 'text-info-foreground' : 'text-body-foreground'}>{status}</span>,
+    section
+      ? <SectionStatus section={section} issueId={issueId} />
+      : <span data-testid="drawer-agent-status" className={status === 'working' ? 'text-info-foreground' : 'text-body-foreground'}>{status}</span>,
     conversation.branch ? <span className="truncate font-mono-ui">{conversation.branch}</span> : null,
     conversation.model ? <span>{getFriendlyModelName(conversation.model)}{conversation.harness ? ` · ${conversation.harness}` : ''}</span> : null,
     conversation.totalCost ? (
@@ -324,7 +352,7 @@ function LinkedConversationSession({ conversation, view, layout, viewToggle, too
 
 const NO_CONVERSATIONS: readonly IssueConversation[] = [];
 
-export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATIONS, conversationsState = 'ready', agentId, onSelectAgent, onChangeView, issueId, hideComposer = false, layout = 'toolbar', belowHeader }: DrawerAgentSessionProps) {
+export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATIONS, conversationsState = 'ready', agentId, onSelectAgent, onChangeView, issueId, sections, hideComposer = false, layout = 'toolbar', belowHeader }: DrawerAgentSessionProps) {
   const testId = `drawer-tab-panel-${view}`;
   const orderedAgents = useMemo(() => sortIssueAgents(agents), [agents]);
 
@@ -335,6 +363,8 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
   const linked = agent ? null : conversations.find((candidate) => candidate.name === agentId) ?? null;
   const conversation = useMemo(() => (agent ? agentToConversation(agent) : null), [agent]);
   const outcome = useAgentSessionOutcome(agent);
+  const terminal = useKeptTerminal(agent?.id ?? '', view === 'terminal', agent && !isEndedAgent(agent) ? agent.id : null);
+  const section = sections?.find((candidate) => candidate.sessionId === (agent?.id ?? linked?.tmuxSession));
   // PAN-6397 FR-16: until a snapshot from the server has applied, the store's
   // agent list may be empty or stale (the localStorage cache can predate an
   // agent), so "no agent has run" would be a guess.
@@ -415,6 +445,8 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     return (
       <LinkedConversationSession
         conversation={linked}
+        section={section}
+        issueId={issueId}
         view={view}
         layout={layout}
         viewToggle={viewToggle}
@@ -571,12 +603,17 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       onToggleHideToolCalls={toggleHideToolCalls}
       hideComposer={hideComposer}
     />
-  ) : isEndedAgent(agent) ? (
+  ) : !terminal ? (
     <div className={`flex h-full items-center justify-center p-[18px] text-[13px] ${outcome?.tone === 'attention' ? 'text-destructive' : 'text-muted-foreground'}`}>
       {(outcome ?? SESSION_ENDED_FALLBACK).label} — no live terminal to attach.
     </div>
   ) : (
-    <XTerminal key={agent.id} sessionName={agent.id} focusKey={agent.id} />
+    <XTerminal
+      key={`${agent.id}:${terminal.run}`}
+      sessionName={terminal.name}
+      focusKey={agent.id}
+      wayOut={onChangeView && <OpenConversationButton onClick={() => onChangeView('conversation')} />}
+    />
   );
 
   if (layout === 'conversation-header') {
@@ -588,6 +625,8 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     const harness = agent.harness ?? agent.runtime;
     const status = paused ? (
       <span data-testid="drawer-agent-status" className="text-warning-foreground">paused</span>
+    ) : section ? (
+      <SectionStatus section={section} issueId={issueId} />
     ) : !ended ? (
       <span data-testid="drawer-agent-status" className="text-info-foreground">active</span>
     ) : (
@@ -611,7 +650,8 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     ].filter((item) => item !== null);
     const name = (
       <>
-        {!ended && <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-info motion-reduce:animate-none" />}
+        {!ended && !section && <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-info motion-reduce:animate-none" />}
+        {section && !paused && <SectionDot section={section} issueId={issueId} />}
         {agentDisplayName(agent)}
       </>
     );

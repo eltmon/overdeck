@@ -11,7 +11,8 @@ import { HandoffError, performHandoff } from '../../../../lib/cloister/handoff.j
 import { loadCloisterConfigSync } from '../../../../lib/cloister/config.js';
 import { getCloisterService } from '../../../../lib/cloister/service.js';
 import { checkAllTriggers } from '../../../../lib/cloister/triggers.js';
-import { calculateCost, getPricing, type TokenUsage } from '../../../../lib/cost.js';
+import { calculateCost, getPricing } from '../../../../lib/cost.js';
+import { claudePartTokens, claudeUsageParts } from '../../../../lib/costs/claude-usage.js';
 import { normalizeModelName } from '../../../../lib/cost-parsers/jsonl-parser.js';
 import { requireModelOverride } from '../../../../lib/model-validation.js';
 import { claudeProjectsRoot, encodeClaudeProjectDir } from '../../../../lib/runtimes/storage/claude-code.js';
@@ -181,15 +182,21 @@ export const getAgentCostRoute = HttpRouter.add(
             const usage = entry.message?.usage || entry.usage;
             const model = entry.message?.model || entry.model;
             const usageId = entry.requestId ?? entry.message?.id;
+            if (model && !detectedModel) {
+              detectedModel = model;
+            }
             if (usage && (usageId === undefined || !countedUsageIds.has(usageId))) {
               if (usageId !== undefined) countedUsageIds.add(usageId);
               inputTokens += usage.input_tokens || 0;
               outputTokens += usage.output_tokens || 0;
               cacheReadTokens += usage.cache_read_input_tokens || 0;
               cacheWriteTokens += usage.cache_creation_input_tokens || 0;
-            }
-            if (model && !detectedModel) {
-              detectedModel = model;
+              // PAN-7459: the request and its advisor calls, each at its own model's price.
+              for (const part of claudeUsageParts(model || detectedModel || 'claude-sonnet-4', usage)) {
+                const priced = normalizeModelName(part.model);
+                const pricing = getPricing(priced.provider, priced.model);
+                if (pricing) cost += calculateCost(claudePartTokens(part), pricing);
+              }
             }
           } catch {}
         }
@@ -213,20 +220,6 @@ export const getAgentCostRoute = HttpRouter.add(
             yield* Effect.promise(() => parseJsonlCost(join(projectDir, file)));
           }
         } catch {}
-      }
-    }
-
-    if (inputTokens > 0 || outputTokens > 0) {
-      const modelInfo = normalizeModelName(detectedModel || 'claude-sonnet-4');
-      const pricing = getPricing(modelInfo.provider, modelInfo.model);
-      if (pricing) {
-        const usage: TokenUsage = {
-          inputTokens,
-          outputTokens,
-          cacheReadTokens,
-          cacheWriteTokens,
-        };
-        cost = calculateCost(usage, pricing);
       }
     }
 

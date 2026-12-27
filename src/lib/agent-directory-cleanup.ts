@@ -405,7 +405,9 @@ export async function findClosedIssueAgentDirs(options: {
 /** The live state of the one issue, never a cached answer. */
 async function isClosedInTracker(issueId: string): Promise<boolean> {
   const { readLiveTrackerIssueState } = await import('./cloister/issue-closed.js');
-  return await readLiveTrackerIssueState(issueId) === 'closed';
+  // The dashboard asks this at its start, before it is known what changed (PAN-7441).
+  const { decisionRead } = await import('./github-state/decision-read.js');
+  return await decisionRead(() => readLiveTrackerIssueState(issueId)) === 'closed';
 }
 
 /**

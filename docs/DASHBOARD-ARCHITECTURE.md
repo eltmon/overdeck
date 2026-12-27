@@ -91,11 +91,27 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   `terminalReconnectPolicy.ts`: delays are 1s, 2s, 4s, then a flat 5s.
 - Reconnect state stays outside xterm scrollback in a status overlay; exhaustion keeps
   the terminal mounted and offers a manual Reconnect action.
-- Close code `4404` means the tmux session is still gone after the server-side wait and
-  is fatal: the overlay says "This session has ended". Close code `4504` means Herdr did not
-  answer, so the client names the backend and keeps retrying (PAN-7053). Close code `4503` means the dashboard is gracefully restarting, so the UI
-  shows calm "Dashboard restarting" copy and uses the same patient reconnect policy;
-  `handleShutdownSignal` broadcasts `4503` before server teardown.
+- The close code is the server's answer, and the page repeats what it says
+  (`lib/terminalCloseStatus.ts`, PAN-7454). Only a close without an answer reads "Connection lost":
+
+  | Close | Text on the page | Retries |
+  |---|---|---|
+  | `1000` (the session stopped) | "Checking whether this session is still running…" | yes, the patient policy |
+  | first `4404 session-not-found` | "Checking whether this session is still running…" | once, after 3 s (a respawn may bring the pane back) |
+  | second `4404`, this terminal showed output before | "This session has ended." | no; **Try again** |
+  | second `4404`, no output yet | "There is no terminal for this session." | no; **Try again** |
+  | `4404 stale-terminal-handle` | "This tab's terminal is gone. Open the agent from its issue." | no |
+  | `4503` (planned restart, sent by `handleShutdownSignal`) | "Dashboard restarting — reconnecting automatically…" | yes, the patient policy |
+  | `4504` (Herdr did not answer, PAN-7053) | names Herdr as the backend that does not answer | yes, the patient policy |
+  | `1006`, `1008` and any other | "Connection lost — reconnecting…" | yes, the patient policy |
+
+  When the terminal is gone, the host adds a way out, such as **Open conversation** (`wayOut`).
+  An open terminal stays when its session ends, and a fresh one attaches when that session runs again
+  (`lib/useKeptTerminal.ts`).
+- The session is an agent name. A saved Herdr handle (`term_…`) attaches to the agent whose live pane
+  carries it; without one the server closes with `4404 stale-terminal-handle`.
+- The server logs one line for every terminal it closes, with the session, the code and the reason
+  (`closeTerminal` in `ws-terminal-close.ts`), except for its own planned restart.
 - PTY waits for the tmux session to exist (`sessionExists` + respawn-pending waits) before spawning
 - Attach uses a deterministic snapshot protocol: the server sends a `snapshot` control frame,
   the client acks `ready`, and only then does live data flow (`readyForLiveData` in XTerminal.tsx);
@@ -682,7 +698,7 @@ door that does not exist; a real record read door would be a separate change.
   (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
   batch before the worker continues its single-pass scan. This limits transfer memory
   without repeated parsing while preserving EventBus publication and durable skip-cache
-  updates. Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  updates. (The `claude-correction` source is the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
   (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
   inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
   byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
@@ -1578,6 +1594,8 @@ marker so the no-loss gate proves that no existing surface disappeared.
 **Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
 
 PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answered), a branch ahead of main alone no longer derives `working` — a squash merge leaves that forever, so leftover commits prove nothing once the tracker cannot confirm the issue is still open. `DerivedIssueState.agentLive` is present only when a live pane carries the issue's token, so a caller can tell "a live agent" from "unmerged commits, no agent" in the `working` case. When the live PR listing has no row for an issue and the tracker does not say it is open, `readStoredMergedPrs()` (`src/lib/overdeck/stored-merged-prs.ts`) is an opt-in fallback: a `conversation_pull_requests` row the pull-request sync sweep already wrote can still answer `merged`, no extra forge read. It has no default — only `workspace-registry.ts`'s `pipelineBadges`/`pipelineBadgeFor` pass it, so the reclaim and disk-action routes, which delete on `merged`/`closed`, never see a state derived from it.
+
+**When a merged issue closes (PAN-7452):** `DerivedIssueState.closeOut` says what happens next to a merged, open issue: `not-live`, `scheduled` (with `closesAt`), `held` (with `reason`, `details` and `needsYou`) or `manual`. Only the automatic close-out patrol knows this, and it runs in the deacon child. The child sends each changed outlook over IPC (`close-out-outlook`), `deacon-supervisor.ts` notes it in `src/lib/cloister/close-out-outlook.ts`, and a listener in `read-model.ts` schedules the derived refresh of that issue. `IssueDataService.refreshDerivedStates` then calls `addCloseOut` (`services/close-out-state.ts`), which adds the delay from Settings, leaves an issue that is not on GitHub to a person (`manual`, also when `close_out.auto` is off or the delay is not a number), and drops `needsYou` while an agent works on the issue. Without an outlook or the label `verifying-on-main` the field is absent, which means "not known". `PUT /api/cloister/close-out` refreshes every merged issue after `auto` or `auto_delay_minutes` changed. The field exists only in this feed (the snapshot and `issue_state.changed`): the batch doors above, which the board routes use, do not set it. Nothing here reads GitHub, and there is no timer.
 
 **A read that never answers (PAN-7164):** on 2026-12-23 one lost GitLab answer for one project left `GET /api/workspace-registry` and `GET /api/session-trees` open for ever. Both are polled, a browser has six HTTP/1.1 connections per host, and so no message could be sent. Three limits now apply, each a race with a timer that Overdeck owns (`src/lib/time-limit.ts`), because an abort signal alone is not a limit: on Node 22.22.0, an abort that fires as a gzip response finishes can leave `response.json()` pending for ever.
 
@@ -3416,10 +3434,14 @@ comes from the derived state alone; `src/lib/agents/liveness.ts` is
 server-only and the frontend never imports it. The Ship lane verb comes from
 `shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
 `getPipelineIssuePhase` actually places in `ship`: post-merge limbo
-membership → needs close-out, derived `ready` → ready to merge, derived
-`closed` → closed, anything else → needs close-out. The project tree's meta
+membership → merged, derived `ready` → ready to merge, derived
+`closed` → closed, anything else → merged. The project tree's meta
 line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
-disagree about a ship-lane row's status. The Pipeline page's Blocked/No PR
+disagree about a ship-lane row's status. What a merged row says after "Merged"
+comes from `mergedWords` (`lib/mergedWords.ts`, PAN-7452), which reads
+`DerivedIssueState.closeOut`; the issue header (`StatusNarrative.tsx`) uses it
+too, and `issueNextSteps` leaves its Close out button away while
+`closesByItself` is true. The Pipeline page's Blocked/No PR
 chips separately force an unmerged open-PR row into the ship group for
 display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
 `verbBadgeForPhase` detects that case before calling `shipRowStatus` and
@@ -4457,7 +4479,7 @@ root renders so App's first tab is already `usage`.
   last `catchUp()`, in async 1 MiB chunks; an inode change or a file shorter
   than the offset drops every row and rescans. Rows are per UTC hour ×
   provider × model × issue × agent × session × `accountKey` × `storedPriced`
-  (stored cost above 0), kept 91 days; an hour that contains a local midnight
+  (stored cost above 0) × `advisor` (calls to an advisor model, PAN-7459), kept 91 days; an hour that contains a local midnight
   (half-hour time zones) is split into two rows, one per local day, so
   "today" is exact there too; a line without a parseable `ts` lands in
   hour -1, which every period counts. It does not
@@ -4467,6 +4489,23 @@ root renders so App's first tab is already `usage`.
   1 GB. They count only for the same file (inode), when it is not shorter than the kept offset, the 4 KB before
   that offset are the same, and the time zone and the days to keep are. Otherwise, or with more than 16 MB unread,
   the database worker reads every line (`rebuildUsageLedger`), never the main thread, unless the worker fails.
+  `KeptLedger.version` is 2 since PAN-7459: raise it when `fold` changes what a row holds.
+- **Cache-write durations** (PAN-7459). A row's `cacheWrite1h` is the part of `cacheWrite` written for 1 hour, and
+  `cacheWriteUnknown` the part of priced Claude lines that have no `cacheWrite1h` field. Above 0, after summing, the
+  page says "At least this much" and marks the day with `≥`; `getCostForIssueAggregate` applies the same rule in SQL
+  (`cost_events.cache_write_1h IS NULL`). A line with `correction: 'cache-ttl'` adds its `cost` and `cacheWrite1h`,
+  takes `cacheWriteKnown` off `cacheWriteUnknown`, and counts as no request.
+- **Correction of past Claude cost** (`src/lib/costs/claude-cost-correction.ts`, PAN-7459). `costReconcileSweep` with
+  `source: 'claude-correction'` runs last in a cost-reconcile tick, with every full sweep and while transcripts remain,
+  for at most 30 s. Unlike the other sources the worker writes to both stores itself. It never rewrites an event: it
+  adds the advisor calls, the requests of a recorded session that have no row, and one correction event per file, hour
+  and identity, then fills `cache_write_1h` and `context_tokens` of the old rows, then saves the file state (path
+  `claude-correction:<file>` in `cost_reconcile_file_state`). A correction event's id depends only on the file, its
+  start offset and the identity, so repeating a file adds nothing. But forks and some subagent transcripts repeat
+  request ids of another file, and only the filled columns keep that file from correcting them again. So before its
+  correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
+  file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
+  marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`

@@ -109,11 +109,11 @@ describe('a start of the server and its Deacon', () => {
     const ceilings = readCeilings();
     const sent = lives.quiet.received.filter(({ call }) => call?.caller === 'github-state').length;
     ceilings.set('quiet/github-state', sent - 1);
-    ceilings.delete('quiet/close-out');
+    ceilings.delete('quiet/quota-sampler');
     const over = overCeiling('quiet', lives.quiet, ceilings);
     expect(over).toHaveLength(2);
     expect(over.find((text) => text.startsWith('github-state'))).toMatch(new RegExp(`^github-state sent ${sent} requests in the quiet start, and its ceiling is ${sent - 1}:\\n  server: POST graphql .*query Pulse`));
-    expect(over.find((text) => text.startsWith('close-out'))).toMatch(/its ceiling is 0:\n {2}deacon: gh api graphql/);
+    expect(over.find((text) => text.startsWith('quota-sampler'))).toMatch(/its ceiling is 0:\n {2}server: gh api user/);
   });
 
   it.each(['cold', 'quiet', 'changed'] as const)('records each request once, under the caller and the process that sent it: %s', (name) => {

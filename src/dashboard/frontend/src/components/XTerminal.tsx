@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useRef, useCallback, useState, type ReactNode } from 'react';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
@@ -19,7 +19,8 @@ import { ensureDashboardSession } from '../lib/wsTransport';
 import { DashboardSessionUnauthorizedError } from '../lib/dashboardSessionError';
 import { parseTerminalControlFrame, TERMINAL_CONTROL_PREFIX, TERMINAL_PONG_MESSAGE } from './terminal/terminalControlFrames';
 import { attachWebLinks } from '../lib/terminalWebLinks';
-import { XTerminalStatusBanner, type XTerminalConnectionStatus as ConnectionStatus } from './XTerminalStatusBanner';
+import { XTerminalStatusBanner } from './XTerminalStatusBanner';
+import { decideTerminalClose, type TerminalConnectionStatus as ConnectionStatus } from '../lib/terminalCloseStatus';
 
 // xterm's ITheme keys are named identically to TerminalPalette's (PAN-4644),
 // so this is a direct pass-through — useTerminalPalette decides the colors.
@@ -79,10 +80,10 @@ interface XTerminalProps {
   wsPath?: string;
   /** PAN-6014: take focus on the first snapshot when lib/terminalFocusRequest names this key. */
   focusKey?: string;
+  /** PAN-7454: shown when the terminal is gone, such as a button that opens the conversation. */
+  wayOut?: ReactNode;
 }
 
-const SERVER_RESTARTING_CLOSE_CODE = 4503;
-const BACKEND_DOWN_CLOSE_CODE = 4504; // Herdr did not answer (PAN-7053)
 const SESSION_NOT_FOUND_RETRY_MS = 3_000; // the single retry of a 4404 (PAN-3921)
 
 // Context menu state
@@ -100,7 +101,7 @@ const CTRLV_PASTE_STORAGE_KEY = 'overdeck.terminal.ctrlVPaste';
 // Check if platform is Mac
 const isMac = navigator.platform.toLowerCase().includes('mac');
 
-export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: autoCopyProp, embedded, wsPath = '/ws/terminal', focusKey }: XTerminalProps) {
+export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: autoCopyProp, embedded, wsPath = '/ws/terminal', focusKey, wayOut }: XTerminalProps) {
   const focusKeyRef = useRef(focusKey);
   useEffect(() => { focusKeyRef.current = focusKey; }, [focusKey]);
   const isDark = useTheme((s) => s.resolvedTheme) !== 'light';
@@ -138,6 +139,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
   const connectionCleanupRef = useRef<(() => void) | null>(null);
   const reconnectPolicy = useRef<ReconnectPolicyState | null>(null);
   const sessionNotFoundRetried = useRef(false); // reset once data flows
+  const outputShownFor = useRef<string | null>(null); // the session whose output this terminal showed (PAN-7454)
   const [reconnectJitterMs] = useState(() => createReconnectJitter());
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connectRef = useRef<(() => void) | null>(null);
@@ -660,6 +662,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       reconnectPolicy.current = null;
       setStatusIfChanged('connected');
       if (!term) return;
+      if (data) outputShownFor.current = sessionName;
       if (DEBUG_TERMINAL) {
         console.log(`XTerminal-debug: WRITE len=${data.length}`);
       }
@@ -720,6 +723,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
             sendResizeIfNeeded();
           });
           reconnectPolicy.current = null;
+          if (control.data) outputShownFor.current = sessionName;
           setStatusIfChanged('connected');
           ws.send(JSON.stringify({ type: 'ready' }));
           profMark(sessionName, tProf, 'ready sent');
@@ -756,26 +760,26 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
       // socket or update disposed terminal state.
       if (!mountedRef.current) return;
 
-      // 4404 = session not found. Retry once (a respawn may still be bringing the pane up);
-      // a second 4404 in a row means the session is gone — retrying further just hammers the server.
-      if (event.code === 4404 && !sessionNotFoundRetried.current) {
+      const { status, next } = decideTerminalClose({
+        code: event.code,
+        reason: event.reason,
+        outputShown: outputShownFor.current === sessionName,
+        notFoundRetried: sessionNotFoundRetried.current,
+      });
+      // A 4404 is retried once (a respawn may still be bringing the pane up); a second
+      // one in a row means the session is gone — retrying further just hammers the server.
+      if (next === 'retry-once') {
         sessionNotFoundRetried.current = true;
-        setStatusIfChanged('reconnecting');
+        setStatusIfChanged(status);
         reconnectTimer.current = setTimeout(() => connect(), SESSION_NOT_FOUND_RETRY_MS);
         return;
       }
-      if (event.code === 4404) {
-        term!.writeln(`\r\n\x1b[33m● Session \x1b[1m${sessionName}\x1b[0m\x1b[33m has ended.\x1b[0m`);
-        setStatusIfChanged('ended'); // the first 4404 left "reconnecting" up, and nothing retries now (PAN-7053)
+      if (next === 'stop') {
+        if (status === 'ended') term!.writeln(`\r\n\x1b[33m● Session \x1b[1m${sessionName}\x1b[0m\x1b[33m has ended.\x1b[0m`);
+        setStatusIfChanged(status);
         onDisconnectRef.current?.();
         return;
       }
-
-      // 4503 = the dashboard is intentionally restarting. Retry with the same
-      // patient policy as an unexpected close, but tell the operator it is planned.
-      const retryStatus: ConnectionStatus = event.code === SERVER_RESTARTING_CLOSE_CODE
-        ? 'restarting'
-        : event.code === BACKEND_DOWN_CLOSE_CODE ? 'backend-down' : 'reconnecting';
 
       // For normal close (1000) or unexpected close, attempt reconnection.
       // The server sends 1000 when the PTY exits, which can happen if the
@@ -787,7 +791,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
 
       if (delay !== null) {
         policy.attempt += 1;
-        setStatusIfChanged(retryStatus);
+        setStatusIfChanged(status);
 
         reconnectTimer.current = setTimeout(() => {
           connect();
@@ -854,7 +858,10 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
     let cancelled = false;
     mountedRef.current = true;
     const timer = setTimeout(() => {
-      if (!cancelled) connect();
+      if (cancelled) return;
+      sessionNotFoundRetried.current = false; // another session starts with its own retry and no old message
+      setStatusIfChanged('connected');
+      connect();
     }, 0);
     return () => {
       cancelled = true;
@@ -920,7 +927,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
   const handleReconnect = () => {
     reconnectPolicy.current = null;
     sessionNotFoundRetried.current = false;
-    setStatusIfChanged('reconnecting');
+    setStatusIfChanged(connectionStatusRef.current === 'failed' ? 'reconnecting' : 'checking');
     connectRef.current?.();
   };
 
@@ -1006,7 +1013,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
         }}
       />
 
-      <XTerminalStatusBanner status={connectionStatus} onReconnect={handleReconnect} />
+      <XTerminalStatusBanner status={connectionStatus} onReconnect={handleReconnect} wayOut={wayOut} />
 
       {/* Context menu */}
       {contextMenu.visible && (

@@ -209,6 +209,31 @@ Running sessions keep their current Claude Code. No terminal session was
 created.
 ```
 
+#### Advisor
+
+Claude Code can give a session an
+[advisor](https://code.claude.com/docs/en/advisor): a stronger model that the
+session asks for a review. You turn it on with `advisorModel` in your
+`~/.claude/settings.json`, and Claude Code applies that setting to every session.
+Each advisor call reads the whole session without the prompt cache, so Overdeck
+turns the advisor off for its pipeline agents.
+
+- **With the advisor:** planning agents and conversations. Handoffs, lanes and
+  the Flywheel are conversations.
+- **Without the advisor:** work agents, item workers, review, test, UAT, strike,
+  ship, sequencer and knowledge agents, and the headless agent that resolves
+  merge conflicts for a UAT batch. A handoff that you start with `--role work`,
+  `review` or `test` counts as that pipeline agent.
+
+Overdeck sets `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` for the agents without the
+advisor. It never changes your settings file. Without `advisorModel`, nothing
+changes. An agent that runs when you update Overdeck changes at its next launch
+or resume.
+
+From January 5, 2027, Claude Code turns the advisor off by default. To keep it
+for planning agents and conversations after that date, set
+`CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` yourself.
+
 #### Automatic updates
 
 Overdeck keeps the coding-agent CLIs on this machine up to date by default. It

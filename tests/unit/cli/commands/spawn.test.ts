@@ -153,6 +153,15 @@ describe('pan spawn', () => {
     expect(started[0].spec.env).not.toHaveProperty('OVERDECK_AGENT_ID');
   });
 
+  it('starts a Claude Code item worker without the advisor (PAN-7479)', async () => {
+    await spawnCommand(
+      { issue: 'PAN-1', item: 'item-a', model: 'opus', harness: 'claude-code' },
+      { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree, env: {} },
+    );
+
+    expect(started[0].spec.env?.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBe('1');
+  });
+
   it('gives an item with a files_scope its own worktree under .swarm/', async () => {
     mocks.readPlan.mockReturnValue(plan({ files_scope: ['src/lib/**'] }));
     const createWorktree = vi.fn(async (workspacePath: string, itemId: string) => `${workspacePath}/.swarm/${itemId}`);

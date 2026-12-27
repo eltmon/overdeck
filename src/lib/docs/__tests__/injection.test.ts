@@ -190,6 +190,34 @@ describe('docs injection service', { timeout: 30_000 }, () => {
     expect(result.context).not.toContain('\n</overdeck-docs>\n\n');
   });
 
+  it('fits maxChars by dropping excerpts, then shortening the last one, and always closes the block (PAN-7461)', async () => {
+    const section = (name: string) => `## ${name}\n\n${`Pan harness docs explain ${name}. `.repeat(30)}\n`;
+    await buildFixtureIndex(`# Guide\n\n${section('alpha')}\n${section('beta')}\n${section('gamma')}`);
+    const config = docsConfig({ budget: { injectionRate: 5, turnWindow: 1 } });
+    const inject = (sessionId: string, maxChars?: number) =>
+      buildDocsInjectionContext({ prompt: 'pan harness docs', sessionId, config, paths, maxChars });
+    const count = (context: string | null) => context!.match(/^## docs\/guide\.md/gm)!.length;
+
+    const whole = await inject('whole');
+    expect(count(whole.context)).toBeGreaterThan(1);
+
+    const dropped = await inject('dropped', whole.context!.length - 1);
+    expect(dropped.context!.length).toBeLessThan(whole.context!.length);
+    expect(count(dropped.context)).toBe(count(whole.context) - 1);
+
+    const shortened = await inject('shortened', 700);
+    expect(shortened.context!.length).toBeLessThanOrEqual(700);
+    expect(count(shortened.context)).toBe(1);
+    for (const { context } of [dropped, shortened]) expect(context).toMatch(/\n````\n<\/overdeck-docs>$/);
+
+    const state = await readDocsBudgetState(paths);
+    const tokens = (id: string) => state.records[`session:${id}`]!.injections[0]!.tokens;
+    expect(tokens('shortened')).toBeLessThan(tokens('dropped'));
+    expect(tokens('dropped')).toBeLessThan(tokens('whole'));
+
+    expect(await inject('no-room', 50)).toEqual({ injected: false, context: null });
+  });
+
   it('does not advance the injection budget when a triggered query has no results', async () => {
     await buildFixtureIndex('# Guide\n\nUnrelated workspace setup.\n');
 
