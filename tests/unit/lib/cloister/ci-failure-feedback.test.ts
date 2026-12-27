@@ -12,6 +12,7 @@ import {
   resetCiFailureFeedbackStateForTests,
 } from '../../../../src/lib/cloister/ci-failure-feedback.js';
 import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
+import { currentGitHubEvent } from '../../../../src/lib/github-quota/event.js';
 import {
   verificationArtifactPath,
   writeVerificationArtifact,
@@ -502,17 +503,21 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     };
   }
 
+  /** PAN-7501: the event around each read of the pull request. */
+  const events: string[] = [];
+  const noteEvent = () => { const event = currentGitHubEvent(); events.push(`${event?.kind} ${event?.subject}`); };
+
   /** A red test job on `headSha`: the PR reader and `gh run list` both report it. */
   async function redHead(headSha: string) {
     tick();
     makeGhMocksForHead(headSha);
-    const readPrFacts = vi.fn(async () => facts({ headSha, checks: 'red', testChecks: 'red' }));
+    const readPrFacts = vi.fn(async () => { noteEvent(); return facts({ headSha, checks: 'red', testChecks: 'red' }); });
     return relayCiFailureFeedback({ ...relayOpts, headSha }, { readPrFacts });
   }
 
   async function greenHead(headSha: string, deps: Parameters<typeof recordCiTestGatePass>[1] = {}, prOverrides: Partial<PrFacts> = {}) {
     tick();
-    const readPrFacts = vi.fn(async () => facts({ headSha, checks: 'green', testChecks: 'green', ...prOverrides }));
+    const readPrFacts = vi.fn(async () => { noteEvent(); return facts({ headSha, checks: 'green', testChecks: 'green', ...prOverrides }); });
     return recordCiTestGatePass({ issueId: 'PAN-1801', headSha, headRef: 'feature/pan-1801', source: 'check_run:test' }, { readPrFacts, ...deps });
   }
 
@@ -545,6 +550,13 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
   afterEach(() => {
     vi.useRealTimers();
     rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('belongs to its event: a red check, or a test result (PAN-7501)', async () => {
+    events.length = 0;
+    await redHead('abc123def456');
+    await greenHead('abc123def456');
+    expect(events).toEqual(['red-check PAN-1801', 'test-result PAN-1801']);
   });
 
   it('records the failure, journals verification.failed { failedCheck: test, cycleCount }, and delivers it as verification feedback', async () => {

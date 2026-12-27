@@ -9,6 +9,7 @@
  * the rate-limited telemetry, as before.
  */
 import { startGitHubConnection } from '../../../lib/github-quota/connection.js';
+import { startEventRecords } from '../../../lib/github-quota/event-record.js';
 import { answerGhApiReadsInProcess } from '../../../lib/github-quota/run-gh.js';
 import { registerGitHubRateLimitedTelemetry, startGitHubQuotaTelemetry } from '../../../lib/telemetry/github-quota-telemetry.js';
 import { startGitHubSocket } from '../github-socket.js';
@@ -30,6 +31,7 @@ export function startGitHubQuotaServices(options: { readonly isPeerDashboard: bo
     startPrWebhookFreshness({ isPeerDashboard }),
     isPeerDashboard ? () => undefined : startGitHubQuotaPublisher(),
     isPeerDashboard ? () => undefined : startGitHubQuotaTelemetry(),
+    isPeerDashboard ? () => undefined : startEventRecords(),
     registerGitHubRateLimitedTelemetry(),
     startGitHubStateService({ isPeerDashboard }),
     startPrStateFreshness(),

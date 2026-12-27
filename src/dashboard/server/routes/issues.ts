@@ -81,6 +81,7 @@ import { isInternalAgentRequest, resolveRequestedStartedBy } from './agents/shar
 import { IssueLifecycle, type IssueState } from '../services/issue-lifecycle.js';
 import { LinearClient } from '../services/linear-client.js';
 import { GitHubClient, type GitHubClientError, type GitHubClientShape, type GitHubIssue } from '../services/github-client.js';
+import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { RallyClient } from '../services/rally-client.js';
 import { TrackerApiError } from '../services/typed-errors.js';
 import { killSession, listSessionNames } from '../../../lib/tmux.js';
@@ -384,14 +385,14 @@ const postIssueCompletePlanningRoute = HttpRouter.add(
     const eventStore = yield* EventStoreService;
     const linear = yield* LinearClient;
     const lifecycle = yield* IssueLifecycle;
-    return yield* Effect.promise(() => completePlanningForIssue({
+    return yield* Effect.promise(() => withGitHubEvent('planning', id.toUpperCase(), () => completePlanningForIssue({
       request,
       id,
       body,
       eventStore,
       linear,
       lifecycle,
-    }));
+    })));
   })),
 );
 

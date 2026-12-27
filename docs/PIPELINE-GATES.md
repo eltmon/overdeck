@@ -4005,7 +4005,7 @@ dashboard sees a note that `pan doctor` cleared on its next lookup.
 JSON line to `~/.overdeck/github-quota/ledger-<YYYYMMDDHH>.jsonl` (UTC hour):
 `{ ts, pid, kind: 'call' | 'sample', caller, pool, bucket, cost, estimated,
 outcome, remaining?, limit?, resetAt?, agent?, family?, op?, status?,
-notModified?, resource?, retryAfterSec?, at? }`. `family` is the endpoint family of
+notModified?, resource?, retryAfterSec?, at?, event? }`. `family` is the endpoint family of
 the call (`graphql`, `core`, `actions`, `checks`, `search` or `other`) and `op`
 names the operation without its ids: the `gh` subcommand pair (`pr view`) or
 the REST method plus a path template (`GET repos/:o/:r/actions/runs`). A REST
@@ -4013,7 +4013,8 @@ door also records the HTTP `status`, `notModified` for a 304, and the
 `x-ratelimit-resource` header as `resource`; a refusal records `retryAfterSec`
 (PAN-6698). `at` names the functions that led to the call, nearest first
 (`fetchIssuePullRequest<readPrFacts<getPrFacts<…`), because many share one
-`caller` (PAN-7476). The names stay in this local file: telemetry does not send
+`caller` (PAN-7476). `event` is the work it belongs to, as `close-out PAN-1`
+(PAN-7501, [GITHUB-STATE.md](GITHUB-STATE.md#work-and-its-ceilings)). The names stay in this local file: telemetry does not send
 them, and an agent's line has none. The agent `gh` shim records the same `family`, and as `op` the
 subcommand pair or, for any `gh api` call, just `api`. A line from an older
 process or agent shim has no `family`, and readers count it as `unknown`. Within one process,

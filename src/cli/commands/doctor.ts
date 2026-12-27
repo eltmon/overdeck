@@ -732,7 +732,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   checks.push(...await checkCodingAgentRows({ has: checkCommand })); // PAN-6202: coding agent, logins (PAN-4282 FR-24), Claude Code (PAN-4359)
   // PAN-5153: who acts on each GitHub owner; never crashes doctor.
   checks.push(...await (await import('./doctor-github-app.js')).checkGitHubAppRows()); // PAN-6896
-  checks.push(...await checkGitHubIdentityRows(), ...(await import('./doctor-github-quota.js')).checkGitHubStart()); // PAN-7438
+  checks.push(...await checkGitHubIdentityRows(), ...(await import('./doctor-github-quota.js')).checkGitHubRequests()); // PAN-7438, PAN-7501
   checks.push(...await checkGitHubDelegationRows());
   checks.push(...await checkBranchProtectionRows()); // PAN-5698: read-only; warns on an unprotected default branch
 
