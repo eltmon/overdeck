@@ -1,0 +1,256 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T06:31:35Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7546: The last looks of a busy start: a follow-up without its event, and main read twice"
+  },
+  "plan": {
+    "id": "pan-7546",
+    "title": "The last looks of a busy start: a follow-up without its event, and main read twice",
+    "status": "running",
+    "uid": "64f00900-6232-4f84-a005-6f3a3b38d9be",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T06:31:35Z",
+    "updated": "2026-12-27T06:31:35Z",
+    "references": [
+      {
+        "uri": "pan-75467546",
+        "label": "PAN-7546",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75467436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The busy start of 2026-12-27, 01:22 had 20 looks, and the budget would have refused 3. One was work of a merge that named none. The patrol of main read twice in a minute: a side workflow that had finished before stood in the CI record without a link, and #7536 takes a finished suite without a link for news each time anything in the record changes. And a project whose main moves every few minutes is asked at each start for the head of its branch, which the pulse has just brought.",
+      "Proposal": "The search for the next follow-up pull request opens after-merge. The patrol compares only the suites that changed since its last look, and knows the open runs by the id of their suite. The fill of the CI record takes the head of the branch from the local state when the repository has no CI workflow.",
+      "NonGoals": "- The read of a webhook about a suite of main stays: at 01:27 it was a new push, and somebody has to ask which commit has CI.\n- A red main is read at each change, and a merge asks live, as today.\n- What a follow-up pull request waits for does not change.\n- No new timer, store, setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "follow-up",
+        "title": "The search for the next pull request of an issue names its work",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T06:31:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7546",
+          "files_scope": [
+            "src/lib/cloister/follow-up-pr.ts",
+            "src/lib/cloister/__tests__/follow-up-pr.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/follow-up-pr.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/follow-up-pr.ts: startNextFollowUp reads the open pull requests in the event after-merge of the issue. The review that it may start is not part of it and opens its own event."
+        },
+        "items": [
+          {
+            "id": "follow-up.ac1",
+            "title": "Given a merged pull request of an issue, when the next one of the issue is looked for, then the read belongs to after-merge and the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "follow-up.ac2",
+            "title": "Given a review that starts for the next one, when it is started, then it is an event of its own, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "patrol",
+        "title": "The patrol compares only what changed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T06:31:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7546",
+          "files_scope": [
+            "src/lib/ci/red-main.ts",
+            "src/dashboard/server/services/red-main-watch.ts",
+            "src/dashboard/server/services/__tests__/red-main-watch.test.ts",
+            "src/dashboard/server/services/__tests__/main-runs-shared.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/red-main-watch.test.ts src/dashboard/server/services/__tests__/main-runs-shared.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/ci/red-main.ts: openSuites, the ids of the suites of unfinished runs, replaces openRuns. src/dashboard/server/services/red-main-watch.ts: while main is unfinished and not red, a finished suite is news only when it was not finished in the record of the last look and is one of openSuites, or when it failed. When an open run has no suite id, every newly finished suite is news."
+        },
+        "items": [
+          {
+            "id": "patrol.ac1",
+            "title": "Given a side workflow that stood finished in the record at the last look, when another entry of the record changes, then the patrol does not read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol.ac2",
+            "title": "Given the run of main ends, green or red, with or without a link in the record, when the patrol looks, then it reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol.ac3",
+            "title": "Given any suite that failed since the last look, when the patrol looks, then it reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fill",
+        "title": "The head of a branch without CI comes from the pulse",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T06:31:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7546",
+          "files_scope": [
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/lib/overdeck/__tests__/project-ci-fill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/project-ci-fill.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/overdeck/project-ci-fill.ts: when the local state names the workflows of the branch, and it is known that there is no ci.yml, the fill takes the sha of the local state instead of reading the branch. Only while nobody has a CI record yet, as for the head that the patrol read."
+        },
+        "items": [
+          {
+            "id": "fill.ac1",
+            "title": "Given a repository without ci.yml whose main moved, when its record is filled after a start, then the runs are read and the branch is not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fill.ac2",
+            "title": "Given a project whose CI runs on another branch, or a record that a webhook wrote, when it is filled, then the branch is read as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "pan doctor rounds the length of a start, and the docs follow",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T06:31:35Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7546",
+          "files_scope": [
+            "src/cli/commands/doctor-github-quota.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/NetworkSection.tsx",
+            "tests/unit/cli/doctor-github-quota.test.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7546.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-github-quota.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/cli/commands/doctor-github-quota.ts: startLength, and the same line in Settings, forgive a second, because the record of a whole start ends a millisecond early. docs/GITHUB-STATE.md, the parts about the patrol and the fill. changelog.d/pan-7546.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given a start whose record is 299,999 ms long, when pan doctor shows it, then it says 5 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for when the patrol reads a running main, then it names the changed suites",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "follow-up",
+        "to": "patrol",
+        "type": "blocks"
+      },
+      {
+        "from": "patrol",
+        "to": "fill",
+        "type": "blocks"
+      },
+      {
+        "from": "fill",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}
