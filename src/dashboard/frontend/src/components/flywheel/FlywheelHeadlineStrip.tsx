@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { FlywheelOrderBookSummary } from '@overdeck/contracts';
 
 import { trainTotals, useMergeTrainBoard } from '../merge-train/train/useMergeTrainBoard';
+import { useOpening } from '../../lib/useOpening';
 import { fetchFlywheelStats } from './FlywheelStatsPanel';
 
 const HEADLINE_WINDOW_DAYS = 30;
@@ -31,9 +32,10 @@ function Tile({ label, value, testId, title }: { label: string; value: string; t
 }
 
 export function FlywheelHeadlineStrip({ orderBook }: { orderBook: FlywheelOrderBookSummary | null }) {
+  const opening = useOpening();
   const statsQuery = useQuery({
     queryKey: ['flywheel', 'stats', HEADLINE_WINDOW_DAYS],
-    queryFn: () => fetchFlywheelStats(HEADLINE_WINDOW_DAYS),
+    queryFn: () => fetchFlywheelStats(HEADLINE_WINDOW_DAYS, opening()),
     refetchInterval: 60_000,
   });
   const { data: board } = useMergeTrainBoard({ active: true });

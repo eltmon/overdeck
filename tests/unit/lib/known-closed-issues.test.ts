@@ -35,7 +35,7 @@ const store = {
 const ask = vi.fn(async (_owner: string, _repo: string, numbers: number[]): Promise<State[]> =>
   numbers.map((number) => ({ number, state: github.states.get(number) ?? 'open' })));
 /** What a gather lists as open; whether that is proven is decided in `open-issue-list.ts`. */
-const open = (numbers: number[], provenComplete = true) => ({ numbers, provenComplete });
+const open = (numbers: number[], restsOnProven = true) => ({ numbers, restsOnProven });
 let disable: () => void;
 /** A new process: nothing in memory, the store kept. */
 const restart = () => { disable?.(); disable = enableIssueStateCache(); setKnownClosedStore(store); ask.mockClear(); };

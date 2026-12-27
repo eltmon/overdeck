@@ -15,6 +15,7 @@ import { useNeedsYouPolling } from '../lib/needsYouPush';
 import { Activity } from 'lucide-react';
 
 import { FlywheelConversationPane } from '../components/flywheel/FlywheelConversationPane';
+import { FlywheelGitHubPause } from '../components/flywheel/FlywheelGitHubPause';
 import { FlywheelHeadlineStrip } from '../components/flywheel/FlywheelHeadlineStrip';
 import { FlywheelOrderBookCard } from '../components/flywheel/FlywheelOrderBookCard';
 import { FlywheelReportPane, FlywheelStatePane } from '../components/flywheel/FlywheelStatePane';
@@ -191,6 +192,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
             {inFlightCountLabel(status)}
           </span>
         )}
+        <FlywheelGitHubPause nowMs={nowMs} />
         <div className="ml-auto flex flex-wrap items-center gap-4">
           <ToggleSwitch
             label="Auto-pickup"

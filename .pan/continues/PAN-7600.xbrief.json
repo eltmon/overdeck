@@ -1,0 +1,131 @@
+{
+  "version": "1",
+  "issueId": "PAN-7600",
+  "created": "2026-12-27T16:33:30Z",
+  "updated": "2026-12-27T16:54:36.345Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T16:54Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T16:54:36.344Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The Flywheel page is left with 0 to 2 requests in place of 9: none when nothing changed and the statistics are younger than an hour, one for the review threads when a pull request changed, one for the statistics when they are older. Once a day, and the first time ever, the statistics are read in full: about 5 requests.",
+      "recordedAt": "2026-12-27T16:33:30Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The header is a mark for the budget only. It gives no right that the session does not have.",
+      "recordedAt": "2026-12-27T16:33:30Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Expected: 9 looks fewer in a start like that of 11:16:31. The other five starts had no page of this kind in their first five minutes.",
+      "recordedAt": "2026-12-27T16:33:30Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A page sends the header for ever.",
+      "mitigation": "It is given for 5 seconds after a component appears. A test keeps a page open for an hour."
+    },
+    {
+      "id": "H2",
+      "summary": "Old numbers look like new ones.",
+      "mitigation": "The statistics say when they were made, and the next refresh of the page, 60 seconds later at most, has the new ones."
+    }
+  ],
+  "items": {
+    "opened": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "opened.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "opened.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "opened.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "opened.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "threads": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "threads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "threads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "threads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "threads.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "stats": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "stats.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "stats.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "stats.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "stats.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "stats.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:46:57.203Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T16:54:36Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7600\n\n# Review — PAN-7600\n## Verdict: CHANGES REQUESTED — kept review-thread counts are lost after a restart when the open PRs come back in another order, so threads.ac2 is not met\n## Context\n- Run ID: agent-pan-7600-review-16f5d84c\n- Manifest: .pan/review/agent-pan-7600-review-16f5d84c/context.json\n- Branch / workspace: feature/pan-7600, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7600 (PR #7628)\n- HEAD reviewed: 16f5d84c152b0d8cc1349845d4cd80af4b1d4562\n- Base / prior cycle SHA: 12d2dac2b268d5b1dc7c0e3c33cb51e56db05efa / none\n\n## Blocking Findings\n### [requirements] The kept thread counts depend on the order of the open PRs, and a restart changes that order — `src/lib/cloister/unresolved-threads.ts:116`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (threads.ac2: \"Given a restart and pull requests that did not change, when the board is read, then none is sent and the counts are shown\")\n- Trigger and changed-code connection: line 116 builds the mark with `JSON.stringify(open.map((pr) => [number, updatedAt]))`, in the order the local state gives. `KeptAnswers.get` (`src/lib/kept-answers.ts:50`) returns a value only for that exact string. The order is not stable:\n  - `GitHubStateStore.listOpenPrs` (`src/lib/github-state/store.ts:85`) returns the insertion order of a Map. A PR that changes keeps its position, and a new PR goes last.\n  - After a start the store is empty, and the first pulse inserts the open PRs by `UPDATED_AT DESC` (`src/lib/github-state/pulse.ts:69,87`, applied in `reader.ts` `#apply`). Saved state never enters the store (`saved.ts` header).\n  - So with two or more open PRs, once a PR other than the first in the list was updated, or a PR was opened, during the previous run, the order after the restart differs. That is the usual state of an active repository.\n- Expected: no question, and the kept counts at once.\n- Observed: `kept.get` misses. The board waits for a new question. If that question gets no answer (rate limit, network), the counts are empty and the `unresolved_conversations` blocker disappears, although the right counts are on disk. The docs say \"without an answer the last counts stay\".\n- Evidence: probe with the real `GitHubStateStore`, `KeptAnswers` and `listUnresolvedThreadCounts`, with `fetch` stubbed and a separate `OVERDECK_HOME`. Three open PRs, applied in the pulse's order. Nothing changed between the last thread read and the restart.\n\n  | PR 1 updated during the first run, before the read | thread question fails after the restart | order before → after | questions after restart | counts |\n  |---|---|---|---|---|\n  | no | no | 3,2,1 → 3,2,1 | 0 | all three |\n  | no | yes | 3,2,1 → 3,2,1 | 0 | all three |\n  | yes | no | 3,2,1 → 1,3,2 | **1** | all three |\n  | yes | yes | 3,2,1 → 1,3,2 | **1** | **none** |\n\n  Limit: the store was driven directly in the pulse's order. The full reader and a live dashboard restart were not run. The branch's restart test has one open PR, so it cannot show this.\n- Fix: sort the pairs by PR number before `JSON.stringify`. Add a restart test with at least two PRs that come back in another order.\n\n## Non-blocking Findings\n- `~` After a restart, a PR that really changed also makes the kept counts unreachable, because the mark differs. The board waits, and a failed question shows no counts. threads.ac3 and ac4 name no restart, and the branch's test expects a read here, so this does not block. Keeping the counts under a fixed mark, with `prs` inside the value, would solve this and the ordering of the lookup together (the sort is still needed for the \"same\" comparison).\n- `~` `docs/GITHUB-STATE.md` says that the Flywheel page asks at most two questions. A full read of the tickets is paged by 100. The PR text gives 431 tickets in 60 days, so about six requests on that day. The repository has 786 tickets with the label. The PR text says this; the doc should too.\n- `~` `src/lib/flywheel/substrate-issues.ts:125`: `retryAt` is not checked when nothing is known or the window is wider than the kept one. Without an answer, an open page asks again at each 60 s refresh. The old reader did the same.\n- `?` `askTogether` runs in the context of the first asker, and `boardCache` and `reading` share a running read. A person who opens the page while another tab's refresh is running can join a read that counts as a look. The window is short, and the budget refuses nothing today (`GITHUB_BUDGET_ENFORCED = false`).\n- `?` A thread event that arrived within 2 minutes after a read is not saved. After a restart in that time, the old count can stay for up to 30 minutes. The board only displays it.\n- `?` Two concurrent ticket reads (narrow and wide window) can finish in either order, and the narrow one can replace the wide state. The next wide request reads again.\n- Specification note: the plan's `verify_commands` name `unresolved-threads-batch.test.ts` and `substrate-issues.test.ts`, which do not exist. The tests are in `unresolved-threads.test.ts` and `tests/unit/lib/flywheel/substrate-issue-list.test.ts`.\n- CodeRabbit: no findings (skipped). Semgrep: absent.\n\n## Coverage\nChanged files, all reviewed:\n- `unresolved-threads.ts`: blocker above. Its only production reader is the board; the merge gate does not use it.\n- `substrate-issues.ts`, `substrate-stats.ts`, `contracts/flywheel-stats.ts`: ok, notes above.\n- `kept-answers.ts`, `kept-answers-start.ts`: ok; peers do not write.\n- `operator-lane-layer.ts`, `network-call.ts`: ok; one fixed `since` for each request, and the lane is kept.\n- `merge-train-board.ts`, `mergeTrainApi.ts`, `useMergeTrainBoard.ts`, `useReleaseStatus.ts`, `FlywheelHeadlineStrip.tsx`, `FlywheelStatsPanel.tsx`, `useOpening.ts`: ok. The effect of `useOpening` runs before the one of `useQuery`, so a key change is marked.\n- Tests (`FlywheelStatsPanel`, `useOpening`, `operator-lane-layer`, `github-reads-on-change`, `unresolved-threads`, `substrate-issue-list`): reviewed; gap named in the blocker.\n- `docs/FLYWHEEL.md`, `docs/GITHUB-STATE.md`, `docs/MERGE-TRAIN.md`, `changelog.d/pan-7600.md`: reviewed.\n- `.pan/specs`, `.pan/continues`: planning artifacts, read for the criteria.\n\nDimensions:\n- Correctness: one blocker.\n- Security: the header gives no right. `resolveRequestCredential` decides the kind; `token`, `internal-token`, `machine`, `connector` and no credential change nothing. Repository names go into the query through `JSON.stringify`.\n- Performance: fewer requests; no blocking work beyond the existing one-time synchronous load of a kept file.\n- Requirements and UX: matrix below. No flag or setting was added.\n\n| AC | Result | Evidence |\n|---|---|---|\n| opened.ac1 | met | `operator-lane-layer.test.ts`, `useOpening.test.tsx`; `budget.ts:79` |\n| opened.ac2 | met | `useOpening.test.tsx`, one hour open; the mark depends only on the page's own clock |\n| opened.ac3 | met | `useOpening.test.tsx`, `FlywheelStatsPanel.test.tsx` |\n| opened.ac4 | met | `operator-lane-layer.test.ts`, five kinds |\n| threads.ac1 | met | `unresolved-threads.test.ts`; live query with three repositories, cost 1 |\n| threads.ac2 | **unmet** | blocker above |\n| threads.ac3 | met while the server runs | code path at lines 121-133; after a restart see the first note |\n| threads.ac4 | met while the server runs | test; a live query with one missing repository answered for the others |\n| stats.ac1 to ac5 | met | `substrate-issue-list.test.ts`; live query accepts `since: null` |\n| words.ac1, words.ac2 | met | docs and changelog read |\n\n## Verification\n- Focused server tests (5 files): 53 passed.\n- Focused frontend tests (4 files): 22 passed.\n- `second-start` and `github-consumers-hour`: 26 passed.\n- `merge-train-board.test.ts`: 50 passed.\n- `npm run lint:effect-diagnostics`: passed, none new.\n- React Compiler coverage check: passed.\n- Two read-only GraphQL queries against GitHub with the shapes of the new queries: accepted, cost 1 each.\n- Not run: the full suite and `npm run typecheck` (CI and the verification gate). CI when looked at once: `dist` and `integrations` passed, lint, build and test jobs pending, so unverified.\n- Not checked: a running dashboard.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7600/.pan/review/agent-pan-7600-review-16f5d84c/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7600 -m \"Fixed review issues\"`"
+    }
+  ]
+}

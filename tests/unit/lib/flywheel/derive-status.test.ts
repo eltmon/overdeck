@@ -1,8 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackendPane, DerivedIssueState, OrderBook } from '@overdeck/contracts';
 
 import { deriveFlywheelStatus, freshnessFor, selectOpenStrikePr, type DeriveFlywheelStatusDeps } from '../../../../src/lib/flywheel/derive-status.js';
 import type { ActiveOrderBookView } from '../../../../src/lib/flywheel/order-book-summary.js';
+import { recordGitHubRefusal } from '../../../../src/lib/github-quota/pause-gate.js';
 import type { LegacyConversation } from '../../../../src/lib/overdeck/conversations.js';
 import { listPanesWithBackend, loadIssueStatesForProject, readIssueFromTracker } from '../../../../src/lib/overdeck/derived-issue-state.js';
 
@@ -903,13 +907,13 @@ describe('github (PAN-6698 FR-22)', () => {
   const OLDER = 'b'.repeat(40);
   const github = async (overrides: DeriveFlywheelStatusDeps) => (await deriveFlywheelStatus({ deps: baseDeps(overrides) })).github;
 
-  it('carries the active pauses, no throttles yet, and the newest decisive CI result over a running head', async () => {
+  it('carries the active pauses and the newest decisive CI result over a running head', async () => {
     const pause = { pool: 'user', bucket: 'rest', family: 'actions', kind: 'secondary', caller: 'agent', since: '2026-09-23T09:59:00.000Z', until: '2026-09-23T10:01:00.000Z' } as const;
     const readCiState = vi.fn(async () => ({
       sha: HEAD, suites: [{ status: 'in_progress', isCi: true }], verdict: { sha: OLDER, conclusion: 'success', at: '2026-09-23T09:30:00.000Z' }, observedAt: '2026-09-23T09:59:00.000Z',
     }));
     expect(await github({ readGitHubPauses: () => [pause], readCiState })).toEqual({
-      pauses: [pause], throttles: [], mainCi: { headSha: OLDER, status: 'completed', conclusion: 'success', observedAt: '2026-09-23T09:30:00.000Z' },
+      pauses: [pause], mainCi: { headSha: OLDER, status: 'completed', conclusion: 'success', observedAt: '2026-09-23T09:30:00.000Z' },
     });
     expect(readCiState).toHaveBeenCalledWith('/repos/overdeck');
   });
@@ -919,9 +923,31 @@ describe('github (PAN-6698 FR-22)', () => {
     expect((await github({ readCiState }))?.mainCi).toEqual({ headSha: HEAD, status: 'in_progress', conclusion: null, observedAt: '2026-09-23T09:59:00.000Z' });
   });
 
+  it('lists a burst pause from the real pause file while it runs (PAN-7626)', async () => {
+    const originalHome = process.env.OVERDECK_HOME;
+    const home = mkdtempSync(join(tmpdir(), 'pan-flywheel-pauses-'));
+    process.env.OVERDECK_HOME = home;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const pauses = async () => (await github({ readGitHubPauses: undefined }))?.pauses;
+      expect(await pauses()).toEqual([]);
+
+      await recordGitHubRefusal({ pool: 'user', bucket: 'rest', caller: 'agent', refusal: { kind: 'secondary', family: 'actions', retryAfterSec: 60 } });
+      expect(await pauses()).toMatchObject([{ pool: 'user', bucket: 'rest', family: 'actions', kind: 'secondary' }]);
+
+      vi.advanceTimersByTime(61_000);
+      expect(await pauses()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+      else process.env.OVERDECK_HOME = originalHome;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('a failed read leaves the status standing with unknown facts', async () => {
     const fail = async () => { throw new Error('ECONNREFUSED'); };
-    expect(await github({ readCiState: fail, readGitHubPauses: fail })).toEqual({ pauses: [], throttles: [], mainCi: null });
+    expect(await github({ readCiState: fail, readGitHubPauses: fail })).toStrictEqual({ pauses: [], mainCi: null });
   });
 });
 

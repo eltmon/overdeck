@@ -1,7 +1,12 @@
 /** PAN-7396: an operator's action runs in the foreground lane; polling, webhooks and hooks do not. */
 import { Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const credential = vi.hoisted(() => ({ kind: null as string | null }));
+vi.mock('../routes/dashboard-auth.js', async (original) => ({
+  ...(await original<typeof import('../routes/dashboard-auth.js')>()), resolveRequestCredential: () => (credential.kind === null ? null : { kind: credential.kind }),
+}));
 
 import { currentNetworkLane, isDeliberate } from '../../../lib/network/network-call.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -34,10 +39,31 @@ const web = HttpRouter.toWebHandler(Layer.mergeAll(
 ), { disableLogger: true });
 afterEach(() => web.dispose());
 
-const lanes = async (method: string, path: string) => {
-  const response = await web.handler(new Request(`http://dashboard.test${path}`, { method }));
+const lanes = async (method: string, path: string, headers: Record<string, string> = {}) => {
+  const response = await web.handler(new Request(`http://dashboard.test${path}`, { method, headers }));
   return (await response.json() as { lanes: string[] }).lanes;
 };
+
+describe('a page that a person opens (PAN-7600)', () => {
+  const OPENED = { 'x-overdeck-opened': '1' };
+
+  it.each(['root-session', 'device', 'member', 'phone'])('counts as asked for with a %s, in the lane it has', async (kind) => {
+    credential.kind = kind;
+    expect(await lanes('GET', '/api/x', OPENED)).toEqual(['none, deliberate']);
+    expect(await lanes('GET', '/api/x')).toEqual(['none']);
+  });
+
+  it.each(['token', 'internal-token', 'machine', 'connector', null])('is nothing with the header alone: %s', async (kind) => {
+    credential.kind = kind;
+    expect(await lanes('GET', '/api/x', OPENED)).toEqual(['none']);
+  });
+
+  it('does not reach the refresh of another page that runs at the same time', async () => {
+    credential.kind = 'root-session';
+    const answers = await Promise.all(Array.from({ length: 8 }, (_, i) => lanes('GET', '/api/x', i % 2 === 0 ? OPENED : {})));
+    expect(answers).toEqual(answers.map((_, i) => [i % 2 === 0 ? 'none, deliberate' : 'none']));
+  });
+});
 
 describe('operatorLaneLayer', () => {
   it('keeps the lanes of requests that run at the same time apart', async () => {

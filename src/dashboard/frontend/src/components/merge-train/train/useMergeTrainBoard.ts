@@ -18,6 +18,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
+import { useOpening } from '../../../lib/useOpening';
 import { MergeTrainRequestError, fetchJson } from '../mergeTrainApi';
 import type { BoardProject, MergeStepKey, MergeTrainBoard, UatGenerationPayload } from './boardTypes';
 
@@ -63,9 +64,10 @@ export function normalizeBoard(raw: unknown): MergeTrainBoard {
 }
 
 export function useMergeTrainBoard({ projectKey, active }: { projectKey?: string; active: boolean }) {
+  const opening = useOpening(projectKey);
   return useQuery({
     queryKey: boardQueryKey(projectKey),
-    queryFn: async () => normalizeBoard(await fetchJson<unknown>(boardUrl(projectKey))),
+    queryFn: async () => normalizeBoard(await fetchJson<unknown>(boardUrl(projectKey), opening())),
     refetchInterval: active ? 15_000 : false,
   });
 }

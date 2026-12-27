@@ -76,7 +76,7 @@ The door sorts each call; the first match wins:
 
 | Class | When | Refused over the budget? | Takes a place? |
 |---|---|---|---|
-| `deliberate` | an operator's action or opened page (`withDeliberateLane`, for 10 minutes), what an agent or a `pan` command asks a route of `github-state.ts` for (`asAsked`), except what the reader sends for it, the last check before a conversation is told that the checks it watches passed, or the caller is `agent` or `cli` | never | no, counted beside the others |
+| `deliberate` | an operator's action (`withDeliberateLane`, for 10 minutes), a page that a person [opens](#a-page-that-a-person-opens), what an agent or a `pan` command asks a route of `github-state.ts` for (`asAsked`), except what the reader sends for it, the last check before a conversation is told that the checks it watches passed, or the caller is `agent` or `cli` | never | no, counted beside the others |
 | `write` | it changes something | never: the decision is already taken | no |
 | `work` | it is a read of a piece of work, see [Work and its ceilings](#work-and-its-ceilings) | never | no |
 | `pulse` | lane `pulse` | when no place is left | yes |
@@ -286,7 +286,7 @@ What was known before the stop is still true until the pulse says that something
   | A `check_suite` event | the ring of commits, else it reads (`ciHeadForSuite`) |
   | A merge, a run that is started again | reads live |
 
-- An `issues` or `issue_comment` event carries the whole ticket, so the issue list and the lists of the pipeline take it over at once (PAN-7574, `src/lib/github-state/issue-events.ts`). **It is shown, but confirms nothing:** when the event about one ticket got lost and one about another came after it, the newest change looks complete. So each list keeps the time of its last read, and asks what changed since then 15 minutes after the first change that no read confirmed. Steady events cannot push that read away. A lost event shows then. The lists are read at once, as before, when the pulse names a change that no event brought, after a deleted or moved ticket, after two events of the same second that differ, and after a time without network or a restart. A list that rests on events is not proven complete, and what closes or merges asks GitHub for its one ticket.
+- An `issues` or `issue_comment` event carries the whole ticket, so the issue list and the lists of the pipeline take it over at once (PAN-7574, `src/lib/github-state/issue-events.ts`). **It is shown, but confirms nothing:** when the event about one ticket got lost and one about another came after it, the newest change looks complete. So each list keeps the time of its last read, and asks what changed since then 15 minutes after the first change that no read confirmed. Steady events cannot push that read away. A lost event shows then. The lists are read at once, as before, when the pulse names a change that no event brought, after a deleted or moved ticket, after two events of the same second that differ, and after a time without network or a restart. A list that rests on events is not proven complete, and what closes or merges asks GitHub for its one ticket. It is still enough for the tickets that GitHub itself named closed (`restsOnProven`, PAN-7621): one that such a list lacks is not asked about again. Before, one changed ticket made the pipeline ask for all closed ones that have a branch, 207 here. The price: a ticket that is reopened, and whose event is lost, can show as closed for up to 15 minutes. Only a list that was cut off proves nothing.
 - What a `workflow_run` event said is not asked for (PAN-7561). It names the file, the commit, the suite and the state of a run, and the ring of commits (`commit-ring.ts`) keeps them. `ciHeadForSuite` takes the commit that has CI from there once it knows the workflow of the suite. While webhooks arrive, the reader reads the runs of main after its first read only when a suite is unknown, or when the events and the pulse do not say the same about the newest commit (`eventsAgree`), as after a lost event. A merge still asks live, and the watch of a red main reads by itself.
 - After a merge the entry `merge.completed` asks for no pulse once a webhook said that the pull request is merged: the pulse for the new `mergeable` of the others comes anyway (PAN-7561).
 - Which issues changed comes from the question of the pipeline membership, which asks for the changes since its last one. Answers that follow each other make one stretch of time. A gap, a moment before the stretch, and an answer older than the newest change are "not known", and then everything is read (PAN-7496).
@@ -311,6 +311,17 @@ Page rules:
 
 - A page asks the server for something GitHub must answer when it is opened, when it is looked at again, and after a pushed change, at most once a minute (`lib/forgeRead.ts`). Never on a timer, except once a minute for one thing the operator is watching finish, such as a running release. Known exceptions: an open epic makes the server read its tracker about once a minute (`services/epic-read.ts`), and an open issue or workspace page makes it ask for the pull request's URL at most every 30 seconds (`getMrUrlAsync` in `routes/workspaces/workspace-data.ts`).
 - An answer with `error` is a failed read. The page keeps the last answer, or says that it does not know.
+
+### A page that a person opens
+
+Its first requests count as asked for, so the budget never refuses what they ask of GitHub (PAN-7600). What the open page refreshes by itself is a look, also after a restart of the server.
+
+- **In the page:** `useOpening(key)` (`src/dashboard/frontend/src/lib/useOpening.ts`) gives the header `x-overdeck-opened: 1` for 5 seconds after the component appeared or its `key` changed, such as another time window. Hand it to the request: `fetch(url, opening())`.
+- **In the server:** `operator-lane-layer.ts` believes the header only for a `GET` from a session of a person (`root-session`, `device`, `member`, `phone`). From an agent or a program it changes nothing. The call keeps its lane and gets no right.
+- **Asked for is no licence.** What is known is shown at once, and only what changed is asked for. The Flywheel page asks at most two questions, and none when nothing changed. Once a day it asks about six, because all tickets are read then:
+  - The open review threads of all repositories are one question (`unresolved-threads.ts`). They are read again after a pull request changed or a thread event came, and else after 30 minutes. The last counts are shown until the new ones are there.
+  - The tickets of its statistics (`substrate-issues.ts`) are good for an hour. Then one question brings those that changed. All are read once a day and for a wider time window, 100 in each request.
+  - Both are kept over a restart (`pages`). Without an answer the last ones stay, and the statistics say when their tickets were checked once that is more than an hour ago.
 - The quota panel asks `GET /api/github-quota` once, when it is opened. That makes the server read limits that no response header has shown for an hour.
 
 ## Switching it off
