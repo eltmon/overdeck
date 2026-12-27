@@ -13,7 +13,7 @@
  * never an instruction and never proof.
  */
 import { runGh } from '../github-quota/run-gh.js';
-import { lookupPullRequestNumberForBranch } from '../github-pr-lookup.js';
+import { lookupPullRequestNumberForBranch, type ListBranchPullRequests } from '../github-pr-lookup.js';
 import { buildTrackerTextEnvelope } from '../tracker/untrusted-text.js';
 import { truncateWellFormed } from '../well-formed-text.js';
 import { resolveOwnerRepo } from './coderabbit-ingestion.js';
@@ -41,14 +41,21 @@ export interface AuthorRepliesDeps {
   overdeckLogins: () => Promise<readonly string[]>;
 }
 
-const defaultDeps: AuthorRepliesDeps = {
+/** What the caller has read already: the repository of the checkout, and the pull requests of a branch. */
+export interface KnownPullRequests {
+  repository?: () => ReturnType<typeof resolveOwnerRepo>;
+  listPullRequests?: ListBranchPullRequests;
+}
+
+const pullRequestOf = ({ repository, listPullRequests }: KnownPullRequests): AuthorRepliesDeps['pullRequest'] => async (repoDir, branch) => {
+  const found = await (repository ? repository() : resolveOwnerRepo(repoDir));
+  if (!found) throw new Error(`no GitHub repository could be read for ${repoDir}`);
+  const number = await lookupPullRequestNumberForBranch(found.owner, found.repo, branch, listPullRequests);
+  return number ? { repo: `${found.owner}/${found.repo}`, number } : null;
+};
+
+const defaultDeps: Omit<AuthorRepliesDeps, 'pullRequest'> = {
   gh: async (args) => (await runGh(args, { caller: 'review', timeout: 15_000, maxBuffer: 8 * 1024 * 1024 })).stdout,
-  pullRequest: async (repoDir, branch) => {
-    const found = await resolveOwnerRepo(repoDir);
-    if (!found) throw new Error(`no GitHub repository could be read for ${repoDir}`);
-    const number = await lookupPullRequestNumberForBranch(found.owner, found.repo, branch);
-    return number ? { repo: `${found.owner}/${found.repo}`, number } : null;
-  },
   // An incomplete list would leave a reply out without a word.
   overdeckLogins: () => defaultOverdeckLogins({ requireComplete: true }),
 };
@@ -63,8 +70,8 @@ const sameAccount = (a: Account | null, b: Account | null): boolean =>
  * Null when no verdict was given yet, so there is nothing to reply to. `repoDir` is the checkout with the
  * branch, which is not the workspace itself in a project with several repositories. Never throws.
  */
-export async function readAuthorReplies(workspace: string, repoDir: string, branch: string, overrides: Partial<AuthorRepliesDeps> = {}): Promise<AuthorReplies | null> {
-  const deps: AuthorRepliesDeps = { ...defaultDeps, ...overrides };
+export async function readAuthorReplies(workspace: string, repoDir: string, branch: string, overrides: Partial<AuthorRepliesDeps> & KnownPullRequests = {}): Promise<AuthorReplies | null> {
+  const deps: AuthorRepliesDeps = { ...defaultDeps, pullRequest: pullRequestOf(overrides), ...overrides };
   const since = readPipelineJournal(workspace).findLast((entry) => entry.type === 'review.verdict')?.at;
   if (!since) return null;
   try {
