@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6605",
   "created": "2026-12-27T23:22:04.535Z",
-  "updated": "2026-12-27T23:23:27.385Z",
+  "updated": "2026-12-27T23:23:28.753Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "core-pattern.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T23:23:27.384Z"
+    },
+    "pipeline-readers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6605",
+      "claimedAt": "2026-12-27T23:23:28.753Z"
     }
   }
 }
