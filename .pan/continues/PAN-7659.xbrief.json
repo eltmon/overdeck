@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7659",
   "created": "2026-12-27T20:54:59Z",
-  "updated": "2026-12-27T20:54:59Z",
+  "updated": "2026-12-27T21:40:15.892Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -27,46 +27,60 @@
   ],
   "items": {
     "goes-on": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "goes-on.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "goes-on.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "goes-on.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "own-wait": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "own-wait.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "own-wait.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "own-wait.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "no-drop": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "no-drop.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "no-drop.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "words": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "words.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     },
     "words.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:40:15.891Z"
     }
   }
 }
