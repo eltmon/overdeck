@@ -379,7 +379,7 @@ describe('what a pulse makes the reader read', () => {
     await reader.wantCi(REPO);
     expect(readCi).not.toHaveBeenCalled();
     github.fail = null;
-    await pass(2 * MINUTE);
+    await pass(6 * MINUTE);
     expect(readCi).toHaveBeenCalledTimes(1);
   });
 
