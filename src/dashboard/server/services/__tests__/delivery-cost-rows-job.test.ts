@@ -78,6 +78,8 @@ describe('listDeliveryCostRowsJob with the day rollup (PAN-7371)', () => {
     ['at the last millisecond of a day', D1 + 2 * DAY - 1, D1 + 4 * DAY + 23 * HOUR],
     ['before every row', 0, D1 + 5 * DAY],
     ['on the day it ends', D1 + 4 * DAY + 4 * HOUR, D1 + 4 * DAY + 16 * HOUR],
+    ['inside a day, before later rows of its last day', D1 + 13 * HOUR, D1 + 3 * DAY + 13 * HOUR],
+    ['on the day before it ends', D1 + 2 * DAY + 5 * HOUR, D1 + 3 * DAY + 13 * HOUR],
   ])('answers the same rows for a window that starts %s', (_name, startMs, endMs) => {
     const queries = [['PAN'], ['PAN', 'MIN'], ['F'], []].map((prefixes) => ({ prefixes, startMs, endMs }));
     const without = queries.map((query) => sorted(listDeliveryCostRowsJob(query, db)));
@@ -89,7 +91,7 @@ describe('listDeliveryCostRowsJob with the day rollup (PAN-7371)', () => {
   it('reads the later days from the rollup', () => {
     ensureCostIssueDayRollup(db);
     db.prepare("UPDATE cost_issue_day_rollup SET cost = 100 WHERE issue_key = 'MIN-2' AND day = ?").run(D1 / DAY + 2);
-    const rows = listDeliveryCostRowsJob({ prefixes: ['MIN'], startMs: D1 + 2 * DAY - 1, endMs: D1 + 3 * DAY - 1 }, db);
+    const rows = listDeliveryCostRowsJob({ prefixes: ['MIN'], startMs: D1 + 2 * DAY - 1, endMs: D1 + 3 * DAY }, db);
     expect(rows.map((row) => row.cost)).toEqual([100]);
   });
 });

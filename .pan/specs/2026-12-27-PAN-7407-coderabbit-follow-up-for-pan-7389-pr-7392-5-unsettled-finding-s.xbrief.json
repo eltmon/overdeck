@@ -1,0 +1,295 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T12:01:23.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7407: CodeRabbit follow-up for PAN-7389 (PR #7392): 5 unsettled finding(s)",
+    "updated": "2026-12-27T12:01:51.508Z"
+  },
+  "plan": {
+    "id": "pan-7407",
+    "title": "CodeRabbit follow-up for PAN-7389 (PR #7392): 5 unsettled finding(s)",
+    "status": "running",
+    "uid": "3e8f1f11-e4a6-4313-89d6-f235de93a192",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T12:01:23.000Z",
+    "updated": "2026-12-27T12:01:51.508Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7407",
+        "label": "PAN-7407",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7392",
+        "label": "PR #7392",
+        "type": "pull-request"
+      }
+    ],
+    "tags": [
+      "delivery-metrics",
+      "coderabbit",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "PR #7392 merged with five open CodeRabbit findings on the delivery metrics: four are correct, and one was already fixed on main by #7404.",
+      "Proposal": "Fix the four in three small commits, close the fifth with its reason, and answer all five review threads.",
+      "NonGoals": "- No change to src/dashboard/server/__tests__/delivery-metrics-route.test.ts: finding 2 is already fixed on main by #7404\n- No change to src/lib/cloister/factory-release-git.ts and none to cost_issue_day_rollup, its triggers or its fill\n- No new setting, flag, route or contract field, and no new version of the kept answer file\n- No change to the \"Working out the delivery metrics for the first time\" state: it does not show the pending line\n- The Work search does not filter the pending count\n- No handling of a clone that is made shallow between the two git calls of one read\n- No change to how CodeRabbit findings are delivered to agents"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Close finding 2 without a code change",
+        "rationale": "The recorder on main already wraps the promisified form (f337eb696ae, #7404)."
+      },
+      {
+        "summary": "Fix finding 4 instead of closing it as rare",
+        "rationale": "PRD D-2: it costs no extra process and a few lines, and a user's project can be a shallow clone."
+      },
+      {
+        "summary": "Read the log by commit instead of asking for the tip again",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "Read the last day from cost_events, against PAN-7371 WI-1",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "Show one shared pending line in the empty state, without the section heading",
+        "rationale": "PRD D-4."
+      }
+    ],
+    "items": [
+      {
+        "id": "merge-reader",
+        "title": "Kept merges belong to their commit and to whole history (F4, F5)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T12:01:23.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7407",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-source-reuse.ts",
+            "src/dashboard/server/services/__tests__/delivery-source-reuse.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-source-reuse.test.ts src/dashboard/server/services/__tests__/delivery-attempts.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "delivery-source-reuse.test.ts passes, with the two new cases",
+            "delivery-attempts.test.ts passes unchanged",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7407.md: read the log from the commit rev-parse gave, and neither use nor keep a list in a shallow clone."
+        },
+        "items": [
+          {
+            "id": "merge-reader.ac1",
+            "title": "Given the branch moves from commit A to B after the reader asked for the tip and before git log runs, when the reader answers, then it returns the merges of A, and a later read at A returns the merges of A again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-reader.ac2",
+            "title": "Given a shallow clone, when the reader is asked twice at the same tip, then each read runs git log and returns only the merges the clone holds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-reader.ac3",
+            "title": "Given that clone is unshallowed and its tip stays the same, when the reader is asked again, then it returns all merges since the start, and the read after that one runs no git log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-reader.ac4",
+            "title": "Given a whole clone with an unchanged tip, a missing origin/<base>, an unknown branch or a base that starts with a dash, when the reader is asked, then the existing cases of delivery-source-reuse.test.ts pass without a changed assertion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-reader.ac5",
+            "title": "The Merge time row in docs/DASHBOARD-ARCHITECTURE.md shows that the reader returns the log of the commit it asked for and that a shallow clone runs git log at every refresh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-last-day",
+        "title": "Cost ends at endMs with the day rollup too (F3)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T12:01:23.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7407",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-cost-rows-job.ts",
+            "src/dashboard/server/services/__tests__/delivery-cost-rows-job.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-cost-rows-job.test.ts src/dashboard/server/services/__tests__/dashboard-db-task-worker-boot.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "delivery-cost-rows-job.test.ts passes, with the two new windows",
+            "dashboard-db-task-worker-boot.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7407.md: read the first and the last day of the window from cost_events and only the whole days between them from the rollup."
+        },
+        "items": [
+          {
+            "id": "cost-last-day.ac1",
+            "title": "Given cost events after endMs on the last day of a window of several days, when listDeliveryCostRowsJob runs with the rollup installed, then it returns the same rows as without the rollup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-last-day.ac2",
+            "title": "Given a window whose last day directly follows its first day, with cost events after endMs, when the job runs with the rollup installed, then it returns the same rows as without the rollup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-last-day.ac3",
+            "title": "Given a window that starts and ends on one day, when the job runs with the rollup installed, then it returns each event's cost once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-last-day.ac4",
+            "title": "Given a whole day between the first and the last day, when the job runs with the rollup installed, then it returns that day's cost from cost_issue_day_rollup, shown by the changed rollup row in the existing test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-last-day.ac5",
+            "title": "The Cost row in docs/DASHBOARD-ARCHITECTURE.md and the comments in delivery-cost-rows-job.ts show that the job returns both end days from cost_events, and no text there says that the last day is not cut at endMs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "empty-pending",
+        "title": "The empty state names the merges still being measured (F1)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T12:01:23.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7407",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx",
+            "src/dashboard/frontend/src/components/delivery-steps.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DeliveryMetricsPanel.test.tsx",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-7407.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/__tests__/DeliveryMetricsPanel.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "DeliveryMetricsPanel.test.tsx passes, with the new case",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7407.md: share the pending line between Where the time goes and the empty state."
+        },
+        "items": [
+          {
+            "id": "empty-pending.ac1",
+            "title": "Given a ready answer without attempts and timelinesPending 2, when the panel renders, then it shows \"No delivery activity in the last 30 days.\" and \"2 merged pull requests are still being measured.\" and no \"Where the time goes\" section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "empty-pending.ac2",
+            "title": "Given a ready answer without attempts and timelinesPending 0 or absent, when the panel renders, then it shows only the \"No delivery activity\" text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "empty-pending.ac3",
+            "title": "Given a ready answer with attempts, when the panel renders, then \"Where the time goes\" shows the pending line exactly once with its present text and test id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "empty-pending.ac4",
+            "title": "features/dashboard-views.mdx states that the panel also shows the pending line below \"No delivery activity\", and changelog.d/pan-7407.md holds one Fixed bullet about it that links #7407",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "merge-reader",
+        "to": "cost-last-day",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7407-coderabbit-follow-up-for-pan-7389-pr-7392-5-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

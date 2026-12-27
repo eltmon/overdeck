@@ -367,6 +367,22 @@ describe('DeliveryMetricsPanel: the age of the numbers (PAN-7371)', () => {
     expect(screen.getByTestId('delivery-steps-weeks')).toBeInTheDocument();
   });
 
+  it('counts the merged pull requests still being measured when there is no activity', async () => {
+    answers(() => json(kept({ timelinesPending: 2 }, [])));
+    renderPanel('store');
+    await pass(0);
+    expect(screen.getByTestId('delivery-metrics-empty')).toHaveTextContent('No delivery activity in the last 30 days.');
+    expect(screen.getByTestId('delivery-steps-pending')).toHaveTextContent('2 merged pull requests are still being measured.');
+    expect(screen.queryByTestId('delivery-steps')).toBeNull();
+    cleanup();
+
+    answers(() => json(kept({ timelinesPending: 0 }, [])));
+    renderPanel('store');
+    await pass(0);
+    expect(screen.getByTestId('delivery-metrics-empty')).toHaveTextContent('No delivery activity in the last 30 days.');
+    expect(screen.queryByTestId('delivery-steps-pending')).toBeNull();
+  });
+
   it('renders an answer without the new fields as before', async () => {
     answers(() => json(ready('store', STORE_ATTEMPTS)));
     renderPanel('store');
