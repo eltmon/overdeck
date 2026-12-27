@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GitHubQuotaPausedError } from '../../github-quota/pause-gate.js';
+import { resetSecondTriesForTests } from '../../github-quota/second-try.js';
+import { NetworkPausedError } from '../../network/network-call.js';
 import { ciWorkflowMissingAt, keepMissingWorkflows } from '../../ci/project-ci-github.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../github-state/local-state.js';
 import type { ProjectConfig } from '../../projects.js';
@@ -200,7 +202,32 @@ describe('fillAllProjectCi', () => {
 });
 
 describe('startProjectCiRefill', () => {
+  it.each([[1, 'once more at the named time'], [2, 'after a second refusal only with the next fill']])('refused %i times by the limit for looks, a project is asked about %s, and the others are not (PAN-7668)', async (refusals) => {
+    vi.useFakeTimers();
+    const asked: string[] = [];
+    let left = refusals;
+    const ghApi = vi.fn(async (path: string) => {
+      const repo = path.split('/').slice(1, 3).join('/');
+      asked.push(repo);
+      if (repo === 'o/refused' && left > 0) { left -= 1; throw new NetworkPausedError('api.github.com', 'budget', Date.now() + 50_000); }
+      return { workflow_runs: [] };
+    });
+    const of = (key: string): Project => ({ key, config: { ...project.config, name: key, github_repo: `o/${key}` } });
+    startProjectCiRefill(15 * 60_000, { ghApi, projects: () => [of('refused'), of('other')] });
+    await vi.advanceTimersByTimeAsync(49_000);
+    expect(asked.filter((repo) => repo === 'o/refused')).toHaveLength(1);
+    const others = asked.filter((repo) => repo === 'o/other').length;
+    await vi.advanceTimersByTimeAsync(7_000);
+    const second = asked.filter((repo) => repo === 'o/refused').length;
+    expect(second).toBeGreaterThan(1);
+    if (refusals === 2) expect(second).toBe(2);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(asked.filter((repo) => repo === 'o/refused')).toHaveLength(second);
+    expect(asked.filter((repo) => repo === 'o/other')).toHaveLength(others);
+  });
+
   afterEach(() => {
+    resetSecondTriesForTests();
     vi.clearAllTimers();
     vi.useRealTimers();
   });

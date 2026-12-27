@@ -29,12 +29,14 @@ const stored = vi.hoisted(() => ({ ids: new Set<string>() }));
 vi.mock('../stored-merge.js', () => ({ issuesStoredAsMerged: async (ids: string[]) => new Set(ids.filter((id) => stored.ids.has(id))) }));
 
 import { resetDecisionReadsForTests } from '../../github-state/decision-read.js';
+import { resetSecondTriesForTests } from '../../github-quota/second-try.js';
 import { KeptAnswers } from '../../kept-answers.js';
+import { NetworkPausedError } from '../../network/network-call.js';
 import { __resetBlockerWakeStateForTests, defaultIsMerged } from '../blocker-wake.js';
 import { evaluateIssueMergeGate, MERGEABILITY_REREAD_MS } from '../merge-gate.js';
 import { readPageCheckRuns } from '../page-check-runs.js';
 import { resetPrFactsCache } from '../pr-facts.js';
-import { hasOpenPullRequest, keepPullRequestAnswers, PREVIEW_RETRY_MS, previewMemberReadyFacts, previewPrFacts, resetPrFactsPreviewForTests } from '../pr-facts-preview.js';
+import { hasOpenPullRequest, keepPullRequestAnswers, PREVIEW_RETRY_MS, previewMemberReadyFacts, lookAtPullRequests, previewPrFacts, resetPrFactsPreviewForTests, setPullRequestLooks } from '../pr-facts-preview.js';
 import { previewIssueMergeGate } from '../preview-gate.js';
 import { readPrLocally, settledByPr } from '../undelivered-feedback-patrol.js';
 import { ran, running, sha, World } from './pull-request-world.js';
@@ -86,6 +88,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   keepPullRequestAnswers(null);
+  resetSecondTriesForTests();
   stop();
   rmSync(dir, { recursive: true, force: true });
   vi.useRealTimers();
@@ -176,6 +179,66 @@ describe('while Overdeck runs', () => {
     world.broken.clear();
     await vi.advanceTimersByTimeAsync(PREVIEW_RETRY_MS);
     expect((await look(1)).facts).toMatchObject({ open: true, number: 1 });
+  });
+});
+
+describe('refused by the limit for looks (PAN-7668)', () => {
+  let refusals: number;
+  const settle = async () => { for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+  beforeEach(() => {
+    refusals = 0;
+    mocks.graphql.mockImplementation(async (...args: unknown[]) => {
+      if (refusals <= 0) return (world.graphql as (...all: unknown[]) => unknown)(...args);
+      refusals -= 1;
+      throw new NetworkPausedError('api.github.com', 'budget', Date.now() + 40_000);
+    });
+  });
+  const questions = () => mocks.graphql.mock.calls.length;
+
+  it('all refused looks are one question at the named time, and a failed one does not look like a closed one', async () => {
+    refusals = 1;
+    const first = await Promise.all(OPEN.map((number) => previewPrFacts(`PAN-${number}`)));
+    expect(first.every(({ error, merged }) => error !== undefined && !merged)).toBe(true);
+    await vi.advanceTimersByTimeAsync(39_000);
+    await Promise.all(OPEN.map((number) => previewPrFacts(`PAN-${number}`)));
+    expect(questions()).toBe(1);
+    await vi.advanceTimersByTimeAsync(6_000);
+    await settle();
+    expect(questions()).toBe(2);
+    expect((await Promise.all(OPEN.map((number) => previewPrFacts(`PAN-${number}`)))).map(({ open }) => open)).toEqual([true, true, true, true, true]);
+    expect(questions()).toBe(2);
+  });
+
+  it('refused twice they wait for their next turn', async () => {
+    refusals = 2;
+    await previewPrFacts('PAN-1');
+    await vi.advanceTimersByTimeAsync(45_000);
+    await settle();
+    await vi.advanceTimersByTimeAsync(PREVIEW_RETRY_MS - 10_000);
+    await previewPrFacts('PAN-1');
+    expect(questions()).toBe(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await previewPrFacts('PAN-1')).toMatchObject({ open: true });
+    expect(questions()).toBe(3);
+  });
+
+  it('the Deacon hears from the server when to look again', async () => {
+    refusals = 1;
+    const [seen] = await lookAtPullRequests([{ repository: 'O/R', number: 1 }]);
+    const againAt = seen!.againAt!;
+    expect(againAt - Date.now()).toBeGreaterThanOrEqual(40_000);
+    // From here on this process is the Deacon.
+    resetSecondTriesForTests();
+    resetPrFactsPreviewForTests();
+    const server = vi.fn(async () => [seen]);
+    setPullRequestLooks(server);
+    await previewPrFacts('PAN-1');
+    await vi.advanceTimersByTimeAsync(againAt - Date.now() - 1);
+    await previewPrFacts('PAN-1');
+    expect(server).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await previewPrFacts('PAN-1');
+    expect(server).toHaveBeenCalledTimes(2);
   });
 });
 
