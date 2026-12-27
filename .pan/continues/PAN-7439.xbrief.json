@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7439",
   "created": "2026-12-27T02:03:10.941Z",
-  "updated": "2026-12-27T02:13:48.319Z",
+  "updated": "2026-12-27T02:25:56.514Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,9 +42,10 @@
       "doneAt": "2026-12-27T02:08:06.330Z"
     },
     "native-reads": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7439",
-      "claimedAt": "2026-12-27T02:13:33.415Z"
+      "claimedAt": "2026-12-27T02:13:33.415Z",
+      "doneAt": "2026-12-27T02:25:56.513Z"
     },
     "kept-identity.ac1": {
       "status": "completed",
@@ -65,6 +66,26 @@
     "kept-identity.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T02:13:48.319Z"
+    },
+    "native-reads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:56.513Z"
+    },
+    "native-reads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:56.513Z"
+    },
+    "native-reads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:56.513Z"
+    },
+    "native-reads.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:56.513Z"
+    },
+    "native-reads.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:25:56.513Z"
     }
   }
 }
