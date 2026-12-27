@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7662",
   "created": "2026-12-27T21:17:12Z",
-  "updated": "2026-12-27T21:17:12Z",
+  "updated": "2026-12-27T21:42:54.835Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -22,34 +22,44 @@
   ],
   "items": {
     "quiet": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     },
     "quiet.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     },
     "quiet.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     },
     "quiet.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     },
     "say": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     },
     "say.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     },
     "say.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     },
     "strip": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     },
     "strip.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     },
     "strip.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:42:54.834Z"
     }
   }
 }
