@@ -257,11 +257,11 @@ The commit and push happen only when `decideProjectArtifactCommit` (`src/lib/ove
 
 Local commits also reach upstream under another sha, for example when a branch that started from local `main` is squash-merged. Then git's merge base is too old, and an entry that was removed since would look like a new one. So each value is also compared with what the two sides had since the base (`decide`, `src/lib/overdeck/combine-values.ts`): if upstream has a value that the local side had and changed again, the local decision is the later one, and the other way round.
 
-Before the push, the old local tip is kept under `refs/overdeck/plan-backup/<time>` (the newest 10 stay). To read one: `git show <ref>:.pan/backlog/sequence.md`. A verb combines at most 20 local commits, none older than a day. A larger drift is `held`: nothing is pushed or moved, and the Activity feed says so once a day. `pushPlanArtifacts(planHome, { byPerson: true })` combines it anyway; only code that acts for a person may pass that. Nothing is ever force-pushed.
+Before the push, the old local tip is kept under `refs/overdeck/plan-backup/<time>` (the newest 10 stay). To read one: `git show <ref>:.pan/backlog/sequence.md`. A verb combines at most 20 local commits, none older than a day. A larger drift is `held`: nothing is pushed or moved, the Activity feed says so once a day, and Needs you shows it until it is over (`docs/DASHBOARD-ARCHITECTURE.md`, "Plan homes that drift"). `pushPlanArtifacts(planHome, { byPerson: true })` combines it anyway; only code that acts for a person may pass that, and the **Repair now** button under Needs you does. Nothing is ever force-pushed.
 
 If the combined push lands but local `main` cannot move onto it (an uncommitted change is in the way), `refs/overdeck/plan-combined/<branch>` remembers what was pushed. The next combine starts from there, so an entry removed since then stays removed.
 
-**To repair a held drift by hand:** merge the upstream branch into the local one, combine the files by the rules above, and push. Compare the operator settings in the JSON block of both `sequence.md` versions, not only the ranking.
+**To repair a held drift:** press **Repair now** under Needs you. If it is not possible, the card says why and can hand it to a conversation. By hand: merge the upstream branch into the local one, combine the files by the rules above, and push. Compare the operator settings in the JSON block of both `sequence.md` versions, not only the ranking.
 
 ## Gate mapping
 

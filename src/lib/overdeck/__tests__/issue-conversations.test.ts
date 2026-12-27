@@ -1,7 +1,7 @@
 /** PAN-7324: every conversation that worked on an issue, with the reason. Real sqlite, and a real clone with squash commits. */
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -36,7 +36,15 @@ function link(name: string, number: number, headBranch: string, source = 'agent'
 
 /** What GitHub writes for a squash merge: the trailers are in the middle of the body. */
 const squash = (...signers: string[]) => `${signers.map((signer) => `* a commit\n\n${signer}\n`).join('\n')}\n---------\n\nCo-authored-by: A <a@b.c>`;
-const commit = (subject: string, body: string) => git(clone, 'commit', '-q', '--allow-empty', '-m', subject, '-m', body);
+let written = 0;
+const commit = (subject: string, body: string, ...files: string[]) => {
+  for (const file of files.length > 0 ? files : ['src/app.ts']) {
+    mkdirSync(dirname(join(clone, file)), { recursive: true });
+    writeFileSync(join(clone, file), `${written += 1}\n`);
+  }
+  git(clone, 'add', '-A');
+  git(clone, 'commit', '-q', '-m', subject, '-m', body);
+};
 const work = async (issue: string) => (await listConversationsOnIssue(issue, alive)).map((row) => [row.name, row.issueWork.reasons, row.issueWork.pullRequests]);
 
 beforeEach(() => {
@@ -96,6 +104,40 @@ describe('listConversationsOnIssue', () => {
     commit('fix: a longer number (PAN-12) (#82)', squash('Overdeck-Conversation: conv-longer'));
     git(clone, 'push', '-q', 'origin', 'main');
     expect(await work('PAN-1')).toEqual([['linker', ['pull-request'], [80]], ['by-number', ['commits'], []]]);
+  });
+
+  it('does not count a commit of planning files alone as work on the issue it names', async () => {
+    seed('agent-pan-1', { issueId: 'PAN-1' });
+    seed('agent-pan-1-review', { issueId: 'PAN-1' });
+    seed('conv-flywheel');
+    commit('chore(orders): add PAN-1 to intake', 'Overdeck-Conversation: conv-flywheel', '.pan/orders/intake.json', '.overdeck/memory/a.md');
+    commit('PAN-1: the tab (#71)', squash('Overdeck-Agent: agent-pan-1'), 'src/app.ts', '.pan/specs/pan-1.xbrief.json');
+    git(clone, 'push', '-q', 'origin', 'main');
+
+    expect(await work('PAN-1')).toEqual([['agent-pan-1-review', ['review'], []], ['agent-pan-1', ['issue', 'commits'], []]]);
+  });
+
+  it('does not count planning commits inside a merged pull request', async () => {
+    seed('agent-pan-1', { issueId: 'PAN-1' });
+    seed('conv-flywheel');
+    seed('sequencer-overdeck');
+    commit('PAN-1: the tab (#71)', [
+      '* chore(orders): add PAN-1 to intake\n\nOverdeck-Conversation: conv-flywheel\n',
+      '* chore(workspace): backlog sequence\n\nOverdeck-Agent: sequencer-overdeck\n',
+      '* fix: the tab\n\nOverdeck-Agent: agent-pan-1\n',
+    ].join('\n'));
+    git(clone, 'push', '-q', 'origin', 'main');
+
+    expect(await work('PAN-1')).toEqual([['agent-pan-1', ['issue', 'commits'], []]]);
+  });
+
+  it('counts a plan commit on the branch of the issue', async () => {
+    seed('author');
+    git(clone, 'switch', '-q', '-c', 'feature/pan-1');
+    commit('chore(workspace): plan', 'Overdeck-Conversation: conv-author', '.pan/specs/pan-1.xbrief.json');
+    git(clone, 'push', '-q', 'origin', 'feature/pan-1');
+
+    expect(await work('PAN-1')).toEqual([['author', ['commits'], []]]);
   });
 
   it('leaves out lanes that wrote nothing, a branch link alone, and the Flywheel, which gets every pull request', async () => {

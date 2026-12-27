@@ -21,6 +21,7 @@ function setup() {
     flywheel: [{ key: 'decide', text: 'decide', label: 'decide' }, { key: 'see q-0000000a', text: 'see q-0000000a', label: 'see q-0000000a' }],
     diskAlert: { level: 'ok' } as NeedsYouInputs['diskAlert'],
     harnessAutoUpdate: { failures: [{ binary: 'codex', label: 'Codex', failedAt: '' }] } as unknown as NeedsYouInputs['harnessAutoUpdate'],
+    planHomeDrift: { homes: [{ project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', place: 'GitHub', commits: 21, since: '2026-12-20T12:00:00.000Z', onlyOrder: true, why: null, details: null }] },
     githubApp: { check: null, missingSince: null },
     planUsage: { snapshot: null, warnPercent: 80 },
   };
@@ -56,7 +57,7 @@ describe('the server\'s Needs you list (PAN-7283)', () => {
   it('holds what every feed and every other source says, each thing once', async () => {
     const { list } = setup();
     expect(await keysOf(list)).toEqual([
-      'conversation:chat', 'decision:budget-hold:h1', 'decision:harness-update:codex', 'decision:q-0000000a', 'flywheel:decide', 'issue:PAN-1', 'issue:PAN-3',
+      'conversation:chat', 'decision:budget-hold:h1', 'decision:harness-update:codex', 'decision:plan-home-drift:demo', 'decision:q-0000000a', 'flywheel:decide', 'issue:PAN-1', 'issue:PAN-3',
     ]);
     expect((await list.read(everything)).items.find((item) => item.key === 'issue:PAN-1')).toMatchObject({ title: 'PAN-1 — Export', projectKey: 'overdeck' });
   });

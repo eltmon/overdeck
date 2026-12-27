@@ -37,6 +37,8 @@ export type PendingInputKind =
   | 'machineUnreachable'
   /** PAN-5108 — the daily background update of a coding-agent CLI failed. */
   | 'harnessUpdateFailed'
+  /** PAN-7324 — planning files of a project no longer reach its upstream. */
+  | 'planHomeDrift'
   /** PAN-6896 — the user's GitHub App lacks a permission or an event. */
   | 'githubAppIncomplete'
   /** PAN-5091: conversations stopped when the terminal backend restarted; PAN-5342: sessions `pan shutdown` stopped. */
@@ -73,6 +75,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   diskCritical: 'Disk space critical',
   machineUnreachable: "Can't reach machine",
   harnessUpdateFailed: 'Coding agent update failed',
+  planHomeDrift: 'Only saved on this computer',
   githubAppIncomplete: 'GitHub App is missing permissions',
   backendRestart: 'Stopped by a restart or shutdown',
   connectorConnected: 'Bot connected',

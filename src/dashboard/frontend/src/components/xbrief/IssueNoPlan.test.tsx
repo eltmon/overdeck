@@ -29,6 +29,7 @@ const brief = (over: object = {}) => () => Response.json({
 });
 const none = () => Response.json({ brief: null });
 const heading = () => screen.findByRole('heading');
+const headings = () => screen.queryAllByRole('heading').map((node) => node.textContent);
 
 afterEach(() => {
   cleanup();
@@ -40,16 +41,16 @@ describe('IssueNoPlan', () => {
   it('shows the brief of an issue that was started without a plan', async () => {
     const fetchBrief = show('missing', brief());
     expect(screen.getByText('This issue was started without a plan.')).toBeInTheDocument();
-    expect(await heading()).toHaveTextContent('What the agent worked from: the handoff brief');
+    await waitFor(() => expect(headings()).toEqual(['What the agent worked from: the handoff brief', 'The issue’s description']));
     expect(fetchBrief).toHaveBeenCalledWith('/api/issues/PAN-1/brief');
-    expect(screen.getByTestId('markdown')).toHaveTextContent('Do this for PAN-1');
+    expect(screen.getAllByTestId('markdown').map((node) => node.textContent)).toEqual(['Do this for PAN-1', LONG]);
     expect(screen.getByText('From the conversation “The handoff”')).toBeInTheDocument();
     expect(screen.queryByText('The brief is longer than what is shown here.')).toBeNull();
   });
 
   it('names a handoff document, and says that a long brief is cut', async () => {
     show('unrecorded', brief({ truncated: true, source: 'handoff-doc', conversation: { name: 'hoff', title: null } }));
-    expect(await heading()).toHaveTextContent('What the agent worked from: the handoff document');
+    await waitFor(() => expect(headings()[0]).toBe('What the agent worked from: the handoff document'));
     expect(screen.getByText('The brief is longer than what is shown here.')).toBeInTheDocument();
     expect(screen.queryByText(/From the conversation/)).toBeNull();
   });
@@ -73,6 +74,14 @@ describe('IssueNoPlan', () => {
     expect(await heading()).toHaveTextContent(/^The issue’s description$/);
     fireEvent.click(screen.getByRole('button', { name: 'The merge queue' }));
     expect(window.location.pathname).toBe('/conv/author');
+  });
+
+  it('shows the message that gave the job, and the issue’s own text last (PAN-7324)', async () => {
+    show('missing', brief({ text: 'Please take PAN-1', source: 'message', at: '2026-12-24T12:34:26.527Z', truncated: true }));
+    await waitFor(() => expect(headings()).toEqual(['The message that gave the job', 'The issue’s description']));
+    expect(screen.getAllByTestId('markdown').map((node) => node.textContent)).toEqual(['Please take PAN-1', LONG]);
+    expect(screen.getByText(/^Sent .*2026.*, from the conversation “The handoff”$/)).toBeInTheDocument();
+    expect(screen.getByText('The message is longer than what is shown here.')).toBeInTheDocument();
   });
 
   it('shows the description when the brief cannot be read', async () => {

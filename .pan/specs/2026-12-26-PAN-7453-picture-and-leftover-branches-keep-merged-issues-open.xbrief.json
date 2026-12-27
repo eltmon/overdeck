@@ -1,0 +1,354 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T22:41:04Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7453: Picture and leftover branches keep merged issues open"
+  },
+  "plan": {
+    "id": "pan-7453",
+    "title": "Picture and leftover branches keep merged issues open",
+    "status": "running",
+    "uid": "5bc84d1d-34bc-4329-95d9-eba0676c2f72",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T22:41:04Z",
+    "updated": "2026-12-26T22:41:04Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7453",
+        "label": "PAN-7453",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7441",
+        "label": "PAN-7441 (changes the patrol around it)",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "close-out",
+      "pipeline"
+    ],
+    "narratives": {
+      "Problem": "The automatic close-out holds a merged issue while a pushed branch of it has commits that no merged pull request holds. On 2026-12-26 that held PAN-7396 and PAN-7408 (evidence branches with pictures), PAN-7389 and PAN-7212 (leftover branches whose work had come in by another pull request) and PAN-7304 (a real leftover commit). Nobody who could settle it is told.",
+      "Proposal": "Three rules for a pushed branch, in this order. (1) The branch evidence/<issue> does not hold when its whole tree is pictures and recordings. The three real ones are single commits without a parent, with 2, 4 and 13 pictures, so their tree is their content; a branch cut from main holds the sources in its tree and fails the rule by itself. (2) As today: a branch whose tip a merged pull request holds, or that is not ahead of main, does not hold. (3) New: a branch does not hold when merging it into the last commit of a merged pull request of the issue gives exactly that commit's tree, because then everything on it was in that merge. Every other branch holds, and its author is told once. Decision against the wording of the issue (\"same patch in main\"): a squash merge makes one new commit, so git cherry calls all commits of PAN-7212's branch unmerged, against main and against the pull request. Merging into today's main does not work either, because main went on: 3 and 25 lines differ on the two branches. The tree comparison was run on the real branches: identical trees for PAN-7212 with #7377 and PAN-7389 with #7392; different for PAN-7304 with #7307.",
+      "NonGoals": "- The patrol (auto-close-out-patrol.ts) does not change, nor the live check before the close, nor how long a wait is kept.\n- Nothing deletes a branch. No agent or conversation is started or resumed for the message.\n- pan close prints its warnings as today and tells nobody.\n- A branch whose content reached main without a pull request of the issue still holds.\n- The delay of PAN-7387, which starts again at every restart of the Deacon because the issue has no workspace, is in the patrol and goes to PAN-7441.\n- No new setting, flag or environment variable, and no new polling."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "evidence-branch",
+        "title": "A branch with only pictures does not hold a close-out",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T22:41:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7453",
+          "files_scope": [
+            "src/lib/lifecycle/close-out-holds.ts",
+            "tests/unit/lib/lifecycle/close-out-unfinished-issue.test.ts",
+            "src/lib/__tests__/hygiene.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/close-out-unfinished-issue.test.ts src/lib/__tests__/hygiene.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "The code items change close-out-holds.ts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "In openBranchHolds, before commitIsMerged: for the branch named exactly evidence/<issue id in lower case>, read the tip's tree with one GitHub call (git/trees/<sha>?recursive=1, paths only, no download). It does not hold when the tree is complete, not empty, and every file is a picture or a recording (png, jpg, jpeg, gif, webp, avif, svg, mp4, webm, mov). A truncated or failed read makes it an ordinary branch. That is one call where today there are two. The clean-ups need no change: hygiene deletes only the head branches of merged pull requests, and the others the names feature/<issue> and strike/<issue>; one test pins the first."
+        },
+        "items": [
+          {
+            "id": "evidence-branch.ac1",
+            "title": "Given the real branches evidence/pan-7396 and evidence/pan-7408 with their 4 and 2 pictures, when the holds are read, then neither holds and only one GitHub call was made for the branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-branch.ac2",
+            "title": "Given an evidence branch with a source file beside its pictures, or an empty tree, when the holds are read, then it holds like any other branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-branch.ac3",
+            "title": "Given an evidence branch whose tree GitHub cuts short or does not answer, when the holds are read, then the ordinary rules decide",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-branch.ac4",
+            "title": "Given a branch evidence/pan-7396-next or evidence/pan-73960, when the holds of PAN-7396 are read, then it gets no exemption",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-branch.ac5",
+            "title": "Given an old evidence branch of a closed issue, when hygiene looks for stale branches, then it does not name it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "content-in-merge",
+        "title": "A leftover branch whose content was merged does not hold",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T22:41:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7453",
+          "files_scope": [
+            "src/lib/lifecycle/close-out-holds.ts",
+            "src/lib/lifecycle/branch-content.ts",
+            "tests/unit/lib/lifecycle/close-out-unfinished-issue.test.ts",
+            "tests/unit/lib/lifecycle/branch-content.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/close-out-unfinished-issue.test.ts tests/unit/lib/lifecycle/branch-content.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "The code items change close-out-holds.ts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "Only for a branch that commitIsMerged calls not merged. New file branch-content.ts: read the last commits of the issue's merged pull requests with one git ls-remote of refs/pull/<n>/head, fetch the commits that are not here yet (by id, no tags, no ref written), then run git merge-tree --write-tree <pull request head> <branch> for each and compare the result with the head's tree. The numbers are the merged pull requests that partialHold already reads, so no GitHub call is added. The two git calls go through throughGitDoor. A conflict, a failed fetch, a git without this option or no merged pull request means: it holds."
+        },
+        "items": [
+          {
+            "id": "content-in-merge.ac1",
+            "title": "Given a branch whose work was squash-merged through another branch of the issue, and a main that changed the same lines later, when the holds are read, then it does not hold",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "content-in-merge.ac2",
+            "title": "Given a branch with one commit more than the merged pull request, as feature/pan-7304 has, when the holds are read, then it holds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "content-in-merge.ac3",
+            "title": "Given a branch with a change that the pull request took back before its merge, when the holds are read, then it holds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "content-in-merge.ac4",
+            "title": "Given a conflict, a fetch that fails, or an issue without a merged pull request, when the content is compared, then the branch holds and nothing throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "content-in-merge.ac5",
+            "title": "Given a repository, when a branch was compared, then its refs, FETCH_HEAD and working tree are as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tell-once",
+        "title": "The author of a leftover branch is told once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T22:41:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7453",
+          "files_scope": [
+            "src/lib/lifecycle/close-out-holds.ts",
+            "src/lib/lifecycle/leftover-branch-notice.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "tests/unit/lib/lifecycle/leftover-branch-notice.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/leftover-branch-notice.test.ts tests/unit/lib/lifecycle/close-out-unfinished-issue.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass with the new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "The code items change close-out-holds.ts, so one follows the other."
+        },
+        "narrative": {
+          "Action": "An open-branch hold carries the branch, its tip and its repository. New file leftover-branch-notice.ts tells one receiver: the unarchived conversation that the Overdeck-Conversation trailer of the branch's newest signed commit names, else the issue's work agent, else the Flywheel, each only when its session runs. The message names the issue, the branch and up to 10 commits, and says what to do: open a pull request, or delete the branch when nothing of it is needed; and when Overdeck looks again. The key issue, branch and tip is spent in the event store before the message is sent (emitActivityEntryOnce, as watchUndeliveredFeedback does), so a restart does not repeat it and a new tip is told again. Called from readHolds in auto-close-out-deps.ts, one line, after #7447 is merged, because it changes that file; close-out-warnings.ts does not call it."
+        },
+        "items": [
+          {
+            "id": "tell-once.ac1",
+            "title": "Given a leftover branch signed by a running conversation, when the automatic close-out reads the holds twice, also across a restart, then that conversation gets one message with the branch and its commits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-once.ac2",
+            "title": "Given the same branch with a new tip, when the holds are read, then one more message is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-once.ac3",
+            "title": "Given an author that is archived or not running, when the holds are read, then the issue's running agent or else the running Flywheel gets the message, and nothing is started or resumed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-once.ac4",
+            "title": "Given nobody to tell or a delivery that fails, when the holds are read, then the holds are returned as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-once.ac5",
+            "title": "Given pan close, when it prints its warnings, then no message is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The documentation names the branch rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T22:41:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7453",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "src/lib/lifecycle/close-out-holds.ts",
+            "changelog.d/pan-7453.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [],
+          "requiresInspection": false,
+          "foundationFor": [],
+          "readinessReason": "It describes what the code items decide."
+        },
+        "narrative": {
+          "Action": "Describe the three rules and the message where docs/PIPELINE-GATES.md describes the automatic close-out, and in the header of close-out-holds.ts. Write down the convention that was nowhere: pictures for a pull request go to evidence/<issue>, a commit without a parent that holds only pictures. Changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/PIPELINE-GATES.md, when it is read, then it names evidence/<issue>, what may be on it, and when a leftover branch holds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given changelog.d/pan-7453.md, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "evidence-branch",
+        "to": "content-in-merge",
+        "type": "blocks"
+      },
+      {
+        "from": "content-in-merge",
+        "to": "tell-once",
+        "type": "blocks"
+      },
+      {
+        "from": "tell-once",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "evidence-branch",
+        "to": "tell-once",
+        "type": "blocks"
+      },
+      {
+        "from": "evidence-branch",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "content-in-merge",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

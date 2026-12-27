@@ -3,11 +3,20 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { HttpRouter } from 'effect/unstable/http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
-import { createConversation } from '../conversations.js';
-import { ISSUE_BRIEF_MAX_BYTES, readIssueBrief } from '../issue-brief.js';
+const authors = vi.hoisted(() => ({ rows: [] as Array<{ name: string; reasons: string[] }> }));
+vi.mock('../issue-conversations.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../issue-conversations.js')>()),
+  listConversationsOnIssue: async () => authors.rows.map(({ name, reasons }) => ({ ...getConversationByName(name)!, sessionAlive: false, issueWork: { reasons, pullRequests: [], alsoWorkedOn: [] } })),
+}));
+
+import { createConversation, getConversationByName } from '../conversations.js';
+import { ISSUE_BRIEF_MAX_BYTES, readIssueBrief as readBrief } from '../issue-brief.js';
+
+const transcripts = new Map<string, string>();
+const readIssueBrief = (issueId: string) => readBrief(issueId, { resolveSessionFile: async ({ name }) => transcripts.get(name) ?? null });
 
 let fixture: OverdeckTestDb;
 let created = 0;
@@ -15,6 +24,8 @@ let created = 0;
 beforeEach(() => {
   fixture = setupOverdeckTestDb();
   created = 0;
+  authors.rows = [];
+  transcripts.clear();
 });
 afterEach(() => { teardownOverdeckTestDb(fixture); });
 
@@ -89,6 +100,54 @@ describe('readIssueBrief', () => {
     const cut = await readIssueBrief('PAN-1');
     expect(cut?.truncated).toBe(true);
     expect(cut?.text).toBe(`PAN-1 ${'a'.repeat(ISSUE_BRIEF_MAX_BYTES - 7)}`);
+  });
+});
+
+describe('readIssueBrief for a conversation that belongs to another issue (PAN-7324)', () => {
+  const user = (content: unknown, extra: object = {}) => ({ type: 'user', timestamp: '2026-12-24T12:34:26.527Z', message: { role: 'user', content }, ...extra });
+  /** An author of the commits, newest first as the list gives them. */
+  function author(name: string, entries: object[] = [], reasons = ['commits']): string {
+    const cwd = seed(name, { issueId: 'PAN-9', title: `Title of ${name}` });
+    authors.rows.unshift({ name, reasons });
+    transcripts.set(name, write(join(fixture.home, 'transcripts', `${name}.jsonl`), entries.map((entry) => JSON.stringify(entry)).join('\n')));
+    return cwd;
+  }
+
+  it('returns the first message that names the issue, unwrapped, with its date', async () => {
+    author('builder', [
+      user('Start with PAN-9 and PAN-12.'),
+      user('This session is being continued. It was about PAN-1.', { isCompactSummary: true }),
+      user('PAN-1 from a skill', { isMeta: true }),
+      user([{ type: 'tool_result', tool_use_id: 't', content: 'PAN-1 in a file' }]),
+      user('<system-reminder>PAN-1</system-reminder>'),
+      user('PAN-1 of a subagent', { isSidechain: true }),
+      { type: 'assistant', message: { role: 'user', content: 'PAN-1 by the agent' } },
+      user('<pasted_content id="8e14">\nPlease take PAN-1 next.\n</pasted_content id="8e14">', { origin: { kind: 'human' } }),
+      user('PAN-1 again', { timestamp: '2026-12-25T00:00:00.000Z' }),
+    ]);
+    expect(await readIssueBrief('pan-1')).toEqual({
+      text: 'Please take PAN-1 next.', truncated: false, source: 'message', at: '2026-12-24T12:34:26.527Z',
+      conversation: { name: 'builder', title: 'Title of builder' },
+    });
+  });
+
+  it('prefers a brief that names the issue, and asks the oldest author first', async () => {
+    author('second', [user('PAN-1 second')]);
+    authors.rows.reverse();
+    author('newest', [user('PAN-1 newest')]);
+    expect(await readIssueBrief('PAN-1')).toMatchObject({ text: 'PAN-1 second', source: 'message' });
+
+    writeBrief(join(fixture.home, 'worktrees', 'second'), 'The brief for PAN-1');
+    expect(await readIssueBrief('PAN-1')).toMatchObject({ text: 'The brief for PAN-1', source: 'brief-file', conversation: { name: 'second' } });
+  });
+
+  it('leaves out agents, conversations that wrote nothing, and a transcript it cannot read', async () => {
+    author('agent-pan-1', [user('PAN-1')]);
+    author('reader', [user('PAN-1')], ['cost']);
+    author('other-harness', [{ role: 'user', parts: [{ text: 'PAN-1' }] }]);
+    author('gone');
+    transcripts.set('gone', join(fixture.home, 'gone.jsonl'));
+    expect(await readIssueBrief('PAN-1')).toBeNull();
   });
 });
 

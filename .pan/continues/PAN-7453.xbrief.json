@@ -1,0 +1,97 @@
+{
+  "version": "1",
+  "issueId": "PAN-7453",
+  "created": "2026-12-27T01:07:07.214Z",
+  "updated": "2026-12-27T01:07:07.215Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "evidence-branch": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "evidence-branch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "evidence-branch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "evidence-branch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "evidence-branch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "evidence-branch.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "content-in-merge": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "content-in-merge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "content-in-merge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "content-in-merge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "content-in-merge.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "content-in-merge.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "tell-once": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "tell-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "tell-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "tell-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "tell-once.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "tell-once.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:07:07.214Z"
+    }
+  }
+}

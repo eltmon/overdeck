@@ -26,9 +26,12 @@ import { promisify } from 'node:util';
 import { dirname, join, relative, resolve } from 'node:path';
 import { hostGitEnv } from '../git/folder-git.js';
 import { gitEnvForWorkspaceDir } from '../git/trusted-git-env.js';
+import { throughGitDoor } from '../network/git-network.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
+import { execFileOnce, execFileRead } from '../spawn-helper/client.js';
 import type { Side } from './combine-values.js';
 import { combineOrderIndex, combinePlanFile, ORDERS_DIR, ORDERS_INDEX_PATH } from './plan-files-combine.js';
+import { placeOfRemote, rememberPlanPushStop } from './plan-push-stopped.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -159,6 +162,8 @@ export type PushPlanArtifactsResult =
       /** PAN-4166: the drift is large, so a person starts the repair (`byPerson`). */
       readonly held?: true;
       readonly reason: string;
+      /** For a push that stopped: why, for the operator, as the end of a sentence with "because". No git terms. */
+      readonly plain?: string;
       /** Set when nothing was left to push, but something needs a look. */
       readonly warning?: string;
       /** Untracked files moved aside before the move, whose bytes differed from what's now tracked. */
@@ -176,7 +181,7 @@ const KEPT_BACKUPS = 10;
  * One ref a branch: a commit whose parents are a local tip and the combined
  * commit that was pushed for it. Written when the branch could not follow.
  */
-const COMBINED_REFS = 'refs/overdeck/plan-combined/';
+export const COMBINED_REFS = 'refs/overdeck/plan-combined/';
 /**
  * PAN-5698: the agent git shim refuses pushes to the default branch. These
  * pushes are pan's own (only `.pan/` commits, never forced), so they carry the
@@ -185,12 +190,25 @@ const COMBINED_REFS = 'refs/overdeck/plan-combined/';
  */
 const PAN_GIT_OP = { OVERDECK_PAN_GIT_OP: '1' };
 
+/**
+ * PAN-7324: the repair button runs a push in the dashboard server, and a large drift takes hundreds of git starts, each of
+ * which stops the server for about 26 ms when it starts the program itself. So the spawn helper starts what only reads, and
+ * what only adds objects or fills an index in a scratch folder. What moves a ref or the working tree starts directly. The
+ * CLI has no helper and starts everything directly.
+ */
+const READS = new Set(['cat-file', 'config', 'diff', 'for-each-ref', 'log', 'ls-files', 'ls-tree', 'merge-base', 'rev-list', 'rev-parse', 'symbolic-ref']);
+const OBJECT_WRITES = new Set(['commit-tree', 'hash-object', 'merge-tree', 'read-tree', 'update-index', 'write-tree']);
+
 async function git(cwd: string, args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<string> {
-  const { stdout } = await execFileAsync('git', [...args], {
+  const [command] = args as [string];
+  const start = READS.has(command) ? execFileRead : OBJECT_WRITES.has(command) ? execFileOnce : execFileAsync;
+  const run = () => start('git', [...args], {
     cwd,
+    encoding: 'utf8',
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...extraEnv },
     timeout: PUSH_TIMEOUT_MS,
   });
+  const { stdout } = await (command === 'fetch' || command === 'push' ? throughGitDoor(cwd, args, run) : run());
   return stdout.trim();
 }
 
@@ -291,7 +309,7 @@ async function followTip(cwd: string, head: string, tip: string): Promise<Follow
 
 type CombineResult =
   | { readonly combined: true; readonly tip: string; readonly warnings: readonly string[] }
-  | { readonly combined: false; readonly reason: string };
+  | { readonly combined: false; readonly reason: string; readonly plain: string };
 
 /** Where the two sides had the same planning files last. Without a combined push in between, one commit. */
 type CombineBase = Readonly<Record<Side, string>>;
@@ -320,10 +338,10 @@ async function combineOnto(cwd: string, base: CombineBase, head: string, onto: s
   // Every file a local commit touched, also when the last one put it back.
   const changed = [...new Set(await listed(['log', '--format=', '--name-only', '--no-renames', '-z', `${base.local}..${head}`]))];
   const other = changed.find((path) => !path.startsWith('.pan/backlog/') && !path.startsWith(ORDERS_DIR));
-  if (other) return { combined: false, reason: `the local commits also change ${other}, which is no backlog or order book file` };
+  if (other) return { combined: false, reason: `the local commits also change ${other}, which is no backlog or order book file`, plain: 'the changes include planning files that Overdeck cannot join by itself' };
 
   const readBlob = async (blob: string): Promise<string> => {
-    const { stdout } = await execFileAsync('git', ['cat-file', 'blob', blob], {
+    const { stdout } = await execFileRead('git', ['cat-file', 'blob', blob], {
       cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: PUSH_TIMEOUT_MS,
     });
     return stdout;
@@ -352,7 +370,7 @@ async function combineOnto(cwd: string, base: CombineBase, head: string, onto: s
   for (const path of changed) {
     if (path === ORDERS_INDEX_PATH) continue;
     const result = await combinePlanFile(path, await versions(path));
-    if (!result.ok) return { combined: false, reason: result.reason };
+    if (!result.ok) return { combined: false, reason: result.reason, plain: result.plain };
     files.set(path, result.value.text);
     if (result.value.warning) warnings.push(result.value.warning);
   }
@@ -363,7 +381,7 @@ async function combineOnto(cwd: string, base: CombineBase, head: string, onto: s
       if (!books.has(path)) books.set(path, await read(onto, path));
     }
     const result = combineOrderIndex(index, (id) => books.get(`${ORDERS_DIR}${id}.json`) ?? null);
-    if (!result.ok) return { combined: false, reason: result.reason };
+    if (!result.ok) return { combined: false, reason: result.reason, plain: result.plain };
     files.set(ORDERS_INDEX_PATH, result.value);
   }
 
@@ -440,6 +458,12 @@ export interface PushPlanArtifactsOptions {
  */
 export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtifactsOptions = {}): Promise<PushPlanArtifactsResult> {
   const cwd = resolve(cwdInput);
+  const result = await pushOrSkip(cwd, options);
+  await rememberPlanPushStop(cwd, result.pushed || result.skipped ? null : { why: result.plain ?? null, details: result.reason });
+  return result;
+}
+
+async function pushOrSkip(cwd: string, options: PushPlanArtifactsOptions): Promise<PushPlanArtifactsResult> {
   let branch: string;
   let upstream: string;
   try {
@@ -455,10 +479,12 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
   const remote = await git(cwd, ['config', '--get', `branch.${branch}.remote`]).catch(() => upstream.split('/')[0]);
   const target = await git(cwd, ['config', '--get', `branch.${branch}.merge`]).catch(() => `refs/heads/${branch}`);
 
+  const place = async () => placeOfRemote(await git(cwd, ['config', '--get', `remote.${remote}.url`]).catch(() => ''));
+
   try {
     await git(cwd, ['fetch', '--quiet', remote]);
   } catch (cause) {
-    return { pushed: false, skipped: false, reason: `could not fetch ${remote}: ${firstLine(cause)}` };
+    return { pushed: false, skipped: false, reason: `could not fetch ${remote}: ${firstLine(cause)}`, plain: `${await place()} could not be reached` };
   }
 
   const selfHeal = async (onto: string): Promise<PushPlanArtifactsResult> => {
@@ -467,7 +493,8 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
       const reason = result.headMoved
         ? `${branch} moved meanwhile; run git pull --rebase in ${cwd}`
         : `could not move ${branch} onto ${upstream} (${result.cause}); run git pull --rebase in ${cwd}`;
-      return { pushed: false, skipped: false, reason };
+      const plain = result.headMoved ? 'something else was saved at the same moment' : 'another change on this computer is in the way';
+      return { pushed: false, skipped: false, reason, plain };
     }
     return {
       pushed: false,
@@ -492,6 +519,7 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
         pushed: false,
         skipped: false,
         reason: `${branch} has merge commits over ${upstream}; not replaying them, push ${branch} by hand`,
+        plain: `this computer also has other work that ${await place()} does not have yet`,
       };
     }
 
@@ -510,15 +538,19 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
         pushed: false,
         skipped: false,
         reason: `${branch} has unpushed commits outside .pan/ (${sample}); not pushing them, push ${branch} by hand`,
+        plain: `this computer also has other work that ${await place()} does not have yet`,
       };
     }
+
+    // The card promises it before a person presses the button; a verb needs it only when it combines.
+    if (options.byPerson) await backUpTip(cwd, head);
 
     if ((await git(cwd, ['merge-base', onto, head])) === onto) {
       await git(cwd, ['push', '--quiet', remote, `${head}:${target}`], PAN_GIT_OP);
       return { pushed: true, sha: head, rebased: false };
     }
   } catch (cause) {
-    return { pushed: false, skipped: false, reason: `could not push to ${upstream}: ${firstLine(cause)}` };
+    return { pushed: false, skipped: false, reason: `could not push to ${upstream}: ${firstLine(cause)}`, plain: `${await place()} did not take the changes` };
   }
 
   // Origin moved: replay the plan-artifact commits it lacks onto it without
@@ -540,12 +572,13 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
             pushed: false,
             skipped: false,
             held: true,
-            reason: `${conflict}, and ${pending.length} commit(s) wait since ${new Date(oldest).toISOString().slice(0, 10)}; a person must repair ${branch} (docs/BACKLOG-SEQUENCING.md, "When both sides changed")`,
+            reason: `${conflict}, and ${pending.length} commit(s) wait since ${new Date(oldest).toISOString().slice(0, 10)}; a person must repair ${branch}, with the button under Needs you in the dashboard or by hand (docs/BACKLOG-SEQUENCING.md, "When both sides changed")`,
+            plain: 'the same list was changed in two places',
           };
         }
         const result = await combineOnto(cwd, await combineBase(cwd, branch, head, onto), head, onto, pending.length);
         if (!result.combined) {
-          return { pushed: false, skipped: false, reason: `${conflict}: ${result.reason}; merge ${upstream} into ${branch} by hand` };
+          return { pushed: false, skipped: false, reason: `${conflict}: ${result.reason}; merge ${upstream} into ${branch} by hand`, plain: result.plain };
         }
         await backUpTip(cwd, head);
         combined = { warnings: result.warnings };
@@ -576,7 +609,7 @@ export async function pushPlanArtifacts(cwdInput: string, options: PushPlanArtif
     }
     await git(cwd, ['push', '--quiet', remote, `${tip}:${target}`], PAN_GIT_OP);
   } catch (cause) {
-    return { pushed: false, skipped: false, reason: `could not push to ${upstream}: ${firstLine(cause)}` };
+    return { pushed: false, skipped: false, reason: `could not push to ${upstream}: ${firstLine(cause)}`, plain: `${await place()} did not take the changes` };
   }
 
   // The replayed commits are on the remote. Move the branch onto them only if

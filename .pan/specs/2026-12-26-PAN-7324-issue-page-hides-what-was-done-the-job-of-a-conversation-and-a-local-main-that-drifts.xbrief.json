@@ -1,0 +1,328 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:30:32.662Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7324: Issue page hides what was done: the job of a conversation, and a local main that drifts",
+    "updated": "2026-12-26T21:58:57.633Z"
+  },
+  "plan": {
+    "id": "pan-7324",
+    "title": "Issue page hides what was done: the job of a conversation, and a local main that drifts",
+    "status": "active",
+    "uid": "51d37a47-3b89-4556-aa3f-7ff31424a324",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-26T21:30:32.662Z",
+    "updated": "2026-12-26T21:58:57.633Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7324",
+        "label": "PAN-7324",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7327",
+        "label": "Pull request 1: points 1 and 2, merged",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4166",
+        "label": "PAN-4166: the push that stops at an old conflict; goes first",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "planning",
+      "git"
+    ],
+    "narratives": {
+      "Problem": "Two parts of the issue are open. The Plan tab of an issue that a conversation built says so, but does not show what the conversation was asked to do, when that conversation belongs to another issue. And the local main of a plan home can drift without a word: one entry added to an order book on both sides stopped every push from 2026-12-20 on, while 188 commits piled up. The warning was filed once and left the feed after a day, because an entry with the same text is recorded only once.",
+      "Proposal": "The brief reader also asks the conversations that wrote the commits, and falls back to the message that gave the job. A drift is a lasting Needs-you item with a button that starts the repair of PAN-4166.",
+      "NonGoals": "- How planning files are combined and pushed is PAN-4166\n- The repair of the operator’s own local main (point 5) is not part of this pull request; it has a written plan and needs the operator’s approval\n- Never force a push, never rewrite pushed history, never use git stash\n- No request to GitHub from a timer\n- Being only behind is no drift: the readers of plans and PRDs look at origin since pull request 1\n- No change to who may commit planning files (PAN-6945)\n- No setting to switch the behaviour"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only own commits count as drift, not commits that are missing.",
+        "rationale": "The main branch gets more than 20 commits on many days, so a rule that counts them would always say something. The harm comes from planning files that never reach GitHub."
+      },
+      {
+        "summary": "The fix of the push is PAN-4166, with its own plan and pull request, and goes first.",
+        "rationale": "It can ship alone. Without it the button would run the same push that has failed since 2026-12-20."
+      },
+      {
+        "summary": "No PRD.",
+        "rationale": "The issue holds the reproduction and the expected behaviour; the plan holds the rules."
+      }
+    ],
+    "items": [
+      {
+        "id": "planning-commits",
+        "title": "A commit of planning files alone is no work on an issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:58:56.156Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7324",
+          "files_scope": [
+            "src/lib/overdeck/issue-conversations.ts",
+            "src/lib/overdeck/__tests__/issue-conversations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/issue-conversations.test.ts"
+          ],
+          "expected_outputs": [
+            "issue-conversations.test.ts passes"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "mergedSigners takes every commit whose subject names the issue, so the Flywheel, which adds an issue to an order book, stands first in the list of a finished issue and opens. The log of the target branch leaves out commits that touch only .pan/ and .overdeck/. On the issue’s own branch such a commit stays, because a plan is work on that issue. A squash commit of a pull request also touches other files and stays. The Flywheel and the sequencer then leave the list, and the work agent is first, followed by the review. Inside a squash commit, the messages of order book and backlog commits do not count either: a branch that started from a drifted local main brings them along."
+        },
+        "items": [
+          {
+            "id": "planning-commits.ac1",
+            "title": "Given a finished issue whose work agent and reviewer are linked to it and an order book commit by the Flywheel that names it, when the list is read, then it holds the work agent and the reviewer and not the Flywheel.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-commits.ac2",
+            "title": "Given a squash commit that touches code and planning files, when the list is read, then the conversation that signed it is returned with the reason commits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-commits.ac3",
+            "title": "Given a squash commit that also holds order book and backlog commits of the Flywheel and the sequencer, when the list is read, then neither of the two is returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "job-message",
+        "title": "The Plan tab shows what a conversation worked from",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:30:32.662Z",
+        "metadata": {
+          "issueLabel": "pan-7324",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/overdeck/issue-brief.ts",
+            "src/lib/overdeck/__tests__/issue-brief.test.ts",
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/frontend/src/components/xbrief/IssueNoPlan.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssueNoPlan.test.tsx",
+            "docs/XBRIEF.md",
+            "features/planning.mdx",
+            "changelog.d/pan-7324-plan-home.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/issue-brief.test.ts src/dashboard/frontend/src/components/xbrief/IssueNoPlan.test.tsx"
+          ],
+          "expected_outputs": [
+            "issue-brief.test.ts and IssueNoPlan.test.tsx pass"
+          ]
+        },
+        "narrative": {
+          "Action": "readIssueBrief looks only at conversations linked to the issue. It also gets the conversations that listConversationsOnIssue returns with the reason \"commits\" and that are no agents, oldest first after the linked ones. For each: the brief file that names the issue, then the handoff document that names it, then a new source \"message\": the earliest message a person or another agent sent to that conversation that names the issue ID as a whole word. Compaction summaries, tool results and meta records do not count. The transcript is found with the transcript resolver and read as a stream, never whole, with the size limit of the brief. A harness whose transcript the reader does not know gives no message. The Plan tab shows the line \"built in a conversation without a plan\", then the brief or the message with its date, and last the issue text with the heading \"The issue’s description\". The description shows also when there is a brief."
+        },
+        "items": [
+          {
+            "id": "job-message.ac1",
+            "title": "Given an issue built by a conversation that is linked to another issue, when GET /api/issues/:id/brief is read, then it returns the earliest message in that transcript that names the issue, with source \"message\" and the conversation name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "job-message.ac2",
+            "title": "Given a transcript where the issue is first named in a compaction summary or a tool result, when the brief is read, then that record is not returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "job-message.ac3",
+            "title": "Given a conversation whose folder has a brief that names the issue, when the brief is read, then the brief file is returned and not a message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "job-message.ac4",
+            "title": "Given an issue with a message or a brief, when the Plan tab renders, then the test sees the job first and the section \"The issue’s description\" last.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "job-message.ac5",
+            "title": "The test for an issue without any conversation shows that the Plan tab renders only the reason line and the description.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-home-notice",
+        "title": "Needs you says when a plan home drifts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:30:32.662Z",
+        "metadata": {
+          "issueLabel": "pan-7324",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "complex",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/overdeck/plan-home-drift.ts",
+            "src/dashboard/server/services/plan-home-drift-service.ts",
+            "src/dashboard/server/services/__tests__/plan-home-drift-service.test.ts",
+            "src/dashboard/server/services/needs-you-list.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/server.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "packages/contracts/src/plan-home-drift.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-home-drift-service.test.ts"
+          ],
+          "expected_outputs": [
+            "plan-home-drift-service.test.ts passes"
+          ],
+          "readinessReason": "Reads git and offers a list entry; it needs no other item."
+        },
+        "narrative": {
+          "Action": "The primary dashboard looks every 10 minutes at each plan home whose planning files may be committed (decideProjectArtifactCommit). It counts the commits of the branch that its upstream lacks, and reads the date of the oldest one, from the refs as the last fetch left them. The look makes no request to GitHub and starts its git through execFileRead. More than 20 own commits, or an oldest one of more than 24 hours, is a drift. It is one Needs-you decision per plan home, after the pattern of the disk alert: a snapshot, a GET route, a card on the desktop and a text on the phone. The card says how many commits wait, since when, and why the last push stopped."
+        },
+        "items": [
+          {
+            "id": "plan-home-notice.ac1",
+            "title": "Given a plan home with 21 commits its upstream lacks, when the service looks, then GET /api/needs-you returns one decision that names the project, the number and the date of the oldest commit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-home-notice.ac2",
+            "title": "Given a plan home that is 300 commits behind and none ahead, when the service looks, then no decision is returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-home-notice.ac3",
+            "title": "The test shows that the look starts no git fetch and no request to a forge.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-home-button",
+        "title": "A button in Needs you repairs the drift",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:30:32.662Z",
+        "metadata": {
+          "issueLabel": "pan-7324",
+          "files_scope_confidence": "medium",
+          "readiness": "sequential",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/server/routes/plan-home-drift.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/frontend/src/components/PlanHomeDriftCard.tsx",
+            "src/dashboard/frontend/src/components/__tests__/PlanHomeDriftCard.test.tsx",
+            "src/dashboard/frontend/src/components/DecisionCard.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/__tests__/PlanHomeDriftCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "PlanHomeDriftCard.test.tsx passes"
+          ],
+          "readinessReason": "Needs the notice of this plan and the repair function of PAN-4166."
+        },
+        "narrative": {
+          "Action": "Its button calls POST /api/plan-homes/:project/repair, which only a person may call. That runs the repair function of PAN-4166, which must be merged first, through the network door in the foreground lane, one at a time per plan home. The answer says what was pushed, or what stopped it and what to do. The item goes away at the next look after the repair, which follows at once."
+        },
+        "items": [
+          {
+            "id": "plan-home-button.ac1",
+            "title": "Given a drift, when the operator presses the button and the repair succeeds, then the card shows the result and GET /api/needs-you no longer returns the decision.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-home-button.ac2",
+            "title": "Given a repair that is refused, when the operator presses the button, then the card shows the reason and the decision stays.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-home-button.ac3",
+            "title": "Given an agent token, when it calls the repair route, then the answer is 403.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "plan-home-notice",
+        "to": "plan-home-button",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "These are the two open points of one issue. The notice and its button are one feature: a notice without a way to act is what the issue complains about. About half of the files are single-line registrations and docs that every new route, scope, telemetry entry and decision card needs.",
+      "canonicalFilename": "2026-12-26-PAN-7324-issue-page-hides-what-was-done-the-job-of-a-conversation-and-a-local-main-that-drifts.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  }
+}
