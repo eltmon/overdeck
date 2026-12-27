@@ -160,6 +160,17 @@ function leftSideProblems(): string[] {
   return found;
 }
 
+/** How far the list is from its end, once it has left its top and stood still for 30 frames. */
+const distanceAtRest = (scroller: Locator) => scroller.evaluate(async (el) => {
+  for (let still = 0, place = ''; still < 30;) {
+    await new Promise(requestAnimationFrame);
+    const now = `${el.scrollTop} of ${el.scrollHeight}`;
+    still = el.scrollTop > 0 && now === place ? still + 1 : 0;
+    place = now;
+  }
+  return el.scrollHeight - el.scrollTop - el.clientHeight;
+});
+
 test.describe('the menu', () => {
   test('is icons at first; the names open, stay after a reload, and every entry has a tooltip and a state', async ({ page }) => {
     await open(page);
@@ -551,21 +562,15 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1500, height: 120
     // Above the rows: the project line, the tabs and one row of controls.
     expect(await heightOf(page.getByTestId('left-column-lists')) - await heightOf(scroller)).toBeLessThan(140);
     await scroller.hover();
-    // Rows are measured after they are drawn, and as they grow the end moves away again: it has to stay (PAN-7535).
-    const staysAtItsEnd = () => scroller.evaluate(async (el) => {
-      for (let frame = 0; frame < 3; frame++) {
-        await new Promise(requestAnimationFrame);
-        if (el.scrollHeight - el.scrollTop - el.clientHeight >= 2) return false;
-      }
-      return true;
-    });
-    await expect(async () => {
-      await page.mouse.wheel(0, 1500);
-      expect(await staysAtItsEnd()).toBe(true);
-      await expect(page.locator('[data-component="conversation-list-rows"] [data-index]').last()).toBeInViewport({ timeout: 500 });
-    }).toPass({ timeout: 15_000 });
+    // One turn is enough: the rows drawn at the end get their real heights after it, and the list goes along (PAN-7537).
+    await page.mouse.wheel(0, 6000);
+    expect(await distanceAtRest(scroller)).toBeLessThan(2);
+    await expect(page.locator('[data-component="conversation-list-rows"] [data-index]').last()).toBeInViewport();
     await expect(page.getByTestId('left-column-lists').getByTestId('new-conversation-button')).toBeInViewport({ ratio: 1 });
     const lastRow = await page.locator('[data-component="conversation-list-rows"] [data-index]').last().getAttribute('data-index');
+    // The end does not hold a reader who turns back up.
+    await page.mouse.wheel(0, -120);
+    expect(await distanceAtRest(scroller)).toBeGreaterThan(100);
     // The keyboard reaches both ends too: the focused row is in view, whole.
     for (const key of ['Home', 'End']) {
       await scroller.getByRole('treeitem').last().focus();
@@ -592,6 +597,24 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1500, height: 120
     expect(await placeOf(page, 'left-column-conversations')).toBeGreaterThan(300);
   });
 }
+
+test('an animated scroll of the list ends at its last row too', async ({ page }) => {
+  // A fresh page: rows that were measured before hide the fault (PAN-7537).
+  await open(page, '/command-deck/Alpha', { rows: conversations(manyRows(60)) });
+  const scroller = page.getByTestId('left-column-conversations');
+  const rows = page.locator('[data-component="conversation-list-rows"] [data-index]');
+  await expect(rows.first()).toBeVisible();
+  const events = await scroller.evaluateHandle((el) => {
+    const seen = { count: 0 };
+    el.addEventListener('scroll', () => { seen.count += 1; });
+    el.scrollBy({ top: 6000, behavior: 'smooth' });
+    return seen;
+  });
+  // The list rests on its former end for 150 ms before it goes on, so this polls.
+  await expect.poll(() => distanceAtRest(scroller)).toBeLessThan(2);
+  expect(await events.evaluate((seen) => seen.count)).toBeGreaterThan(5);
+  await expect(rows.last()).toBeInViewport();
+});
 
 test('300 conversations and 100 issues: few rows are mounted, and a tab switch mounts none', async ({ page }) => {
   await open(page, '/command-deck/Alpha', { rows: conversations(manyRows(300)), issues: manyIssues(100) });

@@ -13,6 +13,15 @@
  *   ignores 0x0 rect reports (so `initialRect` stands) and keeps the estimate
  *   for a 0 px measurement (so the window never grows to every row).
  *
+ * A list that reaches its end stays there while its rows get their real
+ * heights (PAN-7537). Rows are estimated until they are drawn, so the end moves
+ * away while a scroll goes to it. "On the end" is therefore the end now, or the
+ * one the list had when the scroll was asked for or last moved. Only a first
+ * measurement keeps the end: a row that grows later, and rows that are added,
+ * move nothing. For this the hook sets virtual-core's
+ * `shouldAdjustScrollPositionOnItemSizeChange` and repeats the library's own
+ * rule in it (`shouldAdjust`).
+ *
  * In the left column, findScrollParent finds the Conversations pane.
  * Its header and controls scroll with the rows, so getListElement supplies
  * the list itself as the origin for row offsets.
@@ -32,6 +41,7 @@ import {
   type Range,
   type Rect,
   type VirtualItem,
+  type VirtualizerOptions,
 } from '@tanstack/react-virtual';
 
 export interface UseVirtualListOptions {
@@ -85,6 +95,104 @@ export function findScrollParent(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+interface EndRecord {
+  /** The ends the list had when the scroll was asked for. Empty at rest. */
+  asked: number[];
+  /** The end at the last scroll event. */
+  seen: number;
+  /** The row count these ends belong to. */
+  count: number;
+  /** Rows got their first height on the end: `keepEnd` moves the list once they are laid out. */
+  hold: boolean;
+}
+
+const records = new WeakMap<ListVirtualizer, EndRecord>();
+
+function endOf(scroller: HTMLElement): number {
+  return scroller.scrollHeight - scroller.clientHeight;
+}
+
+/** The record of the current rows: a new one when there is none, or when the count changed. */
+function recordOf(instance: ListVirtualizer, scroller: HTMLElement): EndRecord {
+  const known = records.get(instance);
+  if (known?.count === instance.options.count) return known;
+  const record = { asked: [], seen: endOf(scroller), count: instance.options.count, hold: false };
+  records.set(instance, record);
+  return record;
+}
+
+function isOnEnd(instance: ListVirtualizer): boolean {
+  const record = records.get(instance);
+  const scroller = instance.scrollElement;
+  // At 0 the list may fit its box, and it must not jump down when it outgrows it.
+  if (!record || !scroller || record.count !== instance.options.count || scroller.scrollTop <= 0) return false;
+  const end = endOf(scroller);
+  // Safari reports a scrollTop beyond the end while it bounces.
+  const top = Math.min(scroller.scrollTop, end);
+  return [end, record.seen, ...record.asked].some((known) => Math.abs(top - known) <= 1);
+}
+
+function goToEnd(scroller: HTMLElement): void {
+  scroller.scrollTop = scroller.scrollHeight;
+}
+
+/** Runs before virtual-core hears of the scroll event: that clears `scrollDirection` at rest. */
+function followScroll(instance: ListVirtualizer, isScrolling: boolean): void {
+  const scroller = instance.scrollElement;
+  if (!scroller) return;
+  const record = recordOf(instance, scroller);
+  if (isScrolling) {
+    if (record.asked.length === 0) record.asked = [endOf(scroller)];
+  } else {
+    // An animated scroll rests on the end it was asked for, which is a former one by now.
+    if (instance.scrollDirection === 'forward' && isOnEnd(instance)) goToEnd(scroller);
+    record.asked = [];
+  }
+  record.seen = endOf(scroller);
+}
+
+// Each of these may ask for a new scroll while one still runs. The browser may work
+// with the end of the frame before, so both ends count.
+const ASKS_FOR_SCROLL = ['wheel', 'touchmove', 'keydown'];
+
+function observeRequests(instance: ListVirtualizer): () => void {
+  const scroller = instance.scrollElement;
+  if (!scroller) return () => {};
+  const asked = () => {
+    const record = recordOf(instance, scroller);
+    record.asked = [record.seen, endOf(scroller)];
+  };
+  for (const type of ASKS_FOR_SCROLL) scroller.addEventListener(type, asked, { passive: true });
+  return () => {
+    for (const type of ASKS_FOR_SCROLL) scroller.removeEventListener(type, asked);
+  };
+}
+
+/** virtual-core asks this before it moves the scroll position for a row that changed its size. */
+function shouldAdjust(item: VirtualItem, _delta: number, v: ListVirtualizer): boolean {
+  const record = records.get(v);
+  const first = !v.itemSizeCache.has(item.key);
+  if (record && (record.hold || (first && isOnEnd(v)))) {
+    record.hold = true;
+    return false;
+  }
+  if (!first) records.delete(v); // the list grows for another reason
+  // The library's own rule, which a list that sets this function loses: `defaultShouldAdjust`
+  // in `resizeItem` of virtual-core 3.17.11. Compare them when the library is updated.
+  const offset = (v.scrollOffset ?? 0) + v.scrollAdjustments;
+  return first ? item.start < offset : item.end <= offset && v.scrollDirection !== 'backward';
+}
+
+/** After each render: go to the real end when rows got their first height on the end. */
+function keepEnd(instance: ListVirtualizer, totalSize: number): void {
+  const record = records.get(instance);
+  // Row refs can report a size in the commit, before the list box has grown: wait for that render.
+  if (!record?.hold || totalSize !== instance.getTotalSize()) return;
+  record.hold = false;
+  // A reader who turned back up in between is not on the end any more.
+  if (instance.scrollElement && isOnEnd(instance)) goToEnd(instance.scrollElement);
+}
+
 // With getListElement, report how far the list's top has scrolled above the
 // scroll element's top (0 while the list starts lower in the viewport).
 function observeOffset(instance: ListVirtualizer, cb: (offset: number, isScrolling: boolean) => void) {
@@ -95,7 +203,9 @@ function observeOffset(instance: ListVirtualizer, cb: (offset: number, isScrolli
     const start = instance.scrollElement.getBoundingClientRect().top - ownList.getBoundingClientRect().top;
     if (start > 0) cb(start, false);
   }
-  return observeElementOffset(instance, (offset, isScrolling) => {
+  const stopRequests = observeRequests(instance);
+  const stopOffset = observeElementOffset(instance, (offset, isScrolling) => {
+    followScroll(instance, isScrolling);
     const list = (instance.options as { getListElement?: () => HTMLElement | null }).getListElement?.();
     const scroller = instance.scrollElement;
     if (!list || !scroller) {
@@ -104,6 +214,10 @@ function observeOffset(instance: ListVirtualizer, cb: (offset: number, isScrolli
     }
     cb(Math.max(0, scroller.getBoundingClientRect().top - list.getBoundingClientRect().top), isScrolling);
   });
+  return () => {
+    stopRequests();
+    stopOffset?.();
+  };
 }
 
 /**
@@ -134,7 +248,21 @@ function scrollTo(offset: number, options: { adjustments?: number; behavior?: Sc
 // A 0 px measurement keeps the estimate, so an unlaid-out row never collapses the window.
 function measureRow(el: Element, entry: ResizeObserverEntry | undefined, instance: ListVirtualizer): number {
   const size = defaultMeasureElement(el, entry, instance);
-  return size > 0 ? size : instance.options.estimateSize(instance.indexFromElement(el));
+  const index = instance.indexFromElement(el);
+  if (size <= 0) return instance.options.estimateSize(index);
+  // virtual-core stores only a size that differs from the estimate. Without this, a row
+  // with an exact estimate would count as never measured when it grows later.
+  const key = instance.options.getItemKey(index);
+  if (!instance.itemSizeCache.has(key) && instance.measurementsCache[index]?.size === size) {
+    instance.itemSizeCache.set(key, size);
+  }
+  return size;
+}
+
+function createVirtualizer(options: VirtualizerOptions<HTMLElement, Element>): ListVirtualizer {
+  const instance = new Virtualizer<HTMLElement, Element>(options);
+  instance.shouldAdjustScrollPositionOnItemSizeChange = shouldAdjust;
+  return instance;
 }
 
 // The compiler memoizes on arguments: tick and options force a fresh read after every change.
@@ -166,7 +294,7 @@ export function useVirtualList(options: UseVirtualListOptions): VirtualListHandl
       setTick((t) => t + 1);
     },
   };
-  const [instance] = useState(() => new Virtualizer<HTMLElement, Element>(fullOptions));
+  const [instance] = useState(() => createVirtualizer(fullOptions));
   instance.setOptions(fullOptions);
   useLayoutEffect(() => instance._didMount(), [instance]);
   useLayoutEffect(() => {
@@ -175,9 +303,11 @@ export function useVirtualList(options: UseVirtualListOptions): VirtualListHandl
     attaching.delete(instance);
   });
   const virtualItems = readItems(instance, fullOptions, tick);
+  const totalSize = readTotal(instance, fullOptions, tick);
+  useLayoutEffect(() => keepEnd(instance, totalSize));
   return {
     virtualItems,
-    totalSize: readTotal(instance, fullOptions, tick),
+    totalSize,
     rangeStart: readRangeStart(instance, fullOptions, tick),
     measureElement: instance.measureElement,
     scrollToIndex: (index, opts) => instance.scrollToIndex(index, opts),

@@ -5623,7 +5623,15 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   skip per file. It ignores 0x0 rect reports and keeps the estimate for a
   0 px row, so happy-dom tests see a bounded window. Rows render absolutely
   positioned inside a `position: relative` box of height `totalSize`, with
-  `ref={list.measureElement}` and `data-index`. Grouped lists flatten into
+  `ref={list.measureElement}` and `data-index`. A list that reaches its end
+  stays there while its rows get their real heights (PAN-7537): on the end
+  means on the end now, or on the end the list had when the scroll was asked
+  for or last moved, because an animated scroll goes to that one. Only a first
+  measurement keeps the end; a row that grows later, for example because a
+  person opened it, and rows that are added move nothing. The hook sets
+  `shouldAdjustScrollPositionOnItemSizeChange` for this and repeats
+  virtual-core's own rule in it, so compare the two when you update the
+  library. Grouped lists flatten into
   header and item rows; the Pipeline keeps its phase headers sticky with a
   `rangeExtractor` that always includes the header of the phase at
   `rangeStart`, and Kanban columns over 25 cards keep the dragged card in
