@@ -178,7 +178,7 @@ No page or log line carries a code, the verifier, the state, a user id or a toke
 
 ### Slack (PAN-6141)
 
-People mention Overdeck in a Slack channel, or send it a direct message, and the work runs on their own machine. Slack expects a 2xx within 3 seconds and retries three times (at once, after 1 minute, after 5 minutes), so this part, like Linear's, lives on this Worker. PRD: `.pan/drafts/pan-6141.md`. Machines do not act on Slack commands yet ([PAN-6601](https://github.com/eltmon/overdeck/issues/6601)), and nothing can start a Slack install until [PAN-6603](https://github.com/eltmon/overdeck/issues/6603) lets the dashboard ask for one.
+People mention Overdeck in a Slack channel, or send it a direct message, and the work runs on their own machine. Slack expects a 2xx within 3 seconds and retries three times (at once, after 1 minute, after 5 minutes), so this part, like Linear's, lives on this Worker. PRD: `.pan/drafts/pan-6141.md`. What the machine does with a request is in [Slack on the machine](#slack-on-the-machine-pan-6601); the user page is [`configuration/slack.mdx`](../configuration/slack.mdx).
 
 **Two objects.** Each Slack workspace has one `IntegrationInstall` object named `"slack:" + teamId`. `IntegrationInstall` (in `index.ts`) runs `SlackInstallHost` for a request whose `X-Connect-Provider` header is `slack` and `IntegrationInstallHost` for everything else, so a request without the header still reaches Linear. The Slack host is created on first use, so Linear's objects never get its `slack_threads` table. Both hosts extend `InstallHostBase` (`install-base.ts`), which owns the record, the allowlist and the dedupe table. The account DO's three tables are shared with Linear, and each row names its provider.
 
@@ -211,7 +211,7 @@ The `message.channels` copy of the same top-level message has no mention and no 
 
 ### Slack on the machine (PAN-6601)
 
-[`factory-slack.ts`](../src/dashboard/server/services/factory-slack.ts) is the Slack handler and [`slack-thread-relay.ts`](../src/dashboard/server/services/slack-thread-relay.ts) posts what the work leads to. `startSlackDelegation` makes both over one record store and one Slack client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it. Nothing in Overdeck starts a Slack install yet ([PAN-6603](https://github.com/eltmon/overdeck/issues/6603)), so no workspace reaches this code before that.
+[`factory-slack.ts`](../src/dashboard/server/services/factory-slack.ts) is the Slack handler and [`slack-thread-relay.ts`](../src/dashboard/server/services/slack-thread-relay.ts) posts what the work leads to. `startSlackDelegation` makes both over one record store and one Slack client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it.
 
 **Settings.** Both keys are read from the global `~/.overdeck/config.yaml` only:
 
@@ -222,6 +222,17 @@ integrations:
     channel_projects:         # Slack channel id -> project key
       C0123456789: web
 ```
+
+[`slack-settings.ts`](../src/lib/integrations/slack-settings.ts) (PAN-6603) is the only writer of both keys. It checks the file as the config loader reads it, before and after the edit, and refuses a file that does not load (`422 config_invalid`). `POST /api/anywhere/integrations/install` with `provider: "slack"` sets `delegation: true` when the install URL has arrived, before it answers. So a link that nobody finishes, and a reconnect after a hand-set `false`, turn requests on too. An uninstall leaves both keys.
+
+**Channel defaults (PAN-6603).** Two admin routes, which refuse linked machines, serve the editor in Settings → Anywhere → Integrations. Only the install's target machine answers; another gets `409 not_target_machine`, because the map is in the target's config.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/anywhere/integrations/slack/:workspaceId/channels` | The bot's public and private channels (`users.conversations`, 200 a page, at most 10 pages), this machine's whole map and its registered projects |
+| `POST /api/anywhere/integrations/slack/:workspaceId/channels` | Body exactly `{ channelId, projectKey }`; `projectKey: null` clears. Answers the map after the write, and calls nothing at Slack |
+
+`GET …/slack/:workspaceId/members` lists the people for the allowlist (`users.list`, the same paging) without bots, deactivated accounts and Slackbot.
 
 With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and `answer`. With it off, the intake records each request and nothing runs; a mention or direct message gets the `off` line below, and a reply or click gets none.
 

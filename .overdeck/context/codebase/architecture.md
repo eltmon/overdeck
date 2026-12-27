@@ -56,7 +56,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   machine (`rally-delegations.ts` stores runs). Slack enters through the connect Worker
   (`services/connect/src/integrations/slack-*.ts`, contract reader `readSlackEvent`) and the same intake; its handler
   (PAN-6601) is `services/factory-slack.ts` with `slack-{request,threads,web-api}.ts`, and `slack-thread-relay.ts` posts
-  answers, pull requests and results in the thread. `delegation-conversations.ts` holds what the Linear and Slack
+  answers, pull requests and results in the thread. `src/lib/integrations/slack-settings.ts` (PAN-6603) is the only
+  writer of its two config keys, `integrations.slack.delegation` and `channel_projects`. `delegation-conversations.ts` holds what the Linear and Slack
   relays share. See `docs/CONNECT-SERVICE.md`, "Slack on the machine".
   Customer feedback proposals (PAN-6522) are `services/factory-signals*.ts` (service, sources, tracker)
   over `src/lib/cloister/factory-signals-{model,store}.ts`, stored in `<OVERDECK_HOME>/customer-feedback/`.
