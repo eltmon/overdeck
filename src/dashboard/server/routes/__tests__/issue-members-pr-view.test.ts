@@ -85,4 +85,22 @@ describe('member PR view review and mergeable (PAN-6979)', () => {
       mergeable: null,
     });
   });
+
+  it('keeps a member the merge set calls merged while its listing is partial, and does not call a PR missing', async () => {
+    const set = mergeSet([
+      { repoKey: 'deploy', artifactUrl: 'https://github.com/acme/deploy/pull/9', repoMerge: 'merged' },
+    ] as MergeSet['repos']);
+    const facts = async () => [
+      { key: 'service', pr: undefined, olderUnread: true as const },
+      { key: 'deploy', pr: undefined, olderUnread: true as const, repoMerge: 'merged' as const },
+    ];
+    const status = await issueMemberStatus(
+      { issueId: 'SVC-42', members, heads, homeWorkspace: '/w', mergeSet: set },
+      readers(facts),
+    );
+
+    expect(status.members.get('deploy')?.pr).toMatchObject({ state: 'merged' });
+    expect(status.landedCount).toBe(1);
+    expect(status.members.get('service')?.blockers).not.toContainEqual(expect.objectContaining({ kind: 'pr-missing' }));
+  });
 });

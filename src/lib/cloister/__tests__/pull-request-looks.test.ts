@@ -19,10 +19,10 @@ vi.mock('../../tracker-utils.js', async (original) => ({
   ...(await original<typeof import('../../tracker-utils.js')>()), resolveGitHubPullRequestRepo: () => ({ owner: 'O', repo: 'R' }),
 }));
 vi.mock('../repo-merge-guards.js', async (original) => ({ ...(await original<object>()), evaluateRepoMergeGuards: async () => ({ ok: true }) }));
-const gitlab = vi.hoisted(() => ({ repos: [] as object[] }));
+const gitlab = vi.hoisted(() => ({ repos: [] as object[], openMrs: [] as object[] }));
 vi.mock('../../project-repos.js', async (original) => ({ ...(await original<object>()), resolveProjectReposForIssue: () => gitlab.repos }));
 vi.mock('../../gitlab-merge-requests.js', async (original) => ({
-  ...(await original<object>()), listOpenGitLabMergeRequests: async () => [{ iid: 12, source_branch: 'feature/pan-100', web_url: 'https://gitlab.com/g/p/-/merge_requests/12', state: 'opened' }],
+  ...(await original<object>()), listOpenGitLabMergeRequests: async () => gitlab.openMrs,
 }));
 vi.mock('../gitlab-mr-readers.js', async (original) => ({ ...(await original<object>()), viewGitLabMr: async () => ({ iid: 12, state: 'opened' }), readGitLabMrApprovals: async () => ({ approved_by: [] }) }));
 const stored = vi.hoisted(() => ({ ids: new Set<string>() }));
@@ -77,6 +77,7 @@ beforeEach(() => {
   world = new World();
   stored.ids.clear();
   gitlab.repos = [];
+  gitlab.openMrs = [{ iid: 12, source_branch: 'feature/pan-100', web_url: 'https://gitlab.com/g/p/-/merge_requests/12', state: 'opened' }];
   mocks.graphql.mockReset().mockImplementation(world.graphql);
   mocks.runGh.mockReset().mockImplementation(world.runGh);
   stop = world.start();
@@ -309,6 +310,13 @@ describe('an issue whose code is on GitLab', () => {
   it('is looked up there, and not on GitHub', async () => {
     gitlab.repos = [{ forge: 'gitlab', required: true, repoPath: '/repos/x', sourceBranch: 'feature/pan-100' }];
     expect(await previewPrFacts('PAN-100')).toMatchObject({ forge: 'gitlab', number: 12, open: true });
+    expect(world.sent).toEqual([]);
+  });
+
+  it('is not known without an open merge request there: it may have merged (PAN-7434)', async () => {
+    gitlab.repos = [{ forge: 'gitlab', required: true, repoPath: '/repos/x', sourceBranch: 'feature/pan-100' }];
+    gitlab.openMrs = [];
+    expect(await previewPrFacts('PAN-100')).toMatchObject({ error: expect.stringContaining('not known'), merged: false, open: false, exists: false });
     expect(world.sent).toEqual([]);
   });
 });

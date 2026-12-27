@@ -596,6 +596,11 @@ describe('selectors', () => {
     expect(selectDerivedIssueState('PAN-1')(state)).toBeUndefined()
   })
 
+  it('selectDerivedIssueState finds an issue whose id was typed in lower case (PAN-7434)', () => {
+    const derived = { issueId: 'PAN-1', state: 'working' } as const
+    expect(selectDerivedIssueState('pan-1')({ ...state, derivedIssueStateByIssueId: { 'PAN-1': derived } })).toBe(derived)
+  })
+
   it('selectAgentOutput returns lines for known agent', () => {
     expect(selectAgentOutput('a1')(state)).toEqual(['line 1', 'line 2'])
   })

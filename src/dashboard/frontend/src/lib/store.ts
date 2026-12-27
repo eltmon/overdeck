@@ -436,14 +436,19 @@ export const selectAgentsByRole =
   (s: DashboardState): AgentSnapshot[] =>
     Object.values(s.agentsById).filter((a) => a.role === role)
 
+/** The map is keyed by the tracker identifier; a route can carry another case (see WorkspacesSection.tsx line 53). */
+function derivedStateFor(s: DashboardState, issueId: string): DerivedIssueState | undefined {
+  return s.derivedIssueStateByIssueId[issueId] ?? s.derivedIssueStateByIssueId[issueId.toUpperCase()]
+}
+
 export const selectDerivedIssueState =
   (issueId: string) =>
   (s: DashboardState): DerivedIssueState | undefined =>
-    s.derivedIssueStateByIssueId[issueId]
+    derivedStateFor(s, issueId)
 
 /** React hook form of `selectDerivedIssueState` — the issue read model. */
 export function useDerivedIssueState(issueId: string | null | undefined): DerivedIssueState | undefined {
-  return useDashboardStore((s) => (issueId ? s.derivedIssueStateByIssueId[issueId] : undefined))
+  return useDashboardStore((s) => (issueId ? derivedStateFor(s, issueId) : undefined))
 }
 
 // PAN-6326: deliberately not `isEndedAgent` from `./agentConversation`. That module
@@ -466,8 +471,7 @@ export function openingTabInputFrom(
 
 /** The opening-tab rule's input for one issue, read from a store state (PAN-6326). */
 export function openingTabInputFor(state: DashboardState, issueId: string): OpeningTabInput {
-  // The map is keyed by the tracker identifier; a route can carry another case (see WorkspacesSection.tsx line 53).
-  const derived = state.derivedIssueStateByIssueId[issueId] ?? state.derivedIssueStateByIssueId[issueId.toUpperCase()]
+  const derived = derivedStateFor(state, issueId)
   const wanted = issueId.toLowerCase()
   return openingTabInputFrom(derived, selectAgents(state).filter((agent) => agent.issueId?.toLowerCase() === wanted))
 }

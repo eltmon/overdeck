@@ -17,7 +17,7 @@ If the issue is still in progress and you want to re-trigger reviewers or reset 
 
 ## What Reopen Does
 
-1. **Moves tracker status** to "In Progress" (not Backlog — agent resumes with existing plan)
+1. **Moves tracker status** to "In Progress" (not Backlog — agent resumes with existing plan). On GitHub it also removes the labels of the finished round, such as `merged` and `verifying-on-main`
 2. **Resets specialist states** — review/test/merge status → pending
 3. **Removes queue items** — clears any stale entries from specialist queues
 4. **Updates the continue file** — appends a "Reopened" breadcrumb with context
