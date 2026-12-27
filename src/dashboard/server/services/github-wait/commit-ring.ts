@@ -51,6 +51,8 @@ export interface CommitRecord {
   suites: Map<string, CommitSuite>;
   /** When a runs read last listed this commit's suites (ms); null when none did. */
   checkedAt: number | null;
+  /** PAN-7576: its push came in as an event, so every suite of it does too. */
+  pushed?: true;
 }
 
 export interface BranchRecord {
@@ -221,6 +223,28 @@ export function eventsAgree(repository: string, branch: string, sha: string, rol
   if (rollup === 'pending') return running;
   // GitHub says `pending` as long as anything runs, so after a final answer nothing may run here either.
   return !running && (rollup === 'success' ? !failed : rollup === 'failure' && failed);
+}
+
+/** The push of this commit came in as an event. */
+export function notePushedCommit(repository: string, branch: string, sha: string): void {
+  commitRecord(repository, branch, sha).pushed = true;
+}
+
+/** There was no network, so events of these commits may be missing. */
+export function doubtPushedCommits(): void {
+  for (const record of liveRing.values()) for (const commit of record.commits.values()) delete commit.pushed;
+}
+
+/**
+ * PAN-7576: every suite of the newest commit of the branch, from events alone, or null when GitHub has to be asked: its
+ * push or a workflow name was missed, no CI ran for it, or the pulse says something else about it.
+ */
+export function pushedSuites(repository: string, branch: string, sha: string, rollup: 'success' | 'failure' | 'pending' | 'none'): CommitSuite[] | null {
+  const record = readBranchRecord(repository, branch);
+  const commit = record?.commits.get(sha);
+  if (!record || !commit?.pushed || !eventsAgree(repository, branch, sha, rollup)) return null;
+  const suites = [...commit.suites.values()];
+  return suites.some(isCiSuite) ? suites : null;
 }
 
 export interface CiVerdict {

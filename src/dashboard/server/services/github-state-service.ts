@@ -13,7 +13,7 @@
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { listAgentStatesAsync } from '../../../lib/agents/agent-state-read.js';
-import { mainRunsMoved } from '../../../lib/ci/main-runs.js';
+import { doubtMainRuns, mainRunsMoved, mainRunsUnchanged } from '../../../lib/ci/main-runs.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { appCoversRepo } from '../../../lib/github-app-installations.js';
@@ -24,6 +24,7 @@ import type { GitHubReaderMode } from '../../../lib/github-state/config.js';
 import { onHostReachabilityChange } from '../../../lib/network/breaker.js';
 import { doubtIssueEvents } from '../../../lib/github-state/issue-events.js';
 import { doubtPrEvents } from '../../../lib/github-state/pr-events.js';
+import { pulseWanted, pulseWantedByEvent } from '../../../lib/github-state/pulse-askers.js';
 import { InterestSet, isPipelineBranch } from '../../../lib/github-state/interest.js';
 import { setGitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { type GitHubLocalStateSnapshot, type GitHubReaderStatus, localStateFrom } from '../../../lib/github-state/local-view.js';
@@ -40,7 +41,7 @@ import { listProjectsAsync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
 import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
 import { hasUnidentifiedSuite, readBranchRuns } from './github-wait/ci-reader.js';
-import { ciHeadOf, ciSuitesOf, commitRecord, eventsAgree, readBranchRecord, recordCiCheck, recordCommitSuite } from './github-wait/commit-ring.js';
+import { ciHeadOf, ciSuitesOf, doubtPushedCommits, eventsAgree, notePushedCommit, readBranchRecord, recordCiCheck, recordCommitSuite } from './github-wait/commit-ring.js';
 import { ciViewOf, existingDataSource, serveGitHubStateFrom } from './github-wait/sources.js';
 import { prViewOf, storeSource } from './github-wait/store-source.js';
 import { isPageOpen, onPageOpened } from './page-open.js';
@@ -187,6 +188,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     } catch (error) {
       if (!(error instanceof NotModified)) throw error;
       recordCiCheck(repository, branch, { at });
+      mainRunsUnchanged(repository, branch);
     }
   });
 
@@ -221,6 +223,10 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
   });
   interest.onHold = (repository) => void reader.interestChanged(repository);
 
+  const askSoon = (repository: string, why: string): void => {
+    pulseWantedByEvent(why);
+    reader.askSoon(repository);
+  };
   const sink: GitHubStateSink = {
     store,
     ciBranch,
@@ -229,15 +235,18 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       publishingCi(repository, branch, () => recordCommitSuite(repository, branch, sha, suite));
       reader.ciChanged(repository);
       // The branch's rolled-up state moved, and no webhook says to what.
-      if (suite.status === 'completed') reader.askSoon(repository);
+      if (suite.status === 'completed') askSoon(repository, 'suite completed');
     },
     recordPush: (repository, branch, sha) => {
       mainRunsMoved(repository, branch, sha);
-      publishingCi(repository, branch, () => void commitRecord(repository, branch, sha));
-      reader.askSoon(repository);
+      publishingCi(repository, branch, () => notePushedCommit(repository, branch, sha));
+      askSoon(repository, 'push');
     },
-    wantMergeable: (repository, number) => reader.wantMergeable(repository, number),
-    wantReviews: (repository) => reader.askSoon(repository),
+    wantMergeable: (repository, number) => {
+      pulseWantedByEvent(`mergeable #${number}`);
+      reader.wantMergeable(repository, number);
+    },
+    wantReviews: (repository) => askSoon(repository, 'review'),
     issuesChanged: (repository, updatedAt) => reader.issuesChanged(repository, updatedAt),
   };
 
@@ -293,6 +302,8 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     if (wasOffline && reachability === 'online') {
       doubtIssueEvents();
       doubtPrEvents();
+      doubtMainRuns();
+      doubtPushedCommits();
     }
     wasOffline = reachability === 'offline' || (wasOffline && reachability !== 'online');
   }));
@@ -309,7 +320,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     status: () => reader.status(),
     snapshot: async ({ refresh, hold = [] }) => {
       for (const repository of hold) if (reader.tracks(repository)) holdForRemote(repository.toLowerCase());
-      if (refresh !== undefined) await reader.refresh(refresh === true ? undefined : refresh);
+      if (refresh !== undefined) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted('the Deacon'));
       const status = reader.status();
       return {
         // The ages move with every pulse, whether or not an answer changed.
@@ -337,8 +348,13 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
   // One provider from the first moment, before the reader runs: a consumer that finds none would ask GitHub itself.
   const withdraw = setGitHubLocalState(localStateFrom((repository) => service?.reader.view(repository) ?? null, {
     refresh: async (about) => {
-      await ready;
-      await service?.reader.refresh(about?.repository);
+      const answered = pulseWanted();
+      try {
+        await ready;
+        await service?.reader.refresh(about?.repository);
+      } finally {
+        answered();
+      }
     },
     readChecks: async (repository, number) => {
       await ready;

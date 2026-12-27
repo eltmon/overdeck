@@ -7,9 +7,13 @@
  * - holds a run of the commit that the event named: GitHub can list a run only after the first event of it.
  *
  * Whoever asks `live` gets only a read that began after the question. A failed read answers nobody else.
+ *
+ * PAN-7576: for a look (`standingMs`) the last list stands longer, as long as neither an event nor the pulse shows a
+ * change. It is always a list that GitHub sent; an event never changes it. A red and the end of a red need a new read.
  */
 import { rememberCallers } from '../call-site.js';
 import { ReadsAfterEvents } from '../cloister/reads-after-events.js';
+import { gitHubLocalState } from '../github-state/local-state.js';
 import { ciWorkflowMissingAt, isNotFoundAnswer, MAIN_CI_WORKFLOW_FILE, noteCiWorkflowMissing, projectCiGhApi, resolveDefaultBranchHead, type ProjectCiGhApi } from './project-ci-github.js';
 
 /** A workflow run as GitHub lists it; the fields that the readers use. */
@@ -28,15 +32,23 @@ export interface MainPushRun {
 }
 
 export const MAIN_RUNS_SHARED_MS = 30_000;
+/** How long a list stands for a look when nothing changed. An event can get lost, and the pulse shows only the sum of all checks. */
+export const MAIN_RUNS_STANDING_MS = 15 * 60_000;
+/** The same while a run is unfinished. */
+export const UNFINISHED_RUNS_STANDING_MS = 5 * 60_000;
 const ROWS = 30;
 const MAX_SUITES = 100;
 
 interface Listed { runs: MainPushRun[]; holdsNewest: boolean }
 interface Branch { event: number; sha: string | null; suites: Map<string, string> }
+/** What was known when a read began: a change after that is not in its answer. */
+interface Began { at: number; event: number; mark: string | null }
 
 const reads = new ReadsAfterEvents<Listed>(({ holdsNewest }) => holdsNewest);
 const began = new Map<string, number>();
 const branches = new Map<string, Branch>();
+const lists = new Map<string, Began & { runs: MainPushRun[] }>();
+const asking = new Map<string, Began>();
 const keyOf = (repo: string, branch: string): string => `${repo.toLowerCase()}@${branch}`;
 
 function branchOf(key: string): Branch {
@@ -71,6 +83,34 @@ export function mainRunsMoved(repo: string, branch: string, sha: string, suite?:
 /** Overdeck did something to the runs itself, such as running failed jobs again: the next one who asks reads. */
 export function mainRunsChanged(repo: string, branch: string): void {
   reads.forget(keyOf(repo, branch));
+  lists.delete(keyOf(repo, branch));
+}
+
+/** There was no network, so events may be missing. */
+export function doubtMainRuns(): void {
+  lists.clear();
+}
+
+/** The commit of the default branch and the sum of its checks, as the pulse names them. */
+function pulseMark(repo: string): string | null {
+  const known = gitHubLocalState()?.defaultBranch(repo)?.value;
+  return known ? JSON.stringify([known.sha, known.checks]) : null;
+}
+
+/** GitHub answered the read that just ended with "unchanged": the last list is as new as that read. */
+export function mainRunsUnchanged(repo: string, branch: string): void {
+  const key = keyOf(repo, branch);
+  const [list, begun] = [lists.get(key), asking.get(key)];
+  if (list && begun) lists.set(key, { ...begun, runs: list.runs });
+}
+
+/** The last list when it still stands for a look, or null. */
+function standingRuns(repo: string, branch: string, standingMs: number): MainPushRun[] | null {
+  const key = keyOf(repo, branch);
+  const list = lists.get(key);
+  if (!list || list.mark === null || list.mark !== pulseMark(repo) || branchOf(key).event !== list.event) return null;
+  const most = list.runs.every(({ status }) => status === 'completed') ? standingMs : Math.min(standingMs, UNFINISHED_RUNS_STANDING_MS);
+  return Date.now() - list.at < most ? list.runs : null;
 }
 
 export interface MainRunsOptions {
@@ -78,6 +118,8 @@ export interface MainRunsOptions {
   live?: boolean;
   /** Whether the answer is shared. By default the one of `projectCiGhApi` is; a caller with a reader of its own says so. */
   shared?: boolean;
+  /** For a look: the last list also answers when it is no older than this and nothing changed since. */
+  standingMs?: number;
 }
 
 /** Newest first. Rejects as `ghApi` does, also with "HTTP 404" when the repository has no such workflow. */
@@ -85,6 +127,8 @@ export async function newestPushRuns(repo: string, branch: string, ghApi: Projec
   const list = async (): Promise<MainPushRun[]> => ((await ghApi(
     `repos/${repo}/actions/workflows/${MAIN_CI_WORKFLOW_FILE}/runs?branch=${encodeURIComponent(branch)}&event=push&per_page=${ROWS}`,
   )) as { workflow_runs?: MainPushRun[] }).workflow_runs ?? [];
+  const standing = options.standingMs !== undefined && !options.live ? standingRuns(repo, branch, options.standingMs) : null;
+  if (standing) return standing;
   if (!(options.shared ?? ghApi === projectCiGhApi)) return list();
 
   const key = keyOf(repo, branch);
@@ -93,7 +137,10 @@ export async function newestPushRuns(repo: string, branch: string, ghApi: Projec
   const read = async (): Promise<Listed> => {
     isMine = true;
     began.set(key, Date.now());
+    const begun: Began = { at: Date.now(), event: branchOf(key).event, mark: pulseMark(repo) };
+    asking.set(key, begun);
     const runs = await rememberCallers(list);
+    lists.set(key, { ...begun, runs });
     const { sha, suites } = branchOf(key);
     // What was listed is no news when its event comes in (PAN-7530). An event that came in meanwhile is counted all the same.
     for (const run of runs) if (run.check_suite_id != null) noteSuite(suites, String(run.check_suite_id), saysOf(run));
@@ -142,4 +189,6 @@ export function resetMainRunsForTests(): void {
   reads.clear();
   began.clear();
   branches.clear();
+  lists.clear();
+  asking.clear();
 }
