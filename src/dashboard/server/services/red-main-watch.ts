@@ -134,7 +134,7 @@ function recordMoved(last: Seen, record: ProjectCiSnapshot | null): boolean {
  * state it is read each time. While the local state does not know the branch,
  * the last answer stands.
  */
-export async function watchCi(project: { key: string; repo: string }, record: ProjectCiSnapshot | null, read: () => Promise<CiAnswer>): Promise<MainCiState> {
+export async function watchCi(project: { key: string; repo: string }, record: ProjectCiSnapshot | null, read: (last?: MainCiState) => Promise<CiAnswer>): Promise<MainCiState> {
   const local = gitHubLocalState();
   if (!local) return (await read()).state;
   let last = seen.get(project.key);
@@ -164,7 +164,7 @@ export async function watchCi(project: { key: string; repo: string }, record: Pr
   }
   const at = Date.now();
   const missing = ciWorkflowMissingAt(project.repo, workflowsMark(branch));
-  const answer: CiAnswer = missing ? { state: UNKNOWN, error: new Error('HTTP 404') } : await read();
+  const answer: CiAnswer = missing ? { state: UNKNOWN, error: new Error('HTTP 404') } : await read(last?.state);
   if (!missing && answer.error !== undefined && isNotFoundAnswer(answer.error)) noteCiWorkflowMissing(project.repo, workflowsMark(branch));
   const now = { sha: branch.sha, record: suitesOf(record), at };
   // A refused or lost read says nothing: what was known stands until the next try.

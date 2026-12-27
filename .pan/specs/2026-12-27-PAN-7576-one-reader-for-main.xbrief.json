@@ -1,0 +1,304 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T13:50:02Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7576: Three places ask GitHub the same about main, and the log does not say who wanted a pulse"
+  },
+  "plan": {
+    "id": "pan-7576",
+    "title": "Three places ask GitHub the same about main, and the log does not say who wanted a pulse",
+    "status": "running",
+    "uid": "80bd8a2e-8532-4b2f-be43-5fad148165ec",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T13:50:02Z",
+    "updated": "2026-12-27T13:50:02Z",
+    "references": [
+      {
+        "uri": "pan-75767576",
+        "label": "PAN-7576",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75767436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "After a start the state reader, the watch of main and the CI state of the projects each ask GitHub for the runs of main: 3 of the 4 needless looks in the start of 2026-12-27 08:34:59. The shared answer lasts 30 seconds, and an answer \"unchanged\" throws it away. The log names neither who wanted a pulse nor which pull requests or issues a request was about, so 5 of the 25 looks could not be explained. And a kept \"not approved\" can hold a finished pull request back for 15 minutes (#7575).",
+      "Proposal": "The list of runs of main in main-runs.ts stands for a look until an event or the pulse shows a change, 5 minutes at most while a run is unfinished and 15 minutes else. A red, and the end of a red, are read again before anybody hears of them. The CI state of a project is built from events for a commit whose push came in as an event. A kept \"not approved\" does not stand once the checks are green. The log gets a field that says who wanted a pulse and what a request was about.",
+      "NonGoals": "- Merges, runs that are started again and red main are read live, as today.\n- The live request that takes a cached live answer is #7519.\n- Opening a page, and waits for the CI of other branches, are #7600.\n- No limit on how often a pulse comes: that is decided when the log names who asks.\n- Nothing is moved behind minute 5.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "gap",
+        "title": "A kept \"not approved\" does not stand once the checks are green",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T13:50:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7576",
+          "files_scope": [
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler-events.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/pr-facts-preview.ts, standing(): a look that proves no approval of the head does not stand while the checks of that head are green. Adds looks: one for each change of a finished pull request that is not approved."
+        },
+        "items": [
+          {
+            "id": "gap.ac1",
+            "title": "Given a look before the approval, a lost event of the approval and a comment after it, when the checks are green, then the next pass asks and queues the pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap.ac2",
+            "title": "Given a finished pull request without an approval, when 60 passes run without a change, then one look is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap.ac3",
+            "title": "Given an approved pull request, when its checks turn green, then no look is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap.ac4",
+            "title": "Given a pull request that is made ready, when the next pass runs, then it is looked at",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reader",
+        "title": "One list of the runs of main answers every look",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T13:50:02Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7576",
+          "files_scope": [
+            "src/lib/ci/main-runs.ts",
+            "src/dashboard/server/services/red-main.ts",
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/dashboard/server/services/github-wait/commit-ring.ts",
+            "src/dashboard/server/services/project-ci-refill-startup.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/lib/ci/__tests__/main-runs-standing.test.ts",
+            "src/dashboard/server/services/__tests__/main-ci-events.test.ts",
+            "src/lib/overdeck/__tests__/project-ci-fill-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/ci/__tests__/main-runs-standing.test.ts src/dashboard/server/services/__tests__/main-ci-events.test.ts src/lib/overdeck/__tests__/project-ci-fill-events.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/ci/main-runs.ts: newestPushRuns gets the option standing for looks; it also needs the commit and the checks of the branch in the local state to be as they were at the read. An answer 304 confirms the list. red-main.ts: the patrol asks standing and reads again when the answer is a red or ends one. project-ci-fill.ts: a commit whose push event came in is taken from commit-ring.ts when it agrees with the pulse. webhook-known-facts.ts stays as it is; refreshCi and the state reader read, and fill the list."
+        },
+        "items": [
+          {
+            "id": "reader.ac1",
+            "title": "Given the state reader read the runs of main, when the watch looks 50 seconds later and nothing changed, then no request is sent, also after an answer \"unchanged\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader.ac2",
+            "title": "Given an event about main that got lost, came late or came twice, when the service takes it in, then the lost one shows with the pulse or after 15 minutes at the latest, and the other two cost no request and hide nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader.ac3",
+            "title": "Given a kept list says red, or main was red before, when the watch looks, then GitHub is read before anybody is told",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader.ac4",
+            "title": "Given a merge asks whether main is red, when a kept list exists, then GitHub is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader.ac5",
+            "title": "Given a push to main that came as an event, when the CI state of the project is filled, then it is taken from the events if the pulse agrees, and read if not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "names",
+        "title": "The log says who wanted a pulse and what a request was about",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T13:50:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7576",
+          "files_scope": [
+            "src/lib/github-quota/about.ts",
+            "src/lib/github-quota/ledger.ts",
+            "src/lib/github-state/pulse.ts",
+            "src/lib/cloister/pull-request-batch.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/lib/github-quota/__tests__/ledger-about.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/ledger-about.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/about.ts: a note that ledger.ts writes into the field about. pulse.ts takes the names collected in the refresh wrapper and the event sink of github-state-service.ts, else schedule. pull-request-batch.ts, pipeline-membership-gather.ts and tracker reads by number note the numbers."
+        },
+        "items": [
+          {
+            "id": "names.ac1",
+            "title": "Given two places that want a pulse, when it is sent, then its line names both, and the next scheduled pulse names neither",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names.ac2",
+            "title": "Given a pulse that an event caused, when it is sent, then its line names the event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names.ac3",
+            "title": "Given a look at pull requests or issues, when it is sent, then its line holds their numbers, 20 at most, and how many more there were",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T13:50:02Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7576",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7576.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler-events.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: who asks about main, how long an answer stands, the field about. docs/MERGE-WORKFLOW.md: the lost approval. changelog.d/pan-7576.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the CI of main, then it finds who reads the list, how long it stands and what is always read live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7576.md, when a release is made, then it says that Overdeck asks less often about main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gap",
+        "to": "reader",
+        "type": "blocks"
+      },
+      {
+        "from": "reader",
+        "to": "names",
+        "type": "blocks"
+      },
+      {
+        "from": "names",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}
