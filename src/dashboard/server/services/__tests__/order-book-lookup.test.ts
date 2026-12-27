@@ -31,7 +31,7 @@ import { lookUpOrderIssues, type OrderIssueBackfillService } from '../../../../l
 import { readIssueStatesQuery } from '../../routes/issue-read.js';
 import { IssueDataService } from '../issue-data-service.js';
 import { getSharedIssueService, startSharedIssueService } from '../issue-service-singleton.js';
-import { _resetIssueLookupsForTests, keepLookedUpIssues, missingIssueFailureKind } from '../issue-title-fallback.js';
+import { _resetIssueLookupsForTests, keepLookedUpIssues, missingIssueFailureKind, resolveMissingIssueTitles } from '../issue-title-fallback.js';
 
 const ids = Array.from({ length: 300 }, (_, index) => `${index % 2 ? 'AAA' : 'BBB'}-${index + 1}`);
 const START = Date.UTC(2026, 11, 25, 12, 0);
@@ -226,6 +226,30 @@ describe('order-book lookups (PAN-7396)', () => {
       void lookUp(ids);
       await vi.advanceTimersByTimeAsync(1_000);
       expect(asked()).toEqual([7]);
+    });
+
+    it('shows the saved titles while the changes are not known, and reads only what changed or was never saved (PAN-7531)', async () => {
+      const titlesOf = async (issueIds: readonly string[]) => {
+        const titles = resolveMissingIssueTitles(issueIds);
+        await vi.advanceTimersByTimeAsync(1_000);
+        return titles;
+      };
+      await restart();
+      mark = 'm2';
+      const titles = await titlesOf(ids);
+      expect(titles.size).toBe(300);
+      expect(titles.get(ids[6]!)).toBe('Issue 7');
+      expect(mocks.runGh).not.toHaveBeenCalled();
+
+      // The state of the same issues is not taken from what was saved.
+      void lookUp(ids);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(mocks.runGh).toHaveBeenCalledTimes(3);
+
+      await restart();
+      changed([{ number: 7, state: 'closed' }]);
+      expect((await titlesOf([...ids, 'AAA-4001'])).size).toBe(301);
+      expect(asked()).toEqual([7, 4001]);
     });
 
     it('reads one live for a person who opens it', async () => {
