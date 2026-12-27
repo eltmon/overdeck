@@ -474,7 +474,7 @@ export function githubAppDecisions(view: GitHubAppGap | null): NeedsYouDecision[
  * PAN-5803: an unclean restart of Overdeck (`reboot`) has its own label, and a
  * terminal-backend restart now offers work agents too, so it counts sessions.
  * PAN-6884: open conversations a shutdown stopped between turns are counted apart.
- * PAN-7478: those alone, or a run that is going, ask nothing of a person. The top bar's Resume control shows both.
+ * PAN-7478: those alone, or a run that is going, ask nothing of a person. The top bar's Resume control shows only the run (PAN-7512).
  */
 export function backendRestartDecisions(snapshot: BackendRestartRecoverySnapshot | null): NeedsYouDecision[] {
   if (!snapshot || !Array.isArray(snapshot.conversations) || snapshot.run?.state === 'running') return [];
