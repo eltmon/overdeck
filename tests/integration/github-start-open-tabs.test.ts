@@ -1,10 +1,12 @@
 /**
- * PAN-7637: a start as it is for a person: tickets that were closed in the last days still have their branches, one
- * ticket changed while Overdeck was down, what is kept is from yesterday, and the open tabs connect again before the
- * first answer of GitHub is there.
+ * PAN-7637, PAN-7464: a start as it is for a person: tickets that were closed in the last days still have their
+ * branches, one ticket changed while Overdeck was down, what is kept is from yesterday, and the open tabs connect again
+ * before the first answer of GitHub is there. Then GitHub sends its messages (`github-start-events.ts`), with a merge
+ * in minute 1.
  *
  * The world and the services are those of `github-start-budget.test.ts`. The first life learns everything, with the tabs
- * open. The second one is measured. It is the scene of the start of 2026-12-27 12:42:48, which had 32 looks.
+ * open. The second one is measured. It is the scene of the start of 2026-12-27 12:42:48, which had 32 looks. Each look
+ * has the name that the ledger gives it, and `github-start-causes.ts` holds the world to the real starts.
  */
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -138,8 +140,9 @@ describe('a start with open tabs', () => {
     expect(Date.parse(ticketsAt.at(-1)!) - Date.parse(ticketsAt[0]!)).toBeGreaterThan(24 * 60 * MINUTE);
   });
 
-  it('has at most 20 looks, each with a name', () => {
+  it('has at most 20 looks, each with a name, and the budget would refuse none', () => {
     expect(start.report.automatic, namedLooks()).toBeLessThanOrEqual(20);
+    expect(start.report.refused, namedLooks()).toBe(0);
     expect(looks()).toHaveLength(start.report.automatic);
     expect(looks().filter(({ by }) => by === '')).toEqual([]);
   });

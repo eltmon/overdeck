@@ -13,7 +13,7 @@ export interface StartCause {
   notShown?: string;
 }
 
-const REPAIRED = 'repaired, and the test for it says that it does not come back';
+const REPAIRED = 'repaired. The page that caused it is open here, so the test fails when it comes back';
 const AN_AGENT = 'an agent has to run in that moment, and no agent runs here';
 
 export const START_CAUSES: readonly StartCause[] = [
@@ -27,13 +27,13 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'pipeline-membership', by: 'askMembership', starts: [1, 2] },
   { caller: 'pipeline-membership', by: 'listIssueStatesBatched', starts: [0, 5], notShown: REPAIRED },
   { caller: 'pipeline-membership', by: 'listMergedPullRequestHeadsBatched', starts: [0, 1], notShown: 'only for a branch that was made while Overdeck was down' },
-  { caller: 'pr-cache', by: 'listRows', starts: [1, 1] },
+  { caller: 'pr-cache', by: 'listRows', starts: [1, 1], notShown: REPAIRED },
   { caller: 'pr-facts', by: 'askPullRequests', starts: [1, 5] },
   { caller: 'pr-facts', by: 'listPullRequestsForHead', starts: [0, 1], notShown: 'a look at a pull request that no list holds any more; here a merge asks it, as work' },
   { caller: 'pr-facts', by: 'fetchIssuePullRequestFromRef', starts: [0, 1], notShown: 'the approval of a pull request that merges by itself; no project here does that' },
   { caller: 'ci-repair', by: 'fillProjectCiObservation', starts: [1, 2] },
   { caller: 'ci-repair', by: 'ciHeadForSuite', starts: [0, 1] },
-  { caller: 'ci-repair', by: 'confirmedChecksState', starts: [0, 2] },
+  { caller: 'ci-repair', by: 'confirmedChecksState', starts: [0, 2], notShown: 'asked for since PAN-7641: only while somebody waits for the message' },
   { caller: 'ci-repair', by: 'readMainCiState', starts: [0, 2], notShown: 'the watch of main asks only when main is red or its state is not known' },
   { caller: 'ci-repair', by: 'refreshCi', starts: [0, 8], notShown: `the wait for the tests of a commit: ${AN_AGENT}` },
   { caller: 'issue-poller', by: 'fetchGitHubIssuePages', starts: [0, 3] },
