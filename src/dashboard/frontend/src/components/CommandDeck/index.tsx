@@ -28,6 +28,7 @@ import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
 import { readDeckHistoryEntry, withDeckHistoryMode, writeDeckDestination } from '../../lib/deckHistory';
+import { revealLeftList } from '../../lib/leftLists';
 import { getCockpitRouteFromPath, getConversationRouteState } from '../../App/routes';
 import { useReconnectQueryRefresh } from './useReconnectQueryRefresh';
 
@@ -183,11 +184,14 @@ export function CommandDeck({
       // PAN-5343 H-D12: the All projects deck keeps the conversation in its own
       // deck instead of switching to the conversation's project.
       showConversationInAllDeck(conv.name, label, target, viewMode);
+      revealLeftList(ALL_PROJECTS_KEY, 'conversations');
     } else {
       // Opening a conversation: the /conv/<id> route owns the URL, so switch the
       // deck's project without writing /command-deck/<project> over it.
       onSelectProject?.(projectName, { updateUrl: false });
       openConversationTabIn(projectName, conv.name, label, target, viewMode);
+      // PAN-7480 D-6: only here is the project of a /conv/<id> link known.
+      revealLeftList(projectName, 'conversations');
     }
     if (target) onPendingConversationTargetConsumed?.();
     appliedConvId.current = deepLinkKey;
@@ -236,6 +240,7 @@ export function CommandDeck({
     onSelectProject?.(deckKey, { updateUrl: false });
     openIssueTabIn(deckKey, cockpitIssue.issue, cockpitIssue.issue);
     });
+    revealLeftList(deckKey, 'issues');
     if (deckKey !== seg) {
       writeDeckDestination(`/command-deck/${encodeURIComponent(deckKey)}/${encodeURIComponent(cockpitIssue.issue)}`, undefined, 'replace');
     }
