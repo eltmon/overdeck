@@ -310,9 +310,9 @@ describe('after a start', () => {
     holdForFirstAnswer('api.github.com');
     startLooks();
     startState({
-      readMode: () => new Promise((resolve) => { setTimeout(() => resolve('serve'), 100); }),
+      readMode: () => new Promise((resolve) => { setTimeout(() => resolve('serve'), 100); }), // wall-clock-ok: fake timers
       graphql: async (...question) => {
-        await new Promise((resolve) => { setTimeout(resolve, ms); });
+        await new Promise((resolve) => { setTimeout(resolve, ms); }); // wall-clock-ok: fake timers
         return github.graphql(...question);
       },
     });
