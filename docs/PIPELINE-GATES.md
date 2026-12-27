@@ -1467,7 +1467,7 @@ state lets only one side record it.
 | Verification ends | The early reviewer |
 | --- | --- |
 | passed | keeps running, or its held verdict is recorded; no second dispatch |
-| failed, also because CI turned red while it ran | is stopped at once |
+| failed, also because CI turned red while it ran | is stopped at once, also when it waited for this retry and when the retry had merged the target branch |
 | deferred or error | keeps running; its verdict stays held for the retry |
 | a new commit restarted it | is replaced by one for the new commit |
 
@@ -1481,6 +1481,11 @@ the author gets both in one round.
   also while the old reviewer's pane is open: a pane stays open after the turn, so it
   does not say that a review is going on. Only a held verdict is always kept, because
   the pass records it.
+- **A stop never hits a newer review (PAN-7428).** The reviewer is stopped only while the
+  server's newest dispatch and the reviewer's own state both name the early run. At the same
+  commit, a missing answer still stops it; when the commit moved, it stops nothing. The stop
+  holds the review guard of the issue, so no review can start meanwhile in the dashboard. The
+  deacon process has a guard of its own, so the question is asked again before each close.
 - **When the early start fails** (push refused, spawn failed, reviewer died), the
   review starts after verification, as it did before.
 - **After verification, as before:** the dashboard's `POST /api/review/:id/trigger`

@@ -1,0 +1,121 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T12:46:42Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7428: a failed retry stops the reviewer that waited for it",
+    "updated": "2026-12-27T12:53:00.137Z"
+  },
+  "plan": {
+    "id": "pan-7428",
+    "title": "A failed retry stops the reviewer that waited for it",
+    "status": "proposed",
+    "uid": "119c80b5-c062-4a07-b04d-47e9688db4c4",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 3,
+    "created": "2026-12-27T12:46:42Z",
+    "updated": "2026-12-27T12:53:00.137Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7428",
+        "label": "PAN-7428",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7335",
+        "label": "PAN-7335",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "review",
+      "verification"
+    ],
+    "narratives": {
+      "Problem": "When a retried verification fails before its quick checks have passed, the early reviewer that waited for it keeps running, although its verdict can no longer count.",
+      "Proposal": "The newest verification's own failure no longer counts as an earlier decision, and a moved commit no longer hides the reviewer. The stop holds the review guard of the issue and asks the server's record and the reviewer's state whose review runs, again directly before each close.",
+      "NonGoals": "- No change to when a review starts, is kept or is recorded\n- No change for the other callers of killAllReviewerSessions\n- No new timer, setting, request or journal entry"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "stop-reviewer",
+        "title": "Stop the reviewer of a failed retry, and never a newer review",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T12:46:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7428",
+          "files_scope": [
+            "src/lib/cloister/early-review.ts",
+            "src/lib/cloister/review-agent.ts",
+            "src/lib/cloister/__tests__/early-review.test.ts",
+            "src/lib/cloister/__tests__/kill-reviewers-newer-run.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-7428.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/early-review.test.ts src/lib/cloister/__tests__/kill-reviewers-newer-run.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Count only decisions before the newest verification, find the review without comparing the commit, hold withReviewLifecycleGuard for the whole stop, and give killAllReviewerSessions a mayStop that is asked directly before each close."
+        },
+        "items": [
+          {
+            "id": "stop-reviewer.ac1",
+            "title": "Given a reviewer that waited for a retry, when the retry fails before its quick checks have passed, then a test shows it stopped, also when the retry moved the commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-reviewer.ac2",
+            "title": "Given a review of a new commit that starts while the sessions are listed or between two sessions, when the old reviewer is stopped, then a test shows the new one alive and not marked as stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-reviewer.ac3",
+            "title": "Given a review that is over, a verdict that waits, or a run that is not known at another commit, when a verification fails, then tests show nothing stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-reviewer.ac4",
+            "title": "Given the docs, when they are read, then docs/PIPELINE-GATES.md says what happens to the reviewer of a failed retry, and changelog.d/pan-7428.md exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7428-a-failed-retry-stops-the-reviewer-that-waited-for-it.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

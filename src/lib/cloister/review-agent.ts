@@ -737,10 +737,14 @@ export { isReviewSessionForIssue };
  * it is live, gets a `stopped` row through `stopAgent`. A failed close lands
  * in `failed` and its row is left alone: the reviewer may still be running.
  * This never rejects.
+ *
+ * `mayStop` (PAN-7428) is asked directly before each close and before its row is
+ * written; on `false` the rest is left alone: a newer review has started.
  */
 export async function killAllReviewerSessions(
   projectKey: string | undefined,
   issueId: string,
+  mayStop: () => boolean = () => true,
 ): Promise<{ killed: string[]; failed: string[] }> {
   const killed: string[] = [];
   const failed: string[] = [];
@@ -763,6 +767,7 @@ export async function killAllReviewerSessions(
   // One reviewer at a time: each close is a handful of backend round trips,
   // and a convoy is at most five reviewers.
   for (const sessionName of candidates) {
+    if (!mayStop()) return { killed, failed };
     const result = await closeAgentPaneDetailed(sessionName);
     if (result.outcome === 'failed') {
       console.warn(`[review-agent] Could not stop reviewer ${sessionName}: ${result.reason}`);
@@ -773,6 +778,7 @@ export async function killAllReviewerSessions(
       console.log(`[review-agent] Killed reviewer session ${sessionName}`);
       killed.push(sessionName);
     }
+    if (!mayStop()) return { killed, failed };
     const status = getAgentState(sessionName)?.status;
     if (result.outcome === 'closed' || status === 'running' || status === 'starting') {
       await Effect.runPromise(stopAgent(sessionName)).catch((err: unknown) => {
