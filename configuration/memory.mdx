@@ -93,6 +93,12 @@ Only the index line is injected; open the fact file (`pan memory show <id>`) for
 added inside a workspace reaches every session's index once its branch merges and the primary
 checkout pulls, not the agent's own next session inside that same workspace.
 
+Claude Code also keeps a memory of its own, in `~/.claude/projects/<folder>/memory/`. Agents do not
+load it: Overdeck starts every Claude Code agent with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, because
+those notes are yours and would add thousands of tokens to each session. Conversations still load it.
+If agents need one of those facts, move it to Overdeck with `pan memory add`; every agent then gets it
+at its next launch, on any harness.
+
 ### Prompt-time retrieval
 
 The launch index above is budget-cut, so a large store can omit a fact's index line entirely. Beyond

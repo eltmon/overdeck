@@ -65,6 +65,7 @@ const mocks = vi.hoisted(() => {
     setSageoxUpload: vi.fn(),
     readSageoxLinkState: vi.fn(),
     resolveSemgrepLaunchSettings: vi.fn(),
+    resolveRoleLaunchSettings: vi.fn(),
     resolvePackGroup: vi.fn(),
     listPackGroups: vi.fn(),
   };
@@ -141,6 +142,7 @@ vi.mock('../../../lib/skill-overrides/launch.js', async importOriginal => ({
   launchMountsDeft: mocks.launchMountsDeft,
 }));
 
+vi.mock('../../../lib/skill-overrides/role-launch.js', () => ({ resolveRoleLaunchSettings: mocks.resolveRoleLaunchSettings }));
 vi.mock('../../../lib/skill-packs/render.js', () => ({ gcPackRenders: mocks.gcPackRenders }));
 vi.mock('../../../lib/skill-packs/mount.js', () => ({
   writeCodexPackBlock: mocks.writeCodexPackBlock,
@@ -509,6 +511,47 @@ describe('pan skills launch-settings', () => {
     await run('launch-settings', '--harness', 'codex', '--cwd', '/w', '--codex-home', '/ch');
     expect(errors).toEqual(['[launcher] WARNING: skill packs not applied: boom']);
     expect(mocks.writeCodexPackBlock).toHaveBeenCalledWith('/ch', null);
+  });
+
+  describe('--role (PAN-7457)', () => {
+    const DENIED = [{ serverUrl: 'https://mcp.linear.app/*' }];
+
+    it('adds the name-only skills and denied servers of a pipeline role; a skill turned off stays off', async () => {
+      mocks.resolveLaunchDisabledSkills.mockResolvedValue(['grilling']);
+      mocks.resolveRoleLaunchSettings.mockResolvedValue({ nameOnly: ['docx', 'grilling'], deniedMcpServers: DENIED });
+      await run('launch-settings', '--harness', 'claude-code', '--cwd', '/w', '--issue', 'PAN-1', '--role', 'work');
+      expect(mocks.resolveRoleLaunchSettings).toHaveBeenCalledWith(
+        { cwd: '/w', issueId: 'PAN-1', conversation: undefined }, 'work', ['grilling'],
+      );
+      expect(JSON.parse(stdout.join(''))).toEqual({
+        skillOverrides: { grilling: 'off', docx: 'name-only' },
+        deniedMcpServers: DENIED,
+      });
+      expect(errors).toEqual([]);
+    });
+
+    it.each([[[]], [['--role', 'strike']], [['--role', 'nonsense']]])('prints what it printed before with %j', async (args) => {
+      mocks.resolveLaunchDisabledSkills.mockResolvedValue(['grilling']);
+      await run('launch-settings', '--harness', 'claude-code', '--cwd', '/w', ...args);
+      expect(stdout.join('')).toBe('{"skillOverrides":{"grilling":"off"}}\n');
+      expect(mocks.resolveRoleLaunchSettings).not.toHaveBeenCalled();
+    });
+
+    it('warns once and prints the settings without the role when they cannot be resolved', async () => {
+      mocks.resolveLaunchDisabledSkills.mockResolvedValue(['grilling']);
+      mocks.resolveRoleLaunchSettings.mockRejectedValue(new Error('no catalog'));
+      await run('launch-settings', '--harness', 'claude-code', '--cwd', '/w', '--role', 'work');
+      expect(stdout.join('')).toBe('{"skillOverrides":{"grilling":"off"}}\n');
+      expect(errors).toEqual(['[launcher] WARNING: role launch settings not applied: no catalog']);
+      expect(process.exit).not.toHaveBeenCalled();
+    });
+
+    it('ignores the role for Codex', async () => {
+      mocks.resolveLaunchDisabledSkills.mockResolvedValue(['grilling']);
+      await run('launch-settings', '--harness', 'codex', '--cwd', '/w', '--codex-home', '/ch', '--role', 'work');
+      expect(mocks.writeCodexSkillOverrides).toHaveBeenCalledWith('/ch', ['grilling']);
+      expect(mocks.resolveRoleLaunchSettings).not.toHaveBeenCalled();
+    });
   });
 
   describe('--launch-record (PAN-6239)', () => {
