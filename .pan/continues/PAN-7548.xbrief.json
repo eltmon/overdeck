@@ -1,0 +1,37 @@
+{
+  "version": "1",
+  "issueId": "PAN-7548",
+  "created": "2026-12-27T07:12:14.532Z",
+  "updated": "2026-12-27T07:12:14.533Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "sync-folders.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:12:14.532Z"
+    },
+    "sync-folders.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:12:14.532Z"
+    },
+    "sync-folders.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:12:14.532Z"
+    },
+    "sync-folders.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:12:14.532Z"
+    },
+    "sync-folders.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:12:14.532Z"
+    },
+    "sync-folders": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:12:14.532Z"
+    }
+  }
+}
