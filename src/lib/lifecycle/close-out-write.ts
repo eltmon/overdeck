@@ -18,6 +18,8 @@ import { askGitHubAs, type AskGitHub } from './close-out-facts.js';
 export interface CloseOutWrite {
   issueNodeId: string;
   comment?: string;
+  /** The issue is closed already, so only its labels change, and the reason of that close stays. */
+  closed?: boolean;
   /** The id of `closed-out`; without it the issue is only closed. */
   addLabel?: string;
   removeLabels: readonly string[];
@@ -89,7 +91,7 @@ export async function writeCloseOut(write: CloseOutWrite, overrides: Partial<Clo
   const { send, ask } = { ...defaultDeps, ...overrides };
   const added = write.addLabel === undefined ? [] : [write.addLabel];
   const all: PartsOf = { ...write, addLabels: added };
-  const wanted: Part[] = [...(write.comment ? ['comment' as const] : []), 'close', ...(added.length > 0 ? ['add' as const] : []), ...(write.removeLabels.length > 0 ? ['remove' as const] : [])];
+  const wanted: Part[] = [...(write.comment ? ['comment' as const] : []), ...(write.closed ? [] : ['close' as const]), ...(added.length > 0 ? ['add' as const] : []), ...(write.removeLabels.length > 0 ? ['remove' as const] : [])];
   let refused: Map<Part, string>;
   try {
     refused = await sendParts(all, wanted, send).catch(async (error: unknown) => {

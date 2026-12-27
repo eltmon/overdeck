@@ -140,7 +140,7 @@ export interface PullRequestText {
 export async function listPullRequests(slug: string, which: PullRequestsWanted, deps: CloseOutHoldDeps): Promise<PullRequestText[]> {
   if (deps.listPullRequests) return deps.listPullRequests(slug, which);
   const filter = which === 'open' ? ['--state', 'open'] : ['--state', 'merged', '--head', which.mergedFrom];
-  const stdout = await deps.gh(['pr', 'list', '--repo', slug, ...filter, '--limit', '100', '--json', 'number,title,body,headRefName,mergedAt,isCrossRepository']);
+  const stdout = await deps.gh(['pr', 'list', '--repo', slug, ...filter, '--limit', which === 'open' ? '1000' : '100', '--json', 'number,title,body,headRefName,mergedAt,isCrossRepository']);
   return ownRepositoryRows(JSON.parse(stdout) as PullRequestText[]);
 }
 

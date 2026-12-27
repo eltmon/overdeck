@@ -109,7 +109,7 @@ async function closeInOneWrite(
 ): Promise<StepResult[]> {
   const addLabel = label ?? await createClosedOutLabel(github);
   const { closeError, labelError } = await writeCloseOut({
-    issueNodeId: issue.nodeId, ...(comment && !issue.closed ? { comment } : {}), ...(addLabel === undefined ? {} : { addLabel }),
+    issueNodeId: issue.nodeId, ...(issue.closed ? { closed: true } : comment ? { comment } : {}), ...(addLabel === undefined ? {} : { addLabel }),
     removeLabels: issue.labels.filter(({ name }) => CLOSE_OUT_LABELS_TO_REMOVE.includes(name)).map(({ id }) => id),
   });
   if (closeError !== null) return [stepFailed('close-issue:transition', `GitHub issue close failed: ${closeError}`)];

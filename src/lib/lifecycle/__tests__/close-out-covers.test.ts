@@ -23,6 +23,7 @@ describe('oneQuestionAnswers (PAN-7465)', () => {
   it.each<[string, () => void, object?]>([
     ['its code is on GitLab', () => { state.repos = [repo('gitlab')]; }],
     ['it has several repositories', () => { state.repos = [repo('github'), repo('github')]; }],
+    ['a second repository on GitHub is only read', () => { state.repos = [repo('github'), repo('github', false)]; }],
     ['it spans member projects', () => { state.members = true; }],
     ['another tracker holds the ticket', () => { state.tracker = 'linear'; }],
     ['it has no GitHub issue', () => {}, { github: undefined }],

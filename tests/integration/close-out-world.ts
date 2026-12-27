@@ -60,7 +60,7 @@ export function graphql(hub: Hub, query: string, variables: Record<string, unkno
     rateLimit: { cost: 1, remaining: 4_900, limit: 5_000, resetAt: at(20) },
     node: () => ({ __typename: 'Issue', state: issue.state, labels: { nodes: issue.labels.map((label) => ({ id: labelId(label) })) }, comments: { nodes: issue.comments.map((body) => ({ body })) } }),
     addComment: ({ input }) => { issue.comments.push((input as { body: string }).body); return { clientMutationId: null }; },
-    closeIssue: () => { Object.assign(issue, { state: 'CLOSED', closedAt: at(13) }); return { issue: { state: 'CLOSED' } }; },
+    closeIssue: () => { hub.requests.push('closeIssue'); Object.assign(issue, { state: 'CLOSED', closedAt: at(13) }); return { issue: { state: 'CLOSED' } }; },
     addLabelsToLabelable: ({ input }) => { issue.labels.push(...(input as { labelIds: string[] }).labelIds.map((id) => id.slice(2))); return { clientMutationId: null }; },
     removeLabelsFromLabelable: ({ input }) => { issue.labels = issue.labels.filter((label) => !(input as { labelIds: string[] }).labelIds.includes(labelId(label))); return { clientMutationId: null }; },
     repository: () => ({
@@ -107,7 +107,7 @@ export function gh(hub: Hub, args: readonly string[]): string {
     if (line.startsWith('label create')) return '';
     if (line.startsWith('pr view')) return row(hub.prs.find(({ number }) => String(number) === args[2])!);
     if (line.startsWith('pr list') && args.includes('--search')) return hub.prs.filter(({ head, state }) => state === 'MERGED' && head === flag('--search')).map(({ number }) => ({ number }));
-    if (line.startsWith('pr list')) return hub.prs.filter((pr) => (!args.includes('--head') || pr.branch === flag('--head')) && (flag('--state') === 'all' || pr.state === flag('--state').toUpperCase())).map(row);
+    if (line.startsWith('pr list')) return hub.prs.filter((pr) => (!args.includes('--head') || pr.branch === flag('--head')) && (flag('--state') === 'all' || pr.state === flag('--state').toUpperCase())).slice(0, args.includes('--limit') ? Number(flag('--limit')) : 30).map(row);
     if (line.includes('/protection/')) { if (!hub.required) throw new Error('gh: Branch not protected (HTTP 404)'); return { contexts: hub.required }; }
     const commit = /commits\/(\w+)\/check-runs/.exec(line)?.[1];
     if (commit) return { check_runs: (hub.runs[commit] ?? []).map(({ name, conclusion, status = conclusion === null ? 'in_progress' : 'completed' }) => ({ name, status: status.toLowerCase(), conclusion: conclusion?.toLowerCase() ?? null })) };

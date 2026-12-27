@@ -125,6 +125,15 @@ describe('the requests of a close-out (PAN-7465)', () => {
     expect(existsSync(worktree(7))).toBe(false);
   }, 60_000);
 
+  it('change only the labels of an issue that is closed already', async () => {
+    const hub = await addIssue(7);
+    Object.assign(hub.issue, { state: 'CLOSED', closedAt: '2026-12-26T12:00:00Z' });
+    expect((await close(7)).success).toBe(true);
+    expect(names()).toEqual(['CloseOut', 'LastLook', 'CloseOut']);
+    expect(hub.requests).not.toContain('closeIssue');
+    expect(hub.issue).toMatchObject({ closedAt: '2026-12-26T12:00:00Z', comments: [], labels: ['performance', 'closed-out'] });
+  }, 60_000);
+
   it('is one when the issue was closed out before', async () => {
     const hub = await addIssue(7);
     await close(7);

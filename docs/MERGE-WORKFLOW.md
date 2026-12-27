@@ -1640,7 +1640,8 @@ this order:
    30 minutes later. The check for unsaved work comes after the last look.
 3. **The write** (`close-out-write.ts`). One mutation leaves the comment, closes
    the issue, adds `closed-out` and removes the workflow labels. When GitHub
-   refuses to close, the labels are put back. After a lost connection the issue
+   refuses to close, the labels are put back. An issue that is closed already
+   gets only its labels. After a lost connection the issue
    is read, and only what is missing is sent.
 
 A fourth request reads the checks of later commits when the merge commit lacks a
@@ -1652,7 +1653,8 @@ hands the answer on when it is younger than 30 seconds. It finishes one issue
 before it starts the next.
 
 Every other issue is read and closed as before, part by part: code on GitLab,
-several repositories or member projects, a ticket in another tracker,
+several repositories (also when the second one on GitHub is read-only) or member
+projects, a ticket in another tracker,
 `--abandon`, `--residue`, and more than 100 branches whose names contain the
 issue id.
 

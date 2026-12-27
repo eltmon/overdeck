@@ -35,8 +35,10 @@ const branchesOf = (issueId: string): string[] => [...new Set([
 /** One repository on GitHub, and GitHub holds the ticket. Every other issue is read as before. */
 export function oneQuestionAnswers(ctx: LifecycleContext): ctx is LifecycleContext & { github: NonNullable<LifecycleContext['github']> } {
   if (!ctx.github || hasRegisteredMembers(ctx.issueId) || resolveTrackerType(ctx.issueId) !== 'github') return false;
-  const repos = (resolveProjectReposForIssue(ctx.issueId) ?? []).filter((repo) => repo.required);
-  return repos.length <= 1 && repos.every((repo) => repo.forge === 'github');
+  const repos = resolveProjectReposForIssue(ctx.issueId) ?? [];
+  const required = repos.filter((repo) => repo.required);
+  // The holds read every repository on GitHub, a read-only one as well.
+  return required.length <= 1 && required.every((repo) => repo.forge === 'github') && repos.filter((repo) => repo.forge === 'github').length <= 1;
 }
 
 export function readFactsOf(ctx: LifecycleContext & { github: NonNullable<LifecycleContext['github']> }, ask?: AskGitHub): Promise<CloseOutFacts> {

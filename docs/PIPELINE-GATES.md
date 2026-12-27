@@ -5235,7 +5235,9 @@ running is skipped and logged, never stacked.
       failure after the gate backs the issue off for 30 minutes, and a miss
       keeps doing so over a deacon restart while nothing about the issue
       changed. A scan examines at most 3 issues at GitHub, the least recently
-      examined first, so it also closes at most 3 (PAN-7441).
+      examined first, so it also closes at most 3 (PAN-7441). When due issues
+      are left for the next pass, one line in the log says how many, which
+      ones and why (PAN-7465).
     - **Outlook (PAN-7452).** Each look notes what it learned about the issue
       in `cloister/close-out-outlook.ts`:
 
