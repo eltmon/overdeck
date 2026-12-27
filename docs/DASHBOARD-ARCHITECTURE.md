@@ -199,14 +199,26 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   (`src/dashboard/frontend/src/lib/bootRequests.ts`) before React renders. It sends
   `POST /api/dashboard/session` first, and on a deep link (`?issue=<ID>` or
   `/issues/<ID>`) it prefetches `GET /api/issues/<ID>` into the `issueRecordQueryKey`
-  cache entry. A tab open sends about 45 REST requests in one React commit. On an
+  cache entry. A tab open sends dozens of REST requests in one React commit (the 45 that
+  stood here was an estimate; PAN-7440 counted 66 in 12 s, before the change below). On an
   HTTP/1.1 origin the browser sends 6 at a time, and on HTTP/2 the burst reaches the
   server together, so a request issued late in it waits 1 to 2 s. `WsTransport` sends
   no RPC until the session mint returns, so the mint must go first. Right after it, on
   every page with the desktop shell, go the two reads that the first rows wait for: the
   issue list and `GET /api/registered-projects`, prefetched as `['command-deck-projects']`
   (PAN-7369). `/m`, `/popout`, `/terminal`, `/review` and `?terminal=` get no prefetch.
-  A prefetch that failed before the session was there is sent again after the mint. The
+  A prefetch that failed before the session was there is sent again after the mint.
+  Then follow three more reads (PAN-7440): `GET /api/page-status?small=1` and
+  `GET /api/needs-you/feeds`, which carry the answers of 23 routes, and the settings. The
+  first read of each small status waits for its part of a bundle (`lib/bootAnswers.ts`), and
+  a reader that mounts meanwhile joins it. A browser without the session cookie, as on a
+  first visit, is refused with 401 before the mint has answered; a refused bundle is sent
+  once more after it. When a bundle fails, lacks a feed or is refused again, that reader
+  asks its own route once. `small=1` leaves out the large
+  answers and the announced ones, so no list and no Docker listing holds up the small ones.
+  So a new small status needs no request of its own at the page start: add its source on the
+  server and its query key in `lib/watchedFeedKeys.ts`, and give its reader a `staleTime`
+  above 0. The
   shared-conversation route (`#/shared/<code>`) sends none of these requests. New code that
   must beat the burst belongs in `startBootRequests`, not in a component effect.
 - One read per page start (PAN-7369): readers of the same address join a request that is
@@ -217,7 +229,10 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   error state although the list is still there: a reader that replaces its content on an error checks
   `isLoadingError` (nothing was ever loaded), not `isError`. `readSettings()`
   (`src/dashboard/frontend/src/lib/settingsRead.ts`) does the same for `GET /api/settings`;
-  use it for a read that can run while the page starts. The version in the left column's
+  use it for a read that can run while the page starts. `lib/modelCatalogRead.ts` does it for
+  the model list, the OpenRouter list and the harness policy (PAN-7440). After a save,
+  `invalidateAvailableModelsCache()` also makes the next readers send requests of their own,
+  because one that is under way can be older than the save. The version in the left column's
   footer comes from the `['backend-health']` poll.
 - The snapshot's agent `status` is derived when it is served, not copied from the stored
   record (#4098). A row stored as `running`/`starting` with no non-exited pane in the
@@ -1643,7 +1658,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: four feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
   - **Page.** `NeedsYouSync` (`components/NeedsYouSync.tsx`, mounted in `main.tsx` and, for the phone app, in `apps/mobile/src/shell/MachineView.tsx`) reads the route when the stream goes live, on each event, when the tab is shown, and every 60 s in a visible tab, in case an event was lost. It writes each answer into the feed's own query key.
   - **Readers.** A query on one of these keys takes its polling options from `useNeedsYouPolling()` (`lib/needsYouPush.ts`), never a fixed `refetchInterval`: one fixed interval brings the poll back for everyone. The feeds poll their own routes every 5 s, as before, while the stream is down, after a failed read, and against an older server without the route. Two readers still poll while they need more than changes: the open restart dialog (live free memory) and `useHeldMessageRelease` while a message is held.
-  - **A new feed** needs a source in `needs-you-state.ts`, a row in `NeedsYouSync`, its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
+  - **A new feed** needs a source in `needs-you-state.ts`, a row in `NEEDS_YOU_FEEDS` (`lib/watchedFeedKeys.ts`), its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
 - **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
   - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects`, its text begins with "2 questions", and it counts as two: every number is `countNeedsYou()` of the list, what has to be answered, never the number of entries. The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
   - **The server builds it for one caller.** `services/needs-you-list.ts` takes the feeds above and eight sources of its own: waiting agents, issue states, the Flywheel's requests, the Activity rows that need a person, the disk alert, harness updates, the GitHub App check and plan usage. What the caller may not read on a source's own route is left out before the list is built, so a budget hold that a phone may not see does not hide the issue row it stands for.
@@ -1659,7 +1674,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **Pace and change rule.** These rules are for the 14 small answers. `everyMs` is at least the interval the page polled at while all was well. Stranded sessions, Codex sign-in and the workspace list cost the main thread 58 to 85 ms per read, so they are read once a minute, and the list also at most 10 s after an event that can change it (`WORKSPACE_LIST_EVENTS`). All 14 together cost about 0.3 s a minute; the budget is 0.5 s. A reader that polled faster during a problem still does (a blocked Linear sign-in, CLIProxy down). `changeKey` leaves out what moves on every read, such as `checkedAt`, free space without an alert, and the sound daemon's queue and video memory; without it, every check would send an event. A view that shows such a number keeps its own poll while it is open (the sound menu).
   - **Age.** The answer gives each status's age. A page takes one only when it was read later than what the page holds, so an older shared answer never undoes a click. The workspace list is `large`: the answer gives only the time since it changed, and the page then reads the list's own route.
   - **Access.** Each status follows its own route's row in `route-scopes.ts`.
-  - **A new status** needs a route and a source in `page-status.ts` and a query key in `PageStatusSync`. A route file that announces its own write calls `wakePageStatus('<name>')` from `services/page-status-wake.ts`; importing `page-status.ts` there would be an import cycle.
+  - **A new status** needs a route and a source in `page-status.ts` and a query key in `PAGE_STATUS_KEYS` (`lib/watchedFeedKeys.ts`). A route file that announces its own write calls `wakePageStatus('<name>')` from `services/page-status-wake.ts`; importing `page-status.ts` there would be an import cycle.
 - **The Command Deck's own answers are announced (PAN-7355).** `services/page-status-announced.ts` adds eleven answers to the same set, so that an idle tab does not read one again to learn that nothing changed. An idle, visible tab sends 6 requests a minute, or 8 while a container runs: `version`, `page-status`, `needs-you/feeds` and `costs/by-issue` once each, the epics of the Workspaces section twice, and the container numbers twice. The change summary of an open conversation adds 2 while that conversation works.
 
   | Name | Own route | Checked every | What counts as a change |
@@ -3248,6 +3263,31 @@ spike sampler and the runaway-process patrol) store
 `{ category: 'resources', targetKind, ... }`, which `routes/resources/history.ts` queries
 as `$.details.category`, and Diagnostics shows an object as indented JSON (PAN-6483).
 
+## Plan homes that drift (PAN-7324)
+
+A push of planning files that stops leaves its commits on the local branch, and each later push stops there too.
+`services/plan-home-drift-service.ts` (primary dashboard only) looks at every registered plan home whose files may be
+committed (`decideProjectArtifactCommit`): first 3 minutes after the start, then 10 minutes after each look. The look
+(`src/lib/overdeck/plan-home-drift.ts`) reads local refs only, asks no forge, and starts its git through the spawn helper.
+
+- **What counts:** commits that touch `.pan/` and whose change the upstream lacks. More than 20, or an oldest one of more
+  than 24 hours, is a drift: the limits above which a verb leaves a conflict to a person. A branch that is only behind, or
+  whose unpushed commits hold no planning files, is none. Commits that a combined push sent already do not count.
+- **What the operator sees:** one non-blocking Needs-you item per plan home (`planHomeDrift`): what is only saved on this
+  computer, since when, why, and what Repair does. The card uses no git terms. Commits and file names are under **Details**.
+  So each refusal of a push has a second text for the operator (`plain`). Every push writes or removes both texts in the
+  checkout's git directory (`overdeck/plan-push-stopped.json`, `plan-push-stopped.ts`), because most pushes run in a CLI
+  process. Nothing decides by them.
+- **When Repair is not possible:** the card says why and that nothing was changed. **Let an agent look at it** opens the
+  new-conversation dialog with a message; the operator starts it.
+- **Routes:** `GET /api/plan-homes/drift` serves the last look. `POST /api/plan-homes/:project/repair` runs
+  `pushPlanArtifacts` with `byPerson` (`docs/BACKLOG-SEQUENCING.md`, "When both sides changed"), which then always keeps a backup of the local tip, and looks again. It takes only
+  a person's credential; an agent's token, a CLI token and the internal token get 403. The phone shows the item without the button.
+
+The item comes only with the server's list (`GET /api/needs-you`), so no page polls for it. `plan-artifact-commit.ts`
+starts the git that only reads or adds objects through the spawn helper. In a trial with a real drift of 189 commits the
+repair took 4 s and started 4 programs directly instead of 296.
+
 ## Needs-you push (PAN-2354)
 
 The primary dashboard pushes a notification to the operator's phone when an
@@ -4214,9 +4254,14 @@ User docs: `features/usage.mdx`.
   so a saved key, source edit or access change still reads at once. Manual
   refresh (`refreshPlanUsage({ manual: true })`) enforces this failure backoff
   on every unit, native `claude`/`codex`/`pool` included, not only the S2
-  `collector:`/`hub:`/`http:` units below. This per-unit state is process-local
-  and in memory only: it is lost, and every unit reads at once, across a
-  dashboard restart. Parsers
+  `collector:`/`hub:`/`http:` units below. Each unit's readings
+  and schedule survive a dashboard restart (PAN-7440,
+  `services/plan-usage-kept.ts`): they are kept in `kept-starts.json` under a
+  hash of the unit, its usage access and its login (Claude's email, Codex's
+  account, a source's URL). A start publishes them first and then reads only
+  what is due; a `Retry-After` and the 6-hour wait of a refused login hold.
+  Another login or a withdrawn access restores nothing. The file is 0600 and
+  holds account emails, never a token, key or URL. Parsers
   live in `src/lib/plan-usage/` (`claude.ts`, `codex.ts`); the pool reader uses
   the same parsers. After each pool read the service applies reset-first routing
   to that same reading (`applyPoolRouting`) and stores it (`setPoolSnapshot`),
@@ -7315,7 +7360,8 @@ recognition live in `packages/xbrief/model.mjs` for every host.
   `GET /api/workspaces/:issueId/plan?source=file` and share `IssuePlanDocument`
   and one draft per issue (`issueDraftKey`). See [XBRIEF.md](XBRIEF.md#dashboard-viewer).
 - **An issue without a plan:** `IssueNoPlan` reads `GET /api/issues/:id/brief`,
-  the brief or handoff document of the issue's newest conversation. A brief reads
+  the brief or handoff document of the issue's newest conversation, or else the
+  first message to it that names the issue. A brief reads
   like a conversation, so the route is not in `route-scopes.ts` and needs `admin`.
   `GET /api/issues/:id/conversations` names the conversation that built the issue
   (PAN-7324, [ISSUE-VIEW.md](ISSUE-VIEW.md#a-phase-that-did-not-happen)).

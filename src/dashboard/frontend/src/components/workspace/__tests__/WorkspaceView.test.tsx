@@ -566,17 +566,17 @@ describe('WorkspaceView band state across cached navigation (PAN-3331)', () => {
     expect(screen.getByTestId('workspace-band-run-command')).toHaveTextContent('bravo-command');
   });
 
-  it('performs the initial fetching read for the workspace navigated to', async () => {
+  it('performs the initial read for the workspace navigated to', async () => {
     const { fetchMock, toBravo } = renderCachedPair();
 
     await waitFor(() =>
-      expect(fetchMock.mock.calls.map(String)).toContainEqual(expect.stringContaining('/ws-a/git?fetch=1')));
+      expect(fetchMock.mock.calls.map(String)).toContainEqual(expect.stringContaining('/ws-a/git?fetch=0')));
 
     toBravo();
 
     await waitFor(() =>
       expect(fetchMock.mock.calls.map((call) => String(call[0])))
-        .toContainEqual('/api/workspace-registry/ws-b/git?fetch=1'));
+        .toContainEqual('/api/workspace-registry/ws-b/git?fetch=0'));
   });
 });
 

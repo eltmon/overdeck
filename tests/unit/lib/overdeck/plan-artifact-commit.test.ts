@@ -435,7 +435,7 @@ describe('pushPlanArtifacts', () => {
 
       expect(held).toMatchObject({ pushed: false, skipped: false, held: true });
       expect(!held.pushed && held.reason).toContain('21 commit(s) wait since');
-      expect(!held.pushed && held.reason).toContain('a person must repair main (docs/BACKLOG-SEQUENCING.md');
+      expect(!held.pushed && held.reason).toContain('a person must repair main, with the button under Needs you');
       expect(originMain()).toBe(before);
       expect(at(home, 'rev-parse', 'HEAD')).toBe(head);
 

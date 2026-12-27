@@ -8,6 +8,7 @@ import {
   isFinishedSuite,
   projectCiGhApi,
   resolveCiHead,
+  workflowsMark,
   type ProjectCiGhApi,
 } from '../ci/project-ci-github.js';
 import { gitHubLocalState, type GitHubLocalState } from '../github-state/local-state.js';
@@ -158,8 +159,8 @@ export async function fillProjectCiObservation(
   deps: {
     ghApi?: ProjectCiGhApi;
     now?: () => string;
-    /** The commit the local state names, so that a missing workflow is asked about once. */
-    branchHead?: string;
+    /** The `workflowsMark` of the local state, so that a missing workflow is asked about once. */
+    workflows?: string;
     /** The CI head, when somebody has just read it. */
     ciHead?: string;
     /** Whether anything about the branch's CI changed since the read began. */
@@ -172,7 +173,7 @@ export async function fillProjectCiObservation(
   const ghApi = deps.ghApi ?? projectCiGhApi;
 
   try {
-    const headSha = deps.ciHead ?? await resolveCiHead(repo, branch, ghApi, deps.branchHead);
+    const headSha = deps.ciHead ?? await resolveCiHead(repo, branch, ghApi, deps.workflows);
     if (!headSha) return null;
 
     const runs: WorkflowRun[] = [];
@@ -256,7 +257,7 @@ export async function fillAllProjectCi(
       now: deps.now,
       ...(ciHead ? { ciHead } : {}),
       ...(branch ? {
-        branchHead: branch.sha,
+        workflows: workflowsMark(branch),
         moved: () => {
           const now = gitHubLocalState()?.defaultBranch(project.config.github_repo!)?.value;
           return !now || markOf(now) !== mark || recordOf(project, deps.knownCi) !== record;

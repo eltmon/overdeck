@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,6 +49,7 @@ vi.mock('../../src/lib/cliproxy.js', () => ({
 }));
 
 import { generateLauncherScript } from '../../src/lib/launcher-generator.js';
+import { PROVIDERS } from '../../src/lib/providers.js';
 import { buildSpawnEnvForModel, getProviderEnvForModel, getAgentRuntimeBaseCommand, getProviderExportsForModel, roleAgentDefinitionPath } from '../../src/lib/agents.js';
 
 describe('agents auth routing', () => {
@@ -255,7 +257,6 @@ describe('agents auth routing', () => {
         'unset DASHSCOPE_API_KEY',
         'unset XAI_API_KEY',
         'unset QUANTUMLLAMA_API_KEY',
-        'export CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000"',
         '',
       ].join('\n')
     );
@@ -415,7 +416,7 @@ describe('agents auth routing', () => {
     expect(providerExports).toContain('unset CLAUDE_CODE_MAX_CONTEXT_TOKENS');
     expect(providerExports).toContain('unset CLAUDE_CODE_AUTO_COMPACT_WINDOW');
     expect(providerExports).not.toContain('export CLAUDE_CODE_MAX_CONTEXT_TOKENS');
-    expect(providerExports).toContain('export CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000"');
+    expect(providerExports).not.toContain('export CLAUDE_CODE_AUTO_COMPACT_WINDOW');
 
     const spawnEnv = await buildSpawnEnvForModel('claude-sonnet-4-6', {
       CLAUDE_CODE_MAX_CONTEXT_TOKENS: '372000',
@@ -423,7 +424,63 @@ describe('agents auth routing', () => {
       KEEP_ME: 'yes',
     });
     expect(spawnEnv.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBeUndefined();
-    expect(spawnEnv.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('200000');
+    expect(spawnEnv.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
     expect(spawnEnv.KEEP_ME).toBe('yes');
+  });
+
+  // PAN-7458: the exported variable beats every Claude setting, so Anthropic
+  // models get none and Claude Code's own compaction limit applies.
+  it('exports no compaction window for any Anthropic model', async () => {
+    expect(PROVIDERS.anthropic.models.length).toBeGreaterThan(0);
+
+    for (const model of PROVIDERS.anthropic.models) {
+      const providerExports = await getProviderExportsForModel(model);
+      expect(providerExports, model).toContain('unset CLAUDE_CODE_AUTO_COMPACT_WINDOW\n');
+      expect(providerExports, model).not.toContain('export CLAUDE_CODE_AUTO_COMPACT_WINDOW');
+
+      const spawnEnv = await buildSpawnEnvForModel(model, {});
+      expect(spawnEnv, model).not.toHaveProperty('CLAUDE_CODE_AUTO_COMPACT_WINDOW');
+    }
+  });
+
+  it('drops an inherited window for Anthropic models', async () => {
+    const providerExports = await getProviderExportsForModel('claude-opus-5-5');
+    const seenByClaude = execFileSync(
+      'bash',
+      ['-c', `${providerExports}printf '%s' "\${CLAUDE_CODE_AUTO_COMPACT_WINDOW-unset}"`],
+      { env: { PATH: process.env.PATH, CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000' }, encoding: 'utf8' },
+    );
+    expect(seenByClaude).toBe('unset');
+
+    const spawnEnv = await buildSpawnEnvForModel('claude-opus-5-5', { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000' });
+    expect(spawnEnv).not.toHaveProperty('CLAUDE_CODE_AUTO_COMPACT_WINDOW');
+  });
+
+  it('a resumed conversation launches without the window', async () => {
+    const launcher = generateLauncherScript({
+      role: 'work',
+      spawnMode: 'conversation',
+      workingDir: '/workspace/project',
+      providerExports: await getProviderExportsForModel('claude-opus-5-5'),
+      baseCommand: "claude --model 'claude-opus-5-5'",
+      resumeSessionId: 'sess-7458',
+    });
+
+    expect(launcher).toContain("--resume 'sess-7458'");
+    expect(launcher).toContain('unset CLAUDE_CODE_AUTO_COMPACT_WINDOW');
+    expect(launcher).not.toContain('export CLAUDE_CODE_AUTO_COMPACT_WINDOW');
+  });
+
+  it('pins both context limits for an OpenRouter model with a known window', async () => {
+    mockLoadYamlConfig.mockReturnValue({
+      config: {
+        apiKeys: { openrouter: 'openrouter-test-key' },
+        providerAuth: {},
+      },
+    });
+
+    const providerExports = await getProviderExportsForModel('stealth/ox-alpha');
+    expect(providerExports).toContain('export CLAUDE_CODE_MAX_CONTEXT_TOKENS="1048576"');
+    expect(providerExports).toContain('export CLAUDE_CODE_AUTO_COMPACT_WINDOW="1048576"');
   });
 });

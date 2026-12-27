@@ -82,6 +82,8 @@ export const SshLinkInfo = Schema.Struct({
   launch: SshLaunch,
   forward: SshForwardState,
   forwardDetail: Schema.NullOr(Schema.String),
+  /** PAN-7440: `down` because the link was last reached without the forward. A new `forward` literal would break released phone apps. */
+  forwardIdle: Schema.optional(Schema.Boolean),
   localPort: Schema.Number,
   remotePort: Schema.Number,
 })

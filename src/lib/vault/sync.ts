@@ -198,6 +198,8 @@ export interface SyncLoopOptions {
   run: () => Promise<{ offline: boolean }>;
   /** First retry delay after an offline cycle; doubles each time, capped at intervalSec. */
   initialBackoffSec?: number;
+  /** Wait before the first cycle, for the first `start()` only (PAN-7440). Default: none. */
+  firstDelayMs?: number;
   onError?: (error: unknown) => void;
 }
 
@@ -216,6 +218,7 @@ export function createSyncLoop(options: SyncLoopOptions): SyncLoop {
   let stopped = true;
   let backoffMs = initialBackoffMs;
   let nextDelay: number | null = null;
+  let firstDelayMs = options.firstDelayMs ?? 0;
 
   const schedule = (delayMs: number): void => {
     if (stopped) return;
@@ -248,7 +251,10 @@ export function createSyncLoop(options: SyncLoopOptions): SyncLoop {
     start() {
       if (!stopped) return;
       stopped = false;
-      void tick();
+      const delayMs = firstDelayMs;
+      firstDelayMs = 0;
+      if (delayMs > 0) schedule(delayMs);
+      else void tick();
     },
     stop() {
       stopped = true;

@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "issueId": "PAN-7460",
+  "created": "2026-12-27T00:26:47.471Z",
+  "updated": "2026-12-27T00:34:54.672Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "order-key": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7460",
+      "claimedAt": "2026-12-27T00:26:47.471Z",
+      "doneAt": "2026-12-27T00:30:00.436Z"
+    },
+    "order-key.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:00.436Z"
+    },
+    "order-key.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:00.436Z"
+    },
+    "order-key.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:00.436Z"
+    },
+    "order-key.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:00.436Z"
+    },
+    "order-key.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:30:00.436Z"
+    },
+    "pause-four-hours": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7460",
+      "claimedAt": "2026-12-27T00:30:01.434Z",
+      "doneAt": "2026-12-27T00:31:49.443Z"
+    },
+    "pause-four-hours.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:31:49.443Z"
+    },
+    "pause-four-hours.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:31:49.443Z"
+    },
+    "pause-four-hours.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:31:49.443Z"
+    },
+    "pause-four-hours.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:31:49.443Z"
+    },
+    "pause-four-hours.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:31:49.443Z"
+    },
+    "early-pass": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7460",
+      "claimedAt": "2026-12-27T00:31:50.444Z",
+      "doneAt": "2026-12-27T00:34:54.672Z"
+    },
+    "early-pass.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:34:54.672Z"
+    },
+    "early-pass.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:34:54.672Z"
+    },
+    "early-pass.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:34:54.672Z"
+    },
+    "early-pass.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:34:54.672Z"
+    },
+    "early-pass.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T00:34:54.672Z"
+    }
+  }
+}

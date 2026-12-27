@@ -237,6 +237,7 @@ import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
 import { githubAppRouteLayer } from './routes/github-app.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
+import { planHomesRouteLayer } from './routes/plan-homes.js';
 import { networkRouteLayer } from './routes/network.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
 import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
@@ -629,6 +630,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   githubIdentitiesRouteLayer,
   githubAppRouteLayer,
   diskAlertRouteLayer,
+  planHomesRouteLayer,
   backendRestartRecoveryRouteLayer,
   networkRouteLayer,
   usageLimitHoldRouteLayer,

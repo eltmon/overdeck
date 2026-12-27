@@ -8,7 +8,8 @@
  *
  * - `issue`: the row is linked to the issue. An agent's row is always linked.
  * - `review`: the same, for the issue's reviewers.
- * - `commits`: the row signed a commit of the issue's pull requests.
+ * - `commits`: the row signed a commit of the issue's pull requests. A commit on
+ *   the target branch that touches only planning files does not count.
  * - `pull-request`: the row opened the issue's pull request or was given it.
  * - `cost`: the issue has cost of the row.
  *
@@ -44,6 +45,8 @@ interface PullRequestLinkRow {
 }
 
 const TRAILER = /^Overdeck-(?:Conversation|Agent):[ \t]*(\S+)[ \t]*$/gim;
+/** An order book or backlog commit that a branch brought along from a local main ahead of origin. */
+const PLANNING_MESSAGE = /^\* chore\((?:orders\):|workspace\): (?:backlog sequence|flywheel state))/;
 const MAX_BRANCH_COMMITS = 500;
 const CACHE_MAX = 256;
 
@@ -71,12 +74,18 @@ function signersOf(log: string, passes: (subject: string) => boolean): Set<strin
   for (const commit of log.split('\x1e')) {
     const [subject = '', body = ''] = commit.split('\x1f');
     if (!passes(subject.trim())) continue;
-    // A squash commit holds the trailers of all its commits in the middle of its
-    // body, where git's own trailer parser does not look.
-    for (const match of body.matchAll(TRAILER)) sessions.add(match[1]!);
+    // A squash commit holds the messages of all its commits, one `* <subject>` each, with
+    // their trailers in the middle of its body, where git's own trailer parser does not look.
+    for (const message of body.split(/^(?=\* )/m)) {
+      if (PLANNING_MESSAGE.test(message)) continue;
+      for (const match of message.matchAll(TRAILER)) sessions.add(match[1]!);
+    }
   }
   return sessions;
 }
+
+/** An order book commit names the issues it adds. Alone, planning files are no work on them. */
+const NOT_PLANNING = ['.', ':(exclude).pan', ':(exclude).overdeck'];
 
 /** Commits on the target branch: a squash commit names the issue in its subject, or ends in `(#<pull request>)`. */
 function mergedSigners(repo: string, head: string, issueId: string, pullRequests: readonly number[]): Promise<ReadonlySet<string>> {
@@ -87,7 +96,7 @@ function mergedSigners(repo: string, head: string, issueId: string, pullRequests
   const numbers = new Set(pullRequests);
   const passes = (subject: string) => named.test(subject) || numbers.has(Number(/\(#(\d+)\)$/.exec(subject)?.[1]));
   const greps = [issueId, ...pullRequests.map((number) => `(#${number})`)].map((text) => `--grep=${text}`);
-  const read = git(repo, ['log', head, '-F', '-i', ...greps, '--format=%x1e%s%x1f%b', '--']).then((log) => signersOf(log, passes));
+  const read = git(repo, ['log', head, '-F', '-i', ...greps, '--format=%x1e%s%x1f%b', '--', ...NOT_PLANNING]).then((log) => signersOf(log, passes));
   mergedCache.set(key, read);
   read.catch(() => mergedCache.delete(key));
   if (mergedCache.size > CACHE_MAX) mergedCache.delete(mergedCache.keys().next().value!);

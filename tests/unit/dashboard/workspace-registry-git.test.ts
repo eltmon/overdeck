@@ -10,6 +10,7 @@
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetDataModeForTests, setDataModeState } from '../../../src/lib/network/data-mode.js';
 import type { WorkspaceGitState, WorkspaceRow } from '../../../src/lib/workspaces/types.js';
 
 const routeMocks = vi.hoisted(() => ({
@@ -26,7 +27,10 @@ const routeMocks = vi.hoisted(() => ({
   rejectUnauthorizedDashboardRequest: vi.fn(),
   getWorkspaceGitState: vi.fn(),
   pullWorkspaceFastForward: vi.fn(),
+  knownRemoteHead: vi.fn(),
 }));
+
+vi.mock('../../../src/lib/workspaces/remote-head.js', () => ({ knownRemoteHead: routeMocks.knownRemoteHead }));
 
 vi.mock('../../../src/lib/workspaces/resolver.js', () => ({
   getWorkspaceById: routeMocks.getWorkspaceById,
@@ -119,6 +123,9 @@ async function call(method: string, url: string, body?: unknown): Promise<RouteR
   return { status: response.status, body: JSON.parse(text) as Record<string, unknown> };
 }
 
+/** How many reads ran a `git fetch`. */
+const fetches = () => routeMocks.getWorkspaceGitState.mock.calls.filter((c) => c[1]?.fetch === true).length;
+
 /** Each test uses its own path so the module-level fetch throttle never leaks between them. */
 let pathCounter = 0;
 function uniquePath(): string {
@@ -133,10 +140,12 @@ beforeEach(() => {
   routeMocks.readCurrentStatus.mockResolvedValue(undefined);
   routeMocks.readRecentObservations.mockResolvedValue([]);
   routeMocks.getWorkspaceGitState.mockResolvedValue(gitState());
+  routeMocks.knownRemoteHead.mockResolvedValue(null);
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  resetDataModeForTests();
 });
 
 describe('GET /api/workspace-registry/:id/git (FR-2)', () => {
@@ -169,29 +178,31 @@ describe('GET /api/workspace-registry/:id/git (FR-2)', () => {
     expect(routeMocks.getWorkspaceGitState).not.toHaveBeenCalled();
   });
 
-  it('does not fetch unless fetch=1 is requested', async () => {
+  it('does not fetch unless a refresh is requested, also for fetch=1 of an older page', async () => {
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
 
     await call('GET', '/api/workspace-registry/ws-main/git');
     await call('GET', '/api/workspace-registry/ws-main/git?fetch=0');
+    await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
 
+    expect(routeMocks.getWorkspaceGitState).toHaveBeenCalledTimes(3);
     for (const callArgs of routeMocks.getWorkspaceGitState.mock.calls) {
       expect(callArgs[1]).toEqual({ fetch: false });
     }
   });
 
-  it('fetches on the first fetch=1 request and skips repeats inside the throttle window', async () => {
+  it('fetches on the first refresh and skips repeats inside the throttle window', async () => {
     vi.useFakeTimers();
     const path = uniquePath();
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path }));
     routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
       gitState({ fetchedAt: options.fetch ? Date.now() : null }));
 
-    await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
     expect(routeMocks.getWorkspaceGitState.mock.calls[0]![1]).toEqual({ fetch: true });
 
     vi.advanceTimersByTime(29_000);
-    await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
     expect(routeMocks.getWorkspaceGitState.mock.calls[1]![1]).toEqual({ fetch: false });
   });
 
@@ -202,9 +213,9 @@ describe('GET /api/workspace-registry/:id/git (FR-2)', () => {
     routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
       gitState({ fetchedAt: options.fetch ? Date.now() : null }));
 
-    await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
     vi.advanceTimersByTime(30_000);
-    await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
 
     expect(routeMocks.getWorkspaceGitState.mock.calls[1]![1]).toEqual({ fetch: true });
   });
@@ -216,10 +227,10 @@ describe('GET /api/workspace-registry/:id/git (FR-2)', () => {
     routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
       gitState({ fetchedAt: options.fetch ? Date.now() : null }));
 
-    const fetched = await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    const fetched = await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
     const fetchedAt = (fetched.body.git as WorkspaceGitState).fetchedAt;
     vi.advanceTimersByTime(5_000);
-    const throttled = await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    const throttled = await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
 
     expect(fetchedAt).toBeTypeOf('number');
     expect((throttled.body.git as WorkspaceGitState).fetchedAt).toBe(fetchedAt);
@@ -231,11 +242,112 @@ describe('GET /api/workspace-registry/:id/git (FR-2)', () => {
       gitState({ fetchedAt: options.fetch ? Date.now() : null }));
 
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
-    await call('GET', '/api/workspace-registry/ws-a/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-a/git?fetch=refresh');
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
-    await call('GET', '/api/workspace-registry/ws-b/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-b/git?fetch=refresh');
 
     expect(routeMocks.getWorkspaceGitState.mock.calls[1]![1]).toEqual({ fetch: true });
+  });
+});
+
+describe('fetches only after a change (PAN-7440)', () => {
+  const read = async () => (await call('GET', '/api/workspace-registry/ws-main/git')).body.git as WorkspaceGitState;
+  const github = (head: string, tracking: string, confirmedAt = 1) => routeMocks.knownRemoteHead.mockResolvedValue({ head, tracking, confirmedAt });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
+    routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
+      gitState({ fetchedAt: options.fetch ? Date.now() : null }));
+  });
+
+  it('ten workspaces that nobody knows to have changed run no fetch and claim no read', async () => {
+    for (let index = 0; index < 10; index += 1) {
+      routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
+      expect((await read()).fetchedAt).toBeNull();
+    }
+    expect(fetches()).toBe(0);
+    expect(routeMocks.knownRemoteHead).toHaveBeenLastCalledWith(expect.any(String), 'origin/main');
+  });
+
+  it('fetches once for another head, and never again for the same one', async () => {
+    github('b', 'a');
+    expect((await read()).fetchedAt).toBe(1_000_000);
+    for (let index = 0; index < 5; index += 1) {
+      vi.advanceTimersByTime(60_000);
+      expect((await read()).fetchedAt).toBe(1_000_000);
+    }
+    expect(fetches()).toBe(1);
+
+    github('c', 'b');
+    await read();
+    expect(fetches()).toBe(2);
+  });
+
+  it('tries a failed fetch for the same head again after the window, until one succeeds', async () => {
+    let online = false;
+    routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
+      gitState({ fetchedAt: options.fetch && online ? Date.now() : null, fetchFailed: options.fetch === true && !online }));
+    github('b', 'a');
+    expect((await read()).fetchFailed).toBe(true);
+    vi.advanceTimersByTime(29_000);
+    await read();
+    expect(fetches()).toBe(1);
+    online = true;
+    vi.advanceTimersByTime(1_000);
+    expect((await read()).fetchFailed).toBe(false);
+    vi.advanceTimersByTime(60_000);
+    await read();
+    expect(fetches()).toBe(2);
+  });
+
+  it('does not fetch right after a push from here, when GitHub still names the head before it', async () => {
+    github('a', 'a');
+    await read();
+    github('a', 'pushed');
+    vi.advanceTimersByTime(60_000);
+    await read();
+    github('pushed', 'pushed');
+    await read();
+    expect(fetches()).toBe(0);
+  });
+
+  it('counts GitHub\'s confirmation as a read only while the heads agree, and only when it is later', async () => {
+    github('a', 'a', 900_000);
+    expect((await read()).fetchedAt).toBe(900_000);
+    await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
+    expect((await read()).fetchedAt).toBe(1_000_000);
+    github('a', 'a', 1_200_000);
+    expect((await read()).fetchedAt).toBe(1_200_000);
+    github('a', 'pushed', 1_300_000);
+    expect((await read()).fetchedAt).toBe(1_000_000);
+  });
+
+  it('waits in low-data mode, and fetches for that head afterwards', async () => {
+    setDataModeState({ setting: 'low', low: true, reason: 'test' });
+    github('b', 'a');
+    await read();
+    expect(fetches()).toBe(0);
+    setDataModeState({ setting: 'normal', low: false, reason: null });
+    await read();
+    expect(fetches()).toBe(1);
+  });
+
+  it('waits out the throttle window, and shares one fetch between two readers', async () => {
+    await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
+    github('b', 'a');
+    await read();
+    expect(fetches()).toBe(1);
+    vi.advanceTimersByTime(30_000);
+    await Promise.all([read(), read()]);
+    expect(fetches()).toBe(2);
+  });
+
+  it('does not ask about a checkout without a remote', async () => {
+    routeMocks.getWorkspaceGitState.mockResolvedValue(gitState({ upstreamRef: null, hasUpstream: false }));
+    await read();
+    expect(routeMocks.knownRemoteHead).not.toHaveBeenCalled();
   });
 });
 
@@ -253,7 +365,7 @@ describe('unknown state passes through the route (review cycle 4)', () => {
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
     routeMocks.getWorkspaceGitState.mockResolvedValue(gitState({ fetchFailed: true, fetchedAt: null }));
 
-    const response = await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    const response = await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
 
     expect((response.body.git as WorkspaceGitState).fetchFailed).toBe(true);
   });
@@ -272,7 +384,7 @@ describe('failed-fetch warning is sticky (review cycle 5)', () => {
     const path = uniquePath();
     failingThenPolling(path);
 
-    const failed = await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    const failed = await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
     expect((failed.body.git as WorkspaceGitState).fetchFailed).toBe(true);
 
     // The band polls every 30s WITHOUT forcing a fetch; the helper reports
@@ -283,16 +395,18 @@ describe('failed-fetch warning is sticky (review cycle 5)', () => {
     expect((polled.body.git as WorkspaceGitState).fetchFailed).toBe(true);
   });
 
-  it('keeps the warning on a fetch=1 read the throttle skips', async () => {
+  it('keeps the warning on a read for a moved head that the throttle skips', async () => {
     vi.useFakeTimers();
-    const path = uniquePath();
-    failingThenPolling(path);
+    failingThenPolling(uniquePath());
 
-    await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    routeMocks.knownRemoteHead.mockResolvedValue({ head: 'b', tracking: 'a', confirmedAt: 1 });
+    await call('GET', '/api/workspace-registry/ws-main/git');
+    routeMocks.knownRemoteHead.mockResolvedValue({ head: 'c', tracking: 'a', confirmedAt: 2 });
     vi.advanceTimersByTime(5_000);
-    const throttled = await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    const throttled = await call('GET', '/api/workspace-registry/ws-main/git');
 
     expect((throttled.body.git as WorkspaceGitState).fetchFailed).toBe(true);
+    expect(fetches()).toBe(1);
   });
 
   it('clears the warning only once a fetch succeeds, and keeps it cleared', async () => {
@@ -302,13 +416,13 @@ describe('failed-fetch warning is sticky (review cycle 5)', () => {
     routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
       gitState({ fetchedAt: null, fetchFailed: options.fetch === true }));
 
-    await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
 
     // The remote comes back; the next due fetch succeeds.
     routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
       gitState({ fetchedAt: options.fetch ? Date.now() : null, fetchFailed: false }));
     vi.advanceTimersByTime(30_000);
-    const recovered = await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    const recovered = await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
     expect((recovered.body.git as WorkspaceGitState).fetchFailed).toBe(false);
 
     const polled = await call('GET', '/api/workspace-registry/ws-main/git?fetch=0');
@@ -321,11 +435,11 @@ describe('failed-fetch warning is sticky (review cycle 5)', () => {
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: failingPath }));
     routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
       gitState({ fetchedAt: null, fetchFailed: options.fetch === true }));
-    await call('GET', '/api/workspace-registry/ws-a/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-a/git?fetch=refresh');
 
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
     routeMocks.getWorkspaceGitState.mockResolvedValue(gitState({ fetchedAt: 99, fetchFailed: false }));
-    const other = await call('GET', '/api/workspace-registry/ws-b/git?fetch=1');
+    const other = await call('GET', '/api/workspace-registry/ws-b/git?fetch=refresh');
 
     expect((other.body.git as WorkspaceGitState).fetchFailed).toBe(false);
   });
@@ -334,7 +448,7 @@ describe('failed-fetch warning is sticky (review cycle 5)', () => {
     vi.useFakeTimers();
     const path = uniquePath();
     failingThenPolling(path);
-    await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
 
     routeMocks.pullWorkspaceFastForward.mockResolvedValue({ ok: true, state: gitState({ behind: 0 }) });
     const pulled = await call('POST', '/api/workspace-registry/ws-main/pull');
@@ -347,20 +461,20 @@ describe('failed-fetch warning is sticky (review cycle 5)', () => {
 });
 
 describe('GET /api/workspace-registry/:id/git authentication', () => {
-  it('rejects an unauthenticated read before fetching, since fetch=1 rewrites remote refs', async () => {
+  it('rejects an unauthenticated read before fetching, since a fetch rewrites remote refs', async () => {
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
     routeMocks.rejectUnauthorizedDashboardRequest.mockReturnValue(
       new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
     );
 
-    const response = await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    const response = await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
 
     expect(response.status).toBe(401);
     expect(routeMocks.getWorkspaceGitState).not.toHaveBeenCalled();
   });
 });
 
-describe('fetch coalescing (concurrent fetch=1)', () => {
+describe('fetch coalescing (concurrent refreshes)', () => {
   it('runs one git fetch for overlapping requests against the same checkout', async () => {
     const path = uniquePath();
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path }));
@@ -372,8 +486,8 @@ describe('fetch coalescing (concurrent fetch=1)', () => {
 
     // Both requests are in flight before either fetch resolves — the exact
     // window in which a check-then-await throttle starts two fetches.
-    const first = call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
-    const second = call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    const first = call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
+    const second = call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
     await Promise.resolve();
     await Promise.resolve();
     resolveFetch?.(gitState({ fetchedAt: 1234 }));
@@ -390,8 +504,8 @@ describe('fetch coalescing (concurrent fetch=1)', () => {
       (options.fetch ? gitState({ behind: 7, fetchedAt: 4242 }) : gitState()));
 
     const [first, second] = await Promise.all([
-      call('GET', '/api/workspace-registry/ws-main/git?fetch=1'),
-      call('GET', '/api/workspace-registry/ws-main/git?fetch=1'),
+      call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh'),
+      call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh'),
     ]);
 
     expect((first.body.git as WorkspaceGitState).behind).toBe(7);
@@ -405,9 +519,11 @@ describe('fetch coalescing (concurrent fetch=1)', () => {
     // fetchedAt null is how the module reports "the fetch did not succeed".
     routeMocks.getWorkspaceGitState.mockResolvedValue(gitState({ fetchedAt: null }));
 
-    const failed = await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    routeMocks.knownRemoteHead.mockResolvedValue({ head: 'b', tracking: 'a', confirmedAt: 1 });
+    const failed = await call('GET', '/api/workspace-registry/ws-main/git');
+    routeMocks.knownRemoteHead.mockResolvedValue({ head: 'c', tracking: 'a', confirmedAt: 2 });
     vi.advanceTimersByTime(5_000);
-    await call('GET', '/api/workspace-registry/ws-main/git?fetch=1');
+    await call('GET', '/api/workspace-registry/ws-main/git');
 
     expect((failed.body.git as WorkspaceGitState).fetchedAt).toBeNull();
     const fetching = routeMocks.getWorkspaceGitState.mock.calls.filter((c) => c[1]?.fetch === true);

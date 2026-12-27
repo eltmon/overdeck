@@ -26,9 +26,15 @@ const PART_BODY = 'Part of #7176: items 2, 4, 8 and 10 of the [second ranking](h
 interface Pr { number: number; title: string; body: string; headRefName: string; state: 'open' | 'merged'; commits?: string[]; isCrossRepository?: boolean }
 
 /** GitHub as `gh` answers it, for the four reads the holds make. */
-function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]; foreignClosing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; closedOutAt?: string; reopenedAt?: string; closingBranch?: string } = {}): Partial<CloseOutHoldDeps> {
+function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]; foreignClosing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; closedOutAt?: string; reopenedAt?: string; closingBranch?: string; trees?: Record<string, object>; content?: (sha: string, pullRequests: readonly number[]) => boolean; calls?: string[] } = {}): Partial<CloseOutHoldDeps> {
   return {
     gh: async (args) => {
+      options.calls?.push(args.join(' '));
+      const tree = /\/git\/trees\/(\w+)/.exec(args[1]!)?.[1];
+      if (tree) {
+        if (!options.trees?.[tree]) throw new Error('HTTP 502');
+        return JSON.stringify(options.trees[tree]);
+      }
       if (args[0] === 'api') return options.onMain?.some((sha) => args[1]!.endsWith(sha)) ? '0\n' : '3\n';
       const flag = (name: string) => args[args.indexOf(name) + 1];
       const search = args.includes('--search') ? flag('--search')! : null;
@@ -47,6 +53,7 @@ function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]
       reopenedAt: options.reopenedAt ? Date.parse(options.reopenedAt) : null,
     }),
     listRemoteBranches: async () => Object.entries(options.branches ?? {}).map(([branch, sha]) => `${sha}\trefs/heads/${branch}`).join('\n'),
+    contentIsMerged: async (_path, sha, pullRequests) => options.content?.(sha, pullRequests) ?? false,
     repositories: async () => [{ slug: 'eltmon/overdeck', path: '/repo' }],
     hasMemberSet: () => options.spanning ?? false,
     issueBranch: (issueId) => `feature/${issueId.toLowerCase()}`,
@@ -311,6 +318,59 @@ describe('other open work of an issue', () => {
   it('waits for a pushed branch with commits no merged pull request holds', async () => {
     expect(await holds([PR_7227], { closing: [7227], branches: { 'feature/pan-7176': '5ce196df', 'pan-7176-next': 'beef', 'feature/pan-71760': 'dead' } }))
       .toEqual(['open-branch: the pushed branch pan-7176-next has commits that are not merged']);
+  });
+
+  describe('a branch that is not meant to be merged (PAN-7453)', () => {
+    const tree = (paths: string[], truncated = false) => ({ truncated, tree: [{ path: 'screenshots', type: 'tree' }, ...paths.map((path) => ({ path, type: 'blob' }))] });
+    // The real trees of evidence/pan-7396 and evidence/pan-7408.
+    const PICTURES_7396 = ['home-low-data', 'home-offline', 'settings-hotspot', 'settings-modes-1280'].map((name) => `screenshots/${name}.png`);
+    const PICTURES_7408 = ['screenshots/phone.png', 'screenshots/top-bar-widths.png'];
+    const held = (branch: string) => [`open-branch: the pushed branch ${branch} has commits that are not merged`];
+
+    it.each([['PAN-7396', PICTURES_7396], ['PAN-7408', PICTURES_7408]])('does not wait for the pictures of %s, and asks GitHub once about them', async (issueId, pictures) => {
+      const branch = `evidence/${issueId.toLowerCase()}`;
+      const calls: string[] = [];
+      expect(await holds([], { closing: [7397], branches: { [branch]: '5f20c68d' }, trees: { '5f20c68d': tree(pictures) }, calls }, issueId)).toEqual([]);
+      expect(calls.filter((call) => call.includes('5f20c68d'))).toEqual(['api repos/eltmon/overdeck/git/trees/5f20c68d?recursive=1']);
+    });
+
+    it.each<[string, object | undefined]>([
+      ['a source file beside the pictures', tree([...PICTURES_7396, 'src/lib/config.ts'])],
+      ['a submodule beside the pictures', { truncated: false, tree: [{ path: 'a.png', type: 'blob' }, { path: 'vendor.png', type: 'commit' }] }],
+      ['no file', tree([])],
+      ['a tree that GitHub cuts short', tree(PICTURES_7396, true)],
+      ['a tree that GitHub does not answer', undefined],
+    ])('waits for an evidence branch with %s', async (_name, content) => {
+      expect(await holds([], { closing: [7397], branches: { 'evidence/pan-7396': '5f20c68d' }, ...(content ? { trees: { '5f20c68d': content } } : {}) }, 'PAN-7396')).toEqual(held('evidence/pan-7396'));
+    });
+
+    it('gives the exemption to no other name', async () => {
+      const branches = { 'evidence/pan-7396-next': 'aaaa', 'pan-7396-evidence': 'bbbb', 'evidence/pan-73960': 'cccc' };
+      const trees = { aaaa: tree(PICTURES_7396), bbbb: tree(PICTURES_7396), cccc: tree(PICTURES_7396) };
+      expect(await holds([], { closing: [7397], branches, trees }, 'PAN-7396')).toEqual([...held('evidence/pan-7396-next'), ...held('pan-7396-evidence')]);
+    });
+
+    it('does not wait for a branch whose content came in with a merged pull request of the issue, and compares with each of them', async () => {
+      const own: Pr = { number: 7377, title: 'PAN-7212: x', body: '', headRefName: 'feature/pan-7212', state: 'merged', commits: ['c7910d92'] };
+      const asked: Array<readonly number[]> = [];
+      const options = { closing: [7392], foreignClosing: [9], branches: { 'feature/pan-7212': 'c7910d92', 'feature/pan-7212-part-2': '3c25e556' } };
+      expect(await holds([own], { ...options, content: (_sha, numbers) => { asked.push(numbers); return true; } }, 'PAN-7212')).toEqual([]);
+      expect(asked).toEqual([[7377, 7392]]); // not asked about the branch the pull request holds
+      expect(await holds([own], options, 'PAN-7212')).toEqual(held('feature/pan-7212-part-2'));
+    });
+
+    it('asks GitHub nothing more for the comparison', async () => {
+      const own: Pr = { number: 7377, title: 'PAN-7212: x', body: '', headRefName: 'feature/pan-7212', state: 'merged' };
+      const calls: string[] = [];
+      await holds([own], { closing: [7377], branches: { 'feature/pan-7212-part-2': '3c25e556', 'pan-7212-old': 'beef' }, calls }, 'PAN-7212');
+      expect(calls.filter((call) => call.includes('--head'))).toHaveLength(1);
+      expect(calls).toHaveLength(6); // the issue's merged and open pull requests, and two reads for each branch, as before
+    });
+
+    it('waits when the comparison cannot be made', async () => {
+      const deps = { ...github([], { closing: [7300], branches: { 'pan-7176-next': 'beef' } }), contentIsMerged: async () => { throw new Error('fatal: could not read from remote'); } };
+      expect(await readCloseOutHolds(CTX, deps)).toEqual([{ kind: 'unreadable', text: 'could not read the pushed branches of the issue: fatal: could not read from remote' }]);
+    });
   });
 
   it('reads a commit GitHub does not know as not merged, and passes other failures on', async () => {

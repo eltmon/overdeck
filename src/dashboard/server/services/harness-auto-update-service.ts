@@ -1,7 +1,7 @@
 /**
- * PAN-5108: the background harness CLI updater. Two minutes after the primary
- * dashboard starts, and then 24 hours after each pass ends, it checks every
- * installed harness CLI one at a time. It updates an npm-based one when npm
+ * PAN-5108: the background harness CLI updater. 24 hours after each pass ends,
+ * also over a restart (PAN-7440), and at the earliest two minutes after the
+ * primary dashboard starts, it checks every installed harness CLI one at a time. It updates an npm-based one when npm
  * has a newer version (D2, D6), and runs the own update command of any other
  * one (PAN-6891 D9): those have no common source for the latest version, so
  * the command always runs and the version is read again afterwards. A CLI with
@@ -28,10 +28,11 @@ import { detectHarnessClis, type InstalledHarnessCli, parseCliVersion, readCliVe
 import { compareSemver } from '../../../lib/herdr-setup/binary.js';
 import { UPDATE_TIMEOUT_MS } from './fleet-update-service.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
+import { firstDelayMs, forgetStart, keepStart, keptStart } from './kept-starts.js';
 
 const execFileAsync = promisify(execFile);
 
-/** The first pass runs this long after the service starts (D2). */
+/** The first pass runs this long after the service starts, or later when it is not due yet (D2, PAN-7440). */
 export const HARNESS_AUTO_UPDATE_BOOT_DELAY_MS = 2 * 60_000;
 /** The next daily pass runs this long after a daily pass ends (D2). */
 export const HARNESS_AUTO_UPDATE_INTERVAL_MS = 24 * 60 * 60_000;
@@ -101,7 +102,19 @@ interface ServiceState {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-type PassKind = 'daily' | 'retry';
+/** `failed`: once after a start, every CLI whose last update failed, because people restart after a repair (PAN-7440 D-3). */
+type PassKind = 'daily' | 'retry' | 'failed';
+
+const KEPT_KEY = 'harness-update';
+const KEPT_MARK = '1';
+
+interface KeptPass {
+  lastRunAt: string;
+  dailyDueAt: number;
+  nextRunAt: string;
+  kind: PassKind;
+  failedUpdates: HarnessAutoUpdateFailure[];
+}
 
 let state: ServiceState | null = null;
 
@@ -200,6 +213,30 @@ async function checkCli(
   return fail({ line: `the update finished, but ${label} still reports ${after ?? 'no readable version'} (npm latest is ${latest})`, cause: 'other' });
 }
 
+/** The last pass of the life before. A value of another shape counts as not kept. */
+function restoredPass(now: number): KeptPass | null {
+  const kept = keptStart<Partial<KeptPass> | null>(KEPT_KEY, KEPT_MARK);
+  const pass = kept?.value;
+  if (!pass || kept.at > now || typeof pass.lastRunAt !== 'string' || typeof pass.dailyDueAt !== 'number') return null;
+  if (!Number.isFinite(Date.parse(pass.nextRunAt ?? '')) || !Array.isArray(pass.failedUpdates)) return null;
+  if (!pass.failedUpdates.every((failure) => typeof failure?.binary === 'string' && typeof failure.cause === 'string')) return null;
+  return pass as KeptPass;
+}
+
+/** The first pass of this life: what was planned, or a look at the lasting failures. The daily pass covers both. */
+function scheduleFirst(s: ServiceState, kept: KeptPass | null): void {
+  const now = s.deps.now();
+  const bootDelayMs = HARNESS_AUTO_UPDATE_BOOT_DELAY_MS;
+  if (kept === null || kept.dailyDueAt <= now + bootDelayMs) {
+    schedule(s, 'daily', bootDelayMs);
+  } else if (kept.failedUpdates.some((failure) => failure.cause !== 'temporary')) {
+    schedule(s, 'failed', bootDelayMs);
+  } else {
+    const intervalMs = HARNESS_AUTO_UPDATE_INTERVAL_MS;
+    schedule(s, kept.kind === 'retry' ? 'retry' : 'daily', firstDelayMs({ lastEndAt: Math.min(Date.parse(kept.nextRunAt) - intervalMs, now), intervalMs, bootDelayMs, now }));
+  }
+}
+
 function schedule(s: ServiceState, kind: PassKind, delayMs: number): void {
   if (s.timer !== null) clearTimeout(s.timer);
   s.nextRunAt = new Date(s.deps.now() + delayMs).toISOString();
@@ -214,7 +251,8 @@ function schedule(s: ServiceState, kind: PassKind, delayMs: number): void {
  * One pass over every installed CLI, one at a time (FR-8, FR-9). A daily pass
  * checks every CLI and replaces the whole failedUpdates list. A retry pass
  * checks only the CLIs whose last failure was temporary, keeping every other
- * recorded failure untouched (FR-6). Never throws.
+ * recorded failure untouched (FR-6); a failed pass checks every CLI that
+ * failed. Neither moves the daily check. Never throws.
  */
 async function runPass(s: ServiceState, kind: PassKind): Promise<void> {
   if (s.running) return;
@@ -225,11 +263,13 @@ async function runPass(s: ServiceState, kind: PassKind): Promise<void> {
     return;
   }
   s.running = true;
+  let done = false;
   try {
     const enabled = await s.deps.isEnabled();
     s.enabled = enabled;
     if (!enabled) {
       s.failedUpdates = [];
+      forgetStart(KEPT_KEY);
       s.deps.log(`${LOG_PREFIX} skipped: harnesses.auto_update is off`);
       return;
     }
@@ -241,7 +281,7 @@ async function runPass(s: ServiceState, kind: PassKind): Promise<void> {
       }
       s.failedUpdates = failedUpdates;
     } else {
-      const retryBinaries = new Set(s.failedUpdates.filter((f) => f.cause === 'temporary').map((f) => f.binary));
+      const retryBinaries = new Set(s.failedUpdates.filter((f) => kind === 'failed' || f.cause === 'temporary').map((f) => f.binary));
       const kept = s.failedUpdates.filter((f) => !retryBinaries.has(f.binary));
       const retried: HarnessAutoUpdateFailure[] = [];
       for (const cli of clis) {
@@ -249,6 +289,7 @@ async function runPass(s: ServiceState, kind: PassKind): Promise<void> {
       }
       s.failedUpdates = [...kept, ...retried];
     }
+    done = true;
   } catch (error) {
     s.deps.log(`${LOG_PREFIX} pass failed unexpectedly: ${errorMessage(error)}`);
   } finally {
@@ -258,29 +299,29 @@ async function runPass(s: ServiceState, kind: PassKind): Promise<void> {
     if (state === s) {
       const hasTemporary = s.failedUpdates.some((f) => f.cause === 'temporary');
       const retryAt = s.deps.now() + HARNESS_AUTO_UPDATE_RETRY_MS;
-      if (hasTemporary && retryAt < s.dailyDueAt) {
-        schedule(s, 'retry', HARNESS_AUTO_UPDATE_RETRY_MS);
-      } else {
-        schedule(s, 'daily', Math.max(0, s.dailyDueAt - s.deps.now()));
-      }
+      const next: PassKind = hasTemporary && retryAt < s.dailyDueAt ? 'retry' : 'daily';
+      schedule(s, next, next === 'retry' ? HARNESS_AUTO_UPDATE_RETRY_MS : Math.max(0, s.dailyDueAt - s.deps.now()));
+      if (done) keepStart(KEPT_KEY, KEPT_MARK, { lastRunAt: s.lastRunAt, dailyDueAt: s.dailyDueAt, nextRunAt: s.nextRunAt!, kind: next, failedUpdates: s.failedUpdates } satisfies KeptPass);
     }
   }
 }
 
-/** Idempotent. Schedules the first pass `HARNESS_AUTO_UPDATE_BOOT_DELAY_MS` after start. */
+/** Idempotent. Continues the schedule of the life before; without one the first pass runs `HARNESS_AUTO_UPDATE_BOOT_DELAY_MS` after start. */
 export function startHarnessAutoUpdateService(deps: Partial<HarnessAutoUpdateServiceDeps> = {}): void {
   if (state !== null) return;
+  const resolved = resolveDeps(deps);
+  const kept = restoredPass(resolved.now());
   state = {
-    deps: resolveDeps(deps),
+    deps: resolved,
     enabled: null,
     running: false,
-    lastRunAt: null,
+    lastRunAt: kept?.lastRunAt ?? null,
     nextRunAt: null,
-    failedUpdates: [],
-    dailyDueAt: 0,
+    failedUpdates: kept?.failedUpdates ?? [],
+    dailyDueAt: kept?.dailyDueAt ?? 0,
     timer: null,
   };
-  schedule(state, 'daily', HARNESS_AUTO_UPDATE_BOOT_DELAY_MS);
+  scheduleFirst(state, kept);
 }
 
 export function stopHarnessAutoUpdateService(): void {

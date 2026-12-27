@@ -267,6 +267,23 @@ describe('vault sync: createSyncLoop', () => {
     loop.stop();
   });
 
+  it('firstDelayMs holds back the first cycle of the first start only (PAN-7440)', async () => {
+    const run = vi.fn(async () => ({ offline: false }));
+    const loop = createSyncLoop({ intervalSec: 30, run, firstDelayMs: 12_000 });
+    loop.start();
+    expect(loop.nextDelayMs()).toBe(12_000);
+    await vi.advanceTimersByTimeAsync(11_999);
+    expect(run).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(loop.nextDelayMs()).toBe(30_000);
+    loop.stop();
+    loop.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(2);
+    loop.stop();
+  });
+
   it('a throwing run counts as offline and reports the error', async () => {
     const onError = vi.fn();
     const loop = createSyncLoop({ intervalSec: 10, run: async () => { throw new Error('boom'); }, initialBackoffSec: 2, onError });

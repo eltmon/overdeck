@@ -368,6 +368,14 @@ route that answers. States: `connecting`, `online`, `offline`, `unsupported`, `r
   descriptor (which must name the link's environment id, support `machineLinks` at our
   protocol, and advertise the key the handshake proved) and opens the heartbeat stream
   `GET /api/machines/heartbeat` (SSE, machine credential only).
+- **The route that worked last goes first** (PAN-7440). A connect without an open channel
+  dials the stored route that reached the link last alone, until it settles or for
+  `ROUTE_HEAD_START_MS` (1 s). When it answers, no other route is dialled. When it refuses, the
+  others start at once; when it is silent, they start after that second and share what is left
+  of the 2.5 s: after that, any open channel is taken, because `linkFetch` waits no longer. A
+  late heartbeat and the 60 s check for a better route dial as before. The route is kept over a
+  restart (`kept-starts.json`, key `route:<link id>`, for the peer's machine key) for at most
+  7 days; a link that was reached over `direct` or `relay` has none, since those are not stored.
 - **Heartbeats** arrive every 15 s with `{ seq, lastStall, endpointsHash, serverVersion }`.
   Late at 17.5 s: `connecting`, fresh probes, the old channel kept. Nothing by 20 s:
   `offline`, channel closed. So an unplugged machine is noticed in 5 to 20 s.
@@ -388,6 +396,23 @@ route that answers. States: `connecting`, `online`, `offline`, `unsupported`, `r
   newer link protocol, this machine's version on the peer otherwise. The state detail ends
   with `npm install -g @overdeck/core@<version>` (`overdeckInstallCommand`), and
   `status().unsupported` carries the structured value for the fleet table (PAN-4654).
+
+### Connections that stay open (PAN-7440)
+
+A link stays open while Overdeck runs; it does not open only on use. The heartbeat carries the
+hashes that tell this machine to read the peer's conversations, projects and Needs-you items,
+and no timer reads those. The followers of delegated workers and lanes need the channel too, and
+the directory says only who is online. A closed link would lose exactly these.
+
+| Connection | How many | When |
+| --- | --- | --- |
+| overdeck.ai directory | 1 WebSocket | Signed in to overdeck.ai |
+| Machine link | 1 channel per link | Always; a second one only while the route changes or a request runs |
+| SSH port forward | 1 `ssh` process per SSH machine that needs it | The link was not last reached over LAN or Tailscale, or that route is gone |
+| smee.io | 1 process | GitHub webhooks are set up |
+| MCP relay | 1 tunnel | Switched on in Settings |
+
+`quiet-connections.test.ts` holds these numbers for 10 minutes with two links.
 
 ## Machine credentials and fencing (D-4645-9, D-4645-10, FR-4)
 
@@ -910,7 +935,11 @@ to 60 s for it; an unreachable host gives `stop-failed` and the removal goes on.
 ### Forward supervisor (D-4404-10)
 
 It starts in `startAnywhere` right after the link supervisor (primary dashboard only) and
-stops in `stopAnywhere`. States: `starting`, `up` (the local port accepts a connection),
+stops in `stopAnywhere`. A machine last reached over LAN or Tailscale, which rank above `ssh`,
+starts without a forward: its state is `down` with `forwardIdle: true`, and Settings shows
+`forward off, not needed` (PAN-7440). The link supervisor calls `need()` after a connect that
+found no channel, or only one on a route that ranks below `ssh`; the forward then starts and
+runs until Overdeck stops. `ensure()` always starts it. States: `starting`, `up` (the local port accepts a connection),
 `down`, `attention`. An exit with `auth-failed` or `host-key` stderr goes to `attention`
 and is not retried until `ensure()` (Reconnect); `Address already in use` or `cannot listen
 to port` picks a new free port, rewrites the link's `ssh` route through `setLinkRoutes`

@@ -519,6 +519,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   // PAN-6887: creating a tracker issue or connecting a tracker needs approve; no agent does it, including a linked machine's.
   'POST /api/projects/:projectKey/issue-tracker': 'refused',
   'POST /api/projects/:projectKey/issues': 'refused',
+  // PAN-7324: only a person repairs a plan home.
+  'POST /api/plan-homes/:project/repair': 'refused',
   // PAN-6985: linking a conversation to a ticket is operator only; refused even for a conversation its own machine started.
   'PATCH /api/conversations/:name/issue': 'refused',
   // PAN-7135: only a person reads; an agent's report must not clear the operator's unread mark.

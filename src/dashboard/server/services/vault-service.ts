@@ -15,6 +15,7 @@
  * engine, and only in response to an explicit operator confirmation carrying
  * the current batch fingerprint.
  */
+import { createHash } from 'node:crypto';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { VAULT_OFF_MESSAGE, readVaultConfig as readVaultConfigDefault, type VaultConfig } from '../../../lib/vault/config.js';
 import {
@@ -32,17 +33,21 @@ import { isTombstone, readSessionRecord, refName, type SessionRecord } from '../
 import type { VaultSubkeys } from '../../../lib/vault/identity.js';
 import { joinVault as joinVaultDefault, type JoinSecret, type JoinVaultResult } from '../../../lib/vault/join-core.js';
 import { VaultKeyRetiredError } from '../../../lib/vault/keyring.js';
-import { openVaultContext as openVaultContextDefault, type OpenVault, type VaultOpenResult } from '../../../lib/vault/open.js';
+import { DIR_BACKEND_PREFIX, openVaultContext as openVaultContextDefault, type OpenVault, type VaultOpenResult } from '../../../lib/vault/open.js';
 import { settle as settleDefault, type SettleResult } from '../../../lib/vault/settle.js';
 import { setupVault as setupVaultDefault, type SetupPassphrase, type SetupVaultResult } from '../../../lib/vault/setup-core.js';
 import { createSyncLoop as createSyncLoopDefault, syncOnce as syncOnceDefault, type SyncLoop, type SyncReport } from '../../../lib/vault/sync.js';
 import type { VaultStore } from '../../../lib/vault/store/types.js';
 import type { WipMode } from '../../../lib/vault/wip-capture.js';
+import { firstDelayMs, keepStart, keptStart } from './kept-starts.js';
 import { createVaultIsLive } from './vault-liveness.js';
 import { createVaultSettlePoller as createVaultSettlePollerDefault, type VaultSettlePoller } from './vault-settle-poller.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
 
-/** First cycle this long after `startVaultService()`; subsequent cycles at `syncIntervalSec`. */
+/**
+ * First cycle this long after `startVaultService()`, or `syncIntervalSec` after the
+ * last sync when that is later (PAN-7440); subsequent cycles at `syncIntervalSec`.
+ */
 export const VAULT_BOOT_DELAY_MS = 5_000;
 
 export interface VaultServiceDeps {
@@ -191,6 +196,36 @@ function applySyncReport(report: SyncReport): void {
   snapshot.machines = report.machines.map((machine) => ({ environmentId: machine.environmentId, label: machine.label, updatedAt: machine.updatedAt }));
 }
 
+const KEPT_KEY = 'vault-sync';
+
+/** The address can hold a credential, so only its hash is written. */
+const keptMark = (backend: string): string => createHash('sha256').update(backend).digest('hex');
+
+/** An error text without the vault's address or a credential in a URL. */
+function withoutAddress(message: string, backend: string): string {
+  const address = backend.startsWith(DIR_BACKEND_PREFIX) ? backend.slice(DIR_BACKEND_PREFIX.length) : backend;
+  return (address ? message.replaceAll(address, '<vault>') : message).replace(/:\/\/[^\s/@]+@/g, '://');
+}
+
+/** A sync that reached the vault happened, also when single transcripts failed. */
+function keepSync(backend: string | null): void {
+  const { lastSync, machines } = snapshot;
+  if (!backend || !lastSync || lastSync.offline) return;
+  const errors = lastSync.errors.map((entry) => ({ ...entry, message: withoutAddress(entry.message, backend) }));
+  keepStart(KEPT_KEY, keptMark(backend), { lastSync: { ...lastSync, errors }, machines });
+}
+
+/** Shows the last sync of the life before until this one has its own. Returns when it ended. */
+function restoreSync(backend: string | null): number | null {
+  const kept = backend ? keptStart<Partial<Pick<VaultSnapshotState, 'lastSync' | 'machines'>> | null>(KEPT_KEY, keptMark(backend)) : null;
+  if (!kept?.value?.lastSync || !Array.isArray(kept.value.lastSync.errors) || !Array.isArray(kept.value.lastSync.blocked) || !Array.isArray(kept.value.machines)) return null;
+  if (snapshot.lastSync === null) {
+    snapshot.lastSync = kept.value.lastSync;
+    snapshot.machines = kept.value.machines;
+  }
+  return kept.at;
+}
+
 /** Recreate the sync loop when a cycle reads a different `syncIntervalSec` (D-8). */
 function maybeRecreateLoop(intervalSec: number): void {
   if (currentIntervalSec === intervalSec) return;
@@ -243,6 +278,7 @@ async function runSync(config: VaultConfig): Promise<{ offline: boolean }> {
       },
     });
     applySyncReport(report);
+    keepSync(config.backend ?? null);
     return { offline: report.offline };
   } catch (error) {
     if (error instanceof VaultKeyRetiredError) {
@@ -313,7 +349,9 @@ export function startVaultService(overrides: VaultServiceDeps = {}): void {
       const config = await deps.readVaultConfig();
       if (generation !== runGeneration) return;
       currentIntervalSec = config.syncIntervalSec;
-      loop = deps.createSyncLoop({ intervalSec: config.syncIntervalSec, run: () => enqueueVaultOperation('sync', cycle), onError: (error) => console.warn('[vault] sync failed:', error) });
+      // The boot delay is over here, so only what is left of the interval counts.
+      const firstDelay = firstDelayMs({ lastEndAt: restoreSync(config.backend ?? null), intervalMs: config.syncIntervalSec * 1000, bootDelayMs: 0, now: Date.now() });
+      loop = deps.createSyncLoop({ intervalSec: config.syncIntervalSec, firstDelayMs: firstDelay, run: () => enqueueVaultOperation('sync', cycle), onError: (error) => console.warn('[vault] sync failed:', error) });
       loop.start();
     })().catch((error) => console.warn('[vault] boot failed:', error));
   }, VAULT_BOOT_DELAY_MS);
@@ -375,6 +413,7 @@ export async function getVaultServiceSnapshot(): Promise<VaultStatusResponse> {
   const config = await deps.readVaultConfig();
   const opened = await deps.openVaultContext();
   applyOpenStatus(opened, config);
+  if (started) restoreSync(config.backend ?? null);
   const me = await ensureEnvironmentIdentity();
   return {
     state: snapshot.state,
