@@ -1555,6 +1555,15 @@ now means only that the forge answered and no PR exists. A failed read is never 
 path or by tracker-closed settlement. Each failed attempt prints a `[dod-gate] … pull request read
 failed (attempt n of 2)` warning. `fetchIssuePullRequest` never caches a failed read (PAN-4821).
 
+Row 2 asks whether the tests passed, not whether every check did (PAN-7597,
+`src/lib/lifecycle/dod-checks-outcome.ts`). In a project with `verification.tests: ci` the test job alone
+decides, by the merge gate's own two questions (`summarizeTestChecks`, `testJobSucceeded`); one that failed,
+was cancelled or skipped, still runs or is missing misses the row, also when it ended after the merge. In any
+other project nobody knows which check runs the tests, so all of them count, except advisory ones and one that
+ended after the merge without a verdict (cancelled, stale). A check that is not green and does not decide is
+named in the row. The merge gate is stricter: it refuses a head with any check that is not green. When the
+automatic close-out leaves an issue open, its log line and its entry on the issue give each row's reason.
+
 When the forge answers that a GitHub-tracked issue's own `feature/` and `strike/` branches have no PR, and
 branch containment shows no landing from those branches (PAN-6837: new work that landed without a PR
 outranks an older closing PR, and a failed containment read stops the lookup and makes row 4 miss, even when

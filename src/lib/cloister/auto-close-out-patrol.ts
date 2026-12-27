@@ -251,6 +251,14 @@ async function deployAnchor(
   return { at: now, recorded: true };
 }
 
+/** The activity feed cuts a sentence at 400 characters; the details keep the whole reason. */
+const MISS_REASON_MAX = 160;
+
+function missReason({ id, observed }: DodRowResult): string {
+  const text = observed.split('\n')[0]!.trim();
+  return text ? `${id} (${text.length > MISS_REASON_MAX ? `${text.slice(0, MISS_REASON_MAX - 1).trimEnd()}…` : text})` : id;
+}
+
 function missDetails(rows: readonly DodRowResult[]): string {
   return rows.map((row) => `Row ${row.num} (${row.id}) ${row.title}: ${row.observed}`).join('\n');
 }
@@ -262,14 +270,15 @@ async function announceMisses(
   deps: AutoCloseOutDeps,
 ): Promise<string> {
   const misses = rows.map((row) => row.id).sort();
+  const reasons = [...rows].sort((a, b) => a.id.localeCompare(b.id)).map(missReason).join(', ');
   await deps.announce(`auto-close-out-miss:${issueId}:${misses.join(',')}`, {
     level: 'warn',
     audience,
-    message: `Automatic close-out held ${issueId}: Definition-of-Done row${misses.length > 1 ? 's' : ''} ${misses.join(', ')} missed`,
+    message: `Automatic close-out held ${issueId}: Definition-of-Done row${misses.length > 1 ? 's' : ''} missed: ${reasons}`,
     issueId,
     details: missDetails(rows),
   });
-  return `auto-close-out: ${issueId} stays open, DoD missed ${misses.join(', ')}`;
+  return `auto-close-out: ${issueId} stays open, DoD missed ${reasons}`;
 }
 
 /**
