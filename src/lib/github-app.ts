@@ -548,7 +548,10 @@ export async function createIssueWithApp(
   return { number: issue.number, url: issue.html_url };
 }
 
-/** Merge a pull request through the GitHub App. */
+/**
+ * Merge a pull request through the GitHub App. It does not wait for the end of a burst pause: what the caller has read of
+ * the pull request would be old by then. The error says so (`isBurstPause`), and the caller reads again (PAN-7625).
+ */
 export async function mergePullRequestWithApp(
   owner: string,
   repo: string,
@@ -588,7 +591,7 @@ export async function mergePullRequestWithApp(
     const text = await response.text();
     forgetRefusedInstallationToken(token, response.status, text);
     throw new Error(`GitHub merge failed: ${response.status} ${text}`);
-  }, { caller: 'merge', limit: appLimit(path) });
+  }, { caller: 'merge', limit: appLimit(path), inPause: 'stop' });
 }
 
 /** An App slug as GitHub issues it: lower-case letters, digits and dashes. */

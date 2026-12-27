@@ -135,6 +135,11 @@ export class GitHubQuotaPausedError extends Error {
   }
 }
 
+/** GitHub refused the call for a burst, or it was not sent because of such a pause (PAN-7625). */
+export function isBurstPause(error: unknown): boolean {
+  return (error instanceof GitHubRateLimitedError || error instanceof GitHubQuotaPausedError) && error.kind === 'secondary';
+}
+
 /** `<pool>:<bucket>` for a whole-bucket pause, `<pool>:<bucket>:<family>` for one family (D-7). */
 function pauseKey(pool: GitHubQuotaPool, bucket: GitHubQuotaBucket, family?: GitHubQuotaFamily): string {
   return family === undefined ? `${pool}:${bucket}` : `${pool}:${bucket}:${family}`;
@@ -258,6 +263,12 @@ export function activeBurstPause(pool: GitHubQuotaPool, bucket: GitHubQuotaBucke
   return readActivePause(nowMs)
     .filter((p) => p.kind === 'secondary' && p.pool === pool && p.bucket === bucket && (p.family === undefined || p.family === family))
     .sort((a, b) => Date.parse(b.until) - Date.parse(a.until))[0];
+}
+
+/** What to say about the burst pause that ends last, whatever its limit; null without one (PAN-7625). */
+export function burstPauseNotice(nowMs: number = Date.now()): string | null {
+  const [last] = readActivePause(nowMs).filter(({ kind }) => kind === 'secondary').sort((a, b) => Date.parse(b.until) - Date.parse(a.until));
+  return last ? pauseMessage(last) : null;
 }
 
 /**
