@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { passTime } from '../../../tests/helpers/pass-time.js';
+
 vi.mock('../github-app-installations.js', async (original) => ({
   ...(await original<object>()), appCoversRepo: async () => true, installationTokenForApiPath: async () => 'token', getRepoInstallationToken: async () => 'token',
 }));
@@ -29,13 +31,7 @@ let merges: Array<() => Response>;
 const refused = (seconds: number) => () => new Response(JSON.stringify({ message: 'You have exceeded a secondary rate limit' }), { status: 403, headers: { 'retry-after': String(seconds) } });
 const merged = () => Response.json({ merged: true });
 const merge = () => withGitHubCaller('merge', () => getForgeAdapter('github').mergeReviewArtifact({ forge: 'github', url: 'https://github.com/o/r/pull/7', cwd: '/tmp' })).then(() => 'merged', (error: Error) => error.message);
-/** In steps, because the pause is really written to a file. */
-async function pass(ms: number): Promise<void> {
-  for (let left = ms; left >= 0; left -= 250) {
-    for (let turn = 0; turn < 25; turn += 1) await new Promise((resolve) => { setImmediate(resolve); });
-    await vi.advanceTimersByTimeAsync(Math.min(250, left));
-  }
-}
+const pass = passTime;
 const names = () => asked.map(([name]) => name);
 
 beforeEach(() => {
@@ -54,7 +50,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const { pathname } = new URL(url);
     const name = init.method === 'PUT' ? 'merge' : pathname.endsWith('/pulls/7') ? 'read' : 'checks';
-    asked.push([name, Date.now() - from]);
+    asked.push([name, Date.now() - from]); // wall-clock-ok: the clock is fake
     if (name === 'merge') return (merges.length > 1 ? merges.shift()! : merges[0]!)();
     return Response.json(name === 'read' ? pull : { total_count: 0, check_runs: [], statuses: [], state: 'success' });
   });

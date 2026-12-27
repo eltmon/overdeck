@@ -135,6 +135,18 @@ export const GitHubQuotaPause = Schema.Struct({
 })
 export type GitHubQuotaPause = typeof GitHubQuotaPause.Type
 
+/** The shortest pause GitHub asks for when it names no time. */
+export const SHORTEST_BURST_PAUSE_MS = 60_000
+
+/**
+ * PAN-7625: when a call that waits for the end of a burst pause goes on (epoch ms). Without a word of GitHub about the
+ * end, that is one minute after the refusal. The longer guesses are for looks: a merge would stand for 15 minutes because of one.
+ */
+export function waitingCallsGoOnAt(pause: Pick<GitHubQuotaPause, "until" | "since" | "exact">): number {
+  const until = Date.parse(pause.until)
+  return pause.exact ? until : Math.min(until, Date.parse(pause.since) + SHORTEST_BURST_PAUSE_MS)
+}
+
 /** PAN-6698: one caller's metered usage in one endpoint family over the last hour. */
 export const GitHubQuotaFamilyUsage = Schema.Struct({
   caller: GitHubQuotaCaller,

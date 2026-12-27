@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { passTime } from '../../../../tests/helpers/pass-time.js';
 import { withGitHubTimeout } from '../../github-app-auth.js';
 import { passingReason } from '../../cloister/merge-refusal.js';
 import { isTransientForgeError } from '../../forge-transient.js';
@@ -33,19 +34,11 @@ const refuse = (seconds?: number, limit: { pool: 'app' | 'user' | 'pat'; bucket:
 function start(call: (send: () => Promise<string>) => Promise<unknown>) {
   const state = { sent: [] as number[], ended: null as unknown };
   const from = Date.now();
-  call(async () => { state.sent.push(Date.now() - from); return 'ok'; }).then((value) => { state.ended = value; }, (error: unknown) => { state.ended = error; });
+  call(async () => { state.sent.push(Date.now() - from); return 'ok'; }).then((value) => { state.ended = value; }, (error: unknown) => { state.ended = error; }); // wall-clock-ok: the clock is fake
   return state;
 }
 const door = (options: object = {}) => (send: () => Promise<string>) => gitHubNetworkCall({ caller: 'merge', write: false, limit: LIMIT, ...options }, send);
-/** In steps, because the pause is really written to a file: a clock that runs ahead of the disk would show another order. */
-async function pass(ms: number): Promise<void> {
-  const disk = async () => { for (let turn = 0; turn < 12; turn += 1) await new Promise((resolve) => { setImmediate(resolve); }); };
-  await disk();
-  for (let left = ms; left > 0; left -= 250) {
-    await vi.advanceTimersByTimeAsync(Math.min(250, left));
-    await disk();
-  }
-}
+const pass = passTime;
 const refusal = (seconds?: number) => new Response(JSON.stringify({ message: 'You have exceeded a secondary rate limit' }), { status: 403, headers: seconds === undefined ? {} : { 'retry-after': String(seconds) } });
 
 beforeEach(() => {

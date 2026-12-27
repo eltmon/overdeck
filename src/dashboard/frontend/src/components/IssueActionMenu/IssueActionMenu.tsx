@@ -5,6 +5,7 @@ import { useMenuOpen } from '../../lib/menuOpenState';
 import { AgentTellForm } from '../AgentTellForm';
 import type { IssueActionKey } from '../../lib/issueActions';
 import { cn } from '../../lib/utils';
+import { useBusyText } from '../../lib/useBusyText';
 import type { NextStep } from '../issue-view/issueNextSteps';
 import {
   ContextMenuContent,
@@ -97,6 +98,7 @@ function ActionButton({ view, inline = false, emphasis, onInvoked }: {
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const submenuTriggerRef = useRef<HTMLButtonElement>(null);
   const hasSubmenu = !!view.submenu?.length;
+  const label = useBusyText(view.isPending, view.isPending ? `${view.action.label}…` : view.action.label);
 
   return (
     <span className={emphasis === 'outline' ? 'relative hidden @[560px]:inline-flex' : 'relative inline-flex'}>
@@ -119,7 +121,7 @@ function ActionButton({ view, inline = false, emphasis, onInvoked }: {
           onInvoked?.();
         }}
       >
-        {view.isPending ? `${view.action.label}…` : view.action.label}
+        {label}
         {hasSubmenu ? <ChevronRight className="ml-1 h-3 w-3 opacity-50" /> : null}
       </button>
       {hasSubmenu && submenuOpen ? (

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetNetworkCallsForTests, withDeliberateLane } from '../../network/network-call.js';
+import { sleepUntil } from '../burst-pause.js';
 import { gitHubNetworkCall } from '../github-door.js';
 import { resetWriteTurnsForTests } from '../write-turn.js';
 
@@ -9,8 +10,8 @@ let from: number;
 let sent: Array<[string, number]>;
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const send = (name: string, options: object = {}, takes = 0) => gitHubNetworkCall({ caller: 'review', write: true, ...options }, async () => {
-  sent.push([name, Date.now() - from]);
-  await new Promise((resolve) => { setTimeout(resolve, takes); });
+  sent.push([name, Date.now() - from]); // wall-clock-ok: the clock is fake
+  await sleepUntil(Date.now() + takes);
   return name;
 });
 

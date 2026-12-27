@@ -10,6 +10,8 @@
 
 import type { GitHubQuotaSnapshot } from '@overdeck/contracts';
 import { getGitHubLogin } from '../../../lib/github-quota/identity.js';
+import { onBurstWait } from '../../../lib/github-quota/burst-pause.js';
+import { onGitHubRefusal } from '../../../lib/github-quota/refusal-listeners.js';
 import { buildGitHubQuotaSnapshot } from '../../../lib/github-quota/snapshot.js';
 import { getEventStore } from '../event-store.js';
 
@@ -57,7 +59,12 @@ export function startGitHubQuotaPublisher(intervalMs: number = GITHUB_QUOTA_PUBL
   tick();
   const timer = setInterval(tick, intervalMs);
   timer.unref?.();
-  return () => clearInterval(timer);
+  // PAN-7625: a button that waits says so at once. The pause can come from another process, so the wait counts as well.
+  const stops = [onGitHubRefusal(tick), onBurstWait(tick)];
+  return () => {
+    clearInterval(timer);
+    for (const stop of stops) stop();
+  };
 }
 
 /** Forget the published snapshot (tests only). */

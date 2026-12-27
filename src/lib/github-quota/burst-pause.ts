@@ -8,9 +8,9 @@
  * What cannot wait that long is not sent, and the error says until when. Its message holds the words "rate limit":
  * a merge is tried again because of them (`merge-refusal.ts`), and a verdict is saved and recorded later (`forge-transient.ts`).
  */
-import type { GitHubQuotaBucket, GitHubQuotaFamily, GitHubQuotaPool } from '@overdeck/contracts';
+import { waitingCallsGoOnAt, type GitHubQuotaBucket, type GitHubQuotaFamily, type GitHubQuotaPool } from '@overdeck/contracts';
 
-import { activeBurstPause, GitHubQuotaPausedError, GitHubRateLimitedError, waitingCallsGoOnAt, type PauseRecord } from './pause-gate.js';
+import { activeBurstPause, GitHubQuotaPausedError, GitHubRateLimitedError, type PauseRecord } from './pause-gate.js';
 
 /** Which of GitHub's limits a call counts against. */
 export interface CallLimit { pool: GitHubQuotaPool; bucket: GitHubQuotaBucket; family?: GitHubQuotaFamily }
@@ -66,6 +66,8 @@ export async function passBurstPause(limit: CallLimit, waits: boolean, patience:
     if (!waits || goOnAt > (patience.deadline ?? Date.now() + BURST_WAIT_MAX_MS)) throw new GitHubQuotaPausedError(pause);
     if (patience.deadline === undefined) {
       patience.deadline = Date.now() + BURST_WAIT_MAX_MS;
+      // On stderr, so that a `pan` command that waits does not look stuck.
+      console.warn(`[github-quota] ${new GitHubQuotaPausedError(pause).message}; waiting`);
       for (const listener of listeners) listener();
     }
     await sleepUntil(goOnAt, signal);

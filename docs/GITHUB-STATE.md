@@ -66,6 +66,26 @@ The server refuses everything but GET, HEAD and a GraphQL read, so an agent's wr
 
 One breaker per host and process (`breaker.ts`). After 3 connection failures in a row the host counts as not reachable. Then one call at a time goes out as a probe, after 15 seconds, then twice as long after each failure, at most 90 seconds, each ±20 %. Any answer closes the breaker, an HTTP error too. A quota refusal is an answer.
 
+### When GitHub asks for a pause (PAN-7625)
+
+GitHub refuses requests that come too fast (its "secondary" limit). The first refusal writes a pause for that identity, counter and family of requests to `~/.overdeck/github-quota/pause.json`, so every process knows it. In such a pause the **kind** of a call decides, not the name of its caller (`src/lib/github-quota/burst-pause.ts`):
+
+| Call | In the pause |
+|---|---|
+| A look that nobody waits for: a read in the lane `pulse` or `background`, not asked for, and not part of a piece of work | Not sent, `GitHubQuotaPausedError`. It comes at its next turn. |
+| Every other call: a write, what a person or an agent asked for, a read of a merge, a review or a close-out | Waits, once and at most 60 seconds, and is then sent |
+
+- **Where:** in the door (`gitHubNetworkCall`), before the call takes a turn and before its time limit starts. A new door passes `limit`. Only the outermost call waits: put `limit` on `withGitHubTimeout` when a request inside it is metered by itself.
+- **How long:** until the time that GitHub named. If that is more than 60 seconds away, nothing is sent, and the error says until when. When GitHub named no time, Overdeck guesses 1 to 15 minutes for looks; other calls go on one minute after the last refusal.
+- **After the pause** the calls start 250 ms apart.
+- **The call that was refused** is sent once more, because a refused request changed nothing. A `gh` program that writes and sent more than one request is not run again.
+- **A merge** does not wait itself (`inPause: 'stop'`). The loop reads the pull request again, that read waits, and then the merge is sent.
+- **What could not wait** is tried again by the ways that exist: a merge as in [Merge workflow](MERGE-WORKFLOW.md), a review verdict from its saved copy. Both know the reason by the words "rate limit" in the message, so keep them.
+- **Writes** of one process start one second apart (`write-turn.ts`). What a person asked for goes first.
+- **Buttons** say "GitHub asked for a pause until 14:03" while they are busy (`useBusyText`).
+
+The hourly limit ("primary") works as before: the callers in `NON_ESSENTIAL_GITHUB_CALLERS` stop until it is there again, all others go on. What agents write with their own `gh` does not pass the door, so none of this applies to it.
+
 ## The budget
 
 The dashboard server and its Deacon share one budget for `api.github.com` (`src/lib/github-quota/budget.ts`, PAN-7438). **It only reports today**: it counts, decides, logs what it would refuse, and the door sends the call anyway. `GITHUB_BUDGET_ENFORCED` is a constant in the code, with no config key and no environment variable; PAN-7499 switches it on.

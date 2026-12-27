@@ -28,6 +28,7 @@ import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   NON_ESSENTIAL_GITHUB_CALLERS,
+  SHORTEST_BURST_PAUSE_MS,
   type GitHubQuotaBucket,
   type GitHubQuotaCaller,
   type GitHubQuotaFamily,
@@ -58,7 +59,7 @@ export const PRIMARY_PAUSE_FLOOR_MS = 60_000;
 /** Pause for a primary limit whose cause this token cannot see. */
 export const HIDDEN_PRIMARY_PAUSE_MS = 10 * 60_000;
 /** First secondary pause without `retry-after`; doubles per consecutive refusal. */
-export const SECONDARY_BASE_PAUSE_MS = 60_000;
+export const SECONDARY_BASE_PAUSE_MS = SHORTEST_BURST_PAUSE_MS;
 /** Cap on the doubled secondary pause. */
 export const SECONDARY_MAX_PAUSE_MS = 15 * 60_000;
 /** Secondary refusals further apart than this restart the doubling. */
@@ -269,15 +270,6 @@ export function activeBurstPause(pool: GitHubQuotaPool, bucket: GitHubQuotaBucke
 export function burstPauseNotice(nowMs: number = Date.now()): string | null {
   const [last] = readActivePause(nowMs).filter(({ kind }) => kind === 'secondary').sort((a, b) => Date.parse(b.until) - Date.parse(a.until));
   return last ? pauseMessage(last) : null;
-}
-
-/**
- * PAN-7625: when a call that waits for the end of a burst pause goes on (epoch ms). GitHub asks for at least one minute
- * when it names no time. The longer guesses are for looks: a merge would stand for 15 minutes because of one.
- */
-export function waitingCallsGoOnAt(pause: PauseRecord): number {
-  const until = Date.parse(pause.until);
-  return pause.exact ? until : Math.min(until, Date.parse(pause.since) + SECONDARY_BASE_PAUSE_MS);
 }
 
 export interface RecordGitHubRefusalInput {
