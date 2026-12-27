@@ -4,7 +4,7 @@
  *
  * A look compares all of them at once. It reads only the local state, so it
  * costs no request; the last check before "checks passed" is the one read of
- * GitHub it may cause. That one waits until the visible checks stayed passed for
+ * GitHub it may cause, and only while somebody was not told yet. That one waits until the visible checks stayed passed for
  * a moment, and is made once a minute at most for each pull request. A watch whose pull request the local state does not hold
  * is left to the minute sweep (`pull-request-sync-service.ts`).
  *
@@ -110,6 +110,8 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
       if (last) last.since = null;
       return false;
     }
+    // Nobody waits for a message (PAN-7641). What the checks say next is stored, and then nobody counts as told.
+    if (told) return false;
     const since = last && last.sha === sha ? last.since ?? now : now;
     const askedAt = last?.askedAt ?? -Infinity;
     passed.set(id, { sha, since, askedAt });
@@ -119,10 +121,8 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
       return false;
     }
     if (now - askedAt >= WATCH_RETRY_MS) return true;
-    if (!told) {
-      snapshots.set(id, { ...snapshot, checks: 'pending', unconfirmed: true });
-      lookBy(askedAt + WATCH_RETRY_MS);
-    }
+    snapshots.set(id, { ...snapshot, checks: 'pending', unconfirmed: true });
+    lookBy(askedAt + WATCH_RETRY_MS);
     return false;
   };
 
