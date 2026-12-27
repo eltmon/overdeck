@@ -184,7 +184,7 @@ arbitrary path on the host. `project-targets` is registered ahead of the
 `/:id` detail route, which would otherwise capture the literal as an id.
 
 **Entry points.** The project switcher's `New workspace in <project>…` item,
-the `+` in the left column's Workspaces section header, the
+the `+` beside the open Workspaces line of the left column's Issues list, the
 `New workspace…` command-palette action, and the `New workspace` button on a
 project overview all navigate to `/workspaces/new`; project-scoped entry points
 add `?project=<key>` so the matching chip starts selected. The project
@@ -1373,8 +1373,10 @@ for every ticket is separate work
 **The Workspaces section.** The left column's Workspaces section
 (`components/frame/WorkspacesSection.tsx`, `TicketWorkspacesList.tsx`)
 lists the tickets that span more than one project or whose PRs the operator
-gathered, in All-projects mode, in one-project mode and with no project,
-above Conversations. An ordinary issue in one project has a registry row for
+gathered, in All-projects mode, in one-project mode and with no project. It is
+one folded line at the end of the Issues list (PAN-7480), with an amber dot when
+a ticket in it needs you. It is always open with no single project, and while
+the page of one of its workspaces or epics is on screen. An ordinary issue in one project has a registry row for
 its private checkout, but it is listed in Issues only (PAN-7144); its issue
 page and the palette (`palette/gatherPrsAction.ts`) open the ticket page at
 `/workspace/ticket:<KEY>` with the gather panel open, whether or not the
@@ -1412,16 +1414,6 @@ The rule for active, finished and "Agent working" above does not change.
 - All workspaces lists every kept epic above the tickets, because a fifth one
   would have no row in the section.
 - After a restart an epic says "Not read yet" until its first read.
-
-**Heights in the left column (PAN-7144).** `WorkspacesBlock.tsx` gives the
-section its rows' height, at most a quarter of the column, and a drag line
-that may go past that quarter. When the column is short, Workspaces gives way
-first, then Issues, then navigation, and the conversation list last
-(`COLUMN_SHRINK` in `LeftColumn.tsx`). The New conversation button stays
-pinned at the foot of the navigation block. The three saved heights
-(`overdeck.ui.leftColumnTopHeight`, `leftColumnWorkspacesHeight`,
-`leftColumnListsSplit`) are wishes: the minimum heights win on a shorter
-window.
 
 **Wording (PAN-7130).** The blue signal reads "Agent working" only with a
 live pane carrying the issue's token (the derived state's `agentLive`); a
@@ -1566,7 +1558,7 @@ and stay — they own the memory homes — but the user-facing surfaces default 
 what the operator made:
 
 - The Workspaces rail is the left column's Workspaces section
-  (`components/frame/WorkspacesSection.tsx`, PAN-5293), above Conversations.
+  (`components/frame/WorkspacesSection.tsx`, PAN-5293), at the end of Issues.
   It lists the kept epics and the tickets that span projects or were gathered
   first, in every mode (see "One ticket, many repos" above). With a project selected, the
   project's other rows follow: active rows (favorites, then most recent),
