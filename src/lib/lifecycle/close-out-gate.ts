@@ -118,14 +118,19 @@ export function holdDepsOf(facts: CloseOutFacts, { github }: { github: NonNullab
   };
 }
 
-/** The dependencies of `evaluateDodGate`, reading from the facts. */
-export function gateDepsOf(facts: CloseOutFacts, ask?: AskGitHub): EvaluateDodGateDeps {
+/**
+ * The dependencies of `evaluateDodGate`, reading from the facts. `asOpen`: a closed ticket is judged like an open one
+ * (PAN-7611). The gate lets a closed ticket pass without a review or tests, because a person who closed it has decided.
+ * A merge that closed it decided nothing.
+ */
+export function gateDepsOf(facts: CloseOutFacts, { ask, asOpen = false }: { ask?: AskGitHub; asOpen?: boolean } = {}): EvaluateDodGateDeps {
   const before = defaultEvaluateDodGateDeps;
   const fetchPr = (issueId: string) => pullRequestOf(facts, issueId);
   const readPullRequest = (issueId: string) => readPullRequestWithRetry(fetchPr, issueId);
   const verdict = { ...defaultDeps, readPullRequest };
   const issue = () => { if ('error' in facts.issue) throw new Error(facts.issue.error); return facts.issue.value; };
   const labels = () => issue().labels.map(({ name }) => name);
+  const closed = () => issue().closed && !asOpen;
   /** The checks of the commits above the merge, asked for together once one of them is wanted. */
   let later: { commits: string[]; checks?: ReturnType<typeof readCheckRunsOf> } | null = null;
   const mainVerify = {
@@ -161,11 +166,11 @@ export function gateDepsOf(facts: CloseOutFacts, ask?: AskGitHub): EvaluateDodGa
     postMerge: (ctx, merged, landing) => checkPostMergeRow(ctx, merged, {
       ...defaultPostMergeRowDeps,
       // A failed read is no state, as `getAutoCloseOutCanonicalState` answers it.
-      readCanonicalState: async () => ('error' in facts.issue ? null : mapGitHubStateToCanonical(issue().closed ? 'closed' : 'open', labels())),
+      readCanonicalState: async () => ('error' in facts.issue ? null : mapGitHubStateToCanonical(closed() ? 'closed' : 'open', labels())),
       readMergedAt: async (issueId) => (await readPullRequest(issueId).catch(() => null))?.mergedAt,
     }, landing),
     mainVerify: async (ctx, commit, gathered) => settleGatheredMainVerify(ctx, commit, gathered, await checkMainVerifyRow(ctx, commit, mainVerify), mainVerify),
-    trackerClosed: async () => !('error' in facts.issue) && issue().closed,
-    openEpic: async () => !('error' in facts.issue) && !issue().closed && hasEpicLabel(labels()),
+    trackerClosed: async () => !('error' in facts.issue) && closed(),
+    openEpic: async () => !('error' in facts.issue) && !closed() && hasEpicLabel(labels()),
   };
 }

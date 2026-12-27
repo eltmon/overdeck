@@ -1,5 +1,7 @@
 /**
  * PAN-7396: the open issues labelled `verifying-on-main`, for the automatic close-out.
+ * PAN-7611: and the closed ones that a merge closed in the last days, in the same question. One that a
+ * person or a command closed is left out: GitHub names no pull request for that close.
  *
  * All repositories that have to be listed go into one request. A repository is
  * listed again when the local GitHub state says that its issues changed, also
@@ -14,10 +16,14 @@ import { KeptAnswers } from '../kept-answers.js';
 import { runPartialGraphql } from '../tracker/github-issue-batch.js';
 import { noAnswerBackoffMs } from '../tracker/missing-answer.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
-import { UNKNOWN_CHANGES_WAIT_MS, type AutoCloseOutCandidate } from './closed-by-reference.js';
+import { UNKNOWN_CHANGES_WAIT_MS, type AutoCloseOutCandidate, type ClosedByMerge } from './closed-by-reference.js';
 import { issuesMark, type RepositoryMark } from './repository-mark.js';
 
 export const UNANNOUNCED_LISTING_MS = 15 * 60_000;
+/** How long after its close a ticket that a merge closed is looked at. */
+export const CLOSED_BY_MERGE_MAX_MS = 7 * 24 * 60 * 60_000;
+/** Those that changed last come first, so one that was just closed is always among them. */
+const CLOSED_PAGE = 20;
 const REPOSITORIES_PER_REQUEST = 50;
 const FAILURE = { firstMs: 5 * 60_000, maxMs: 30 * 60_000 };
 const CALLER: GitHubQuotaCaller = 'close-out';
@@ -30,7 +36,7 @@ export interface VerifyingListingDeps {
   kept: Pick<KeptAnswers<ListedIssue[]>, 'get' | 'set'>;
 }
 
-export interface ListedIssue { number: number; labels: string[]; updatedAt?: string | undefined }
+export interface ListedIssue { number: number; labels: string[]; updatedAt?: string | undefined; closed?: ClosedByMerge }
 
 const defaultDeps: VerifyingListingDeps = {
   repos: parseGitHubRepos,
@@ -43,11 +49,29 @@ interface Listing {
   listedAt: number;
   /** Null when GitHub did not answer for the repository, or nobody knew its mark. */
   changedAt: string | null;
+  /** GitHub answered for the repository, so what is not among the issues is not waiting. */
+  answered: boolean;
   issues: ListedIssue[];
 }
 
+interface IssueNode { number: number; updatedAt?: string; labels: { nodes: Array<{ name: string }> } | null }
+interface ClosedNode extends IssueNode {
+  closedAt: string;
+  /** The last close. `closer` is empty for one by hand, and can be a commit. */
+  timelineItems: { nodes: Array<{ closer?: { number?: number; merged?: boolean } | null }> };
+}
 interface Response {
-  data?: Record<string, { issues: { nodes: Array<{ number: number; updatedAt?: string; labels: { nodes: Array<{ name: string }> } | null }> } } | null> | null;
+  data?: Record<string, { issues: { nodes: IssueNode[] }; closed?: { nodes: ClosedNode[] } } | null> | null;
+}
+
+/** The lists of an older build hold no closed issues, so they do not count (PAN-7611). */
+const keptMark = (changedAt: string): string => `with-closed ${changedAt}`;
+
+const listed = (node: IssueNode): ListedIssue => ({ number: node.number, updatedAt: node.updatedAt, labels: node.labels?.nodes.map(({ name }) => name) ?? [] });
+
+function closedByMerge(node: ClosedNode): ListedIssue[] {
+  const closer = node.timelineItems.nodes.at(-1)?.closer;
+  return closer?.merged === true && closer.number !== undefined ? [{ ...listed(node), closed: { at: node.closedAt, by: closer.number } }] : [];
 }
 
 const listings = new Map<string, Listing>();
@@ -60,6 +84,15 @@ export function resetVerifyingListingForTests(): void {
   failures = 0;
   askAgainAt = 0;
   firstLookAt = null;
+}
+
+/**
+ * Whether GitHub has said which issues of this one's repository wait. Only then does it mean something that an issue is
+ * not among the candidates. True for an issue of a repository that is not registered any more.
+ */
+export function knowsWaitingIssues(issueId: string, repos: VerifyingListingDeps['repos'] = parseGitHubRepos): boolean {
+  const home = repos().find(({ prefix }) => issueId.toUpperCase().startsWith(`${prefix.toUpperCase()}-`));
+  return !home || listings.get(`${home.owner}/${home.repo}`.toLowerCase())?.answered === true;
 }
 
 function isDue(listing: Listing | undefined, changedAt: RepositoryMark, now: number): boolean {
@@ -76,23 +109,26 @@ export async function listVerifyingOnMainIssues(now: number, overrides: Partial<
 
   firstLookAt ??= now;
   for (const { key, changedAt } of repos) {
-    const kept = typeof changedAt === 'string' && !listings.has(key) ? deps.kept.get(key, changedAt) : null;
-    if (kept) listings.set(key, { listedAt: kept.at, changedAt: changedAt!, issues: kept.value });
+    const kept = typeof changedAt === 'string' && !listings.has(key) ? deps.kept.get(key, keptMark(changedAt)) : null;
+    if (kept) listings.set(key, { listedAt: kept.at, changedAt: changedAt!, answered: true, issues: kept.value });
   }
 
+  const since = new Date(now - CLOSED_BY_MERGE_MAX_MS).toISOString();
   const due = now < askAgainAt ? [] : repos.filter(({ key, changedAt }) => isDue(listings.get(key), changedAt, now));
   try {
     for (let offset = 0; offset < due.length; offset += REPOSITORIES_PER_REQUEST) {
       const asked = due.slice(offset, offset + REPOSITORIES_PER_REQUEST);
-      const selections = asked.map(({ owner, repo }, index) => `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { issues(states: OPEN, labels: ["verifying-on-main"], first: 100) { nodes { number updatedAt labels(first: 50) { nodes { name } } } } }`);
+      const selections = asked.map(({ owner, repo }, index) => `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { issues(states: OPEN, labels: ["verifying-on-main"], first: 100) { nodes { number updatedAt labels(first: 50) { nodes { name } } } } `
+        + `closed: issues(first: ${CLOSED_PAGE}, filterBy: { states: [CLOSED], labels: ["verifying-on-main"], since: ${JSON.stringify(since)} }, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number updatedAt closedAt labels(first: 50) { nodes { name } } `
+        + 'timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { closer { ... on PullRequest { number merged } } } } } } } }');
       const { data } = JSON.parse(await deps.run(`query { ${selections.join(' ')} rateLimit { cost remaining limit resetAt } }`)) as Response;
       if (!data) throw new Error('GitHub returned no issue lists');
       for (const [index, { key, changedAt }] of asked.entries()) {
-        const nodes = data[`r${index}`]?.issues.nodes;
+        const answer = data[`r${index}`];
         // One renamed or unreadable repository must not hide the others, and what it held before is no longer proven.
-        const issues: ListedIssue[] = (nodes ?? []).map((node) => ({ number: node.number, updatedAt: node.updatedAt, labels: node.labels?.nodes.map(({ name }) => name) ?? [] }));
-        listings.set(key, { listedAt: now, changedAt: nodes ? changedAt ?? null : null, issues });
-        if (nodes && typeof changedAt === 'string') deps.kept.set(key, changedAt, issues);
+        const issues = answer ? [...answer.issues.nodes.map(listed), ...(answer.closed?.nodes ?? []).flatMap(closedByMerge)] : [];
+        listings.set(key, { listedAt: now, changedAt: answer ? changedAt ?? null : null, answered: Boolean(answer), issues });
+        if (answer && typeof changedAt === 'string') deps.kept.set(key, keptMark(changedAt), issues);
       }
     }
     if (due.length > 0) failures = 0;
@@ -101,5 +137,8 @@ export async function listVerifyingOnMainIssues(now: number, overrides: Partial<
     askAgainAt = now + noAnswerBackoffMs(failures, FAILURE);
     console.warn(`[deacon-lite] auto close-out could not list the issues on main: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return repos.flatMap(({ key, prefix }) => (listings.get(key)?.issues ?? []).map(({ number, labels, updatedAt }) => ({ issueId: `${prefix}-${number}`, labels, ...(updatedAt ? { updatedAt } : {}) })));
+  return repos.flatMap(({ key, prefix }) => (listings.get(key)?.issues ?? [])
+    // A list can be older than the last days it was asked for.
+    .filter(({ closed }) => !closed || Date.parse(closed.at) > now - CLOSED_BY_MERGE_MAX_MS)
+    .map(({ number, labels, updatedAt, closed }) => ({ issueId: `${prefix}-${number}`, labels, ...(updatedAt ? { updatedAt } : {}), ...(closed ? { closed } : {}) })));
 }

@@ -58,6 +58,10 @@ export class KeptAnswers<T> {
     return this.#load().has(key);
   }
 
+  keys(): string[] {
+    return [...this.#load().keys()];
+  }
+
   set(key: string, mark: string, value: T): void {
     this.#load().set(key, { mark, value, at: this.#now() });
     this.#schedule();

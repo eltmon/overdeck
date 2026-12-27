@@ -69,6 +69,11 @@
  * on every pass (PAN-7123).
  *
  * A miss or a failure backs the issue off for `AUTO_CLOSE_OUT_RETRY_MS`. Never throws.
+ *
+ * PAN-7611: an issue that a merge closed, and that nobody reopened, goes the same way. It is judged like an open one and
+ * never reopened. Its delay counts from its last merge, because its workspace is gone. One that a person or a command
+ * closed is no candidate, and who closed it is read again right before its close-out. What keeps it from being
+ * finished is said in an entry of its own (`closed-ticket-entry.ts`), because the dashboard shows an outlook only for open issues.
  */
 import { existsSync } from 'node:fs';
 
@@ -78,6 +83,7 @@ import type { CloseOutHold } from '../lifecycle/close-out-holds.js';
 import type { DodRowResult } from '../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../lifecycle/types.js';
 import type { KeptAnswers } from '../kept-answers.js';
+import { closedTicketEntry, endClosedTicketEntries, tellAboutClosedTicket, type ClosedTicketEntry } from './closed-ticket-entry.js';
 import { heldOutlook, howAHeldIssueCloses, type CloseOutOutlook } from './close-out-outlook.js';
 import { closeOutDelayMinutes } from './close-out-settings.js';
 import { hasWorkOfItsOwn, type AutoCloseOutCandidate } from './closed-by-reference.js';
@@ -121,8 +127,11 @@ export interface AutoCloseOutWait {
   unread?: true;
 }
 
-/** What is kept of an issue: its merge, or the log line that says why it waits. `retry`: only until the next try is due. */
-export type KeptCloseOut = { merge: AutoCloseOutMerge } | { wait: string; pullRequests: string[]; outlook?: CloseOutOutlook; retry?: true };
+/**
+ * What is kept of an issue: its merge, or the log line that says why it waits. `retry`: only until the next try is due.
+ * `told`: the entry about a closed issue that is up (PAN-7611).
+ */
+export type KeptCloseOut = { merge: AutoCloseOutMerge } | { wait: string; pullRequests: string[]; outlook?: CloseOutOutlook; retry?: true } | { told: string };
 
 /** What of an issue can change while it waits. */
 export interface CloseOutChangeMark {
@@ -135,7 +144,7 @@ export interface AutoCloseOutDeps {
   readSettings(): Promise<AutoCloseOutSettings>;
   /**
    * Open issues labelled `verifying-on-main`, on every GitHub tracker, and those that a merged pull
-   * request of another issue closes by reference (PAN-7265).
+   * request of another issue closes by reference (PAN-7265). Also the labelled ones that a merge closed (PAN-7611).
    */
   listCandidates(): Promise<AutoCloseOutCandidate[]>;
   /**
@@ -144,7 +153,7 @@ export interface AutoCloseOutDeps {
    */
   changeMark?(candidate: AutoCloseOutCandidate): CloseOutChangeMark | null | undefined;
   /** Survives a restart of the deacon. */
-  kept?: Pick<KeptAnswers<KeptCloseOut>, 'get' | 'has' | 'set' | 'delete'>;
+  kept?: Pick<KeptAnswers<KeptCloseOut>, 'get' | 'has' | 'set' | 'delete' | 'keys'>;
   /** PAN-7452: what the dashboard shows of the waiting issue; null when it is not known. */
   noteOutlook(issueId: string, outlook: CloseOutOutlook | null): void;
   /** `getIssuePause(issueId).status`. */
@@ -162,6 +171,12 @@ export interface AutoCloseOutDeps {
   writeRefusal(issueId: string): Promise<string | null>;
   /** PAN-7396: the labels of the open issue, read now: the list it came from may be old. Null when it is closed or nobody can say. */
   readOpenLabels(issueId: string): Promise<string[] | null>;
+  /** PAN-7611: the labels of an issue that a merge closed, read now. Null when it is open, when a person closed it, or when nobody can say. */
+  readClosedLabels(issueId: string): Promise<string[] | null>;
+  /** PAN-7611: whether GitHub has said which issues of its repository wait, so that one that is no candidate is over. */
+  knowsWaiting(issueId: string): boolean;
+  /** PAN-7611: puts the entry about a closed issue up; null ends it. False when it could not be stored. */
+  setClosedTicketEntry(issueId: string, entry: ClosedTicketEntry | null): Promise<boolean>;
   runCloseOut(ctx: LifecycleContext): Promise<WorkflowResult>;
   notifyClosed(issueId: string): Promise<void>;
   /** `emitOnceOutcome`: post an activity entry once per id. */
@@ -223,6 +238,7 @@ async function deployAnchor(
   merge: AutoCloseOutMerge,
   mergedAtMs: number,
   now: number,
+  closed: boolean,
   deps: AutoCloseOutDeps,
 ): Promise<{ at: number; recorded?: true } | { at: null; deploy: DodRowResult }> {
   if (!merge.mergeCommit) return { at: mergedAtMs };
@@ -236,8 +252,9 @@ async function deployAnchor(
   const deploy = await deps.checkDeploy(ctx, merge);
   if (deploy.status === 'skip') return { at: mergedAtMs };
   if (deploy.status !== 'pass') return { at: null, deploy };
-  // An issue without work of its own has no journal, and each deacon restart would start its delay again.
-  if (merge.closedBy !== undefined) return { at: mergedAtMs };
+  // An issue without work of its own has no journal, and that of a closed one is gone with its workspace. Each deacon
+  // restart would start their delay again.
+  if (merge.closedBy !== undefined || closed) return { at: mergedAtMs };
 
   deployObservedInMemory.set(memoKey, now);
   if (workspacePath && existsSync(workspacePath)) {
@@ -263,6 +280,8 @@ function missDetails(rows: readonly DodRowResult[]): string {
   return rows.map((row) => `Row ${row.num} (${row.id}) ${row.title}: ${row.observed}`).join('\n');
 }
 
+const missReasons = (rows: readonly DodRowResult[]): string => [...rows].sort((a, b) => a.id.localeCompare(b.id)).map(missReason).join(', ');
+
 async function announceMisses(
   issueId: string,
   rows: readonly DodRowResult[],
@@ -270,7 +289,7 @@ async function announceMisses(
   deps: AutoCloseOutDeps,
 ): Promise<string> {
   const misses = rows.map((row) => row.id).sort();
-  const reasons = [...rows].sort((a, b) => a.id.localeCompare(b.id)).map(missReason).join(', ');
+  const reasons = missReasons(rows);
   await deps.announce(`auto-close-out-miss:${issueId}:${misses.join(',')}`, {
     level: 'warn',
     audience,
@@ -341,6 +360,28 @@ async function announceRefusal(issueId: string, result: WorkflowResult, deps: Au
   return `auto-close-out: ${issueId} close-out failed at ${stepName}${failed?.error ? `: ${failed.error}` : ''}`;
 }
 
+/** Why the close-out of an issue that a merge closed did not finish: an entry, and the log line. */
+async function tellClosedRefusal(issueId: string, by: number, result: WorkflowResult, deps: AutoCloseOutDeps): Promise<string> {
+  const misses = missedRows(result);
+  const start = `auto-close-out: ${issueId}, which #${by} closed, is not finished`;
+  if (misses.length > 0) {
+    const names = misses.map(({ id }) => id).sort().join(', ');
+    await tellAboutClosedTicket(issueId, closedTicketEntry(issueId, by, `${misses.length > 1 ? 'these checks' : 'this check'} did not pass: ${names}`, true, missDetails(misses)), deps);
+    return `${start}: DoD missed ${missReasons(misses)}`;
+  }
+  const failed = result.steps.find((step) => !step.success && !step.skipped);
+  await tellAboutClosedTicket(issueId, closedTicketEntry(issueId, by, `its close-out failed at ${failed?.step ?? 'close-out'}`, true, failed?.error), deps);
+  return `${start}: failed at ${failed?.step ?? 'close-out'}${failed?.error ? `: ${failed.error}` : ''}`;
+}
+
+/** The same for what says that the issue is not finished. A read that failed says nothing about it. */
+async function tellClosedHolds(issueId: string, by: number, holds: readonly CloseOutHold[], deps: AutoCloseOutDeps): Promise<string> {
+  const outlook = heldOutlook(issueId, holds);
+  const texts = holds.filter(({ kind }) => kind !== 'unreadable').map(({ text }) => text).join('; ');
+  if (outlook?.status === 'held') await tellAboutClosedTicket(issueId, closedTicketEntry(issueId, by, texts, outlook.needsYou), deps);
+  return `auto-close-out: ${issueId}, which #${by} closed, waits: ${holds.map(({ text }) => text).join('; ')}`;
+}
+
 export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOutDeps): Promise<string[]> {
   if (lastScanAt !== null && now - lastScanAt < AUTO_CLOSE_OUT_SCAN_INTERVAL_MS) return [];
   lastScanAt = now;
@@ -354,7 +395,11 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     console.warn(`[deacon-lite] auto close-out could not read close_out settings: ${err instanceof Error ? err.message : String(err)}`);
     return actions;
   }
-  if (!settings.auto) return actions;
+  if (!settings.auto) {
+    // Nobody checks the closed issues now, so nobody would end their entries either.
+    await endClosedTicketEntries(() => true, deps);
+    return actions;
+  }
   const delayMinutes = closeOutDelayMinutes(settings.delayMinutes);
   if (delayMinutes === null) {
     const raw = settings.delayMinutes;
@@ -370,6 +415,10 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     console.warn(`[deacon-lite] auto close-out could not list verifying-on-main issues: ${err instanceof Error ? err.message : String(err)}`);
     return actions;
   }
+
+  const isParked = (labels: readonly string[]): boolean => labels.some((label) => label.toLowerCase() === PARKED_LABEL);
+  const closedOnes = new Set(candidates.filter(({ closed, labels }) => closed && !isParked(labels)).map(({ issueId }) => issueId));
+  await endClosedTicketEntries((issueId) => !closedOnes.has(issueId) && deps.knowsWaiting(issueId), deps);
 
   const logWait = (issueId: string, line: string): void => {
     if (lastWait.get(issueId) === line) return;
@@ -396,14 +445,15 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
   // Else the first ones of the list, due again after each back-off, would keep the last ones from ever being examined.
   const inTurn = [...candidates].sort((a, b) => (examinedAt.get(a.issueId) ?? 0) - (examinedAt.get(b.issueId) ?? 0));
   for (const candidate of inTurn) {
-    const { issueId, labels } = candidate;
-    if (labels.some((label) => label.toLowerCase() === PARKED_LABEL)) {
-      deps.noteOutlook(issueId, held('it is parked', 'The issue has the label "parked".', false));
+    const { issueId, labels, closed } = candidate;
+    const note = (outlook: CloseOutOutlook | null): void => { deps.noteOutlook(issueId, closed ? null : outlook); };
+    if (isParked(labels)) {
+      note(held('it is parked', 'The issue has the label "parked".', false));
       continue;
     }
     const pause = deps.issuePause(issueId);
     if (pause !== 'unpaused') {
-      deps.noteOutlook(issueId, pauseOutlook(pause));
+      note(pauseOutlook(pause));
       continue;
     }
     const retryAt = retryAfter.get(issueId);
@@ -424,13 +474,13 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       if (!openLeft && mark.pullRequests.every((entry) => pullRequests.includes(entry))) {
         logWait(issueId, wait);
         // One that was kept before PAN-7452 has none: the issue stays unknown until it is read again.
-        if (outlook) deps.noteOutlook(issueId, outlook);
+        if (outlook) note(outlook);
         continue;
       }
     }
     const keepWait = (line: string, outlook: CloseOutOutlook | null, retry?: true): void => {
       logWait(issueId, line);
-      if (mark) deps.kept?.set(`wait:${issueId}`, mark.updatedAt, { wait: line, pullRequests: mark.pullRequests, ...(outlook ? { outlook } : {}), ...(retry ? { retry } : {}) });
+      if (mark) deps.kept?.set(`wait:${issueId}`, mark.updatedAt, { wait: line, pullRequests: mark.pullRequests, ...(outlook && !closed ? { outlook } : {}), ...(retry ? { retry } : {}) });
     };
     let examining = false;
     /** False when this pass examined enough others, or is the first and knows nothing of the issue: it then waits for the next one. */
@@ -455,7 +505,7 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
           logWait(issueId, line);
         } else {
           const outlook = held('not every pull request of it is merged', waitingOn, false);
-          deps.noteOutlook(issueId, outlook);
+          note(outlook);
           keepWait(line, outlook);
         }
         continue;
@@ -469,17 +519,17 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       if (!ctx) {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
         logWait(issueId, `auto-close-out: ${issueId} waits: no registered GitHub project owns it`);
-        deps.noteOutlook(issueId, null);
+        note(null);
         continue;
       }
 
-      const anchor = await deployAnchor(issueId, ctx, merge, mergedAtMs, now, deps);
+      const anchor = await deployAnchor(issueId, ctx, merge, mergedAtMs, now, closed !== undefined, deps);
       if (anchor.at === null) {
         // Not live yet: look again next scan. Once the merge is at least the
         // delay old, the gate would miss row 8, so say so once.
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_SCAN_INTERVAL_MS);
-        deps.noteOutlook(issueId, { status: 'not-live', details: anchor.deploy.observed });
-        if (now - mergedAtMs >= delayMs) {
+        note({ status: 'not-live', details: anchor.deploy.observed });
+        if (now - mergedAtMs >= delayMs && !closed) {
           // Clears by itself once the merge goes live, so it is history, not news.
           logWait(issueId, await announceMisses(issueId, [anchor.deploy], 'timeline', deps));
         } else {
@@ -489,7 +539,7 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       }
       if ('recorded' in anchor) actions.push(`auto-close-out: ${issueId} live build contains its merge; closing after ${delayMinutes} min`);
       if (now - anchor.at < delayMs) {
-        deps.noteOutlook(issueId, { status: 'scheduled', since: new Date(anchor.at).toISOString() });
+        note({ status: 'scheduled', since: new Date(anchor.at).toISOString() });
         continue;
       }
       due += 1;
@@ -499,14 +549,20 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       }
       // What comes before is a look at whether something is due. From here on it is the work on this one issue.
       await withGitHubEvent('close-out', issueId, async () => {
+        // A person may have closed it since it was listed. Then nothing is said about it either.
+        if (closed && await deps.readClosedLabels(issueId) === null) {
+          retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+          logWait(issueId, `auto-close-out: ${issueId} waits: GitHub does not confirm that a merge closed it`);
+          return;
+        }
         const holds = await deps.readHolds(ctx);
         if (holds.length > 0) {
           // The pull request that finishes the issue may be a later one, so its merge is read again.
           forgetMerge(issueId);
           retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
-          const line = await announceHolds(issueId, holds, now, deps);
+          const line = closed ? await tellClosedHolds(issueId, closed.by, holds, deps) : await announceHolds(issueId, holds, now, deps);
           const outlook = heldOutlook(issueId, holds);
-          if (outlook) deps.noteOutlook(issueId, outlook);
+          if (outlook) note(outlook);
           if (holds.some((hold) => hold.kind === 'unreadable')) logWait(issueId, line); else keepWait(line, outlook);
           return;
         }
@@ -521,21 +577,21 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         if (refusal) {
           retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
           logWait(issueId, `auto-close-out: ${issueId} is left alone: ${refusal}`);
-          deps.noteOutlook(issueId, held('the GitHub issue may not be this ticket', refusal, true));
+          note(held('the GitHub issue may not be this ticket', refusal, true));
           return;
         }
-        const labelsNow = (await deps.readOpenLabels(issueId))?.map((label) => label.toLowerCase());
+        const labelsNow = (await (closed ? deps.readClosedLabels(issueId) : deps.readOpenLabels(issueId)))?.map((label) => label.toLowerCase());
         const wasLabelled = labels.some((label) => label.toLowerCase() === VERIFYING_ON_MAIN_LABEL);
         if (!labelsNow || labelsNow.includes(PARKED_LABEL) || (wasLabelled ? !labelsNow.includes(VERIFYING_ON_MAIN_LABEL) : hasWorkOfItsOwn(labelsNow))) {
           retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
-          logWait(issueId, `auto-close-out: ${issueId} waits: ${labelsNow ? 'its labels changed' : 'GitHub does not confirm that it is open'}`);
-          if (labelsNow) deps.noteOutlook(issueId, null);
+          logWait(issueId, `auto-close-out: ${issueId} waits: ${labelsNow ? 'its labels changed' : closed ? 'GitHub does not confirm that a merge closed it' : 'GitHub does not confirm that it is open'}`);
+          if (labelsNow) note(null);
           return;
         }
         // The pause read above is stale after the merge, deploy and hold reads.
         const pauseNow = deps.issuePause(issueId);
         if (pauseNow !== 'unpaused') {
-          deps.noteOutlook(issueId, pauseOutlook(pauseNow));
+          note(pauseOutlook(pauseNow));
           return;
         }
 
@@ -545,23 +601,24 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
           lastWait.delete(issueId);
           lastHold.delete(issueId);
           forgetMerge(issueId);
-          deps.noteOutlook(issueId, null);
+          note(null);
           await deps.notifyClosed(issueId);
+          await endClosedTicketEntries((id) => id === issueId, deps);
           actions.push(`auto-close-out: closed out ${issueId}`);
         } else if (result.steps.some((step) => step.step === 'close-out:operator-hold')) {
           // closeOut saw a pause that began after the read above: a hold, like
           // the skips at the top of the loop, so no failure entry and no back-off.
           actions.push(`auto-close-out: ${issueId} held, the operator paused it during close-out`);
-          deps.noteOutlook(issueId, pauseOutlook('paused'));
+          note(pauseOutlook('paused'));
         } else if (result.steps.some((step) => step.step === 'close-out:last-look')) {
           // Something changed while the gate read: no failure, and the next look judges it anew.
           forgetMerge(issueId);
           retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
           logWait(issueId, `auto-close-out: ${issueId} waits: ${result.steps.find((step) => step.step === 'close-out:last-look')?.error ?? 'it changed'}`);
-          deps.noteOutlook(issueId, null);
+          note(null);
         } else {
           retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
-          const line = await announceRefusal(issueId, result, deps);
+          const line = closed ? await tellClosedRefusal(issueId, closed.by, result, deps) : await announceRefusal(issueId, result, deps);
           const misses = missedRows(result);
           if (misses.length > 0) keepWait(line, missedOutlook(misses), true); else logWait(issueId, line);
         }

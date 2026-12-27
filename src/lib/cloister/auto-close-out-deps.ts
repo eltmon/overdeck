@@ -11,6 +11,7 @@
  */
 import { Effect } from 'effect';
 
+import { emitActivityEntryDurable } from '../activity-logger.js';
 import { getIssuePause } from '../agents/agent-state.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { gitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
@@ -33,7 +34,7 @@ import { readCloseOutSettings } from './close-out-settings.js';
 import { emitOnceOutcome } from './deferred-verification-patrol.js';
 import { verifyEveryMemberPr } from './merge-completeness.js';
 import { locateIssuePr } from './pr-facts-preview.js';
-import { listVerifyingOnMainIssues } from './verifying-on-main-listing.js';
+import { knowsWaitingIssues, listVerifyingOnMainIssues } from './verifying-on-main-listing.js';
 
 const AUTO_CLOSE_OUT_ACTOR = 'deacon-lite:auto-close-out';
 
@@ -118,6 +119,25 @@ async function readOpenLabels(issueId: string): Promise<string[] | null> {
   return answer?.kind === 'found' && answer.issue.state !== 'closed' ? answer.issue.labels : null;
 }
 
+/** PAN-7611: the labels GitHub shows on an issue that a merge closed; null when it is not so, or GitHub does not say. */
+async function readClosedLabels(issueId: string): Promise<string[] | null> {
+  const ctx = resolveContext(issueId);
+  const facts = ctx && await askShared(ctx);
+  // Without all pushed branches the close-out would not judge by these facts, and so not as strictly as an open issue.
+  if (!facts || 'error' in facts.issue || 'error' in facts.pushed) return null;
+  return facts.issue.value.closedBy === null ? null : facts.issue.value.labels.map(({ name }) => name);
+}
+
+/** A closed issue is judged by the one question only (PAN-7611), so one that spans projects is left out. */
+async function withoutUncovered(candidates: AutoCloseOutCandidate[]): Promise<AutoCloseOutCandidate[]> {
+  if (!candidates.some(({ closed }) => closed)) return candidates;
+  const { oneQuestionAnswers } = await import('../lifecycle/close-out-gate.js');
+  return candidates.filter(({ issueId, closed }) => {
+    const ctx = closed ? resolveContext(issueId) : null;
+    return !closed || (ctx !== null && oneQuestionAnswers(ctx));
+  });
+}
+
 function resolveContext(issueId: string): LifecycleContext | null {
   const project = resolveProjectFromIssueSync(issueId);
   const github = resolveGitHubIssue(issueId);
@@ -193,7 +213,7 @@ export function productionAutoCloseOutDeps(
       return { auto: view.auto.value === true, delayMinutes: view.auto_delay_minutes.value as unknown };
     },
     listCandidates: () => withGitHubCaller('close-out', async () => {
-      const labelled = await listVerifyingOnMainIssues(Date.now());
+      const labelled = await withoutUncovered(await listVerifyingOnMainIssues(Date.now()));
       const { listClosedByReferenceIssues } = await import('./closed-by-reference.js');
       return [...labelled, ...await listClosedByReferenceIssues(Date.now())];
     }),
@@ -227,6 +247,14 @@ export function productionAutoCloseOutDeps(
       return withGitHubCaller('close-out', () => githubIssueWriteRefusal(issueId));
     },
     readOpenLabels,
+    readClosedLabels: (issueId) => withGitHubCaller('close-out', () => readClosedLabels(issueId)),
+    knowsWaiting: knowsWaitingIssues,
+    setClosedTicketEntry: (issueId, entry) => emitActivityEntryDurable({
+      id: `auto-close-out-closed:${issueId}`, source: 'cloister', issueId,
+      ...(entry
+        ? { level: 'warn', audience: entry.needsYou ? 'feed' : 'timeline', needsYou: entry.needsYou, message: entry.message, details: entry.details }
+        : { level: 'info', audience: 'timeline', message: `Nothing is left to do about the close of ${issueId}: it was reopened, closed out or parked, or it was closed more than 7 days ago.` }),
+    }).then(() => true, () => false),
     async runCloseOut(ctx) {
       const { closeOut } = await import('../lifecycle/index.js');
       const facts = await sharedFacts(ctx.issueId);
