@@ -8,6 +8,9 @@
  *
  * PAN-7438: in the dashboard server and its Deacon the door also asks the
  * budget (`budget.ts`) and tells it what the call really sent.
+ *
+ * PAN-7439: a process that keeps its connections to GitHub sets a transport. Its requests then take turns for
+ * these connections, and a `gh` process takes a turn of another kind, because it opens its own.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -31,6 +34,23 @@ export function gitHubLane(caller: GitHubQuotaCaller | undefined, write: boolean
     ?? (defaultNetworkLane() === 'foreground' ? 'foreground' : laneForGitHubCaller(caller ?? 'other'));
 }
 
+/** How a process sends its requests to GitHub. */
+export interface GitHubTransport {
+  send: typeof fetch;
+  /** Runs one call with a connection of its own. `onlyFirst`: nobody waits for it, so it never uses the second one. */
+  around?: <T>(run: () => Promise<T>, options: { onlyFirst: boolean }) => Promise<T>;
+}
+
+let transport: GitHubTransport | null = null;
+
+/** `null` (the default): plain `fetch`, which opens connections as it likes. */
+export function setGitHubTransport(next: GitHubTransport | null): void {
+  transport = next;
+}
+
+/** With two turns a live read waits longer than with four. It is given up after this, whatever its own limit. */
+const LIVE_READ_WAIT_MS = 60_000;
+
 /** Every REST method but GET and HEAD changes something. */
 export function isWriteMethod(method: string | undefined): boolean {
   return !/^(?:GET|HEAD)$/i.test(method ?? 'GET');
@@ -46,6 +66,8 @@ export interface GitHubNetworkCallOptions {
   signal?: AbortSignal | null;
   /** The ledger line to write when the request was sent and got no answer. Its cost becomes 0. */
   ledger?: LedgerEntryInput;
+  /** `run` starts a program (`gh`) that opens its own connection. */
+  program?: boolean;
 }
 
 /** Set around a call that has its place. A timer keeps this context after the call is over, so it says whether it still counts. */
@@ -80,22 +102,27 @@ async function sendWithinBudget<T>(door: BudgetDoor, call: BudgetCall, send: () 
 
 /** Run one GitHub request (or `gh` process) through `networkCall`. */
 export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, run: () => Promise<T>): Promise<T> {
-  const { caller = currentGitHubCaller(), write, waitLimitMs, signal, ledger } = options;
+  const { caller = currentGitHubCaller(), write, waitLimitMs, signal, ledger, program = false } = options;
+  const lane = gitHubLane(caller, write);
   const wait = new AbortController();
-  const timer = waitLimitMs === undefined || waitLimitMs <= 0 ? undefined
+  // A write keeps waiting: giving it up would lose a decision that is already taken.
+  const maxWaitMs = transport === null || program || lane !== 'foreground' ? undefined : write ? Infinity : LIVE_READ_WAIT_MS;
+  const timer = maxWaitMs !== undefined || waitLimitMs === undefined || waitLimitMs <= 0 ? undefined
     : setTimeout(() => wait.abort(new NetworkPausedError(GITHUB_API_HOST, 'busy', Date.now() + 30_000)), waitLimitMs);
   timer?.unref?.();
-  const lane = gitHubLane(caller, write);
+  const around = program ? undefined : transport?.around;
   let sent = false;
   const send = () => {
     sent = true;
-    return run();
+    return around ? around(run, { onlyFirst: lane !== 'foreground' }) : run();
   };
   try {
     return await networkCall({
       host: GITHUB_API_HOST,
       lane,
       signal: signal ? AbortSignal.any([signal, wait.signal]) : wait.signal,
+      slots: transport === null ? undefined : program ? 'program' : 'connection',
+      maxWaitMs,
     }, () => {
       clearTimeout(timer);
       const budget = gitHubBudgetDoor();
@@ -115,9 +142,13 @@ export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, ru
   }
 }
 
-/** `fetch` that tells the breaker GitHub answered, whatever the status and whatever the caller does with it. */
+/**
+ * `fetch` that tells the breaker GitHub answered, whatever the status and whatever the caller does with it. It goes over
+ * the transport of this process. An injected `fetchImpl` stays as it is.
+ */
 export async function gitHubFetch(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<Response> {
-  const response = await fetchImpl(url, init);
+  const send = transport !== null && fetchImpl === globalThis.fetch ? transport.send : fetchImpl;
+  const response = await send(url, init);
   noteAnswered(GITHUB_API_HOST);
   return response;
 }

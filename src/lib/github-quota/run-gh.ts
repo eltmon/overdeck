@@ -259,7 +259,7 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
     const answer = answersApiReads && !opts.exec && !opts.env ? await fetchGhApi(args, { timeout, maxBuffer, caller, onHeaders }) : null;
     // `gh auth token` reads a local file.
     const run = args[0] === 'auth' && args[1] === 'token' ? (start: () => Promise<{ stdout: string }>) => start()
-      : (start: () => Promise<{ stdout: string }>) => gitHubNetworkCall({ caller, write: !isGhRead(args), waitLimitMs: timeout }, start);
+      : (start: () => Promise<{ stdout: string }>) => gitHubNetworkCall({ caller, write: !isGhRead(args), waitLimitMs: timeout, program: true }, start);
     result = answer !== null ? { stdout: answer } : await run(() => execTraced(args, {
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
       timeout,

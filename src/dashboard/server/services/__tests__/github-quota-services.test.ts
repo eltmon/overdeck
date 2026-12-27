@@ -16,6 +16,7 @@ const starts = vi.hoisted(() => ({
   state: vi.fn(),
   stateFreshness: vi.fn(),
 }));
+const connection = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(async () => undefined) }));
 
 vi.mock('../pr-webhook-freshness.js', () => ({
   startPrWebhookFreshness: starts.freshness.mockImplementation(() => stops.freshness),
@@ -35,11 +36,15 @@ vi.mock('../pr-state-freshness.js', () => ({
   startPrStateFreshness: starts.stateFreshness.mockImplementation(() => stops.stateFreshness),
 }));
 
+vi.mock('../../../../lib/github-quota/connection.js', () => ({
+  startGitHubConnection: connection.start.mockImplementation(() => connection.stop),
+}));
+
 import { startGitHubQuotaServices } from '../github-quota-services.js';
 
 describe('startGitHubQuotaServices (PAN-6037)', () => {
   beforeEach(() => {
-    for (const fn of [...Object.values(stops), ...Object.values(starts)]) fn.mockClear();
+    for (const fn of [...Object.values(stops), ...Object.values(starts), ...Object.values(connection)]) fn.mockClear();
   });
 
   it('starts all six services and stops each once', () => {
@@ -47,7 +52,10 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     for (const start of Object.values(starts)) expect(start).toHaveBeenCalledTimes(1);
     expect(starts.freshness).toHaveBeenCalledWith({ isPeerDashboard: false });
     expect(starts.state).toHaveBeenCalledWith({ isPeerDashboard: false });
+    expect(connection.start).toHaveBeenCalledTimes(1);
+    expect(connection.stop).not.toHaveBeenCalled();
     stop();
+    expect(connection.stop).toHaveBeenCalledTimes(1);
     for (const fn of Object.values(stops)) expect(fn).toHaveBeenCalledTimes(1);
   });
 
@@ -55,6 +63,7 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     const stop = startGitHubQuotaServices({ isPeerDashboard: true });
     expect(starts.publisher).not.toHaveBeenCalled();
     expect(starts.telemetry).not.toHaveBeenCalled();
+    expect(connection.start).not.toHaveBeenCalled();
     expect(starts.freshness).toHaveBeenCalledWith({ isPeerDashboard: true });
     expect(starts.rateLimited).toHaveBeenCalledTimes(1);
     expect(starts.state).toHaveBeenCalledWith({ isPeerDashboard: true });

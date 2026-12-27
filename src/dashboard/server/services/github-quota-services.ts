@@ -4,9 +4,11 @@
  *
  * Keeps PR webhook freshness, publishes the quota snapshot to the read model every 30 s when it
  * changes, and records the hourly github_quota_sample and throttled github_rate_limited
- * telemetry. From here on the server sends plain `gh api` reads itself (PAN-5972). It also runs the GitHub state store (PAN-6698). A peer dashboard starts only the webhook freshness (its own peer guard) and
+ * telemetry. From here on the server sends plain `gh api` reads itself (PAN-5972). It also runs the GitHub state store (PAN-6698) and
+ * keeps the connections to GitHub (PAN-7439). A peer dashboard starts only the webhook freshness (its own peer guard) and
  * the rate-limited telemetry, as before.
  */
+import { startGitHubConnection } from '../../../lib/github-quota/connection.js';
 import { answerGhApiReadsInProcess } from '../../../lib/github-quota/run-gh.js';
 import { registerGitHubRateLimitedTelemetry, startGitHubQuotaTelemetry } from '../../../lib/telemetry/github-quota-telemetry.js';
 import { startGitHubQuotaPublisher } from './github-quota.js';
@@ -18,6 +20,7 @@ import { startPrWebhookFreshness } from './pr-webhook-freshness.js';
 export function startGitHubQuotaServices(options: { readonly isPeerDashboard: boolean }): () => void {
   const { isPeerDashboard } = options;
   answerGhApiReadsInProcess(); // PAN-5972
+  const stopConnection = isPeerDashboard ? null : startGitHubConnection();
   const stops = [
     startPrWebhookFreshness({ isPeerDashboard }),
     isPeerDashboard ? () => undefined : startGitHubQuotaPublisher(),
@@ -28,5 +31,6 @@ export function startGitHubQuotaServices(options: { readonly isPeerDashboard: bo
   ];
   return () => {
     for (const stop of stops) stop();
+    void stopConnection?.();
   };
 }

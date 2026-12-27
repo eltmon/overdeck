@@ -128,12 +128,13 @@ function noConnection(cause: unknown): Error {
   return Object.assign(new Error(`Command failed: gh api\n${stderr}`, { cause }), { code: 1, killed: false, stderr, stdout: '' });
 }
 
-interface Page { response: Response; text: string; bytes: number }
+interface Page { response: Response; text: string; bytes: number; tookMs: number }
 
 /** One page in one slot, or null when only `gh` can ask. */
 function sendPage(request: GhApiRequest, url: string, token: string, limits: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller }, fetchImpl: typeof fetch): Promise<Page | null> {
   const { body } = request;
   return gitHubNetworkCall({ caller: limits.caller, write: false, waitLimitMs: limits.timeout }, () => withRequestLimit('gh api', limits.timeout, async (signal) => {
+    const startedAt = Date.now();
     try {
       const response = await gitHubFetch(fetchImpl, url, {
         method: body === undefined ? 'GET' : 'POST',
@@ -144,7 +145,7 @@ function sendPage(request: GhApiRequest, url: string, token: string, limits: { t
         ...(body === undefined ? {} : { body }),
         signal,
       });
-      return { response, ...await readText(response, limits.maxBuffer) };
+      return { response, ...await readText(response, limits.maxBuffer), tookMs: Date.now() - startedAt };
     } catch (error) {
       if (error instanceof TooLongError) throw error;
       // `gh` reads the system's own certificates; Node does not.
@@ -159,20 +160,15 @@ async function send(request: GhApiRequest, token: string, limits: { timeout: num
   const pages: string[] = [];
   let bytesLeft = limits.maxBuffer;
   let timeLeft = limits.timeout;
-  let startedAt = 0;
-  const timedFetch = ((...args: Parameters<typeof fetch>) => {
-    startedAt = Date.now();
-    return fetchImpl(...args);
-  }) as typeof fetch;
   let url: string | null = `${ORIGIN}/${request.path}`;
   while (url !== null) {
     if (timeLeft <= 0) throw timedOut();
-    const page: Page | null = await sendPage(request, url, token, { ...limits, timeout: timeLeft, maxBuffer: bytesLeft }, timedFetch);
+    const page: Page | null = await sendPage(request, url, token, { ...limits, timeout: timeLeft, maxBuffer: bytesLeft }, fetchImpl);
     if (page === null) return null;
     const { response, text } = page;
     limits.onHeaders?.(response.headers);
     bytesLeft -= page.bytes;
-    timeLeft -= Date.now() - startedAt;
+    timeLeft -= page.tookMs;
     if (!response.ok) {
       if (response.status === 401) forgetGhUserToken();
       throw ghFailure(`gh: ${messageOf(text)} (HTTP ${response.status})\n`, text);
