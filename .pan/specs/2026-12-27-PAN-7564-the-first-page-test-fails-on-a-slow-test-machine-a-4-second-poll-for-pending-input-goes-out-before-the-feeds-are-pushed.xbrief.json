@@ -1,0 +1,121 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T10:01:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7564: The first-page test fails on a slow test machine: a 4-second poll for pending input goes out before the feeds are pushed",
+    "updated": "2026-12-27T10:02:00.230Z"
+  },
+  "plan": {
+    "id": "pan-7564",
+    "title": "The first-page test fails on a slow test machine: a 4-second poll for pending input goes out before the feeds are pushed",
+    "status": "proposed",
+    "uid": "ef77be17-2444-44a6-bd65-1b188ad1b6d4",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T10:01:47Z",
+    "updated": "2026-12-27T10:02:00.230Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7564",
+        "label": "PAN-7564",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "test",
+      "flaky",
+      "dashboard",
+      "first-page"
+    ],
+    "narratives": {
+      "Problem": "The first-page browser test stretches only timers of 5 s and more, so on a slow machine the 4 s fallback poll of pending input is counted as part of the start and unrelated pull requests fail.",
+      "Proposal": "Let the test treat timers of 4 s and more as polls and fallbacks, correct the two documents, and prove it with a longer hold that is not committed.",
+      "NonGoals": "- No higher request limit: MOST_REQUESTS stays 32.\n- No retry, skip or quarantine of the test.\n- No fixed waiting time committed to the spec; the longer hold is only a local proof.\n- /api/conversations/pending-input stays in IN_A_BUNDLE.\n- No change to useNeedsYouPolling, usePendingInputDialogs, useHeldMessageRelease or any other product code, and no change of the 4 s interval."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The poll is a right fallback; the test is changed, not the page.",
+        "rationale": "PRD D-1 and D-2."
+      },
+      {
+        "summary": "The longer hold that shows the cause is not committed.",
+        "rationale": "PRD D-3."
+      }
+    ],
+    "items": [
+      {
+        "id": "fallback-poll-limit",
+        "title": "The first-page test treats the 4 s pending-input poll as a fallback",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T10:01:47Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-7564",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7440-first-paint.spec.ts",
+            "docs/TESTING.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7440-first-paint.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-7440-first-paint.spec.ts: 2 passed, and each run prints at most 32 API requests",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7564.md: lower the limit for stretched timers to 4 s, correct both documents, and put the before and after output with the longer hold into the pull request."
+        },
+        "items": [
+          {
+            "id": "fallback-poll-limit.ac1",
+            "title": "Given the first-page spec, when the page sets a timer of 4 s or more, then the init script applies the factor of 20 to it, and a timer shorter than 4 s keeps its length",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fallback-poll-limit.ac2",
+            "title": "Given the event stream is held 6 s longer in a local, uncommitted copy of the slow run, the spec with the old limit of 5 s fails and names /api/conversations/pending-input, and the spec with the limit of 4 s passes with at most 32 requests; the pull request shows both outputs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fallback-poll-limit.ac3",
+            "title": "Without the longer hold, both tests of the spec (at full speed, and with answers held back) exit green, and each prints a list of at most 32 requests without /api/conversations/pending-input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fallback-poll-limit.ac4",
+            "title": "Given a reader looks up how the first page is counted, then docs/TESTING.md shows that the page's timers of 4 s and more run 20 times slower, with the pending-input poll as the reason, and docs/DASHBOARD-ARCHITECTURE.md shows that a page without pushed feeds sends the pending-input read every 4 s and the other feed reads every 5 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7564-the-first-page-test-fails-on-a-slow-test-machine-a-4-second-poll-for-pending-input-goes-out-before-the-feeds-are-pushed.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
