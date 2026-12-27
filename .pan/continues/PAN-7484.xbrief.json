@@ -1,0 +1,66 @@
+{
+  "version": "1",
+  "issueId": "PAN-7484",
+  "created": "2026-12-27T01:37:06Z",
+  "updated": "2026-12-27T01:37:06Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Not known is no reason to poke: the question \"are you stuck?\" costs the agent tokens, and the next check comes a minute later.",
+      "recordedAt": "2026-12-27T01:37:06Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A pull request that was closed so long ago that the local state no longer lists it counts as none. Today the agent would never be poked then, although nothing moves its issue.",
+      "recordedAt": "2026-12-27T01:37:06Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "An agent that is really stuck could stay unpoked when GitHub is never reached.",
+      "mitigation": "Without a first pulse nothing in the pipeline moves either. The state of the last run is only used for display."
+    }
+  ],
+  "items": {
+    "local": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "local.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:37:32Z"
+    }
+  }
+}
