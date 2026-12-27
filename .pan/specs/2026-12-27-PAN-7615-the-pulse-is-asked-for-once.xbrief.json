@@ -1,0 +1,335 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T15:16:30Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7615: The pulse is asked for twice"
+  },
+  "plan": {
+    "id": "pan-7615",
+    "title": "The pulse is asked for twice",
+    "status": "running",
+    "uid": "a6e58ffe-ffdf-4cd2-9931-dd16efed56b2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T15:16:30Z",
+    "updated": "2026-12-27T15:16:30Z",
+    "references": [
+      {
+        "uri": "pan-76157615",
+        "label": "PAN-7615",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76157436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The pulse is the largest cause of looks: 5 in the first five minutes of the start of 2026-12-27 10:00:13, 10 in twelve minutes. At second 36 of every start the Deacon asks for one although the server got the answer 25 seconds before. In 5 of the 10, refreshLocalListing asked, mostly for an event whose content was in the local state already; it counts as somebody who waits, so the pulses come 30 seconds apart.",
+      "Proposal": "An event of a pull request asks for a pulse only when the local state does not have what it brought. The verdict of a review asks for one soon, not at once, because the event of the review does the same. What a person or Overdeck changed itself still asks at once. The Deacon says whether it only lacks an answer or something changed; the server asks GitHub for the first kind only when its own answer is older than a minute. The check of the GitHub App comes at a random time after minute 10 of a start.",
+      "NonGoals": "- After an action of a person the pulse goes out as fast as today.\n- The spacing of the pulses, the follow-ups of events and the schedule stay.\n- reader.ts is not changed.\n- Close-out, the list of pull requests at the start and the pipeline lists keep their time.\n- The CI state of quiet projects keeps its time too: read later, it would show none for that long. Showing the last one with its age, and reading it when a person opens the project, is #7600.\n- The other points of #7614 stay there.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "own",
+        "title": "An answer 304 confirms only what its reader got last",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T15:16:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7615",
+          "files_scope": [
+            "src/lib/ci/main-runs.ts",
+            "src/lib/ci/__tests__/main-runs-standing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/ci/__tests__/main-runs-standing.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/ci/main-runs.ts, newestPushRuns: when the shared read of somebody else failed and the caller reads by itself, that list is remembered as its own when it asks for changes only, with the start of that read."
+        },
+        "items": [
+          {
+            "id": "own.ac1",
+            "title": "Given the state reader read by itself after a failed shared read, when its next read answers unchanged, then the list it got last is confirmed and not an older one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own.ac2",
+            "title": "Given that list says that main failed, when the watch of main looks, then it does not get the older list that says it passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "events",
+        "title": "An event asks for no pulse to learn what it brought",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T15:16:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7615",
+          "files_scope": [
+            "src/lib/webhook-handlers.ts",
+            "src/dashboard/server/services/issue-pr-refresh.ts",
+            "src/lib/overdeck/pr-listing-local.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/__tests__/own-action-pulse.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/own-action-pulse.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/webhook-handlers.ts passes the repository, the number and the time of the event to refreshIssuePullRequestStateNow. src/dashboard/server/services/issue-pr-refresh.ts and src/lib/overdeck/pr-listing-local.ts ask for no pulse when the local state has the pull request at that time or later. An approval asks with soon, which github-state-service.ts gives to askSoon."
+        },
+        "items": [
+          {
+            "id": "events.ac1",
+            "title": "Given the event that a pull request was opened, closed or made ready, when the local state has it, then the page is refreshed and no pulse is asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac2",
+            "title": "Given that event and a local state without it, when it is handled, then a pulse is asked for at once as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac3",
+            "title": "Given a merge from the page whose event is lost, when it is done, then the pulse goes out as fast as today and the page shows the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "events.ac4",
+            "title": "Given an approval by Overdeck, when its entry is written, then the pulse comes with the follow-up of the event, 2 minutes later at most",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deacon",
+        "title": "The Deacon takes what the server has, while it is fresh",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T15:16:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7615",
+          "files_scope": [
+            "src/lib/github-state/remote-local-state.ts",
+            "src/dashboard/server/routes/github-state.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/overdeck/pr-listing-local.ts",
+            "src/lib/github-state/__tests__/remote-local-state.test.ts",
+            "src/dashboard/server/services/__tests__/own-action-pulse.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/remote-local-state.test.ts src/dashboard/server/services/__tests__/own-action-pulse.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/remote-local-state.ts sends changed=1 for a refresh after a change. src/dashboard/server/routes/github-state.ts passes it on. github-state-service.ts, snapshot: without it, a repository that GitHub confirmed in the last 60 seconds is answered from the state."
+        },
+        "items": [
+          {
+            "id": "deacon.ac1",
+            "title": "Given the Deacon lacks an answer that the server got 25 seconds before, when it asks, then it gets that answer and no pulse goes out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon.ac2",
+            "title": "Given the answer of the server is older than 60 seconds, or was only saved before the start, when the Deacon asks, then it gets one that GitHub confirmed since",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon.ac3",
+            "title": "Given the Deacon changed something itself, when it asks, then a pulse goes out also when the answer is fresh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spread",
+        "title": "The check of the GitHub App comes after minute 10",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T15:16:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7615",
+          "files_scope": [
+            "src/dashboard/server/services/github-app-check-service.ts",
+            "src/dashboard/server/services/__tests__/github-app-check-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-app-check-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-app-check-service.ts: a check that is due at a start, with a kept result, comes at a random time between minute 10 and 30."
+        },
+        "items": [
+          {
+            "id": "spread.ac1",
+            "title": "Given a kept result of the App check that is due, when the server starts, then the check runs at a random time between minute 10 and 30",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spread.ac2",
+            "title": "Given no kept result, when the server starts, then the check runs after 2 minutes as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spread.ac3",
+            "title": "Given a kept result that is due later than minute 30, when the server starts, then the check runs when it is due",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T15:16:30Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7615",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7615.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/own-action-pulse.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: who asks for a pulse, when the Deacon gets the state of the server, when the App check runs. changelog.d/pan-7615.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the pulse, then it finds who may ask for one at once and who may not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7615.md, when a release is made, then it says that a start asks GitHub less often",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "own",
+        "to": "events",
+        "type": "blocks"
+      },
+      {
+        "from": "events",
+        "to": "deacon",
+        "type": "blocks"
+      },
+      {
+        "from": "deacon",
+        "to": "spread",
+        "type": "blocks"
+      },
+      {
+        "from": "spread",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}
