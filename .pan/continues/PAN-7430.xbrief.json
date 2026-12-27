@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-7430",
+  "created": "2026-12-27T07:41:16.531Z",
+  "updated": "2026-12-27T07:53:36.084Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "touch-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7430",
+      "claimedAt": "2026-12-27T07:41:16.531Z",
+      "doneAt": "2026-12-27T07:47:46.345Z"
+    },
+    "touch-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:47:46.345Z"
+    },
+    "touch-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:47:46.345Z"
+    },
+    "touch-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:47:46.345Z"
+    },
+    "touch-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:47:46.345Z"
+    },
+    "page-keys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7430",
+      "claimedAt": "2026-12-27T07:47:49.513Z",
+      "doneAt": "2026-12-27T07:51:52.288Z"
+    },
+    "page-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:51:52.288Z"
+    },
+    "page-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:51:52.288Z"
+    },
+    "page-keys.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:51:52.288Z"
+    },
+    "page-keys.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:51:52.288Z"
+    },
+    "page-keys.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:51:52.288Z"
+    },
+    "footer-in-low-windows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7430",
+      "claimedAt": "2026-12-27T07:51:53.116Z",
+      "doneAt": "2026-12-27T07:53:36.084Z"
+    },
+    "footer-in-low-windows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:53:36.084Z"
+    },
+    "footer-in-low-windows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:53:36.084Z"
+    },
+    "footer-in-low-windows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:53:36.084Z"
+    },
+    "footer-in-low-windows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:53:36.084Z"
+    },
+    "footer-in-low-windows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:53:36.084Z"
+    }
+  }
+}

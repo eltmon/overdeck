@@ -381,9 +381,10 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
       <div
         ref={wrapperRef}
         data-testid="plan-usage-widget"
-        className={`relative shrink-0 border-t border-border px-2 py-1.5 ${open ? 'bg-muted' : ''}`}
+        // PAN-7430: the rail's limit, so the footer below stays whole in a low window; the detailed rows scroll.
+        className={`relative flex max-h-[35%] shrink-0 flex-col border-t border-border px-2 py-1.5 ${open ? 'bg-muted' : ''}`}
       >
-        <div className="flex h-5 items-center gap-1.5 px-0.5">
+        <div className="flex h-5 shrink-0 items-center gap-1.5 px-0.5">
           <button type="button" className="text-[11px] font-medium text-muted-foreground hover:text-foreground" onClick={toggle}>
             Plan usage
           </button>
@@ -406,7 +407,7 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
             type="button"
             aria-label="Usage"
             aria-expanded={open}
-            className="list-row flex max-h-[220px] w-full flex-col overflow-y-auto rounded-md py-0.5 text-left"
+            className="list-row flex max-h-[220px] min-h-0 w-full flex-col overflow-y-auto rounded-md py-0.5 text-left"
             onClick={toggle}
           >
             {providers.map((provider) => (

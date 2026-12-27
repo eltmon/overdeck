@@ -637,6 +637,8 @@ More ready signals (PAN-7031):
 
 After a send, assert the answer's status with its body as the message (`expect(res.status(), await res.text()).toBe(201)`), so a refusal names itself.
 
+For a swipe, send `Input.dispatchTouchEvent` over a CDP session (`touchStart`, `touchMove` steps, `touchEnd`) with `hasTouch` on. `Input.synthesizeScrollGesture` with `gestureSourceType: 'touch'` produces no scrolling in headless Chromium, so a test with it fails on a list that works (PAN-7430).
+
 `page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
 
 A fix adds no new `timeout:` value; removing one is fine.
