@@ -178,6 +178,7 @@ describe('the reads of a past merge (PAN-7573)', () => {
     runs = runs.slice(0, 3);
     runs[1]!.status = 'in_progress';
     await read();
+    runs[1]!.status = 'completed'; // Its jobs were read while some still ran.
     runs[2]!.updated_at = iso(12_000);
     asked = [];
     await read();
