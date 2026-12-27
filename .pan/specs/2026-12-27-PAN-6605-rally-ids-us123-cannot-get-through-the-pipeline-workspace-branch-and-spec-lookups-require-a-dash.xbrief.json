@@ -1,0 +1,828 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:20:00Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-6605: Rally ids (US123) cannot get through the pipeline: workspace, branch and spec lookups require a dash",
+    "updated": "2026-12-27T23:21:23.174Z"
+  },
+  "plan": {
+    "id": "pan-6605",
+    "title": "Rally ids (US123) cannot get through the pipeline: workspace, branch and spec lookups require a dash",
+    "status": "proposed",
+    "uid": "5210fc9a-47ad-432f-9444-e142eafff4e2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T23:20:00Z",
+    "updated": "2026-12-27T23:21:23.174Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6605",
+        "label": "PAN-6605",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6572",
+        "label": "PAN-6572, membership with issue_prefixes only",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "rally",
+      "pipeline",
+      "issue-ids"
+    ],
+    "narratives": {
+      "Problem": "Overdeck accepts a Rally id such as US100, but cannot read it back from the names it makes: workspace, branch, spec file and agent. The plan is not found, the pull request is not linked, and the merge door answers 400. A Rally project with only issue_prefixes also has no pipeline membership.",
+      "Proposal": "One Rally fragment in a leaf module goes first into the id group of every reader, and each reader keeps its own dashed part. Six defects that are not patterns are repaired in the same pull request. An integration test takes US100 and DE100 from plan to merge. See .pan/drafts/PAN-6605.md.",
+      "NonGoals": "- No change of the id that a name reader returns today for a PREFIX-123 name. The project lookup and membership do change for projects with only issue_prefixes (PRD D-9).\n- No Rally ids in free text, such as chat, notes or ticket titles (PRD D-5).\n- No change in the dashboard frontend, or in the pi and ohmypi extensions.\n- No run against a live Rally workspace (issue #7673).\n- No pipeline membership for a GitHub-tracked project that has only issue_prefixes (PRD D-8).\n- No new status, comment or link written into Rally by pan done.\n- A project budget still counts only the prefix of the issue that starts, as it does today for any project with several prefixes.\n- No feature flag, setting or environment variable for any of this.\n- No raised line in scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The fragment lives in a new leaf, and issue-id.ts re-exports it",
+        "rationale": "PRD D-1. The issue names issue-id.ts, and callers can still import it there."
+      },
+      {
+        "summary": "Every reader keeps its own dashed part",
+        "rationale": "PRD D-2. The criterion 'same values as today' leaves no room for one pattern with one letter class."
+      },
+      {
+        "summary": "Pipeline membership for issue_prefixes-only projects (#6572) is included for trackers other than GitHub",
+        "rationale": "PRD D-8. The documented Rally config has only issue_prefixes, so a Rally issue cannot merge through the train without it."
+      },
+      {
+        "summary": "The dashboard frontend and the pi and ohmypi extensions stay out",
+        "rationale": "The issue counts files in src/lib, src/cli and src/dashboard/server only. The board, the rows and the pull request come from the server. The rest is labels and shortcuts."
+      },
+      {
+        "summary": "The end-to-end criterion is proven by an integration test, not with a live Rally workspace",
+        "rationale": "The criterion says 'in a fixture project'. The live run is issue #7673."
+      },
+      {
+        "summary": "One pull request, over the size limits",
+        "rationale": "PRD Problem: the #6509 gate opens as soon as three lookups pass, so a part that lands first would start Rally work that cannot merge."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One rule at about 100 places, one to ten lines each, plus six defects on the same way. rallyPipelineReady (PAN-6509) opens as soon as three of the lookups pass, so a first part that lands alone would start Rally work that the merge door then refuses. The parts are separate items, but they ship in one pull request.",
+      "canonicalFilename": "2026-12-27-PAN-6605-rally-ids-us123-cannot-get-through-the-pipeline-workspace-branch-and-spec-lookups-require-a-dash.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "core-pattern",
+        "title": "One Rally-aware id fragment, used by the core lookups",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6605",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/issue-id-pattern.ts",
+            "src/lib/issue-id.ts",
+            "src/lib/xbrief/io.ts",
+            "src/lib/xbrief/lifecycle.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/webhook-handlers.ts",
+            "src/lib/overdeck/pr-cache-policy.ts",
+            "src/lib/overdeck/pr-listing.ts",
+            "src/lib/overdeck/feature-branch-push.ts",
+            "src/lib/cloister/work-agent-prompt.ts",
+            "src/lib/agent-directory-cleanup.ts",
+            "src/lib/__tests__/issue-id-pattern.test.ts",
+            "src/lib/xbrief/__tests__/lifecycle.test.ts",
+            "src/lib/__tests__/agent-directory-cleanup.test.ts",
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/dashboard/server/services/__tests__/factory-rally.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/issue-id-pattern.test.ts src/lib/xbrief/__tests__/lifecycle.test.ts src/lib/__tests__/agent-directory-cleanup.test.ts src/dashboard/server/services/__tests__/factory-rally.test.ts"
+          ],
+          "expected_outputs": [
+            "issue-id-pattern.test.ts passes with a row for every id shape at every core lookup",
+            "factory-rally.test.ts passes with rallyPipelineReady('US100') true"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "pipeline-readers",
+            "record-readers",
+            "id-doors",
+            "rally-ticket-reads",
+            "project-membership",
+            "whole-way-test"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-6605.md: add the leaf with the Rally fragment and convert the core lookups by rule R."
+        },
+        "items": [
+          {
+            "id": "core-pattern.ac1",
+            "title": "Given a workspace feature-us100 with a plan, when issueIdFromWorkspacePath, findPlanSync, both issueIdFromBranch copies and parseXBriefFilename run on its names, then each returns US100 or the plan, and for DE100 returns DE100",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-pattern.ac2",
+            "title": "Given the ids eng-100, pan-6605 and t2oosdp-5, when the same lookups run, then each returns exactly the value it returns before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-pattern.ac3",
+            "title": "Given feature/update2, main and feature/us100abc, when a branch lookup runs, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-pattern.ac4",
+            "title": "Given the file name 2026-01-01-US100-2-factor.xbrief.json, when parseXBriefFilename runs, then it returns the issue US100 and the slug 2-factor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-pattern.ac5",
+            "title": "Given the directories agent-us100-review and agent-us100-slot-2, when isValidAgentDirectoryName runs, then it returns true, so the cleanup preserves them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-readers",
+        "title": "Workspace, branch, spec and agent readers from start to close-out",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6605",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/briefing-assembler.ts",
+            "src/lib/hygiene.ts",
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/lib/cloister/deacon-swarm-completion.ts",
+            "src/lib/workspaces/rebuild.ts",
+            "src/lib/workspaces/closed-issue-workspaces.ts",
+            "src/lib/github-state/interest.ts",
+            "src/lib/cloister/follow-up-pr.ts",
+            "src/lib/cloister/uat-generation-deps.ts",
+            "src/lib/workspace-manager/external-review-worktree.ts",
+            "src/lib/overdeck/ready-set.ts",
+            "src/lib/overdeck/issue-conversations.ts",
+            "src/lib/overdeck/worked-issues.ts",
+            "src/lib/lifecycle/conversation-open-work.ts",
+            "src/lib/backlog/backlog-input.ts",
+            "src/lib/backlog/lookups.ts",
+            "src/lib/backlog/backlog-scratch.ts",
+            "src/lib/pan-dir/migrate-plan-home.ts",
+            "src/lib/review-lifecycle-guard.ts",
+            "src/lib/agents/tier-metrics.ts",
+            "src/lib/cloister/specialists-registry.ts",
+            "src/lib/cloister/reap-terminal-sessions.ts",
+            "src/lib/ci/red-main.ts",
+            "src/lib/cloister/factory-release-git.ts",
+            "src/cli/commands/done.ts",
+            "src/cli/commands/workspace-list.ts",
+            "src/dashboard/server/routes/projects.ts",
+            "src/dashboard/server/services/resource-discovery.ts",
+            "src/dashboard/server/routes/context.ts",
+            "src/dashboard/server/services/strike-review.ts",
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/dashboard/server/services/merge-train-board.ts",
+            "src/dashboard/server/services/red-main.ts",
+            "src/lib/cloister/__tests__/closed-issue-reaper.test.ts",
+            "src/lib/cloister/__tests__/follow-up-pr.test.ts",
+            "src/lib/overdeck/__tests__/ready-set.test.ts",
+            "src/lib/overdeck/__tests__/worked-issues.test.ts",
+            "src/lib/cloister/__tests__/factory-release-git.test.ts",
+            "src/dashboard/server/services/__tests__/merge-train-board.test.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts",
+            "src/dashboard/server/services/__tests__/strike-review.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/closed-issue-reaper.test.ts src/lib/cloister/__tests__/follow-up-pr.test.ts src/lib/overdeck/__tests__/ready-set.test.ts src/lib/overdeck/__tests__/worked-issues.test.ts src/lib/cloister/__tests__/factory-release-git.test.ts src/dashboard/server/services/__tests__/merge-train-board.test.ts src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts src/dashboard/server/services/__tests__/strike-review.test.ts"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass, each with new Rally rows"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-6605.md: apply rule R at each listed line, with the three listed exceptions."
+        },
+        "items": [
+          {
+            "id": "pipeline-readers.ac1",
+            "title": "Given an open pull request from feature/us100, when the merge train board, the auto-merge scheduler and the ready set read it, then each returns the issue US100",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-readers.ac2",
+            "title": "Given the branch feature/us100-2-fix, when the follow-up reader runs, then it returns the issue US100 and the rest 2-fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-readers.ac3",
+            "title": "Given a bare branch f5-key-handling, when the worked-issues reader runs, then it returns null, and for feature/us100-x it returns US100",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-readers.ac4",
+            "title": "Given the commit titles 'US100: add a cart' and 'F5 key handling', when the release reader runs, then it returns US100 for the first and no issue for the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "record-readers",
+        "title": "Cost, history, disk and Docker readers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6605",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/disk-breakdown/measure.ts",
+            "src/lib/conversations/summary-fork.ts",
+            "src/lib/workspace-manager/kept-volumes.ts",
+            "src/lib/flywheel/board.ts",
+            "src/lib/costs/codex-collector.ts",
+            "src/lib/costs/migration.ts",
+            "src/lib/overdeck/cost-agent-stats.ts",
+            "src/lib/cloister/runaway-classify.ts",
+            "src/lib/docker-bridge-pool.ts",
+            "src/lib/workspace/orphan-networks.ts",
+            "src/lib/workspace/bridge-pool-eviction.ts",
+            "src/lib/cloister/merged-docker-reconcile.ts",
+            "src/lib/cloister/idle-stack-reaper.ts",
+            "src/lib/timelapse/commit-meta.ts",
+            "src/lib/timelapse/attribution.ts",
+            "src/lib/overdeck/project-changes.ts",
+            "src/lib/workspace/workspace-wake-host.ts",
+            "src/lib/costs/usage-rollup-breakdowns.ts",
+            "src/lib/cloister/factory-limits-gate.ts",
+            "src/dashboard/server/routes/resources/held-by-issue.ts",
+            "src/dashboard/server/routes/resources/history.ts",
+            "src/dashboard/server/services/codex-plugin-importer.ts",
+            "src/dashboard/server/services/project-spend.ts",
+            "src/dashboard/server/services/uat-train.ts",
+            "src/lib/workspace-manager/__tests__/kept-volumes.test.ts",
+            "src/lib/__tests__/docker-bridge-pool.test.ts",
+            "src/lib/workspace/__tests__/orphan-networks.test.ts",
+            "src/lib/workspace/__tests__/bridge-pool-eviction.test.ts",
+            "src/lib/workspace/__tests__/workspace-wake-host.test.ts",
+            "src/lib/costs/__tests__/usage-rollup-breakdowns.test.ts",
+            "tests/unit/dashboard/server/services/project-spend.test.ts",
+            "tests/unit/dashboard/routes/resources-held-by-issue.test.ts",
+            "tests/unit/lib/timelapse/commit-meta.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace-manager/__tests__/kept-volumes.test.ts src/lib/__tests__/docker-bridge-pool.test.ts src/lib/workspace/__tests__/orphan-networks.test.ts src/lib/workspace/__tests__/bridge-pool-eviction.test.ts src/lib/workspace/__tests__/workspace-wake-host.test.ts src/lib/costs/__tests__/usage-rollup-breakdowns.test.ts tests/unit/dashboard/server/services/project-spend.test.ts tests/unit/dashboard/routes/resources-held-by-issue.test.ts tests/unit/lib/timelapse/commit-meta.test.ts"
+          ],
+          "expected_outputs": [
+            "the nine named test files pass, each with new Rally rows"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-6605.md: apply rule R at each listed line and give the wake host its own pattern without a lookahead."
+        },
+        "items": [
+          {
+            "id": "record-readers.ac1",
+            "title": "Given the Docker names shop-feature-us100_devnet and shop-feature-us100, when the network and project readers run, then each accepts the name and returns us100 where it returns an id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-readers.ac2",
+            "title": "Given the host feature-us100.shop.localhost, when the wake host reader runs, then it accepts the host, and the rendered Traefik rule contains no '(?!' or '(?='",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-readers.ac3",
+            "title": "Given a cost row of US100, when the usage breakdown and the project spend for prefix US are read, then the row resolves to the project that has US in issue_prefixes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-readers.ac4",
+            "title": "Given cost, Docker and history names with PREFIX-123 ids, when the same readers run, then each returns the value it returns before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "id-doors",
+        "title": "Routes and commands accept a Rally id",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6605",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/github-state.ts",
+            "src/dashboard/server/routes/merge-train-lanes.ts",
+            "src/dashboard/server/routes/machines-peer.ts",
+            "src/dashboard/server/routes/fleet-awareness.ts",
+            "src/dashboard/server/routes/remote-work-agents.ts",
+            "src/dashboard/server/routes/delivery-metrics.ts",
+            "src/dashboard/server/routes/misc/effort-default.ts",
+            "src/dashboard/server/routes/resources/history.ts",
+            "src/cli/commands/merge.ts",
+            "src/cli/commands/plan-finalize-target.ts",
+            "src/cli/commands/pr.ts",
+            "src/cli/commands/doctor.ts",
+            "src/lib/agents/agent-state.ts",
+            "src/lib/overdeck/issue-close-out.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/cloister/blocker-refs.ts",
+            "src/lib/cloister/runaway-process-patrol.ts",
+            "src/lib/timelapse/spend-index.ts",
+            "src/lib/conversations/transcript-launches.ts",
+            "src/lib/arch-map/request.ts",
+            "src/lib/anywhere/fly/project.ts",
+            "src/lib/__tests__/agents-wipe-state-dirs.test.ts",
+            "tests/unit/cli/plan-finalize-target.test.ts",
+            "src/dashboard/server/routes/__tests__/merge-train-lanes.test.ts",
+            "src/dashboard/server/routes/__tests__/github-state.test.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-rally-id.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/merge-ops-rally-id.test.ts src/dashboard/server/routes/__tests__/merge-train-lanes.test.ts src/dashboard/server/routes/__tests__/github-state.test.ts src/lib/__tests__/agents-wipe-state-dirs.test.ts tests/unit/cli/plan-finalize-target.test.ts"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "merge-ops-rally-id.test.ts covers the merge, forge approve and forge merge routes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-6605.md: let each listed id check accept a Rally id as well."
+        },
+        "items": [
+          {
+            "id": "id-doors.ac1",
+            "title": "Given the merge, forge approve and forge merge routes, when each is called for US100, then none returns 400 'Invalid issue ID format', and for 'us100;x' each still returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "id-doors.ac2",
+            "title": "Given a workspace feature-us100, when pan plan finalize resolves its target with --issue US100, then it returns that workspace and US100",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "id-doors.ac3",
+            "title": "Given a review restart of US100, when wipeAgentStateDirs runs with the role prefix review, then it deletes agent-us100-review and preserves agent-us100 and agent-de100-review",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "id-doors.ac4",
+            "title": "Given the routes for a merge train lane and for an issue's pull request, when each is called with US100, then neither returns 400, and with US100- both return 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rally-ticket-reads",
+        "title": "Read a Rally ticket with the documented config only",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6605",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/factory.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/cloister/auto-merge-eligibility.ts",
+            "src/lib/cloister/work-agent-prompt.ts",
+            "src/lib/__tests__/rally-ticket-reads.test.ts",
+            "src/cli/commands/start.ts",
+            "src/cli/commands/done.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/rally-ticket-reads.test.ts src/lib/cloister/__tests__/auto-merge-eligibility.test.ts tests/lib/tracker/factory.test.ts"
+          ],
+          "expected_outputs": [
+            "rally-ticket-reads.test.ts passes with no trackers.rally in the config",
+            "the two existing test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-6605.md: add createRallyTrackerForIssue and use it beside each named Jira branch."
+        },
+        "items": [
+          {
+            "id": "rally-ticket-reads.ac1",
+            "title": "Given RALLY_API_KEY only in ~/.overdeck.env and no trackers.rally, when readIssueFromTracker runs for US100, then it returns the state, title and labels that Rally gave and sends nothing to Linear",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-ticket-reads.ac2",
+            "title": "Given the same config, when the automatic merge reads the labels of US100, then it returns them without an error, and a hold-for-uat label still blocks the automatic merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-ticket-reads.ac3",
+            "title": "Given pan done for US100 with a Linear key present, when it checks for a closed ticket and updates the tracker, then it sends no request to Linear",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-ticket-reads.ac4",
+            "title": "Given pan start US100 with the plan mode skip or inline, when the ticket is fetched, then it returns Rally's title, description and link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-membership",
+        "title": "Project lookup, membership, PR reference and merge queue for Rally",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6605",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects.ts",
+            "src/lib/overdeck/config.ts",
+            "src/lib/project-tracker-type.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/lib/pipeline-membership-rally.ts",
+            "src/lib/issue-pr-reference.ts",
+            "src/lib/__tests__/projects-lookup-cache.test.ts",
+            "src/lib/__tests__/issue-pr-reference.test.ts",
+            "src/cli/commands/wipe.ts",
+            "src/dashboard/server/services/resource-discovery.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "src/dashboard/server/routes/misc/meta.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-rally-id.test.ts",
+            "tests/unit/lib/pipeline-membership-gather.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/projects-lookup-cache.test.ts src/lib/__tests__/issue-pr-reference.test.ts tests/unit/lib/pipeline-membership-gather.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-rally-id.test.ts"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "The edges put every item that shares a file with it before it, so nothing else edits its files when it starts."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-6605.md: read issue_prefixes in the project lookup and membership, and keep US100 and DE100 apart."
+        },
+        "items": [
+          {
+            "id": "project-membership.ac1",
+            "title": "Given a project with only issue_prefixes F, US, DE, TA and TC, when findProjectByTeam runs for each prefix, then it returns that project, and another project's issue_prefix wins over the same entry in issue_prefixes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-membership.ac2",
+            "title": "Given that project with the tracker rally and an open pull request from feature/us100, when the membership gather runs, then it returns US100 with an open pull request, and for a project on GitHub without issue_prefix it still fails with missing_issue_prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-membership.ac3",
+            "title": "Given US100 has an open pull request and the Rally listing does not contain it, when the gather runs, then it reads US100 by itself and returns the state that Rally gave",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-membership.ac4",
+            "title": "Given the pull request bodies written for US100 and DE100, when isPlanPullRequestBody and saysPartOfIssue run, then each body resolves only to its own issue, and the line for PAN-7 stays '**Issue:** #7'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-membership.ac5",
+            "title": "Given US100 merges, when a merge of DE100 in the same project is asked for, then the merge door returns the outcome queued",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "whole-way-test",
+        "title": "US100 and DE100 go from plan to merge in one integration test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6605",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/rally-issue-pipeline.test.ts",
+            "tests/integration/factory-pilot/rally.ts",
+            "tests/integration/factory-pilot/rally.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/rally-issue-pipeline.test.ts tests/integration/factory-pilot/rally.test.ts tests/integration/__tests__/factory-pilot.test.ts"
+          ],
+          "expected_outputs": [
+            "rally-issue-pipeline.test.ts passes with the real projects.js and tracker-utils.js",
+            "the pilot reports dashless-ids as pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ],
+          "parallelSafeReason": "The edges put every item that shares a file with it before it, so nothing else edits its files when it starts."
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-6605.md: write the integration test over a real projects.yaml and let the pilot use the real check."
+        },
+        "items": [
+          {
+            "id": "whole-way-test.ac1",
+            "title": "Given a project with a Rally tracker, only issue_prefixes and a GitHub repository, when US100 and DE100 are created, planned and promoted, then each has its own workspace, branch and one spec file, and each plan is found from its workspace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-way-test.ac2",
+            "title": "Given both branches are pushed, when pan done's pull request step runs, then it opens one pull request per issue, peekPullRequestIssueIds returns both ids from the branch names, and the derived state of each issue shows its own pull request and not the other's",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-way-test.ac3",
+            "title": "Given both are approved, when US100 merges and DE100 is asked for meanwhile, then DE100 is queued, and at the end both resolve to the state merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-way-test.ac4",
+            "title": "Given the pilot's rally slice, when it runs, then it emits dashless-ids with the status pass from the real rallyPipelineReady",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rally-docs",
+        "title": "Documentation says that Rally ids work, and how",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6605",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "docs/PIPELINE-GATES.md",
+            "docs/LINEAR-AGENT-LIVE-CHECK.md",
+            ".overdeck/context/codebase/conventions.md",
+            "changelog.d/pan-6605.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "sh -c \"! git grep -q 'cannot run Rally work items yet' -- configuration docs\""
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the second command exits 0, because the sentence is gone"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-6605.md: remove the Rally limitation and describe the names Overdeck makes for a Rally ticket."
+        },
+        "items": [
+          {
+            "id": "rally-docs.ac1",
+            "title": "Given configuration/issue-trackers.mdx, when a reader opens the Rally section, then it shows feature/us100 and workspaces/feature-us100 as the names, shows status_owner: tracker for a project with a GitHub repository, and contains no limitation that names issue 6605",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-docs.ac2",
+            "title": "Given docs/PIPELINE-GATES.md, when it is compared with the pilot's report, then it shows the same pass and pending counts, with dashless-ids passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-docs.ac3",
+            "title": "Given conventions.md, when an agent reads the issue id entry, then it names src/lib/issue-id-pattern.ts and the rule that the Rally fragment comes first in the group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "core-pattern",
+        "to": "pipeline-readers",
+        "type": "blocks"
+      },
+      {
+        "from": "core-pattern",
+        "to": "record-readers",
+        "type": "blocks"
+      },
+      {
+        "from": "core-pattern",
+        "to": "rally-ticket-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-readers",
+        "to": "project-membership",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-readers",
+        "to": "rally-ticket-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "rally-ticket-reads",
+        "to": "project-membership",
+        "type": "blocks"
+      },
+      {
+        "from": "record-readers",
+        "to": "id-doors",
+        "type": "blocks"
+      },
+      {
+        "from": "id-doors",
+        "to": "project-membership",
+        "type": "blocks"
+      },
+      {
+        "from": "project-membership",
+        "to": "whole-way-test",
+        "type": "blocks"
+      },
+      {
+        "from": "record-readers",
+        "to": "whole-way-test",
+        "type": "blocks"
+      },
+      {
+        "from": "whole-way-test",
+        "to": "rally-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
