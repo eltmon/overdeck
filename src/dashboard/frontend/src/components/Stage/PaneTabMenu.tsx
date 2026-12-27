@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Columns2, ExternalLink, Rows2, X } from 'lucide-react'
-import { isScrollInsideMenu, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu'
+import { isPageScroll, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu'
 
 interface PaneTabMenuProps {
   /** Viewport coordinates (fixed positioning) — typically the cursor. */
@@ -26,10 +26,11 @@ interface PaneTabMenuProps {
  * conversation, and issue actions share one interaction vocabulary.
  */
 export function PaneTabMenu({ position, onClose, onOpenInSplit, onSplitDown, onCloseTab, onCloseAll, onOpenInWindow }: PaneTabMenuProps) {
+  // Dismiss on Escape / page scroll / resize (portaled; position isn't tracked).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose() }
     const dismiss = () => onClose()
-    const onScroll = (e: Event) => { if (!isScrollInsideMenu(e)) onClose() }
+    const onScroll = (e: Event) => { if (isPageScroll(e)) onClose() }
     window.addEventListener('keydown', onKey)
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', dismiss)

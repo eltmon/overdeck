@@ -193,14 +193,13 @@ export const MenuItemButton = forwardRef<HTMLButtonElement, MenuItemButtonProps>
 });
 
 /**
- * True when a captured `scroll` event came from inside an open menu. Menus that
- * dismiss on page scroll (their fixed position cannot follow the trigger) must
- * ignore their own scroll, or a menu taller than the viewport closes the moment
- * the operator scrolls it to reach its last items.
+ * True when a captured `scroll` event is a scroll of the page itself, the only
+ * scroll that dismisses a fixed-position menu (PAN-7589). `MenuOverlay` keeps the
+ * operator from scrolling anything else while a menu is open, so every other
+ * scroll is the menu's own or the program's (a tab brought into view, the chat).
  */
-export function isScrollInsideMenu(event: Event): boolean {
-  const target = event.target;
-  return target instanceof Element && target.closest('[role="menu"]') !== null;
+export function isPageScroll(event: Event): boolean {
+  return event.target === document;
 }
 
 export function MenuSeparator({ className = '' }: { className?: string }) {

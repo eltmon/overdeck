@@ -12,7 +12,7 @@ import { NO_PROJECT_KEY } from './projectsData';
 import { ProjectMark } from '../frame/ProjectMark';
 import { currentPlatform } from '../../lib/shortcuts/keys';
 import { CONVERSATION_DRAG_TYPE, useConversationDragStore } from '../Stage/conversationDragStore';
-import { isScrollInsideMenu } from '../shared/ContextMenu';
+import { isPageScroll } from '../shared/ContextMenu';
 import { chipMachineLabel, isOfflineLinked } from './LinkedConversationRow';
 import { isLinkedConversation } from '../../lib/linkedConversation';
 import { useMoneyFormat } from '../../lib/displayCurrency';
@@ -117,12 +117,12 @@ export function ConversationRow({
     setMenuOpen(true);
   }, []);
 
-  // Close the menu on Escape, scroll, or resize — a portaled menu can't track
-  // its trigger once the list scrolls, so dismiss rather than float orphaned.
+  // Close the menu on Escape, page scroll, or resize — a portaled menu can't
+  // track its trigger when the page moves, so dismiss rather than float orphaned.
   useEffect(() => {
     if (!menuOpen) { setMoveSubmenuOpen(false); return; }
     const dismiss = () => setMenuOpen(false);
-    const onScroll = (e: Event) => { if (!isScrollInsideMenu(e)) setMenuOpen(false); };
+    const onScroll = (e: Event) => { if (isPageScroll(e)) setMenuOpen(false); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setMenuOpen(false); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, true);

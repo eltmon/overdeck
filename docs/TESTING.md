@@ -758,6 +758,11 @@ drift apart, refresh the file from the job logs of a few green runs with
 `node scripts/ci/playwright-durations.mjs <log>...`. The check `test` is green only
 when every shard succeeded.
 
+A failed shard keeps what the page showed: the `error-context.md` of each
+failed spec, as the artifact `playwright-failures-<shard>-<attempt>`, for 7 days
+(PAN-7589). Fetch it with `gh run download <run-id> -n <name>`. Nothing else
+from `test-results` is uploaded.
+
 **Local runs join the gate queue (PAN-7024).** Run Playwright from
 `src/dashboard/frontend` — a run from the repo root does not load this
 project's config, so it does not join the queue. Outside CI,
