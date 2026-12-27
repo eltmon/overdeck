@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7594",
   "created": "2026-12-27T13:30:06.087Z",
-  "updated": "2026-12-27T13:32:04.779Z",
+  "updated": "2026-12-27T13:32:07.911Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "history-text.ac2": {
       "status": "completed",
       "doneAt": "2026-12-27T13:32:04.778Z"
+    },
+    "ask-list": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7594",
+      "claimedAt": "2026-12-27T13:32:07.911Z"
     }
   }
 }
