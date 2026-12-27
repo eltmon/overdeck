@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7678",
   "created": "2026-12-27T23:07:26.393Z",
-  "updated": "2026-12-27T23:07:26.394Z",
+  "updated": "2026-12-27T23:10:35.365Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,34 @@
   "sessionHistory": [],
   "items": {
     "rotation": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7678",
-      "claimedAt": "2026-12-27T23:07:26.393Z"
+      "claimedAt": "2026-12-27T23:07:26.393Z",
+      "doneAt": "2026-12-27T23:10:35.365Z"
+    },
+    "rotation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:10:35.365Z"
+    },
+    "rotation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:10:35.365Z"
+    },
+    "rotation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:10:35.365Z"
+    },
+    "rotation.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:10:35.365Z"
+    },
+    "rotation.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:10:35.365Z"
+    },
+    "rotation.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:10:35.365Z"
     }
   }
 }
