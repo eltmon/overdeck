@@ -414,6 +414,47 @@ the text stays. Every send goes through `planHomeSend`
 (`components/home/homeSendPlan.ts`), one pure function for the message kind ×
 route × send mode table (PAN-6034).
 
+*One composer body (PAN-7493).* The conversation (`ComposerFooter`), the start page
+(`HomeComposer`), the project page box (`HomeMessageBox`) and the first message of the
+New conversation dialog all render `components/chat/ComposerBody.tsx`: attachment strip,
+upload notice, prompt editor, toolbar slot, file input and voice panel.
+`useComposerBody` holds their state (attachments, the wait for uploads, voice). Each
+caller keeps its own toolbar and send logic. The `@`, `$` and `/` menus render into
+`document.body`, because a size container would become the containing block of their
+fixed position and a form would be submitted by a click on a row.
+
+*A first message as a draft with files (PAN-7493).* The project page box and the dialog
+use `components/chat/useFirstMessageComposer.ts`. It sends through `planHomeSend` and
+returns a request (`message`, `attachments`, `draftId` or `command`); the host makes the
+conversation and then forgets the draft. The text is the editor's saved draft. The files
+are in `overdeck:draft-files:<draftKey>` (`lib/firstMessageDraft.ts`): the draft's id and
+its finished uploads. One composer-store subscription writes that entry, so an upload
+that ends after the box closed is kept, and it merges by file id, because Home in its own
+window shares the entry but not the store. When the box opens after a reload, each file
+is loaded back from `GET /api/conversations/draft-<draftId>/attachments/<file>`. A file
+that the server no longer has (24 hours, see below) comes back as a failed card. The
+start page and conversations keep their files in memory only (#1592).
+
+Every field in which a person writes to an agent, and what it takes besides text:
+
+| Field | Pictures, files, voice, `@`, `$`, `/` | Reason |
+| --- | --- | --- |
+| Conversation composer, start page | has it | |
+| Phone app, a conversation | has all but voice | It is `ComposerFooter`; the phone has no voice session. |
+| Edit from here | has it | Text and files go back to the composer. |
+| Project page box, No project, Home in its own window | has it | The files never go to an issue. |
+| New conversation dialog, first message | has it | Files only for this machine: the fleet route carries text. |
+| Subagent composer | text only | Codex's child input route takes a string. |
+| Shared conversation, guest | text only | A guest's file would be written to the host's machine. |
+| Message held until the limit resets | has it | The composer carries the files; editing a held one is text only. |
+| Recurring scheduled prompt | text only | It is sent again and again; a draft file would be gone. |
+| Changes to a plan (card and dialog) | text only | The answer is typed into the harness's own plan menu. |
+| Answer to an agent's question | text only | It is the result of a tool call. |
+| Note in design mode | pictures only | Up to 8, by paste. The note goes to a composer as a chip. |
+| Diff note, citation comment | text only | They become chips in a composer, which takes the files. |
+| Tell an agent, Launcher on an issue page | text only | Their routes and the one-line field take a string. |
+| Focus of a handoff or fork, bot task | text only | A steering line; the bot task has its own field for file paths. |
+
 *Composer parity (PAN-6034).* Attachments use the conversation composer's
 `useComposerAttachments` hook under the slice key `home-draft:<draftId>`, which
 `attachmentEndpoint` sends to `POST /api/conversation-drafts/:draftId/upload-image`
@@ -6514,13 +6555,13 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 
 **Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
 
-**Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again.
+**Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again. The box is a full composer on the shared body (PAN-7493, see "One composer body").
 
-- **Draft.** Every change is stored with `saveDraft('project-home:<deckKey>', text)`, one draft per deck. It survives Escape, **Close**, a project switch and a reload, and the collapsed button then reads **Continue draft**. `finish` deletes it when a conversation was created or the text was used for an issue. An error, or cancelling the Start an issue dialog, keeps it.
-- **Keys.** Enter acts on the highlighted row, or sends the text when no list shows; an empty box starts an empty conversation. Shift+Enter adds a line. Escape collapses the box, also while the list shows. While a conversation is being created, Escape and **Close** do nothing, so an error always has a box to show in.
-- **List rules.** The list shows while the field has focus, the project is registered, and the trimmed text is one line of 2 to 256 characters (`PROJECT_ISSUE_TITLE_MAX_CHARS`). Row 0 is always the conversation, and every change of the text highlights it again. Then come at most five issues, then the create row when `canCreateIssue(tracker)`. A line under the rows counts the matches left out.
-- **Hand-off.** An issue that only opens or needs a plan acts at once, because neither spends money. A planned issue opens the Start an issue dialog with its ID in the field, so one key press never starts an agent; guardrail warnings, Codex sign-in and recovery stay in that dialog. The create row opens the dialog's create step with the text as the title. The dialog's `onFinished` is the box's `finish`.
-- **Detached Home.** The box uses no deck navigation. Creation goes through the `onNewConversation` prop, and the pane window forwards the issue page and the plan dialog to the dashboard.
+- **Draft.** Text and files are one draft under the key `project-home:<deckKey>`, one per deck. It survives Escape, **Close**, a project switch and a reload, and the collapsed button then reads **Continue draft** (`hasFirstMessageDraft`, which also reads the open editor, because the editor saves 300 ms late). A created conversation deletes it. `finishWithIssue` deletes only the text: an issue can't take files, so they stay, and a line under the rows says so. An error, or cancelling the Start an issue dialog, keeps it.
+- **Keys.** Enter acts on the highlighted row, or sends the text when no list shows; an empty box starts an empty conversation. Shift+Enter adds a line. Escape collapses the box, also while the list shows, but not while the picture viewer is open. The keys reach the list in the capture phase, before the editor; what the list leaves goes on to the editor. While a conversation is being created, Escape and **Close** do nothing, so an error always has a box to show in.
+- **List rules.** The list shows while the field has focus, the project is registered, and the trimmed text is one line of 2 to 256 characters (`PROJECT_ISSUE_TITLE_MAX_CHARS`). It gives way to an open `@`, `$` or `/` menu and to text that starts with `/`. Row 0 is always the conversation, and every change of the text highlights it again. Then come at most five issues, then the create row when `canCreateIssue(tracker)`. A line under the rows counts the matches left out.
+- **Hand-off.** An issue that only opens or needs a plan acts at once, because neither spends money. A planned issue opens the Start an issue dialog with its ID in the field, so one key press never starts an agent; guardrail warnings, Codex sign-in and recovery stay in that dialog. The create row opens the dialog's create step with the text as the title. The dialog's `onFinished` is the box's `finishWithIssue`.
+- **Detached Home.** The box uses no deck navigation. Creation goes through the `onNewConversation` prop, with files and a `/pan` command in its `extras`, and the pane window forwards the issue page and the plan dialog to the dashboard.
 
 `tests/pan-6899-home-message-box.spec.ts` proves the keyboard flow and sweeps the open box and its list from 300 to 1300 px.
 

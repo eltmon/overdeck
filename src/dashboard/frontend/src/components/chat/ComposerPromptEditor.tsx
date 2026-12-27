@@ -219,8 +219,11 @@ function LockPlugin({ locked }: { locked: boolean }) {
     editor.setEditable(false);
     return () => {
       root.removeEventListener('keydown', dropTypedKey);
-      root.removeAttribute('tabindex');
       editor.setEditable(true);
+      // React sets this attribute a render later. Without it now, the element could hold no
+      // focus once tabindex is gone, and the next key would go to the page (PAN-7493).
+      root.contentEditable = 'true';
+      root.removeAttribute('tabindex');
       const active = document.activeElement;
       // Not when the user has moved on to another control.
       if (hadFocus && root.isConnected && (active === root || active === document.body)) editor.focus();

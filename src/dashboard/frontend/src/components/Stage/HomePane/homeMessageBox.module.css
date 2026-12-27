@@ -19,25 +19,28 @@
   border-color: var(--ring);
 }
 
+/* The shared prompt editor (PAN-7493) at this box's size, text and padding. */
 .field {
   flex: 1;
-  width: 100%;
+}
+
+.field [data-composer-editor] {
   min-height: 74px;
   max-height: 240px;
   padding: 15px 17px 4px;
-  border: 0;
-  outline: 0;
-  resize: none;
-  field-sizing: content;
-  background: none;
-  color: var(--foreground);
-  font-size: 15px;
-  line-height: 1.5;
 }
 
-.field::placeholder {
-  color: var(--muted-foreground);
-  opacity: 1;
+.field [data-composer-editor] [contenteditable] {
+  min-height: 55px;
+  font-size: 15px;
+}
+
+.field [data-composer-placeholder] {
+  top: 15px;
+  left: 17px;
+  right: 17px;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .error {
@@ -53,6 +56,10 @@
   align-items: center;
   gap: 6px;
   padding: 8px;
+}
+
+.space {
+  flex: 1;
 }
 
 .startIssue,
@@ -86,7 +93,6 @@
   --cta: var(--primary);
   min-width: 0;
   max-width: 100%;
-  margin-left: auto;
   padding: 0 12px;
   background: var(--cta);
   color: var(--primary-foreground);

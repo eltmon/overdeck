@@ -21,7 +21,7 @@ import type { ViewMode } from '../../chat/ConversationPanel'
 import { agentIdsByIssueKey, issueTitlesByKey } from '../../CommandDeck/agentIdsByIssueKey'
 import { NO_PROJECT_KEY, NO_PROJECT_LABEL } from '../../CommandDeck/projectsData'
 import { DeckDataHost } from '../../frame/deck/DeckDataHost'
-import { postNewConversation } from '../../frame/deck/postNewConversation'
+import { postNewConversation, type NewConversationRequest } from '../../frame/deck/postNewConversation'
 import { harnessForAgent } from '../../frame/deck/useCreateConversation'
 import { useDeckProjects } from '../../frame/deck/useDeckProjects'
 import { useIssueCosts } from '../../frame/deck/useIssueCosts'
@@ -59,7 +59,7 @@ interface Target {
 /** Create a conversation in the deck's project and let the dashboard open it (useCreateConversation's steps, D1). */
 async function createIn(
   { queryClient, deckKey, paneId, post }: Target,
-  request: { agentId?: string; message?: string; viewMode?: ViewMode },
+  request: { agentId?: string; message?: string; viewMode?: ViewMode; extras?: NewConversationRequest['extras'] },
 ): Promise<CreateResult> {
   try {
     const conv = await postNewConversation(queryClient, {
@@ -67,6 +67,7 @@ async function createIn(
       // No agent: the default harness applies, as the dashboard's New conversation does.
       harnessOverride: request.agentId === undefined ? undefined : harnessForAgent(request.agentId),
       message: request.message,
+      extras: request.extras,
     })
     post({
       kind: 'created-conversation',
@@ -101,7 +102,7 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
       projectName={deckKey === NO_PROJECT_KEY ? NO_PROJECT_LABEL : deckKey}
       projectKey={selectedRegisteredProject?.key}
       conversations={projectConvs}
-      onNewConversation={(_projectKey, message) => createIn(target, { message })}
+      onNewConversation={(_projectKey, message, extras) => createIn(target, { message, extras })}
       features={visibleFeatures}
       issueCosts={issueCosts}
       issueCostDetails={issueCostDetails}
