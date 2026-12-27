@@ -4,17 +4,17 @@
     "created": "2026-12-27T04:25:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7516: The label with a computer's name is cut off in the conversation list",
-    "updated": "2026-12-27T04:26:01.819Z"
+    "updated": "2026-12-27T04:26:26.123Z"
   },
   "plan": {
     "id": "pan-7516",
     "title": "The label with a computer's name is cut off in the conversation list",
-    "status": "proposed",
+    "status": "running",
     "uid": "1396af7b-6a11-4b1b-929f-0d7149a0ce8e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T04:25:00Z",
-    "updated": "2026-12-27T04:26:01.819Z",
+    "updated": "2026-12-27T04:26:26.123Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7516",
@@ -149,5 +149,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
