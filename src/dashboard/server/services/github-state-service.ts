@@ -13,7 +13,7 @@
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { listAgentStatesAsync } from '../../../lib/agents/agent-state-read.js';
-import { doubtMainRuns, mainRunsMoved, mainRunsUnchanged } from '../../../lib/ci/main-runs.js';
+import { doubtMainRuns, mainRunsMoved } from '../../../lib/ci/main-runs.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { appCoversRepo } from '../../../lib/github-app-installations.js';
@@ -184,11 +184,10 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
         if (answer.status === 304) throw new NotModified();
         if (answer.status === 404) throw new Error('HTTP 404');
         return answer.body;
-      }, true);
+      }, (error) => error instanceof NotModified);
     } catch (error) {
       if (!(error instanceof NotModified)) throw error;
       recordCiCheck(repository, branch, { at });
-      mainRunsUnchanged(repository, branch);
     }
   });
 
@@ -224,7 +223,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
   interest.onHold = (repository) => void reader.interestChanged(repository);
 
   const askSoon = (repository: string, why: string): void => {
-    pulseWantedByEvent(why);
+    pulseWantedByEvent(repository, why);
     reader.askSoon(repository);
   };
   const sink: GitHubStateSink = {
@@ -243,7 +242,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       askSoon(repository, 'push');
     },
     wantMergeable: (repository, number) => {
-      pulseWantedByEvent(`mergeable #${number}`);
+      pulseWantedByEvent(repository, `mergeable #${number}`);
       reader.wantMergeable(repository, number);
     },
     wantReviews: (repository) => askSoon(repository, 'review'),
@@ -320,7 +319,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     status: () => reader.status(),
     snapshot: async ({ refresh, hold = [] }) => {
       for (const repository of hold) if (reader.tracks(repository)) holdForRemote(repository.toLowerCase());
-      if (refresh !== undefined) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted('the Deacon'));
+      if (refresh !== undefined) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));
       const status = reader.status();
       return {
         // The ages move with every pulse, whether or not an answer changed.
@@ -348,7 +347,7 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
   // One provider from the first moment, before the reader runs: a consumer that finds none would ask GitHub itself.
   const withdraw = setGitHubLocalState(localStateFrom((repository) => service?.reader.view(repository) ?? null, {
     refresh: async (about) => {
-      const answered = pulseWanted();
+      const answered = pulseWanted(about?.repository);
       try {
         await ready;
         await service?.reader.refresh(about?.repository);

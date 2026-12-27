@@ -6,7 +6,7 @@
  * issue bodies are left out: they are most of the bytes, and only an opened
  * issue page shows one.
  */
-import { aboutRequest } from '../github-quota/about.js';
+import { aboutRequest, numbersOf } from '../github-quota/about.js';
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { runGh } from '../github-quota/run-gh.js';
@@ -105,7 +105,7 @@ export async function readGitHubIssueBatch(
   });
   const selections = [...repositories.values()].map(({ alias, ref, fields }) =>
     `${alias}: repository(owner: ${JSON.stringify(ref.owner)}, name: ${JSON.stringify(ref.repo)}) { ${fields.join(' ')} }`);
-  const response = JSON.parse(await aboutRequest('issues', refs.map(({ number }) => `#${number}`),
+  const response = JSON.parse(await aboutRequest('issues', numbersOf(refs.map(({ owner, repo, number }) => ({ repository: `${owner}/${repo}`, number }))),
     () => run(`query { ${selections.join(' ')} rateLimit { cost remaining limit resetAt } } ${ISSUE_FIELDS}`))) as BatchResponse;
   if (!response.data) throw new Error('GitHub returned no issue data');
 

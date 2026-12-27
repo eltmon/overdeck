@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setGitHubLocalState, type GitHubLocalState } from '../../github-state/local-state.js';
-import { doubtMainRuns, MAIN_RUNS_STANDING_MS, mainRunsChanged, mainRunsMoved, mainRunsUnchanged, newestPushRuns, resetMainRunsForTests, UNFINISHED_RUNS_STANDING_MS } from '../main-runs.js';
+import { doubtMainRuns, MAIN_RUNS_STANDING_MS, mainRunsChanged, mainRunsMoved, newestPushRuns, resetMainRunsForTests, UNFINISHED_RUNS_STANDING_MS } from '../main-runs.js';
 
 const MINUTE = 60_000;
 let status: string;
@@ -70,14 +70,54 @@ describe('the last list of the runs of main', () => {
     expect(await looks()).toBe(true);
   });
 
-  it('is confirmed by an answer "unchanged"', async () => {
-    await read();
+  describe('with a reader that asks for changes only', () => {
+    const unchanged = new Error('304');
+    const conditional = () => newestPushRuns('acme/web', 'main', ghApi, { shared: true, isUnchanged: (error) => error === unchanged });
+
+    it('is confirmed by the answer "unchanged"', async () => {
+      await conditional();
+      mainRunsMoved('acme/web', 'main', 'a', { id: '2', status: 'queued', conclusion: null });
+      vi.advanceTimersByTime(14 * MINUTE);
+      ghApi.mockRejectedValueOnce(unchanged);
+      await expect(conditional()).rejects.toThrow('304');
+      vi.advanceTimersByTime(14 * MINUTE);
+      expect(await looks()).toBe(false);
+    });
+
+    it('is not confirmed by another failure, or for a reader that has no list of its own', async () => {
+      await read();
+      vi.advanceTimersByTime(MAIN_RUNS_STANDING_MS);
+      ghApi.mockRejectedValueOnce(unchanged);
+      await expect(conditional()).rejects.toThrow('304');
+      expect(await looks()).toBe(true);
+      vi.advanceTimersByTime(MINUTE); // Else it would share the answer of the look.
+      await conditional();
+      vi.advanceTimersByTime(MAIN_RUNS_STANDING_MS);
+      ghApi.mockRejectedValueOnce(new Error('502'));
+      await expect(conditional()).rejects.toThrow('502');
+      expect(await looks()).toBe(true);
+    });
+
+    it('an "unchanged" from before an event says nothing about what came after it', async () => {
+      await conditional();
+      vi.advanceTimersByTime(MINUTE);
+      let answer: (error: Error) => void = () => undefined;
+      ghApi.mockImplementationOnce(() => new Promise((_resolve, reject) => { answer = reject; }));
+      const early = conditional().catch(() => undefined);
+      await Promise.resolve();
+      mainRunsMoved('acme/web', 'main', 'a', { id: '1', status: 'completed', conclusion: 'failure' });
+      ghApi.mockRejectedValueOnce(new Error('502'));
+      await read().catch(() => undefined);
+      answer(unchanged);
+      await early;
+      expect(await looks()).toBe(true);
+    });
+  });
+
+  it('does not stand when it lacks the commit that the event named', async () => {
     mainRunsMoved('acme/web', 'main', 'b');
-    vi.advanceTimersByTime(14 * MINUTE);
-    ghApi.mockRejectedValueOnce(new Error('304'));
-    await expect(read()).rejects.toThrow('304');
-    expect(mainRunsUnchanged('Acme/Web', 'main')).toBeUndefined();
-    vi.advanceTimersByTime(14 * MINUTE);
-    expect(await looks()).toBe(false);
+    await read();
+    vi.advanceTimersByTime(MINUTE);
+    expect(await looks()).toBe(true);
   });
 });
