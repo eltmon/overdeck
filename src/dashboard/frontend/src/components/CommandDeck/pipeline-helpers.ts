@@ -3,7 +3,7 @@ import type { CanonicalState, DerivedIssueState } from '../../types';
 import { PHASE_BY_DERIVED_STATE, type PipelineIssuePhase } from '../../lib/pipeline-state';
 import { compactModelName } from '../../lib/model-names';
 import type { IssueBuilder } from '../../lib/issueBuilders';
-import type { ProjectFeature } from './ProjectTree/ProjectNode';
+import type { ProjectFeature } from './ProjectTree/feature-types';
 import type { RowStatus, RowTone } from '../backlog/list/rowStatus';
 import { builderStanding, stalledStanding, type IssueStanding } from './issueStanding';
 
