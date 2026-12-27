@@ -38,6 +38,8 @@ export interface TranscriptActivityQuery {
 export interface TranscriptActivity {
   /** First matching record at or after sinceMs; null = none in the window. */
   firstAt: number | null;
+  /** Last matching record at or before untilMs; null = none in the window. */
+  lastAt: number | null;
   model: Interval[];
   tool: Interval[];
   gateCommand: Interval[];
@@ -118,6 +120,17 @@ function claudeEvents(entry: Record<string, unknown>): ActivityEvent[] {
   return [...endedCalls(said), { type: 'input' }];
 }
 
+/** `cmd` or `command` of JSON arguments; else the raw text, as for the JavaScript of the `exec` tool. */
+function codexCommand(payload: Record<string, unknown>): string {
+  const raw = text(payload.arguments) || text(payload.input);
+  try {
+    const args = recordOf(JSON.parse(text(payload.arguments)));
+    return text(args.cmd) || text(args.command) || raw;
+  } catch {
+    return raw;
+  }
+}
+
 function codexEvents(type: unknown, payload: Record<string, unknown>): ActivityEvent[] {
   if (type === 'event_msg') {
     const input = payload.type === 'task_started' || payload.type === 'user_message'
@@ -134,7 +147,7 @@ function codexEvents(type: unknown, payload: Record<string, unknown>): ActivityE
     case 'custom_tool_call':
       return [
         { type: 'model' },
-        { type: 'call', id: text(payload.call_id), name: text(payload.name), command: text(payload.arguments) || text(payload.input) },
+        { type: 'call', id: text(payload.call_id), name: text(payload.name), command: codexCommand(payload) },
       ];
     case 'function_call_output':
     case 'custom_tool_call_output':
@@ -178,7 +191,7 @@ export function hasTranscriptReader(kind: TranscriptCandidateKind): boolean {
 }
 
 const emptyActivity = (): TranscriptActivity =>
-  ({ firstAt: null, model: [], tool: [], gateCommand: [], queuedGate: false, folders: [] });
+  ({ firstAt: null, lastAt: null, model: [], tool: [], gateCommand: [], queuedGate: false, folders: [] });
 
 function addFolder(folders: string[], folder: string): void {
   if (folders.length < MAX_FOLDERS && !folders.includes(folder)) folders.push(folder);
@@ -198,6 +211,7 @@ function createFold(query: TranscriptActivityQuery, activity: TranscriptActivity
     const counts = (query.branch === null || branch === query.branch) && events.some((event) => event.type !== 'ended');
     if (counts) {
       activity.firstAt = Math.min(activity.firstAt ?? at, at);
+      activity.lastAt = Math.max(activity.lastAt ?? at, at);
       if (folder) addFolder(activity.folders, folder);
     }
     for (const event of events) {

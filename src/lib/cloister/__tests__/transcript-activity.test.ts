@@ -43,6 +43,7 @@ const enqueued = (at: number, id: string) => ({ type: 'queue-operation', operati
 describe('readTranscriptActivity', () => {
   const story = {
     firstAt: T0,
+    lastAt: T0 + 90 * SEC,
     model: [span(0, 10 * SEC), span(12 * SEC, 20 * SEC), span(80 * SEC, 90 * SEC)],
     tool: [span(10 * SEC, 12 * SEC)],
     gateCommand: [span(20 * SEC, 80 * SEC)],
@@ -168,7 +169,7 @@ describe('readTranscriptActivity', () => {
       said(65 * SEC),
     ]);
     expect(await read(path, { branch: 'feature/x', sinceMs: T0 + 10 * SEC, untilMs: T0 + 60 * SEC })).toEqual({
-      firstAt: T0 + 40 * SEC, model: [span(40 * SEC, 43 * SEC)], tool: [], gateCommand: [], queuedGate: false, folders: ['/work/x/src', '/work/x'],
+      firstAt: T0 + 40 * SEC, lastAt: T0 + 50 * SEC, model: [span(40 * SEC, 43 * SEC)], tool: [], gateCommand: [], queuedGate: false, folders: ['/work/x/src', '/work/x'],
     });
   });
 
@@ -178,6 +179,39 @@ describe('readTranscriptActivity', () => {
       join(dir, SESSION, 'subagents', 'agent-a1.jsonl'));
     expect((await read(path, { branch: 'feature/x' }))!.model).toEqual([span(10 * SEC, 12 * SEC), span(20 * SEC, 25 * SEC)]);
     expect((await read(path))!.model).toHaveLength(3);
+  });
+
+  it('takes the last record from the main file and the subagents', async () => {
+    const path = write([prompt(10 * SEC), said(40 * SEC)]);
+    write([prompt(20 * SEC), said(25 * SEC)], join(dir, SESSION, 'subagents', 'agent-a1.jsonl'));
+    expect(await read(path)).toMatchObject({ firstAt: T0 + 10 * SEC, lastAt: T0 + 40 * SEC });
+    write([prompt(20 * SEC), said(55 * SEC)], join(dir, SESSION, 'subagents', 'agent-a2.jsonl'));
+    expect((await read(path))!.lastAt).toBe(T0 + 55 * SEC);
+  });
+
+  const codexCall = async (type: 'function_call' | 'custom_tool_call', name: string, payload: Record<string, unknown>) => {
+    const line = (at: number, item: Record<string, unknown>) => ({ timestamp: iso(at), type: 'response_item', payload: item });
+    const path = write([
+      line(SEC, { type, call_id: 'a', name, ...payload }),
+      line(9 * SEC, { type: `${type}_output`, call_id: 'a' }),
+    ], join(dir, 'rollout-2.jsonl'));
+    return read(path, { kind: 'codex' });
+  };
+
+  it('reads the command of a Codex function_call from its JSON arguments (PAN-7362)', async () => {
+    expect(await codexCall('function_call', 'shell', { arguments: '{"cmd":"tsc --noEmit"}' }))
+      .toMatchObject({ tool: [], gateCommand: [span(SEC, 9 * SEC)], queuedGate: true });
+    for (const args of ['{"cmd":"sleep 60"}', '{"command":"sleep 60"}']) {
+      expect(await codexCall('function_call', 'shell', { arguments: args })).toMatchObject({ tool: [], gateCommand: [], queuedGate: false });
+    }
+  });
+
+  it.each([
+    ['arguments that are not JSON', 'function_call', 'shell', { arguments: 'sleep 60' }, [], []],
+    ['arguments that are a JSON array', 'function_call', 'shell', { arguments: '["cd x && tsc"]' }, [], [span(SEC, 9 * SEC)]],
+    ['the JavaScript of exec', 'custom_tool_call', 'exec', { input: 'tools.exec_command({cmd:"npx vitest run a.test.ts"})' }, [], [span(SEC, 9 * SEC)]],
+  ] as const)('keeps the raw text of %s', async (_what, type, name, payload, tool, gateCommand) => {
+    expect(await codexCall(type, name, payload)).toMatchObject({ tool, gateCommand });
   });
 
   it('returns null for a missing file and for a harness without a reader', async () => {

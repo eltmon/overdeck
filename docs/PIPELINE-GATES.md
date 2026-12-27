@@ -1126,7 +1126,8 @@ counts as running. `issueId` is there only when the caller gave it. `key` is the
 `queue` (its place behind another waiter); it is absent when the gate never had to wait. A gate that gave up waiting leaves a
 line with `ranMs: 0`; a killed gate leaves none. `gate-log-started.json` (`{"since": <epoch ms>}`) keeps
 when the log began, so an earlier time without a line is unknown, not zero. The dashboard deletes files
-older than 30 days when it starts.
+older than 30 days when it starts. Time before the oldest kept day is therefore unknown too, whatever
+`gate-log-started.json` says.
 
 The line is written after the slot is given back, and a failed write is ignored, so the log never delays
 or refuses a gate. The admission queue never reads it; it feeds **Where the time goes** in Work → Analytics
