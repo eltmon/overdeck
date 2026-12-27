@@ -28,7 +28,7 @@ describe('IssueStateLine (PAN-7616)', () => {
     render(<IssueStateLine issueId="PAN-1" extra={['opus-5-5']} />);
     const words = screen.getByTestId('issue-state-words');
     expect(words).toHaveTextContent(/^Approved, 2 tests left$/);
-    expect(screen.getByTestId('issue-state-extra')).toHaveTextContent(/^· opus-5-5$/);
+    expect(screen.getByTestId('issue-state-extra')).toHaveTextContent(/^opus-5-5$/);
     expect(words).toHaveClass('truncate', 'min-w-0');
     expect(time()).toHaveTextContent(/^12m$/);
     expect(screen.getByTestId('issue-open-time')).toHaveTextContent(/^open 1d 4h$/);
@@ -43,11 +43,39 @@ describe('IssueStateLine (PAN-7616)', () => {
     expect(time()).toHaveTextContent(/^13m$/);
   });
 
-  it('says "not known" of a time nobody knows', () => {
+  it('leaves out a time nobody knows (PAN-7647)', () => {
     seed(inTests(null), null);
+    const { container, unmount } = render(<IssueStateLine issueId="PAN-1" />);
+    expect(container.textContent).toBe('Approved, 2 tests left');
+    expect(screen.queryByTestId('issue-state-time')).toBeNull();
+    expect(screen.queryByTestId('issue-open-time')).toBeNull();
+    unmount();
+    seed(inTests(null));
     render(<IssueStateLine issueId="PAN-1" />);
-    expect(time()).toHaveTextContent(/^not known$/);
-    expect(screen.getByTestId('issue-open-time')).toHaveTextContent(/^open: not known$/);
+    expect(screen.queryByTestId('issue-state-time')).toBeNull();
+    expect(screen.getByTestId('issue-open-time')).toHaveTextContent(/^open 1d 4h$/);
+  });
+
+  it('has a dot before the open time only where no time in the state stands between (PAN-7647)', () => {
+    const dotted = () => screen.getByTestId('issue-open-time').parentElement!.className.includes('dotted');
+    seed(inTests(12));
+    const { unmount } = render(<IssueStateLine issueId="PAN-1" />);
+    expect(dotted()).toBe(false);
+    unmount();
+    seed(inTests(null));
+    render(<IssueStateLine issueId="PAN-1" />);
+    expect(dotted()).toBe(true);
+  });
+
+  it('takes the open time from the list of the row while the store has no such issue (PAN-7647)', () => {
+    const opened = { createdAt: new Date(NOW - 264 * 24 * 60 * MIN).toISOString() };
+    seed({ state: 'planned' }, null);
+    const { unmount } = render(<IssueStateLine issueId="PAN-1" opened={opened} />);
+    expect(screen.getByTestId('issue-open-time')).toHaveTextContent(/^open 264d 0h$/);
+    unmount();
+    seed({ state: 'planned' });
+    render(<IssueStateLine issueId="PAN-1" opened={opened} />);
+    expect(screen.getByTestId('issue-open-time')).toHaveTextContent(/^open 1d 4h$/);
   });
 
   it.each([[25, 12, true], [23, 12, false], [2500, undefined, false]])('%d minutes with a usual time of %s: strong %s, without a signal color', (minutes, usual, strong) => {
@@ -76,6 +104,6 @@ describe('IssueStateLine (PAN-7616)', () => {
     seed({ state: 'closed' });
     render(<IssueStateLine issueId="PAN-1" />);
     expect(screen.queryByTestId('issue-state-time')).toBeNull();
-    expect(screen.getByTestId('issue-open-time')).toHaveTextContent('was open: not known');
+    expect(screen.queryByTestId('issue-open-time')).toBeNull();
   });
 });

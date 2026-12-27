@@ -14,6 +14,8 @@ export interface IssueStanding {
   text: string;
   /** The hover text. */
   title: string;
+  /** Since when a waiting conversation waits or a stalled issue rests, in epoch ms; null: not known (PAN-7647). */
+  sinceMs?: number | null;
   /** The conversation in `text`. */
   link?: { text: string; href: string };
 }
@@ -33,6 +35,7 @@ export function builderStanding(builder: IssueBuilder): IssueStanding {
     kind: builder.kind,
     text: builder.kind === 'building' ? `Building: ${builder.name}` : `Waiting: ${builder.name}`,
     title: builder.hint,
+    sinceMs: builder.sinceMs ?? null,
     link: { text: builder.name, href: builder.href },
   };
 }
@@ -47,5 +50,6 @@ export function stalledStanding(sinceMs: number, now: number): IssueStanding {
     kind: 'stalled',
     text: sinceMs > 0 ? `Stalled: no agent since ${date}` : 'Stalled: no agent',
     title: 'It was started, but no agent or conversation works on it.',
+    sinceMs: sinceMs || null,
   };
 }

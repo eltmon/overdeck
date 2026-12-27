@@ -4,6 +4,7 @@
  * The steps come from the event store: `pipeline.journal`, `planning.started` and `issue.statusChanged`, which it keeps
  * for 7 days, also after a workspace is gone. They are read once at the start, and a subscription keeps the list in
  * memory. The workspace's own journal adds what is older, and what a CLI process wrote while the server was down.
+ * A planned issue without an entry counts from its spec (PAN-7647).
  * Nothing is asked of GitHub and nothing is stored. See `docs/DASHBOARD-ARCHITECTURE.md`.
  */
 import type { DerivedIssueState, IssueStepSpan } from '@overdeck/contracts';
@@ -11,6 +12,7 @@ import type { DerivedIssueState, IssueStepSpan } from '@overdeck/contracts';
 import { deliveryStartsOfIssue } from '../../../lib/cloister/delivery-timelines.js';
 import { firstBuildKnown, issueSpans, stepEntry, usualRounds, withDeliveryStart, type StepEntry } from '../../../lib/cloister/issue-steps.js';
 import { readPipelineJournal } from '../../../lib/cloister/pipeline-journal.js';
+import { planFinalizedAt } from '../../../lib/overdeck/derived-spec-exists.js';
 import { getReviewWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { getEventStore, type StoredEvent } from '../event-store.js';
@@ -114,9 +116,19 @@ function spansOf(state: DerivedIssueState, held: readonly StepEntry[], now: numb
     : spans;
 }
 
+/** PAN-7647: a wait for a start that no entry dates begins when the plan was finalized. Only this case reads a spec. */
+async function withPlanMoment(state: DerivedIssueState, spans: IssueStepSpan[]): Promise<IssueStepSpan[]> {
+  const last = spans.at(-1);
+  if (state.state !== 'planned' || last?.step !== 'start' || last.from !== null) return spans;
+  const roots = [getReviewWorkspacePath(state.issueId), resolveProjectFromIssueSync(state.issueId)?.projectPath];
+  const from = await planFinalizedAt(state.issueId, roots.filter((root) => root != null));
+  return from === null ? spans : [...spans.slice(0, -1), { ...last, from }];
+}
+
 /** The states with `times`. Never throws: a state whose times cannot be found stays as it is. */
-export function addIssueTimes(states: Map<string, DerivedIssueState>, projectKey: string): Map<string, DerivedIssueState> {
-  if (!entries) {
+export async function addIssueTimes(states: Map<string, DerivedIssueState>, projectKey: string): Promise<Map<string, DerivedIssueState>> {
+  const known = entries; // The service can stop while a spec is read.
+  if (!known) {
     for (const issueId of states.keys()) early.add(issueId);
     return states;
   }
@@ -124,10 +136,10 @@ export function addIssueTimes(states: Map<string, DerivedIssueState>, projectKey
   const added = new Map(states);
   let failure: unknown;
   try {
-    const usualTimes = usualOf(entries, projectKey, now);
+    const usualTimes = usualOf(known, projectKey, now);
     for (const [issueId, state] of states) {
       try {
-        const spans = spansOf(state, entries.get(issueId) ?? [], now);
+        const spans = await withPlanMoment(state, spansOf(state, known.get(issueId) ?? [], now));
         if (spans.length > 0) added.set(issueId, { ...state, times: { spans, ...(Object.keys(usualTimes).length > 0 ? { usual: usualTimes } : {}) } });
       } catch (error) {
         failure = error; // One damaged record must not hide the times of the others.

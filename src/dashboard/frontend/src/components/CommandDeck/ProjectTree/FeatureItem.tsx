@@ -42,12 +42,11 @@ import { SessionNode } from './SessionNode';
 import { useDashboardStore } from '../../../lib/store';
 import { computeDominantStatus, sessionsNeedAttention } from './sessionAggregates';
 import { DeftDriftBadges } from '../../deft/DeftBadges';
-import { getPipelineIssuePhase, shipRowStatus } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { FeatureMetaWords } from './FeatureMetaWords';
 import { FeatureStateLabel } from './FeatureStateLabel';
 import { listedState } from './featureRowMeta';
-import { bucketFeaturePhase, issueStanding } from '../pipeline-helpers';
+import { listRowStanding } from '../pipeline-helpers';
 import { useIssueBuilder } from '../../../lib/issueBuilders';
 import { IssueRowDot } from './IssueRowDot';
 import styles from '../styles/command-deck.module.css';
@@ -636,14 +635,9 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const prBadgeLink = issuePullRequestBadgeLink(storeDerived?.pr, feature.resourceDetails?.prs);
   const resolvedState = storeDerived?.state ?? feature.state ?? null;
   const isReady = resolvedState === 'ready';
-  const phase = useDashboardStore((state) => getPipelineIssuePhase(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
-  const shipStatus = useDashboardStore((state) => shipRowStatus(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
+  const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, feature.issueId));
   const needsYou = storeDerived?.attention === 'needs-you';
-  const finished = phase === 'ship' && shipStatus !== 'ready-to-merge';
-  const standing = finished ? null : issueStanding(
-    { feature, derived: storeDerived, phase: bucketFeaturePhase(feature, storeDerived), builder },
-    { agentsPending: agentsPending || !buildersLoaded },
-  );
+  const standing = listRowStanding(feature, storeDerived, issue, builder, agentsPending || !buildersLoaded);
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);
@@ -777,7 +771,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
             )}
           </span>
           <FeatureMetaWords
-            issueId={feature.issueId} state={listedState(feature)} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
+            issueId={feature.issueId} state={listedState(feature)} opened={feature} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
             lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
           />
         </button>

@@ -10,7 +10,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** What a surface says of a time that nobody knows. */
+/** What the hover card, the issue page and the phone's sheet say of a time that nobody knows. A row leaves it out (PAN-7647). */
 export const NOT_KNOWN = 'not known';
 
 /** "under 1m", "12m", "3h 7m", "2d 4h". */
@@ -46,9 +46,15 @@ export interface StateTime {
   slow: boolean;
 }
 
-/** How long the issue is in its present state; undefined when it is in no step of its way to closed. */
-export function stateTime(derived: DerivedIssueState | undefined, now: number): StateTime | undefined {
-  if (!derived || NO_STEP.has(derived.state) || derived.mergedSlice) return undefined;
+const inNoStep = (derived: DerivedIssueState) => NO_STEP.has(derived.state) || derived.mergedSlice !== undefined;
+
+/**
+ * How long the issue is in its present state; undefined when it is in no step of its way to closed.
+ * `since`: the moment of the words beside it (`IssueStateWords.since`), which has no usual time.
+ */
+export function stateTime(derived: DerivedIssueState | undefined, now: number, since?: number | null): StateTime | undefined {
+  if (since !== undefined) return { ms: since === null ? null : Math.max(0, now - since), slow: false };
+  if (!derived || inNoStep(derived)) return undefined;
   const span = presentSpan(derived.times);
   if (!span || span.from === null) return { ms: null, slow: false };
   const ms = Math.max(0, now - span.from);
@@ -60,18 +66,21 @@ function momentOf(iso: string | undefined): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
+/** An issue, or the row of a list that knows when the tracker got it. */
+export type Opened = Partial<Pick<Issue, 'createdAt'>>;
+
 /** When the tracker got the issue; `null`: not known. */
-export function openSince(issue: Pick<Issue, 'createdAt'> | undefined): number | null {
+export function openSince(issue: Opened | undefined): number | null {
   return momentOf(issue?.createdAt);
 }
 
-type OpenedIssue = Pick<Issue, 'createdAt' | 'completedAt'> | undefined;
+type OpenedIssue = Opened & Pick<Issue, 'completedAt'> | undefined;
 
-/** "1d 4h", or "not known": how long the issue is or was open. */
-export function openTime(issue: OpenedIssue, closed: boolean, now: number): string {
+/** "1d 4h": how long the issue is or was open; `null`: not known. */
+export function openTime(issue: OpenedIssue, closed: boolean, now: number): string | null {
   const since = openSince(issue);
   const until = closed ? momentOf(issue?.completedAt) : now;
-  return since === null || until === null ? NOT_KNOWN : formatSpan(Math.max(0, until - since));
+  return since === null || until === null ? null : formatSpan(Math.max(0, until - since));
 }
 
 /** What stands in place of the steps when the issue has no times. The server sends them for a day after it closed. */
@@ -80,10 +89,10 @@ export function noStepTimes(issue: OpenedIssue, closed: boolean, now: number): s
   return closed && (closedAt === null || now - closedAt >= DAY) ? 'The step times of this issue are no longer kept.' : 'The times of its steps are not known.';
 }
 
-/** "open 1d 4h"; "was open 1d 4h" of a closed issue; "open: not known". */
-export function openWords(issue: OpenedIssue, closed: boolean, now: number): string {
+/** "open 1d 4h"; "was open 1d 4h" of a closed issue; `null`: not known. */
+export function openWords(issue: OpenedIssue, closed: boolean, now: number): string | null {
   const time = openTime(issue, closed, now);
-  return `${closed ? 'was open' : 'open'}${time === NOT_KNOWN ? ':' : ''} ${time}`;
+  return time === null ? null : `${closed ? 'was open' : 'open'} ${time}`;
 }
 
 const STEPS: readonly IssueStep[] = ['plan', 'start', 'build', 'review', 'tests', 'merge', 'restart', 'closing'];
@@ -142,16 +151,20 @@ export function longestStep(rows: readonly StepRow[]): StepRow | undefined {
   return rows.filter((row) => row.kind === 'time').reduce<StepRow | undefined>((best, row) => (best && best.ms >= row.ms ? best : row), undefined);
 }
 
-/** "61% of it waiting. Longest: ...": what the known times say together; null when no time is known. */
-export function stepsSentence(rows: readonly StepRow[]): string | null {
+/**
+ * "61% of it waiting. Longest: ...": what the known times say together; null when no time is known.
+ * `presentNotKnown`: the caller says already that the begin of the present step is not known.
+ */
+export function stepsSentence(rows: readonly StepRow[], presentNotKnown: boolean): string | null {
   const longest = longestStep(rows);
   const total = rows.reduce((sum, row) => sum + row.ms, 0);
   if (!longest || total <= 0) return null;
   const waiting = rows.reduce((sum, row) => sum + (WORK_STEPS.has(row.step) ? 0 : row.ms), 0);
   const name = STEP_NAMES[longest.step];
   // Without the time of the build a share of waiting would be wrong.
-  if (rows.some((row) => row.step === 'build' && row.kind === 'not-known')) {
-    return `The time to build it is not known. Longest of the other steps: ${name.charAt(0).toLowerCase()}${name.slice(1)}, ${formatSpan(longest.ms)}.`;
+  const build = rows.find((row) => row.step === 'build');
+  if (build?.kind === 'not-known') {
+    return `${build.present && presentNotKnown ? '' : 'The time to build it is not known. '}Longest of the other steps: ${name.charAt(0).toLowerCase()}${name.slice(1)}, ${formatSpan(longest.ms)}.`;
   }
   return `Worked on for ${formatSpan(total)}, ${Math.round((waiting / total) * 100)}% of it waiting. `
     + `Longest: ${name.charAt(0).toLowerCase()}${name.slice(1)}, ${formatSpan(longest.ms)}.`;
@@ -170,9 +183,10 @@ export interface IssueMoments {
   openSince: number | null;
 }
 
-export function issueMoments(issueId: string, derived: DerivedIssueState | undefined, issue: Issue | undefined): IssueMoments {
-  const inStep = derived !== undefined && !NO_STEP.has(derived.state);
-  return { issueId, stateSince: inStep ? presentSpan(derived.times)?.from ?? null : null, openSince: openSince(issue) };
+/** `since`: as in `stateTime`, so that a row is sorted by the time it shows. */
+export function issueMoments(issueId: string, derived: DerivedIssueState | undefined, issue: Opened | undefined, since?: number | null): IssueMoments {
+  const began = !derived || inNoStep(derived) ? null : presentSpan(derived.times)?.from ?? null;
+  return { issueId, stateSince: since === undefined ? began : since, openSince: openSince(issue) };
 }
 
 const numberOf = (issueId: string) => Number(/\d+$/.exec(issueId)?.[0] ?? 0);

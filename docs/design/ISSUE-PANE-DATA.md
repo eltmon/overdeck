@@ -64,6 +64,7 @@ Source: `ProjectFeature` (`ProjectNode.tsx:48`), `ReviewStatusData`, `IssueCheck
 | `isShadow` | `Boolean` | `false` |
 | `isRally` | `Boolean` | `false` |
 | `childCount` / `completedCount` / `inProgressCount` | `Integer` | `28` / `19` / `1` (epics only) |
+| `createdAt` | `String` (ISO) | `2026-04-07T07:00:00Z`; absent while the tracker's row is not known |
 
 ### 1.2 Phase pill (derived)
 

@@ -473,7 +473,7 @@ describe('ProjectOverview', () => {
       expect(row2).toHaveAttribute('data-lane', 'review');
       expect(within(row2).getByText('In review')).toBeInTheDocument();
       expect(row2.querySelector('[data-cell="status"]')).toHaveTextContent('In review: PR #5127 · checks green');
-      expect(row2.querySelector('[data-cell="age"]')).toHaveTextContent('not known');
+      expect(row2.querySelector('[data-cell="age"]')).toBeEmptyDOMElement();
       expect(row2.getAttribute('title')).toMatch(/\nNo recorded activity$/);
       expect(row2.getAttribute('title')).not.toContain('spent');
     } finally {

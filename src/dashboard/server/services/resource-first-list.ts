@@ -125,6 +125,7 @@ export function buildFirstList({ signals, panes, isAgentSession, projectOf }: Fi
       hasState: false,
       isShadow: false,
       isRally: tracker?.source === 'rally',
+      createdAt: tracker?.createdAt,
       state: null,
       rawTrackerState: tracker?.rawTrackerState,
       resourceSources: [...(remote ? ['remote-agent' as const] : []), ...(local ? ['tmux' as const] : [])],

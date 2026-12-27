@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { DerivedIssueState } from '@overdeck/contracts';
-import type { Issue } from '../types';
 import { compareIssueTimes, formatSpan, isSlow, issueMoments, longestStep, openWords, stateTime, stepRows, type IssueTimeOrder } from './issueTimes';
 
 const MIN = 60_000;
@@ -35,6 +34,13 @@ describe('stateTime (PAN-7616)', () => {
     expect(stateTime(undefined, NOW)).toBeUndefined();
     expect(isSlow(null, 1)).toBe(false);
   });
+
+  it('is the time of the words when they say since when they hold, never strong (PAN-7647)', () => {
+    const slow = state({ times: { spans: [{ step: 'review', from: 0 }], usual: { review: 1 } } });
+    expect(stateTime(slow, NOW, NOW - 5 * MIN)).toEqual({ ms: 5 * MIN, slow: false });
+    expect(stateTime(slow, NOW, null)).toEqual({ ms: null, slow: false });
+    expect(stateTime(state({ state: 'backlog' }), NOW, NOW - MIN)).toEqual({ ms: MIN, slow: false });
+  });
 });
 
 describe('openWords (PAN-7616)', () => {
@@ -42,9 +48,9 @@ describe('openWords (PAN-7616)', () => {
   it.each([
     [{ createdAt }, false, 'open 1d 4h'],
     [{ createdAt, completedAt: new Date(NOW - 26 * HOUR).toISOString() }, true, 'was open 2h 0m'],
-    [{ createdAt }, true, 'was open: not known'],
-    [{ createdAt: '' }, false, 'open: not known'],
-    [undefined, false, 'open: not known'],
+    [{ createdAt }, true, null],
+    [{ createdAt: '' }, false, null],
+    [undefined, false, null],
   ])('%j, closed %s: %s', (issue, closed, text) => expect(openWords(issue, closed, NOW)).toBe(text));
 });
 
@@ -89,9 +95,18 @@ describe('compareIssueTimes (PAN-7616)', () => {
   });
 
   it('takes the moments from the derived state and the tracker', () => {
-    const issue = { createdAt: new Date(1_000).toISOString() } as Issue;
+    const issue = { createdAt: new Date(1_000).toISOString() };
     const derived = { issueId: 'PAN-1', state: 'working', times: { spans: [{ step: 'build', from: 7 }] } } as const;
     expect(issueMoments('PAN-1', derived, issue)).toEqual({ issueId: 'PAN-1', stateSince: 7, openSince: 1_000 });
     expect(issueMoments('PAN-1', { ...derived, state: 'closed' }, undefined)).toEqual({ issueId: 'PAN-1', stateSince: null, openSince: null });
+  });
+
+  it('sorts by the moment that the row shows (PAN-7647)', () => {
+    const derived = { issueId: 'PAN-1', state: 'working', times: { spans: [{ step: 'build', from: 7 }] } } as const;
+    const since = (...args: [DerivedIssueState, (number | null)?]) => issueMoments('PAN-1', args[0], undefined, args[1]).stateSince;
+    expect(since(derived, 9)).toBe(9);
+    expect(since(derived, null)).toBeNull();
+    // A part of it is merged: the row has no time in the state.
+    expect(since({ ...derived, mergedSlice: { number: 4, url: 'u' } })).toBeNull();
   });
 });

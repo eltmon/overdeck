@@ -324,7 +324,7 @@ Once an issue is closed and its branch merged, Overdeck's closed-issue reaper de
 
 ## How long each step takes
 
-Every issue row says how long the issue is in its present state and how long it is open. The hover card and the issue page show all steps: a bar with one part for each stay in a step, and the step that took longest. The issue page and the phone's issue sheet add a table:
+Every issue row says how long the issue is in its present state, when Overdeck knows it, and how long it is open. The hover card and the issue page show all steps: a bar with one part for each stay in a step, and the step that took longest. The issue page and the phone's issue sheet add a table:
 
 | Step | From | To |
 |---|---|---|
@@ -337,11 +337,22 @@ Every issue row says how long the issue is in its present state and how long it 
 | Waited for a restart | the merge | the running Overdeck has the change |
 | Waited to close | after the restart, or after the merge when no restart is needed | the issue closes |
 
+On a row the time belongs to the words beside it. Some words name something other than the step, so they count from their own moment:
+
+| Words | The time counts from |
+|---|---|
+| `Waiting: <conversation>` | the last turn of that conversation. When it works on another issue now, the row shows no time |
+| `Stalled: no agent since <date>` | the last known activity |
+| `Ready to close`, a parent on Home | the moment its last part closed. When Overdeck does not know the close date of every part, the row shows no time |
+| `Building: <conversation>` and `Planning` | the begin of that step. When the issue is still in another step, the row shows no time |
+
+**Longest in this state** sorts by the time that the row shows. A row without one comes last.
+
 An issue can be in a step more than once, for example when a review asks for changes. The table adds these stays together and counts the finished ones as **rounds**.
 
 **Usual** is the median time of one round in this project. It comes from merged issues of the last 7 days, and a step needs at least 5 finished rounds. With fewer the table says `too few finished issues`. When the present step takes more than twice its usual time, the time is set in the strong weight, on the rows too. It is a hint to look, not an error.
 
-**`not known`** means that Overdeck has no record of that moment. It never shows a guess or 0. This happens when a step began before Overdeck saw the issue, when a conversation or a later start began the work without a record, when work went around the pipeline (for example a branch that a person pushed), or when Overdeck could not read when the last test ended. The time the issue is open comes from the tracker, so it is known also then. When the time to build is not known, the sentence above the bar says so and names no share of waiting.
+**`not known`** means that Overdeck has no record of that moment. It never shows a guess or 0. This happens when a step began before Overdeck saw the issue, when a conversation or a later start began the work without a record, when work went around the pipeline (for example a branch that a person pushed), or when Overdeck could not read when the last test ended. A row leaves out the time in the present state then. The hover card, the issue page and the phone's issue sheet name it, and say that Overdeck did not record when the step began. The time the issue is open comes from the tracker, so it is known also then. When the time to build is not known, the sentence above the bar says so and names no share of waiting.
 
 The steps of a closed issue stay for 24 hours after it closed. Later the page says `The step times of this issue are no longer kept.`
 

@@ -113,15 +113,16 @@ export function PipelineSection({
           const node = nodeById.get(entry.feature.issueId.toUpperCase());
           const needsYou = needsYouIssueIds.has(entry.feature.issueId.toUpperCase());
           const issue = issueByIdentifier(issuesRaw, entry.feature.issueId);
+          const status = pipelineRowStatus(entry, needsYou, options, { issue, now });
           return {
             entry,
             needsYou,
-            status: pipelineRowStatus(entry, needsYou, options, { issue, now }),
+            status,
             // An issue in flight has left the line, so it has no number (PAN-6396).
             rank: node?.place === undefined && node && Number.isFinite(node.rank) ? node.rank : null,
             size: node?.size || null,
             score: node?.score ?? null,
-            moments: issueMoments(entry.feature.issueId, entry.derived, issue),
+            moments: issueMoments(entry.feature.issueId, entry.derived, issue ?? entry.feature, status.since),
           };
         });
       if (!isPickupOrder(sort)) {
@@ -204,6 +205,7 @@ export function PipelineSection({
                     testId="pipeline-row"
                     selected={feature.issueId === selectedIssueId}
                     tooltip={tooltip}
+                    opened={feature}
                     dataAttrs={{
                       'data-issue-id': feature.issueId,
                       'data-lane': group.key,

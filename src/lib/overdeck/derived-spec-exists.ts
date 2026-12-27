@@ -1,16 +1,17 @@
 /**
  * Whether an issue has a spec, for the derived issue state (`derived-issue-state.ts`),
  * which re-exports `specExistsFor`. Split out of that file to keep it under the
- * file-size ceiling. A spec counts in the local plan store of an operator-push issue
+ * file-size ceiling. `planFinalizedAt` says when the plan was finalized. A spec counts in the local plan store of an operator-push issue
  * (PAN-7128), in the issue workspace's plan home, and in the main checkout's.
  */
 import { existsSync } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { findSpecByIssue } from '../xbrief/io.js';
 import { parseXBriefFilename } from '../xbrief/lifecycle.js';
+import { localPlanSpecPath } from '../xbrief/local-plan-store.js';
 import { localPlanSpecExists } from './derived-operator-push.js';
 
 /**
@@ -33,18 +34,18 @@ export function specExistsFor(issueId: string, projectPath: string): boolean {
 
 /** A folder that changed this recently may change again without a new mtime, so its listing is not kept. */
 const SPEC_LISTING_SETTLE_MS = 2_000;
-const specListings = new Map<string, { mtimeMs: number; ids: ReadonlySet<string> }>();
+const specListings = new Map<string, { mtimeMs: number; ids: ReadonlyMap<string, string> }>();
 
 /**
- * PAN-6480: upper-case ids with a spec in `<planHome>/.pan/specs/`, from one async listing.
+ * PAN-6480: upper-case ids with a spec in `<planHome>/.pan/specs/` and the file's name, from one async listing.
  * PAN-7176: kept until the folder's mtime changes. A spec added, removed or renamed changes it.
  */
-export async function listSpecIssues(root: string): Promise<ReadonlySet<string>> {
+export async function listSpecIssues(root: string): Promise<ReadonlyMap<string, string>> {
   const { specsDir } = getProjectPanPaths(root);
   const mtimeMs = await stat(specsDir).then((info) => info.mtimeMs, () => null);
   if (mtimeMs === null) {
     specListings.delete(specsDir);
-    return new Set();
+    return new Map();
   }
   const kept = specListings.get(specsDir);
   if (kept?.mtimeMs === mtimeMs) return kept.ids;
@@ -54,13 +55,16 @@ export async function listSpecIssues(root: string): Promise<ReadonlySet<string>>
   return ids;
 }
 
-async function readSpecIssues(specsDir: string): Promise<Set<string>> {
+/** An issue with several specs has the newest one: the names begin with their date. One without a date counts only alone; it sorts last. */
+async function readSpecIssues(specsDir: string): Promise<Map<string, string>> {
   const filenames = await readdir(specsDir).catch(() => [] as string[]);
-  const ids = new Set<string>();
-  for (const filename of filenames) {
+  const ids = new Map<string, string>();
+  for (const filename of filenames.sort()) {
     const parts = parseXBriefFilename(filename);
-    if (parts) { ids.add(parts.issueId.toUpperCase()); continue; }
-    if (filename.toLowerCase().endsWith('.xbrief.json')) ids.add(filename.slice(0, -'.xbrief.json'.length).toUpperCase());
+    if (parts) { ids.set(parts.issueId.toUpperCase(), filename); continue; }
+    if (!filename.toLowerCase().endsWith('.xbrief.json')) continue;
+    const id = filename.slice(0, -'.xbrief.json'.length).toUpperCase();
+    if (!ids.has(id)) ids.set(id, filename);
   }
   return ids;
 }
@@ -68,4 +72,42 @@ async function readSpecIssues(specsDir: string): Promise<Set<string>> {
 /** `specExistsFor`'s workspace half, for a workspace the batch saw on disk. */
 export async function specExistsInWorkspace(workspacePath: string, issueId: string): Promise<boolean> {
   return localPlanSpecExists(issueId) || (await listSpecIssues(workspacePath)).has(issueId.toUpperCase());
+}
+
+const finalizedMoments = new Map<string, { mtimeMs: number; at: number | null }>();
+
+/**
+ * PAN-7647: when the issue's plan was finalized, in epoch ms; null when its spec does not say. The local plan store comes
+ * first, then `roots` in their order, and the first spec found is the one that counts. A spec is read again after it changed.
+ */
+export async function planFinalizedAt(issueId: string, roots: readonly string[]): Promise<number | null> {
+  const path = await specPathOf(issueId, roots);
+  if (path === null) return null;
+  const mtimeMs = await stat(path).then((info) => info.mtimeMs, () => null);
+  if (mtimeMs === null) return null;
+  const kept = finalizedMoments.get(path);
+  if (kept?.mtimeMs === mtimeMs) return kept.at;
+  const at = await readFile(path, 'utf-8').then(finalizedMoment).catch(() => null);
+  finalizedMoments.set(path, { mtimeMs, at });
+  return at;
+}
+
+async function specPathOf(issueId: string, roots: readonly string[]): Promise<string | null> {
+  if (localPlanSpecExists(issueId)) return localPlanSpecPath(issueId);
+  for (const root of roots) {
+    const filename = (await listSpecIssues(root)).get(issueId.toUpperCase());
+    if (filename) return join(getProjectPanPaths(root).specsDir, filename);
+  }
+  return null;
+}
+
+/**
+ * `pan plan finalize` stamps `plan.updated` and raises the sequence to 2 or more. Every later status stamps it again, and
+ * at sequence 1 the planning agent typed it by hand, so only a proposed plan from 2 on carries the finalize moment.
+ */
+function finalizedMoment(json: string): number | null {
+  const { plan } = JSON.parse(json) as { plan: { status?: unknown; sequence?: unknown; updated?: unknown } };
+  if (plan.status !== 'proposed' || typeof plan.sequence !== 'number' || plan.sequence < 2 || typeof plan.updated !== 'string') return null;
+  const at = Date.parse(plan.updated);
+  return Number.isNaN(at) ? null : at;
 }

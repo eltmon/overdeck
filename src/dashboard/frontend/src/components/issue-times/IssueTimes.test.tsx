@@ -104,9 +104,47 @@ describe('IssueTimes (PAN-7616)', () => {
     expect(screen.getByTestId('issue-times-summary')).toHaveTextContent('Open 2d 4h. The times of its steps are not known.');
     unknown.unmount();
     show({ times: { spans: [{ step: 'merge', from: null }] }, state: 'ready' });
-    expect(screen.getByTestId('issue-times-summary')).toHaveTextContent(/^Open 2d 4h\.$/);
+    expect(screen.getByTestId('issue-times-summary')).toHaveTextContent(/^Open 2d 4h\. Overdeck did not record when the present step began\.$/);
     expect(cells('merge')).toEqual(['Waited for the merge (now)', 'not known', '', 'too few finished issues']);
     expect(screen.getByRole('img')).toHaveAccessibleName('Time in each step: Waited for the merge (now) not known');
+  });
+
+  it('says once that the begin of the present step is not known, and why (PAN-7647)', () => {
+    const planned: Partial<DerivedIssueState> = { state: 'planned', times: { spans: [{ step: 'start', from: null }] } };
+    const card = show(planned, {}, false);
+    expect(screen.getByTestId('issue-times').textContent).toBe('Open 2d 4h. Time in the present step: not known. Overdeck did not record when it began.');
+    card.unmount();
+    show(planned);
+    expect(screen.getByTestId('issue-times-summary').textContent).toBe('Open 2d 4h. Overdeck did not record when the present step began.');
+    expect(cells('start').slice(0, 2)).toEqual(['Waited for a start (now)', 'not known']);
+  });
+
+  it('says it once of a build that began without a record, after a step it knows (PAN-7647)', () => {
+    const [plan] = stays([['plan', 30], ['start', 60]]);
+    const building: Partial<DerivedIssueState> = { state: 'working', times: { spans: [plan!, { step: 'build', from: null }] } };
+    const card = show(building, {}, false);
+    expect(screen.getByTestId('issue-times').textContent).toBe(
+      'Open 2d 4h. Time in the present step: not known. Overdeck did not record when it began. Longest of the other steps: planned, 30m.',
+    );
+    card.unmount();
+    const page = show(building);
+    expect(screen.getByTestId('issue-times-summary').textContent).toBe('Open 2d 4h. Overdeck did not record when the present step began. Longest of the other steps: planned, 30m.');
+    expect(cells('build').slice(0, 2)).toEqual(['Built (now)', 'not known']);
+    page.unmount();
+    // In a later step the sentence is about the build, which is another gap.
+    show({ times: { spans: [plan!, ...stays([['review', 10]], true)] } }, {}, false);
+    expect(screen.getByTestId('issue-times').textContent).toBe('Open 2d 4h. The time to build it is not known. Longest of the other steps: planned, 30m.');
+  });
+
+  it('says that the open time is not known of an issue it has, and nothing before it has the issue (PAN-7647)', () => {
+    const undated = show({ state: 'backlog' }, { createdAt: '' });
+    expect(screen.getByTestId('issue-times').textContent).toBe('Open: not known.');
+    undated.unmount();
+    const closed = show({ state: 'closed' });
+    expect(screen.getByTestId('issue-times-summary')).toHaveTextContent(/^Was open: not known\. The step times/);
+    closed.unmount();
+    show({ state: 'backlog' }, { identifier: 'PAN-2' });
+    expect(screen.getByTestId('issue-times').textContent).toBe('');
   });
 
   it('has no step to speak of in the backlog, and no table on the hover card', () => {

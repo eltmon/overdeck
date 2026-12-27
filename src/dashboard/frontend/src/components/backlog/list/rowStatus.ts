@@ -30,6 +30,8 @@ export interface RowStatus {
   action?: RowAction;
   /** PAN-7562: `rest` is ": " and this link's text; the row then draws the link. */
   link?: { text: string; href: string };
+  /** PAN-7647: since when the headline holds, when that is not the begin of the present step; null: not known. */
+  since?: number | null;
 }
 
 /**
