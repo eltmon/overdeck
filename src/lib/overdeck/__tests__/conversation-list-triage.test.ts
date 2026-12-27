@@ -1,4 +1,4 @@
-/** PAN-4639 WI-3: the list enrichment carries settledAt/settleReason/snoozedUntil. */
+/** PAN-4639 WI-3: the list enrichment carries settledAt/settleReason/snoozedUntil. PAN-7562: and workedIssues. */
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +16,8 @@ vi.mock('../conversation-liveness.js', async (importOriginal) => ({
   listLiveConversationSessions: vi.fn(async () => new Set<string>()),
   conversationHarnessAlive: vi.fn(async () => false),
 }));
+const workedIssues = vi.hoisted(() => vi.fn(async () => new Map<string, unknown>()));
+vi.mock('../worked-issues.js', () => ({ readWorkedIssues: workedIssues }));
 
 const { closeOverdeckDatabase } = await import('../infra.js');
 const { createConversation } = await import('../conversations.js');
@@ -59,5 +61,26 @@ describe('conversation list triage enrichment (PAN-4639 WI-3)', () => {
     const rows = (await getEnrichedConversationList(500, 0)) as Array<Record<string, unknown>>;
     const row = rows.find((r) => r.name === 'conv-untouched');
     expect(row).toMatchObject({ settledAt: null, settleReason: null, snoozedUntil: null });
+  });
+});
+
+describe('conversation list worked issues (PAN-7562)', () => {
+  it('puts the worked issues on the row that has any, and still returns every row when the read fails', async () => {
+    createConversation({ name: 'conv-builder', tmuxSession: 'conv-builder', cwd: TEST_HOME, workspaceId: null });
+    createConversation({ name: 'conv-other', tmuxSession: 'conv-other', cwd: TEST_HOME, workspaceId: null });
+    const worked = [{ issueId: 'PAN-1', at: new Date(5_000).toISOString(), by: 'commits' }];
+    const read = async () => {
+      invalidateConversationListEnrichmentCache();
+      const rows = (await getEnrichedConversationList(500, 0)) as Array<Record<string, unknown>>;
+      return ['conv-builder', 'conv-other'].map((name) => rows.find((row) => row.name === name)!);
+    };
+
+    workedIssues.mockResolvedValueOnce(new Map([['conv-builder', worked]]));
+    const [builder, other] = await read();
+    expect(builder!.workedIssues).toEqual(worked);
+    expect(other).not.toHaveProperty('workedIssues');
+
+    workedIssues.mockRejectedValueOnce(new Error('no projects.yaml'));
+    for (const row of await read()) expect(row).not.toHaveProperty('workedIssues');
   });
 });

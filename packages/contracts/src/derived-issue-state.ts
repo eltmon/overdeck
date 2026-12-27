@@ -222,6 +222,16 @@ export const DerivedIssueState = Schema.Struct({
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
 
+/**
+ * PAN-7562: an issue that a conversation worked on. `at` is the ISO time of the
+ * newest evidence, `by` its strongest kind, in the order of the union.
+ */
+export interface WorkedIssue {
+  issueId: string
+  at: string
+  by: "commits" | "pull-request" | "issue"
+}
+
 export const ISSUE_STATES: readonly IssueState[] = [
   "backlog",
   "parked",
