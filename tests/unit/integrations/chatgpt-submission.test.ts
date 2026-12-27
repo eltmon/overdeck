@@ -6,6 +6,8 @@ import { SHARED_MCP_URL } from '../../../packages/contracts/src/mcp-relay.ts';
 // PAN-6244 WI-6: the OpenAI plugin directory submission material. Each portal field is a
 // `### <Field>` heading followed by one fenced `text` block, as in integrations/claude/SUBMISSION.md.
 const submission = readFileSync(new URL('../../../integrations/chatgpt/SUBMISSION.md', import.meta.url), 'utf-8');
+// PAN-7694: the policy text moved to docs/legal/privacy.md; the submission file only links to it.
+const privacy = readFileSync(new URL('../../../docs/legal/privacy.md', import.meta.url), 'utf-8');
 const plugin = JSON.parse(readFileSync(new URL('../../../integrations/chatgpt/plugin.json', import.meta.url), 'utf-8')) as {
   extensions: {
     'com.openai': {
@@ -61,7 +63,7 @@ describe('integrations/chatgpt/SUBMISSION.md (PAN-6244)', () => {
   });
 
   it('the privacy policy text says what overdeck.ai can and cannot read, with a contact', () => {
-    const privacy = section('Privacy policy text');
+    expect(section('Privacy policy text')).toContain('docs/legal/privacy.md');
     for (const text of ['mcp.overdeck.ai', 'can read', 'cannot read', 'https://overdeck.ai/support']) {
       expect(privacy, text).toContain(text);
     }
@@ -69,7 +71,6 @@ describe('integrations/chatgpt/SUBMISSION.md (PAN-6244)', () => {
 
   // PAN-7088: 5 minutes is how long the code works, not how long its row (and the email in it) is stored.
   it('the privacy policy text does not give the code validity as the email retention', () => {
-    const privacy = section('Privacy policy text');
     expect(privacy).not.toMatch(/at most (5|five) minutes/i);
     expect(privacy).not.toContain('Sign-in codes: 5 minutes');
     for (const text of ['The code works for 5 minutes', 'an hourly cleanup deletes them', 'restore history']) {

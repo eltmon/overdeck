@@ -26,10 +26,9 @@ credentials go only into the portal's form.
 ## Prerequisites (operator)
 
 1. **Publish the privacy policy at `https://overdeck.ai/privacy`.** It answered
-   404 on 2026-12-07. Publish the text from "Privacy policy text" below in the
-   `eltmon/overdeck-landing` repo.
+   404 on 2026-12-07. The text is `docs/legal/privacy.md`.
 2. **Publish terms of service at `https://overdeck.ai/terms`.** It answered 404
-   on 2026-12-07.
+   on 2026-12-07. The text is `docs/legal/terms.md`.
 3. **The gateway is deployed.** Follow `docs/MCP-RELAY.md`, "Gateway deploy".
    Then `curl -s https://mcp.overdeck.ai/.well-known/oauth-authorization-server`
    prints `"issuer":"https://mcp.overdeck.ai"`.
@@ -266,48 +265,5 @@ never in this file or the package.
 
 ## Privacy policy text
 
-Paste this text at `https://overdeck.ai/privacy`.
-
-```text
-Overdeck privacy policy
-
-Who we are
-Overdeck is an open-source orchestrator for AI coding agents. It runs on your own computer. The overdeck.ai services (the account service, the relay and the shared address mcp.overdeck.ai) are run by Overdeck. Contact: https://overdeck.ai/support
-
-What the Overdeck app keeps on your computer
-Your projects, conversations, agent transcripts and settings stay on your computer. Overdeck does not upload them to overdeck.ai.
-
-What overdeck.ai stores
-- Your overdeck.ai account: your GitHub numeric id and login, timestamps, the access grants on your account, and records of your signed-in devices. Device tokens are stored only as hashes, never as the tokens themselves.
-- Your email address, when you sign in through the shared address mcp.overdeck.ai. We read it from GitHub at sign-in. The account service stores it with a one-time sign-in code. The code works for 5 minutes, and using it deletes both. If you do not finish the sign-in, an hourly cleanup deletes them after the code expires, normally within about an hour. The shared address also holds the email in memory, never on disk, to finish the sign-in. After a sign-in, the email is inside the sign-in's sealed tokens, which the assistant app you connected holds, and it is passed to that app as the sign-in's email.
-- Relay log lines: the route, the status, the duration, byte counts, the outcome, the machine's hostname and your account id. A log line never holds a request or response body, a token, an email address, an IP address, a query string or a header value.
-
-What overdeck.ai can read
-When an assistant such as ChatGPT connects through the shared address mcp.overdeck.ai, overdeck.ai can read everything in the MCP requests and responses that go through it. It reads them in transit only and never stores them.
-overdeck.ai cannot read traffic to a machine's own address (<label>.mcp.overdeck.ai). There, the encryption ends on your computer, and the relay sees only the hostname, the connecting IP address, timing and byte counts.
-
-Anonymous telemetry
-The Overdeck app sends anonymous product-usage and error telemetry. It never sends code, prompts, terminal content, email addresses or credentials.
-
-Why we use this data
-To sign you in, to route requests to the machine you chose, to enforce abuse limits, and to improve the product through anonymous telemetry.
-
-Who receives it
-- Fly.io hosts the relay and the shared address.
-- Cloudflare hosts the account service.
-- GitHub signs you in.
-- The assistant app you connect (for example ChatGPT) receives the data its requests ask for, and the email of a sign-in through the shared address.
-- PostHog receives the anonymous telemetry.
-
-How long we keep it
-Sign-in codes: each expires within 15 minutes. A code is deleted when it is used, or by an hourly cleanup after it expires. The email stored with a shared-address sign-in code is deleted with it.
-Account data: until you delete your account.
-Restore history: Cloudflare keeps a restore history of the account database, from which a deleted row can be recovered for up to 30 days.
-Conversation data stays on your computer.
-
-Your choices
-- Turn off "Reachable through mcp.overdeck.ai" in Settings → Anywhere to take your machine off the shared address.
-- End any sign-in under Settings → Anywhere → Sign-ins.
-- Turn off telemetry in Settings → Telemetry.
-- Delete your account on your overdeck.ai account page.
-```
+The text is in [docs/legal/privacy.md](../../docs/legal/privacy.md), the source
+of `https://overdeck.ai/privacy`. `docs/legal/EVIDENCE.md` says how to change it.

@@ -156,6 +156,23 @@
       "hint": "Install through node scripts/ci/install-deps.mjs bun (or npm), which retries a transient registry failure. Take ripgrep and Chromium from ./.github/actions/ripgrep and ./.github/actions/chromium; write an action like them for another tool, or add a row with its reason to EXCEPTIONS in tests/unit/scripts/workflow-downloads.test.ts (docs/BUILD.md, 'Downloads and checkouts in CI'). Then commit."
     },
     {
+      "id": "legal-pages",
+      "description": "The privacy policy and the terms match the stored tables and time limits of the hosted services (tests/unit/docs/legal-pages.test.ts)",
+      "paths": [
+        "docs/legal/**",
+        "services/account/migrations/**",
+        "services/account/src/maintenance.ts",
+        "services/account/src/deletion.ts",
+        "services/connect/src/directory-store.ts",
+        "services/connect/src/inbox.ts",
+        "services/connect/src/integrations/**",
+        "services/share/src/room-state.ts",
+        "packages/contracts/src/connect.ts"
+      ],
+      "command": "npx vitest run tests/unit/docs/legal-pages.test.ts",
+      "hint": "A new stored table, field or time limit also changes the public text. Update docs/legal/privacy.md and its rows in docs/legal/EVIDENCE.md, which also says how the changed text gets onto overdeck.ai (the operator approves it first). Then commit."
+    },
+    {
       "id": "related-tests",
       "description": "The changed test files and the tests nearest to the changed files pass (at most 100 per suite, PAN-7337)",
       "paths": ["src/**", "packages/**", "tests/**", "scripts/**", "sync-sources/**", "services/**", "evals/**", "integrations/**", "apps/**", "vitest.config.ts"],
