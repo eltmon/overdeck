@@ -21,6 +21,21 @@
       "id": "D3",
       "summary": "No changelog entry: nothing a user sees changes.",
       "recordedAt": "2026-12-27T00:21:42Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The request limit of the App calls ends a stack too, so withGitHubTimeout remembers its callers as getPrFacts does. Up to 16 names instead of 10: with the names in between back, the asker of an App read inside getPrFacts would otherwise fall off the end. Found by the review of 55067277.",
+      "recordedAt": "2026-12-27T00:42:00Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A frame in node_modules counts as Overdeck's own when its package is @overdeck/core, because an installed Overdeck lives there. Found by the review of 55067277.",
+      "recordedAt": "2026-12-27T00:42:00Z"
+    },
+    {
+      "id": "D6",
+      "summary": "The read that repeats every 120 seconds is PAN-7484.",
+      "recordedAt": "2026-12-27T00:42:00Z"
     }
   ],
   "hazards": [

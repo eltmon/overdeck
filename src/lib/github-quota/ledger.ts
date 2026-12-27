@@ -136,12 +136,6 @@ interface PreparedLedgerAppend {
   nowMs: number;
 }
 
-/** On the way of every call, so they say nothing about who asked. */
-const DOOR_FUNCTIONS: ReadonlySet<string> = new Set([
-  'prepareLedgerAppend', 'enqueueLedgerAppend', 'queueLedgerEntry', 'appendLedgerEntry', 'runGh', 'gitHubNetworkCall',
-  'recordGitHubRefusal', 'recordRestResponse', 'appRestFetch', 'finishAppRestCall', 'recordPatResponse', 'recordOctokitPage', 'recordOctokitFailure',
-]);
-
 /**
  * Stamp `ts`/`pid` and resolve the target directory and file synchronously,
  * at call time, so a queued append lands in the home and hour that were
@@ -150,7 +144,7 @@ const DOOR_FUNCTIONS: ReadonlySet<string> = new Set([
 function prepareLedgerAppend(input: LedgerEntryInput): PreparedLedgerAppend | null {
   try {
     const nowMs = Date.now();
-    const at = input.kind === 'call' ? callSite(DOOR_FUNCTIONS) : undefined;
+    const at = input.kind === 'call' ? callSite() : undefined;
     const entry: LedgerEntry = { ...input, ...(at === undefined ? {} : { at }), ts: input.ts ?? new Date(nowMs).toISOString(), pid: input.pid ?? process.pid };
     const entryMs = Date.parse(entry.ts);
     const fileMs = Number.isFinite(entryMs) ? entryMs : nowMs;
