@@ -19,7 +19,10 @@
  * - `open-pr`: another pull request of the issue is open, or one that closes it.
  * - `open-branch`: a pushed branch of the issue has commits that no merged pull
  *   request holds. Squash merges leave a merged branch ahead of main for good,
- *   so "ahead of main" alone says nothing (PAN-7130).
+ *   so "ahead of main" alone says nothing (PAN-7130). Two kinds never hold
+ *   (PAN-7453): `evidence/<issue>` with nothing but the pictures its pull
+ *   request shows, and a branch whose whole content came in with a merged pull
+ *   request of the issue (`branch-content.ts`).
  * - `unreadable`: one of these reads failed. A failed read is never an answer.
  */
 import { backgroundExecFile } from '../background-exec.js';
@@ -30,14 +33,20 @@ import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
+import { branchContentIsMerged } from './branch-content.js';
 import { listClosingPullRequests, type ClosingPullRequestRef } from './dod-closing-pr.js';
 import type { LifecycleContext } from './types.js';
 import { throughGitDoor } from '../network/git-network.js';
+
+/** A pushed branch, its tip, and the checkout whose `origin` has it. */
+export interface HeldBranch { name: string; sha: string; repoPath: string }
 
 export interface CloseOutHold {
   kind: 'partial' | 'reopened' | 'open-pr' | 'open-branch' | 'unreadable';
   /** One sentence for the operator, naming the pull request or branch. */
   text: string;
+  /** Of an `open-branch` hold, for the message to its author (`leftover-branch-notice.ts`). */
+  branch?: HeldBranch;
 }
 
 export interface IssueRepository {
@@ -54,6 +63,8 @@ export interface CloseOutHoldDeps {
   readHistory: (github: NonNullable<LifecycleContext['github']>) => Promise<{ closedOutAt: number | null; reopenedAt: number | null }>;
   /** `git ls-remote --heads origin <pattern>` in the checkout. */
   listRemoteBranches: (repoPath: string, pattern: string) => Promise<string>;
+  /** Whether merging the commit into the last commit of one of the pull requests changes nothing. */
+  contentIsMerged: (repoPath: string, sha: string, pullRequests: readonly number[]) => Promise<boolean>;
   repositories: (ctx: LifecycleContext) => Promise<IssueRepository[]>;
   /** The issue's pull requests are a recorded set: member projects, or an adopted pull request. */
   hasMemberSet: (issueId: string) => boolean;
@@ -105,6 +116,7 @@ const defaultDeps: CloseOutHoldDeps = {
       () => backgroundExecFile('git', ['ls-remote', '--heads', 'origin', pattern], { cwd: repoPath, timeout: 30_000, ...(env ? { env } : {}) }));
     return stdout;
   },
+  contentIsMerged: branchContentIsMerged,
   repositories: defaultRepositories,
   hasMemberSet: (issueId) => hasRegisteredMembers(issueId) || adoptedHomePullRequest(issueId) !== null,
   issueBranch: reviewBranchFor,
@@ -141,15 +153,25 @@ export async function commitIsMerged(slug: string, sha: string, gh: CloseOutHold
   return ahead === '0';
 }
 
-async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[], closing: ClosingPullRequestRef[], deps: CloseOutHoldDeps): Promise<CloseOutHold[]> {
+type OwnMergedPullRequests = (slug: string) => Promise<PullRequestText[]>;
+
+/** The merged pull requests of the issue's own branch, asked once per repository. */
+function ownMergedPullRequests(issueId: string, deps: CloseOutHoldDeps): OwnMergedPullRequests {
+  const lists = new Map<string, Promise<PullRequestText[]>>();
+  return (slug) => {
+    let list = lists.get(slug);
+    if (!list) lists.set(slug, list = listPullRequests(slug, ['--state', 'merged', '--head', deps.issueBranch(issueId)], deps));
+    return list;
+  };
+}
+
+async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[], closing: ClosingPullRequestRef[], ownMerged: OwnMergedPullRequests, deps: CloseOutHoldDeps): Promise<CloseOutHold[]> {
   const { github, issueId } = ctx;
   if (!github || deps.hasMemberSet(issueId)) return [];
   const { closedOutAt, reopenedAt } = await deps.readHistory(github);
   const counts = (pr: { mergedAt?: string | null }) => closedOutAt === null || Date.parse(pr.mergedAt ?? '') > closedOutAt;
   const own: PullRequestText[] = [];
-  for (const { slug } of repositories) {
-    own.push(...await listPullRequests(slug, ['--state', 'merged', '--head', deps.issueBranch(issueId)], deps));
-  }
+  for (const { slug } of repositories) own.push(...await ownMerged(slug));
   const finishing = [
     ...closing.filter((ref) => ref.state === 'MERGED'),
     ...own.filter((pr) => isPlanPullRequestBody(pr.body, issueId) && !saysPartOfIssue(pr.body, issueId)),
@@ -189,7 +211,25 @@ async function closingPullRequests(ctx: LifecycleContext, repositories: IssueRep
   return (await deps.listClosingPullRequests(ctx.github)).filter((ref) => own.has(ref.repository.nameWithOwner.toLowerCase()));
 }
 
-async function openBranchHolds(ctx: LifecycleContext, repositories: IssueRepository[], openBranches: ReadonlySet<string>, deps: CloseOutHoldDeps): Promise<CloseOutHold[]> {
+const PICTURE_OR_RECORDING = /\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)$/i;
+
+/**
+ * Whether the commit's whole tree is pictures and recordings. Such a branch starts from a commit without a
+ * parent; one cut from main has the sources in its tree. A list that is cut short or not readable is a no.
+ */
+async function holdsOnlyPictures(slug: string, sha: string, gh: CloseOutHoldDeps['gh']): Promise<boolean> {
+  try {
+    const tree = JSON.parse(await gh(['api', `repos/${slug}/git/trees/${sha}?recursive=1`])) as { truncated?: boolean; tree?: Array<{ path: string; type: string }> };
+    const files = (tree.tree ?? []).filter(({ type }) => type !== 'tree');
+    return tree.truncated === false && files.length > 0 && files.every(({ path, type }) => type === 'blob' && PICTURE_OR_RECORDING.test(path));
+  } catch {
+    return false;
+  }
+}
+
+async function openBranchHolds(
+  ctx: LifecycleContext, repositories: IssueRepository[], openBranches: ReadonlySet<string>, mergedNumbers: (slug: string) => Promise<number[]>, deps: CloseOutHoldDeps,
+): Promise<CloseOutHold[]> {
   const holds: CloseOutHold[] = [];
   for (const { slug, path } of repositories) {
     for (const line of (await deps.listRemoteBranches(path, `*${ctx.issueId.toLowerCase()}*`)).split('\n')) {
@@ -197,9 +237,9 @@ async function openBranchHolds(ctx: LifecycleContext, repositories: IssueReposit
       const branch = ref?.replace(/^refs\/heads\//, '');
       // The pattern also matches PAN-71990 for PAN-7199. A branch with an open pull request is already named.
       if (!sha || !branch || !branchNamesIssue(branch, ctx.issueId) || openBranches.has(branch)) continue;
-      if (!await commitIsMerged(slug, sha, deps.gh)) {
-        holds.push({ kind: 'open-branch', text: `the pushed branch ${branch} has commits that are not merged` });
-      }
+      if (branch === `evidence/${ctx.issueId.toLowerCase()}` && await holdsOnlyPictures(slug, sha, deps.gh)) continue;
+      if (await commitIsMerged(slug, sha, deps.gh) || await deps.contentIsMerged(path, sha, await mergedNumbers(slug))) continue;
+      holds.push({ kind: 'open-branch', text: `the pushed branch ${branch} has commits that are not merged`, branch: { name: branch, sha, repoPath: path } });
     }
   }
   return holds;
@@ -223,11 +263,16 @@ export async function readCloseOutHolds(ctx: LifecycleContext, overrides: Partia
   const repositories = await read('the repositories of the issue', () => deps.repositories(ctx));
   if (!repositories) return holds;
   const closing = await read('which pull requests close the issue', () => closingPullRequests(ctx, repositories, deps));
-  if (closing) holds.push(...await read('the merged pull requests', () => partialHold(ctx, repositories, closing, deps)) ?? []);
+  const ownMerged = ownMergedPullRequests(ctx.issueId, deps);
+  if (closing) holds.push(...await read('the merged pull requests', () => partialHold(ctx, repositories, closing, ownMerged, deps)) ?? []);
   const open = await read('the open pull requests', () => openPullRequests(ctx, repositories, deps)) ?? [];
   const openNumbers = new Set([...open.map((pr) => pr.number), ...(closing ?? []).filter((ref) => ref.state === 'OPEN').map((ref) => ref.number)]);
   holds.push(...[...openNumbers].map((number): CloseOutHold => ({ kind: 'open-pr', text: `pull request #${number} of the issue is still open` })));
   const openBranches = new Set(open.map((pr) => pr.headRefName));
-  holds.push(...await read('the pushed branches of the issue', () => openBranchHolds(ctx, repositories, openBranches, deps)) ?? []);
+  const mergedNumbers = async (slug: string) => [...new Set([
+    ...(await ownMerged(slug)).map(({ number }) => number),
+    ...(closing ?? []).filter((ref) => ref.state === 'MERGED' && ref.repository.nameWithOwner.toLowerCase() === slug.toLowerCase()).map(({ number }) => number),
+  ])];
+  holds.push(...await read('the pushed branches of the issue', () => openBranchHolds(ctx, repositories, openBranches, mergedNumbers, deps)) ?? []);
   return holds;
 }

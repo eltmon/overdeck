@@ -98,10 +98,12 @@ describe('hygiene finding logic', () => {
     await run('commit', '--allow-empty', '-q', '-m', 'feature');
     await run('checkout', '-q', 'main');
     await run('merge', '-q', '--no-edit', 'feature/pan-1504');
+    // PAN-7453: the pictures the merged pull request shows; the clean-up never takes them, whatever GitHub lists.
+    await run('branch', 'evidence/pan-1504');
     const runner: HygieneRunner = {
       ...defaultHygieneRunner,
       async run(command, args, cwd) {
-        if (command === 'gh' && args[0] === 'pr') return JSON.stringify([{ number: 10, headRefName: 'feature/pan-1504', state: 'MERGED', mergedAt: '2026-01-01', url: 'https://example/10', isCrossRepository: false }]);
+        if (command === 'gh' && args[0] === 'pr') return JSON.stringify(['feature/pan-1504', 'evidence/pan-1504'].map((headRefName) => ({ number: 10, headRefName, state: 'MERGED', mergedAt: '2026-01-01', url: 'https://example/10', isCrossRepository: false })));
         if (command === 'gh') return '[]';
         return defaultHygieneRunner.run(command, args, cwd);
       },
@@ -112,8 +114,8 @@ describe('hygiene finding logic', () => {
     const report = await collectHygieneReport({ root, fixSafe: true, since: '0h' }, runner);
     expect(report.fixes.branchesDeleted).toEqual(['feature/pan-1504']);
     expect(statSync(join(root, '.git', 'config')).ino).toBe(configInode);
-    const { stdout } = await execFileAsync('git', ['branch', '--list', 'feature/pan-1504'], { cwd: root });
-    expect(stdout.trim()).toBe('');
+    const { stdout } = await execFileAsync('git', ['branch', '--list', '*/pan-1504'], { cwd: root });
+    expect(stdout.trim()).toBe('evidence/pan-1504');
   });
 
   it('the default runner sends gh through the metered door and execs other binaries directly', async () => {

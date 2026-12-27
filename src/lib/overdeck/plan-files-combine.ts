@@ -48,7 +48,7 @@ function combineBooks(id: string, base: OrderBook | null, local: OrderBook, upst
     const [was, mine, theirs] = [baseItems.get(issue), localItems.get(issue), upstreamItems.get(issue)];
     const addedTwice = !was && mine && theirs && isDeepStrictEqual(request(mine), request(theirs));
     const picked = addedTwice ? { value: theirs } : decide({ base: was, local: mine, upstream: theirs, earlier: valuesAt(earlierItems, (book) => book.get(issue)) });
-    if (!picked) return refused(`${issue} in order book ${id} was changed on both sides`);
+    if (!picked) return refused(`${issue} in order book ${id} was changed on both sides`, `the entry ${issue} in the order book ${id} was changed differently in two places`);
     if (picked.value) items.push(picked.value);
   }
 
@@ -64,10 +64,16 @@ function combineBooks(id: string, base: OrderBook | null, local: OrderBook, upst
       continue;
     }
     const picked = decide({ base: was[field], local: mine[field], upstream: theirs[field], earlier: valuesAt(earlierFields, (book) => book[field]) });
-    if (!picked) return refused(`"${field}" of order book ${id} was changed on both sides`);
+    if (!picked) return refused(`"${field}" of order book ${id} was changed on both sides`, `the ${field} of the order book ${id} ${field === 'settings' ? 'were' : 'was'} changed differently in two places`);
     if (picked.value !== undefined) fields[field] = picked.value;
   }
   return taken(fields as unknown as OrderBook);
+}
+
+/** What the operator calls the file. */
+function plainName(path: string): string {
+  if (path === SEQUENCE_PATH) return 'the backlog order';
+  return path.startsWith(ORDERS_DIR) && path.endsWith('.json') ? `the order book ${path.slice(ORDERS_DIR.length, -'.json'.length)}` : 'a planning file';
 }
 
 function parseBook(path: string, text: string | null): Combined<OrderBook | null> {
@@ -76,10 +82,10 @@ function parseBook(path: string, text: string | null): Combined<OrderBook | null
   try {
     value = JSON.parse(text);
   } catch {
-    return refused(`${path} is not valid JSON`);
+    return refused(`${path} is not valid JSON`, `${plainName(path)} cannot be read`);
   }
   const parsed = parseOrderBookJson(value);
-  return parsed.ok ? taken(parsed.book) : refused(`${path} is not a valid order book`);
+  return parsed.ok ? taken(parsed.book) : refused(`${path} is not a valid order book`, `${plainName(path)} cannot be read`);
 }
 
 const asFile = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
@@ -111,9 +117,9 @@ export async function combinePlanFile(path: string, versions: PlanFileVersions):
   }
   const picked = decide({ base, local, upstream, earlier: await historyOf((text) => text) });
   if (picked) return taken({ text: picked.value });
-  return refused(local === null || upstream === null
-    ? `${path} was deleted on one side and changed on the other`
-    : `${path} was changed on both sides`);
+  return local === null || upstream === null
+    ? refused(`${path} was deleted on one side and changed on the other`, `${plainName(path)} was deleted in one place and changed in the other`)
+    : refused(`${path} was changed on both sides`, `${plainName(path)} was changed differently in two places`);
 }
 
 function indexIds(text: string | null): string[] {
@@ -130,7 +136,7 @@ export function combineOrderIndex(
   try {
     ids = new Set([...indexIds(index.local), ...indexIds(index.upstream)]);
   } catch {
-    return refused(`${ORDERS_INDEX_PATH} is not a valid index`);
+    return refused(`${ORDERS_INDEX_PATH} is not a valid index`, 'the list of order books cannot be read');
   }
   const entries: OrderBookIndexEntry[] = [];
   for (const id of ids) {

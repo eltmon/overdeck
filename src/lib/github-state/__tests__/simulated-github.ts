@@ -35,6 +35,8 @@ export interface SimulatedRepository {
   issuesAt: string | null;
   issues?: SimulatedIssue[];
   head: { sha: string; rollup: string | null };
+  /** The id of `.github/workflows` on the default branch; null without the folder, `unsaid` when GitHub does not answer it. */
+  workflows?: string | null;
   /** Check runs by commit. The rollup of a commit is judged from these, advisory checks included. */
   checks: Record<string, SimulatedCheck[]>;
   /** A required status that nobody reports: GitHub rolls the commit up as expected, and has no row for it. */
@@ -233,6 +235,7 @@ export class SimulatedGitHub {
     return {
       issues: { nodes: newestIssueAt === null ? [] : [{ updatedAt: newestIssueAt }] },
       branch,
+      ...(repository.workflows === 'unsaid' ? {} : { workflows: repository.workflows === null ? null : { oid: repository.workflows ?? 'workflows-1' } }),
       ...(body.includes(' ci:ref(') ? { ci: { ...branch, name: /refs\/heads\/([^"]+)/.exec(body)![1] } } : {}),
       open: { totalCount: open.length, nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) },
       finished: { nodes: this.#sorted(repository, false).slice(0, page('finished')).map((pr) => this.#graphqlPr(repository, pr)) },

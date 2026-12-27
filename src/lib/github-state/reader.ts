@@ -28,7 +28,7 @@ import { withNetworkLane } from '../network/network-call.js';
 import { isLowData, onDataModeChange } from '../network/data-mode.js';
 import type { CheckRow } from '../ci/checks-rule.js';
 import { checksEtagKeys, listOpenPullRequests, MAX_LIST_PAGES, readCommitChecks, TOO_MANY_OPEN, type ListPage, type ReaderRequest } from './detail-reads.js';
-import { NO_ISSUES, type LocalAnswer, type LocalPullRequest } from './local-state.js';
+import { NO_ISSUES, type LocalAnswer, type LocalDefaultBranch, type LocalPullRequest } from './local-state.js';
 import type { GitHubReaderStatus, RepositoryView } from './local-view.js';
 import {
   askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, MAX_OPEN_PAGE, OPEN_PAGE_SPARE,
@@ -149,7 +149,7 @@ interface RepoState {
   confirmedAt: number | null;
   finishedAt: number | null;
   issuesChangedAt: LocalAnswer<string> | null;
-  defaultBranch: LocalAnswer<{ sha: string; checks: Rollup }> | null;
+  defaultBranch: LocalAnswer<LocalDefaultBranch> | null;
   defaultBranchName: string | null;
   failure: { reason: string; since: number } | null;
   /** Open in the store, but no longer open on GitHub: merged, closed or gone. */
@@ -721,7 +721,9 @@ export class GitHubStateReader {
     if (answer.defaultBranch?.rollup !== undefined) {
       const { sha, rollup } = answer.defaultBranch;
       if (sha !== state.defaultBranch?.value.sha || rollup !== state.defaultBranch.value.checks) this.#touch(repository);
-      state.defaultBranch = { value: { sha, checks: rollup }, confirmedAt: startedAt, restored: false };
+      const watched = this.#deps.ciBranch(repository);
+      const workflows = answer.workflows === undefined || (watched !== null && watched !== answer.defaultBranch.name) ? {} : { workflows: answer.workflows };
+      state.defaultBranch = { value: { sha, checks: rollup, ...workflows }, confirmedAt: startedAt, restored: false };
     }
     if (first && state.confirmedAt !== null) this.#touch(repository);
     state.view = null;

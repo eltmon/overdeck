@@ -3,7 +3,7 @@
  *
  * `buildNeedsYouList` in the contracts owns the rules; this module gives it what it needs. Ten of the
  * sources are the watched feeds of `needs-you-state.ts`. The others are read here: agents and issue
- * states, the Flywheel's requests, the Activity rows that need a person, and four status answers.
+ * states, the Flywheel's requests, the Activity rows that need a person, and five status answers.
  * They are a set of their own, because a feed that does not answer sends every page back to polling,
  * and one of these must never do that.
  *
@@ -42,6 +42,7 @@ import {
   type NeedsYouProjects,
   needsYouTick,
   type PendingInputSubject,
+  type PlanHomeDriftSnapshot,
   type PlanUsageSnapshot,
   subjectsBesideHold,
   type UsageLimitHoldSnapshot,
@@ -65,6 +66,7 @@ export interface NeedsYouInputs {
   flywheel: FlywheelNeedsYouRow[];
   diskAlert: DiskAlertSnapshot;
   harnessAutoUpdate: HarnessAutoUpdateSnapshot;
+  planHomeDrift: PlanHomeDriftSnapshot;
   githubApp: GitHubAppGap;
   planUsage: { snapshot: PlanUsageSnapshot | null; warnPercent: number };
 }
@@ -78,6 +80,7 @@ export const NEEDS_YOU_INPUT_ROUTES: Record<NeedsYouInputName, string | null> = 
   flywheel: '/api/flywheel/status',
   diskAlert: '/api/disk-alert',
   harnessAutoUpdate: '/api/harness-auto-update',
+  planHomeDrift: '/api/plan-homes/drift',
   githubApp: '/api/github/app',
   planUsage: '/api/plan-usage',
 };
@@ -128,6 +131,8 @@ const inputSources: Record<NeedsYouInputName, WatchedSource> = {
     everyMs: 60_000,
     read: async (): Promise<HarnessAutoUpdateSnapshot> => (await import('./harness-auto-update-service.js')).getHarnessAutoUpdateSnapshot(),
   },
+  // In memory, and read each time, so that a repair takes its item away at once.
+  planHomeDrift: { read: async (): Promise<PlanHomeDriftSnapshot> => (await import('./plan-home-drift-service.js')).planHomeDriftSnapshot() },
   githubApp: { everyMs: 60_000, read: async (): Promise<GitHubAppGap> => (await import('./github-app-check-service.js')).gitHubAppCheckSnapshot() },
   planUsage: {
     everyMs: 60_000,
@@ -225,6 +230,7 @@ export function createNeedsYouList(deps: NeedsYouListDeps) {
       backendRestart: feed<BackendRestartRecoverySnapshot>('backendRestart'),
       diskAlert: input('diskAlert'),
       harnessAutoUpdate: input('harnessAutoUpdate'),
+      planHomeDrift: input('planHomeDrift'),
       githubApp: input('githubApp'),
       planUsage: input('planUsage'),
       derived: input('issues'),

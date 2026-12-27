@@ -309,6 +309,7 @@ if (!isPeerDashboard) {
 }
 if (!isPeerDashboard) (await import('./services/stack-reclaim-service.js')).startStackReclaimService(); // PAN-5623
 if (!isPeerDashboard) (await import('./services/github-app-check-service.js')).startGitHubAppCheckService(); // PAN-6896
+if (!isPeerDashboard) (await import('./services/plan-home-drift-service.js')).startPlanHomeDriftService(); // PAN-7324
 if (!isPeerDashboard) (await import('./services/claude-account-sessions.js')).startClaudeAccountUseTriggers(); // PAN-6360
 
 // Enable demand-driven agent output capture. The poller starts only while an

@@ -182,7 +182,10 @@ export function productionAutoCloseOutDeps(
     },
     async readHolds(ctx) {
       const { readCloseOutHolds } = await import('../lifecycle/close-out-holds.js');
-      return withGitHubCaller('close-out', () => readCloseOutHolds(ctx));
+      const { tellAboutLeftoverBranches } = await import('../lifecycle/leftover-branch-notice.js');
+      const holds = await withGitHubCaller('close-out', () => readCloseOutHolds(ctx));
+      await tellAboutLeftoverBranches(ctx.issueId, holds); // PAN-7453
+      return holds;
     },
     async writeRefusal(issueId) {
       const { githubIssueWriteRefusal } = await import('../tracker/github-issue-write.js');

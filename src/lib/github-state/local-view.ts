@@ -4,14 +4,13 @@
  * three turn it into the same `GitHubLocalState` here.
  */
 import { firstAnswer } from '../network/first-answer.js';
-import type { GitHubLocalState, LocalAnswer, LocalPullRequest } from './local-state.js';
-import type { Rollup } from './pulse.js';
+import type { GitHubLocalState, LocalAnswer, LocalDefaultBranch, LocalPullRequest } from './local-state.js';
 
 export interface RepositoryView {
   open: LocalAnswer<LocalPullRequest[]> | null;
   finished: LocalAnswer<LocalPullRequest[]> | null;
   issuesChangedAt: LocalAnswer<string> | null;
-  defaultBranch: LocalAnswer<{ sha: string; checks: Rollup }> | null;
+  defaultBranch: LocalAnswer<LocalDefaultBranch> | null;
 }
 
 /** How current the reader's data is, for the operator. */
