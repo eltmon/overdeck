@@ -24,7 +24,6 @@
 1 src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx
 2 src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx
 8 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx
-4 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ResourceCluster.tsx
 3 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ResourcesGroup.tsx
 2 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/UatStackTreeGroup.tsx

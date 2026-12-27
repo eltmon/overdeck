@@ -1,0 +1,39 @@
+/* PAN-7480: the parts of the Issues pane that are not the issue row's own (command-deck.module.css). */
+.dot {
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 9999px;
+}
+
+.ring {
+  border: 1.5px solid var(--muted-foreground);
+}
+
+/* The issue ID starts under the title: the dot and its gap. */
+.words {
+  padding-left: 13px;
+}
+
+/* "Merged, nothing to do 6" and "Workspaces 1". */
+.line {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px 4px 9px;
+  font-size: 12px;
+  text-align: left;
+  color: var(--muted-foreground);
+}
+
+button.line:hover {
+  color: var(--foreground);
+}
+
+.empty {
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}

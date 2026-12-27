@@ -1,5 +1,5 @@
 /**
- * PAN-5293 WI-13: the left column's Issues section (ProjectNode frame variant).
+ * PAN-5293 WI-13: the left column's Issues section (PAN-7480 WI-4: the Issues pane).
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionNode } from '@overdeck/contracts';
 import { IssuesSection } from '../IssuesSection';
-import { reloadLeftLists, revealLeftList, useLeftLists } from '../../../lib/leftLists';
+import { chooseLeftList, reloadLeftLists, revealLeftList, useLeftLists } from '../../../lib/leftLists';
 import { useDashboardStore } from '../../../lib/store';
 import { usePlannedBacklogVisibility } from '../../../hooks/usePlannedBacklogVisibility';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
@@ -21,9 +21,6 @@ vi.mock('../deck/useIssueSessionActions', () => ({
 vi.mock('../../CommandDeck/ProjectMembershipBoundary', () => ({
   ProjectMembershipBoundary: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
-vi.mock('../../CommandDeck/ProjectCiChip', () => ({ ProjectCiChip: () => <span data-testid="ci-chip" /> }));
-vi.mock('../../CommandDeck/ProjectDeployChip', () => ({ ProjectDeployChip: () => <span data-testid="deploy-chip" /> }));
-vi.mock('../../CommandDeck/ProjectTree/ProjectIdentityChip', () => ({ ProjectIdentityChip: () => <span data-testid="identity-chip" /> }));
 vi.mock('../../CommandDeck/ProjectTree/FeatureItem', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../CommandDeck/ProjectTree/FeatureItem')>();
   return {
@@ -69,6 +66,7 @@ function renderSection({ projects = [project], registered = [{ key: 'alpha', nam
 beforeEach(() => {
   localStorage.clear();
   reloadLeftLists();
+  chooseLeftList('alpha', 'issues');
   handleSelectFeature.mockClear();
   usePlannedBacklogVisibility.setState({ showPlannedBacklog: true });
   useCommandDeckSelection.setState({ selectedFeature: null, selectedConversation: null });
@@ -118,18 +116,31 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
   it.each([null, '__all-projects__'])('with no single project shows one sentence and Workspaces, not an issue tree (%s)', (selectedProject) => {
     renderSection({ selectedProject });
     expect(screen.getByText('Pick a project to see its issues')).toBeInTheDocument();
-    expect(screen.queryByTestId('issues-section-toggle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('issues-controls')).not.toBeInTheDocument();
   });
 
-  it('shows the Issues header with the count and the project chips, and no new-conversation icon', () => {
+  it('has one control row outside the rows that scroll: three filters, + and the filter menu', () => {
     renderSection();
-    const header = screen.getByTestId('issues-section-toggle').parentElement!;
-    expect(within(header).getByText('Issues')).toBeInTheDocument();
-    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
-    expect(within(header).getByTestId('ci-chip')).toBeInTheDocument();
-    expect(within(header).getByTestId('deploy-chip')).toBeInTheDocument();
-    expect(within(header).getByTestId('identity-chip')).toBeInTheDocument();
+    const controls = screen.getByTestId('issues-controls');
+    expect(within(controls).getAllByRole('button').map((button) => button.textContent || button.getAttribute('aria-label')))
+      .toEqual(['Open', 'Needs you', 'Working', 'Start or create an issue', 'Filter issues']);
+    const scroller = screen.getByTestId('left-column-lower');
+    expect(scroller).not.toContainElement(controls);
+    expect(scroller).toContainElement(screen.getByTestId('issue-ALP-1'));
+    expect(scroller.children).toHaveLength(1);
     expect(screen.queryByLabelText(/New conversation in/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the chosen filter per project, also after a reload', () => {
+    const view = renderSection();
+    fireEvent.click(screen.getByTestId('issues-show-working'));
+    expect(screen.getByTestId('issues-show-working')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('issue-ALP-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('issue-ALP-3')).not.toBeInTheDocument();
+    view.unmount();
+    reloadLeftLists();
+    renderSection();
+    expect(screen.getByTestId('issues-show-working')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it.each([['with issues', [project]], ['without issues', []]])('the + opens Start an issue for the project %s (PAN-6887)', (_name, projects) => {
@@ -140,27 +151,25 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
     useStartIssueDialogStore.getState().close();
   });
 
-  it('shows no zero for a project that is not scanned yet, and its known issues when it has some (PAN-7251)', () => {
+  it('says that the list is loading, and shows the known issues when it has some (PAN-7251)', () => {
     const { unmount } = renderSection({ projects: [{ ...project, features: [], scan: 'waiting' }] });
-    expect(screen.getByTestId('issues-section-count')).toHaveTextContent(/^–$/);
     expect(screen.getByText(/^Loading issues\./)).toBeInTheDocument();
-    expect(screen.queryByText('(no active features)')).toBeNull();
+    expect(screen.queryByText('No open issues')).toBeNull();
     unmount();
 
     const failed = renderSection({ projects: [{ ...project, features: [], scan: 'failed' }] });
-    expect(screen.getByTestId('issues-section-count')).toHaveTextContent(/^–$/);
     expect(screen.getByText(/could not be read/)).toBeInTheDocument();
     failed.unmount();
 
     const some = renderSection({ projects: [{ ...project, scan: 'waiting' }] });
-    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
+    expect(screen.getByTestId('issue-ALP-1')).toBeInTheDocument();
     expect(screen.queryByTestId('issues-kept')).toBeNull();
     some.unmount();
 
     renderSection({ projects: [{ ...project, scan: 'waiting', keptAt: new Date(new Date().setHours(6, 12, 0, 0)).toISOString() }] });
-    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
-    expect(screen.getByTestId('issues-kept')).toHaveTextContent(/^· 06:12$/);
+    expect(screen.getByTestId('issues-kept')).toHaveTextContent(/^as of 06:12$/);
     expect(screen.getByTestId('issues-kept')).toHaveAttribute('title', 'as of 06:12, being checked');
+    expect(screen.getByTestId('left-column-lower')).not.toContainElement(screen.getByTestId('issues-kept'));
   });
 
   it('shows no + for a project that is not registered', () => {
@@ -171,51 +180,33 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
   it('filters to failed sessions and hides spec-only planned issues', () => {
     renderSection();
     fireEvent.click(screen.getByTestId('issues-filter'));
+    expect(screen.getByRole('group', { name: 'Agents' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Failed' }));
-    expect(screen.getByTestId('issues-filter')).toHaveTextContent('Filter: Failed');
+    expect(screen.getByTestId('issues-filter')).toHaveAccessibleName('Filter issues, now Agents: Failed');
+    expect(screen.getByTestId('issues-filter-dot')).toBeInTheDocument();
     expect(screen.getByTestId('issue-ALP-2')).toBeInTheDocument();
     expect(screen.queryByTestId('issue-ALP-1')).not.toBeInTheDocument();
-    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('1');
 
     fireEvent.click(screen.getByTestId('issues-filter'));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'All' }));
-    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
+    expect(screen.queryByTestId('issues-filter-dot')).not.toBeInTheDocument();
+    expect(screen.getByTestId('issue-ALP-3')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('issues-filter'));
     fireEvent.click(screen.getByTestId('planned-backlog-toggle'));
     expect(screen.queryByTestId('issue-ALP-3')).not.toBeInTheDocument();
-    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('2');
+  });
+
+  it('closes its menu when the other tab comes to the front', () => {
+    chooseLeftList('alpha', 'issues');
+    renderSection();
+    fireEvent.click(screen.getByTestId('issues-filter'));
+    act(() => chooseLeftList('alpha', 'conversations'));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('selecting an issue calls handleSelectFeature with its id', () => {
     renderSection();
     fireEvent.click(screen.getByTestId('issue-ALP-1'));
     expect(handleSelectFeature).toHaveBeenCalledWith('ALP-1');
-  });
-
-  it('collapses the section and remembers it', () => {
-    const first = renderSection();
-    fireEvent.click(screen.getByTestId('issues-section-toggle'));
-    expect(screen.queryByTestId('issue-ALP-1')).not.toBeInTheDocument();
-    first.unmount();
-    renderSection();
-    expect(screen.getByTestId('issues-section-toggle')).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('keeps the eyebrow, count and filter whole and puts the chips in a shrinkable container (PAN-5370)', () => {
-    renderSection();
-    const toggle = screen.getByTestId('issues-section-toggle');
-    expect(toggle).toHaveClass('shrink-0');
-    expect(toggle).not.toHaveClass('min-w-0');
-
-    const chips = screen.getByTestId('issues-header-chips');
-    expect(chips).toContainElement(screen.getByTestId('ci-chip'));
-    expect(chips).toContainElement(screen.getByTestId('deploy-chip'));
-    expect(chips).toContainElement(screen.getByTestId('identity-chip'));
-    expect(chips).not.toContainElement(screen.getByTestId('issues-section-toggle'));
-    expect(chips).not.toContainElement(screen.getByTestId('issues-filter'));
-
-    const filter = screen.getByTestId('issues-filter');
-    expect(filter).toHaveClass('whitespace-nowrap');
-    expect(filter.parentElement!.parentElement).toHaveClass('shrink-0');
   });
 });
