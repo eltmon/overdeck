@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7457",
   "created": "2026-12-27T01:59:45.912Z",
-  "updated": "2026-12-27T02:01:54.619Z",
+  "updated": "2026-12-27T02:02:10.010Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,6 +42,11 @@
         "kind": "result",
         "text": "List at ~/.overdeck/notes/native-memory-only.md (mode 0600). 580 files: 19 in Overdeck, 19 in the repository, 37 out of date, 505 only native. Per project, in that group order, names only in the file: 3/0/0/39, 4/0/1/112, 0/0/0/52, 12/12/34/187, 0/0/0/9, 0/0/0/2, 0/0/0/3, 0/0/0/4, no registered project 0/7/2/97."
       }
+    },
+    "native-memory-off": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7457",
+      "claimedAt": "2026-12-27T02:02:10.010Z"
     }
   }
 }
