@@ -1,0 +1,34 @@
+{
+  "version": "1",
+  "issueId": "PAN-7535",
+  "created": "2026-12-27T05:31:04Z",
+  "updated": "2026-12-27T05:31:04Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The cause is in the code of the list: VirtualConversationRows.tsx says that rows are measured after a jump and push the row out of view.",
+      "recordedAt": "2026-12-27T05:31:04Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The loop could hide a list that never comes to rest.",
+      "mitigation": "It has the same 15 seconds as before, and the expectations after it stay."
+    }
+  ],
+  "items": {
+    "wheel": {
+      "status": "pending"
+    },
+    "wheel.ac1": {
+      "status": "pending"
+    },
+    "wheel.ac2": {
+      "status": "pending"
+    }
+  }
+}
