@@ -28,6 +28,7 @@ import { withNetworkLane } from '../network/network-call.js';
 import { isLowData, onDataModeChange } from '../network/data-mode.js';
 import type { CheckRow } from '../ci/checks-rule.js';
 import { messageOf, ReadPostponed, SpreadOut, untilOf } from './read-errors.js';
+import { askFirstChecks, COMMITS_PER_QUESTION } from './checks-batch.js';
 import { checksEtagKeys, listOpenPullRequests, MAX_LIST_PAGES, readCommitChecks, TOO_MANY_OPEN, type ListPage, type ReaderRequest } from './detail-reads.js';
 import { NO_ISSUES, type LocalAnswer, type LocalDefaultBranch, type LocalPullRequest } from './local-state.js';
 import type { GitHubReaderStatus, RepositoryView } from './local-view.js';
@@ -35,6 +36,7 @@ import {
   askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, MAX_OPEN_PAGE, OPEN_PAGE_SPARE,
   type PulseAnswer, type PulseBranch, type PulseGraphql, type PulsePullRequest, type PulseTarget, type Rollup,
 } from './pulse.js';
+import type { RepoState, Task } from './reader-state.js';
 import { confirmedAtOf, type SavedChecks, type SavedRepository, type SavedState } from './saved.js';
 import type { GitHubStateStore } from './store.js';
 import { factsFromRest, type PrRecord, type RestPullRequest } from './types.js';
@@ -117,50 +119,6 @@ export interface ReaderUsage {
   notModified: number;
 }
 
-interface Task {
-  at: number;
-  run: () => Promise<void>;
-}
-
-/** What was known when something was last read, to tell whether it may have changed. */
-interface LastRead {
-  sha: string;
-  rollup: Rollup | undefined;
-  at: number;
-  /** Reads in a row that brought nothing new. */
-  quiet: number;
-  /** GitHub says pending, no known row runs, and the commit statuses that may be the reason have not answered (PAN-7420). */
-  statusUnknown?: boolean;
-}
-
-interface RepoState {
-  repository: string;
-  askedAt: number | null;
-  /** When GitHub last answered for the open PRs, completely (ms). */
-  confirmedAt: number | null;
-  finishedAt: number | null;
-  issuesChangedAt: LocalAnswer<string> | null;
-  defaultBranch: LocalAnswer<LocalDefaultBranch> | null;
-  defaultBranchName: string | null;
-  failure: { reason: string; since: number } | null;
-  /** Open in the store, but no longer open on GitHub: merged, closed or gone. */
-  gone: Set<number>;
-  /** As the last pulse saw each open PR's head. */
-  rollups: Map<number, { sha: string; rollup: Rollup | undefined }>;
-  finishedPage: number;
-  pages: ListPage[];
-  /** A pulse for this repository alone is wanted at this time. */
-  wantedAt: number | null;
-  tasks: Map<string, Task>;
-  failures: Map<string, { count: number; message: string; retryAt: number; noAnswer: boolean; spreadOut: boolean }>;
-  checks: Map<number, LastRead>;
-  mergeableFollowUps: Map<number, number>;
-  ciHead: PulseBranch | null;
-  ci: LastRead | null;
-  ciWantedAt: number | null;
-  view: RepositoryView | null;
-}
-
 interface Waiter {
   /** Null: every repository. */
   repository: string | null;
@@ -193,6 +151,8 @@ export class GitHubStateReader {
   #afterRun: Array<() => void> = [];
   /** The reads of `wantChecks` that are under way. */
   readonly #asked = new Map<string, Promise<void>>();
+  /** `<repository>@<commit>` that a question about several did not answer: they are read alone. */
+  readonly #alone = new Set<string>();
   #unsubscribe: Array<() => void> = [];
   #timer: NodeJS.Timeout | null = null;
   /** The async context of `start`. A run is nobody's request, so it takes neither the lane nor the caller of whoever woke it. */
@@ -570,6 +530,7 @@ export class GitHubStateReader {
       await this.#pulse(full ? states : states.filter((state) => state.wantedAt !== null || due.includes(state)), full);
       return true;
     }
+    if (await this.#readFirstChecks(states, now)) return true;
     for (const state of states) {
       for (const [key, task] of state.tasks) {
         if (task.at > now) continue;
@@ -957,6 +918,42 @@ export class GitHubStateReader {
     state.gone.delete(number);
     this.#forget(state, number);
     this.#touch(repository);
+  }
+
+  /**
+   * The due checks of commits that nobody read yet, in one question (PAN-7532). It is one request, so the limit of the first
+   * reads does not hold it. What it does not bring is read alone. False when none is due.
+   */
+  async #readFirstChecks(states: readonly RepoState[], now: number): Promise<boolean> {
+    const { store, graphql } = this.#deps;
+    const due = states.flatMap((state) => [...state.tasks].flatMap(([key, task]) => {
+      const number = key.startsWith('checks #') ? Number(key.slice(8)) : NaN;
+      const sha = task.at <= now ? store.getPrByNumber(state.repository, number)?.headSha : null;
+      if (!sha || this.#alone.has(`${state.repository}@${sha}`) || store.checksFreshness(state.repository, sha)?.complete) return [];
+      return [{ state, key, number, sha, repository: state.repository }];
+    })).slice(0, COMMITS_PER_QUESTION);
+    if (due.length === 0) return false;
+    // Whatever comes of the question: a commit is in one only once.
+    for (const { repository, sha } of due) this.#alone.add(`${repository}@${sha}`);
+    const startedAt = Date.now();
+    const reads = await withNetworkLane('pulse', async () => {
+      this.#spend('graphql');
+      return askFirstChecks(due, graphql, this.#end.signal);
+    }).catch((error: unknown) => {
+      if (!this.#stopped && !isNoAnswer(error) && !(error instanceof ReadPostponed)) console.warn(`[github-state] the checks of ${due.length} commits could not be read together: ${messageOf(error)}`);
+      return due.map(() => null);
+    });
+    for (const [index, { state, key, number, sha, repository }] of due.entries()) {
+      const read = reads[index];
+      if (!read) continue;
+      this.#alone.delete(`${repository}@${sha}`); // Its checks are known now, so nothing asks for it together again.
+      store.applyChecksRead(repository, sha, read, startedAt);
+      state.tasks.delete(key);
+      const seen = state.rollups.get(number);
+      state.checks.set(number, { sha, rollup: seen?.sha === sha ? seen.rollup : undefined, at: startedAt, quiet: 0 });
+      this.#touch(repository);
+    }
+    return true;
   }
 
   async #readChecks(state: RepoState, number: number, asked = false): Promise<void> {

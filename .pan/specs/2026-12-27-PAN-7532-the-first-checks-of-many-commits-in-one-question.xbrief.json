@@ -1,0 +1,218 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T05:49:43Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7532: The checks of single commits are read again after a start"
+  },
+  "plan": {
+    "id": "pan-7532",
+    "title": "The checks of single commits are read again after a start",
+    "status": "running",
+    "uid": "8216fa53-649a-477a-acbe-854d87e83445",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T05:49:43Z",
+    "updated": "2026-12-27T05:49:43Z",
+    "references": [
+      {
+        "uri": "pan-75327532",
+        "label": "PAN-7532",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75327436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "After a start the reader reads the checks of each open pull request that did not pass yet, with 2 requests each and one after the other: 7 requests at the start of 23:48. It makes at most 6 such reads in two minutes, so the last list came after 127 seconds, and whoever needed it earlier read on its own.",
+      "Proposal": "The first read of the checks of a commit goes out as one GraphQL question for up to 10 commits. Later reads of the same commit stay with REST, where an ETag makes them free when nothing changed.",
+      "NonGoals": "- What the checks of a commit mean, and when they are read again, does not change.\n- Checks that all passed before the start are still taken from what was saved, without a request.\n- The labels after a merge are an issue of their own.\n- No new timer, store, setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "question",
+        "title": "One question brings the checks of up to 10 commits",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:49:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7532",
+          "files_scope": [
+            "src/lib/github-state/checks-batch.ts",
+            "src/lib/github-state/__tests__/checks-batch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/checks-batch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New src/lib/github-state/checks-batch.ts: askFirstChecks builds the query (statusCheckRollup.contexts, first 100), and gives for each commit its runs and statuses in the shape of detail-reads.ts, or null when GitHub did not say all of it."
+        },
+        "items": [
+          {
+            "id": "question.ac1",
+            "title": "Given a commit with check runs and commit statuses, when it is asked, then the rows are those that a REST read gives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question.ac2",
+            "title": "Given a commit without checks, when it is asked, then its lists are empty and known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question.ac3",
+            "title": "Given a commit with more than 100 checks, one that GitHub does not know, or one with an error, when it is asked, then the answer for it is null and the others stand",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reader",
+        "title": "The reader asks for first checks together",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:49:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7532",
+          "files_scope": [
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/reader-state.ts",
+            "src/lib/github-state/__tests__/reader.test.ts",
+            "src/lib/github-state/__tests__/simulated-github.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/reader.test.ts src/lib/github-state/__tests__/second-start.test.ts tests/integration/github-start-budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/reader.ts: before the single reads, the due checks of commits without a list go out in one question. It is no detail read, so the limit of the first two minutes does not hold it. A commit without an answer is read with REST as today. The types of the reader's state move to a file of their own, because reader.ts is at its size limit."
+        },
+        "items": [
+          {
+            "id": "reader.ac1",
+            "title": "Given a start with 20 open pull requests whose checks nobody saved, when it runs, then all lists are known within seconds, with 2 questions and no REST read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader.ac2",
+            "title": "Given a question that fails, when the reader goes on, then each commit is read with REST under the limits of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader.ac3",
+            "title": "Given an event that arrives while the question is on its way, when the answer is applied, then what the event said stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader.ac4",
+            "title": "Given a commit whose list is known, when it is read again, then it goes over REST with its ETag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say how the first checks are read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:49:43Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7532",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7532.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md, The pulse, says that first checks go out together and later ones alone. changelog.d/pan-7532.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for how the check rows are read, then it finds the question for 10 commits and the REST read after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "question",
+        "to": "reader",
+        "type": "blocks"
+      },
+      {
+        "from": "reader",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

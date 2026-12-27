@@ -84,12 +84,17 @@ export class SimulatedGitHub {
   }
 
   readonly graphql = (query: string, signal?: AbortSignal): Promise<{ data: unknown; errors: unknown }> => {
+    if (query.startsWith('query Checks')) {
+      const commits = this.#commits(query);
+      return this.#send({ kind: 'graphql', path: 'checks', repositories: commits.map(({ repository }) => repository) }, signal, () => ({ status: 200, result: this.answerGraphql(query) }));
+    }
     const repositories = this.#targets(query).map((target) => target.repository);
     return this.#send({ kind: 'graphql', path: 'graphql', repositories }, signal, () => ({ status: 200, result: this.answerGraphql(query) }));
   };
 
-  /** The answer to one pulse. */
+  /** The answer to one pulse, or to a question for the checks of several commits. */
   answerGraphql(query: string): { data: Record<string, unknown>; errors: unknown[] } {
+    if (query.startsWith('query Checks')) return this.#checksOf(this.#commits(query));
     const errors: unknown[] = [];
     const data: Record<string, unknown> = { rateLimit: { cost: 1, remaining: 4_999, limit: 5_000, resetAt: DEFAULT_TIME } };
     for (const { alias, repository, body } of this.#targets(query)) {
@@ -98,6 +103,31 @@ export class SimulatedGitHub {
       data[alias] = reason === null ? this.#graphqlRepository(found!, body) : null;
       if (reason !== null) errors.push({ type: 'NOT_FOUND', path: [alias], message: reason });
     }
+    return { data, errors };
+  }
+
+  #commits(query: string): Array<{ alias: string; repository: string; sha: string }> {
+    return [...query.matchAll(/^c(\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{object\(oid:"([^"]+)"\)/gm)]
+      .map(([, index, owner, name, sha]) => ({ alias: `c${index}`, repository: `${owner}/${name}`, sha: sha! }));
+  }
+
+  /** The checks of several commits: at most 100 rows each, in GitHub's upper case. */
+  #checksOf(commits: Array<{ alias: string; repository: string; sha: string }>): { data: Record<string, unknown>; errors: unknown[] } {
+    const errors: unknown[] = [];
+    const data = Object.fromEntries(commits.map(({ alias, repository, sha }) => {
+      const found = this.repositories.get(repository.toLowerCase());
+      if (!found || found.unreadable !== null) {
+        errors.push({ type: 'NOT_FOUND', path: [alias], message: found?.unreadable ?? 'Could not resolve to a Repository' });
+        return [alias, null];
+      }
+      const rows = [
+        ...(found.checks[sha] ?? []).map(({ id, name, status, conclusion }) => ({
+          __typename: 'CheckRun', databaseId: id, name, status: status.toUpperCase(), conclusion: conclusion?.toUpperCase() ?? null, startedAt: null, completedAt: null, checkSuite: { databaseId: 1 },
+        })),
+        ...(found.statuses?.[sha] ?? []).map(({ context, state, targetUrl }) => ({ __typename: 'StatusContext', context, state: state.toUpperCase(), targetUrl: targetUrl ?? null, createdAt: DEFAULT_TIME })),
+      ];
+      return [alias, { object: { oid: sha, statusCheckRollup: rows.length === 0 ? null : { contexts: { totalCount: rows.length, nodes: rows.slice(0, 100) } } } }];
+    }));
     return { data, errors };
   }
 
