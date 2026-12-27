@@ -42,6 +42,8 @@ export interface ConversationProviderError {
   kind?: 'auth' | 'context-window' | 'usage-limit' | 'other';
   /** PAN-5633: Codex auth failures only — true once ~/.codex/auth.json was rewritten after the failure. */
   authRecovered?: boolean;
+  /** PAN-7429: the messages that wait since a sign-in failure, set only with `authRecovered: true`. */
+  signInRun?: { messageCount: number | null; workMayHaveBegun: boolean };
 }
 
 type JsonRecord = { [key: string]: unknown };

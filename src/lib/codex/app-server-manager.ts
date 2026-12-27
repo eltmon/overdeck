@@ -296,6 +296,21 @@ export class CodexAppServerManager extends EventEmitter {
     });
   }
 
+  /**
+   * PAN-7429: start a turn that sends no input, so Codex answers the messages
+   * already in the thread. Codex refuses it while a turn is active, and writes
+   * `trigger` to the rollout's `task_started.turn_attribution.turn_trigger`.
+   */
+  continueThread(trigger: string, options: TurnOptions = {}): Promise<unknown> {
+    if (!this.sessionState.threadId) throw new Error('Cannot continue a thread before a thread is active.');
+    return this.request('turn/start', {
+      threadId: this.sessionState.threadId,
+      input: [],
+      turnTrigger: trigger,
+      ...(options.effort ? { effort: options.effort } : {}),
+    });
+  }
+
   interruptTurn(): Promise<unknown> {
     if (!this.sessionState.threadId || !this.sessionState.activeTurnId) {
       throw new Error('Cannot interrupt without an active turn.');

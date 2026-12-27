@@ -5,8 +5,8 @@
  * module, which imports nothing, instead of that one: else it is a cycle.
  */
 
-/** The statuses that a route here writes. */
-type WrittenStatus = 'ttsControl' | 'notificationPause' | 'deaconPause' | 'workspaceRegistry';
+/** The statuses that a route here writes, and `codexAuth`, which the sign-in watch sees change (PAN-7429). */
+type WrittenStatus = 'ttsControl' | 'notificationPause' | 'deaconPause' | 'workspaceRegistry' | 'codexAuth';
 
 let wake: ((name: WrittenStatus) => void) | null = null;
 

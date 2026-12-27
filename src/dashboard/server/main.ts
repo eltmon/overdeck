@@ -83,6 +83,7 @@ import { startAutoMergeExecutor, stopAutoMergeExecutor } from './services/auto-m
 import { startConflictRepairPatrol, stopConflictRepairPatrol } from './services/conflict-repair-patrol.js';
 import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-patrols.js';
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
+import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -224,6 +225,7 @@ await bootConversationEnvironmentOrWarn();
 
 if (!isPeerDashboardProcess() || process.env.OVERDECK_RESTART_RECOVERY_IN_PEER === '1') (await import('./services/backend-restart-recovery.js')).startBackendRestartRecovery(); // PAN-5091: before the read model starts the inventory; PAN-5803: an isolated test server opts in
 if (!isPeerDashboardProcess()) (await import('./services/usage-limit-hold.js')).startUsageLimitHold(); // PAN-5856
+(await import('../../lib/overdeck/conversation-sign-in-resume.js')).startSignInResumeWatch({ onSignIn: () => wakePageStatus('codexAuth') }); // PAN-7429: does nothing in a peer dashboard
 if (!isPeerDashboardProcess()) await (await import('./services/plan-usage-alerts.js')).startPlanUsageAlerts(); // PAN-6057
 if (!isPeerDashboardProcess()) (await import('./services/idle-compaction.js')).startIdleCompaction(); // PAN-6057
 (await import('../../lib/overdeck/conversation-approval-waits.js')).setApprovalWaitSource((await import('./services/needs-you-feed.js')).conversationApprovalWaits); // PAN-7057

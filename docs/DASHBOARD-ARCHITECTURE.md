@@ -2715,8 +2715,34 @@ as a `task_complete` that carries `error`, with the structured code in `codex_er
 - **Healing rule.** `activeCodexAuthFailures` (`src/lib/codex-auth.ts`) keeps only failures at or
   after the mtime of `~/.codex/auth.json`. A `codex login` rewrites that file, and every managed
   `CODEX_HOME` symlinks to it, so one login heals every session. No restart is needed: a running
-  app-server re-reads the shared file on its next turn. Send a message to resume each affected
-  conversation; Overdeck does not retry turns automatically.
+  app-server re-reads the shared file on its next turn.
+- **Continue after a sign-in (PAN-7429).** The messages of the failed turns are already in the Codex
+  thread, so Overdeck sends none of them again. `startSignInResumeWatch`
+  (`src/lib/overdeck/conversation-sign-in-resume.ts`, primary dashboard only) reads the mtime of
+  `auth.json` every 5 s, because `codex login` can run in any terminal. On a new write that holds a
+  valid sign-in it wakes the `codexAuth` page status and goes through the active Codex conversations.
+  `readCodexSignInRun` (`src/lib/conversations/codex-sign-in-run.ts`) reads the unbroken series of
+  newest turns that failed on the sign-in. For each such run the watch asks the conversation's
+  app-server host for the op `continue-after-sign-in`, which sends one `turn/start` with `input: []`
+  and `turnTrigger: "overdeck_sign_in_resume"`. Codex then answers every waiting message in one turn.
+- **When the watch does not continue.** It leaves a run alone when work may have begun, or when it
+  failed more than 24 hours ago. "No work" is an allowlist of record types: an unknown record, or a
+  turn that starts more than 4 MiB before the end of the rollout, counts as begun work. It waits
+  while the Deacon is frozen. Each write of `auth.json` gives one attempt; a continuation that fails
+  again is newer than that write, so it waits for the next sign-in.
+- **The button.** `POST /api/conversations/:name/resume` with `{ "afterSignIn": true }` runs the same
+  door, `resumeAfterSignIn`, for a live session. The person's click is the confirmation, so it also
+  continues a turn that may have done work and one older than 24 hours.
+- **Refusals.** The host decides, because it sees every caller: it reads the rollout again, checks
+  for an active turn and claims the failed turn id in memory. The door answers 409 with
+  `nothing-to-continue`, `sign-in-needed`, `turn-active`, `turn-changed`, `already-continued`,
+  `work-may-have-begun` or `session-too-old` (a host that started before this op existed), and 503
+  `session-unreachable` when the host does not answer, has no thread, or Codex rejects the turn.
+- **Timeline.** The continued turn has no user message, so the Codex parser adds the row `Codex
+  sign-in works again. Overdeck continued with your unanswered messages.` and counts the turn as
+  working from its `task_started`. After the next answer, the `Turn failed` rows of the old sign-in
+  become `Sign-in had expired`. An older history page that holds the failure but not the answer keeps
+  the original text.
 - **Status route.** `GET /api/settings/codex-auth` passes the scan to `checkCodexAuthStatus`, which
   returns `status: 'burned'`, `source: 'native'` and `affectedAgents` (the failing session ids)
   while an active failure exists.
@@ -3094,11 +3120,15 @@ above fires on it exactly like an issue agent's `api-error` attention, with the 
 message and timestamp. Codex conversations set it from the rollout's newest `task_complete.error`
 (`readCodexConversationProviderError`, `src/lib/overdeck/codex-provider-error.ts`, PAN-5633). A
 Codex `providerError` adds `kind` (`auth` | `context-window` | `other`) and, for `auth`,
-`authRecovered` (true once `~/.codex/auth.json` was rewritten after the failure). Its `message`
-is an operator sentence followed by `Last error: <message>`:
+`authRecovered` (true once `~/.codex/auth.json` was rewritten after the failure). With
+`authRecovered: true` it also carries `signInRun` (`{ messageCount, workMayHaveBegun }`, PAN-7429):
+the messages that still wait, read by `readCodexSignInRun` and cached until the rollout changes.
+`SignInResumeNotice` shows them above the composer with a **Continue** button. The pop-out window
+reads `GET /api/conversations/:id`, which has no `providerError`, so it shows no notice. The `message`
+is an operator sentence, followed by `Last error: <message>` in the first and third case:
 
 - `auth`, not recovered: `Codex sign-in failed. Re-authenticate from the Codex banner.`
-- `auth`, recovered: `Codex sign-in is fixed. Send a message to resume.`
+- `auth`, recovered: `Codex sign-in works again. Open the conversation and press Continue.`
 - `context-window`: `The context window is full and compaction failed. Hand this conversation off to a new one.`
 - `other`: the error message alone.
 
