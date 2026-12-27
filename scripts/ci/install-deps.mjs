@@ -5,6 +5,7 @@
 // exits 127 for both a 403 and an integrity error alike, because it still
 // runs the `prepare` script after a failed download.
 import { spawn } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const INSTALLERS = {
@@ -22,6 +23,9 @@ const NEVER_RETRY = [
 ];
 // bun exits 0 when an optional package's download fails, and leaves it out.
 const SKIPPED_DOWNLOAD = /^warn: GET \S+ - [45]\d\d\s*$/m;
+// PAN-7556: what a network failure looks like in an installer's output. A 404 is none.
+// src/lib/cloister/ci-setup-failure.ts reads the same texts from the job log.
+export const NETWORK_ERROR = /(?:- |: |\berror |\bcode E|\bstatus(?: code)? )(?:403|408|429|5\d\d)\b|\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ConnectionRefused|ConnectionClosed|FailedToOpenSocket)\b|socket hang up/;
 const ANSI = /\u001b\[[0-9;]*m/g;
 
 // The global setTimeout, not node:timers/promises: Vitest cannot fake that one.
@@ -49,7 +53,12 @@ function reason(output) {
   return (line ?? 'no error line in the output').replaceAll('%', '%25');
 }
 
-export async function installWithRetry(command, { run = runCommand, log = console.log } = {}) {
+/** Tells the job that its setup did not fail at the network, so its step `setup failed: network` is skipped. */
+function writeSetupFault() {
+  if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, 'SETUP_FAULT=install\n');
+}
+
+export async function installWithRetry(command, { run = runCommand, log = console.log, fault = () => {} } = {}) {
   const label = command.join(' ');
   const attempts = RETRY_WAITS_MS.length + 1;
   for (let attempt = 1; ; attempt += 1) {
@@ -57,6 +66,7 @@ export async function installWithRetry(command, { run = runCommand, log = consol
     const output = result.output.replace(ANSI, '');
     if (result.startError) {
       log(`::error title=Install failed::${label} could not start: ${result.startError}`);
+      fault();
       return result.code;
     }
     const skipped = result.code === 0 && SKIPPED_DOWNLOAD.test(output);
@@ -64,11 +74,13 @@ export async function installWithRetry(command, { run = runCommand, log = consol
     const why = reason(output);
     if (!skipped && NEVER_RETRY.some((pattern) => pattern.test(output))) {
       log(`::error title=Install failed::${label} failed (exit ${result.code}) and is not retried: ${why}`);
+      fault();
       return result.code;
     }
     if (attempt === attempts) {
       const code = skipped ? 1 : result.code;
       log(`::error title=Install failed::${label} failed on all ${attempts} attempts (exit ${code}): ${why}`);
+      if (!NETWORK_ERROR.test(output)) fault();
       return code;
     }
     const waitMs = RETRY_WAITS_MS[attempt - 1];
@@ -85,5 +97,5 @@ if (isMain) {
     console.error('usage: node scripts/ci/install-deps.mjs <bun|npm>');
     process.exit(2);
   }
-  process.exitCode = await installWithRetry(command);
+  process.exitCode = await installWithRetry(command, { fault: writeSetupFault });
 }

@@ -53,6 +53,11 @@ jobs:
           GIT_HTTP_LOW_SPEED_LIMIT: 1000
           GIT_HTTP_LOW_SPEED_TIME: 60
 
+      - &setup-failed
+        name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
       - name: Start Notepad
         shell: pwsh
         run: |
@@ -134,6 +139,8 @@ jobs:
       - name: Install dependencies
         run: node scripts/ci/install-deps.mjs bun
 
+      - *setup-failed
+
       - name: Build
         run: bun run build
 
@@ -163,6 +170,8 @@ jobs:
         with:
           name: subject
           path: ${{ runner.temp }}/subject
+
+      - *setup-failed
 
       - name: Set up WSL2
         id: wsl2

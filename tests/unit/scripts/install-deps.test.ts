@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { installWithRetry, runCommand } from '../../../scripts/ci/install-deps.mjs';
+import { installWithRetry, NETWORK_ERROR, runCommand } from '../../../scripts/ci/install-deps.mjs';
 
 const scriptPath = join(process.cwd(), 'scripts', 'ci', 'install-deps.mjs');
 
@@ -218,7 +218,52 @@ process.exitCode = scenario.code;
     });
   });
 
+  describe('the cause of a failed install (PAN-7556)', () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    const faults = async (output: string, result: { code?: number; startError?: string } = {}) => {
+      const fault = vi.fn();
+      const done = installWithRetry(['bun'], { run: async () => ({ code: 1, output, ...result }), log: () => {}, fault });
+      await vi.runAllTimersAsync();
+      expect(await done).not.toBe(0);
+      return fault.mock.calls.length;
+    };
+
+    it.each([
+      ['a frozen lockfile', 'error: lockfile had changes, but lockfile is frozen\n'],
+      ['an integrity error next to a 403', 'error: x@1.0.0: 403 Forbidden\nerror: Integrity check failed for tarball: x\n'],
+      ['a 404', 'npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/x\n'],
+      ['a failed script', 'error: postinstall script from "x" exited with 1\n'],
+    ])('is not the network for %s', async (_label, output) => { expect(await faults(output)).toBe(1); });
+
+    it('is not the network when the installer cannot start, or an optional package is a 404', async () => {
+      expect(await faults('', { startError: 'spawn bun ENOENT' })).toBe(1);
+      expect(await faults('warn: GET https://registry.npmjs.org/x/-/x-1.0.0.tgz - 404\n', { code: 0 })).toBe(1);
+    });
+
+    it.each([
+      'error: failed to download x@1.0.0: 403 Forbidden', 'warn: GET https://registry.npmjs.org/x/-/x-1.0.0.tgz - 503', 'npm error code E429',
+      'npm error 502 Bad Gateway - GET https://registry.npmjs.org/x', 'npm error code ECONNRESET', 'npm error network request failed, reason: getaddrinfo EAI_AGAIN registry.npmjs.org',
+      'error: ConnectionRefused downloading package manifest x', 'npm error network socket hang up',
+    ])('is the network for: %s', async (output) => {
+      expect(output).toMatch(NETWORK_ERROR);
+      expect(await faults(`${output}\n`)).toBe(0);
+    });
+
+    it.each(['512 packages installed [2.1s]', 'error: x@4.5.03 failed', 'npm error 404 Not Found'])('does not read a network error into: %s', (output) => {
+      expect(output).not.toMatch(NETWORK_ERROR);
+    });
+  });
+
   describe('CLI', () => {
+    it('writes SETUP_FAULT=install to $GITHUB_ENV, and nothing without the variable', () => {
+      const env = { ...process.env, PATH: dir, GITHUB_ENV: join(dir, 'github-env') };
+      expect(spawnSync(process.execPath, [scriptPath, 'bun'], { env }).status).toBe(1);
+      expect(readFileSync(env.GITHUB_ENV, 'utf8')).toBe('SETUP_FAULT=install\n');
+      expect(spawnSync(process.execPath, [scriptPath, 'bun'], { env: { ...env, GITHUB_ENV: undefined } }).status).toBe(1);
+    });
+
     function writeFakeBin(name: string, recordFile: string): string {
       const binDir = join(dir, 'bin');
       mkdirSync(binDir, { recursive: true });

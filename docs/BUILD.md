@@ -185,6 +185,31 @@ others are `*checkout`. If a checkout of the full history reports `Operation too
 slow` while GitHub still packs it, raise the time on that step only. The same
 test checks these values.
 
+**The setup line.** Every job of a pull-request workflow that checks out the
+repository or downloads an artifact has a step named `setup failed: network`
+directly after its last setup step. It runs only when a setup step failed, and
+its error begins with `setup failed: network`. Overdeck runs such a job again
+once, when its log names a network error too
+([PIPELINE-GATES.md](PIPELINE-GATES.md), "CI failure feedback"). Therefore:
+
+- Only setup steps may stand before the line: checkout, the setup actions,
+  `cache`, `paths-filter`, artifact downloads, the actions in
+  `.github/actions/`, and the installs. A test, build or lint step stands behind
+  it, so a red test never prints it.
+- A setup step that fails for another reason writes `SETUP_FAULT=<word>` to
+  `$GITHUB_ENV`, and the line is skipped. The words are `install`
+  (`install-deps.mjs`: a lockfile or integrity error, a 404, or no network error
+  in the output of the last attempt), `checksum`, `chromium`, `unpack`, `pack`
+  and `needs`.
+- A step that runs in spite of an earlier failure (`!cancelled()`) must not run
+  after a failed setup. See `test-browser`.
+- A step that only collects the results of other jobs is named `The jobs it needs
+  passed` and prints `<job>: <result>` for each.
+
+Gradle and Robolectric in `mobile-android` need the synced app, so they run
+after the line; they have their own cache and second try. `tests/unit/ci-workflow.test.ts`
+holds these rules.
+
 **Raise the ripgrep version.** Change the defaults of `version` and `sha256` in
 `.github/actions/ripgrep/action.yml` in the same commit. The release publishes
 the hash next to the archive:
@@ -213,6 +238,7 @@ test's `EXCEPTIONS`. These are the exceptions:
 | --- | --- | --- |
 | tmux (apt) | `test-browser` in `ci.yml` | apt tries again itself and checks signatures; the runner image normally has tmux |
 | Hermes plugin (pip) | `integrations` in `ci.yml` | pip tries again itself |
+| The pinned okf release | `pin` in `okf-vendor-pin.yml` | runs only when the vendored skill changes; tried again, and the next step compares every file with the repository |
 | npm 11 | `npm` in `release.yml` | npm tries again itself and checks the integrity hash |
 | Claude Code (npm) | `windows` in `windows-smoke.yml` | npm tries again itself and checks the integrity hash |
 | curl and xz (apt) | `wsl` in `computer-use-windows.yml` | apt tries again itself and checks signatures |
@@ -226,7 +252,6 @@ vendor's action, and are exceptions too:
 | Download | Where | Reason |
 | --- | --- | --- |
 | Node and Claude Code in WSL | `scripts/windows-smoke/probe-wsl.sh` | a fresh WSL home has no cache; Node is tried again and checked against `SHASUMS256.txt` |
-| The pinned okf tag | `scripts/vendor-okf-skill.sh` in `okf-vendor-pin.yml` | runs only when the pin or the vendored skill changes |
 | npm packages and Herdr | `scripts/bare-host-smoke.sh`, `npx-replace-smoke.mjs` | that install is what the smokes test |
 | flyctl, buildx, the WSL image | `build-workspace-image.yml`, the WSL jobs | the vendor's action downloads them |
 | Alpine image | `socat-build.yml` | pinned by digest |

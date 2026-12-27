@@ -12,4 +12,4 @@ runs:
 
     # -m stamps the files now, so the build is newer than the checked-out sources.
     - shell: bash
-      run: tar --zstd -xmf "$RUNNER_TEMP/build-output/build-output.tar.zst"
+      run: tar --zstd -xmf "$RUNNER_TEMP/build-output/build-output.tar.zst" || { echo "SETUP_FAULT=unpack" >> "$GITHUB_ENV"; exit 1; }

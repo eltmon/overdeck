@@ -90,6 +90,10 @@ jobs:
       - name: Install dependencies
         run: node scripts/ci/install-deps.mjs bun
 
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
       - name: Build
         run: bun run build
 
