@@ -5,7 +5,7 @@ vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh }));
 
 import type { PullRequestSnapshot } from '@overdeck/contracts';
 import { FINISHED_CI } from '../../../../lib/ci/__tests__/check-rows.fixture.js';
-import { currentNetworkLane, withNetworkLane } from '../../../../lib/network/network-call.js';
+import { asAsked, currentNetworkLane, isDeliberate, withNetworkLane } from '../../../../lib/network/network-call.js';
 import { confirmChecks, CONFIRM_CONCURRENCY, CONFIRM_RETRY_MS, CONFIRM_SPACING_MS, createChecksConfirmer } from '../pr-checks-confirm.js';
 
 const KEY = { host: 'github.com', repository: 'eltmon/overdeck', number: 42 };
@@ -45,6 +45,24 @@ describe('createChecksConfirmer (PAN-6339)', () => {
 
     await confirm(KEY, { ...row, headRefOid: 'sha-2' }, snapshot);
     expect(readRuns).toHaveBeenCalledTimes(3);
+  });
+
+  it('runs a queued confirmation as the one who asked for it, not as the one before (PAN-7561)', async () => {
+    const seen: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const confirm = createChecksConfirmer(() => async (path) => {
+      const [, number] = /head_sha=sha-(\d+)/.exec(path) ?? [];
+      if (number) seen.push(`${number} ${isDeliberate()}`);
+      await held;
+      return path.includes('/pulls/') ? { head: { sha: 'x' } } : runs('completed', 'success');
+    });
+    const ask = (number: number) => confirm({ ...KEY, number }, { ...row, headRefOid: `sha-${number}` }, snapshot);
+    const all = Array.from({ length: CONFIRM_CONCURRENCY + 1 }, (_, index) => (index < CONFIRM_CONCURRENCY ? asAsked(() => ask(index)) : ask(index)));
+    release();
+    await Promise.all(all);
+    expect(seen[0]).toBe('0 true');
+    expect(seen.filter((line) => line.startsWith(`${CONFIRM_CONCURRENCY} `))).toEqual([`${CONFIRM_CONCURRENCY} false`]);
   });
 
   it('spaces the reads of one PR also when its rows or head change (PAN-6867)', async () => {

@@ -192,6 +192,37 @@ export function ciHeadOf(record: BranchRecord | undefined): CommitRecord | null 
   return head;
 }
 
+/**
+ * The CI head, when the ring knows which workflow this suite belongs to. Null: ask GitHub (PAN-7561). Before the first read of
+ * the runs the ring does not know the commits from before the start, and the late end of an older run would pass for the head.
+ */
+export function ciHeadSaidByEvents(repository: string, branch: string, sha: string, suiteId: string): string | null {
+  const record = readBranchRecord(repository, branch);
+  // Without the CI workflow the head is the newest commit, which the ring does not claim to know.
+  if (!record || record.checkedAt === null || record.hasCiWorkflow === false || !record.commits.get(sha)?.suites.get(suiteId)?.workflowPath) return null;
+  const head = ciHeadOf(record);
+  if (!head) return null;
+  // A newer commit may have CI too, as long as the workflow of one of its suites is not known.
+  const isHidden = [...record.commits.values()].some((commit) => commit.firstSeenAt > head.firstSeenAt && [...commit.suites.values()].some((suite) => suite.workflowPath === null));
+  return isHidden ? null : head.sha;
+}
+
+const FAILED = new Set(['failure', 'timed_out', 'startup_failure', 'action_required', 'cancelled']);
+
+/**
+ * Whether what events said about a commit is what the pulse says about it, so that its runs need no read (PAN-7561).
+ * The pulse also counts the checks of other apps: then the two may differ, and one read settles it.
+ */
+export function eventsAgree(repository: string, branch: string, sha: string, rollup: 'success' | 'failure' | 'pending' | 'none' | undefined): boolean {
+  const suites = [...readBranchRecord(repository, branch)?.commits.get(sha)?.suites.values() ?? []];
+  if (suites.length === 0 || suites.some((suite) => suite.workflowPath === null)) return false;
+  const running = suites.some((suite) => suite.status !== 'completed');
+  const failed = suites.some((suite) => FAILED.has(suite.conclusion ?? ''));
+  if (rollup === 'pending') return running;
+  // GitHub says `pending` as long as anything runs, so after a final answer nothing may run here either.
+  return !running && (rollup === 'success' ? !failed : rollup === 'failure' && failed);
+}
+
 export interface CiVerdict {
   sha: string;
   conclusion: string;

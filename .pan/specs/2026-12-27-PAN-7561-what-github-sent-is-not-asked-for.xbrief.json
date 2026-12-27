@@ -1,0 +1,338 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T09:23:31Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7561: After a merge Overdeck asks GitHub for the runs of main, which GitHub has just sent, and pulses twice"
+  },
+  "plan": {
+    "id": "pan-7561",
+    "title": "After a merge Overdeck asks GitHub for the runs of main, which GitHub has just sent, and pulses twice",
+    "status": "running",
+    "uid": "5640174c-426e-4bce-afe1-9b4b24eec19a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T09:23:31Z",
+    "updated": "2026-12-27T09:23:31Z",
+    "references": [
+      {
+        "uri": "pan-75617561",
+        "label": "PAN-7561",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75617436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "After each merge the runs of main are read up to three times within 90 seconds and two pulses go out. GitHub sends each run of main as a workflow_run event with file, commit, suite and state, and the ring of commits already records it. In the busy start of 2026-12-27, 04:14, this was 4 of 22 looks.",
+      "Proposal": "Which commit has CI is answered from the ring once the workflow of the suite is known. The reader reads the runs of main only when the ring and the pulse do not agree, or a suite is unknown. The entry merge.completed asks for no pulse when the local state already says that the pull request is merged. Decided by the lead: the last check before a conversation is told that checks passed counts as asked for, because somebody waits for that answer.",
+      "NonGoals": "- The live question before a merge, whether main is green, does not change.\n- The patrol of a red main (red-main.ts) does not change.\n- No look is renamed into work.\n- An approval still asks for a pulse at once.\n- The other looks at a watched pull request stay looks."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "ci-head",
+        "title": "Which commit has CI comes from what GitHub sent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:23:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7561",
+          "files_scope": [
+            "src/lib/webhook-known-facts.ts",
+            "src/dashboard/server/services/github-wait/commit-ring.ts",
+            "src/dashboard/server/services/__tests__/main-runs-shared.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/main-runs-shared.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/webhook-known-facts.ts: ciHeadForSuite answers from the ring (commit-ring.ts, ciHeadOf) when the ring knows the workflow of this suite. Otherwise it asks as today."
+        },
+        "items": [
+          {
+            "id": "ci-head.ac1",
+            "title": "Given a workflow_run event of ci.yml for a new commit of main, when a check_suite event of that commit comes, then no request is sent and that commit is the head with CI",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-head.ac2",
+            "title": "Given a commit that starts only another workflow, when its suite ends, then no request is sent and the head with CI stays the older commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-head.ac3",
+            "title": "Given a suite whose workflow no event named, when it ends, then GitHub is asked as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "runs",
+        "title": "The reader reads the runs of main only when something does not agree",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:23:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7561",
+          "files_scope": [
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/reader-state.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/lib/github-state/__tests__/reader.test.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/reader.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/reader.ts: while webhooks arrive, #planCi reads when a suite is unknown, or when ciUnsettled says that the ring does not agree with the commit and the state of the pulse. github-state-service.ts compares the two."
+        },
+        "items": [
+          {
+            "id": "runs.ac1",
+            "title": "Given webhooks and a merge whose run was sent, when the pulse names the new commit, then the runs of main are not read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runs.ac2",
+            "title": "Given webhooks and an event that got lost, when the pulse says success and the ring says running, then the runs of main are read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runs.ac3",
+            "title": "Given webhooks and a new commit without a known run, when the pulse names it, then the runs are read once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runs.ac4",
+            "title": "Given no webhooks, when the commit or its state moves, then the runs are read as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-pulse",
+        "title": "A merge asks for one pulse",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:23:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7561",
+          "files_scope": [
+            "src/dashboard/server/services/issue-pr-refresh.ts",
+            "src/dashboard/server/services/__tests__/issue-pr-refresh.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-pr-refresh.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/issue-pr-refresh.ts: merge.completed drops the kept lists as today, and asks for a pulse only when the local state does not say yet that the pull request of the merged branch is merged."
+        },
+        "items": [
+          {
+            "id": "one-pulse.ac1",
+            "title": "Given a webhook that said merged, when merge.completed is journaled, then the lists are dropped and no pulse is asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-pulse.ac2",
+            "title": "Given a local state that still says open, when merge.completed is journaled, then a pulse is asked for at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-pulse.ac3",
+            "title": "Given an approval, when it is journaled, then a pulse is asked for at once, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "watch",
+        "title": "The last check before a message is asked for",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:23:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7561",
+          "files_scope": [
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/pull-request-sync-service.ts: confirmWatchedChecks runs the confirmation in asAsked, unless every watch of that pull request was already told that its checks passed."
+        },
+        "items": [
+          {
+            "id": "watch.ac1",
+            "title": "Given a watched pull request whose visible checks pass, when they are confirmed before the message, then that read is asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watch.ac2",
+            "title": "Given a watch that was already told so, when the checks are confirmed again after a restart, then that read is a look",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watch.ac3",
+            "title": "Given the other reads of a watched pull request, when they go out, then they are looks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:23:31Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7561",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7561.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: when the runs of main are read. changelog.d/pan-7561.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the runs of main, then it finds when they are read and when an event is enough",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7561.md, when a release is made, then it names fewer requests after a merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ci-head",
+        "to": "runs",
+        "type": "blocks"
+      },
+      {
+        "from": "runs",
+        "to": "one-pulse",
+        "type": "blocks"
+      },
+      {
+        "from": "one-pulse",
+        "to": "watch",
+        "type": "blocks"
+      },
+      {
+        "from": "watch",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

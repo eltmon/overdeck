@@ -191,12 +191,22 @@ export async function readLocalListing(projectPath: string, options: LocalListin
   return { open: openRows, finished: [...memory.rows.values()], ...(isPartial(finished.value.length, memory) ? { partial: true as const } : {}) };
 }
 
-/** Ask the reader for this checkout's repository, after an action of ours changed a pull request. */
-export async function refreshLocalListing(projectPath: string): Promise<void> {
+/** How long ago the merge that is reported now can be. */
+const JUST_MERGED_MS = 10 * 60_000;
+
+/**
+ * Ask the reader for this checkout's repository, after an action of ours changed a pull request. After a merge, `mergedBranch`
+ * is its branch: once a webhook said that it is merged, the pulse that GitHub's new `mergeable` needs is enough (PAN-7561).
+ */
+export async function refreshLocalListing(projectPath: string, mergedBranch?: string): Promise<void> {
   const state = gitHubLocalState();
   if (!state) return;
   const repository = await gitHubRepoForListing(projectPath).catch(() => null);
-  if (repository) await state.refresh({ repository });
+  if (!repository) return;
+  const merged = mergedBranch ? state.pullRequestByHead(repository, mergedBranch)?.value : undefined;
+  // An older pull request of the same branch does not count.
+  if (merged?.state === 'merged' && Date.now() - Date.parse(merged.mergedAt ?? '') < JUST_MERGED_MS) return;
+  await state.refresh({ repository });
 }
 
 export function resetLocalListingForTests(): void {
