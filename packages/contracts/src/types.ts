@@ -495,6 +495,8 @@ export const ProjectCiSnapshot = Schema.Struct({
   suites: Schema.Record(Schema.String, ProjectCiSuite),
   /** Newest `observedAt` folded into this record. */
   updatedAt: Schema.String,
+  /** From before the last start, until GitHub is asked: only to be shown (PAN-7660). */
+  lastKnown: Schema.optional(Schema.Boolean),
 })
 export type ProjectCiSnapshot = typeof ProjectCiSnapshot.Type
 

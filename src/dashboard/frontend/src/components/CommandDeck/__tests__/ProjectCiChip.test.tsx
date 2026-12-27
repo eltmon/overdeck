@@ -155,4 +155,15 @@ describe('ProjectCiChip', () => {
     );
     expect(parentKeyDown).not.toHaveBeenCalled();
   });
+
+  it('says that a last known state is from before the restart, and of no other one (PAN-7660)', () => {
+    seed(record({ lastKnown: true }));
+    const { unmount } = render(<ProjectCiChip projectKey={PROJECT_KEY} />);
+    expect(screen.getByTestId('project-ci-chip')).toHaveAttribute('data-ci-state', 'success');
+    expect(screen.getByTestId('project-ci-chip')).toHaveAttribute('title', 'main @ 0123456 — success (1/1 workflows), from before the restart');
+    unmount();
+    seed(record());
+    render(<ProjectCiChip projectKey={PROJECT_KEY} />);
+    expect(screen.getByTestId('project-ci-chip').getAttribute('title')).not.toContain('restart');
+  });
 });

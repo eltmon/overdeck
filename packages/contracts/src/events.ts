@@ -112,6 +112,8 @@ export const ProjectCiHeadObservedEvent = Schema.Struct({
     headSha: Schema.String,
     suites: Schema.Record(Schema.String, ProjectCiSuite),
     observedAt: Schema.String,
+    /** What was known before the start. Taken only while nothing newer is (PAN-7660). */
+    lastKnown: Schema.optional(Schema.Boolean),
   }),
 })
 export type ProjectCiHeadObservedEvent = typeof ProjectCiHeadObservedEvent.Type
