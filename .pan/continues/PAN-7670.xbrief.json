@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7670",
   "created": "2026-12-27T23:09:13.328Z",
-  "updated": "2026-12-27T23:33:48.268Z",
+  "updated": "2026-12-27T23:49:43.658Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,9 +136,30 @@
       "doneAt": "2026-12-27T23:33:47.578Z"
     },
     "bars-seen-away": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7670",
-      "claimedAt": "2026-12-27T23:33:48.267Z"
+      "claimedAt": "2026-12-27T23:33:48.267Z",
+      "doneAt": "2026-12-27T23:49:43.657Z"
+    },
+    "bars-seen-away.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:43.657Z"
+    },
+    "bars-seen-away.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:43.657Z"
+    },
+    "bars-seen-away.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:43.657Z"
+    },
+    "bars-seen-away.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:43.657Z"
+    },
+    "bars-seen-away.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:43.657Z"
     }
   }
 }
