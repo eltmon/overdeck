@@ -5,7 +5,7 @@
  * after settings answered. newConversationDefaults.ts now asks once at
  * module load; this proves the store and the button pick it up.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const settings = vi.hoisted(() => {
@@ -49,7 +49,8 @@ describe('newConversationDefaults module-load default (PAN-5370)', () => {
     await waitFor(() => expect(useNewConversationDefaults.getState().model).toBe('claude-opus-5-5'))
     expect(settings.fetchMock).toHaveBeenCalledWith('/api/settings', expect.anything())
 
-    render(<NewConversationButton selectedProject="proj" collapsed={false} />)
+    render(<NewConversationButton selectedProject="proj" />)
+    fireEvent.click(screen.getByTestId('new-conversation-caret'))
     expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent('Opus 5.5')
     expect(screen.getByTestId('new-conversation-summary')).not.toHaveTextContent('model pending')
   })

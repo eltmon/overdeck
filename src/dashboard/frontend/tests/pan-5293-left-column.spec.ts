@@ -124,6 +124,7 @@ test.describe('PAN-5293 left column checklist', () => {
 
     await test.step('Conversation list → a row opens its conversation in the deck', async () => {
       const row = page.locator('[data-conversation-name="fixture-1"]').first();
+      await page.getByTestId('conversations-filter').click();
       await page.getByTestId('conversation-scope-all').click();
       await expect(row).toBeVisible();
       await row.click();
@@ -145,12 +146,14 @@ test.describe('PAN-5293 left column checklist', () => {
 
     await test.step('Issues list → an issue row opens its cockpit', async () => {
       await page.getByTestId('sidebar-flywheel').click();
+      await page.getByTestId('left-list-tab-issues').click();
       await expect(page.getByTestId('left-issues')).toContainText('WFX-1');
       await page.getByTestId('left-issues').getByText('WFX-1').first().click();
       await expect(page).toHaveURL(new RegExp(`/command-deck/${PROJECT_PATH}/WFX-1`));
     });
 
     await test.step('Workspaces rail → a workspace row opens its view', async () => {
+      await page.getByTestId('sidebar-workspaces-toggle').click();
       await page.getByTestId('sidebar-workspace-ws-fixture-scratch').click();
       await expect(page).toHaveURL(/\/workspace\/ws-fixture-scratch/);
     });
@@ -172,24 +175,26 @@ test.describe('PAN-5293 left column checklist', () => {
       await expect(page.getByRole('button', { name: 'Toggle activity feed' })).toBeVisible();
     });
 
-    await test.step('Footer version → the updater', async () => {
+    await test.step('Help → version opens the updater', async () => {
+      await page.getByTestId('left-menu-help').click();
       await page.getByTestId('left-column-version').click();
       await expect(page.getByRole('dialog').first()).toBeVisible();
       await page.keyboard.press('Escape');
     });
 
     await test.step('Lens hint → the ? shortcuts sheet', async () => {
+      await page.getByTestId('left-menu-help').click();
       await page.getByTestId('left-column-shortcuts').click();
       await expect(page.getByRole('dialog', { name: /shortcut/i })).toBeVisible();
       await page.keyboard.press('Escape');
     });
 
-    await test.step('Sidebar collapse [ → the column collapses to 48 px', async () => {
+    await test.step('[ → the lists fold away and the 52 px menu stays', async () => {
       await page.locator('body').click({ position: { x: 1200, y: 500 } });
       await page.keyboard.press('[');
       await expect(page.getByTestId('left-column')).toHaveAttribute('data-collapsed', 'true');
       const width = await page.getByTestId('left-column').evaluate((el) => el.getBoundingClientRect().width);
-      expect(width).toBe(48);
+      expect(width).toBe(52);
       await page.keyboard.press('[');
       await expect(page.getByTestId('left-column')).not.toHaveAttribute('data-collapsed', 'true');
     });

@@ -164,6 +164,7 @@ async function shoot(target: Page | Locator, name: string): Promise<void> {
 /** The issue's rows in the left column of the project deck. */
 async function openTree(page: Page): Promise<Locator> {
   await page.goto(`${dashboard!.baseUrl}/command-deck/${PROJECT.name}`);
+  await page.getByTestId('left-list-tab-issues').click({ timeout: 30_000 });
   const item = page.locator(`[data-component="feature-item"][data-issue-id="${ISSUE}"]`);
   await expect(item).toBeVisible({ timeout: 30_000 });
   await expect(row(item, 'Review')).toBeVisible({ timeout: 30_000 });

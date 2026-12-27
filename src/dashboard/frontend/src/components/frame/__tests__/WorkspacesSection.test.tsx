@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspacesSection } from '../WorkspacesSection';
 import type { WorkspaceRegistryRow } from '../workspaceRows';
+import { reloadLeftLists, useLeftLists } from '../../../lib/leftLists';
 import { useDashboardStore } from '../../../lib/store';
 import type { Issue } from '../../../types';
 
@@ -30,7 +31,7 @@ function ws(overrides: Partial<WorkspaceRegistryRow> & { id: string }): Workspac
 let onSelectWorkspace: ReturnType<typeof vi.fn>;
 let onNewWorkspace: ReturnType<typeof vi.fn>;
 
-function renderSection(workspaces: WorkspaceRegistryRow[], selectedProject: string | null = 'Overdeck') {
+function renderSection(workspaces: WorkspaceRegistryRow[], selectedProject: string | null = 'Overdeck', page: { selectedWorkspaceId?: string; selectedEpicKey?: string } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['registered-projects'], [
     { key: 'overdeck', name: 'Overdeck', path: '/repo' },
@@ -39,12 +40,15 @@ function renderSection(workspaces: WorkspaceRegistryRow[], selectedProject: stri
   client.setQueryData(['workspace-registry'], workspaces);
   return render(
     <QueryClientProvider client={client}>
-      <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} />
+      <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} {...page} />
     </QueryClientProvider>,
   );
 }
 
 beforeEach(() => {
+  localStorage.clear();
+  reloadLeftLists();
+  useLeftLists.setState({ workspacesOpen: true });
   onSelectWorkspace = vi.fn();
   onNewWorkspace = vi.fn();
   useDashboardStore.setState({ issuesRaw: [], derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
@@ -58,6 +62,56 @@ afterEach(() => {
 });
 
 const rowIds = () => screen.getAllByTestId(/^sidebar-workspace-(?!pr-|memory-phase-|s-archived)/).map((r) => r.getAttribute('data-testid'));
+
+describe('Workspaces as one line of the Issues pane (PAN-7480 D-11)', () => {
+  const close = () => useLeftLists.setState({ workspacesOpen: false });
+  const ticket = (id: string, attention?: string) => ws({
+    id, kind: 'issue', name: id, issueId: 'PAN-9', memberProjects: ['overdeck', 'krux'], pipeline: { state: 'working', agentLive: true, ...(attention ? { attention } : {}) } as WorkspaceRegistryRow['pipeline'],
+  });
+
+  it('is closed at first, with its count, and opens and closes from its line, remembered', () => {
+    close();
+    renderSection([ws({ id: 'ws-a' }), ticket('ws-t'), ws({ id: 'ws-old', isArchived: true })]);
+    const line = screen.getByRole('button', { name: 'Workspaces, 2' });
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('sidebar-workspace-ws-a')).toBeNull();
+    expect(screen.queryByTestId('sidebar-new-workspace')).toBeNull();
+    fireEvent.click(line);
+    expect(screen.getByTestId('sidebar-workspace-ws-a')).toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-new-workspace')).toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-workspaces-archived-toggle')).toBeInTheDocument();
+    cleanup();
+    reloadLeftLists();
+    renderSection([ws({ id: 'ws-a' })]);
+    expect(screen.getByTestId('sidebar-workspaces-toggle')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('shows an amber dot when a ticket in it needs a person', () => {
+    close();
+    renderSection([ticket('ws-t', 'needs-you')]);
+    expect(screen.getByTestId('sidebar-workspaces-toggle-dot')).toHaveClass('bg-state-needs-you');
+    expect(screen.getByTestId('sidebar-workspaces-toggle')).toHaveAccessibleName('Workspaces, 1, needs you');
+    cleanup();
+    renderSection([ticket('ws-t')]);
+    expect(screen.queryByTestId('sidebar-workspaces-toggle-dot')).toBeNull();
+  });
+
+  it.each([null, '__all-projects__'])('is open, as a heading, with no single project (%s)', (selectedProject) => {
+    close();
+    renderSection([ticket('ws-t')], selectedProject);
+    expect(screen.getByRole('heading', { name: 'Workspaces 1' })).toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-ticket-workspace-ws-t')).toBeInTheDocument();
+  });
+
+  it('is open while the page of one of its workspaces is on screen, and only then', () => {
+    close();
+    renderSection([ticket('ws-t')], 'Overdeck', { selectedWorkspaceId: 'ws-t' });
+    expect(screen.getByTestId('sidebar-ticket-workspace-ws-t')).toHaveAttribute('aria-current', 'page');
+    cleanup();
+    renderSection([ticket('ws-t')], 'Overdeck', { selectedWorkspaceId: 'ws-elsewhere', selectedEpicKey: 'PAN-77' });
+    expect(screen.queryByTestId('sidebar-ticket-workspace-ws-t')).toBeNull();
+  });
+});
 
 describe('WorkspacesSection (PAN-5293 F-D9)', () => {
   it('lists only the selected project rows, favorites first then by recency', () => {

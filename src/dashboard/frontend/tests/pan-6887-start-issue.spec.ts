@@ -109,6 +109,7 @@ test.describe('PAN-6887 Start an issue', () => {
     await openFromHome(page);
     await closeWithEscape(page);
 
+    await page.getByTestId('left-list-tab-issues').click();
     await page.getByTestId('left-issues-new').click();
     await expect(fieldOf(page)).toBeFocused();
     await expect(dialogOf(page).getByRole('combobox', { name: 'Project' })).toHaveCount(0);

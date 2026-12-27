@@ -1,40 +1,47 @@
 /**
  * PAN-5293 WI-8: the left column's nav. Replaces the Sidebar nav cases.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
 import { LeftNav } from '../LeftNav';
+import { TooltipProvider } from '../../shared/Tooltip';
 import { MORE_GROUPS } from '../navGroups';
 import { isExperimentalTab } from '../../../lib/experimentalFeatures';
 import { rememberWorkUrl } from '../../../lib/work/workRoute';
 import { usePanesStore } from '../../../lib/panesStore';
 import { useWorkDockStore } from '../../dock/workDockStore';
 import type { Tab } from '../../Header';
+import { useDashboardStore } from '../../../lib/store';
+import { account, provider, snapshot, win } from '../../plan-usage/__tests__/fixtures';
 
 let flywheelRunning = false;
 vi.mock('../../../lib/flywheelApi', () => ({ useFlywheelRunning: () => flywheelRunning }));
 let needsYouCount = 0;
 vi.mock('../../../lib/selectors/needsYou', () => ({ useNeedsYouItems: () => Array.from({ length: needsYouCount }, (_, i) => ({ key: `k${i}` })) }));
 
+const usageProvider = (id: 'claude' | 'codex', usedPercent: number) => provider(id, [account({ key: `${id}:native`, windows: [win({ id: 'session', usedPercent })] })]);
+
 let onTabChange: ReturnType<typeof vi.fn>;
 let onOpenProjectHome: ReturnType<typeof vi.fn>;
 let onOpenProjectDeck: ReturnType<typeof vi.fn>;
 
-function renderNav({ selectedProject = 'overdeck', experimental = false, activeTab = 'home' as Tab, collapsed = false } = {}) {
+function renderNav({ selectedProject = 'overdeck', experimental = false, activeTab = 'home' as Tab, open = true } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['settings', 'experimental-features'], experimental);
   return render(
     <QueryClientProvider client={client}>
-      <LeftNav
-        activeTab={activeTab}
-        selectedProject={selectedProject}
-        onTabChange={onTabChange}
-        onOpenProjectHome={onOpenProjectHome}
-        onOpenProjectDeck={onOpenProjectDeck}
-        collapsed={collapsed}
-      />
+      <TooltipProvider>
+        <LeftNav
+          activeTab={activeTab}
+          selectedProject={selectedProject}
+          onTabChange={onTabChange}
+          onOpenProjectHome={onOpenProjectHome}
+          onOpenProjectDeck={onOpenProjectDeck}
+          open={open}
+        />
+      </TooltipProvider>
     </QueryClientProvider>,
   );
 }
@@ -51,6 +58,7 @@ afterEach(() => {
   cleanup();
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
   useWorkDockStore.setState({ byDeck: {} });
+  useDashboardStore.setState({ planUsage: null });
   localStorage.clear();
 });
 
@@ -101,8 +109,8 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     expect(onTabChange).toHaveBeenCalledWith('usage');
   });
 
-  it('More lists every group with its items; Context and Skills sit under System; Agents changes tab', () => {
-    renderNav({ experimental: true });
+  it.each([{ open: false }, { open: true }])('More lists every group with its items; Context and Skills sit under System; Agents changes tab (names shown: $open)', ({ open }) => {
+    renderNav({ experimental: true, open });
     fireEvent.click(screen.getByTestId('left-nav-more'));
     for (const group of MORE_GROUPS) {
       const section = screen.getByTestId(`left-nav-group-${group.label}`);
@@ -118,6 +126,10 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     fireEvent.click(screen.getByTestId('sidebar-agents'));
     expect(onTabChange).toHaveBeenCalledWith('agents');
     expect(screen.queryByTestId('left-nav-more-menu')).not.toBeInTheDocument();
+    // Unfolded in place it stays; the popup closes.
+    expect(screen.queryByTestId('left-nav-more-list') !== null).toBe(open);
+    // Settings is always in the menu's bottom part.
+    expect(MORE_GROUPS.flatMap((group) => group.items).some((item) => item.id === 'settings')).toBe(false);
   });
 
   it('hides experimental views unless the setting is on', () => {
@@ -193,11 +205,13 @@ describe('LeftNav Files item (PAN-5448)', () => {
     expect(files).toHaveTextContent('Ctrl Shift E');
   });
 
-  it('collapsed shows the icon only, with Files as its tooltip', () => {
-    renderNav({ collapsed: true });
+  it('narrow shows the icon only, with Files as its name and its tooltip', async () => {
+    renderNav({ open: false });
     const files = screen.getByTestId('left-nav-files');
-    expect(files).toHaveAttribute('title', 'Files');
-    expect(files).not.toHaveTextContent('Ctrl Shift E');
+    expect(files).toHaveAccessibleName('Files');
+    expect(files).toHaveTextContent('');
+    act(() => files.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Files');
   });
 
   it('hides Files for All projects and with no project', () => {
@@ -239,6 +253,38 @@ describe('LeftNav Files item (PAN-5448)', () => {
     useWorkDockStore.getState().openDock('overdeck', { tab: 'changes' });
     renderNav({ activeTab: 'command-deck' });
     expect(screen.getByTestId('left-nav-files')).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('LeftNav states as dots and words (PAN-7480 FR-1)', () => {
+  const dots = () => ['sidebar-work', 'sidebar-flywheel', 'sidebar-usage'].map((id) => screen.queryByTestId(`${id}-dot`)?.className ?? null);
+
+  it('shows nothing while nothing happens', () => {
+    renderNav({ open: false });
+    expect(dots()).toEqual([null, null, null]);
+    expect(screen.getByTestId('sidebar-work')).toHaveAccessibleName('Work');
+  });
+
+  it('narrow: an amber dot on Work, a blue one on Flywheel, an orange one on Usage from 90 %, and the state in the name', () => {
+    needsYouCount = 2;
+    flywheelRunning = true;
+    useDashboardStore.setState({ planUsage: snapshot([usageProvider('claude', 40), usageProvider('codex', 93)]) });
+    renderNav({ open: false });
+    expect(dots()).toEqual([expect.stringContaining('bg-state-needs-you'), expect.stringContaining('bg-activity'), expect.stringContaining('bg-warning')]);
+    expect(screen.getByTestId('sidebar-work')).toHaveAccessibleName('Work, 2 need you');
+    expect(screen.getByTestId('sidebar-flywheel')).toHaveAccessibleName('Flywheel, running');
+    expect(screen.getByTestId('sidebar-usage')).toHaveAccessibleName('Usage, 93% used');
+    expect(screen.queryByTestId('sidebar-work-count')).not.toBeInTheDocument();
+  });
+
+  it('open: the same states as words and numbers, for the provider closest to its limit', () => {
+    needsYouCount = 1;
+    useDashboardStore.setState({ planUsage: snapshot([usageProvider('claude', 40), usageProvider('codex', 61)]) });
+    renderNav();
+    expect(screen.getByTestId('sidebar-work')).toHaveAccessibleName('Work, 1 needs you');
+    expect(screen.getByTestId('sidebar-work-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('sidebar-usage')).toHaveTextContent('Usage61%');
+    expect(screen.queryByTestId('sidebar-usage-dot')).not.toBeInTheDocument();
   });
 });
 

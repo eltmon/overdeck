@@ -421,7 +421,9 @@ beforeAll(async () => {
         return id.endsWith('/src/index.css')
           ? {
               code: ':root { --font-display: "Space Grotesk", system-ui, sans-serif; } '
-                + '.font-display { font-family: var(--font-display), system-ui, sans-serif; }',
+                + '.font-display { font-family: var(--font-display), system-ui, sans-serif; } '
+                // Without the utility classes the left column's lists have no box and lie over the page (PAN-7480).
+                + '[data-testid="left-column-panes"] { overflow: hidden; }',
               map: null,
             }
           : null;

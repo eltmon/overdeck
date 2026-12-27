@@ -219,6 +219,8 @@ async function gotoIssueTree(page: Page) {
   });
   await page.reload();
   await selectSidebarProject(page, 'overdeck');
+  await page.getByTestId('left-list-tab-issues').click();
+  await page.getByTestId('issues-merged').click();
   await expect(page.locator('[data-component="feature-item"][data-issue-id="PAN-99601"]')).toBeVisible({ timeout: 20_000 });
 }
 

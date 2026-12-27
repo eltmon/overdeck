@@ -9,11 +9,19 @@
  * memory phase, then the Archived (N) expander. An ordinary issue is in
  * Issues, never here. With nothing to list it renders nothing. `+` opens a
  * new workspace. `useWorkspacesSectionRows` holds the rules.
+ *
+ * PAN-7480 D-11: it is one folded line at the end of the Issues pane, with an
+ * amber dot when a ticket in it needs a person. It is always open with no single
+ * project, and while the page of one of its workspaces or epics is on screen.
  */
 
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, FileText, GitBranch, Home, Plus, type LucideIcon } from 'lucide-react';
+import { useLeftLists } from '../../lib/leftLists';
+import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import { FoldedLine } from '../CommandDeck/ProjectTree/FoldedLine';
 import { TicketWorkspacesList } from './TicketWorkspacesList';
+import { isTicketOnScreen, ticketWorkspaceSummary } from './ticketWorkspaces';
 import { useWorkspacesSectionRows } from './useWorkspacesSectionRows';
 import { useDashboardStore } from '../../lib/store';
 import { getPipelineIssuePhase, type PipelineIssuePhase } from '../../lib/pipeline-state';
@@ -98,53 +106,70 @@ export interface WorkspacesSectionProps {
 
 export function WorkspacesSection({ selectedProject, selectedWorkspaceId = null, selectedEpicKey = null, onSelectWorkspace, onNewWorkspace, onOpenAllWorkspaces = () => {} }: WorkspacesSectionProps) {
   const [archivedExpanded, setArchivedExpanded] = useState(false);
-  const { projectKey, projectName, sections, active, archived, empty } = useWorkspacesSectionRows(selectedProject);
+  const unfolded = useLeftLists((state) => state.workspacesOpen);
+  const { projectKey, projectName, tickets, sections, active, archived, empty } = useWorkspacesSectionRows(selectedProject);
   if (empty) return null;
   const hasTickets = sections.active.length + sections.finished.length > 0;
+  const ticketRows = [...tickets.active, ...tickets.finished];
+  const onScreen = (selectedWorkspaceId !== null && [...ticketRows, ...active, ...archived].some((row) => isTicketOnScreen(row, selectedWorkspaceId)))
+    || (selectedEpicKey !== null && [...sections.active, ...sections.finished].some((row) => row.type === 'epic' && row.epic.key === selectedEpicKey));
+  const always = selectedProject === null || selectedProject === ALL_PROJECTS_KEY || onScreen;
+  const open = always || unfolded;
 
   return (
     <section aria-label="Workspaces" data-testid="sidebar-workspaces">
-      <div className="flex items-center gap-2 px-2 pt-2 pb-1">
-        <h2 className="eyebrow flex-1">Workspaces</h2>
-        <button
-          type="button"
-          data-testid="sidebar-new-workspace"
-          onClick={() => onNewWorkspace(projectKey)}
-          title="New workspace"
-          aria-label="New workspace"
-          className="list-row rounded-md p-0.5 text-muted-foreground"
-        >
-          <Plus aria-hidden className="h-3.5 w-3.5" />
-        </button>
-      </div>
-      {hasTickets && projectKey ? (
-        <p data-testid="sidebar-workspaces-caption" className="px-2 pb-1 text-[11px] text-muted-foreground">Workspaces that include {projectName}</p>
-      ) : null}
-      {hasTickets ? (
-        <TicketWorkspacesList
-          sections={sections}
-          selectedWorkspaceId={selectedWorkspaceId}
-          selectedEpicKey={selectedEpicKey}
-          onSelectWorkspace={onSelectWorkspace}
-          onOpenAllWorkspaces={onOpenAllWorkspaces}
-        />
-      ) : null}
-      {active.map((ws) => <WorkspaceRow key={ws.id} ws={ws} projectName={projectName} onSelect={onSelectWorkspace} />)}
-      {archived.length > 0 && (
-        <div>
+      <FoldedLine
+        testId="sidebar-workspaces-toggle"
+        label="Workspaces"
+        count={sections.active.length + sections.finished.length + active.length || archived.length}
+        open={open}
+        onToggle={always ? undefined : () => useLeftLists.setState({ workspacesOpen: !unfolded })}
+        dot={ticketRows.some((row) => ticketWorkspaceSummary(row).signal.text === 'Needs you')}
+        end={open && (
           <button
             type="button"
-            data-testid="sidebar-workspaces-archived-toggle"
-            onClick={() => setArchivedExpanded((prev) => !prev)}
-            aria-expanded={archivedExpanded}
-            className="list-row flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground"
+            data-testid="sidebar-new-workspace"
+            onClick={() => onNewWorkspace(projectKey)}
+            title="New workspace"
+            aria-label="New workspace"
+            className="list-row mr-2 rounded-md p-0.5 text-muted-foreground"
           >
-            {archivedExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-            <span>Archived</span>
-            <span className="ml-auto text-[11px] text-muted-foreground">{archived.length}</span>
+            <Plus aria-hidden className="h-3.5 w-3.5" />
           </button>
-          {archivedExpanded && archived.map((ws) => <WorkspaceRow key={ws.id} ws={ws} projectName={projectName} onSelect={onSelectWorkspace} />)}
-        </div>
+        )}
+      />
+      {open && (
+        <>
+          {hasTickets && projectKey ? (
+            <p data-testid="sidebar-workspaces-caption" className="px-2 pb-1 text-[11px] text-muted-foreground">Workspaces that include {projectName}</p>
+          ) : null}
+          {hasTickets ? (
+            <TicketWorkspacesList
+              sections={sections}
+              selectedWorkspaceId={selectedWorkspaceId}
+              selectedEpicKey={selectedEpicKey}
+              onSelectWorkspace={onSelectWorkspace}
+              onOpenAllWorkspaces={onOpenAllWorkspaces}
+            />
+          ) : null}
+          {active.map((ws) => <WorkspaceRow key={ws.id} ws={ws} projectName={projectName} onSelect={onSelectWorkspace} />)}
+          {archived.length > 0 && (
+            <div>
+              <button
+                type="button"
+                data-testid="sidebar-workspaces-archived-toggle"
+                onClick={() => setArchivedExpanded((prev) => !prev)}
+                aria-expanded={archivedExpanded}
+                className="list-row flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground"
+              >
+                {archivedExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                <span>Archived</span>
+                <span className="ml-auto text-[11px] text-muted-foreground">{archived.length}</span>
+              </button>
+              {archivedExpanded && archived.map((ws) => <WorkspaceRow key={ws.id} ws={ws} projectName={projectName} onSelect={onSelectWorkspace} />)}
+            </div>
+          )}
+        </>
       )}
     </section>
   );
