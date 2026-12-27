@@ -32,6 +32,8 @@ async function installFixtures(page: Page) {
   await page.addInitScript(({ data, at }) => {
     if (!localStorage.getItem('pan-snapshot-cache-v1')) localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify({ data, timestamp: at }));
     if (!localStorage.getItem('overdeck.ui.lastProjectKey')) localStorage.setItem('overdeck.ui.lastProjectKey', 'alpha');
+    // A left side of 264 px with its menu, so the feed fits beside the page at 1024 px (PAN-7480).
+    localStorage.setItem('overdeck.ui.leftColumnWidth', '212');
   }, { data: snapshot, at: timestamp });
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [
     { key: 'alpha', name: 'Alpha', path: '/fixture/alpha' },

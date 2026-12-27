@@ -52,6 +52,8 @@ async function installFixtures(page: Page, mode: Mode, options: FixtureOptions =
     localStorage.setItem('overdeck:ui-mode', uiMode);
     // Measure the composer's full-width layout with the activity feed dismissed.
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
+    // A left side of 264 px with its menu: these widths are about the room it leaves (PAN-7480).
+    localStorage.setItem('overdeck.ui.leftColumnWidth', '212');
   }, mode);
 
   const project = options.longProjectName
