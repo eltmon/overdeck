@@ -7,6 +7,7 @@ import { ConversationRow } from '../ConversationRow';
 import { threadRowOf } from './threadRowFixture';
 import type { Conversation } from '../ConversationList';
 import { HiddenMachinesFooter } from '../LinkedConversationRow';
+import css from '../styles/conversation-thread.module.css';
 import { useConversationMutations, type ConversationMutations } from '../useConversationMutations';
 
 const setMachineHidden = vi.fn(async () => ({ status: 200, body: {} }));
@@ -64,6 +65,7 @@ describe('linked conversation rows (PAN-4650 WI-13)', () => {
   it('ac1: an online row shows its machine chip and activity, and no offline note', () => {
     renderRow();
     expect(screen.getByTestId('linked-machine-chip').textContent).toBe('desk');
+    expect(screen.getByTestId('linked-machine-chip')).toHaveClass(css.chip!, css.chipOnline!);
     expect(document.querySelector('[data-note="offline"]')).toBeNull();
   });
 
@@ -72,7 +74,8 @@ describe('linked conversation rows (PAN-4650 WI-13)', () => {
     renderRow({ machineState: 'offline', model: 'claude-opus-5-5' });
     expect(document.querySelector('[data-note="offline"]')!.textContent).toBe('Offline, no saved copy');
     expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('Opus 5.5');
-    expect(screen.getByTestId('linked-machine-chip')).toBeInTheDocument();
+    expect(screen.getByTestId('linked-machine-chip')).toHaveClass(css.chip!);
+    expect(screen.getByTestId('linked-machine-chip')).not.toHaveClass(css.chipOnline!);
   });
 
   it('an offline row with a saved copy names when it was saved', () => {

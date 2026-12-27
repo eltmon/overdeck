@@ -6106,18 +6106,7 @@
   display: none;
 }
 
-/* PAN-4650 WI-13: linked conversation rows. The machine chip is tinted while
-   the machine is online and a hairline outline while it is offline; an
-   offline row's title is muted. Surface tones only, never status colors. */
-.linkedMachineChipOnline {
-  background: var(--surface-remote);
-}
-
-.linkedMachineChipOffline {
-  background: transparent;
-  border: 1px solid var(--border);
-}
-
+/* PAN-4650 WI-13: the footer that brings hidden machines back. */
 .hiddenMachinesFooter {
   padding: 8px 12px;
   font-size: 11px;

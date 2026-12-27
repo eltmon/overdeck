@@ -331,8 +331,8 @@ change that fixes opacity modifiers on `var()`-based tokens globally.
 ### Conversation tree (both themes, guide §8)
 
 The conversation list (PAN-7110): **one status mark per row** in a 14 px box, the title on
-line 1, a flowing meta line (an item that does not fit drops whole) with the model at its right
-end, and an optional one-sentence note. Successors share one left edge on a 2 px spine; lanes,
+line 1, a flowing meta line (an item that does not fit drops whole; a label alone on the line
+shortens its text with "…") with the model at its right end, and an optional one-sentence note. Successors share one left edge on a 2 px spine; lanes,
 side branches and archived rows hang on a 1 px bar one step in. **Latest** is weight 600 under
 Broadsheet through `--thread-strong-weight` (Ledger keeps 500 via the `var()` fallback); titles
 are 450 via `--thread-title-weight`. Hover actions float over the title's end. On the phone every
