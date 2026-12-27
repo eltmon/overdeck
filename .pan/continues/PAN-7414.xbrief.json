@@ -1,0 +1,31 @@
+{
+  "version": "1",
+  "issueId": "PAN-7414",
+  "created": "2026-12-27T10:38:11.874Z",
+  "updated": "2026-12-27T10:38:53.926Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "launcher-stderr": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7414",
+      "claimedAt": "2026-12-27T10:38:11.874Z",
+      "doneAt": "2026-12-27T10:38:53.925Z"
+    },
+    "launcher-stderr.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:38:53.925Z"
+    },
+    "launcher-stderr.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:38:53.925Z"
+    },
+    "launcher-stderr.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:38:53.925Z"
+    }
+  }
+}
