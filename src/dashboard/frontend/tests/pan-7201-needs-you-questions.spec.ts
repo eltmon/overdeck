@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { pollNeedsYouRoutes } from './fixtures/needs-you-feeds.js';
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
 test.setTimeout(120_000);
@@ -73,6 +74,7 @@ async function open(browser: Browser, route: string, opts: { questions: Question
   // No server is behind a dev server: every other read fails, as on a page that is offline. Only
   // paths that start with /api/, because Vite serves source files with /api/ in their path.
   if (process.env.PAN_7201_BASE_URL) await page.route((url) => url.pathname.startsWith('/api/'), (r) => r.fulfill({ status: 404, json: { error: 'not mocked' } }));
+  await pollNeedsYouRoutes(page);
   await page.route('**/api/flywheel/status', (r) => r.fulfill({ json: { ...STATUS, lastTick: { ...STATUS.lastTick, needsYou: 'close epic PAN-5848? (q-0000000a)', needsYouItems: undefined } } }));
   await page.route('**/api/conversations/pending-input', (r) => r.fulfill({ json: [] }));
   await page.route('**/api/dashboard/session', (r) => (process.env.PAN_7201_BASE_URL ? r.fulfill({ json: { csrfToken: 'csrf' } }) : r.fallback()));

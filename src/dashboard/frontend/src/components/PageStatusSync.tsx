@@ -24,40 +24,20 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { WS_METHODS } from '@overdeck/contracts';
 import type { Stream } from 'effect';
 import { useConnectionState } from '../lib/connectionState';
-import { DISK_ALERT_QUERY_KEY } from '../lib/diskAlert';
 import { FLYWHEEL_STATUS_QUERY_KEY } from '../lib/flywheelApi';
-import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../lib/harnessAutoUpdate';
 import { applyWatchedNotificationPause } from '../lib/notificationPause';
-import { NETWORK_STATUS_QUERY_KEY } from '../lib/networkStatus';
 import { usePageStatusPush } from '../lib/pageStatusPush';
 import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { useTabVisible } from '../lib/tabVisible';
 import { useWatchedAnswers, type WatchedBody } from '../lib/useWatchedAnswers';
+import { PAGE_STATUS_KEYS } from '../lib/watchedFeedKeys';
 import { getTransport, type PanRpcProtocolClient } from '../lib/wsTransport';
 import { applyScheduledStamps } from './chat/scheduledMessages';
-import { DEACON_PAUSE_QUERY_KEY } from './DeaconPauseToggle';
-import { DEFT_ISSUES_QUERY_KEY } from './deft/queries';
 import { MACHINES_QUERY_KEY } from './Settings/anywhere/machinesApi';
 import { GITHUB_APP_QUERY_KEY } from './Settings/sections/githubAppApi';
 import { TTS_CONTROL_QUERY_KEY, type TtsControlSnapshot } from './tts/ttsControlModel';
 
 export const PAGE_STATUS_QUERY_KEY = ['page-status'] as const;
-
-const QUERY_KEYS: Record<string, readonly string[]> = {
-  diskAlert: DISK_ALERT_QUERY_KEY,
-  ttsControl: TTS_CONTROL_QUERY_KEY,
-  strandedSessions: ['claude-account-stranded'],
-  deaconPause: DEACON_PAUSE_QUERY_KEY,
-  linearMcpAuth: ['linear-mcp-auth'],
-  codexAuth: ['codex-auth-status'],
-  deftIssues: DEFT_ISSUES_QUERY_KEY,
-  cliproxy: ['cliproxy-status'],
-  syncStatus: ['sync-status'],
-  trackerStatus: ['tracker-status'],
-  harnessAutoUpdate: HARNESS_AUTO_UPDATE_QUERY_KEY,
-  deployStaleness: ['deploy-staleness'],
-  network: NETWORK_STATUS_QUERY_KEY,
-};
 
 /** The large answers: each is read from its own route. A key can be the prefix of several queries. */
 const OWN_ROUTE_KEYS: Record<string, readonly string[]> = {
@@ -91,7 +71,7 @@ function applyStatus(client: QueryClient, { feeds, ages = {} }: WatchedBody, ask
       void client.invalidateQueries({ queryKey: ownRouteKey, predicate: ({ state }) => state.dataUpdatedAt < readAt });
       continue;
     }
-    const queryKey = QUERY_KEYS[name];
+    const queryKey = PAGE_STATUS_KEYS[name];
     const held = queryKey && client.getQueryState(queryKey);
     if (!queryKey || !(name in feeds) || (held?.dataUpdatedAt ?? 0) >= readAt) continue;
     // The page is reading this one itself, for example after a click: that answer is the newer one.

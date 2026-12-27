@@ -276,17 +276,33 @@ describe('the CI record after a restart (PAN-7437)', () => {
     expect(Object.keys(next.record('r4')!.suites)).toEqual(['4']);
   });
 
-  it('asks once per commit for a workflow that is missing, also over a restart', async () => {
+  // `pending` keeps no observation, so each start fills the project, and only the memory of the workflow saves the read.
+  describe('a repository without ci.yml whose main moves (PAN-7477)', () => {
     const asked = (life: Life) => workflowReads([...life.look, ...life.fill], 'acme/r6');
-    expect(asked(await live())).toHaveLength(1);
-    // `pending` keeps no observation, so each start fills the project, and only the memory of the workflow saves the read.
-    github.repositories.get('acme/r6')!.head = { sha: 'main-2', rollup: 'PENDING' };
-    const second = await live(50);
-    expect(asked(second)).toHaveLength(1);
-    const third = await live(50);
-    expect(asked(third)).toEqual([]);
-    expect(third.fill.some((path) => path.startsWith('repos/acme/r6/'))).toBe(true);
-    github.repositories.get('acme/r6')!.head = { sha: 'main-3', rollup: 'PENDING' };
-    expect(asked(await live())).toHaveLength(1);
+    const moves = (minute: number) => { github.repositories.get('acme/r6')!.head = { sha: `main-${Date.now()}-${minute}`, rollup: 'PENDING' }; };
+    /** A pulse reaches back that far, so it sees each move. */
+    const eachPulse = (minute: number) => { if (minute % 6 === 0) moves(minute); };
+
+    it.each(['workflows-1', null])('is asked once for it while the workflows stay %s, also over a restart', async (workflows) => {
+      github.repositories.get('acme/r6')!.workflows = workflows;
+      expect(asked(await live(120, { eachMinute: eachPulse }))).toHaveLength(1);
+      const second = await live(120, { eachMinute: eachPulse });
+      expect(asked(second)).toEqual([]);
+      expect(second.fill.filter((path) => path.startsWith('repos/acme/r6/')).length).toBeGreaterThan(2);
+    });
+
+    it('is asked again once the workflows change, and its runs are read from then on', async () => {
+      await live();
+      Object.assign(github.repositories.get('acme/r6')!, { head: { sha: 'main-2', rollup: 'SUCCESS' }, workflows: 'workflows-2' });
+      ci.set('acme/r6', { workflow: true, runs: [run(60, 'main-2')] });
+      const life = await live();
+      expect(asked(life).length).toBeGreaterThan(0);
+      expect(conclusions(life.record('r6'))).toEqual(['success']);
+    });
+
+    it('is asked at every commit while GitHub does not say the workflows', async () => {
+      github.repositories.get('acme/r6')!.workflows = 'unsaid';
+      expect(asked(await live(30, { eachMinute: eachPulse })).length).toBeGreaterThan(2);
+    });
   });
 });

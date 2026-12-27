@@ -60,7 +60,7 @@ describe('combineSequence', () => {
 
   it('refuses by name when both sides changed the same setting differently', async () => {
     expect(await combine(sequence(0), planned(10, 'skip'), planned(5, 'interactive')))
-      .toEqual({ ok: false, reason: `the planning of PAN-2 was changed on both sides (${PATH})` });
+      .toEqual({ ok: false, reason: `the planning of PAN-2 was changed on both sides (${PATH})`, plain: 'the planning of PAN-2 was changed differently in two places' });
   });
 
   it('takes the newer value for an issue that both sides rank for the first time, and says so', async () => {

@@ -1,8 +1,8 @@
 /**
  * PAN-4578: the dashboard keeps the synced operator memory store fresh.
  *
- * 60 s after boot and every 15 min after that, the service runs one operator
- * memory sync in-process, only when the store is synced (it has `.git`). Runs
+ * 60 s after boot, or 15 min after the last sync when that is later (PAN-7440),
+ * and every 15 min after that, the service runs one operator memory sync in-process, only when the store is synced (it has `.git`). Runs
  * are single-flight. Every git call in the sync is an async `execFile`, so the
  * event loop never blocks. A clean sync logs nothing; offline, failed,
  * conflicts and held-back files log one `console.warn` line. Peer dashboards
@@ -13,9 +13,12 @@ import { join } from 'node:path';
 import type { OperatorMemorySyncOutcome } from '../../../lib/memory/facts/operator-sync.js';
 import { userMemoryDir } from '../../../lib/memory/facts/store.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
+import { firstDelayMs, keepStart, keptStart } from './kept-starts.js';
 
 export const OPERATOR_MEMORY_SYNC_BOOT_DELAY_MS = 60_000;
 export const OPERATOR_MEMORY_SYNC_INTERVAL_MS = 15 * 60_000;
+const KEPT_KEY = 'operator-memory';
+const KEPT_MARK = '1';
 
 export interface OperatorMemorySyncDeps {
   isSynced: () => boolean;
@@ -64,6 +67,7 @@ export function runOperatorMemorySyncTick(): Promise<OperatorMemorySyncOutcome |
       if (isLowData() || !deps.isSynced()) return null; // PAN-7396
       const outcome = await deps.sync();
       logOutcome(outcome);
+      if (outcome.status === 'synced') keepStart(KEPT_KEY, KEPT_MARK, true);
       return outcome;
     } catch (error) {
       console.warn(`[operator-memory-sync] error: ${error instanceof Error ? error.message : String(error)}`);
@@ -84,11 +88,16 @@ export function startOperatorMemorySyncService(opts?: { deps?: Partial<OperatorM
   deps = { ...defaultDeps, ...opts?.deps };
   bootTimer = setTimeout(() => {
     bootTimer = null;
+    intervalTimer = setInterval(() => void runOperatorMemorySyncTick(), OPERATOR_MEMORY_SYNC_INTERVAL_MS);
+    intervalTimer.unref();
     void runOperatorMemorySyncTick();
-  }, OPERATOR_MEMORY_SYNC_BOOT_DELAY_MS);
+  }, firstDelayMs({
+    lastEndAt: keptStart(KEPT_KEY, KEPT_MARK)?.at ?? null,
+    intervalMs: OPERATOR_MEMORY_SYNC_INTERVAL_MS,
+    bootDelayMs: OPERATOR_MEMORY_SYNC_BOOT_DELAY_MS,
+    now: Date.now(),
+  }));
   bootTimer.unref();
-  intervalTimer = setInterval(() => void runOperatorMemorySyncTick(), OPERATOR_MEMORY_SYNC_INTERVAL_MS);
-  intervalTimer.unref();
 }
 
 export function stopOperatorMemorySyncService(): void {

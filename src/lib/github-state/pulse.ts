@@ -57,6 +57,8 @@ export interface PulseAnswer {
   issuesChangedAt?: string | null;
   /** Null for an empty repository. */
   defaultBranch?: PulseBranch | null;
+  /** The id of the folder `.github/workflows` on the default branch; null without one. */
+  workflows?: string | null;
   ciBranch?: PulseBranch | null;
 }
 
@@ -68,7 +70,7 @@ fragment C on Commit{oid statusCheckRollup{state}}
 fragment B on Ref{name target{...C}}
 fragment P on PullRequest{number state title isDraft updatedAt mergedAt closedAt headRefName headRefOid baseRefName isCrossRepository author{__typename login} mergeCommit{oid}}
 fragment H on PullRequest{...P mergeable reviewDecision reviewRequests(first:1){totalCount} headRef{target{...C}}}
-fragment R on Repository{issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B}}`;
+fragment R on Repository{issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B} workflows:object(expression:"HEAD:.github/workflows"){oid}}`;
 
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 
@@ -118,6 +120,7 @@ interface RawPullRequest {
 interface RawRepository {
   issues?: { nodes?: Array<{ updatedAt?: string } | null> | null } | null;
   branch?: RawRef | null;
+  workflows?: { oid?: string } | null;
   ci?: RawRef | null;
   open?: { totalCount: number; nodes?: Array<RawPullRequest | null> | null } | null;
   finished?: { nodes?: Array<RawPullRequest | null> | null } | null;
@@ -177,6 +180,7 @@ function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed): Puls
     }),
     ...(raw.issues?.nodes && !failed('issues') ? { issuesChangedAt: raw.issues.nodes[0]?.updatedAt ?? null } : {}),
     ...(defaultBranch === undefined ? {} : { defaultBranch }),
+    ...(raw.workflows === undefined || failed('workflows') ? {} : { workflows: raw.workflows?.oid ?? null }),
     ...(ciBranch === undefined ? {} : { ciBranch }),
   };
 }

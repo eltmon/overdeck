@@ -199,9 +199,9 @@ export async function pokeAgentWithEscalation(host: CrashHost, agentId: string):
   // Tier 2 (3rd no-progress poke): escalate to a substantive reconstruct
   // instruction instead of another "are you stuck?". PAN-3334: this tier used
   // to deliver an orchestrated `/compact` when the pane tail showed context
-  // overflow — removed. Routine compaction is owned by the harness
-  // (CLAUDE_CODE_AUTO_COMPACT_WINDOW is exported per-model in every launcher,
-  // PAN-2441); a forced compact strands the session when the continuation is
+  // overflow — removed. Routine compaction is owned by the harness, at its
+  // default limit for Anthropic models and at the pinned window for proxied
+  // ones (PAN-2441, PAN-7458); a forced compact strands the session when the continuation is
   // lost (dashboard restart) or gated (handed-off agent). A genuinely
   // overflow-wedged agent is recovered by the deacon's compact-respawn tiers,
   // not by a poke.

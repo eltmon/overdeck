@@ -3,7 +3,10 @@
  *
  * One instance on the primary dashboard keeps one loopback port forward
  * (`ssh -N -L 127.0.0.1:<lp>:127.0.0.1:<rp> -- <dest>`) running per SSH machine
- * record. The forward carries the machine link's `ssh` route. States:
+ * record that needs one. The forward carries the machine link's `ssh` route. A
+ * machine last reached over LAN or Tailscale starts without a forward (`down`,
+ * idle); `need()` starts it when that route no longer answers, and it then runs
+ * until Overdeck stops (PAN-7440). States:
  *
  *  - `starting`: the forward was spawned and its local port does not accept a
  *    connection yet (15 s budget).
@@ -63,6 +66,8 @@ export interface SshForwardSupervisorDeps {
   updateRecord: (id: string, patch: SshMachinePatch) => Promise<SshMachineRecord | null>;
   getLink: (linkId: string) => Promise<MachineLink | null>;
   setLinkRoutes: (linkId: string, routes: LinkRoute[]) => Promise<unknown>;
+  /** PAN-7440: the stored route the link was last reached over, null when not known. */
+  lastRoute?: (link: MachineLink) => string | null;
   /** The link supervisor's `updateRoutes`. */
   updateLinkRoutes: (linkId: string, routes: LinkRoute[]) => void;
   commandLineOf: (pid: number) => Promise<string | null>;
@@ -75,6 +80,7 @@ export interface SshForwardSupervisorDeps {
 /** Production dependencies; `updateLinkRoutes` is the link supervisor's `updateRoutes`. */
 export const defaultSshForwardSupervisorDeps = (
   updateLinkRoutes: (linkId: string, routes: LinkRoute[]) => void,
+  lastRoute?: (link: MachineLink) => string | null,
 ): SshForwardSupervisorDeps => ({
   spawnForward: (record) => spawnSshForward(record.destination, record.localPort, record.remotePort),
   pickPort: pickFreeLoopbackPort,
@@ -84,6 +90,7 @@ export const defaultSshForwardSupervisorDeps = (
   updateRecord: updateSshMachine,
   getLink,
   setLinkRoutes,
+  lastRoute,
   updateLinkRoutes,
   commandLineOf,
   kill: (pid, signal) => process.kill(pid, signal),
@@ -96,6 +103,8 @@ interface Entry {
   record: SshMachineRecord;
   child: ForwardChild | null;
   state: SshForwardState;
+  /** Not started, because the link was last reached without it. */
+  idle: boolean;
   detail: string | null;
   attempts: number;
   stderr: string;
@@ -112,10 +121,12 @@ const PORT_TAKEN = /Address already in use|cannot listen to port/;
 export class SshForwardSupervisor {
   private readonly entries = new Map<string, Entry>();
   private stopped = false;
+  /** Links that asked for their forward before `start()` came to their record. */
+  private readonly needed = new Set<string>();
 
   constructor(private readonly deps: SshForwardSupervisorDeps) {}
 
-  /** Drop half-added records, reap orphaned forwards, then start one forward per record. */
+  /** Drop half-added records, reap orphaned forwards, then start one forward per record that needs one. */
   async start(): Promise<void> {
     const records = await this.deps.listRecords();
     for (const record of records) {
@@ -125,9 +136,30 @@ export class SshForwardSupervisor {
         continue;
       }
       await this.reapOrphan(record);
+      const reachedWithout = await this.reachedWithoutForward(record.linkId);
       if (this.stopped) return;
-      this.launch(this.entryFor(record));
+      if (this.entries.has(record.id)) continue; // `ensure` was faster
+      const entry = this.entryFor(record);
+      if (reachedWithout && !this.needed.has(record.linkId)) Object.assign(entry, { state: 'down', idle: true });
+      else this.launch(entry);
     }
+    this.needed.clear();
+  }
+
+  /** LAN and Tailscale rank above `ssh`, so a link on one of them does not use its forward. */
+  private async reachedWithoutForward(linkId: string): Promise<boolean> {
+    const link = await this.deps.getLink(linkId).catch(() => null);
+    const url = link ? this.deps.lastRoute?.(link) ?? null : null;
+    const kind = url === null ? undefined : link?.routes.find((route) => route.url === url)?.kind;
+    return kind === 'lan' || kind === 'tailnet';
+  }
+
+  /** The link found no route, or none better than `ssh`: start its forward if it was left off. */
+  need(linkId: string): void {
+    if (this.stopped) return;
+    const entry = [...this.entries.values()].find((candidate) => candidate.record.linkId === linkId);
+    if (!entry) this.needed.add(linkId);
+    else if (entry.idle) this.launch(entry);
   }
 
   /** Start or restart the forward of `recordId` and wait until its port accepts connections. */
@@ -157,9 +189,10 @@ export class SshForwardSupervisor {
     await this.deps.updateRecord(recordId, { forwardPid: null }).catch(() => null);
   }
 
-  status(recordId: string): { forward: SshForwardState; detail: string | null } {
+  /** `idle`: down because nobody needs it. */
+  status(recordId: string): { forward: SshForwardState; detail: string | null; idle?: boolean } {
     const entry = this.entries.get(recordId);
-    return entry ? { forward: entry.state, detail: entry.detail } : { forward: 'down', detail: null };
+    return entry ? { forward: entry.state, detail: entry.detail, ...(entry.idle ? { idle: true } : {}) } : { forward: 'down', detail: null };
   }
 
   /** Stop every forward (dashboard shutdown). */
@@ -174,6 +207,7 @@ export class SshForwardSupervisor {
       record,
       child: null,
       state: 'starting',
+      idle: false,
       detail: null,
       attempts: 0,
       stderr: '',
@@ -224,6 +258,7 @@ export class SshForwardSupervisor {
     if (this.stopped || this.entries.get(entry.record.id) !== entry) return;
     this.clearTimers(entry);
     entry.state = 'starting';
+    entry.idle = false;
     entry.detail = null;
     entry.failure = null;
     entry.stderr = '';

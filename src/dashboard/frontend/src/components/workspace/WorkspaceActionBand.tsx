@@ -6,9 +6,9 @@
  * checkout current with its remote, how do I run this thing, and how do I open
  * it in my other tools.
  *
- * Freshness is real, not implied: the git query asks the server to fetch on
- * mount and on the manual refresh (the server throttles to one fetch per 30s
- * per path), while the 30s poll re-reads without forcing one.
+ * Freshness is real, not implied: the server fetches when GitHub has another
+ * head than this checkout knows, and on the manual refresh (at most once per 30s
+ * per path). The card says when the remote was last read, or that it was not.
  *
  * Pull is fast-forward only and kind-aware — an issue workspace goes through
  * the existing sync-main flow, whose merge semantics this feature does not
@@ -16,6 +16,8 @@
  */
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNow } from '../../hooks/useNow';
+import { lastSeenText } from '../chat/conversationMachineState';
 
 export interface RemoteCommit {
   sha: string;
@@ -35,6 +37,7 @@ export interface WorkspaceGitState {
   hasUpstream: boolean;
   upstreamRef: string | null;
   recentRemoteCommits: RemoteCommit[];
+  /** When the remote was last read, or GitHub last confirmed that nothing changed; null when neither is known. */
   fetchedAt: number | null;
   /** A requested fetch did not succeed, so the counts are not freshly confirmed. */
   fetchFailed: boolean;
@@ -118,9 +121,9 @@ export function WorkspaceActionBand({
   onRunSessionChange,
 }: WorkspaceActionBandProps) {
   const queryClient = useQueryClient();
-  // Only the first read and explicit refreshes ask the server to hit the
-  // network; the poll re-reads whatever the last fetch left behind.
-  const fetchModeRef = useRef<'0' | '1' | 'refresh'>('1');
+  // Only an explicit refresh asks the server to hit the network (PAN-7440).
+  const fetchModeRef = useRef<'0' | 'refresh'>('0');
+  const now = useNow();
   const [commitsOpen, setCommitsOpen] = useState(false);
   const [gitMessage, setGitMessage] = useState<string | null>(null);
   const [editingCommand, setEditingCommand] = useState<string | null>(null);
@@ -329,6 +332,13 @@ export function WorkspaceActionBand({
             )}
           </div>
 
+          {git?.upstreamRef && !git.fetchFailed && (
+            <p className="text-[11px] text-muted-foreground" data-testid="workspace-band-git-remote-read">
+              {git.fetchedAt === null
+                ? 'Remote not read since Overdeck started. Refresh reads it.'
+                : `Remote read ${lastSeenText(new Date(git.fetchedAt).toISOString(), now.getTime())}`}
+            </p>
+          )}
           {git?.fetchFailed && (
             <p className="text-[11px] text-muted-foreground" data-testid="workspace-band-git-fetch-failed">
               Could not reach the remote — counts are from the last successful fetch.

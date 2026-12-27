@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
+import { pollNeedsYouRoutes } from './fixtures/needs-you-feeds.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const screenshots = fileURLToPath(new URL('../test-results/pan-7057/', import.meta.url));
@@ -43,6 +44,7 @@ async function serve(page: Page): Promise<Array<Record<string, unknown>>> {
   await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await pollStatusRoutes(page);
+  await pollNeedsYouRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));
   await page.route(/\/api\/conversations(\?.*)?$/, (route) => route.fulfill({ json: conversations }));

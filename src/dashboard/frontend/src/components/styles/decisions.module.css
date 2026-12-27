@@ -164,6 +164,29 @@
 }
 
 /* PAN-5093 — the disk alert card's space-holder rows. */
+/* PAN-7324: what is wrong, above the sentence that explains it. */
+.title {
+  font-weight: 500;
+}
+
+/* PAN-7324: commits and file names, for whoever wants them. */
+.details {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.details summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.details p {
+  margin: 4px 0 0;
+  white-space: pre-line;
+}
+
 .holderList {
   display: flex;
   flex-direction: column;

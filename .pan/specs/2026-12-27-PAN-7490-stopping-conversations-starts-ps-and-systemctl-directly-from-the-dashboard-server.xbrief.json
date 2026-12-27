@@ -1,0 +1,107 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T01:04:16.000Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7490: the reads of a conversation stop start in the spawn helper",
+    "updated": "2026-12-27T01:04:43.286Z"
+  },
+  "plan": {
+    "id": "pan-7490",
+    "title": "Stopping conversations starts ps and systemctl directly from the dashboard server",
+    "status": "active",
+    "uid": "54146ed0-74a1-4c2e-9fb9-d204a55d6e45",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T01:04:16.000Z",
+    "updated": "2026-12-27T01:04:43.286Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7490",
+        "label": "PAN-7490",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7253",
+        "label": "PAN-7253",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "The helper is live, but the largest burst of direct starts is left. Stopping a conversation runs ps and systemctl show, each started by the server itself. A bulk stop started 150 programs directly in a few seconds, at about 26 ms of the main thread each. snapshotWorkspaceHeads starts git rev-parse HEAD the same way, through a shell.",
+      "Proposal": "These three commands only read, so execFileRead starts them. Each stop still reads its own process table: a table shared by several stops could name a process id that another program has by then.",
+      "NonGoals": "- No shared or cached process table\n- systemd-inhibit of the reboot guard, update-ref of the turn snapshots and the programs of the plan usage collectors stay direct: they hold a lock, write, or can renew a sign-in\n- No change to which processes a stop ends\n- No setting to switch it off"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "stop-reads",
+        "title": "ps, systemctl show and git rev-parse HEAD start in the spawn helper",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:04:16.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7490",
+          "files_scope": [
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/tmux-server-pid.ts",
+            "src/lib/git-utils.ts",
+            "src/lib/spawn-helper/__tests__/users.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7490.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/spawn-helper/__tests__/users.test.ts src/lib/__tests__/tmux-server-pid.test.ts"
+          ],
+          "expected_outputs": [
+            "users.test.ts passes",
+            "tmux-server-pid.test.ts passes"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "readProcessTable, findManagedServerPidAsync and snapshotWorkspaceHeads call execFileRead with the same arguments, limits and environment as before."
+        },
+        "items": [
+          {
+            "id": "stop-reads.ac1",
+            "title": "Given a running spawn helper, when a process table, the tmux server's process id and a workspace head are read, then the server process starts no program itself.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-reads.ac2",
+            "title": "Given no helper, when the same three are read, then each returns the same value as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-reads.ac3",
+            "title": "Given a stop of a conversation, when its processes are looked up, then the process table is read after its pane was closed, once for each stop.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7490-stopping-conversations-starts-ps-and-systemctl-directly-from-the-dashboard-server.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  }
+}

@@ -85,7 +85,8 @@ describe('model capabilities', () => {
   it.each(['claude-opus-4-6', 'claude-sonnet-4-6'] as const)('keeps %s at the 200K Claude Code window', async (model) => {
     const { getClaudeCodeContextPolicyForModel } = await import('../agents/provider-env.js');
     expect(MODEL_CAPABILITIES[model].contextWindow).toBe(200_000);
-    expect(getClaudeCodeContextPolicyForModel(model)).toEqual({ autoCompactWindow: 200_000 });
+    // PAN-7458: the capability stays 200K, but no window is exported.
+    expect(getClaudeCodeContextPolicyForModel(model)).toEqual({});
   });
 
   // PAN-3388: the [372k] suffix is Overdeck-side only — the launch door must

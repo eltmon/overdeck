@@ -7,7 +7,8 @@
  * supervisor into the routes (status, presence) and into the link client before
  * it starts, so a link that comes online during boot finds them (PAN-5046
  * FR-9), then the unlink notification, then the SSH forward supervisor
- * (PAN-4404), which keeps one port forward per SSH machine, and the MCP relay
+ * (PAN-4404), which keeps one port forward per SSH machine that needs it
+ * (PAN-7440), and the MCP relay
  * tunnel when the relay is switched on (PAN-5492). `main.ts` calls
  * `startAnywhere` once after the dashboard listens; `stopAnywhere` closes every
  * channel, forward and relay socket.
@@ -16,7 +17,7 @@ import { readAccount } from '../../../lib/account/store.js';
 import { readDirectoryUrl } from '../../../lib/anywhere/directory-config.js';
 import { defaultDiscoverDeps, EndpointAdvertiser, setAdvertisedEndpointsSource } from '../../../lib/anywhere/endpoints.js';
 import { setLinkRouteSource, linkFetch, closeLinkAgent } from '../../../lib/anywhere/link-client.js';
-import { linksSnapshot, MACHINE_LINKS_REFRESH_MS, startLinkStoreRefresh, stopLinkStoreRefresh } from '../../../lib/anywhere/link-store.js';
+import { linksSnapshot, type MachineLink, MACHINE_LINKS_REFRESH_MS, startLinkStoreRefresh, stopLinkStoreRefresh } from '../../../lib/anywhere/link-store.js';
 import { currentMachineProfile, startMachineCapabilities, stopMachineCapabilities } from '../../../lib/anywhere/machine-capabilities.js';
 import { ensureMachineKey } from '../../../lib/anywhere/machine-key.js';
 import { machineProjectsHashForHeartbeat } from '../../../lib/anywhere/project-origin.js';
@@ -60,6 +61,7 @@ import { RelayClient, setRelayClient } from './relay-client.js';
 import { setHeartbeatConversationsHashSource, setHeartbeatEndpointsHashSource, setHeartbeatMachineFactsSource } from './link-heartbeat.js';
 import { startTransferSweep } from './conversation-release-service.js';
 import { defaultLinkSupervisorDeps, LinkSupervisor } from './link-supervisor.js';
+import { forgetStart, keepStart, keptStart } from './kept-starts.js';
 import { startLinkSupervisorWired } from './link-supervisor-wiring.js';
 import { setLinkPresenceSource } from './conversation-list-merged.js';
 import { createLinkedConversationsSync, setLinkedConversationsSync } from './linked-conversations-sync.js';
@@ -95,6 +97,17 @@ let reconcileTimer: NodeJS.Timeout | null = null;
 let stopTransferSweep: (() => void) | null = null;
 let workerFollower: RemoteWorkerFollower | null = null;
 let laneFollower: RemoteLaneFollower | null = null;
+
+/** PAN-7440: the stored route each link was last reached over, kept over a restart. Read when it is needed: the store opens after this boot begins. */
+const routeKey = (link: MachineLink): string => `route:${link.id}`;
+function lastRoute(link: MachineLink): string | null {
+  const kept = keptStart<unknown>(routeKey(link), link.machineKey)?.value;
+  return typeof kept === 'string' ? kept : null;
+}
+function rememberRoute(link: MachineLink, url: string | null): void {
+  if (url === null) forgetStart(routeKey(link));
+  else keepStart(routeKey(link), link.machineKey, url);
+}
 
 /** The port this dashboard listens on, by the same rule as ServerConfig. */
 function dashboardPort(): number {
@@ -251,8 +264,14 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   setLinkedNeedsYouSync(linkedNeedsYou);
   // PAN-6047 §5.8: linked browser tabs reload on reconnect and close on unlink.
   const linkedBrowser = new LinkedBrowserSync();
+  // Before the link supervisor, which can ask for a forward at its first connect.
+  const forwards = new SshForwardSupervisor(defaultSshForwardSupervisorDeps((linkId, routes) => supervisor?.updateRoutes(linkId, routes), lastRoute));
+  sshForwards = forwards;
   supervisor = new LinkSupervisor({
     ...defaultLinkSupervisorDeps(serverVersion),
+    lastRoute,
+    rememberRoute,
+    needForward: (link) => forwards.need(link.id),
     // WI-12: direct, relay and directory-reported routes, offered while the directory lists the peer.
     dynamicRoutes: (link) =>
       directoryRoutesFor(link, directory && {
@@ -304,9 +323,8 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   // PAN-4650 WI-9: Pull here transfer directories live at most 15 minutes.
   stopTransferSweep = startTransferSweep();
 
-  sshForwards = new SshForwardSupervisor(defaultSshForwardSupervisorDeps((linkId, routes) => supervisor?.updateRoutes(linkId, routes)));
-  setSshForwardSupervisor(sshForwards);
-  await sshForwards.start().catch((error: Error) => console.warn(`[ssh-machines] could not start SSH forwards: ${error.message}`));
+  setSshForwardSupervisor(forwards);
+  await forwards.start().catch((error: Error) => console.warn(`[ssh-machines] could not start SSH forwards: ${error.message}`));
 }
 
 export function stopAnywhere(): void {

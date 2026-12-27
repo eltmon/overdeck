@@ -1,0 +1,44 @@
+{
+  "version": "1",
+  "issueId": "PAN-7490",
+  "created": "2026-12-27T01:05:36.000Z",
+  "updated": "2026-12-27T01:05:36.000Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The process table is not shared between stops: an old table could name a process id that another program has by then, and a start through the helper costs the server about 0.1 ms.",
+      "recordedAt": "2026-12-27T01:05:36.000Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Of the 11 direct starts that PAN-7176 counted in a normal minute only snapshotWorkspaceHeads moves (2 of them). The others hold a lock (reboot guard), write (turn snapshots) or can renew a sign-in (plan usage collectors, the Claude CLI).",
+      "recordedAt": "2026-12-27T01:05:36.000Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Own issue instead of PAN-7253: that one is the umbrella with the label substrate-improvement, and its earlier parts (PAN-7380, PAN-7387) had their own issues and plans too.",
+      "recordedAt": "2026-12-27T01:05:36.000Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "items": {
+    "stop-reads": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:05:36.000Z"
+    },
+    "stop-reads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:05:36.000Z"
+    },
+    "stop-reads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:05:36.000Z"
+    },
+    "stop-reads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T01:05:36.000Z"
+    }
+  }
+}

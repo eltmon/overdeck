@@ -294,7 +294,7 @@ describe('chat ModelPicker live harness labels', () => {
     render(<ModelPicker value="" onChange={onChange} liveConversation />);
 
     await waitFor(() => {
-      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'));
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'), expect.anything());
     });
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -314,7 +314,7 @@ describe('chat ModelPicker live harness labels', () => {
     releaseAvailableModels();
 
     await waitFor(() => {
-      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'));
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'), expect.anything());
     });
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -328,7 +328,7 @@ describe('chat ModelPicker live harness labels', () => {
     render(<ModelPicker value="" onChange={onChange} />);
 
     await waitFor(() => {
-      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'));
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'), expect.anything());
     });
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -497,7 +497,7 @@ describe('chat ModelPicker keeps an Antigravity selection whose row is gone (PAN
 
     // The harness-policy fetch is the last thing loadModels does; waiting for it means the
     // whole try/catch body, including the modelsLoaded decision, has already run.
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy')));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'), expect.anything()));
     expect(screen.queryByLabelText('not served')).not.toBeInTheDocument();
   });
 });

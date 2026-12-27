@@ -18,6 +18,7 @@ import { BudgetHoldCard } from './BudgetHoldCard';
 import { AgentQuestionCard } from './needsYou/AgentQuestionCard';
 import { ConnectorRequestCard } from './ConnectorRequestCard';
 import { OperatorPushCard } from './OperatorPushCard';
+import { PlanHomeDriftCard } from './PlanHomeDriftCard';
 import { selectAgents, useDashboardStore } from '../lib/store';
 import styles from './styles/decisions.module.css';
 
@@ -52,6 +53,8 @@ export function DecisionCard({ decision, renderRow }: { decision: Decision; rend
   if (decision.unreachableMachine) return <UnreachableMachineCard decision={decision} />;
   // PAN-5108 — a failed harness update has its own card: nothing to answer or open.
   if (decision.harnessUpdate) return <HarnessUpdateCard decision={decision} />;
+  // PAN-7324 — planning files that no longer reach the upstream, with Repair.
+  if (decision.planHomeDrift) return <PlanHomeDriftCard decision={decision} />;
   // PAN-6896 — what the GitHub App lacks, with the GitHub pages that fix it.
   if (decision.githubApp) return <GitHubAppCard decision={decision} />;
   // PAN-5856: every session stopped at the usage-limit menu, with Resume all now.
