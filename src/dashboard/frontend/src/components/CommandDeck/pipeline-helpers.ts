@@ -2,6 +2,7 @@ import type { SessionNode } from '@overdeck/contracts';
 import type { CanonicalState, DerivedIssueState } from '../../types';
 import { PHASE_BY_DERIVED_STATE, type PipelineIssuePhase } from '../../lib/pipeline-state';
 import { compactModelName } from '../../lib/model-names';
+import type { IssueBuilder } from '../../lib/issueBuilders';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 import type { RowStatus, RowTone } from '../backlog/list/rowStatus';
 
@@ -12,6 +13,8 @@ export interface BucketedFeature {
   /** PAN-3917 — the issue's derived state (FR-6). Replaces the review-status row. */
   derived: DerivedIssueState | undefined;
   phase: PipelineBucketPhase;
+  /** PAN-7562: the live conversation that builds the issue. */
+  builder?: IssueBuilder;
 }
 
 /** PAN-5294 G-D5 — the Home pipeline lanes, in render order. */
@@ -264,7 +267,7 @@ export function sublineFor(entry: BucketedFeature, options: LaneOptions = {}): s
     if (feature.sessions?.some(session => session.type === 'planning' && session.awaitingInput)) {
       return 'waiting on your answer';
     }
-    if (isPlanApprovalPending(feature)) return 'plan approval pending';
+    if (isPlanApprovalPending(feature)) return laneBuilder(entry, options)?.hint ?? 'plan approval pending';
     return progress ?? 'waiting on your decision';
   }
 
@@ -281,6 +284,8 @@ export function sublineFor(entry: BucketedFeature, options: LaneOptions = {}): s
     return derived.pr?.checks === 'pending' ? 'in review · checks running' : 'reviewer checking the finished work';
   }
   if (derived?.state === 'merged') return 'merged';
+  const builder = laneBuilder(entry, options);
+  if (builder) return builder.hint;
   const pendingStart = pendingWorkStartText(derived);
   if (pendingStart) return pendingStart;
   if (isUnchecked(entry)) return 'in progress before the server started; not checked yet';
@@ -390,10 +395,19 @@ function hasLiveAgent(feature: ProjectFeature): boolean {
     || (feature.sessions ?? []).some(session => isAgentSession(session) && isLivePresence(session.presence));
 }
 
-/** PAN-7280: whether somebody works on the issue now: an agent of its own, a live pane, or a live conversation. */
-function isAttended({ feature, derived }: BucketedFeature): boolean {
-  return hasLiveAgent(feature) || derived?.agentLive === true
-    || (feature.resourceDetails?.conversations ?? []).some(conversation => conversation.status === 'active');
+/** PAN-7562: the conversation that builds the issue. An agent of its own wins, and an epic's children carry its work. */
+function builderOf({ feature, derived, builder }: BucketedFeature): IssueBuilder | undefined {
+  return hasLiveAgent(feature) || derived?.agentLive === true || feature.epic !== undefined ? undefined : builder;
+}
+
+/** The builder that a Building row names. While the agent data loads, an agent of its own may still turn up. */
+function laneBuilder(entry: BucketedFeature, options: LaneOptions): IssueBuilder | undefined {
+  return !options.agentsPending && homeLaneFor(entry) === 'building' ? builderOf(entry) : undefined;
+}
+
+/** PAN-7280: whether somebody works on the issue: an agent of its own, a live pane, or a live conversation, also one that waits. */
+function isAttended(entry: BucketedFeature): boolean {
+  return hasLiveAgent(entry.feature) || entry.derived?.agentLive === true || builderOf(entry) !== undefined;
 }
 
 /** PAN-7251: a row from before the server's start that nothing live confirms yet. It makes no claim about now. */
@@ -447,6 +461,9 @@ export function homeLaneFor(entry: BucketedFeature, options: LaneOptions = {}): 
   if (entry.phase === 'plan' && !parent && !isAttended(entry)) return null;
   if (entry.phase === 'plan' || entry.phase === 'work') return parent ? 'parents' : 'building';
   if (entry.phase === 'review') return 'review';
+  // PAN-7562: somebody builds a backlog issue. A waiting conversation that is only linked to it may just have talked about it.
+  const builder = options.agentsPending ? undefined : builderOf(entry);
+  if (entry.phase === 'todo' && builder && !(builder.kind === 'waiting' && builder.onlyLinked)) return 'building';
   return parent && stalled && entry.phase !== 'ship' ? 'parents' : null;
 }
 
@@ -471,16 +488,18 @@ export function groupPipelineEntries(entries: readonly BucketedFeature[], option
 
 /** PAN-6396: upper-cased issue id to the lane it shows in. */
 /** PAN-7280: `unattended` is a Building row nobody works on, so no text calls it "being built". */
-export function laneByIssue(groups: readonly PipelineGroup[], options: LaneOptions = {}): Map<string, PipelineLaneKey | 'unattended' | 'unchecked'> {
+/** PAN-7562: `conversation` and `waiting` are Building rows of a conversation that works on it, or that waits. */
+export function laneByIssue(groups: readonly PipelineGroup[], options: LaneOptions = {}): Map<string, PipelineLaneKey | 'unattended' | 'unchecked' | 'conversation' | 'waiting'> {
   return new Map(groups.flatMap((group) => group.entries.map((entry) => [
     entry.feature.issueId.toUpperCase(),
-    group.key === 'building' && isUnchecked(entry) ? 'unchecked'
+    laneBuilder(entry, options) ? (laneBuilder(entry, options)!.kind === 'building' ? 'conversation' : 'waiting')
+      : group.key === 'building' && isUnchecked(entry) ? 'unchecked'
       : group.key === 'building' && !options.agentsPending && isUnattendedWork(entry) ? 'unattended' : group.key,
   ] as const)));
 }
 
 export interface HomeStageTag {
-  key: 'needs-you' | 'blocked' | 'stalled' | 'loading' | 'planning' | 'building' | 'changes-requested' | 'in-review' | 'ready' | 'ready-to-close' | 'parent' | 'queued';
+  key: 'needs-you' | 'blocked' | 'stalled' | 'loading' | 'planning' | 'building' | 'waiting' | 'changes-requested' | 'in-review' | 'ready' | 'ready-to-close' | 'parent' | 'queued';
   label: string;
   /** Badge formula classes: one colored signal per row (style guide). */
   className: string;
@@ -527,6 +546,12 @@ export function homeStageTag(entry: BucketedFeature, needsYou: boolean, options:
   if (lane === 'ready') {
     return { key: 'ready', label: 'ready', className: 'badge-bg-state-done badge-border-state-done text-state-done' };
   }
+  const builder = laneBuilder(entry, options);
+  if (builder) {
+    return builder.kind === 'building'
+      ? { key: 'building', label: 'building', className: LIVE_TAG }
+      : { key: 'waiting', label: 'waiting', className: MUTED_TAG };
+  }
   if (phase === 'plan') return { key: 'planning', label: 'planning', className: LIVE_TAG };
   if (phase === 'work') return { key: 'building', label: 'building', className: LIVE_TAG };
   if (phase === 'review') {
@@ -557,7 +582,8 @@ export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): s
   if (!options.agentsPending && (lane === 'building' || lane === 'stalled') && !hasLiveAgent(feature)) {
     if (isUnchecked(entry)) return 'not checked yet';
     if (!isAttended(entry)) return lane === 'building' ? 'no agent working' : noAgent;
-    if (derived?.agentLive !== true) return 'in a conversation';
+    const builder = builderOf(entry);
+    if (builder) return builder.name;
   }
 
   const sessions = (feature.sessions ?? []).filter(isAgentSession);
@@ -594,7 +620,13 @@ export function pipelineRowStatus(entry: BucketedFeature, needsYou: boolean, opt
   // PAN-7280: the dot of live work needs somebody at work.
   const unattended = (tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry)) || (isUnchecked(entry) && (tag.key === 'building' || !entry.derived));
   const headline = tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
-  return { tone: unattended ? 'wait' : toneForTag(tag.key), headline, rest: `: ${homeWhoFor(entry, options)}` };
+  const builder = laneBuilder(entry, options);
+  return {
+    tone: unattended ? 'wait' : toneForTag(tag.key),
+    headline,
+    rest: `: ${homeWhoFor(entry, options)}`,
+    ...(builder ? { link: { text: builder.name, href: builder.href } } : {}),
+  };
 }
 
 const MINUTE_MS = 60 * 1000;

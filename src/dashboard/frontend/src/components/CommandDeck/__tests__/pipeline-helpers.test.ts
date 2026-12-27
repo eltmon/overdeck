@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../../types';
+import type { IssueBuilder } from '../../../lib/issueBuilders';
 import {
   formatAge,
   groupPipelineEntries,
@@ -414,6 +415,10 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
     });
     const laneOf = (entry: ReturnType<typeof started>, options = {}) =>
       groupPipelineEntries([entry], options).find(g => g.entries.length > 0)?.key;
+    const fixLogin = (over: Partial<IssueBuilder> = {}): { builder: IssueBuilder } => ({
+      builder: { kind: 'building', name: 'Fix login', href: '/conv/41', hint: 'Fix login is building it.', onlyLinked: false, ...over },
+    });
+    const LINK = { link: { text: 'Fix login', href: '/conv/41' } };
     const details = (over: object) => ({ resourceDetails: { prs: [], conversations: [], ...over } as any });
 
     it('stays in Building for 24 hours and says that no agent works on it, then it is stalled', () => {
@@ -426,7 +431,6 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
     it.each([
       ['an agent', () => started(48, { agentStatus: 'idle' }), 'live', ': sonnet-5'],
       ['a live pane', () => started(48, {}, { agentLive: true }), 'live', ': sonnet-5'],
-      ['a live conversation', () => started(48, details({ conversations: [{ id: 1, name: 'c', title: null, status: 'active' }] })), 'live', ': in a conversation'],
       ['an open pull request', () => started(48, details({ prs: [{ number: 1, title: 't', state: 'open', isDraft: false }] })), 'wait', ': no agent working'],
     ] as const)('stays in Building after 24 hours with %s', (_name, build, tone, rest) => {
       const entry = build();
@@ -434,15 +438,43 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(pipelineRowStatus(entry, false)).toEqual({ tone, headline: 'Building', rest });
     });
 
-    it('counts a live conversation also when the issue never had an agent of its own', () => {
-      const entry = started(48, { sessions: [], ...details({ conversations: [{ id: 1, name: 'c', title: null, status: 'active' }] }) });
-      expect(laneOf(entry)).toBe('building');
-      expect(pipelineRowStatus(entry, false)).toEqual({ tone: 'live', headline: 'Building', rest: ': in a conversation' });
+    // The table "The words" of PAN-7562. Every case is 48 hours old, except the one that ended an hour ago.
+    const WAITS = { kind: 'waiting', hint: 'Fix login waits for an answer.' } as const;
+    const LEFT = { kind: 'waiting', hint: 'Fix login works on PAN-2 now.' } as const;
+    it.each([
+      ['works on it', () => ({ ...started(48), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK }, 'Fix login is building it.', 'conversation'],
+      ['works on it, and it never had an agent', () => ({ ...started(48, { sessions: [] }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK }, 'Fix login is building it.', 'conversation'],
+      ['works on it, and it is only planned', () => ({ ...started(48), ...fixLogin(), derived: derivedState('planned'), phase: 'plan' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK }, 'Fix login is building it.', 'conversation'],
+      ['works on it, and it is in the backlog', () => ({ ...started(48), ...fixLogin(), derived: derivedState('backlog'), phase: 'todo' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK }, 'Fix login is building it.', 'conversation'],
+      ['asks something', () => ({ ...started(48), ...fixLogin(WAITS) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK }, WAITS.hint, 'waiting'],
+      ['went on to another issue', () => ({ ...started(48), ...fixLogin(LEFT) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK }, LEFT.hint, 'waiting'],
+      ['ended an hour ago', () => started(1), 'building', { tone: 'wait', headline: 'Building', rest: ': no agent working' }, 'started, but no agent is working on it', 'unattended'],
+      ['ended two days ago', () => started(48), 'stalled', { tone: 'wait', headline: 'Stalled', rest: ': no agent' }, 'work artifacts present but no live agent', 'stalled'],
+      ['works on it beside its own agent', () => ({ ...started(48, { agentStatus: 'idle', taskTotals: { total: 7, closed: 4, inProgress: 1, lastUpdated: null } }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5 · 4 of 7 items' }, 'writing code', 'building'],
+      ['works on it beside a live pane of its own', () => ({ ...started(48, {}, { agentLive: true }), ...fixLogin(WAITS) }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5' }, 'writing code', 'building'],
+    ] as const)('says so when the conversation %s (PAN-7562)', (_name, build, lane, status, hover, backlogLane) => {
+      const groups = groupPipelineEntries([build()]);
+      const group = groups.find(g => g.entries.length > 0)!;
+      expect(group.key).toBe(lane);
+      expect(pipelineRowStatus(group.entries[0]!, false)).toEqual(status);
+      expect(sublineFor(group.entries[0]!)).toBe(hover);
+      expect(laneByIssue(groups).get('PAN-1')).toBe(backlogLane);
     });
 
-    it('says that a planned issue is in a conversation when only a conversation works on it', () => {
-      const planned = { ...started(1, { sessions: [], ...details({ conversations: [{ id: 1, name: 'c', title: null, status: 'active' }] }) }), derived: derivedState('planned'), phase: 'plan' as const };
-      expect(pipelineRowStatus(groupPipelineEntries([planned])[0].entries[0], false)).toMatchObject({ headline: 'Planning', rest: ': in a conversation' });
+    it('leaves a backlog issue in the backlog while a conversation that is only linked to it waits', () => {
+      const backlog = { ...started(48), derived: derivedState('backlog'), phase: 'todo' as const };
+      expect(laneOf({ ...backlog, ...fixLogin({ kind: 'waiting', onlyLinked: true }) })).toBeUndefined();
+      expect(laneOf({ ...backlog, ...fixLogin({ onlyLinked: true }) })).toBe('building');
+    });
+
+    it('keeps the texts of a parent ticket and of a review, and claims nothing while the agent data loads', () => {
+      const epic = { ...started(48, { sessions: [], epic: { childTotal: 3, childDone: 1 } }), ...fixLogin() };
+      expect(laneOf(epic)).toBe('parents');
+      const review = { ...started(48), ...fixLogin(), phase: 'review' as const, derived: derivedState('in-review', { pr: { url: 'u', number: 7, reviewState: 'none', checks: 'green', mergeable: true } }) };
+      expect(laneOf(review)).toBe('review');
+      expect(pipelineRowStatus(review, false)).toEqual({ tone: 'live', headline: 'In review', rest: ': PR #7 · checks green' });
+      const loading = pipelineRowStatus({ ...started(48, { sessions: [] }), ...fixLogin(WAITS) }, false, { agentsPending: true });
+      expect(loading).toEqual({ tone: 'live', headline: 'Building', rest: ': reading agent state' });
     });
 
     it('never calls a row from before the start stalled, unattended or waiting for a decision (PAN-7251)', () => {
