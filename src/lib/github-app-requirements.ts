@@ -133,7 +133,7 @@ export const GITHUB_APP_PERMISSIONS: readonly PermissionRequirement[] = [
     access: 'write',
     tier: 'optional',
     features: ['workflow-files'],
-    reason: 'Agents can push commits that change files in .github/workflows.',
+    reason: 'Agents can push commits that change files in .github/workflows, and Overdeck can merge a pull request whose workflow file main has changed too; without it an agent first merges main, or you merge on GitHub.',
   },
   {
     name: 'deployments',
