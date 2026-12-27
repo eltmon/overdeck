@@ -142,7 +142,7 @@ vi.mock('../../../lib/agents/resume.js', () => ({
   resumeAgent: unpauseMocks.resumeAgent,
 }));
 
-vi.mock('../../../lib/lifecycle/close-out-warnings.js', () => ({ closeOutWarnings: async () => [] }));
+vi.mock('../../../lib/lifecycle/close-out-warnings.js', () => ({ closeOutWarnings: async () => [], holdsInOneQuestion: async () => ({ deps: {} }) }));
 
 vi.mock('../../../lib/lifecycle/index.js', () => ({
   closeOut: lifecycleMocks.closeOut,

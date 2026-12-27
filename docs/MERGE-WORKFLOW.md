@@ -1649,9 +1649,21 @@ A fourth request reads the checks of later commits when the merge commit lacks a
 required check. A fifth looks for the origin of a later commit that is not on
 the direct line of `main`. For an issue that the pull request of another issue
 closes, that pull request and its checks are read apart, in two more requests.
-The patrol asks the first question for its holds and
-hands the answer on when it is younger than 30 seconds. It finishes one issue
-before it starts the next.
+An issue with a pushed branch
+`evidence/<issue>` needs one more, which looks whether that branch holds only
+pictures.
+
+Counted over its whole life, a close-out needs one request more (PAN-7522). To
+find the merge, the patrol asks the first question once, before the issue is
+due, and keeps the time and the commit of the merge. When the issue is due, it
+asks the question anew for its holds and hands the answer on when it is younger
+than 30 seconds. When the issue is due as soon as its merge is found, one answer
+serves both. The patrol finishes one issue before it starts the next.
+
+`pan close <id>` reads the state of the issue, and then asks the question once
+for its warnings and for the close-out. When the person takes longer than
+30 seconds to confirm, the close-out asks it anew. `--abandon` and `--residue`
+print no warnings, so nothing is asked in advance.
 
 Every other issue is read and closed as before, part by part: code on GitLab,
 several repositories (also when the second one on GitHub is read-only) or member

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     appendOnce: vi.fn().mockResolvedValue('appended'),
     getDashboardApiUrl: vi.fn(() => 'http://dashboard.test'),
     closeOutWarnings: vi.fn(async (): Promise<string[]> => []),
+    holdsInOneQuestion: vi.fn(async (): Promise<{ facts?: object; deps: object }> => ({ deps: {} })),
   };
 });
 
@@ -41,6 +42,7 @@ vi.mock('../../../lib/lifecycle/index.js', () => ({
 }));
 
 vi.mock('../../../lib/lifecycle/close-out-warnings.js', () => ({
+  holdsInOneQuestion: mocks.holdsInOneQuestion,
   closeOutWarnings: mocks.closeOutWarnings,
 }));
 
@@ -111,6 +113,21 @@ describe('closeOutCommand', () => {
       projectPath: '/repo',
       github: { owner: 'eltmon', repo: 'overdeck', number: 1190 },
     }, { dodAcceptedRows: [], dodAcceptedBy: expect.any(String) });
+  });
+
+  it('reads the holds of the warnings and the close-out from one question (PAN-7522)', async () => {
+    const facts = { readAt: 1 };
+    const deps = { readHolds: async () => [] };
+    mocks.holdsInOneQuestion.mockResolvedValueOnce({ facts, deps });
+    await expect(closeOutCommand('PAN-1190', { force: true })).rejects.toThrow('process.exit unexpectedly called with "0"');
+    expect(mocks.closeOutWarnings).toHaveBeenCalledWith(expect.objectContaining({ issueId: 'PAN-1190' }), false, deps);
+    expect(mocks.closeOut).toHaveBeenCalledWith(expect.objectContaining({ issueId: 'PAN-1190' }), expect.objectContaining({ facts }));
+  });
+
+  it('asks nothing in advance for a residue close-out (PAN-7522)', async () => {
+    mocks.holdsInOneQuestion.mockClear();
+    await closeOutCommand('PAN-1190', { force: true, residue: 'old' } as never).catch(() => {});
+    expect(mocks.holdsInOneQuestion).not.toHaveBeenCalled();
   });
 
   it('resolves a custom-prefix GitHub project for the tracker close (PAN-2628)', async () => {
