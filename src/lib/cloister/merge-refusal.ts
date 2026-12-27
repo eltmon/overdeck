@@ -17,7 +17,6 @@
  * derived state is cached, and would miss the moment. `merge-refusal-repair.ts`
  * writes the entry that says so.
  */
-import { isTransientForgeError } from '../forge-transient.js';
 import { isConnectionFailure } from '../network/failure.js';
 import type { PipelineJournalEntry } from './pipeline-journal.js';
 
@@ -46,15 +45,21 @@ export function workflowFilesIn(message: string): string[] {
 
 const NOT_YET = /Timed out waiting for GitHub PR|Base branch was modified|what changed is not known yet/i;
 const RATE_LIMIT = /rate limit|abuse detection|\bHTTP 429\b|(?:failed: |status code: )429\b|\bquota\b.*\bpause/i;
-/** Overdeck's own words for a request that it did not send (`NetworkPausedError`), and a server that failed. */
-const NO_ANSWER = /(?:failed: |HTTP |status code: )5\d\d\b|is not reachable; not asked|\bnot asked: /i;
+/**
+ * A server that failed, a request that ran out of time, and Overdeck's own words for one that it did not send
+ * (`NetworkPausedError`). Not every "timed out": a local check that did is no missing answer.
+ */
+const NO_ANSWER = /(?:failed: |HTTP |status code: )5\d\d\b|\bE(?:CONNRESET|CONNREFUSED|TIMEDOUT|NOTFOUND|AI_AGAIN)\b|GitHub API .{1,200}? timed out|something went wrong while executing your query|is not reachable; not asked|\bnot asked: /i;
+
+/** How a failure after the merge begins: nothing about it may lead to another try. */
+export const MERGED_BUT = 'The pull request is merged, but the work after it failed';
 
 /** The group of a reason that passes by itself, or null. What GitHub refuses on purpose is never one. */
 export function passingReason(message: string): Exclude<PassingReason, 'checks'> | null {
-  if (workflowFileRefusal(message)) return null;
+  if (workflowFileRefusal(message) || message.startsWith(MERGED_BUT)) return null;
   if (NOT_YET.test(message)) return 'not-yet';
   if (RATE_LIMIT.test(message)) return 'rate-limit';
-  return NO_ANSWER.test(message) || isConnectionFailure({ message }) || isTransientForgeError(message) ? 'no-answer' : null;
+  return NO_ANSWER.test(message) || isConnectionFailure({ message }) ? 'no-answer' : null;
 }
 
 /** What the merge door tells whoever asked for the merge: the agent takes care of it next. */
@@ -93,6 +98,8 @@ export interface MergeRefusal {
   readonly prUrl: string | null;
   readonly workflowFiles: { readonly refusedTo: WorkflowFileRefusedTo; readonly files: readonly string[] } | null;
   readonly passing: { readonly reason: PassingReason; readonly since: string } | null;
+  /** Where a merge that is tried again got stuck: before it began, or at GitHub. Null when nobody tries it again. */
+  readonly retried: 'gate' | 'merge' | null;
   /** When the agent was asked about this refusal. */
   readonly askedAt: string | null;
   /** Why a person has to act although an agent or a new try should have settled it. */
@@ -113,7 +120,7 @@ export function openMergeRefusal(entries: readonly PipelineJournalEntry[]): Merg
     else if (type === 'merge.repair-requested') askedAt ??= at;
     else if (type === 'merge.refusal-escalated') escalated ??= text(data?.['reason']) ?? 'not settled';
     if (type !== 'merge.failed' && type !== 'merge.retrying') continue;
-    if (attempted && type === 'merge.failed') return null;
+    if ((attempted && type === 'merge.failed') || data?.['settled'] === true) return null;
     const reason = text(data?.['reason']) ?? 'no reason was recorded';
     const refusedTo = workflowFileRefusal(reason) ?? (data?.['refusal'] === 'workflow-files' ? (data['refusedTo'] === 'gh' ? 'gh' : 'app') : null);
     const passing = text(data?.['passing']) as PassingReason | null;
@@ -124,6 +131,7 @@ export function openMergeRefusal(entries: readonly PipelineJournalEntry[]): Merg
       prUrl: text(data?.['prUrl']),
       workflowFiles: refusedTo ? { refusedTo, files: Array.isArray(data?.['files']) ? data['files'].filter((file) => typeof file === 'string') : workflowFilesIn(reason) } : null,
       passing: passing ? { reason: passing, since: text(data?.['since']) ?? at } : null,
+      retried: type === 'merge.retrying' ? (data?.['where'] === 'gate' ? 'gate' : 'merge') : null,
       askedAt,
       escalated,
     };

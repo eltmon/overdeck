@@ -34,7 +34,8 @@ import { isIntegrationPermissionError, verifyAppCanMerge, type GitHubPullRequest
 import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
 import { isAlive } from '../../../../lib/agents/liveness.js';
 import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/resolver.js';
-import { refusalData, workflowFileRefusal, workflowFilesIn, workflowRefusalNote } from '../../../../lib/cloister/merge-refusal.js';
+import { clearMergeRetryHold, MERGE_RETRY_MS, mergeRetryHold, noteMergeRetry, noteMergeSettled } from '../../../../lib/cloister/merge-retry.js';
+import { MERGED_BUT, type PassingReason, passingReason, refusalData, workflowFileRefusal, workflowFilesIn, workflowRefusalNote } from '../../../../lib/cloister/merge-refusal.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { workspaceGitEnvFor } from '../../../../lib/git/trusted-git-env.js';
@@ -68,6 +69,11 @@ const execFileAsync = promisify(execFile);
 
 /** PAN-7580: the head and the pull request of each issue's newest merge, for the entry when it is refused. */
 const mergeFacts = new Map<string, { head?: string | null; prUrl?: string | null }>();
+/**
+ * PAN-7580: the running merges that are tried again when their failure passes by itself: a normal merge in a single
+ * repository. The value is set once that happened.
+ */
+const triedAgain = new Map<string, { passing: PassingReason; reason: string } | null>();
 
 /**
  * Progress of the merge run this process is executing. In memory only
@@ -75,6 +81,12 @@ const mergeFacts = new Map<string, { head?: string | null; prUrl?: string | null
  * `services/derived-issue-state.ts` answers that. Nothing here is a status.
  */
 const setStatus = (issueId: string, patch: MergeRunPatch, workflow?: Parameters<typeof refusalData>[2]): void => {
+  const passing = patch.phase === 'failed' && patch.notes && triedAgain.has(issueId.toUpperCase()) ? passingReason(patch.notes) : null;
+  if (passing) {
+    // Not a failure: `triggerMerge` turns the end of this run into a wait.
+    triedAgain.set(issueId.toUpperCase(), { passing, reason: patch.notes! });
+    return;
+  }
   setMergeRun(issueId, patch);
   // Every failing exit of `triggerMerge` funnels through here, so this is the
   // one place a merge failure is known — the merge itself has ~20 refusal and
@@ -214,13 +226,21 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWai
     dequeue: dequeueMerge,
     listQueued: (key) => getAllActiveQueues().find((queue) => queue.projectKey === key)?.queue ?? [],
     slotBusy: (key) => getCurrentMerge(key) !== null,
-    hold: async (issueId, verdict) => (operatorMerges.has(issueId) ? null : withGitHubEvent('merge', issueId.toUpperCase(), () => redMainHold(issueId, verdict.facts?.number))),
+    hold: async (issueId, verdict) => {
+      noteMergeSettled(issueId, 'gate'); // The gate has answered.
+      return mergeRetryHold(issueId) ?? (operatorMerges.has(issueId) ? null : withGitHubEvent('merge', issueId.toUpperCase(), () => redMainHold(issueId, verdict.facts?.number)));
+    },
     held: (issueId, reason) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: reason }); },
-    waiting: (issueId, verdict) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: checksWaitNote(verdict.facts?.number, verdict.facts) }); },
+    waiting: (issueId, verdict) => {
+      const passing = verdict.facts?.error ? passingReason(verdict.facts.error) : null;
+      if (passing) noteMergeRetry(issueId, { passing, reason: verdict.facts!.error!, head: verdict.facts?.headSha, prUrl: verdict.facts?.url, where: 'gate' });
+      else noteMergeSettled(issueId, 'gate');
+      setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: checksWaitNote(verdict.facts?.number, verdict.facts) });
+    },
     getDerivedState: (issueId) => withGitHubEvent('merge', issueId.toUpperCase(), () => getIssueStateBeforeMerge(issueId)),
     // The walk has asked for the hold itself.
     triggerMerge: (issueId) => triggerMerge(issueId, { kind: 'normal', ...(operatorMerges.has(issueId) ? {} : { byAgent: true }) }),
-    dropped: (issueId, reason, merged) => { clearManualQueueRun(issueId); journalQueueDrop(issueId, reason, merged); },
+    dropped: (issueId, reason, merged, wait) => { clearManualQueueRun(issueId); journalQueueDrop(issueId, reason, merged, undefined, wait); },
     log: (message) => console.log(message),
     warn: (message) => console.warn(message),
   }, projectKey, completedIssueId)).catch((err: unknown) =>
@@ -251,10 +271,33 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
   }
   mergesInFlight.add(key);
   try {
-    return await withGitHubEvent('merge', key, () => withNetworkLane('foreground', () => runMerge(issueId, request)));
+    const result = await withGitHubEvent('merge', key, () => withNetworkLane('foreground', () => runMerge(issueId, request)));
+    return result.outcome === 'merged' ? result : waitInstead(issueId, request, result);
   } finally {
     mergesInFlight.delete(key);
+    triedAgain.delete(key);
   }
+}
+
+/**
+ * PAN-7580: a failure that passes by itself ends the attempt, not the merge. An automatic merge goes back to its row, a
+ * manual one has kept its place in the queue. `merge.retrying` tells a person after 45 minutes, and the tries go on.
+ */
+function waitInstead(issueId: string, request: TriggerMergeRequest, result: TriggerMergeResult): TriggerMergeResult {
+  const key = issueId.toUpperCase();
+  const automatic = automaticMergeHead(request) !== null;
+  // The automatic merge's own three retries would give up after three minutes.
+  const passing = automatic && result.retryable && triedAgain.has(key) ? passingReason(result.error ?? '') : null;
+  const wait = triedAgain.get(key) ?? (passing ? { passing, reason: result.error! } : null);
+  if (!wait) return result;
+  noteMergeRetry(issueId, { ...wait, ...mergeFacts.get(key), where: 'merge' });
+  const note = `${wait.reason}; it is tried again in ${MERGE_RETRY_MS / 60_000} minutes`;
+  console.log(`[merge] ${issueId} waits: ${note}`);
+  setMergeRun(issueId, { phase: 'queued', ...(automatic ? {} : { step: 'queued' }), notes: note });
+  completePendingOperation(issueId, null);
+  return automatic
+    ? { success: false, statusCode: 409, error: note, deferred: true, outcome: 'queued', retryAfterMs: MERGE_RETRY_MS }
+    : { success: true, statusCode: 200, message: `Queued for merge: ${note}`, outcome: 'queued' };
 }
 
 async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<TriggerMergeResult> {
@@ -378,6 +421,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     source: 'merge-button',
     data: { kind: request.kind },
   });
+  clearMergeRetryHold(issueId);
   const branchName = request.kind === 'strike'
     ? request.branchName
     : workspaceDirName.startsWith('feature-')
@@ -409,6 +453,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
    */
   const giveSlotBack = (note: string, rebasedHead: string): TriggerMergeResult => {
     console.log(`[merge] ${issueId} gives the merge slot back: ${note}`);
+    noteMergeSettled(issueId, 'any'); // It now waits for the checks of a new head.
     setStatus(issueId, { phase: 'queued', ...(approvedHead ? {} : { step: 'queued' }), notes: note, gaveSlotBack: true });
     completePendingOperation(issueId, null);
     if (approvedHead) return { success: false, statusCode: 409, error: note, deferred: true, outcome: 'queued', rebasedHead };
@@ -486,6 +531,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       completePendingOperation(issueId, error);
       return { success: false, statusCode: retryable ? 500 : 400, error, ...(retryable ? { retryable: true } : {}) };
     }
+    if (request.kind === 'normal' && !isPolyrepo) triedAgain.set(normalizedId, null);
     if (isPolyrepo) {
       // PAN-6944: the merge-set path lives in merge-ops-polyrepo.ts.
       return await runPolyrepoMerge({ issueId, approvedHead, workspacePath, projectPath, projectConfig: projectConfig ?? null, setStatus, refuseMerge, advanceQueue, completePendingOperation });
@@ -665,6 +711,8 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     if (!rebaseResult) throw new Error(`Rebase escalation produced no result for ${issueId}`);
     if (!rebaseResult.success) {
       const error = rebaseResult.reason || 'Rebase failed';
+      // PAN-7580: a manual merge has asked the work agent by now, and each new try would ask it again.
+      if (!approvedHead) triedAgain.delete(normalizedId);
       if (rebaseResult.retryable) {
         setStatus(issueId, { phase: approvedHead ? 'queued' : 'failed', notes: error });
         completePendingOperation(issueId, error);
@@ -672,6 +720,9 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       }
       setStatus(issueId, { phase: 'failed', notes: error });
       completePendingOperation(issueId, error);
+
+      // PAN-7580: it is tried again, so the pull request need not hear of it.
+      if (triedAgain.get(normalizedId)) return { success: false, statusCode: 500, error };
 
       // Post PR comment about failure
       try {
@@ -846,13 +897,18 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     // postMergeLifecycle spawns a deploy script that may kill this server process,
     // so queue processing must happen before that point.
     const finishMerged = async (message: string): Promise<TriggerMergeResult> => {
+      triedAgain.delete(normalizedId); // PAN-7580: whatever fails from here on, the pull request is merged.
       appendShipLog(issueId, `✓ MERGED — running post-merge cleanup (labels, docker teardown, verify-on-main)`, 'post-merge-cleanup');
       setStatus(issueId, { phase: 'merged', step: 'post-merge-cleanup', notes: null });
       completePendingOperation(issueId, null);
       // Dequeue next merge before lifecycle (which may kill the process)
       advanceQueue();
       // Post-merge lifecycle runs last — may spawn deploy script that kills this server
-      await postMergeLifecycle(issueId, projectPath, branchName);
+      try {
+        await postMergeLifecycle(issueId, projectPath, branchName);
+      } catch (error) {
+        throw new Error(`${MERGED_BUT}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      }
       return { success: true, statusCode: 200, message, outcome: 'merged', prUrl: prResult.prUrl };
     };
     // PAN-5771: the PR merged while verification ran (`skipMergedVerification`
@@ -1012,6 +1068,10 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     return { success: false, statusCode: 500, error: error.message };
   } finally {
     releaseSlots();
+    if (triedAgain.get(normalizedId) && !approvedHead) {
+      markMergeProcessing(projectKey, normalizedId, false);
+      keepEntry = true;
+    }
     if (!preserveQueue) advanceQueue();
   }
 }

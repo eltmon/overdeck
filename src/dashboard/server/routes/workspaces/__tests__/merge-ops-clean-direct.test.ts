@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   clearMergeRun: vi.fn(),
   appendPipelineEntry: vi.fn(),
   issueWorkspacePath: null as string | null,
+  journal: [] as Array<{ type: string; data?: Record<string, unknown> }>,
   mergeGate: vi.fn(),
   // PAN-6514: the door's acceptance evidence re-check; null (no refusal) unless a test says otherwise.
   acceptanceMergeRefusal: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
@@ -243,6 +244,7 @@ vi.mock('../../../services/merge-queue-service.js', () => ({
 }));
 vi.mock('../../../../../lib/cloister/pipeline-journal.js', () => ({
   appendPipelineEntry: (...args: unknown[]) => mocks.appendPipelineEntry(...args),
+  readPipelineJournal: () => mocks.journal,
 }));
 vi.mock('../../../../../lib/overdeck/issue-projects.js', () => ({
   getIssueWorkspacePath: () => mocks.issueWorkspacePath,
@@ -253,6 +255,8 @@ vi.mock('../../../../../lib/cloister/factory-proof-load.js', () => ({
 
 import { endQueuedMergeRun, reconcileGitHubMergeStatus, triggerMerge } from '../merge-ops.js';
 import { WORKSPACE_REMEDY } from '../merge-target.js';
+import { passingReason } from '../../../../../lib/cloister/merge-refusal.js';
+import { resetMergeRetriesForTests } from '../../../../../lib/cloister/merge-retry.js';
 
 // PAN-5776: a manual merge starts from the workspace HEAD and the freshly
 // fetched pushed branch, which must both be the PR head the gate passed.
@@ -351,6 +355,99 @@ describe('triggerMerge clean PR direct merge', () => {
     }));
     // #4066 review: a manual merge is pinned to the head the merge gate passed.
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+  });
+
+  describe('when the reason passes by itself (PAN-7580)', () => {
+    const automatic = { kind: 'normal' as const, expectedHeadSha: HEAD_SHA };
+    const types = () => mocks.journal.map(({ type }) => type);
+    type QueueDeps = { hold: (issueId: string, verdict: object) => Promise<string | null>; waiting: (issueId: string, verdict: object) => void };
+    const queueDeps = () => (mocks.advanceMergeQueue.mock.calls.at(-1) as unknown as [QueueDeps, string, string | undefined]);
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 27, 10) });
+      mocks.issueWorkspacePath = '/workspace/feature-pan-3110';
+      mocks.journal = [];
+      mocks.appendPipelineEntry.mockImplementation((_path: string, entry: { type: string }) => { mocks.journal.push({ at: new Date().toISOString(), ...entry } as never); });
+      resetMergeRetriesForTests();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      mocks.issueWorkspacePath = null;
+      mocks.journal = [];
+      mocks.appendPipelineEntry.mockReset();
+    });
+
+    it.each([
+      ['no-answer', 'GitHub merge failed: 502 Bad Gateway'],
+      ['no-answer', 'fetch failed'],
+      ['rate-limit', 'GitHub merge failed: 403 {"message":"API rate limit exceeded"}'],
+      ['not-yet', 'Timed out waiting for GitHub PR #3102 to become mergeable'],
+    ])('tries an automatic merge again for as long as it lasts, and journals one wait: %s, %s', async (passing, answer) => {
+      mocks.mergeReviewArtifact.mockRejectedValue(new Error(answer));
+      for (let tries = 0; tries < 12; tries += 1) {
+        expect(await triggerMerge('PAN-3110', automatic)).toMatchObject({ success: false, deferred: true, outcome: 'queued', retryAfterMs: 5 * 60_000 });
+        vi.setSystemTime(Date.now() + 5 * 60_000);
+        if (tries === 5) resetMergeRetriesForTests(); // a restart in between
+      }
+      expect(types().filter((type) => type !== 'merge.attempted')).toEqual(['merge.retrying']);
+      expect(mocks.journal[1]!.data).toEqual({ reason: `github merge failed: ${answer}`, head: 'aaaaaaaa', prUrl: PR_URL, passing, since: '2026-12-27T10:00:00.000Z', where: 'merge' });
+
+      mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+      expect(await triggerMerge('PAN-3110', automatic)).toMatchObject({ success: true, outcome: 'merged' });
+    });
+
+    it('keeps a manual merge in the queue, lets others go on, and holds its next try for 5 minutes', async () => {
+      mocks.mergeReviewArtifact.mockRejectedValue(new Error('fetch failed'));
+      expect(await triggerMerge('PAN-3110')).toEqual({ success: true, statusCode: 200, outcome: 'queued', message: 'Queued for merge: github merge failed: fetch failed; it is tried again in 5 minutes' });
+      expect(mocks.markMergeProcessing).toHaveBeenLastCalledWith('pan', 'PAN-3110', false);
+      const [deps, project, completed] = queueDeps();
+      expect([project, completed]).toEqual(['pan', undefined]); // nothing leaves the queue, and it goes on
+      expect(await deps.hold('PAN-3110', { ready: true })).toMatch(/^is tried again in 5 min/);
+      expect(await deps.hold('PAN-9', { ready: true })).toBeNull();
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+      expect(await deps.hold('PAN-3110', { ready: true })).toBeNull();
+    });
+
+    it('a click of the operator does not wait for the 5 minutes', async () => {
+      mocks.mergeReviewArtifact.mockRejectedValueOnce(new Error('fetch failed'));
+      await triggerMerge('PAN-3110');
+      expect(await triggerMerge('PAN-3110')).toMatchObject({ success: true, outcome: 'merged' });
+    });
+
+    it('never puts a merged pull request back when only the work after the merge fails', async () => {
+      mocks.postMergeLifecycle.mockRejectedValueOnce(new Error('fetch failed'));
+      const error = await triggerMerge('PAN-3110').then(() => null, (reason: Error) => reason.message);
+      expect(error).toBe('The pull request is merged, but the work after it failed: fetch failed');
+      expect(passingReason(error!)).toBeNull(); // so the automatic merge does not try it again either
+      expect(types()).not.toContain('merge.retrying');
+      expect(mocks.markMergeProcessing).not.toHaveBeenCalledWith('pan', 'PAN-3110', false);
+    });
+
+    it('a wait for the gate ends when the gate answers, one for the merge itself does not', async () => {
+      await triggerMerge('PAN-3110');
+      const [deps] = queueDeps();
+      mocks.journal = [];
+      resetMergeRetriesForTests();
+      const unanswered = { ready: false, facts: { headBranch: null, headSha: HEAD_SHA, error: 'fetch failed' } };
+      deps.waiting('PAN-9', unanswered);
+      deps.waiting('PAN-9', unanswered);
+      expect(types()).toEqual(['merge.retrying']);
+      expect(mocks.journal[0]!.data).toMatchObject({ passing: 'no-answer', where: 'gate', head: 'aaaaaaaa' });
+      // GitHub answers: the checks still run. Nobody may read later that GitHub does not answer.
+      deps.waiting('PAN-9', { ready: false, facts: { headBranch: null, headSha: HEAD_SHA, checks: 'pending' } });
+      expect(mocks.journal.at(-1)).toMatchObject({ type: 'merge.retrying', data: { settled: true } });
+
+      mocks.journal = [{ type: 'merge.retrying', data: { passing: 'no-answer', where: 'merge', since: 'x' } }];
+      resetMergeRetriesForTests();
+      deps.waiting('PAN-9', { ready: false, facts: { headBranch: null, headSha: HEAD_SHA, checks: 'pending' } });
+      expect(types()).toEqual(['merge.retrying']);
+    });
+
+    it('waits for a red main and for checks without any entry of a failure', async () => {
+      mocks.redMainHold.mockResolvedValueOnce('main is red');
+      expect(await triggerMerge('PAN-3110', { kind: 'normal', byAgent: true })).toMatchObject({ success: true, outcome: 'queued' });
+      expect(types()).toEqual([]);
+    });
   });
 
   // PAN-7580: a merge that would write a new version of a workflow file.
@@ -1048,19 +1145,19 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
     advanceDeps.dropped?.('PAN-9', 'Cannot merge: CI checks failing on PR HEAD abc', false);
     expect(mocks.clearManualQueueRun).toHaveBeenCalledWith('PAN-9');
     // PAN-5876: the drop ends the merge request, so it is journaled.
-    expect(mocks.journalQueueDrop).toHaveBeenCalledWith('PAN-9', 'Cannot merge: CI checks failing on PR HEAD abc', false);
+    expect(mocks.journalQueueDrop).toHaveBeenCalledWith('PAN-9', 'Cannot merge: CI checks failing on PR HEAD abc', false, undefined, undefined);
   });
 
-  it('a transient merge error the forge confirms did not merge ends the run failed', async () => {
+  it('a transient merge error the forge confirms did not merge ends the attempt, not the merge (PAN-7580)', async () => {
     mocks.ciGreen = true;
     mocks.mergeReviewArtifact.mockRejectedValue(new Error('Timed out waiting for GitHub PR to merge'));
     const error = 'github merge failed: Timed out waiting for GitHub PR to merge';
 
     const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
 
-    expect(result).toEqual({ success: false, statusCode: 500, error });
-    expect(lastRun()).toEqual(['PAN-3110', { phase: 'failed', notes: error }]);
-    expect(mocks.completePendingOperation).toHaveBeenCalledWith('PAN-3110', error);
+    expect(result).toEqual({ success: false, statusCode: 409, error: `${error}; it is tried again in 5 minutes`, deferred: true, outcome: 'queued', retryAfterMs: 5 * 60_000 });
+    expect(lastRun()).toEqual(['PAN-3110', { phase: 'queued', notes: `${error}; it is tried again in 5 minutes` }]);
+    expect(mocks.completePendingOperation).toHaveBeenLastCalledWith('PAN-3110', null);
   });
 
   describe('an earlier merged pull request of the issue, and a new one that the local GitHub state does not know yet (PAN-7396)', () => {
@@ -1076,16 +1173,16 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
     });
     afterEach(async () => { (await derived()).mockImplementation(usual); });
 
-    it('a merge whose connection was lost asks about its own pull request, and ends failed', async () => {
+    it('a merge whose connection was lost asks about its own pull request, and is tried again', async () => {
       mocks.ciGreen = true;
       mocks.mergeReviewArtifact.mockRejectedValue(new Error('read ECONNRESET'));
       mocks.getPullRequestState.mockImplementation(async (_owner: string, _repo: string, number: number) => ({ ...pullRequestState(), merged: number === 11 }));
 
       const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
 
-      expect(result).toEqual({ success: false, statusCode: 500, error: 'github merge failed: read ECONNRESET' });
+      expect(result).toMatchObject({ success: false, deferred: true, error: 'github merge failed: read ECONNRESET; it is tried again in 5 minutes' });
       expect(mocks.getPullRequestState).not.toHaveBeenCalledWith('eltmon', 'overdeck', 11);
-      expect(lastRun()).toEqual(['PAN-3110', expect.objectContaining({ phase: 'failed' })]);
+      expect(lastRun()).toEqual(['PAN-3110', expect.objectContaining({ phase: 'queued' })]);
     });
 
     it('the merge queue is told what GitHub says now, so it does not drop the entry as merged', async () => {

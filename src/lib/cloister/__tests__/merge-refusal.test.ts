@@ -27,6 +27,8 @@ describe('why a merge was refused (PAN-7580)', () => {
     ['no-answer', 'git fetch origin main failed: Could not resolve host: github.com'],
     ['no-answer', new NetworkPausedError('api.github.com', 'offline', 0).message],
     ['no-answer', new NetworkPausedError('api.github.com', 'busy', 0).message],
+    ['no-answer', 'github merge failed: read ECONNRESET'],
+    ['no-answer', 'GraphQL: Something went wrong while executing your query. (mergePullRequest)'],
     ['rate-limit', 'github merge failed: GitHub merge failed: 403 {"message":"API rate limit exceeded for installation ID 1"}'],
     ['rate-limit', 'You have exceeded a secondary rate limit'],
     ['rate-limit', new GitHubQuotaPausedError({ pool: 'app', bucket: 'core', kind: 'primary', resumeAt: new Date(0).toISOString() } as never).message],
@@ -34,7 +36,7 @@ describe('why a merge was refused (PAN-7580)', () => {
     ['not-yet', new NetworkPausedError('api.github.com', 'not-yet', 0).message],
   ])('%s passes by itself: %s', (group, message) => { expect(passingReason(message)).toBe(group); });
 
-  it.each([TO_APP, TO_GH, 'GitHub App cannot merge — installation is missing contents:write', 'Post-rebase verification failed at test', 'Workspace does not exist', 'PR #500 is CLOSED (not OPEN)'])('does not pass by itself: %s', (message) => {
+  it.each([TO_APP, TO_GH, 'GitHub App cannot merge — installation is missing contents:write', 'Post-rebase verification failed at test', 'Merge verification could not run: verification worker timed out', 'Workspace does not exist', 'PR #500 is CLOSED (not OPEN)'])('does not pass by itself: %s', (message) => {
     expect(passingReason(message)).toBeNull();
   });
 

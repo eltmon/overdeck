@@ -28,6 +28,7 @@ import { paceByRepositories } from '../../../../lib/github-state/repository-watc
 import { POLYREPO_READY_POLL_MS } from './polyrepo-merge-readiness.js';
 import { sameKnownCommit, WORKSPACE_REMEDY, type GitRun } from './merge-target.js';
 import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
+import { type PassingReason, passingReason, refusalData } from '../../../../lib/cloister/merge-refusal.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -156,6 +157,8 @@ export interface TriggerMergeResult {
    * passes), never as a `failed` merge.
    */
   refused?: boolean;
+  /** PAN-7580: how long a deferred automatic merge waits for its next try, when that is not the usual minute. */
+  retryAfterMs?: number;
   /** PAN-7238: the head the server pushed for an automatic merge that waits for its checks. */
   rebasedHead?: string;
   message?: string;
@@ -177,6 +180,9 @@ export function activeStrikeMerge(currentMerge: string | null, pendingOperation?
 export interface MergeEligibilityResult {
   success: false; statusCode: number; error: string; state?: DerivedIssueState['state']; outcome?: MergeRunPhase;
 }
+
+/** PAN-7580: which pull request a dropped entry was about, and for what it had waited since when. */
+export interface QueueDropFacts { head?: string | null; prUrl?: string | null; passing?: PassingReason; since?: number }
 
 export interface MergeQueueAdvanceDeps {
   /** Removes `completedIssueId` from the queue, when given. */
@@ -204,7 +210,7 @@ export interface MergeQueueAdvanceDeps {
    * PAN-5774: an entry was dropped from the queue; end any run waiting on it.
    * PAN-5876: `reason` is why, and `merged` says the issue is already merged.
    */
-  dropped?: (issueId: string, reason: string, merged: boolean) => void;
+  dropped?: (issueId: string, reason: string, merged: boolean, wait?: QueueDropFacts) => void;
   log: (message: string) => void;
   warn: (message: string) => void;
 }
@@ -336,6 +342,7 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string, w
     };
     if (leftQueue()) continue;
 
+    let waitedFor: Pick<QueueDropFacts, 'passing' | 'since'> = {};
     let unstartable = ineligible ?? (verdict ? mergeGateRefusal(verdict) : null);
     const limit = verdict ? forgeWaitLimit(verdict) : null;
     if (verdict && limit !== null) {
@@ -343,8 +350,10 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string, w
       const now = Date.now();
       const since = wait?.head === head ? wait.since : now;
       const reasonSince = wait?.head === head && wait.limit === limit ? wait.reasonSince : now;
-      const overall = now - since >= QUEUED_CHECKS_TIMEOUT_MS;
-      if (!overall && now - reasonSince < limit) {
+      // PAN-7580: without an answer from the forge nobody knows whether it may merge, so it waits for as long as that lasts.
+      const unanswered = Boolean(verdict.facts?.error && passingReason(verdict.facts.error));
+      const overall = !unanswered && now - since >= QUEUED_CHECKS_TIMEOUT_MS;
+      if (unanswered || (!overall && now - reasonSince < limit)) {
         if (!wait) deps.log(`[merge] ${issueId}: ${verdict.reason}; it keeps its place in the queue for up to ${limit / 60_000} minutes`);
         queuedWaits.set(waitKey(issueId), { head, since, limit, reasonSince, verdict });
         deps.waiting?.(issueId, verdict);
@@ -352,6 +361,7 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string, w
         waitingUrls.push(verdict.facts?.url);
         continue;
       }
+      waitedFor = { passing: checksStillRunning(verdict) || verdict.facts?.checks === 'none' ? 'checks' : 'not-yet', since: overall ? since : reasonSince };
       // PAN-5876: a wait that ran out names its bound, so the journal says why it stopped.
       const suffix = readError === null ? '' : ` (the last forge read failed: ${readError})`;
       unstartable = { success: false, statusCode: 400, error: `Cannot merge: after ${(overall ? QUEUED_CHECKS_TIMEOUT_MS : limit) / 60_000} minutes, ${verdict.reason}${suffix}` };
@@ -375,7 +385,8 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string, w
     }
     queuedWaits.delete(waitKey(issueId));
     deps.warn(`[merge] Dropped ${issueId} from the ${projectKey} merge queue: ${unstartable.error}`);
-    deps.dropped?.(issueId, unstartable.error, ineligible?.state === 'merged' || verdict?.facts?.merged === true);
+    deps.dropped?.(issueId, unstartable.error, ineligible?.state === 'merged' || verdict?.facts?.merged === true,
+      { head: verdict?.facts?.headSha ?? null, prUrl: verdict?.facts?.url ?? null, ...waitedFor });
     deps.dequeue(projectKey, issueId);
   }
 }
@@ -440,6 +451,7 @@ export function journalQueueDrop(
   reason: string,
   merged: boolean,
   workspacePathFor: (issueId: string) => string | null | undefined = getIssueWorkspacePath,
+  wait: QueueDropFacts = {},
 ): void {
   if (merged) return;
   const workspacePath = workspacePathFor(issueId);
@@ -448,7 +460,10 @@ export function journalQueueDrop(
     type: 'merge.failed',
     issueId: issueId.toUpperCase(),
     source: 'merge-queue',
-    data: { reason },
+    data: {
+      ...refusalData(reason, wait),
+      ...(wait.passing ? { passing: wait.passing, since: new Date(wait.since ?? Date.now()).toISOString() } : {}),
+    },
   });
 }
 

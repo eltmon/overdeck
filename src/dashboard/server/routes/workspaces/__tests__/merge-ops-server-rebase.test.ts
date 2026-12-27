@@ -591,7 +591,9 @@ describe('triggerMerge server rebase escalation', () => {
 
       const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
 
-      expect(result).toEqual(expect.objectContaining({ success: false, retryable: true }));
+      // PAN-7580: `deferred` costs none of the row's three retries, which would be over after three minutes.
+      expect(result).toEqual(expect.objectContaining({ success: false, deferred: true, retryAfterMs: 5 * 60_000 }));
+      expect(result).not.toHaveProperty('retryable');
       expect(result.error).toContain('Could not resolve host');
       // PAN-5774: the executor retries it, so the run waits `queued`.
       expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'queued', notes: result.error });
