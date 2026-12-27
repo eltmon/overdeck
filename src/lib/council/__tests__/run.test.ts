@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import type { WorkerListing } from '../../agents/worker/list.js';
 import type { WorkerReport } from '../../agents/worker/report.js';
 import type { StartWorkerDeps, StartWorkerOptions } from '../../agents/worker/start.js';
@@ -164,7 +165,7 @@ describe('waitForCouncil', () => {
     const { facts } = await startCouncil(input(ROSTER.slice(0, 4)), deps);
     const waiting = waitForCouncil(facts, { timeoutMs: null }, deps);
     // The facts are read from real files, which the fake clock does not drive.
-    await vi.waitFor(() => expect(deps.waitForWorkerReport).toHaveBeenCalledTimes(4));
+    await eventually(() => expect(deps.waitForWorkerReport).toHaveBeenCalledTimes(4), { advanceFakeTimers: false });
     await vi.advanceTimersByTimeAsync(3_000);
     report('A', 'use Redis');
     report('B', 'I need a decision', 'blocked');
@@ -187,7 +188,7 @@ describe('waitForCouncil', () => {
     const { facts } = await startCouncil(input(ROSTER.slice(0, 2)), deps);
     report('A', 'use Redis');
     const waiting = waitForCouncil(facts, { timeoutMs: 10_000 }, deps);
-    await vi.waitFor(() => expect(deps.waitForWorkerReport).toHaveBeenCalledTimes(1));
+    await eventually(() => expect(deps.waitForWorkerReport).toHaveBeenCalledTimes(1), { advanceFakeTimers: false });
     await vi.advanceTimersByTimeAsync(11_000);
     expect((await waiting).map(({ state }) => state)).toEqual(['answered', 'working']);
     expect(deps.waitForWorkerReport).toHaveBeenCalledTimes(1);

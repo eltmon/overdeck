@@ -8,6 +8,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { formatUsd } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
@@ -52,7 +53,7 @@ function reconcileSource(source: CostSource, agentIds: string[]): Promise<unknow
 }
 
 function dollars(usd: number): string {
-  return usd > 0 && usd < 0.005 ? 'less than $0.01' : `$${usd.toFixed(2)}`;
+  return usd > 0 && usd < 0.005 ? `less than ${formatUsd(0.01)}` : formatUsd(usd);
 }
 
 export function costText(split: AgentCostSplit | undefined): string {
