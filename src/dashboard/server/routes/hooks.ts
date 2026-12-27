@@ -38,7 +38,7 @@ import { settlePermissionOnHook } from '../../../lib/overdeck/conversation-permi
 import { permissionToolInputPreview } from '../../../lib/agents/permission-prompt-start.js';
 import type { EmitPermissionAnswer } from '../../../lib/permission-answer-record.js';
 import { subagentsDirFor } from '../../../lib/transcript-landing.js';
-import { appendFreshBriefingUpdate, forgetSentMemory, readSessionDelivery, recordBriefingSessionStart, recordSessionDelivery } from '../../../lib/briefing-freshness.js';
+import { appendFreshBriefingUpdate, forgetSentMemory, readSessionDelivery, recordBriefingSessionStart, recordSessionDelivery, type SessionDelivery } from '../../../lib/briefing-freshness.js';
 import {
   claimSessionBriefing,
   composeSessionStartBriefing,
@@ -344,6 +344,7 @@ export interface HandleMemoryInjectFastPathOptions extends HandleMemoryInjectBod
   timeoutMs?: number;
 }
 
+/** Composes the answer and says what it carries. It records nothing: only the fast path knows whether the answer left. */
 export async function handleMemoryInjectBody(
   body: Record<string, unknown>,
   options: HandleMemoryInjectBodyOptions = {},
@@ -405,16 +406,12 @@ export async function handleMemoryInjectBody(
     buildDocs,
   });
 
-  // An answer that ran out of time was never delivered, so nothing in it counts as sent.
-  if (options.docsAbortSignal?.aborted !== true) {
-    await recordSessionDelivery(sessionId, {
-      knowledge: hasKnowledge || sendKnowledge,
-      memoryIds: memoryResult.deliveredIds,
-      briefingLines,
-    })
-      .catch((error) => console.error('[memory] could not record what the session received:', error));
-  }
-  return { ...memoryResult, context };
+  const delivery: SessionDelivery = {
+    knowledge: hasKnowledge || sendKnowledge,
+    memoryIds: memoryResult.deliveredIds,
+    briefingLines,
+  };
+  return { ...memoryResult, context, sessionId, delivery };
 }
 
 export async function handleMemoryInjectFastPathBody(
@@ -442,6 +439,9 @@ export async function handleMemoryInjectFastPathBody(
   ).catch(() => ({ timedOut: true as const }));
   if (result.timedOut) return { ok: true, context: '' };
   if ('error' in result.value) return { ok: true, context: '' };
+  // PAN-7461: recorded only now. An answer that ran out of time was never delivered, so nothing in it counts as sent.
+  await recordSessionDelivery(result.value.sessionId, result.value.delivery)
+    .catch((error) => console.error('[memory] could not record what the session received:', error));
   return { ok: true, context: result.value.context };
 }
 

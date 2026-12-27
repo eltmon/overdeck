@@ -21,11 +21,12 @@ vi.mock('../../../../lib/memory/settings.js', async (original) => ({
   isMemoryPromptTimeInjectionEnabled: async () => true,
 }));
 
-import { recordBriefingSessionStart } from '../../../../lib/briefing-freshness.js';
+import { readSessionDelivery, recordBriefingSessionStart } from '../../../../lib/briefing-freshness.js';
 import { COMPLIANCE_ADVISORY_WARNING } from '../../../../lib/compliance/advisory-warning.js';
 import type { buildDocsInjectionContext } from '../../../../lib/docs/injection.js';
+import type { searchMemory } from '../../../../lib/memory/search.js';
 import { injectPromptTimeMemory, type PromptTimeMemoryCandidate } from '../../../../lib/memory/injection.js';
-import { handleMemoryInjectFastPathBody, handleMemorySessionStartBody, type HandleMemoryInjectFastPathOptions } from '../hooks.js';
+import { handleMemoryInjectBody, handleMemoryInjectFastPathBody, handleMemorySessionStartBody, type HandleMemoryInjectFastPathOptions } from '../hooks.js';
 
 const identity: MemoryIdentity = {
   projectId: 'demo',
@@ -47,11 +48,12 @@ const fact = (n: number, text: string): PromptTimeMemoryCandidate => ({
 const originalHome = process.env.OVERDECK_HOME;
 let root: string;
 let facts: PromptTimeMemoryCandidate[];
+let hits: Awaited<ReturnType<typeof searchMemory>>;
 
 const injectMemory: typeof injectPromptTimeMemory = (input) => injectPromptTimeMemory({
   ...input,
   loadFacts: async () => facts,
-  search: async () => [],
+  search: async ({ crossWorkspace }) => (crossWorkspace ? [] : hits),
   expansion: async () => ({ status: 'dropped', reason: 'extraction-failed', error: new Error('no provider in test') }),
   logDecision: async () => {},
 });
@@ -92,6 +94,7 @@ beforeEach(async () => {
   refs.project = join(root, 'project');
   refs.pins = [];
   facts = [fact(1, 'Always squash the wobblefrog.')];
+  hits = [];
   await mkdir(join(root, 'home'), { recursive: true });
   await mkdir(join(refs.project, 'knowledge'), { recursive: true });
   await writeConcepts(1);
@@ -183,6 +186,29 @@ describe('the answer to a prompt (PAN-7461)', () => {
     expect(afterCompaction).toContain('wobblefrog');
     expect(afterCompaction).not.toContain('Knowledge bundle');
     expect(await ask('how do I squash it?')).toBe('');
+  });
+
+  it('adds nothing for a repeated question, also when some matches did not fit the first time', async () => {
+    facts = [1, 2, 3].map((n) => fact(n, `fact ${n} ${'long text '.repeat(41)}`));
+    hits = [1, 2].map((n) => ({
+      rowid: n, sessionId: 'another', docType: 'observation', scope: 'workspace', provenance: `note ${n}`,
+      content: 'noted '.repeat(60), displayContent: '', rankScore: 1,
+    })) as never;
+    const first = await ask('how?', { loadKnowledge: async () => null });
+    expect(first).toContain('fact 3');
+    expect(first).not.toContain('note 2');
+    expect(await ask('how?')).toBe('');
+  });
+
+  it('records what was sent only after the answer beat the time limit', async () => {
+    const sent = async () => (await readSessionDelivery('s1')).memoryIds;
+    const composed = await handleMemoryInjectBody({ prompt: 'one', sessionId: 's1' }, {
+      subject: { identity, transcriptPath: null }, injectMemory, resolveComplianceWarning: async () => null,
+    });
+    expect(composed).toMatchObject({ delivery: { knowledge: true, memoryIds: ['fact:project:fact-1'] } });
+    expect(await sent()).toEqual([]);
+    expect(await ask('one')).toContain('wobblefrog');
+    expect(await sent()).toEqual(['fact:project:fact-1']);
   });
 
   it('sends a fact again when the request says the thread was compacted', async () => {

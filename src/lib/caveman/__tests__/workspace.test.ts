@@ -17,6 +17,13 @@ vi.mock('../../memory/settings.js', async (importOriginal) => {
   return { ...actual, areMemoryObservationsEnabled: async () => true };
 });
 
+// The real write, which one test makes fail.
+vi.mock('../../claude-settings-file.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../claude-settings-file.js')>();
+  return { ...actual, atomicWriteJson: vi.fn(actual.atomicWriteJson) };
+});
+
+import { atomicWriteJson } from '../../claude-settings-file.js';
 import { getCavemanHooksDir } from '../setup.js';
 import {
   determineCavemanVariant,
@@ -269,6 +276,16 @@ describe('repairWorkspaceMemoryHooks (PAN-7461)', () => {
 
     expect(updated).toEqual([settingsPath(), settingsPath('settings.local.json')]);
     for (const path of updated) expect(JSON.parse(readFileSync(path, 'utf-8'))).toEqual(repairedSettings());
+  });
+
+  it('goes on with the other files when one cannot be written', async () => {
+    writeSettings(JSON.stringify(oldSettings()));
+    writeSettings(JSON.stringify(oldSettings()), 'settings.local.json');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(atomicWriteJson).mockImplementationOnce(() => { throw new Error('EACCES'); });
+
+    expect(await repairWorkspaceMemoryHooks([workspaceDir])).toEqual([settingsPath('settings.local.json')]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(settingsPath()));
   });
 
   it('drops an event that only held a duplicate', async () => {

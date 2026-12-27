@@ -89,7 +89,8 @@ export function isDuplicateMemoryHook(command: string): boolean {
 /**
  * PAN-7461: remove the duplicate memory hooks from checkouts set up before the workspace hook kept
  * only `turn`, and rewrite the installed script, so sessions that loaded the old registration go
- * quiet too. A missing or unparseable settings file is left alone. Returns the settings files rewritten.
+ * quiet too. A missing or unparseable settings file is left alone, and one that cannot be written does not
+ * stop the others. Returns the settings files rewritten.
  */
 export async function repairWorkspaceMemoryHooks(checkouts: string[]): Promise<string[]> {
   const updated: string[] = [];
@@ -103,8 +104,12 @@ export async function repairWorkspaceMemoryHooks(checkouts: string[]): Promise<s
         continue;
       }
       if (!settings?.hooks || removeMemoryHooks(settings.hooks, isDuplicateMemoryHook) === 0) continue;
-      atomicWriteJson(path, settings);
-      updated.push(path);
+      try {
+        atomicWriteJson(path, settings);
+        updated.push(path);
+      } catch (error) {
+        console.warn(`Could not remove the duplicate memory hook from ${path}: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   }
   if (existsSync(join(memoryHooksDir(), MEMORY_HOOK_SCRIPT))) await installTrustedMemoryHookScript();

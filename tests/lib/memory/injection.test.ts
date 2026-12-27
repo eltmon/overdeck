@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryIdentity, MemoryStatus } from '@overdeck/contracts';
 import { closeMemoryFtsDatabases, withMemoryFtsDatabase } from '../../../src/lib/memory/fts-db.js';
 import { ensureParentDir, resolveRagRunsFile, resolveStatusFile } from '../../../src/lib/memory/paths.js';
-import { handleMemoryInjectBody, handleMemorySessionStartBody } from '../../../src/dashboard/server/routes/hooks.js';
+import { handleMemoryInjectBody, handleMemoryInjectFastPathBody, handleMemorySessionStartBody } from '../../../src/dashboard/server/routes/hooks.js';
 import { COMPLIANCE_ADVISORY_WARNING } from '../../../src/lib/compliance/advisory-warning.js';
 import {
   injectPromptTimeMemory,
@@ -302,13 +302,12 @@ describe('prompt-time memory injection', () => {
       context: '<overdeck-memory-context>memory</overdeck-memory-context>',
       decision: {} as never,
     }));
-    const first = await handleMemoryInjectBody({
+    const first = await handleMemoryInjectFastPathBody({
       prompt: 'user prompt stays intact',
       sessionId,
       identity,
-    }, { injectMemory, now: firstUpdate });
+    }, { injectMemory, timeoutMs: 30_000, now: firstUpdate });
 
-    expect('error' in first).toBe(false);
     expect(first.context.indexOf('<overdeck-memory-context>')).toBeLessThan(first.context.indexOf('<overdeck-briefing-update'));
     expect(first.context.match(/<overdeck-briefing-update\b/g)).toHaveLength(1);
     expect(first.context.match(/<\/overdeck-briefing-update>/g)).toHaveLength(1);
@@ -316,15 +315,13 @@ describe('prompt-time memory injection', () => {
     expect(first.context).toContain('\\u003c/overdeck-briefing-update\\u003e');
     expect(injectMemory).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: 'user prompt stays intact' }));
 
-    const repeated = await handleMemoryInjectBody({ prompt: 'repeat prompt', sessionId, identity }, { injectMemory, now: firstUpdate });
-    expect('error' in repeated).toBe(false);
+    const repeated = await handleMemoryInjectFastPathBody({ prompt: 'repeat prompt', sessionId, identity }, { injectMemory, timeoutMs: 30_000, now: firstUpdate });
     expect(repeated.context.match(/<overdeck-briefing-update\b/g)).toBeNull();
 
     await writeFile(briefingPath, 'Second briefing update', 'utf8');
     await utimes(briefingPath, secondUpdate, secondUpdate);
-    const afterChange = await handleMemoryInjectBody({ prompt: 'after change', sessionId, identity }, { injectMemory, now: secondUpdate });
+    const afterChange = await handleMemoryInjectFastPathBody({ prompt: 'after change', sessionId, identity }, { injectMemory, timeoutMs: 30_000, now: secondUpdate });
 
-    expect('error' in afterChange).toBe(false);
     expect(afterChange.context.match(/<overdeck-briefing-update\b/g)).toHaveLength(1);
     expect(afterChange.context).toContain('Second briefing update');
   });
@@ -938,6 +935,14 @@ describe('prompt-time memory injection', () => {
       const none = await ask({ loadFacts, exclude: new Set(all.result.deliveredIds) });
       expect(none.result).toMatchObject({ status: 'no-hits', reason: 'already-sent', context: '', deliveredIds: [] });
       expect(none.decision).toMatchObject({ outcome: 'no-hits', reason: 'already-sent', contextChars: 0, sources: [] });
+    });
+
+    it('settles a match that did not fit, unless nothing fitted', async () => {
+      const partly = await ask({ loadFacts: async () => [factCandidate(1, 'small'), factCandidate(2, 'x'.repeat(3000))] });
+      expect(memories(partly.result.context)).toHaveLength(1);
+      expect(partly.result.deliveredIds).toEqual(['fact:project:fact-1', 'fact:project:fact-2']);
+      const nothing = await ask({ loadFacts: async () => [factCandidate(2, 'x'.repeat(3000))] });
+      expect(nothing.result).toMatchObject({ status: 'context-too-large', context: '', deliveredIds: [] });
     });
 
     it('counts an id that the spawn context printed into the prompt as sent', async () => {

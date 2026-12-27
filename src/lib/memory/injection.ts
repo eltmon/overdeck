@@ -88,7 +88,11 @@ export interface PromptTimeMemoryInjectionResult {
   status: RagDecision['outcome'];
   reason: string | null;
   context: string;
-  /** Ids the session has once this answer arrives: those in `context` and those the prompt already carried. */
+  /**
+   * Ids that count as sent once this answer arrives: every match chosen for it, also one that did not fit,
+   * and those the prompt already carried. Without the ones that did not fit, a repeated question would
+   * bring them, and it must add nothing. An answer without memory settles nothing.
+   */
   deliveredIds: string[];
   decision: PromptTimeRagDecisionLogEntry;
 }
@@ -596,7 +600,10 @@ async function finalize(
     status: decision.outcome,
     reason: decision.reason,
     context,
-    deliveredIds: [...new Set([...decision.sources.map((source) => source.id), ...idsInPrompt(input.prompt)])],
+    deliveredIds: [...new Set([
+      ...(state.selected.length > 0 ? state.candidates : []).map((candidate) => candidate.source.id),
+      ...idsInPrompt(input.prompt),
+    ])],
     decision,
   };
 }
