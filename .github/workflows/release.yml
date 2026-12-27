@@ -18,6 +18,10 @@ jobs:
       prerelease: ${{ steps.channel.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_TIME: 60
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -96,7 +100,12 @@ jobs:
     needs: [classify, computer-use-macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_TIME: 60
 
       - name: Use Node.js
         uses: actions/setup-node@v4
@@ -211,7 +220,7 @@ jobs:
       HAS_MAC_CERT: ${{ secrets.MACOS_CERTIFICATE != '' }}
       HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - name: Use Node.js
         uses: actions/setup-node@v4
@@ -280,7 +289,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - name: Use Node.js 22
         uses: actions/setup-node@v4
@@ -329,7 +338,7 @@ jobs:
       # for the release job to append to the GitHub Release notes.
       not_published_notes: ${{ steps.wait.outputs.not_published_notes }}
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - name: Use Node.js
         uses: actions/setup-node@v4
@@ -469,6 +478,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_TIME: 60
         with:
           fetch-depth: 0
           fetch-tags: true

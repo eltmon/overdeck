@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 const root = join(import.meta.dirname, '..', '..', '..');
-interface Step { id?: string; name?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
+interface Step { id?: string; name?: string; uses?: string; run?: string; env?: Record<string, unknown>; 'timeout-minutes'?: number; with?: Record<string, unknown> }
 interface Doc { on?: Record<string, { paths?: string[] } | null>; jobs?: Record<string, { steps?: Step[] }>; runs?: { steps?: Step[] } }
 interface Download { file: string; job: string; line: string }
 
@@ -130,6 +130,35 @@ describe('Bun is pinned in .bun-version, so setup-bun takes it from its cache', 
   it('refuses a path list without the file', () => {
     const steps = [{ uses: 'oven-sh/setup-bun@v2', with: { 'bun-version-file': '.bun-version' } }];
     expect(bunOffenses({ on: { pull_request: { paths: ['bun.lock'] } }, jobs: { build: { steps } } }, 'new.yml')).toEqual([expect.stringContaining('lack .bun-version')]);
+  });
+});
+
+/** Every checkout step that a silent or a dead connection can hold for longer than 6 minutes. */
+export function checkoutOffenses(doc: Doc, file: string): string[] {
+  const wanted = { 'timeout-minutes': 6, GIT_HTTP_LOW_SPEED_LIMIT: 1000, GIT_HTTP_LOW_SPEED_TIME: 60 };
+  return Object.entries(doc.jobs ?? {}).flatMap(([job, { steps }]) => (steps ?? []).filter(({ uses }) => uses?.startsWith('actions/checkout@')).flatMap((entry) => {
+    const values: Record<string, unknown> = { ...entry.env, 'timeout-minutes': entry['timeout-minutes'] };
+    const missing = Object.entries(wanted).filter(([key, value]) => values[key] !== value).map(([key, value]) => `${key}: ${value}`);
+    return missing.length ? [`${file}: job "${job}": the checkout step lacks ${missing.join(', ')}`] : [];
+  }));
+}
+
+describe('a checkout without data is stopped and tried again', () => {
+  it('has its limits in every workflow', () => {
+    expect(files.flatMap(({ file, doc }) => checkoutOffenses(doc, file))).toEqual([]);
+  });
+
+  it('names the file, the job and what is missing', () => {
+    const steps = [{ uses: 'actions/checkout@v4', 'timeout-minutes': 6, env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000 } }];
+    expect(checkoutOffenses({ jobs: { build: { steps } } }, 'new.yml')).toEqual(['new.yml: job "build": the checkout step lacks GIT_HTTP_LOW_SPEED_TIME: 60']);
+    expect(checkoutOffenses({ jobs: { build: { steps: [{ uses: 'actions/checkout@v4' }] } } }, 'new.yml')[0]).toContain('timeout-minutes: 6, GIT_HTTP_LOW_SPEED_LIMIT: 1000');
+  });
+
+  it('keeps the history of the jobs that read it', () => {
+    const depth = (name: string) => Object.fromEntries(Object.entries(files.find(({ file }) => file.endsWith(`/${name}`))!.doc.jobs!)
+      .flatMap(([job, { steps }]) => (steps ?? []).filter(({ with: inputs }) => inputs?.['fetch-depth'] !== undefined).map((entry) => [job, entry.with!['fetch-depth']])));
+    expect(depth('ci.yml')).toEqual({ 'lint-group': "${{ matrix.group == 'core' && '0' || '1' }}" });
+    expect(depth('release.yml')).toEqual({ classify: 0, release: 0 });
   });
 });
 

@@ -72,6 +72,10 @@ jobs:
       HAS_APPLE_API_KEY: ${{ inputs.sign == true && secrets.APPLE_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_TIME: 60
 
       - name: Use Node.js
         uses: actions/setup-node@v4

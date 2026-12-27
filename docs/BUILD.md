@@ -166,6 +166,25 @@ this. Use them after the checkout; Chromium also needs the dependency install.
   Chromium does not start. `working-directory` and `package` name the folder
   and the Playwright package that count.
 
+**Checkouts.** Every `actions/checkout` step has three values:
+
+```yaml
+timeout-minutes: 6
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+```
+
+A connection to GitHub can die without a word, and Linux then waits about 15
+minutes. With the two git variables, git ends a fetch that stays under 1000
+bytes per second for 60 s (`Operation too slow`), and the action tries it again,
+at most 3 times in all. The time limit stops a connection that never opens. The
+variables stand on the step, so git calls inside tests do not change. In a
+workflow with several plain checkouts the first one is `&checkout` and the
+others are `*checkout`. If a checkout of the full history reports `Operation too
+slow` while GitHub still packs it, raise the time on that step only. The same
+test checks these values.
+
 **Raise the ripgrep version.** Change the defaults of `version` and `sha256` in
 `.github/actions/ripgrep/action.yml` in the same commit. The release publishes
 the hash next to the archive:
