@@ -815,7 +815,7 @@ const CONDITION_FAMILIES: ReadonlySet<FeedFamily> = new Set<FeedFamily>(["memory
  * process is not one: its row clears when the process exits, not when it calms down.
  */
 function isLastingCondition(row: FeedEntryRow): boolean {
-  return CONDITION_FAMILIES.has(row.family) || row.key === "entry:supervisor-unreachable"
+  return CONDITION_FAMILIES.has(row.family) || row.key === "entry:supervisor-unreachable" || row.key.startsWith("entry:red-main:")
 }
 
 /** Issue rows that need the operator, and machine conditions, do not age out with the day; everything else does. */

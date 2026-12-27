@@ -4,8 +4,12 @@
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
 
-/** Navigate inside the dashboard without a reload (the URL door). */
+/** Navigate inside the dashboard without a reload (the URL door). A page on GitHub opens in a new tab. */
 export function openPath(path: string): void {
+  if (path.startsWith('https://github.com/')) {
+    window.open(path, '_blank', 'noopener,noreferrer');
+    return;
+  }
   window.history.pushState({}, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
