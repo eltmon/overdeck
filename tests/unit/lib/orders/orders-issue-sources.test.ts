@@ -142,14 +142,14 @@ describe('trackerFindings', () => {
 });
 
 describe('unresolvedIssueMessage', () => {
-  it('M-8: today\'s text with no sources', () => {
-    expect(unresolvedIssueMessage('PAN-1', undefined)).toBe('PAN-1 could not be resolved as an open issue');
+  it('M-8: the plain text with no sources', () => {
+    expect(unresolvedIssueMessage('PAN-1', undefined)).toBe('PAN-1 could not be found. Correct the number or remove it from the book.');
   });
 
-  it('M-8: today\'s text when the tracker is connected and no lookup failed', () => {
+  it('M-8: the plain text when the tracker is connected and no lookup failed', () => {
     const sources = sourcesWith(() => ({ status: 'connected', tracker: 'linear', project: GOTU }));
 
-    expect(unresolvedIssueMessage('GOTU-1', sources)).toBe('GOTU-1 could not be resolved as an open issue');
+    expect(unresolvedIssueMessage('GOTU-1', sources)).toBe('GOTU-1 could not be found. Correct the number or remove it from the book.');
   });
 
   it('M-6: a connected tracker that did not return the issue, naming the project and the way out', () => {
@@ -159,7 +159,7 @@ describe('unresolvedIssueMessage', () => {
     );
 
     expect(unresolvedIssueMessage('GOTU-1', sources)).toBe(
-      "Linear did not return GOTU-1. Project Gotu reads its issues from Linear. Check the ID and the Linear credentials, or change the project's tracker if its issues live somewhere else.",
+      'GOTU-1 was not found in Linear. Correct the number or remove it from the book. If other issues are missing too, check the tracker of project Gotu.',
     );
   });
 
@@ -170,7 +170,7 @@ describe('unresolvedIssueMessage', () => {
     );
 
     expect(unresolvedIssueMessage('OWNER-REPO-1', sources)).toBe(
-      'GitHub did not return OWNER-REPO-1. Check the ID and the GitHub credentials.',
+      'OWNER-REPO-1 was not found in GitHub. Correct the number or remove it from the book. If other issues are missing too, check the GitHub credentials.',
     );
   });
 
@@ -207,7 +207,7 @@ describe('unresolvedIssueMessage', () => {
 
     expect(message).toContain('Reporter Project');
     expect(message).toContain('Linear');
-    expect(message).toContain("change the project's tracker if its issues live somewhere else");
+    expect(message).toContain('check the tracker of project');
   });
 });
 
@@ -309,7 +309,7 @@ describe('addedIssueWarnings', () => {
   it('closed-add-warning.ac4-lib: a closed added issue with no existing finding gives one issue-not-open', () => {
     const result = addedIssueWarnings({ blocks: [], warns: [] }, ['GOTU-1'], ['GOTU-1']);
 
-    expect(result).toEqual([{ code: 'issue-not-open', issue: 'GOTU-1', message: 'GOTU-1 is not open' }]);
+    expect(result).toEqual([{ code: 'issue-not-open', issue: 'GOTU-1', message: 'GOTU-1 is already closed, so nothing will start for it.' }]);
   });
 
   it('closed-add-warning.ac4: a closed issue that was not added gives no finding', () => {
@@ -319,17 +319,23 @@ describe('addedIssueWarnings', () => {
   });
 
   it('a closed added issue that validation already reported gives one finding, not two', () => {
-    const open = finding({ code: 'issue-not-open', issue: 'GOTU-1', message: 'GOTU-1 is not open' });
+    const open = finding({ code: 'issue-not-open', issue: 'GOTU-1', message: 'GOTU-1 could not be found.' });
 
     const result = addedIssueWarnings({ blocks: [], warns: [open] }, ['GOTU-1'], ['GOTU-1']);
 
     expect(result).toEqual([open]);
   });
 
+  it('an added issue closed without its work gives the abandoned finding only (PAN-7627)', () => {
+    const abandoned = finding({ code: 'issue-abandoned', issue: 'GOTU-1' });
+
+    expect(addedIssueWarnings({ blocks: [abandoned], warns: [] }, ['GOTU-1'], ['GOTU-1'])).toEqual([abandoned]);
+  });
+
   it('matches closed issue ids case-insensitively', () => {
     const result = addedIssueWarnings({ blocks: [], warns: [] }, ['gotu-1'], ['gotu-1']);
 
-    expect(result).toEqual([{ code: 'issue-not-open', issue: 'GOTU-1', message: 'GOTU-1 is not open' }]);
+    expect(result).toEqual([{ code: 'issue-not-open', issue: 'GOTU-1', message: 'GOTU-1 is already closed, so nothing will start for it.' }]);
   });
 });
 

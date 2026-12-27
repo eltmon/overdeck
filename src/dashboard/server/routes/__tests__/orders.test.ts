@@ -268,7 +268,7 @@ describe('/api/orders routes', () => {
           ],
         },
         validation: {
-          blocks: [{ code: 'issue-not-open', issue: 'PAN-1' }],
+          blocks: [],
           warns: [{ code: 'missing-prd', issue: 'PAN-2' }],
         },
         itemReadiness: { 'PAN-1': { hasPrd: false }, 'PAN-2': { hasPrd: false } },
@@ -602,7 +602,6 @@ describe('/api/orders routes', () => {
   it('returns validation findings without starting, then delegates a clean book to the shared start path', async () => {
     const root = gitFixture();
     const states = new Map<string, OrderIssueState>([
-      ['PAN-9', { issue: 'PAN-9', open: false, parked: false }],
       ['PAN-10', { issue: 'PAN-10', open: true, parked: false }],
     ]);
     const startOrderBook = vi.fn(async () => ({ runId: 'RUN-88' }));
@@ -1034,7 +1033,7 @@ describe('/api/orders routes', () => {
       }));
 
       expect(result.status).toBe(200);
-      expect(result.body['warnings']).toEqual([{ code: 'issue-not-open', issue: 'PAN-2', message: 'PAN-2 is not open' }]);
+      expect(result.body['warnings']).toEqual([{ code: 'issue-not-open', issue: 'PAN-2', message: 'PAN-2 is already closed, so nothing will start for it.' }]);
       const validation = result.body['validation'] as { blocks: unknown[] };
       expect(validation.blocks).toEqual([]);
     });
@@ -1052,7 +1051,7 @@ describe('/api/orders routes', () => {
       }));
 
       expect(result.status).toBe(200);
-      expect(result.body['warnings']).toEqual([{ code: 'issue-not-open', issue: 'PAN-1', message: 'PAN-1 is not open' }]);
+      expect(result.body['warnings']).toEqual([{ code: 'issue-not-open', issue: 'PAN-1', message: 'PAN-1 is already closed, so nothing will start for it.' }]);
     });
   });
 
