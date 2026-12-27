@@ -1,4 +1,4 @@
-/** PAN-7562: the issues a conversation worked on, by its signed commits, pull requests and issue link. Real sqlite and a real clone. */
+/** PAN-7562, PAN-7582: the issues a conversation worked on, by its signed commits, pull requests, workspaces and issue link. Real sqlite and a real clone. */
 import { execFileSync } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { writeFileSync } from 'node:fs';
@@ -18,7 +18,9 @@ vi.mock('../../projects.js', async (importOriginal) => ({
 
 import { listPullRequestLinksForConversations } from '../conversation-pull-requests.js';
 import { createConversation, listConversations } from '../conversations.js';
+import { recordMessageOrigin } from '../message-origins.js';
 import { _resetWorkedIssuesForTests, readWorkedIssues } from '../worked-issues.js';
+import { archiveWorkspace, createWorkspace, upsertProjectFromConfig } from '../../workspaces/writer.js';
 
 const realNow = Date.now;
 /** Yesterday, on a whole minute: git keeps seconds only. */
@@ -46,6 +48,15 @@ function link(name: string, number: number, headBranch: string, options: { sourc
 function commit(minutes: number, signer: string | null, ...args: string[]): void {
   vi.stubEnv('GIT_COMMITTER_DATE', at(minutes));
   git('commit', '-q', '--allow-empty', '-m', 'work', ...(signer ? ['-m', `Overdeck-Conversation: ${signer}`] : []), ...args);
+}
+
+/** The row that `pan workspace create` writes. */
+function workspace(createdBy: string | undefined, minutes = 5): Promise<string> {
+  upsertProjectFromConfig('app', { name: 'app', path: clone });
+  return createWorkspace({
+    projectId: 'app', kind: 'issue', name: 'feature-pan-1', path: join(clone, 'workspaces/feature-pan-1'),
+    branchName: 'feature/pan-1', issueId: 'PAN-1', createdBy, createdAt: Date.parse(at(minutes)),
+  });
 }
 
 async function read(name: string) {
@@ -161,6 +172,49 @@ describe('readWorkedIssues', () => {
     git('switch', '-q', '-c', 'feature/pan-1');
     commit(10, 'conv-lane');
     expect(await read('lane')).toEqual([{ issueId: 'PAN-1', at: at(10), by: 'commits' }]);
+  });
+
+  it('names who made the workspace, before any commit', async () => {
+    seed('builder', { issueId: 'PAN-2' });
+    await workspace('conv-builder');
+    const worked = [
+      { issueId: 'PAN-1', at: at(5), by: 'workspace' },
+      { issueId: 'PAN-2', at: at(0), by: 'issue' },
+    ];
+    expect(await read('builder')).toEqual(worked);
+    writeFileSync(join(clone, 'draft.txt'), 'not committed');
+    expect(await read('builder')).toEqual(worked);
+  });
+
+  it('calls it commits after the first commit, and a pull request before that', async () => {
+    seed('builder');
+    await workspace('conv-builder');
+    link('builder', 71, 'feature/pan-1', { minutes: 8 });
+    expect(await read('builder')).toEqual([{ issueId: 'PAN-1', at: at(8), by: 'pull-request' }]);
+    git('switch', '-q', '-c', 'feature/pan-1');
+    commit(10, 'conv-builder');
+    expect(await read('builder')).toEqual([{ issueId: 'PAN-1', at: at(10), by: 'commits' }]);
+  });
+
+  it('names nobody for a message about the issue', async () => {
+    seed('builder');
+    seed('sender');
+    recordMessageOrigin({ session: 'conv-builder', text: 'Please build PAN-1 now.', origin: 'agent', sender: 'conv-sender' });
+    expect(await read('builder')).toBeUndefined();
+    expect(await read('sender')).toBeUndefined();
+  });
+
+  it.each<[string, string, () => Promise<unknown>, { lane?: string }?]>([
+    ['an archived workspace', 'builder', async () => archiveWorkspace(await workspace('conv-builder'))],
+    ['a workspace without a creator', 'builder', () => workspace(undefined)],
+    ['the workspace of another session', 'builder', () => workspace('conv-other')],
+    ['a workspace older than 30 days', 'builder', () => workspace('conv-builder', -30 * 24 * 60)],
+    ['a workspace that a lane made', 'lane', () => workspace('conv-lane'), { lane: 'builder' }],
+    ['a workspace that the Flywheel made', 'conv-flywheel', () => workspace('conv-flywheel')],
+  ])('counts nothing for %s', async (_case, name, make, options) => {
+    seed(name, options);
+    await make();
+    expect(await read(name)).toBeUndefined();
   });
 
   it('still gives the pull request and the issue link when git cannot read the clone', async () => {

@@ -231,12 +231,13 @@ export type DerivedIssueState = typeof DerivedIssueState.Type
 
 /**
  * PAN-7562: an issue that a conversation worked on. `at` is the ISO time of the
- * newest evidence, `by` its strongest kind, in the order of the union.
+ * newest evidence, `by` its strongest kind, in the order of the union. `workspace`
+ * (PAN-7582): it made the issue's workspace.
  */
 export interface WorkedIssue {
   issueId: string
   at: string
-  by: "commits" | "pull-request" | "issue"
+  by: "commits" | "pull-request" | "workspace" | "issue"
 }
 
 export const ISSUE_STATES: readonly IssueState[] = [

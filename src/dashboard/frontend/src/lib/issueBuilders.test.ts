@@ -1,6 +1,9 @@
+import type { WorkedIssue } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { Conversation } from '../components/CommandDeck/conversation-types';
+import { homeLaneFor, issueStanding } from '../components/CommandDeck/pipeline-helpers';
+import type { ProjectFeature } from '../components/CommandDeck/ProjectTree/ProjectNode';
 import { issueBuildersOf } from './issueBuilders';
 
 let nextId = 1;
@@ -10,7 +13,7 @@ function row(name: string, over: Partial<Conversation> = {}): Conversation {
     endedAt: null, lastAttachedAt: null, sessionAlive: true, isWorking: true, title: null, ...over,
   };
 }
-const on = (issueId: string, at = '2026-12-27T08:00:00.000Z', by: 'commits' | 'pull-request' | 'issue' = 'commits') => ({ issueId, at, by });
+const on = (issueId: string, at = '2026-12-27T08:00:00.000Z', by: WorkedIssue['by'] = 'commits') => ({ issueId, at, by });
 const WORKED = [on('PAN-1')];
 
 describe('issueBuildersOf (PAN-7562)', () => {
@@ -42,6 +45,30 @@ describe('issueBuildersOf (PAN-7562)', () => {
     const builders = issueBuildersOf([row('c', { workedIssues: [on('PAN-2'), on('PAN-1', '2026-12-26T08:00:00.000Z', 'issue')] })]);
     expect(builders['PAN-2']).toMatchObject({ kind: 'building', onlyLinked: false });
     expect(builders['PAN-1']).toMatchObject({ kind: 'waiting', hint: 'c works on PAN-2 now.', onlyLinked: true });
+  });
+
+  // PAN-7582: before the first commit, the workspace is all that connects the conversation to the issue.
+  const MADE = on('PAN-1', '2026-12-27T08:00:00.000Z', 'workspace');
+  it.each<[string, Partial<Conversation>, 'building' | 'waiting', string]>([
+    ['works', { workedIssues: [MADE] }, 'building', 'Building: Fix login'],
+    ['is idle', { workedIssues: [MADE], isWorking: false }, 'waiting', 'Waiting: Fix login'],
+    ['went on', { workedIssues: [on('PAN-2', '2026-12-27T09:00:00.000Z'), MADE] }, 'waiting', 'Waiting: Fix login'],
+  ])('puts an issue into Building when the conversation that made its workspace %s', (_name, over, kind, text) => {
+    const builder = issueBuildersOf([row('c', { title: 'Fix login', ...over })])['PAN-1']!;
+    expect(builder).toMatchObject({ kind, onlyLinked: false });
+    const feature = {
+      issueId: 'PAN-1', title: 'Test issue', projectName: 'overdeck', branch: 'feature/pan-1', status: 'idle', stateLabel: 'open',
+      agentStatus: null, hasPlanning: false, hasPrd: false, hasState: true, isShadow: false, sessions: [],
+    } as ProjectFeature;
+    const backlog = { feature, derived: undefined, phase: 'todo' as const };
+    // Started tasks, no sessions and no known time: Stalled when nobody is on it.
+    const started = { ...backlog, feature: { ...feature, taskTotals: { total: 3, closed: 0, inProgress: 1, lastUpdated: null } } };
+    expect(homeLaneFor(backlog)).toBeNull();
+    expect(homeLaneFor(started)).toBe('stalled');
+    for (const entry of [backlog, started]) {
+      expect(homeLaneFor({ ...entry, builder })).toBe('building');
+      expect(issueStanding({ ...entry, builder })).toMatchObject({ kind, text });
+    }
   });
 
   it('prefers who builds, then who waits on this issue, then who left it; among equals the newest', () => {

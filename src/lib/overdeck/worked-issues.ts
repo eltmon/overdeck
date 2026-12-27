@@ -8,6 +8,8 @@
  *
  * - `commits`: it signed a commit that a branch of the issue holds, pushed or not.
  * - `pull-request`: it opened the issue's pull request or was given it.
+ * - `workspace`: it ran `pan workspace create` for the issue (PAN-7582), which
+ *   names it before its first commit.
  * - `issue`: it is linked to the issue.
  *
  * A message that names an issue is no evidence: many are about the work of
@@ -21,6 +23,7 @@ import { createRefStoreMemo } from '../git/ref-store-memo.js';
 import { resolveConfiguredRepos } from '../project-repos.js';
 import { expandHome } from '../projects/path-containment.js';
 import { findProjectByPath, getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { listWorkspaceCreators } from '../workspaces/resolver.js';
 import type { LegacyConversation } from './conversations.js';
 import { gitRefusalLasts } from './feature-branch-cache.js';
 import { git } from './issue-conversations.js';
@@ -41,7 +44,9 @@ interface SignedWork {
 }
 
 /** Strongest first. */
-const KINDS: readonly WorkedIssue['by'][] = ['commits', 'pull-request', 'issue'];
+const KINDS: readonly WorkedIssue['by'][] = ['commits', 'pull-request', 'workspace', 'issue'];
+/** Like a commit, a workspace counts for 30 days: one given up is no work. */
+const WORKSPACE_COUNTS_MS = 30 * 24 * 60 * 60 * 1000;
 /** The refs that the stamp of `createRefStoreMemo` covers. A wider pattern would keep an old answer. */
 const BRANCH_PATTERNS = ['refs/heads', 'refs/remotes/origin'].flatMap((base) => [`${base}/*`, `${base}/feature/`, `${base}/strike/`]);
 
@@ -141,6 +146,8 @@ export async function readWorkedIssues(
     return known.get(issueId)!;
   };
 
+  const creators = listWorkspaceCreators().filter(({ createdAt }) => Date.now() - createdAt < WORKSPACE_COUNTS_MS);
+
   // The Flywheel and the sequencer touch every issue and build none.
   const live = rows.filter((row) => row.status === 'active' && !isFlywheelConversationName(row.name) && !row.name.startsWith('sequencer-'));
   const found = await Promise.all(live.map(async (row): Promise<[string, WorkedIssue[]]> => {
@@ -169,6 +176,7 @@ export async function readWorkedIssues(
         if (link.dismissedAt !== null || link.source === 'branch') continue;
         add(issueOfBranch(link.snapshot?.headBranch ?? ''), Date.parse(link.linkedAt), 'pull-request');
       }
+      for (const made of creators) if (sessions.has(made.createdBy)) add(made.issueId, made.createdAt, 'workspace');
       add(row.issueId, Date.parse(row.createdAt), 'issue');
     }
 

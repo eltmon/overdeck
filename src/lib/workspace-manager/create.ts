@@ -210,6 +210,7 @@ async function createWorkspaceHoldingReservation(
       path: workspacePath,
       branchName: `feature/${featureName}`,
       issueId,
+      createdBy: options.createdBy,
     });
   }
 
