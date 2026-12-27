@@ -164,8 +164,7 @@ export async function commitNewApp(app: NewGitHubApp, options: CredentialStoreOp
     for (const [name, value] of Object.entries(files)) {
       await write(join(staging, name), value, { mode: 0o600, flag: 'wx' });
     }
-    await rm(join(appDir, 'smee-url'), { force: true });
-    await rm(join(appDir, 'smee.pid'), { force: true });
+    for (const name of REPLACEABLE_ENTRIES) await rm(join(appDir, name), { force: true });
     // Replaces a missing or an empty folder in one step, and fails when a file has appeared in it.
     await rename(staging, appDir);
   } catch (error) {
