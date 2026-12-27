@@ -88,6 +88,7 @@ import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-excl
 import { getWorkspaceInfoForIssue } from '../routes/workspaces.js';
 import { promoteStackHealthRefusal, type StackHealthOverride } from './promote-stack-gate.js';
 import { BOARD_SCAN_LIMIT, selectBoardChain } from './uat-board-chain.js';
+import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 
 const RECONCILE_INTERVAL_MS = 60_000;
@@ -861,7 +862,12 @@ export async function postUatGenerationStackPayload(name: string): Promise<
 
 export { PROMOTE_MEMBER_READ_DEADLINE_MS } from './uat-promote-members.js';
 
-export async function postUatGenerationPromotePayload(
+/** One promotion is one piece of work (PAN-7520). */
+export function postUatGenerationPromotePayload(...args: Parameters<typeof promoteAsOneWork>): Promise<PromoteResult> {
+  return withGitHubEvent('promote', args[0], () => promoteAsOneWork(...args));
+}
+
+async function promoteAsOneWork(
   name: string,
   // Typed as the full promote contract, not `(issueId) => boolean`: the narrow
   // signature is what let the per-repo evidence be dropped by the forwarding

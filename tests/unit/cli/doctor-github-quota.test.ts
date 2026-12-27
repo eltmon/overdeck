@@ -86,22 +86,26 @@ describe('pan doctor github-quota (PAN-4264)', () => {
 
     const startedAt = Date.parse('2026-12-26T16:00:00Z');
     const start = {
-      startedAt, endedAt: startedAt + 300_000, limit: 20, enforced: false, automatic: 452, decisions: 30, writes: 12, deliberate: 9, connections: 178,
+      startedAt, endedAt: startedAt + 300_000, limit: 20, enforced: false, automatic: 18, work: 48, writes: 12, deliberate: 9, connections: 178,
       refused: 430, outsideDoor: 2, otherCommands: 17, estimated: false,
-      callers: [{ caller: 'close-out', from: 'deacon' as const, automatic: 167, decisions: 20, writes: 3, deliberate: 0, connections: 60, refused: 150 }],
+      callers: [{ caller: 'close-out', from: 'deacon' as const, automatic: 7, work: 20, writes: 3, deliberate: 0, connections: 60, refused: 150 }],
     };
     await writeStartRecord(start);
-    expect(checkGitHubStart()).toEqual([{ name: 'GitHub requests at start', status: 'ok', message: '452 automatic in 5 minutes (goal: at most 20), 178 connections' }]);
+    expect(checkGitHubStart()).toEqual([{ name: 'GitHub requests at start', status: 'ok', message: 'in 5 minutes: 18 looks (goal: at most 20), 60 requests of work, 178 connections' }]);
+    // A record from before looks and work were counted apart (PAN-7520).
+    await writeStartRecord({ ...start, automatic: 452, work: undefined });
+    expect(checkGitHubStart()[0]!.message).toBe('in 5 minutes: 452 automatic requests, looks and work together, 178 connections');
+    await writeStartRecord(start);
     const shown = await text();
     expect(shown.indexOf('Last start')).toBeLessThan(shown.indexOf('Callers, last hour'));
-    expect(shown).toMatch(/close-out\s+deacon\s+167\s+20\s+3\s+0\s+60/);
-    expect(shown).toContain('it would have refused 430 calls');
+    expect(shown).toMatch(/close-out\s+deacon\s+7\s+20\s+3\s+0\s+60/);
+    expect(shown).toContain('it would have refused 430 looks');
     log.mockClear();
     await doctorGithubQuotaCommand({ json: true });
     expect(JSON.parse(String(log.mock.calls[0]![0])).lastStart).toEqual(start);
 
     await writeStartRecord({ ...start, endedAt: startedAt + 40_000 });
-    expect(checkGitHubStart()[0]!.message).toContain('452 automatic in less than a minute');
+    expect(checkGitHubStart()[0]!.message).toContain('in less than a minute: 18 looks');
   });
 
   it('holds the ceilings against what the work of the last 24 hours really sent (PAN-7501)', async () => {

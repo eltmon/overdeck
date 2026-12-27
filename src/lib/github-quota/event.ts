@@ -2,7 +2,9 @@
  * PAN-7501: which piece of work a GitHub request belongs to.
  *
  * `withGitHubEvent('close-out', 'PAN-1', run)` opens an event, and every request that `run` sends belongs to it. The
- * outer event wins: one opened inside another is part of it. An event ends with its function. A timer that was started
+ * outer event wins: one opened inside another is part of it. One exception: the step after a merge (`after-merge`) is
+ * always its own event. It runs inside the merge, so both would count as one of about 45 requests, above the ceiling at
+ * every merge, and neither number would say anything (PAN-7520). An event ends with its function. A timer that was started
  * inside keeps the context, but its requests have no event, or a poller that a close-out started would be work for ever.
  *
  * Open it around a promise, never around an Effect: the context goes through `Effect.runPromise`, but not through a
@@ -42,6 +44,9 @@ export const GITHUB_EVENT_CEILINGS = {
 
 export type GitHubEventKind = keyof typeof GITHUB_EVENT_CEILINGS;
 
+/** Which work a live read is for. */
+export interface GitHubWork { kind: GitHubEventKind; subject: string }
+
 export interface GitHubEvent {
   readonly kind: GitHubEventKind;
   /** What it is about: an issue id, or a repository. */
@@ -49,19 +54,26 @@ export interface GitHubEvent {
   /** What it sent so far. */
   requests: number;
   ended: boolean;
+  /** The event it was opened in. While that one is open, it gets the requests. */
+  readonly outer: GitHubEvent | null;
 }
 
 const openEvent = new AsyncLocalStorage<GitHubEvent>();
 
 /** The event around the running code; null without one, and once its function ended. */
 export function currentGitHubEvent(): GitHubEvent | null {
-  const event = openEvent.getStore();
-  return event && !event.ended ? event : null;
+  let open: GitHubEvent | null = null;
+  for (let event = openEvent.getStore() ?? null; event; event = event.outer) if (!event.ended) open = event;
+  return open;
 }
 
+/** Runs what an event only starts, such as the next merge of a queue: none of its requests belong to that event. */
+export const outsideGitHubEvent = <T>(run: () => T): T => openEvent.exit(run);
+
 export async function withGitHubEvent<T>(kind: GitHubEventKind, subject: string, run: () => T | Promise<T>): Promise<T> {
-  if (currentGitHubEvent()) return run();
-  const event: GitHubEvent = { kind, subject, requests: 0, ended: false };
+  // Work that nobody waited for goes on as its own event when the one it was started in has ended.
+  const outer = kind === 'after-merge' ? null : openEvent.getStore() ?? null;
+  const event: GitHubEvent = { kind, subject, requests: 0, ended: false, outer };
   try {
     return await openEvent.run(event, run);
   } finally {

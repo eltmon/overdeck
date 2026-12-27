@@ -135,14 +135,14 @@ describe('while it is not known what changed', () => {
     holdForFirstAnswer(HOST);
     firstAnswerAsked(HOST);
     const read = vi.fn(async () => 'closed');
-    const failed = decisionRead(read).catch((error: unknown) => error);
-    const answer = decisionAnswer(read, () => true);
+    const failed = decisionRead({ kind: 'merge', subject: 'PAN-7' }, read).catch((error: unknown) => error);
+    const answer = decisionAnswer({ kind: 'merge', subject: 'PAN-7' }, read, () => true);
     await pass(FIRST_ANSWER_WAIT_MS);
     expect(isNoAnswer(await failed)).toBe(true);
     expect(await answer).toBeNull();
     expect(read).not.toHaveBeenCalled();
     firstAnswerCame(HOST);
-    await expect(decisionRead(read)).resolves.toBe('closed');
+    await expect(decisionRead({ kind: 'merge', subject: 'PAN-7' }, read)).resolves.toBe('closed');
   });
 });
 

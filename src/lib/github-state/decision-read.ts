@@ -10,6 +10,7 @@
  * changed: a decision taken before that rests on old facts (PAN-7441).
  */
 import { hostOutage, hostReachability, onHostReachabilityChange } from '../network/breaker.js';
+import { withGitHubEvent, type GitHubWork } from '../github-quota/event.js';
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { firstAnswer } from '../network/first-answer.js';
 import { NetworkPausedError, untilFirstAnswer, withNetworkLane } from '../network/network-call.js';
@@ -25,8 +26,8 @@ export function resetDecisionReadsForTests(): void {
   listening = false;
 }
 
-/** Runs `read` in the foreground, or throws `NetworkPausedError` while asking is pointless. The caller then does nothing. */
-export async function decisionRead<T>(read: () => Promise<T>): Promise<T> {
+/** Runs `read` in the foreground as part of `work` (PAN-7520), or throws `NetworkPausedError` while asking is pointless. The caller then does nothing. */
+export async function decisionRead<T>(work: GitHubWork, read: () => Promise<T>): Promise<T> {
   if (!listening) {
     listening = true;
     onHostReachabilityChange((host, reachability) => { if (host === GITHUB_HOST && reachability === 'online') waitUntil = 0; });
@@ -37,7 +38,7 @@ export async function decisionRead<T>(read: () => Promise<T>): Promise<T> {
   const retryAt = Math.max(waitUntil, hostOutage(GITHUB_HOST)?.retryAt ?? 0);
   if (retryAt > now) throw new NetworkPausedError(GITHUB_HOST, 'offline', retryAt);
   try {
-    return await withNetworkLane('foreground', read);
+    return await withGitHubEvent(work.kind, work.subject, () => withNetworkLane('foreground', read));
   } finally {
     // Many readers turn a lost answer into a value, so the host's own record is asked.
     if (hostReachability(GITHUB_HOST) !== 'online') waitUntil = Date.now() + DECISION_RETRY_MS;
@@ -49,9 +50,9 @@ export async function decisionRead<T>(read: () => Promise<T>): Promise<T> {
  * gave none. The readers turn a lost answer into a refusal, so a refusal counts
  * only while the host answers.
  */
-export async function decisionAnswer<T>(read: () => Promise<T>, refused: (answer: T) => boolean): Promise<T | null> {
+export async function decisionAnswer<T>(work: GitHubWork, read: () => Promise<T>, refused: (answer: T) => boolean): Promise<T | null> {
   try {
-    const answer = await decisionRead(read);
+    const answer = await decisionRead(work, read);
     return refused(answer) && hostReachability(GITHUB_HOST) !== 'online' ? null : answer;
   } catch (error) {
     if (isNoAnswer(error)) return null;

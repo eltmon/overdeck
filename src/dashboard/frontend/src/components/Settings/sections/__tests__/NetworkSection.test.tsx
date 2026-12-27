@@ -42,11 +42,11 @@ describe('NetworkSection (PAN-7396)', () => {
     const dataMode = { low: false, reason: null };
     const startedAt = new Date().setHours(0, 0, 0, 0);
     const start: GitHubStartReport = {
-      startedAt, endedAt: startedAt + 300_000, limit: 20, enforced: false, automatic: 452, decisions: 30, writes: 12, deliberate: 12, connections: 178,
+      startedAt, endedAt: startedAt + 300_000, limit: 20, enforced: false, automatic: 18, work: 48, writes: 12, deliberate: 12, connections: 178,
       refused: 430, outsideDoor: 0, otherCommands: 3, estimated: false,
       callers: [
-        { caller: 'close-out', from: 'deacon', automatic: 167, decisions: 20, writes: 3, deliberate: 0, connections: 60, refused: 150 },
-        { caller: 'pr-facts', from: 'server', automatic: 79, decisions: 0, writes: 0, deliberate: 12, connections: 9, refused: 70 },
+        { caller: 'close-out', from: 'deacon', automatic: 7, work: 20, writes: 3, deliberate: 0, connections: 60, refused: 150 },
+        { caller: 'pr-facts', from: 'server', automatic: 9, work: 0, writes: 0, deliberate: 12, connections: 9, refused: 70 },
       ],
     };
     status.current = { dataMode };
@@ -61,15 +61,21 @@ describe('NetworkSection (PAN-7396)', () => {
 
     show(start);
     expect(screen.getByTestId('network-github-start')).toHaveTextContent(
-      /Last start, .*: 452 automatic requests to GitHub in 5 minutes \(goal: at most 20\), over 178 connections\. 12 more were for what you or an agent did\./,
+      /Last start, .*: 18 looks at GitHub \(goal: at most 20\) and 60 requests for work such as reviews and merges, in 5 minutes and over 178 connections\. 12 more were for what you or an agent did\./,
     );
     expect(screen.getByText('By part of Overdeck')).toBeInTheDocument();
     expect(screen.getAllByRole('row', { hidden: true }).map((row) => row.textContent)).toEqual([
-      'PartProcessAutomaticYou or an agentConnections', 'close-outDeacon167060', 'pr-factsServer79129',
+      'PartProcessLooksWorkYou or an agentConnections', 'close-outDeacon723060', 'pr-factsServer90129',
     ]);
 
-    show({ ...start, endedAt: null, automatic: 1, connections: 1, deliberate: 0, callers: [] });
-    expect(screen.getByTestId('network-github-start')).toHaveTextContent('This start so far: 1 automatic request to GitHub (goal: at most 20), over 1 connection.');
+    show({ ...start, endedAt: null, automatic: 1, work: 0, writes: 1, connections: 1, deliberate: 0, callers: [] });
+    expect(screen.getByTestId('network-github-start')).toHaveTextContent('This start so far: 1 look at GitHub (goal: at most 20) and 1 request for work such as reviews and merges, over 1 connection.');
+
+    // An older server counts both together, and no goal holds for that (PAN-7520).
+    show({ ...start, automatic: 452, work: undefined });
+    expect(screen.getByTestId('network-github-start')).toHaveTextContent(/: 452 automatic requests to GitHub, in 5 minutes and over 178 connections\./);
+    expect(screen.queryByText(/goal/)).toBeNull();
+    show({ ...start, callers: [] });
     expect(screen.queryByText('By part of Overdeck')).toBeNull();
   });
 

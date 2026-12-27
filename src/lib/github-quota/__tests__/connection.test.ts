@@ -192,7 +192,7 @@ describe('the count', () => {
       await eventually(() => { expect(open.size).toBe(0); });
       await read('/five');
       const report = budget.report();
-      expect(report.automatic).toBe(received.length);
+      expect(report.automatic + report.writes).toBe(received.length);
       expect(report.outsideDoor).toBe(0);
       expect(report.connections).toBe(accepted);
       expect(accepted).toBe(3);

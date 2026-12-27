@@ -65,6 +65,7 @@ import {
   tickAutoMergeExecutor,
 } from '../auto-merge-executor.js';
 import type { PendingAutoMerge } from '../../../../lib/overdeck/merge-types.js';
+import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { resetDecisionReadsForTests } from '../../../../lib/github-state/decision-read.js';
 import { noteAnswered, noteUnreachable, resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { currentNetworkLane } from '../../../../lib/network/network-call.js';
@@ -156,6 +157,24 @@ describe('auto-merge executor', () => {
 
     expect(transition).not.toHaveBeenCalled();
     expect(mergeIssue).not.toHaveBeenCalled();
+  });
+
+  it('makes one event of a due row, from its first live read to its merge (PAN-7520)', async () => {
+    const seen: string[] = [];
+    const note = <T>(what: string, answer: T) => async (): Promise<T> => {
+      const event = currentGitHubEvent();
+      events.add(event);
+      seen.push(`${what} ${event?.kind} ${event?.subject}`);
+      return answer;
+    };
+    const events = new Set<unknown>();
+    await tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry({ issueId: 'pan-1486' })], isEligible: note('eligible', { eligible: true as const }), deftHold: async () => null,
+      releaseHold: async () => null, mergeGate: note('gate', gate()), redMainHold: note('red', null), hasPendingDeploy: async () => false, transition: () => true,
+      mergeIssue: note('merge', { success: true, outcome: 'merged' }), markMerged: () => true, setMergeRetryCount: () => undefined, log: () => {},
+    } as never);
+    expect(seen).toEqual(['eligible', 'gate', 'red', 'merge'].map((what) => `${what} merge PAN-1486`));
+    expect(events.size).toBe(1);
   });
 
   it('blocks a held Deft issue and never merges it (PAN-4820)', async () => {

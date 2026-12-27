@@ -62,18 +62,19 @@ export interface GitHubStartReport {
   startedAt: number
   /** When counting ended: 5 minutes after the start, or the stop of the server. Null while it runs. */
   endedAt: number | null
-  /** The most automatic requests a start should send. */
+  /** The most looks a start should send. */
   limit: number
   /** False: the limit only reports. */
   enforced: boolean
-  /** All automatic requests; `decisions` and `writes` are parts of it. */
+  /** The looks: what nobody asked for and no piece of work needed. Without `work`, from an older server, it is all automatic requests. */
   automatic: number
-  decisions: number
+  /** The reads of close-outs, reviews, merges and other work. An older server does not say it. */
+  work?: number
   writes: number
   /** Requests for what a person or an agent did. */
   deliberate: number
   connections: number
-  /** Automatic calls the limit refused, or would have refused. */
+  /** Looks the limit refused, or would have refused. */
   refused: number
   /** Requests that did not pass the door. */
   outsideDoor: number
@@ -88,7 +89,7 @@ export interface GitHubStartCaller {
   caller: string
   from: "server" | "deacon"
   automatic: number
-  decisions: number
+  work?: number
   writes: number
   deliberate: number
   connections: number
