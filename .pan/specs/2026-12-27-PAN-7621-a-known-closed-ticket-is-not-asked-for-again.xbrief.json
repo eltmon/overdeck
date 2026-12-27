@@ -1,0 +1,167 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T16:28:25Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7621: One changed ticket makes the pipeline ask for all closed ones"
+  },
+  "plan": {
+    "id": "pan-7621",
+    "title": "One changed ticket makes the pipeline ask for all closed ones",
+    "status": "running",
+    "uid": "5c652f03-7187-49ae-9b20-debee70d517d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T16:28:25Z",
+    "updated": "2026-12-27T16:28:25Z",
+    "references": [
+      {
+        "uri": "pan-76217621",
+        "label": "PAN-7621",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76217436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "A ticket that GitHub named closed is asked about again whenever the list of open tickets is not proven complete. Since PAN-7574 a list that an event changed is not, and neither is one while GitHub counts one ticket more than the list has. Then the pipeline asks for all 207 closed tickets with a branch: 5 requests in the start of 2026-12-27 11:16:31, 15 at 09:42.",
+      "Proposal": "open-issue-list.ts says of each list whether it rests on a proven one: the last proven list with the changes since then, from an answer of GitHub or from events. That is enough to leave out a ticket that GitHub itself named closed. Proven complete stays what it is, for what is kept.",
+      "NonGoals": "- A list that was cut off proves nothing, as today: then all are asked about.\n- What deletes, archives or closes asks GitHub for its one ticket, as today.\n- The question for changes and its 15 minutes stay.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "rests",
+        "title": "A list that rests on a proven one leaves out what GitHub named closed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:28:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7621",
+          "files_scope": [
+            "src/lib/open-issue-list.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/lib/known-closed-issues.ts",
+            "src/lib/__tests__/open-issue-list-known-closed.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/open-issue-list-known-closed.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/open-issue-list.ts: restsOnProven(issues), true for a proven list and for one made from the kept list with changes or events. src/lib/pipeline-membership-gather.ts uses it for the known closed ones in place of isProvenComplete."
+        },
+        "items": [
+          {
+            "id": "rests.ac1",
+            "title": "Given 200 tickets that GitHub named closed, when an event changes another ticket, then none of the 200 is asked about",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rests.ac2",
+            "title": "Given GitHub counts one open ticket more than the list has, when the pipeline gathers within the next minute, then none of the 200 is asked about",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rests.ac3",
+            "title": "Given an event that names one of them open, when the pipeline gathers, then it is shown as open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rests.ac4",
+            "title": "Given a list that was cut off, or a ticket that GitHub never named closed, when the pipeline gathers, then it is asked about",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rests.ac5",
+            "title": "Given a lost event of a reopened ticket, when 15 minutes have passed, then it is shown as open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:28:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7621",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7621.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/open-issue-list-known-closed.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: which list leaves out a closed ticket. changelog.d/pan-7621.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the pipeline lists, then it finds which list is enough for a closed ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7621.md, when a release is made, then it says that a changed ticket no longer makes Overdeck ask for the closed ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "rests",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}
