@@ -12,13 +12,14 @@
 // values are read from the exact selectors that declare them, so a
 // palette edit in index.css is what this test checks.
 
+import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import postcss from 'postcss';
 import type { Rule } from 'postcss';
 
-const CSS_PATHS = ['../index.css', '../themes/blueprint.css'].map((file) => path.resolve(__dirname, file));
+const CSS_PATHS = ['../index.css', '../themes/blueprint.css', '../themes/studio.css'].map((file) => path.resolve(__dirname, file));
 
 type Rgb = [number, number, number];
 
@@ -142,7 +143,7 @@ const FR1: Record<string, Record<(typeof OVERLAY_PROPS)[number], string>> = {
 };
 
 /** The scopes NFR-1's contrast requirement covers (combined selector forms only). */
-const CONTRAST_SCOPES = ['[data-theme="ledger"]', '[data-theme="broadsheet"]', '[data-theme="blueprint"]', '.dark [data-theme="ledger"]', '.dark [data-theme="broadsheet"]', '.dark [data-theme="blueprint"]'] as const;
+const CONTRAST_SCOPES = DESIGN_LANGUAGE_IDS.flatMap((id) => [`[data-theme="${id}"]`, `.dark [data-theme="${id}"]`]);
 
 describe('index.css — overlay surface tokens (PAN-4755)', () => {
   it.each(Object.keys(FR1))('declares all four overlay tokens with the FR-1 values in %s', (selector) => {
