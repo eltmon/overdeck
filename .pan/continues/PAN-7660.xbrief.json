@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7660",
   "created": "2026-12-27T20:57:46Z",
-  "updated": "2026-12-27T20:57:46Z",
+  "updated": "2026-12-27T21:02:06.354Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -27,58 +27,76 @@
   ],
   "items": {
     "record": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "record.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "record.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "record.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "keep": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "keep.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "keep.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "keep.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "keep.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "decide": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "decide.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "decide.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "chip": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "chip.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "chip.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "words": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "words.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     },
     "words.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:02:06.354Z"
     }
   }
 }
