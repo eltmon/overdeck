@@ -115,6 +115,18 @@ describe('LeftMenu (PAN-7480 FR-1)', () => {
     expect(screen.getByTestId('left-nav-more')).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('has no tooltip over an icon that gets the focus back from its popup, until the focus has left it', async () => {
+    renderMenu();
+    const more = screen.getByTestId('left-nav-more');
+    fireEvent.click(more);
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'More views' }), { key: 'Escape' });
+    expect(more).toHaveFocus();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    act(() => more.blur());
+    act(() => more.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('More');
+  });
+
   it('shows plan usage above the bottom part: a ring per provider when narrow, chips when open, with one refresh', () => {
     useDashboardStore.setState({ planUsage: mixedSnapshot() });
     renderMenu();

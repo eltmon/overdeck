@@ -6,9 +6,10 @@
  * in a tooltip on hover and on keyboard focus.
  */
 
-import { forwardRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Tooltip } from '../shared/Tooltip';
+import { useMenuHint } from './useMenuHint';
 
 export interface MenuButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   testId: string;
@@ -31,15 +32,16 @@ export const MenuButton = forwardRef<HTMLButtonElement, MenuButtonProps>(functio
   { testId, label, icon: Icon, open, active = false, state, dot, hint, trailing, className = '', ...rest },
   ref,
 ) {
-  const [hinted, setHinted] = useState(false);
+  const tip = useMenuHint(rest['aria-expanded'] === true);
   const name = state ? `${label}, ${state}` : label;
   return (
     // Always wrapped, so the button stays mounted (and focused) when the menu opens or closes.
-    <Tooltip side="right" content={hint ?? name} open={hinted && !open && rest['aria-expanded'] !== true} onOpenChange={setHinted}>
+    <Tooltip side="right" content={hint ?? name} open={tip.open && !open} onOpenChange={tip.onOpenChange}>
       <button
         {...rest}
         ref={ref}
         type="button"
+        onBlur={tip.onBlur}
         data-testid={testId}
         aria-label={name}
         aria-current={active ? 'page' : undefined}

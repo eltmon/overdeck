@@ -29,6 +29,7 @@ import { ProjectFactsLine } from './ProjectFactsLine';
 import { ProjectMark } from './ProjectMark';
 import { ProjectPickerList, useDeckProjectList, useEmptyProjectListWords } from './ProjectPickerList';
 import { ProjectRename } from './ProjectRename';
+import { useMenuHint } from './useMenuHint';
 
 export { projectInitials } from './ProjectMark';
 
@@ -61,7 +62,7 @@ function useActiveConversationCount(): number {
 
 export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject, onNewWorkspace, collapsed }: ProjectSwitcherProps) {
   const [open, setOpen] = useState(false);
-  const [hinted, setHinted] = useState(false);
+  const tip = useMenuHint(open);
   const [renaming, setRenaming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const projects = useDeckProjectList();
@@ -106,6 +107,7 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
       aria-label={collapsed ? label : undefined}
       title={collapsed ? undefined : details ? `${label} · ${details}` : label}
       onClick={() => (open ? close() : setOpen(true))}
+      onBlur={tip.onBlur}
       className={`list-row flex min-w-0 flex-1 items-center gap-2 rounded-md text-left ${collapsed ? 'h-9 justify-center' : 'px-1 py-1'}`}
     >
       {mark}
@@ -121,7 +123,7 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
   return (
     <div className="flex min-w-0 flex-1">
       {collapsed
-        ? <Tooltip side="right" content={details ? `${label} · ${details}` : label} open={hinted && !open} onOpenChange={setHinted}>{trigger}</Tooltip>
+        ? <Tooltip side="right" content={details ? `${label} · ${details}` : label} open={tip.open} onOpenChange={tip.onOpenChange}>{trigger}</Tooltip>
         : trigger}
       {open && createPortal(
         <>

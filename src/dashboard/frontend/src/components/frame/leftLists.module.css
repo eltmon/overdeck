@@ -108,6 +108,11 @@
   min-height: min(160px, 40%);
 }
 
+/* PAN-6977: the notice about the pipeline membership has 190 px below the heading and the controls. */
+.part:has([data-membership-alert]) {
+  min-height: min(262px, 65%);
+}
+
 .folded {
   flex: none;
   min-height: 0;
