@@ -233,9 +233,8 @@ describe('new answers', () => {
   });
 });
 
-it('reads 20,000 messages in a moment', () => {
-  const list = talk(...Array.from({ length: 10_000 }, (_, index) => [`+ Is topic ${index} of the export ready?`, `- Topic ${index} is ready. Should I send number ${index}?`]).flat());
-  const start = performance.now();
-  expect(matchQuestions(list)).toHaveLength(10_000);
-  expect(performance.now() - start).toBeLessThan(3_000);
+// Comparing each message with every other one would run into the timeout of the test.
+it('reads 40,000 messages without comparing each with all others', () => {
+  const list = talk(...Array.from({ length: 20_000 }, (_, index) => [`+ Is topic ${index} of the export ready?`, `- Topic ${index} is ready. Should I send number ${index}?`]).flat());
+  expect(matchQuestions(list)).toHaveLength(20_000);
 });

@@ -19,10 +19,9 @@ describe('sentencesOf', () => {
     expect(sentencesOf(text)).toEqual(expected);
   });
 
+  // An expression that backtracks would run into the timeout of the test.
   it('takes linear time on a long run of marks', () => {
-    const start = performance.now();
-    expect(sentencesOf(`${'.'.repeat(50_000)}x ${'a.b'.repeat(20_000)}`)).toHaveLength(1);
-    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(sentencesOf(`${'.'.repeat(1_000_000)}x ${'a.b'.repeat(400_000)}`)).toHaveLength(1);
   });
 });
 
