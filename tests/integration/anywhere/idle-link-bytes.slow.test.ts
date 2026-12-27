@@ -154,6 +154,7 @@ describe('Idle bytes of a link and of a phone channel (PAN-7186)', () => {
     console.log(`link ${Math.round(link)} KB/min\nphone ${Math.round(phoneRate)} KB/min`);
 
     expect(link).toBeGreaterThan(0);
+    expect(link).toBeLessThan(MAX_KB_PER_MINUTE);
     expect(phoneRate).toBeGreaterThan(0);
     expect(phoneRate).toBeLessThan(MAX_KB_PER_MINUTE);
     clearInterval(titleTimer);
