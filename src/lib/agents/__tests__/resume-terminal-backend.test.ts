@@ -217,6 +217,7 @@ function writeStoppedAgent(
   previousBackend: TerminalBackendName,
   status: 'stopped' | 'running' = 'stopped',
   harness: 'claude-code' | 'acp' | 'kimi-code' = 'claude-code',
+  role: 'work' | 'review' | 'plan' = 'work',
 ): void {
   const sessionId = `${agentId}-session`;
   const transcriptPath = sessionFilePath(workspace, sessionId);
@@ -231,7 +232,7 @@ function writeStoppedAgent(
     issueId: 'PAN-3960',
     workspace,
     harness,
-    role: 'work',
+    role,
     model: harness === 'kimi-code' ? 'kimi-code/k3' : 'claude-sonnet-5',
     status,
     startedAt: new Date().toISOString(),
@@ -270,6 +271,32 @@ describe('resumeAgent relaunches on the host backend (PAN-3960)', () => {
     expect(selected.starts[0]!.workspace.issueId).toBe('PAN-3960');
     expect(mocks.tmuxCreateSession).not.toHaveBeenCalled();
     expect(getAgentState(agentId)?.backend).toBe(host);
+  });
+});
+
+describe('resumeAgent advisor tool by role (PAN-7479)', () => {
+  it.each(['work', 'review'] as const)('a resumed %s agent starts without the advisor', async (role) => {
+    mocks.host = 'herdr';
+    const agentId = `agent-pan-7479-resume-${role}`;
+    writeStoppedAgent(agentId, 'herdr', 'stopped', 'claude-code', role);
+
+    await resumeAgent(agentId);
+
+    expect(herdr.starts).toHaveLength(1);
+    expect(herdr.starts[0]!.spec.tokens.role).toBe(role);
+    expect(herdr.starts[0]!.spec.env?.['CLAUDE_CODE_DISABLE_ADVISOR_TOOL']).toBe('1');
+  });
+
+  it('a resumed planner keeps the advisor setting of the user', async () => {
+    mocks.host = 'herdr';
+    const agentId = 'agent-pan-7479-resume-plan';
+    writeStoppedAgent(agentId, 'herdr', 'stopped', 'claude-code', 'plan');
+
+    await resumeAgent(agentId);
+
+    expect(herdr.starts).toHaveLength(1);
+    expect(herdr.starts[0]!.spec.tokens.role).toBe('plan');
+    expect(herdr.starts[0]!.spec.env).not.toHaveProperty('CLAUDE_CODE_DISABLE_ADVISOR_TOOL');
   });
 });
 

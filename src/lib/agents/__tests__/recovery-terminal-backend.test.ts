@@ -241,7 +241,7 @@ describe('restartAgent relaunches on the host backend (PAN-3960)', () => {
     expect(selected.starts[0]!.spec).toMatchObject({
       name: agentId,
       tokens: { issue: 'PAN-3960', role: 'work', harness: 'claude-code', model: 'claude-sonnet-5' },
-      env: expect.objectContaining({ GIT_SEQUENCE_EDITOR: 'false', TERM: 'xterm-256color' }),
+      env: expect.objectContaining({ GIT_SEQUENCE_EDITOR: 'false', TERM: 'xterm-256color', CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' }),
     });
     // The claude-code continue prompt goes through the backend-aware delivery
     // door, not a tmux paste.
@@ -272,7 +272,7 @@ describe('recoverAgent relaunches on the host backend (PAN-3960)', () => {
     expect(selected.starts[0]!.spec).toMatchObject({
       name: agentId,
       tokens: { issue: 'PAN-3960', role: 'work', harness: 'claude-code', model: 'claude-sonnet-5' },
-      env: expect.objectContaining({ GIT_SEQUENCE_EDITOR: 'false' }),
+      env: expect.objectContaining({ GIT_SEQUENCE_EDITOR: 'false', CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' }),
     });
     expect(mocks.tmuxCreateSession).not.toHaveBeenCalled();
     expect(getAgentState(agentId)?.backend).toBe(host);

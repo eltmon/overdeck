@@ -164,6 +164,8 @@ describe('spawnPlanningSession launches through the host backend (PAN-3960)', ()
         OVERDECK_AGENT_STARTED_BY: 'test',
       }),
     });
+    // PAN-7479: a planner keeps the advisor setting of the user.
+    expect(spec.env).not.toHaveProperty('CLAUDE_CODE_DISABLE_ADVISOR_TOOL');
     // Never a direct tmux session, on either host.
     expect(mocks.tmuxCreateSession).not.toHaveBeenCalled();
     expect(getAgentState(sessionName)).toMatchObject({ backend: host, role: 'plan', status: 'running' });
