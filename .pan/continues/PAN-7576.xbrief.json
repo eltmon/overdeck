@@ -1,0 +1,99 @@
+{
+  "version": "1",
+  "issueId": "PAN-7576",
+  "created": "2026-12-27T13:50:02Z",
+  "updated": "2026-12-27T13:50:02Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A look is made per change of a finished pull request and not once per commit: the approval usually comes after the checks, and a latch would leave the gap open there.",
+      "recordedAt": "2026-12-27T13:50:02Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The list of ci.yml runs cannot give the CI state of a project, which holds the runs of all workflows. The events can.",
+      "recordedAt": "2026-12-27T13:50:02Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Expected per start, from the four busy starts: 0 to 3 looks fewer, and up to 1 more from the gap.",
+      "recordedAt": "2026-12-27T13:50:02Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Main is red and a kept list says green.",
+      "mitigation": "A failure comes as an event, the pulse shows another state of the checks, and after 5 or 15 minutes the list is read anyway. A merge never uses a kept list."
+    },
+    {
+      "id": "H2",
+      "summary": "Events are missing after a time without network.",
+      "mitigation": "The list is dropped then, as the events of issues and pull requests are."
+    },
+    {
+      "id": "H3",
+      "summary": "reader.ts is at its size limit.",
+      "mitigation": "It is not changed."
+    }
+  ],
+  "items": {
+    "gap": {
+      "status": "pending"
+    },
+    "gap.ac1": {
+      "status": "pending"
+    },
+    "gap.ac2": {
+      "status": "pending"
+    },
+    "gap.ac3": {
+      "status": "pending"
+    },
+    "gap.ac4": {
+      "status": "pending"
+    },
+    "reader": {
+      "status": "pending"
+    },
+    "reader.ac1": {
+      "status": "pending"
+    },
+    "reader.ac2": {
+      "status": "pending"
+    },
+    "reader.ac3": {
+      "status": "pending"
+    },
+    "reader.ac4": {
+      "status": "pending"
+    },
+    "reader.ac5": {
+      "status": "pending"
+    },
+    "names": {
+      "status": "pending"
+    },
+    "names.ac1": {
+      "status": "pending"
+    },
+    "names.ac2": {
+      "status": "pending"
+    },
+    "names.ac3": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
