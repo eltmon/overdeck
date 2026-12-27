@@ -23,7 +23,7 @@ import { commitEtags, forgetEtags, type GitHubRestRequest, type GitHubRestResult
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { hostOutage, onHostReachabilityChange } from '../network/breaker.js';
 import { firstAnswerAsked, firstAnswerCame, firstAnswerFailed } from '../network/first-answer.js';
-import { asAsked, isDeliberate, withNetworkLane } from '../network/network-call.js';
+import { asWaitedFor, isDeliberate, withNetworkLane } from '../network/network-call.js';
 import { isLowData, onDataModeChange } from '../network/data-mode.js';
 import { isOverBudget, messageOf, NO_LOGIN, ReadPostponed, SpreadOut, TOO_BIG, untilOf } from './read-errors.js';
 import { askFirstChecks, COMMITS_PER_QUESTION } from './checks-batch.js';
@@ -591,7 +591,7 @@ export class GitHubStateReader {
       try {
         this.#spend('graphql');
         const ask = () => askPulse(targets.slice(from, from + size), this.#deps.graphql, this.#end.signal);
-        const results = await (forSomebody ? asAsked(ask) : ask());
+        const results = await (forSomebody ? asWaitedFor(ask) : ask());
         if (this.#stopped) return;
         answered = true;
         for (const [index, result] of results.entries()) {
@@ -876,7 +876,7 @@ export class GitHubStateReader {
       return this.#deps.rest<T>(request);
     });
     // Only the request is marked. What a changed store starts next was asked for by nobody.
-    const result = await (this.#forSomebody ? asAsked(send) : send());
+    const result = await (this.#forSomebody ? asWaitedFor(send) : send());
     if (result.status === 304) this.#usage.notModified += 1;
     return result;
   }
@@ -951,7 +951,7 @@ export class GitHubStateReader {
       this.#spend('graphql');
       return askFirstChecks(due, graphql, this.#end.signal);
     });
-    const reads = await (asked ? asAsked(ask) : ask()).catch((error: unknown) => {
+    const reads = await (asked ? asWaitedFor(ask) : ask()).catch((error: unknown) => {
       if (!this.#stopped && !isNoAnswer(error) && !(error instanceof ReadPostponed)) console.warn(`[github-state] the checks of ${due.length} commits could not be read together: ${messageOf(error)}`);
       return due.map(() => null);
     });

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../tests/helpers/eventually.js';
-import { NetworkPausedError } from '../network/network-call.js';
+import { isDeliberate, isWaitedFor, NetworkPausedError, withDeliberateLane } from '../network/network-call.js';
 import { createMembershipBatch, GitHubStateUnknownError, LAGGING_RETRY_MS, type MembershipNeed } from '../pipeline-membership-batch.js';
 
 const T0 = Date.parse('2026-12-26T12:00:00Z');
@@ -57,6 +57,15 @@ describe('createMembershipBatch', () => {
     const second = await batch.ask('o/B', need());
     expect(second).toMatchObject({ mark: iso(0), openCount: 1 });
     expect(requests).toEqual([['O/a', 'O/b']]);
+  });
+
+  it('is a look of Overdeck, also when somebody\'s command needs it first (PAN-7570)', async () => {
+    const seen: string[] = [];
+    before = () => { seen.push(`${isDeliberate()} ${isWaitedFor()}`); };
+    await withDeliberateLane(() => batch.ask('O/a', need()));
+    change('O/a', 5);
+    await batch.ask('O/a', need());
+    expect(seen).toEqual(['false true', 'false false']);
   });
 
   it('gives an answer that was asked along to one gather only', async () => {
