@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7407",
   "created": "2026-12-27T12:01:59.795Z",
-  "updated": "2026-12-27T12:03:27.885Z",
+  "updated": "2026-12-27T12:03:28.620Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "cost-last-day.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T12:03:27.884Z"
+    },
+    "empty-pending": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7407",
+      "claimedAt": "2026-12-27T12:03:28.620Z"
     }
   }
 }
