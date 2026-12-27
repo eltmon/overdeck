@@ -47,7 +47,14 @@ export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = 
 
   const projects = await projectsFn();
   const sources: TicketWorkSource[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, TicketWorkSource>();
+  // One source per repository, which remembers every project that names it.
+  const share = (dedupeKey: string, projectKey: string): boolean => {
+    const kept = seen.get(dedupeKey);
+    if (!kept) return false;
+    if (kept.projectKey !== projectKey) (kept.sharedProjectKeys ??= []).push(projectKey);
+    return true;
+  };
 
   for (const { key: projectKey, config } of projects) {
     if (!config.github_repo && !config.gitlab_repo) continue;
@@ -74,16 +81,15 @@ export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = 
           }
         }
         const dedupeKey = slug ? `github:${slug.toLowerCase()}` : null;
-        if (dedupeKey && seen.has(dedupeKey)) continue;
-        if (dedupeKey) seen.add(dedupeKey);
-        sources.push(
-          slug
-            ? {
-              ...createGitHubTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug }, sourceDeps),
-              ...(repo.ciNone ? { ciNone: true } : {}),
-            }
-            : failedGitHubSource(projectKey, repo, slugError),
-        );
+        if (dedupeKey && share(dedupeKey, projectKey)) continue;
+        const source = slug
+          ? {
+            ...createGitHubTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug }, sourceDeps),
+            ...(repo.ciNone ? { ciNone: true } : {}),
+          }
+          : failedGitHubSource(projectKey, repo, slugError);
+        if (dedupeKey) seen.set(dedupeKey, source);
+        sources.push(source);
       } else if (repo.forge === 'gitlab') {
         let slug: string | null;
         if (config.workspace?.type !== 'polyrepo' && config.gitlab_repo) {
@@ -96,14 +102,13 @@ export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = 
           }
         }
         const dedupeKey = slug ? `gitlab:${slug.toLowerCase()}` : `gitlab-path:${repo.repoPath}`;
-        if (seen.has(dedupeKey)) continue;
-        seen.add(dedupeKey);
-        sources.push(
-          createGitLabTicketSource(
-            { projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug ?? repo.repoKey },
-            sourceDeps,
-          ),
+        if (share(dedupeKey, projectKey)) continue;
+        const source = createGitLabTicketSource(
+          { projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug ?? repo.repoKey },
+          sourceDeps,
         );
+        seen.set(dedupeKey, source);
+        sources.push(source);
       }
     }
   }

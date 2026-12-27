@@ -35,6 +35,8 @@ export interface TicketSourceCallOptions {
 
 export interface TicketWorkSource {
   projectKey: string;
+  /** The other projects that name this repository; `projectKey` named it first. */
+  sharedProjectKeys?: string[];
   repoKey: string;
   forge: 'github' | 'gitlab';
   repository: string;
