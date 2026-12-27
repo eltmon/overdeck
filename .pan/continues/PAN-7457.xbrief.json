@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7457",
   "created": "2026-12-27T01:59:45.912Z",
-  "updated": "2026-12-27T02:17:25.740Z",
+  "updated": "2026-12-27T02:18:03.945Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,9 +130,38 @@
       "doneAt": "2026-12-27T02:17:24.931Z"
     },
     "measure-roles": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7457",
-      "claimedAt": "2026-12-27T02:17:25.740Z"
+      "claimedAt": "2026-12-27T02:17:25.740Z",
+      "doneAt": "2026-12-27T02:18:03.945Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Claude Code 2.1.358, /context before 51.3K for all roles; after: work 27.6K (-46%), plan 27.5K (-46%), review 27.4K (-47%), test 27.3K (-47%), worker 27.5K (-46%), sequencer 27.2K (-47%). Skill tool with the work settings returned the instructions of the name-only skill grilling. Table and Flywheel check posted on the issue."
+      }
+    },
+    "measure-roles.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:18:03.945Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Claude Code 2.1.358, /context before 51.3K for all roles; after: work 27.6K (-46%), plan 27.5K (-46%), review 27.4K (-47%), test 27.3K (-47%), worker 27.5K (-46%), sequencer 27.2K (-47%). Skill tool with the work settings returned the instructions of the name-only skill grilling. Table and Flywheel check posted on the issue."
+      }
+    },
+    "measure-roles.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:18:03.945Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Claude Code 2.1.358, /context before 51.3K for all roles; after: work 27.6K (-46%), plan 27.5K (-46%), review 27.4K (-47%), test 27.3K (-47%), worker 27.5K (-46%), sequencer 27.2K (-47%). Skill tool with the work settings returned the instructions of the name-only skill grilling. Table and Flywheel check posted on the issue."
+      }
+    },
+    "measure-roles.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:18:03.945Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Claude Code 2.1.358, /context before 51.3K for all roles; after: work 27.6K (-46%), plan 27.5K (-46%), review 27.4K (-47%), test 27.3K (-47%), worker 27.5K (-46%), sequencer 27.2K (-47%). Skill tool with the work settings returned the instructions of the name-only skill grilling. Table and Flywheel check posted on the issue."
+      }
     }
   }
 }
