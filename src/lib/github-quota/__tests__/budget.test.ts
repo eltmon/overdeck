@@ -190,6 +190,10 @@ describe('how long a look is missing (PAN-7648)', () => {
     // The other one is still missing.
     expect(looks(budget)).toMatchObject({ wanted: 16, made: 15, refused: 1, longestGapMs: 10_000 });
     budget.settle(call('1-902'), { requests: 0, connections: 0, estimated: false });
+    // Close-out made 15 looks before, so a gap of it would show.
+    const another: BudgetCall = { ...call('1-905'), caller: 'close-out' };
+    budget.enter(another);
+    budget.settle(another, { requests: 0, connections: 0, estimated: false });
     await vi.advanceTimersByTimeAsync(120_000);
     expect(looks(budget)).toMatchObject({ wanted: 15, made: 15, refused: 0, longestGapMs: 0, longestGapCaller: null });
     expect(budget.report().refused).toBe(0);
@@ -210,6 +214,15 @@ describe('how long a look is missing (PAN-7648)', () => {
     const call: BudgetCall = { id: '1-904', caller: 'pr-facts', class: 'background', from: 'server' };
     budget.enter(call);
     expect(ask(budget, 'pulse', 'pr-facts')).toBe(true);
+    budget.settle(call, { requests, connections: 1, estimated: false });
+    expect(looks(budget)).toMatchObject(expected);
+  });
+
+  it.each([[0, { wanted: 15, made: 15, refused: 0 }], [3, { wanted: 18, made: 18, refused: 1 }]])('a refused look that found its place at the second try was made, with %i requests (PAN-7653)', async (requests, expected) => {
+    const budget = await full();
+    const call: BudgetCall = { id: '1-906', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    await vi.advanceTimersByTimeAsync(40_000);
     budget.settle(call, { requests, connections: 1, estimated: false });
     expect(looks(budget)).toMatchObject(expected);
   });
