@@ -89,6 +89,19 @@ describe('ComposerPromptEditor locked', () => {
     window.removeEventListener('keydown', appShortcut);
   });
 
+  it('is editable again before it stops being focusable without that', () => {
+    const { rerender } = render(composer(true));
+    const editor = screen.getByTestId('editor');
+    let editableWhenTabindexGoes: string | null = null;
+    const removeAttribute = editor.removeAttribute.bind(editor);
+    editor.removeAttribute = (name) => {
+      if (name === 'tabindex') editableWhenTabindexGoes = editor.getAttribute('contenteditable');
+      removeAttribute(name);
+    };
+    rerender(composer(false));
+    expect(editableWhenTabindexGoes).toBe('true');
+  });
+
   it('gives the focus back only when the editor held it', () => {
     const { rerender } = render(composer(false));
     const editor = screen.getByTestId('editor');

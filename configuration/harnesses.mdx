@@ -255,6 +255,13 @@ From January 5, 2027, Claude Code turns the advisor off by default. To keep it
 for planning agents and conversations after that date, set
 `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` yourself.
 
+#### Claude in Chrome
+
+Claude in Chrome lets Claude Code act in your own browser. Only conversations
+use it. Overdeck starts its plan, work, review, test, worker and sequencer
+agents with `--no-chrome`, because they work in browsers of their own and the
+Chrome instructions cost about 2,000 tokens per session.
+
 #### Automatic updates
 
 Overdeck keeps the coding-agent CLIs on this machine up to date by default. It

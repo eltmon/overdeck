@@ -25,10 +25,15 @@
  * `<OVERDECK_HOME>/launch/<launchKey>/launched-skills.json` for both harnesses.
  * The launcher empties it first, so a failed step never leaves the last
  * launch's record (an empty file reads as "live state unknown").
+ *
+ * Pipeline roles (PAN-7457): a Claude launch of a pipeline role passes `--role`,
+ * so the step adds that role's settings (`./role-launch.ts`), and starts Claude
+ * with `--no-chrome`. Conversations, remote launches and Codex get neither.
  */
 import { dirname, join } from 'node:path';
 import { getOverdeckHome } from '../paths.js';
 import { shellQuote } from '../shell-quote.js';
+import { launchPipelineRole, type PipelineRole } from './role-profile.js';
 
 const WARNING = `echo "[launcher] WARNING: skill overrides not applied" >&2`;
 
@@ -68,10 +73,13 @@ export function launcherSkillOverrideLines(opts: {
   conversation?: string;
   /** PAN-6239: the per-launch record file the step writes. */
   launchRecord?: string;
+  /** PAN-7457: the pipeline role whose settings the step adds (claude-code). */
+  role?: PipelineRole;
 }): string[] {
   const args = [`--harness ${opts.harness}`, `--cwd ${shellQuote(opts.workingDir)}`];
   if (opts.issueId) args.push(`--issue ${shellQuote(opts.issueId)}`);
   if (opts.conversation) args.push(`--conversation ${shellQuote(opts.conversation)}`);
+  if (opts.role) args.push(`--role ${opts.role}`);
   const link = opts.harness === 'claude-code' && opts.pluginLink ? shellQuote(opts.pluginLink) : undefined;
   if (link) args.push(`--plugin-link ${link}`);
   const record = opts.launchRecord ? shellQuote(opts.launchRecord) : undefined;
@@ -120,6 +128,7 @@ export function claudeSkillPluginDirArg(emitted: boolean): string {
 /** The LauncherConfig fields that decide whether and how a launch applies skill overrides. */
 export interface SkillOverrideLaunchConfig {
   harness?: string;
+  role?: string;
   spawnMode?: string;
   workingDir: string;
   codexHome?: string;
@@ -179,7 +188,9 @@ export function claudeSkillOverrideLaunch<T extends SkillOverrideLaunchConfig & 
 ): { config: T; lines: string[] } {
   if (!appliesTo(config, 'claude-code')) return { config, lines: [] };
   const link = skillPackLinkPath(config);
-  const suffix = claudeSkillSettingsArg(true) + claudeSkillPluginDirArg(link !== undefined);
+  const role = launchPipelineRole(config);
+  // PAN-7457: Claude in Chrome drives the user's own browser; no pipeline role uses it.
+  const suffix = (role ? ' --no-chrome' : '') + claudeSkillSettingsArg(true) + claudeSkillPluginDirArg(link !== undefined);
   return {
     config: config.baseCommand ? { ...config, baseCommand: config.baseCommand + suffix } : config,
     lines: launcherSkillOverrideLines({
@@ -189,6 +200,7 @@ export function claudeSkillOverrideLaunch<T extends SkillOverrideLaunchConfig & 
       pluginLink: link,
       conversation: conversationKey(config),
       launchRecord: launchRecordFor(config),
+      role,
     }),
   };
 }

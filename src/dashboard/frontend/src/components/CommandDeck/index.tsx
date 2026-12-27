@@ -345,7 +345,7 @@ export function CommandDeck({
                   issueCosts={issueCosts}
                   issueCostDetails={issueCostDetails}
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
-                  onNewConversation={(projectKey, message) => createInDeck(projectKey, undefined, message)}
+                  onNewConversation={(projectKey, message, extras) => createInDeck(projectKey, undefined, message, undefined, extras)}
                   agentDataPending={!sessionTreesLoaded}
                   scan={selectedProjectData?.scan}
                   keptAt={selectedProjectData?.keptAt}

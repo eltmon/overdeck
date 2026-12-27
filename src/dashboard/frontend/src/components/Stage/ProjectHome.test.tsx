@@ -7,6 +7,10 @@ import type { StageApi } from './types'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
 import type { AgentsWorking } from '../../lib/selectors/agentsWorking'
 import type { NeedsYouItem } from '../../lib/selectors/needsYou'
+import { resetComposerStore } from '../../lib/composerStore'
+import { resetFirstMessageDrafts } from '../../lib/firstMessageDraft'
+import { FakeUploadXhr } from '../../test-utils/fakeUploadXhr'
+import { writeInEditor } from '../../test-utils/promptEditor'
 import { useDashboardStore } from '../../lib/store'
 import { usePanesStore } from '../../lib/panesStore'
 import { useStartIssueDialogStore } from './HomePane/startIssueDialogStore'
@@ -147,6 +151,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  resetFirstMessageDrafts()
+  resetComposerStore()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -170,26 +176,26 @@ describe('ProjectHome', () => {
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onNewConversation={onNewConversation} api={api({ deckKey: 'overdeck' })} />)
 
     const field = openBox()
-    fireEvent.change(field, { target: { value: 'Fix the login' } })
+    writeInEditor(field, 'Fix the login')
     fireEvent.keyDown(field, { key: 'Enter' })
 
     expect(onNewConversation.mock.calls).toEqual([['overdeck', 'Fix the login']])
     await waitFor(() => expect(screen.getByRole('button', { name: 'New conversation' })).toHaveAttribute('aria-expanded', 'false'))
-    expect(openBox()).toHaveValue('')
+    expect(openBox()).toHaveTextContent('')
   })
 
   it('Escape collapses the box and keeps the text as a draft (PAN-6899)', () => {
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onNewConversation={vi.fn()} api={api({ deckKey: 'overdeck' })} />)
 
     const field = openBox()
-    fireEvent.change(field, { target: { value: 'Fix the login' } })
+    writeInEditor(field, 'Fix the login')
     fireEvent.keyDown(field, { key: 'Escape' })
 
     const button = screen.getByRole('button', { name: 'Continue draft' })
     expect(screen.queryByTestId('home-message-box')).not.toBeInTheDocument()
     expect(button).toHaveFocus()
     fireEvent.click(button)
-    expect(screen.getByRole('textbox', { name: /^Start a conversation/ })).toHaveValue('Fix the login')
+    expect(screen.getByRole('textbox', { name: /^Start a conversation/ })).toHaveTextContent('Fix the login')
   })
 
   it('choosing an issue in progress opens it, closes the box and forgets the text (PAN-6899)', async () => {
@@ -197,13 +203,40 @@ describe('ProjectHome', () => {
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[feature('PAN-1')]} onNewConversation={vi.fn()} api={api()} />)
     expect(await screen.findByRole('link', { name: 'eltmon/overdeck' })).toBeInTheDocument()
     const field = openBox()
-    fireEvent.change(field, { target: { value: 'PAN-1 title' } })
+    writeInEditor(field, 'PAN-1 title')
     fireEvent.keyDown(field, { key: 'ArrowDown' })
     fireEvent.keyDown(field, { key: 'Enter' })
     try {
       expect(window.location.pathname).toBe('/issues/PAN-1')
       expect(screen.queryByTestId('home-message-box')).not.toBeInTheDocument()
-      expect(openBox()).toHaveValue('')
+      expect(openBox()).toHaveTextContent('')
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('keeps an attached file when the box closes and when an issue is opened (PAN-7493)', async () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+    vi.stubGlobal('XMLHttpRequest', FakeUploadXhr)
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[feature('PAN-1')]} onNewConversation={vi.fn()} api={api()} />)
+    expect(await screen.findByRole('link', { name: 'eltmon/overdeck' })).toBeInTheDocument()
+    const field = openBox()
+    fireEvent.change(screen.getByTestId('home-message-attach-input'), { target: { files: [new File(['x'], 'notes.md', { type: 'text/markdown' })] } })
+    // The upload still runs: closing at once must not lose the file.
+    fireEvent.keyDown(field, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue draft' }))
+    expect(screen.getByText('notes.md')).toBeInTheDocument()
+    await act(async () => FakeUploadXhr.instances.at(-1)!.respond(200, '{"path":"/draft/notes.md"}'))
+
+    const again = screen.getByRole('textbox', { name: /^Start a conversation/ })
+    writeInEditor(again, 'PAN-1 title')
+    fireEvent.keyDown(again, { key: 'ArrowDown' })
+    fireEvent.keyDown(again, { key: 'Enter' })
+    try {
+      expect(window.location.pathname).toBe('/issues/PAN-1')
+      fireEvent.click(screen.getByRole('button', { name: 'Continue draft' }))
+      expect(screen.getByRole('textbox', { name: /^Start a conversation/ })).toHaveTextContent('')
+      expect(screen.getByText('notes.md')).toBeInTheDocument()
     } finally {
       window.history.replaceState(null, '', '/')
     }
@@ -219,8 +252,8 @@ describe('ProjectHome', () => {
     await act(async () => {})
     const before = mocks.overviewRendered.mock.calls.length
     expect(before).toBeGreaterThan(0)
-    for (let i = 1; i <= 10; i += 1) fireEvent.change(field, { target: { value: 'Fix the lo'.slice(0, i) } })
-    expect(field).toHaveValue('Fix the lo')
+    for (let i = 1; i <= 10; i += 1) writeInEditor(field, 'Fix the lo'.slice(0, i))
+    expect(field).toHaveTextContent('Fix the lo')
     expect(mocks.overviewRendered).toHaveBeenCalledTimes(before)
   })
 
@@ -281,12 +314,12 @@ describe('ProjectHome', () => {
     render(<ProjectHome projectName="overdeck" onNewConversation={onNewConversation} api={api({ openOrFocusAgentPane })} />)
 
     const field = openBox()
-    fireEvent.change(field, { target: { value: 'Fix the login' } })
+    writeInEditor(field, 'Fix the login')
     fireEvent.keyDown(field, { key: 'Enter' })
 
     const box = within(screen.getByTestId('home-message-box'))
     expect(await box.findByRole('alert')).toHaveTextContent('Unknown project: overdeck')
-    expect(field).toHaveValue('Fix the login')
+    expect(field).toHaveTextContent('Fix the login')
     expect(onNewConversation).toHaveBeenCalledWith('overdeck', 'Fix the login')
     expect(openOrFocusAgentPane).not.toHaveBeenCalled()
   })

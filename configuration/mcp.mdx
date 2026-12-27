@@ -819,6 +819,16 @@ also does one public MCP handshake per session start. The agent's `overdeck`
 server, project and role servers, and your user-scope servers still load.
 Operator conversations, handoffs and the Flywheel keep your connectors.
 
+**Pipeline agents skip the MCP servers of trackers that the project does not use.**
+A Claude Code plan, work, review, test, worker or sequencer agent does not connect
+to Linear's hosted server (`mcp.linear.app`) or Atlassian's (`mcp.atlassian.com`)
+unless that is the tracker of its project. The rule goes by the server's address,
+whatever name you gave it, and it saves about 4,000 tokens per session for Linear.
+A project without a known tracker keeps all servers. GitHub, GitLab and Rally
+servers always stay. Atlassian's server also serves Confluence: if a project's
+agents need it, declare it in that project's `mcp_servers`, and it stays.
+Conversations keep every server.
+
 Work agents and the review security lane also get a `semgrep` MCP server when
 Semgrep's MCP server is on; see [Semgrep](/configuration/semgrep#semgrep-mcp-server).
 

@@ -77,6 +77,16 @@ describe('GET /api/conversations/:name/attachments/:file', () => {
     expect(Buffer.from(res.bytes ?? [])).toEqual(PNG_BYTES);
   });
 
+  it("serves a draft's file", async () => {
+    // PAN-7493 D-3: no conversation has this name; the draft boxes load their files back after a reload.
+    const draft = 'draft-0b9d3a52-6a7e-4f0e-9d53-1f1f0f4a9c11';
+    await mkdir(join(tempHome, 'conversation-attachments', draft), { recursive: true });
+    await writeFile(join(tempHome, 'conversation-attachments', draft, 'shot.png'), PNG_BYTES);
+    const res = await call(`/api/conversations/${draft}/attachments/shot.png`);
+    expect(res.status).toBe(200);
+    expect(Buffer.from(res.bytes ?? [])).toEqual(PNG_BYTES);
+  });
+
   it("returns 404 for another conversation's file", async () => {
     const res = await call('/api/conversations/conv-a/attachments/b.png');
     expect(res.status).toBe(404);

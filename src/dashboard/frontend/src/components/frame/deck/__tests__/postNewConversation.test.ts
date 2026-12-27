@@ -3,7 +3,9 @@ import { QueryClient } from '@tanstack/react-query';
 import { planNewConversation, postNewConversation } from '../postNewConversation';
 import { useNewConversationDefaults } from '../newConversationDefaults';
 import { useDashboardStore } from '../../../../lib/store';
+import { loadDraft } from '../../../../lib/composerDraft';
 import { readFirstMessage, resetFirstMessages } from '../../../../lib/firstMessage';
+import { takePendingComposerCommand } from '../../../../lib/pendingComposerCommand';
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), info: vi.fn() }) }));
 
@@ -88,6 +90,15 @@ describe('postNewConversation', () => {
     response = { ok: true, status: 200, body: { id: 42, name: 'new-conv', attachments: ['/conv/new-conv/shot.png'] } };
     await postNewConversation(client, { message: 'see /drafts/d1/shot.png', extras: { attachments: ['/drafts/d1/shot.png'], draftId: 'd1' } });
     expect(readFirstMessage('new-conv')).toMatchObject({ body: 'see /conv/new-conv/shot.png', attachments: ['/conv/new-conv/shot.png'] });
+  });
+
+  it('leaves a /pan command in the new conversation\'s composer, and out of the request (PAN-7493)', async () => {
+    await postNewConversation(client, { projectKey: 'proj', extras: { command: '/pan status' } });
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(String(init.body)).not.toContain('/pan status');
+    expect(loadDraft('new-conv')).toBe('/pan status');
+    expect(takePendingComposerCommand('new-conv')).toBe('/pan status');
+    expect(firstMessageKeys()).toEqual([]);
   });
 
   it('stores nothing without a message', async () => {

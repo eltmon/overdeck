@@ -411,9 +411,11 @@ If the upload fails, nothing is sent and your text stays: retry the file, or
 choose **Send without it** to send the message alone. `/pan` commands never
 carry attachments, so they don't wait.
 
-The same rules hold in the phone app and on Home. On Home, leaving the page
-cancels a waiting send, because sending would open the new conversation; your
-text stays there.
+The same rules hold in the phone app, on Home, in the message box of a
+[project page](/features/mission-control#project-home) and in the
+[New conversation dialog](#new-conversation-with-options). In the last three,
+leaving the page or closing the box cancels a waiting send, because sending
+would open the new conversation; your text stays there.
 
 ### Sending to a busy agent
 
@@ -728,7 +730,14 @@ what the next quick create uses. Its fields are:
   resume, restart and fork. See [Skills](/features/skills).
 - **Linked issue.** Search the issues the dashboard knows by identifier or
   title.
-- **First message** (optional).
+- **First message** (optional). It takes what every message box takes: pasted
+  pictures, dropped or chosen files, voice, and the `@`, `$` and `/` menus.
+  Enter creates the conversation and Shift+Enter adds a line. Files go only to a
+  conversation on this machine. With another machine or **Auto** chosen, the
+  dialog says so and **Create** stays off until you remove the files.
+
+Text and files stay as a draft when you close the dialog or reload the page, one
+draft per project you open the dialog for. The files are kept for 24 hours.
 
 After **Create**, the dialog closes and the new conversation opens.
 

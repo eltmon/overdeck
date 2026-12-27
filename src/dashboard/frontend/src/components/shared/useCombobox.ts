@@ -39,7 +39,7 @@ export function useCombobox({ count, onChoose, inline = false, multiline = false
     onChoose(index, by);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Enter and the arrows belong to the input method while it composes text.
     if (event.nativeEvent.isComposing) return;
     // Escape is the caller's too: the popup branch below stops its propagation, so the parent would never see it.
