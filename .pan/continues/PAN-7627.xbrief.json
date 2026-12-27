@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7627",
   "created": "2026-12-27T17:00:24.303Z",
-  "updated": "2026-12-27T17:15:37.554Z",
+  "updated": "2026-12-27T17:15:38.523Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "open-suggestions.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T17:15:37.554Z"
+    },
+    "show-same-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7627",
+      "claimedAt": "2026-12-27T17:15:38.522Z"
     }
   }
 }
