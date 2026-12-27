@@ -277,6 +277,27 @@ describe('order-book lookups (PAN-7396)', () => {
       expect(later).toHaveBeenCalledOnce();
     });
 
+    it('hears the pulse too: when it confirms that nothing changed, no list of changes has to come (PAN-7653)', async () => {
+      await restart();
+      forget();
+      let confirmed = false;
+      const heard = new Set<() => void>();
+      forget = setGitHubLocalState({
+        issuesChangedAt: () => (confirmed ? { value: mark, confirmedAt: 1, restored: false } : null),
+        onChange: (listener: () => void) => { heard.add(listener); return () => { heard.delete(listener); }; },
+      } as unknown as GitHubLocalState);
+      const answered = vi.fn();
+      void resolveMissingIssues(ids, { rereadOpen: true }).then(answered);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(answered).not.toHaveBeenCalled();
+      confirmed = true;
+      for (const listener of heard) listener();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(answered.mock.calls[0]![0].size).toBe(300);
+      expect(mocks.runGh).not.toHaveBeenCalled();
+      expect(heard.size).toBe(0);
+    });
+
     it('asks for the one that changed while it was down', async () => {
       await restart();
       changed([{ number: 7, state: 'closed' }]);

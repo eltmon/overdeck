@@ -64,6 +64,11 @@ const LOOKED_FOR: Record<string, string> = {
   'issue-poller': 'The list of tickets',
   'tracker-client': 'A ticket outside the list',
   'close-out': 'What the close-out looks for',
+  'pr-adoption': 'A pull request that belongs to a ticket',
+  review: 'What a review looks for',
+  merge: 'What a merge looks for',
+  lifecycle: 'What a ticket in work looks for',
+  'ci-feedback': 'The reason why CI failed',
   ui: 'What an open page shows',
 };
 /** So long a look may wait without a word about it. */
@@ -82,7 +87,7 @@ function Waited({ looks, enforced }: { looks: GitHubLooks; enforced: boolean }) 
       {` ${refused} ${waited}, ${howLong(longestGapMs)} at most.`}
       {late.length > 0 && (
         <span data-testid="network-github-late" className="text-warning-foreground">
-          {late.map((row) => ` ${LOOKED_FOR[row.caller] ?? row.caller} ${enforced ? 'was missing' : 'would have been missing'} for ${howLong(row.longestGapMs)}.`).join('')}
+          {late.map((row) => ` ${LOOKED_FOR[row.caller] ?? 'Something in the background'} ${enforced ? 'was missing' : 'would have been missing'} for ${howLong(row.longestGapMs)}.`).join('')}
         </span>
       )}
     </>

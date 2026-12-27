@@ -1,0 +1,90 @@
+{
+  "version": "1",
+  "issueId": "PAN-7653",
+  "created": "2026-12-27T19:58:10Z",
+  "updated": "2026-12-27T20:03:11.821Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The refusal is taken back when the call ends, because only then it is known that nothing was sent.",
+      "recordedAt": "2026-12-27T19:58:10Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The lines of the log for each minute stay as they were written: they say what was refused at that moment.",
+      "recordedAt": "2026-12-27T19:58:10Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Taking a refusal back twice makes the number negative.",
+      "mitigation": "Only a look that still has requests loses its refusal, and only once."
+    }
+  ],
+  "items": {
+    "nothing": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "nothing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "nothing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "nothing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "nothing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "nothing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "names": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "names.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "names.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "pulse": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "pulse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "pulse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T20:03:11.820Z"
+    }
+  }
+}

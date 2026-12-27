@@ -1,0 +1,268 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T19:58:10Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7653: The GitHub limit counts a look that sent nothing as missing"
+  },
+  "plan": {
+    "id": "pan-7653",
+    "title": "The GitHub limit counts a look that sent nothing as missing",
+    "status": "running",
+    "uid": "1f218b1c-8821-4782-9efc-f56107136567",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T19:58:10Z",
+    "updated": "2026-12-27T19:58:10Z",
+    "references": [
+      {
+        "uri": "pan-76537653",
+        "label": "PAN-7653",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76537436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "While the limit of #7499 only counts, a look can find no place and then send no request, because it failed before that. The budget takes it out of the wanted looks, but it stays refused, and its gap grows until its second try or the next place of the same caller. Settings can then say in amber that something was missing that nobody asked for. #7499 is decided on these numbers. Two smaller notes of the same review: Settings shows some callers by their internal name, and the wait for the old tickets of an order book does not hear the pulse.",
+      "Proposal": "A refused look of which nothing is left is taken back: it is neither refused nor missing. Settings has words for every caller that looks, and one general phrase for the rest. The wait also listens to the state of GitHub, which the pulse confirms.",
+      "NonGoals": "- The rules for places do not change, and the limit is not switched on.\n- A gap that a look already had when its second try found a place stays in the report.\n- The gap of a caller that asks once and never again stays as it is: that follows the plan of #7648.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "nothing",
+        "title": "A look that sent nothing is not missing and was not refused",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:58:10Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7653",
+          "files_scope": [
+            "src/lib/github-quota/look-periods.ts",
+            "src/lib/github-quota/budget.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/look-periods.ts: when resize leaves no request of a refused look, it leaves the missing ones and its period counts one refusal less. src/lib/github-quota/budget.ts: the start report counts one refusal less for its caller too. A look remembers when it found a place at its second try, for the number of made looks and for its places."
+        },
+        "items": [
+          {
+            "id": "nothing.ac1",
+            "title": "Given a look that found no place, when it ends without a request, then the report has it neither as wanted nor as refused, and the longest gap is 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nothing.ac2",
+            "title": "Given two looks of one caller that found no place, when one of them ends without a request, then the other one is still missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nothing.ac3",
+            "title": "Given a refused look that sent one request, when it ends, then it stays refused and missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nothing.ac4",
+            "title": "Given a refused look whose caller had a place meanwhile, when it ends with several requests, then none of them counts as made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nothing.ac5",
+            "title": "Given a look that found its place at the second try, when it ends, then it gives back or takes the places for what it really sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "names",
+        "title": "Settings has words for every caller that looks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:58:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7653",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/NetworkSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/NetworkSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/sections/__tests__/NetworkSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "NetworkSection.tsx: words for pr-adoption, review, merge, lifecycle and ci-feedback, and one general phrase for a caller without words."
+        },
+        "items": [
+          {
+            "id": "names.ac1",
+            "title": "Given a caller without words of its own, when its look was missing for more than 60 seconds, then the amber sentence uses the general phrase and shows no internal name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names.ac2",
+            "title": "Given a look for a merge that was missing for more than 60 seconds, when the page is open, then the sentence says What a merge looks for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pulse",
+        "title": "The wait for old tickets hears the pulse",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:58:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7653",
+          "files_scope": [
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/dashboard/server/services/__tests__/order-book-lookup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/order-book-lookup.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/issue-title-fallback.ts: untilChangesAreKnown listens to onChange of the GitHub state as well as to the list of changes, and stops both when it ends."
+        },
+        "items": [
+          {
+            "id": "pulse.ac1",
+            "title": "Given kept tickets after a restart, when the pulse confirms that nothing changed and no list of changes comes, then the question has its answer at once and GitHub gets none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pulse.ac2",
+            "title": "Given a wait that is over, when the state of GitHub changes, then nothing listens any more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:58:10Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7653",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7653.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md at The budget: a look that sent nothing counts in none of the numbers. changelog.d/pan-7653.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the four numbers, then it says that a look that sent nothing is in none of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7653.md, when npm run lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "nothing",
+        "to": "names",
+        "type": "blocks"
+      },
+      {
+        "from": "names",
+        "to": "pulse",
+        "type": "blocks"
+      },
+      {
+        "from": "pulse",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

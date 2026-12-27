@@ -282,17 +282,20 @@ const unsureOf = (keys: readonly string[]): string[] => keys.filter((key) => {
 
 /** Waits until that is known, but only right after a start, and not for a GitHub that stays silent. It says nothing about the issues meanwhile. */
 async function untilChangesAreKnown(keys: readonly string[]): Promise<void> {
-  if (!gitHubLocalState() || unsureOf(keys).length === 0) return;
+  const state = gitHubLocalState();
+  if (!state || unsureOf(keys).length === 0) return;
   changesWaitEnds ??= Date.now() + CHANGES_WAIT_MS;
   const waitMs = changesWaitEnds - Date.now();
   if (waitMs <= 0) return;
-  let stop: () => void = () => undefined;
+  let stops: Array<() => void> = [];
   let timer: NodeJS.Timeout | undefined;
   await new Promise<void>((resolve) => {
-    stop = onIssueChanges(() => { if (unsureOf(keys).length === 0) resolve(); });
+    const check = () => { if (unsureOf(keys).length === 0) resolve(); };
+    // The list of changes says it, or the pulse: that nothing changed since the last list (PAN-7653).
+    stops = [onIssueChanges(check), state.onChange(check)];
     timer = setTimeout(resolve, waitMs);
   });
-  stop();
+  for (const stop of stops) stop();
   clearTimeout(timer);
 }
 
