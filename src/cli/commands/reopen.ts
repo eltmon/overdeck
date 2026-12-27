@@ -8,6 +8,7 @@ import { homedir } from 'os';
 import type { LinearClient } from '@linear/sdk';
 import { createLinearClient } from '../../lib/tracker/linear-client.js';
 import { reopenWorkspaceState } from '../../lib/reopen.js';
+import { REWORK_STALE_LABELS } from '../../core/state-mapping.js';
 import { Effect } from 'effect';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
 import { getTrackerContext } from '../../lib/cloister/work-agent-prompt.js';
@@ -129,6 +130,7 @@ interface GitHubIssueResult {
   body: string | null | undefined;
   html_url: string;
   comments: number;
+  labels: string[];
 }
 
 /**
@@ -157,13 +159,15 @@ async function fetchGitHubIssue(issueId: string): Promise<GitHubIssueResult> {
     body: data.body,
     html_url: data.html_url,
     comments: data.comments,
+    labels: (data.labels ?? []).map((label) => (typeof label === 'string' ? label : label.name ?? '')),
   };
 }
 
 /**
- * Transition a GitHub issue to "open" state (reopen) and add in-progress label
+ * Transition a GitHub issue to "open" state (reopen), remove the labels of the finished
+ * round from `labels` (the ones it has now) and add in-progress label
  */
-async function reopenGitHubIssue(issueId: string): Promise<void> {
+async function reopenGitHubIssue(issueId: string, labels: readonly string[]): Promise<void> {
   const gh = resolveGitHubIssue(issueId);
   if (!gh.isGitHub) {
     throw new Error(`Issue ${issueId} is not a GitHub issue`);
@@ -180,6 +184,16 @@ async function reopenGitHubIssue(issueId: string): Promise<void> {
     issue_number: gh.number,
     state: 'open',
   });
+
+  // PAN-7434: a `merged` or `verifying-on-main` that stays would show the reopened issue as merged.
+  for (const name of labels.filter((label) => REWORK_STALE_LABELS.includes(label.toLowerCase()))) {
+    try {
+      await octokit.issues.removeLabel({ owner: gh.owner, repo: gh.repo, issue_number: gh.number, name });
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) continue;
+      console.warn(chalk.yellow(`Warning: could not remove the ${name} label: ${err instanceof Error ? err.message : String(err)}`));
+    }
+  }
 
   // Add in-progress label (best-effort — warn if label is missing, don't abort reopen)
   try {
@@ -407,7 +421,7 @@ async function reopenGitHubIssueCommand(id: string, options: ReopenOptions): Pro
       console.log(chalk.yellow(refusal));
     } else {
       const transitionSpinner = ora('Reopening issue and adding in-progress label...').start();
-      await reopenGitHubIssue(id);
+      await reopenGitHubIssue(id, issue.labels);
       transitionSpinner.succeed(`Issue ${id.toUpperCase()} reopened`);
 
       // Add a comment about reopening

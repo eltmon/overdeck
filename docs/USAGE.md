@@ -371,6 +371,7 @@ pan start PAN-123
 
 # Reopen a completed issue for re-work
 # Resets specialist states, removes from queues, updates STATE.md
+# On GitHub, removes the labels of the finished round (merged, verifying-on-main, ...)
 pan reopen PAN-123
 
 # Reopen with an explicit reason
