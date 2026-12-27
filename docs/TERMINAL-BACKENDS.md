@@ -351,14 +351,19 @@ works on every backend.
 
 **The dialog.** The Needs-you row (`BackendRestartCard`) shows the cause (Unclean restart, Herdr
 restarted, pan shutdown), the time and the first stopped names, with one **Review…** button. It
-opens `RestartRecoveryDialog`, and the top bar's **Resume N** control (shown while the offer stands
-or a run is in progress) and the command palette's **Review restart recovery…** action also open it.
-It also opens by itself once per incident (`cause:lostAt`,
-remembered in `localStorage['overdeck.restartRecovery.seenIncident']`). The dialog groups the items by
+opens `RestartRecoveryDialog`, and the top bar's **Resume N** control (shown while interrupted work is
+offered or a run is in progress) and the command palette's **Review restart recovery…** action also
+open it; with idle conversations alone, only the palette does. It opens by itself only while
+interrupted work is offered that nobody answered for (PAN-7512). A dialog that opened by itself also
+closes by itself when that reason goes: answered in another browser, resumed by hand, or the issue
+turned out to be closed. One a person opened, or in which they checked something, stays open. **Later**
+writes `localStorage['overdeck.restartRecovery.seenIncident']` (`cause:lostAt`) first, posts `later`
+with the interrupted items, and removes the mark once the snapshot says `answered`, so a reload in
+between, or a device that may read but not write, does not ask again. The dialog groups the items by
 project, every item checked to start. Idle conversations a shutdown stopped are one group after the
-projects, unchecked to start; the selection bar and Resume all leave them out. **Resume N selected** (Enter) posts the selection, **Resume
-all** posts no body, **Later** (or X, Escape, a scrim click) closes the dialog, keeps the Needs-you
-row and the top-bar control, and keeps the operator's unchecked items for the next open until a
+projects, unchecked to start; the selection bar and Resume all leave them out. **Resume N selected**
+(Enter) posts the selection, **Resume all** posts no body, **Later** (or X, Escape, a scrim click)
+closes the dialog, keeps the offer, and keeps the operator's unchecked items for the next open until a
 resume or Resume none acts on them, and **Resume none** dismisses the offer. During a run it offers
 **Stop after current** and **Hide, keep running**; after a run, **Retry failed** and **Close**.
 Nothing resumes by itself.

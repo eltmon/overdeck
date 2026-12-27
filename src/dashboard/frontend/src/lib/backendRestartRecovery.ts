@@ -25,14 +25,14 @@ export interface RestartRecoverySelection {
 
 /**
  * POST one of the offer's actions; resolves with the route's error text, or
- * null on success. Only `resume-all` with a selection sends a JSON body.
+ * null on success. Only `resume-all` and `later` send a selection as a JSON body.
  */
 export async function postBackendRestartRecovery(
-  action: 'resume-all' | 'dismiss' | 'stop',
+  action: 'resume-all' | 'later' | 'dismiss' | 'stop',
   selection?: RestartRecoverySelection,
 ): Promise<string | null> {
   try {
-    const init: RequestInit = action === 'resume-all' && selection
+    const init: RequestInit = (action === 'resume-all' || action === 'later') && selection
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selection) }
       : { method: 'POST' };
     const res = await fetch(`/api/backend-restart-recovery/${action}`, init);
