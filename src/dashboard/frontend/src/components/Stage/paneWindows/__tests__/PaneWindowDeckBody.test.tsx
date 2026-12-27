@@ -6,6 +6,7 @@ import type { WikiRef } from '@overdeck/contracts'
 import type { WorkspacePane } from '../../../../lib/panesStore'
 import type { NeedsYouItem } from '../../../../lib/selectors/needsYou'
 import { useDashboardStore } from '../../../../lib/store'
+import { writeInEditor } from '../../../../test-utils/promptEditor'
 import { saveStoredModel } from '../../../chat/ModelPicker'
 import { useNewConversationDefaults } from '../../../frame/deck/newConversationDefaults'
 import type { Issue } from '../../../../types'
@@ -242,6 +243,15 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
     expect(body).not.toHaveProperty('message')
   })
 
+  it('New conversation sends the files of the message (PAN-7493)', async () => {
+    mount()
+    await act(async () => {
+      expect(await home().onNewConversation?.(DECK, undefined, { attachments: ['/draft/shot.png'], draftId: 'd1' })).toEqual({ name: 'conv-new' })
+    })
+    const [, init] = fetchMock.mock.calls.find(([url, call]) => url === '/api/conversations' && call?.method === 'POST')!
+    expect(JSON.parse(String(init.body))).toMatchObject({ projectKey: DECK, attachments: ['/draft/shot.png'], draftId: 'd1' })
+  })
+
   it('New conversation with a message sends it and posts one created-conversation (PAN-6899)', async () => {
     const { post } = mount()
     await act(async () => {
@@ -322,7 +332,7 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
     const { post } = mount()
     fireEvent.click(await screen.findByRole('button', { name: 'New conversation' }))
     const field = screen.getByRole('textbox', { name: /^Start a conversation/ })
-    fireEvent.change(field, { target: { value: 'Fix the login' } })
+    writeInEditor(field, 'Fix the login')
     fireEvent.keyDown(field, { key: 'Enter' })
 
     await waitFor(() => expect(posted(post).filter((m) => m.kind === 'created-conversation')).toEqual([
@@ -342,7 +352,7 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
       const { post } = mount()
       fireEvent.click(await screen.findByRole('button', { name: 'New conversation' }))
       const field = await screen.findByRole('textbox', { name: 'Start a conversation or an issue' })
-      fireEvent.change(field, { target: { value: 'slack' } })
+      writeInEditor(field, 'slack')
       fireEvent.keyDown(field, { key: 'ArrowDown' })
       fireEvent.keyDown(field, { key: 'Enter' })
 
