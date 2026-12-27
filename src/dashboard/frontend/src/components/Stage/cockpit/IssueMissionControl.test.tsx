@@ -57,6 +57,8 @@ beforeEach(() => {
     // useIssueRecord's per-issue read: the frame's title and tracker link.
     if (method === 'GET' && url === '/api/issues/PAN-1661') return Response.json(ISSUE_ROW)
     if (method === 'GET' && url === '/api/issues/PAN-1662') return Response.json({ ...ISSUE_ROW, id: 'PAN-1662', identifier: 'PAN-1662' })
+    // PAN-7562: the badge's shared lists; here, an issue that no project list names.
+    if (method === 'GET' && (url === '/api/conversations' || url === '/api/registered-projects' || url.startsWith('/api/issues/resource-allocated'))) return Response.json([])
     if (url.includes('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf' })
     // PAN-6327: before pickup (an open-stage issue) the header's next step reads
     // the pickup state, shared with the Pickup chip.

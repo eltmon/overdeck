@@ -11,6 +11,7 @@ import { cn } from '../../lib/utils';
 import { useDerivedIssueState } from '../../lib/store';
 import { isEndedAgent, type SessionAgent } from '../../lib/agentConversation';
 import { resolveFeatureStateBadge, type FeatureStateTone } from '../CommandDeck/ProjectTree/featureStateBadge';
+import { useIssueStanding } from '../CommandDeck/useIssueStanding';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { Money } from '../shared/Money';
 import { ticketStatusText } from '../../lib/ticketStatus';
@@ -23,9 +24,16 @@ const TONE_CLASS: Record<FeatureStateTone, string> = {
   outcome: 'badge-bg-success badge-border-success text-success-foreground',
 };
 
+const LINK_NAME_MAX = 28;
+const shortName = (name: string): string => (name.length > LINK_NAME_MAX ? `${name.slice(0, LINK_NAME_MAX - 1).trimEnd()}…` : name);
+
 /** The issue's derived state as a badge: the same resolver the project tree row uses. */
 export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: string; agents: readonly SessionAgent[]; trackerStatus?: string | null }) {
   const derived = useDerivedIssueState(issueId);
+  const standing = useIssueStanding(issueId);
+  // PAN-7130: "working" needs a live agent; a running work agent counts,
+  // the same as the Status section's workRunning check.
+  const agentLive = derived?.agentLive === true || agents.some((agent) => agent.role === 'work' && !isEndedAgent(agent));
   const badge = resolveFeatureStateBadge({
     storeState: derived?.state,
     // The drawer has agents, not session-tree nodes; a live plan agent is a live planning session.
@@ -36,9 +44,8 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
     workStart: derived?.workStart,
     prOutsidePipeline: derived?.prOutsidePipeline,
     operatorPush: derived?.operatorPush,
-    // PAN-7130: "working" needs a live agent; a running work agent counts,
-    // the same as the Status section's workRunning check.
-    agentLive: derived?.agentLive === true || agents.some((agent) => agent.role === 'work' && !isEndedAgent(agent)),
+    agentLive,
+    standing: agentLive ? null : standing,
   });
   if (!badge) return null;
   return (
@@ -49,7 +56,12 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
         title={badge.title}
         className={cn('inline-flex h-[20px] shrink-0 items-center whitespace-nowrap rounded-[4px] border px-[7px] text-[11.5px] font-medium', TONE_CLASS[badge.tone])}
       >
-        {badge.label}
+        {badge.link ? (
+          <span>
+            {badge.label.slice(0, -badge.link.text.length)}
+            <a href={badge.link.href} title={badge.link.text} className="underline underline-offset-2">{shortName(badge.link.text)}</a>
+          </span>
+        ) : badge.label}
       </span>
       {derived?.ticket && (
         <span

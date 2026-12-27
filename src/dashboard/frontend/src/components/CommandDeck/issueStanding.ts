@@ -20,7 +20,7 @@ export interface IssueStanding {
 export function builderStanding(builder: IssueBuilder): IssueStanding {
   return {
     kind: builder.kind,
-    text: `${builder.kind === 'building' ? 'Building' : 'Waiting'}: ${builder.name}`,
+    text: builder.kind === 'building' ? `Building: ${builder.name}` : `Waiting: ${builder.name}`,
     title: builder.hint,
     link: { text: builder.name, href: builder.href },
   };
