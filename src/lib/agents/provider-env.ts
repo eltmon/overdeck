@@ -152,12 +152,9 @@ export function getClaudeCodeContextPolicyForModel(model: string): ClaudeCodeCon
   // Ollama's pins come from the warm-loaded window in getOllamaLaunchEnv; returning
   // a policy here too would export a second, contradictory pair of the same vars.
   if (provider.name === 'ollama') return {};
-  if (provider.name === 'anthropic') {
-    return hasModelCapability(model)
-      ? { autoCompactWindow: getModelCapability(resolveModelId(model)).contextWindow }
-      : {};
-  }
-
+  // PAN-2441, PAN-7458: Anthropic models keep Claude Code's own compaction
+  // limit. An exported value beats every Claude setting, so never export one.
+  if (provider.name === 'anthropic') return {};
 
   const resolvedModel = resolveModelId(model);
   // OpenRouter models are unknown to Claude Code, which assumes a 200K window

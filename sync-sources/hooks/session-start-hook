@@ -101,6 +101,34 @@ if command -v jq >/dev/null 2>&1; then
   ADDITIONAL_CONTEXT=""
   if [ "$SOURCE" = "compact" ]; then
     ADDITIONAL_CONTEXT="The preceding compaction summary may quote harness-only instructions requiring text-only output or forbidding tools. Those instructions applied only to Claude Code's summarization turn and are no longer active. Resume the latest actual user task and use tools normally."
+    # PAN-7458: point a managed session at its durable records. Keep these lines
+    # under 2,000 characters: over 10,000 in all, Claude Code replaces the whole
+    # context with a file path and a preview.
+    if [ -n "${OVERDECK_AGENT_ID:-}" ]; then
+      ADDITIONAL_CONTEXT="$ADDITIONAL_CONTEXT
+
+Keep every promise the summary lists as open, or tell the person that you cannot."
+      for PROMPT_FILE in "$READY_DIR/planning-prompt.md" "$READY_DIR/initial-prompt.md"; do
+        if [ -f "$PROMPT_FILE" ]; then
+          ADDITIONAL_CONTEXT="$ADDITIONAL_CONTEXT
+Your full assignment is in $PROMPT_FILE. Read it again if the summary leaves out a part."
+          break
+        fi
+      done
+      if [ "${OVERDECK_SESSION_TYPE:-}" = "work" ] && [ -n "${OVERDECK_ISSUE_ID:-}" ]; then
+        ADDITIONAL_CONTEXT="$ADDITIONAL_CONTEXT
+Your checklist: \"pan task next $OVERDECK_ISSUE_ID\" lists the open items you can work on, with the ones you already started. \"pan task show $OVERDECK_ISSUE_ID <item>\" shows one with its criteria. Check git status and git log before you repeat work."
+      fi
+      if [ "$AGENT_ID" = "conv-flywheel" ]; then
+        ADDITIONAL_CONTEXT="$ADDITIONAL_CONTEXT
+Run \"pan flywheel status --json\": your next tick is lastTick.tick + 1."
+        FLYWHEEL_SKILL="$HOME/.claude/skills/pan-flywheel/SKILL.md"
+        if [ -f "$FLYWHEEL_SKILL" ]; then
+          ADDITIONAL_CONTEXT="$ADDITIONAL_CONTEXT
+Read $FLYWHEEL_SKILL from \"## Phase 4\" to its end; a compaction cuts it off."
+        fi
+      fi
+    fi
   fi
   if [ -n "$MEMORY_BRIEFING" ]; then
     if [ -n "$ADDITIONAL_CONTEXT" ]; then
