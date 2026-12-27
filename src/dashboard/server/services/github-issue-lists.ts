@@ -15,6 +15,7 @@
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { askAgainAt, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 import type { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
+import { patRestPauseDelayMs } from '../../../lib/github-quota/rest-meter.js';
 import { COMPLETE_FOR_MS, IssueCursors, mergeIssueChanges, numberOf, type KnownIssues, type SavedIssueCursors } from './github-issue-changes.js';
 import { askIssueCounts, countedSince, countsFit } from './github-issue-counts.js';
 import { fetchGitHubIssuePiece } from './github-issue-pages.js';
@@ -97,7 +98,8 @@ export class GitHubIssueLists {
     let hasMore = true;
     while (hasMore) hasMore = await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
     // The caller knows of the changes since this call. Those since the read began, long ago, are asked for.
-    if (goesOn) await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
+    hasMore = goesOn;
+    while (hasMore) hasMore = await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
   }
 
   /** When `check` has something to do next (ms). */
@@ -123,15 +125,16 @@ export class GitHubIssueLists {
           this.#failures.delete(reading);
           this.#notBefore.set(reading, Date.now() + PIECE_PAUSE_MS);
         } catch (error) {
-          // No answer at all, or our own refusal, says nothing about this repository.
-          if (trackerGaveNoAnswer(error)) throw error;
+          // No answer at all, our own refusal, or a rate limit says nothing about this repository.
+          if (trackerGaveNoAnswer(error) || patRestPauseDelayMs() > 0) throw error;
           this.#noteFailure(reading, now);
           console.warn(`[issue-lists] ${reading}: could not read on:`, error instanceof Error ? error.message : String(error));
         }
         return [];
       });
     } catch (error) {
-      this.#checkNotBefore = askAgainAt(error) ?? now + FAILED_CHECK_MS;
+      const pauseMs = patRestPauseDelayMs();
+      this.#checkNotBefore = pauseMs > 0 ? Date.now() + pauseMs : askAgainAt(error) ?? now + FAILED_CHECK_MS;
       console.warn('[issue-lists] could not check whether the lists are complete:', error instanceof Error ? error.message : String(error));
       return [];
     }

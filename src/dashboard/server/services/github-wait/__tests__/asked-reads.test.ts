@@ -112,10 +112,10 @@ describe('what an agent asks for, with every place of the budget used (PAN-7552)
     void world.reader.refresh('o/r');
     await pass(TRIGGER_SPACING_MS);
     expect(sent).toEqual(['pulse']);
-    // The refused question for several is not asked again, so these are read alone.
+    // The refused question for several stays one question (PAN-7668).
     expect(await get('pull-requests/o/r/7/wait?until=checks')).toMatchObject({ body: { status: 'done', reason: 'checks-green' } });
     await get('ci/o/r');
-    expect(sent.slice(1).map((path) => path.split('?')[0])).toEqual(expect.arrayContaining([expect.stringContaining('sha-7'), 'repos/o/r/actions/runs']));
+    expect(sent.slice(1).map((path) => path.split('?')[0])).toEqual(['checks', 'repos/o/r/actions/runs']);
     const asked = sent.length;
     await pass(60 * SECOND);
     expect(sent).toHaveLength(asked);

@@ -1,5 +1,6 @@
 import type { SyntheticEvent } from 'react';
 import { deriveProjectCi, type ProjectCiState } from '@overdeck/contracts';
+import { projectCiTitle } from '../../lib/projectCiTitle';
 import { selectProjectCi, useDashboardStore } from '../../lib/store';
 import styles from './styles/command-deck.module.css';
 
@@ -29,7 +30,7 @@ export function ProjectCiChip({ projectKey }: { projectKey: string }) {
       data-ci-state={state}
       className={styles.projectCiChip}
       style={{ color: STATE_COLOR[state] }}
-      title={`${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)${record.lastKnown ? ', from before the restart' : ''}`}
+      title={projectCiTitle(record, { state, completed, total })}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') open(event);

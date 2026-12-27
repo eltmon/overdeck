@@ -97,6 +97,13 @@ describe('deriveFlywheelHealth (PAN-5283 WI-8)', () => {
     expect(health.deployed).toEqual({ buildCommit: BUILD, behindVerdict: 3 });
   });
 
+  it('deployed is not measured against the last known CI from before a start (PAN-7662)', async () => {
+    const record = { ...ciRecord({ 1: { status: 'completed', conclusion: 'success' } }), lastKnown: true };
+    const read = async (live: typeof verdict | null) => (await deriveFlywheelHealth({ projectRoot: `/repo-${live ? 'live' : 'last'}`, deps: deps({ git: fakeGit({ behind: 3 }), readMainCi: () => ({ verdict: live, record }) }) })).health;
+    expect(await read(null)).toMatchObject({ mainCi: { conclusion: 'success', sha: VERDICT }, deployed: { buildCommit: BUILD, behindVerdict: null } });
+    expect(await read(verdict)).toMatchObject({ mainCi: verdict, deployed: { behindVerdict: 3 } });
+  });
+
   it('deploy fields are null when the build commit is not in the project repo', async () => {
     const git = fakeGit({ buildInRepo: false, log: logLine('m1', at(9), 'feat: x PAN-5246 (#5273)') });
     const { health, shipped } = await deriveFlywheelHealth({

@@ -396,8 +396,8 @@ export function projectTrackerIssueRows(
 export class PipelineMembershipUnavailableError extends Error {
   public readonly reason: MembershipUnavailableReason;
 
-  constructor(reason: MembershipUnavailableReason, message: string) {
-    super(message);
+  constructor(reason: MembershipUnavailableReason, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'PipelineMembershipUnavailableError';
     this.reason = reason;
   }
@@ -441,6 +441,7 @@ async function withUnavailableReason<T>(
     throw new PipelineMembershipUnavailableError(
       reason === 'forge_unavailable' && isTransientForgeFailure(error) ? 'forge_transient' : reason,
       context ? `${context}: ${message}` : message,
+      { cause: error },
     );
   }
 }

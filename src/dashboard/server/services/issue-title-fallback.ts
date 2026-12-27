@@ -34,6 +34,7 @@ import type { Issue, IssueTracker, TrackerType } from '../../../lib/tracker/inte
 import type { LinearTracker } from '../../../lib/tracker/linear.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { changedSince, onIssueChanges } from '../../../lib/issue-changes.js';
+import { askOnceMore } from '../../../lib/github-quota/second-try.js';
 import type { KeptAnswers } from '../../../lib/kept-answers.js';
 import { settleWithin } from '../../../lib/time-limit.js';
 import { askAgainAt, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
@@ -76,12 +77,14 @@ let changesWaitEnds: number | null = null;
 const inFlight = { foreground: new Map<string, Promise<Lookups>>(), background: new Map<string, Promise<Lookups>>() };
 /** Trackers that did not answer: no background question before `until`. */
 const holds = new Map<TrackerType, { until: number; failures: number }>();
+/** Issues whose background question the limit for looks refused, for one second try (PAN-7668). */
+const refused = new Set<string>();
 /** The background questions of each tracker, one after the other. */
 const turns = new Map<TrackerType, Promise<unknown>>();
 
 /** Test seam: forget every memo and hold. */
 export function _resetIssueLookupsForTests(): void {
-  for (const memo of [resolvedIssues, failedLookups, unanswered, inFlight.foreground, inFlight.background, holds, turns]) memo.clear();
+  for (const memo of [resolvedIssues, failedLookups, unanswered, inFlight.foreground, inFlight.background, holds, refused, turns]) memo.clear();
   changesWaitEnds = null;
 }
 
@@ -181,6 +184,12 @@ function isHeld(type: TrackerType): boolean {
   return Date.now() < (holds.get(type)?.until ?? 0);
 }
 
+async function askRefusedAgain(): Promise<void> {
+  const keys = [...refused];
+  refused.clear();
+  await resolveMissingIssues(keys, { rereadOpen: true });
+}
+
 function hold(type: TrackerType, error: unknown): void {
   const failures = (holds.get(type)?.failures ?? 0) + 1;
   holds.set(type, { failures, until: Math.max(Date.now() + noAnswerBackoffMs(failures, NO_ANSWER_WAIT), askAgainAt(error) ?? 0) });
@@ -188,7 +197,7 @@ function hold(type: TrackerType, error: unknown): void {
 
 /** Ask one tracker, request after request. Stops at the first one that gets no answer. */
 async function askTracker(type: TrackerType, questions: readonly Question[], lane: NetworkLane, results: Lookups): Promise<void> {
-  for (const { keys, ask } of questions) {
+  for (const [index, { keys, ask }] of questions.entries()) {
     // A person's question goes out also while the tracker counts as silent.
     if (lane !== 'foreground' && isHeld(type)) return;
     try {
@@ -196,7 +205,12 @@ async function askTracker(type: TrackerType, questions: readonly Question[], lan
       holds.delete(type);
     } catch (error) {
       if (trackerGaveNoAnswer(error)) {
-        hold(type, error);
+        const again = lane === 'foreground' ? null : askOnceMore('the lookup of tickets', error, askRefusedAgain);
+        if (again === null) hold(type, error);
+        else {
+          holds.set(type, { failures: 0, until: again });
+          for (const key of questions.slice(index).flatMap((question) => question.keys)) refused.add(key);
+        }
         return;
       }
       console.warn(`[issue-lookup] ${type}: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);

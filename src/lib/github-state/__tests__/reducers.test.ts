@@ -22,7 +22,7 @@ const pr = () => store.getPrByNumber('eltmon/overdeck', 7);
 
 beforeEach(() => {
   store = new GitHubStateStore();
-  sink = { store, ciBranch: vi.fn(() => 'main'), recordSuite: vi.fn(), recordPush: vi.fn(), wantMergeable: vi.fn(), wantReviews: vi.fn(), issuesChanged: vi.fn() };
+  sink = { store, ciBranch: vi.fn(() => 'main'), recordSuite: vi.fn(), recordPush: vi.fn(), wantMergeable: vi.fn(), wantReviews: vi.fn(), issuesChanged: vi.fn(), isOwnBot: vi.fn((login: string) => login === 'overdeck-agent[bot]') };
 });
 
 describe('reduceGitHubWebhook (PAN-6698 WI-13)', () => {
@@ -65,6 +65,30 @@ describe('reduceGitHubWebhook (PAN-6698 WI-13)', () => {
     send('pull_request_review', { action: 'submitted', review: { state: 'approved' }, pull_request: pullRequest() });
     expect(store.toSnapshot(pr()!).reviewState).toBe('none');
     expect(sink.wantReviews).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a member', { author_association: 'MEMBER' }, true],
+    ['the owner', { author_association: 'OWNER' }, true],
+    ['a collaborator', { author_association: 'COLLABORATOR' }, true],
+    ["Overdeck's own App", { author_association: 'CONTRIBUTOR', user: { login: 'overdeck-agent[bot]', type: 'Bot' } }, true],
+    ['a stranger', { author_association: 'NONE' }, false],
+    ['somebody with a merged pull request', { author_association: 'CONTRIBUTOR' }, false],
+    ['a person who took the name of the App', { author_association: 'CONTRIBUTOR', user: { login: 'overdeck-agent[bot]', type: 'User' } }, false],
+    ['another App', { author_association: 'CONTRIBUTOR', user: { login: 'other[bot]', type: 'Bot' } }, false],
+    ['nobody known', { user: null }, false],
+    ['an older commit', { author_association: 'OWNER', commit_id: 'b'.repeat(40) }, false],
+    ['no commit', { author_association: 'OWNER', commit_id: null }, false],
+    ['a comment', { author_association: 'OWNER', state: 'commented' }, false],
+    ['a request for changes', { author_association: 'OWNER', state: 'changes_requested' }, false],
+  ])('pull_request_review: a merge waits for an approval of the head commit by those who may approve: %s (PAN-7668)', (_name, review, waits) => {
+    send('pull_request_review', { action: 'submitted', review: { state: 'approved', commit_id: SHA, user: { login: 'someone', type: 'User' }, ...review }, pull_request: pullRequest() });
+    expect(sink.wantReviews.mock.calls).toEqual([['Eltmon/Overdeck', waits]]);
+  });
+
+  it.each([['dismissed', 'open'], ['edited', 'open'], ['submitted', 'closed']])('pull_request_review: no merge waits when it was %s and the pull request is %s (PAN-7668)', (action, state) => {
+    send('pull_request_review', { action, review: { state: 'approved', commit_id: SHA, author_association: 'OWNER', user: { login: 'someone', type: 'User' } }, pull_request: pullRequest({ state }) });
+    expect(sink.wantReviews.mock.calls).toEqual([['Eltmon/Overdeck', false]]);
   });
 
   it('check_run: counts toward the head commit, with or without listed PRs; an advisory one does not', () => {
