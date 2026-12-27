@@ -100,6 +100,29 @@ export function agentCostStatsSql(count: number): string {
     WHERE r.agent_id IN (${ids})`;
 }
 
+export interface AgentCostSplit {
+  /** Charged usage in USD. */
+  billedUsd: number;
+  /** What the usage that a subscription covered would have cost. */
+  coveredUsd: number;
+  tokens: number;
+}
+
+/** PAN-7669: lifetime usage of each agent, billed and covered apart. An agent without a ledger row is left out. */
+export function getAgentCostSplit(agentIds: readonly string[]): Map<string, AgentCostSplit> {
+  if (agentIds.length === 0) return new Map();
+  const rows = getOverdeckDatabase().prepare(`
+    SELECT agent_id AS agentId,
+      SUM(CASE WHEN source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(cost, 0) END) AS billedUsd,
+      SUM(CASE WHEN source_file IS 'subscription-covered' THEN COALESCE(cost, 0) ELSE 0 END) AS coveredUsd,
+      SUM(COALESCE(input, 0) + COALESCE(output, 0) + COALESCE(cache_read, 0) + COALESCE(cache_write, 0)) AS tokens
+    FROM cost_events
+    WHERE agent_id IN (${agentIds.map(() => '?').join(',')})
+    GROUP BY agent_id
+  `).all(...agentIds) as Array<AgentCostSplit & { agentId: string }>;
+  return new Map(rows.map(({ agentId, billedUsd, coveredUsd, tokens }) => [agentId, { billedUsd, coveredUsd, tokens }]));
+}
+
 /** Ids that name an issue's agent: `agent-pan-1`, `planning-pan-1`, `strike-pan-1`, with any suffix. */
 const ISSUE_AGENT_ID = /^(?:agent|planning|strike)-([a-z]+-\d+)(?:-|$)/i;
 

@@ -1,5 +1,5 @@
 /** PAN-7669 WI-3: the `pan council` verbs over the real roster and run modules, with fake workers. */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,7 @@ import {
   councilListCommand,
   councilMembersCommand,
   councilRoundCommand,
+  councilSaveCommand,
   councilShowCommand,
   councilStartCommand,
   councilStopCommand,
@@ -68,8 +69,13 @@ function makeDeps(env: NodeJS.ProcessEnv = {}) {
       isAlive: async (id) => (workers.get(id)!.alive ? { alive: true, paneAlive: true } : { alive: false, reason: 'no-session' }),
       stopWorker: async (id) => { workers.get(id)!.alive = false; },
       waitForWorkerReport: async () => ({ kind: 'timeout' }),
+      reconcile: async () => {},
+      costSplit: () => new Map([['agent-pan-9-worker-1', { billedUsd: 0.42, coveredUsd: 0, tokens: 1 }]]),
+      listWorkerReports: async (id) => [workers.get(id)!.report].filter((report) => report !== null),
+      commitNote: async () => ['Council committed.'],
     },
-    getProject: (key) => (key === 'overdeck' ? { name: 'Overdeck', path: '/overdeck' } as ProjectConfig : null),
+    getProject: (key) => (key === 'overdeck' ? { name: 'Overdeck', path: join(home, 'overdeck') } as ProjectConfig : null),
+    listProjects: () => [{ key: 'overdeck', config: { name: 'Overdeck', path: join(home, 'overdeck') } as ProjectConfig }],
     resolveIssueProject: (issueId) => (issueId.startsWith('PAN-') ? { projectKey: 'overdeck', projectPath: '/overdeck' } : null),
     projectKeyForCwd: async () => 'overdeck',
     readFile: async (path) => (path === 'empty.md' ? ' \n' : `# Which queue?\n\nfrom ${path}`),
@@ -177,7 +183,8 @@ describe('pan council wait, show, list and stop', () => {
     expect(fake.out.at(-1)).toContain('Still working: B (gpt-5.6-sol)');
     fake.answer('B', 'failed');
     expect(await councilWaitCommand(id, {}, fake.deps)).toBe(COUNCIL_EXIT.ok);
-    expect(fake.out.at(-1)).toMatch(/## Answer A \(claude-opus-5-5, Anthropic\)\n\nanswer of A\n\nNo answer: B \(gpt-5\.6-sol\): reported failed\n\nanswer of B/);
+    expect(fake.out.at(-1)).toBe('\nCost of A (claude-opus-5-5): $0.42\nCost of B (gpt-5.6-sol): not recorded yet');
+    expect(fake.out.at(-2)).toMatch(/## Answer A \(claude-opus-5-5, Anthropic\)\n\nanswer of A\n\nNo answer: B \(gpt-5\.6-sol\): reported failed\n\nanswer of B/);
     fake.answer('A', 'blocked');
     expect(await councilWaitCommand(id, {}, fake.deps)).toBe(COUNCIL_EXIT.noAnswer);
     await expect(councilWaitCommand('20260101-0000', {}, fake.deps)).rejects.toThrow('No council 20260101-0000');
@@ -198,13 +205,27 @@ describe('pan council wait, show, list and stop', () => {
     expect(JSON.parse(fake.out.at(-1)!).members[0]).toMatchObject({ letter: 'A', harness: 'claude-code', state: 'answered' });
   });
 
-  it('lists councils by issue and by project', async () => {
+  it('saves a council, and lists saved and unsaved ones by issue and by project', async () => {
     const fake = makeDeps();
     await start(fake, { title: 'Queue' });
+    const id = fake.out[0]!;
+    fake.answer('A');
     await councilListCommand({ issue: 'pan-9' }, fake.deps);
-    expect(fake.out.at(-1)).toMatch(/PAN-9 {2}question {2}Queue$/);
+    expect(fake.out.at(-1)).toMatch(/PAN-9 {2}question {2}Queue {2}\(not saved\)$/);
+
+    await expect(councilSaveCommand(id, {}, fake.deps)).rejects.toThrow('--file');
+    await expect(councilSaveCommand(id, { file: 'empty.md' }, fake.deps)).rejects.toThrow('is empty');
+    expect(await councilSaveCommand(id, { file: 'answer.md' }, fake.deps)).toBe(COUNCIL_EXIT.ok);
+    const path = fake.out.at(-1)!;
+    expect(readFileSync(path, 'utf-8')).toContain('from answer.md');
+    expect(fake.log.at(-1)).toBe('Council committed.');
+    expect([...fake.workers.values()].some(({ alive }) => alive)).toBe(false);
+
+    await start(fake, { issue: undefined, title: 'No issue' });
+    await councilListCommand({ issue: 'PAN-9' }, fake.deps);
+    expect(fake.out.at(-1)).toBe(`${id}  PAN-9  question  Queue  ${path}`);
     await councilListCommand({ project: 'overdeck', json: true }, fake.deps);
-    expect(JSON.parse(fake.out.at(-1)!)).toHaveLength(1);
+    expect(JSON.parse(fake.out.at(-1)!)).toHaveLength(2);
     await councilListCommand({ issue: 'PAN-1' }, fake.deps);
     expect(fake.log.at(-1)).toBe('No councils.');
   });

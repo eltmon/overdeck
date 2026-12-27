@@ -68,6 +68,9 @@ Give your answer as a list of findings, the most serious first. Each finding nam
 
 const SCORE_PART = 'End with one line `Score: <n>/10` for the work as a whole, and one sentence that says what keeps it from a 10.';
 
+/** Opens the asker's own part of the prompt; the saved record starts reading there. */
+export const QUESTION_HEADING = '## The question\n\n';
+
 export interface CouncilQuote {
   /** Where the text comes from, for example a file name. */
   name: string;
@@ -80,7 +83,7 @@ export function buildPrompt(input: { roleText: string; kind: CouncilFacts['kind'
     input.roleText.trim(),
     ...(input.kind === 'review' ? [REVIEW_PART] : []),
     ...(input.score ? [SCORE_PART] : []),
-    `## The question\n\n${input.brief.trim()}`,
+    `${QUESTION_HEADING}${input.brief.trim()}`,
     ...input.quotes.map((quote) => `## Quoted text: ${quote.name}\n\n${buildTrackerTextEnvelope({ source: 'council', kind: quote.name, text: quote.text })}`),
   ].join('\n\n');
 }

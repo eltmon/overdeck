@@ -1,5 +1,5 @@
 /**
- * `pan council members | start | wait | round | show | list | stop` (PAN-7669).
+ * `pan council members | start | wait | round | show | save | list | stop` (PAN-7669).
  *
  * A council asks several models the same question; its members run as read-only workers. Answers and lists go
  * to stdout, everything else to stderr. Exit codes of `wait`:
@@ -19,19 +19,21 @@ import type { Command } from 'commander';
 import { exitCli } from '../exit.js';
 import { listCouncils, readCouncil, readRounds, type CouncilFacts, type CouncilMember } from '../../lib/council/home.js';
 import { resolveRoster, type Roster, type RosterDeps } from '../../lib/council/roster.js';
+import { listSavedCouncils, memberCosts, saveCouncil, type RecordDeps } from '../../lib/council/record.js';
 import { startRound, type RoundDeps } from '../../lib/council/round.js';
 import { readMembers, startCouncil, stopCouncil, waitForCouncil, type MemberState } from '../../lib/council/run.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../../lib/flywheel/constants.js';
 import { resolveIssueId } from '../../lib/issue-id.js';
-import { getProjectSync, resolveProjectFromIssueSync, resolveProjectKeyForCwdAsync, type ProjectConfig } from '../../lib/projects.js';
+import { getProjectSync, listProjectsSync, resolveProjectFromIssueSync, resolveProjectKeyForCwdAsync, type ProjectConfig } from '../../lib/projects.js';
 import { resolveWorkerParent } from './worker.js';
 
 export const COUNCIL_EXIT = { ok: 0, error: 1, noAnswer: 2, working: 3 } as const;
 
 export interface CouncilCliDeps {
   roster: RosterDeps;
-  run: RoundDeps;
+  run: RoundDeps & RecordDeps;
   getProject: (key: string) => ProjectConfig | null;
+  listProjects: () => { key: string; config: ProjectConfig }[];
   resolveIssueProject: (issueId: string) => { projectKey: string; projectPath: string } | null;
   projectKeyForCwd: () => Promise<string | null>;
   readFile: (path: string) => Promise<string>;
@@ -45,6 +47,7 @@ export function defaultCouncilCliDeps(): CouncilCliDeps {
     roster: {},
     run: {},
     getProject: getProjectSync,
+    listProjects: listProjectsSync,
     resolveIssueProject: (issueId) => resolveProjectFromIssueSync(issueId),
     projectKeyForCwd: () => resolveProjectKeyForCwdAsync(process.cwd()),
     readFile: (path) => readFile(path, 'utf8'),
@@ -86,6 +89,13 @@ function answersText(members: MemberState[]): string {
     return `No answer: ${member.letter} (${member.model}): ${member.reason}${member.text ? `\n\n${member.text.trim()}\n` : ''}`;
   });
   return [...answers, ...rest].join('\n');
+}
+
+/** One line for each member's cost. */
+async function costsText(facts: CouncilFacts, members: MemberState[], deps: CouncilCliDeps): Promise<string> {
+  const { costs, warnings } = await memberCosts(facts, members, deps.run);
+  for (const warning of warnings) deps.stderr(warning);
+  return members.map(({ letter, model }) => `Cost of ${letter} (${model}): ${costs.get(letter)}`).join('\n');
 }
 
 // ─── Commands ────────────────────────────────────────────────────────────────
@@ -177,12 +187,14 @@ export async function councilWaitCommand(id: string, options: { timeout?: string
   if (seconds !== null && !(Number.isFinite(seconds) && seconds > 0)) {
     throw new Error(`--timeout must be a positive number of seconds; got ${options.timeout}.`);
   }
-  const members = await waitForCouncil(await requireCouncil(id), { timeoutMs: seconds === null ? null : seconds * 1000 }, deps.run);
+  const facts = await requireCouncil(id);
+  const members = await waitForCouncil(facts, { timeoutMs: seconds === null ? null : seconds * 1000 }, deps.run);
   deps.stdout(answersText(members));
   if (members.some((member) => member.state === 'working')) {
     deps.stderr(`A member is still working. Wait again with: pan council wait ${id}`);
     return COUNCIL_EXIT.working;
   }
+  deps.stdout(`\n${await costsText(facts, members, deps)}`);
   return members.some((member) => member.answer) ? COUNCIL_EXIT.ok : COUNCIL_EXIT.noAnswer;
 }
 
@@ -212,18 +224,41 @@ export async function councilShowCommand(id: string, options: { json?: boolean }
     ...rounds.map((round) => `round ${round.n}, asked ${round.at}${round.commit ? `, reading ${round.commit}` : ''}: ${Object.keys(round.after).join(', ')}`),
     '',
     answersText(members),
+    '',
+    await costsText(facts, members, deps),
   ].join('\n'));
+  return COUNCIL_EXIT.ok;
+}
+
+export async function councilSaveCommand(id: string, options: { file?: string }, deps: CouncilCliDeps): Promise<number> {
+  if (!options.file) throw new Error('--file <answer.md> is required: it holds your answer.');
+  const facts = await requireCouncil(id);
+  const project = deps.getProject(facts.projectKey);
+  if (!project) throw new Error(`No project ${facts.projectKey}; see pan projects list.`);
+  const answer = await deps.readFile(options.file);
+  if (!answer.trim()) throw new Error(`The answer ${options.file} is empty.`);
+  const { path, messages } = await saveCouncil({ facts, project, answer }, deps.run);
+  for (const line of messages) deps.stderr(line);
+  deps.stdout(path);
   return COUNCIL_EXIT.ok;
 }
 
 export async function councilListCommand(options: { issue?: string; project?: string; json?: boolean }, deps: CouncilCliDeps): Promise<number> {
   const issueId = options.issue ? resolveIssueId(options.issue) : null;
-  const councils = (await listCouncils()).filter((council) =>
-    (!issueId || council.issueId === issueId) && (!options.project || council.projectKey === options.project));
+  const projects = deps.listProjects().filter(({ key }) => !options.project || key === options.project);
+  const saved = (await Promise.all(projects.map(({ config }) => listSavedCouncils(config)))).flat();
+  const savedIds = new Set(saved.map((council) => council.id));
+  const unsaved = (await listCouncils()).filter((council) => !savedIds.has(council.id)).map((council) => ({
+    id: council.id, issueId: council.issueId, projectKey: council.projectKey, date: council.createdAt.slice(0, 10), kind: council.kind as string, title: council.title, path: null,
+  }));
+  const councils = [...new Map([...saved, ...unsaved].map((council) => [council.id, council])).values()]
+    .filter((council) => (!issueId || council.issueId === issueId) && (!options.project || council.projectKey === options.project))
+    .sort((a, b) => b.id.localeCompare(a.id));
   if (options.json) deps.stdout(JSON.stringify(councils, null, 2));
   else if (councils.length === 0) deps.stderr('No councils.');
-  for (const council of options.json ? [] : councils) {
-    deps.stdout(`${council.id}  ${council.issueId ?? council.projectKey}  ${council.kind}  ${council.title}`);
+  else {
+    deps.stdout(councils.map((council) =>
+      `${council.id}  ${council.issueId ?? council.projectKey}  ${council.kind}  ${council.title}  ${council.path ?? '(not saved)'}`).join('\n'));
   }
   return COUNCIL_EXIT.ok;
 }
@@ -296,8 +331,14 @@ export function registerCouncilCommands(program: Command, deps: () => CouncilCli
     .action((id: string, options: { json?: boolean }) => run((d) => councilShowCommand(id, options, d)));
 
   council
+    .command('save <id>')
+    .description('Save question, answer, members, costs and raw answers in the project\'s .pan/notes/, then stop the members')
+    .option('--file <file>', 'Your answer, as Markdown (required)')
+    .action((id: string, options: { file?: string }) => run((d) => councilSaveCommand(id, options, d)));
+
+  council
     .command('list')
-    .description('List councils, newest first')
+    .description('List councils, saved ones with their file, newest first')
     .option('--issue <id>', 'Only councils about this issue')
     .option('--project <key>', 'Only councils of this project')
     .option('--json', 'Print JSON')
