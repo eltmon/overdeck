@@ -37,6 +37,14 @@ async function runProgramFail<A, E>(effect: Effect.Effect<A, E, never>): Promise
   return Cause.squash(exit.cause) as E;
 }
 
+async function withEvents() {
+  const { currentGitHubEvent } = await import('../../../../lib/github-quota/event.js');
+  const { GitHubClient, GitHubClientLive } = await import('../github-client.js');
+  const events: string[] = [];
+  mockFetch.mockImplementation(async () => { const event = currentGitHubEvent(); events.push(`${event?.kind} ${event?.subject}`); return makeResponse({ labels: [] }); });
+  return { events, getGitHubClientForTest: () => Effect.runPromise(Effect.provide(Effect.gen(function* () { return yield* GitHubClient; }), GitHubClientLive)) };
+}
+
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe('GitHubClient Effect service', () => {
@@ -44,6 +52,21 @@ describe('GitHubClient Effect service', () => {
     vi.clearAllMocks();
     mockGetGitHubConfig.mockReturnValue({ token: 'ghp_test123', repos: [] });
     mockFetch.mockResolvedValue(makeResponse({}));
+  });
+
+  it('counts the read of a ticket and its labels to the work on it (PAN-7552)', async () => {
+    const { getGitHubClientForTest, events } = await withEvents();
+    const client = await getGitHubClientForTest();
+    const steps = Effect.gen(function* () {
+      yield* client.getIssue('o', 'r', 7);
+      yield* client.ensureLabel('o', 'r', 'planned', 'eeeeee');
+      yield* client.addLabel('o', 'r', 7, 'planned');
+    });
+    await Effect.runPromise(steps);
+    expect(new Set(events.splice(0))).toEqual(new Set(['issue-write o/r#7', 'issue-write o/r']));
+    const { withGitHubEvent } = await import('../../../../lib/github-quota/event.js');
+    await withGitHubEvent('planning', 'PAN-7', () => Effect.runPromise(steps));
+    expect(new Set(events)).toEqual(new Set(['planning PAN-7']));
   });
 
   describe('GitHubClientLive layer', () => {

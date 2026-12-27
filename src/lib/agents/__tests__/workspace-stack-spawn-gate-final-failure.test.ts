@@ -11,6 +11,7 @@ import { createActivityFeedFold, type FeedSourceEvent } from '@overdeck/contract
 const mocks = vi.hoisted(() => ({
   healthy: false,
   changesRequested: false,
+  events: [] as string[],
   appendOnce: vi.fn(),
 }));
 
@@ -35,7 +36,11 @@ vi.mock('../../workspace/rebuild-stack.js', () => ({
 }));
 vi.mock('../../cloister/pr-facts.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../cloister/pr-facts.js')>()),
-  getPrFacts: vi.fn(async () => ({ changesRequested: mocks.changesRequested })),
+  getPrFacts: vi.fn(async () => {
+    const { currentGitHubEvent } = await import('../../github-quota/event.js');
+    mocks.events.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`);
+    return { changesRequested: mocks.changesRequested };
+  }),
 }));
 // No event store is wired, as in the `pan start` CLI, so rows go out through this client.
 vi.mock('../../cloister/deacon-event-client.js', () => ({
@@ -120,6 +125,13 @@ describe('final failure of a work start with a broken stack (PAN-6732)', () => {
     await assertWorkspaceStackHealthyForSpawn('PAN-67322', 'work');
     events.splice(0).forEach((event) => fold.apply(event));
     expect(feed()).toEqual([['fixing-checks', false]]);
+  });
+
+  it('reads the verdict of the pull request for the work that starts (PAN-7552)', async () => {
+    mocks.events.length = 0;
+    mocks.changesRequested = true;
+    await assertWorkspaceStackHealthyForSpawn('pan-67326', 'work');
+    expect(mocks.events).toEqual(['review-remarks PAN-67326']);
   });
 
   it.each([

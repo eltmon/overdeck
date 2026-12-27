@@ -5,6 +5,7 @@
  */
 
 import { Effect, Layer, Context } from 'effect';
+import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { gitHubFetch, gitHubNetworkCall, isWriteMethod } from '../../../lib/github-quota/github-door.js';
 import { familyForRestPath, opForRestPath } from '../../../lib/github-quota/family.js';
 import { recordPatResponse } from '../../../lib/github-quota/rest-meter.js';
@@ -137,6 +138,15 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 
 const REQUEST_LIMIT_MS = 30_000;
 
+/**
+ * PAN-7552: this client reads one ticket or its labels only to change its status or to plan it, never as a look. The
+ * steps of a change are Effects, so no event can be around them: each request opens its own, or joins the one that is open.
+ */
+function inTicketEvent<T>(url: string, send: () => Promise<T>): Promise<T> {
+  const [, repository, number] = /\/repos\/([^/]+\/[^/]+)\/(?:issues\/(\d+)|labels)(?:[/?]|$)/.exec(url) ?? [];
+  return repository ? withGitHubEvent('issue-write', number ? `${repository}#${number}` : repository, send) : send();
+}
+
 function wrapGitHubError(err: unknown): TrackerApiError | RateLimited {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes('rate limit') || msg.includes('429')) {
@@ -163,14 +173,14 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
       if (waitSec > 0) throw new RateLimited({ retryAfter: waitSec });
     }
 
-    const res = await gitHubNetworkCall({
+    const res = await inTicketEvent(url, () => gitHubNetworkCall({
       caller: 'tracker-client', write: isWriteMethod(init?.method), waitLimitMs: REQUEST_LIMIT_MS,
       ledger: {
         kind: 'call', caller: 'tracker-client', pool: 'pat', bucket: 'rest', cost: 0, estimated: false, outcome: 'ok',
         family: familyForRestPath(url), op: opForRestPath(init?.method, url),
       },
     }, () => withRequestLimit('GitHub request', REQUEST_LIMIT_MS, (signal) =>
-      gitHubFetch(fetch, url, { ...init, headers: { ...headers, ...init?.headers }, signal })));
+      gitHubFetch(fetch, url, { ...init, headers: { ...headers, ...init?.headers }, signal }))));
 
     // Track rate limit headers from every response (headers may be absent in tests/mocks)
     if (res.headers && typeof res.headers.get === 'function') {
