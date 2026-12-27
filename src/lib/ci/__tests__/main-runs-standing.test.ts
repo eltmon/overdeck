@@ -114,6 +114,28 @@ describe('the last list of the runs of main', () => {
     });
   });
 
+  it('an "unchanged" confirms what the reader read by itself after the shared read of another failed (PAN-7615)', async () => {
+    const unchanged = new Error('304');
+    const conditional = () => newestPushRuns('acme/web', 'main', ghApi, { shared: true, isUnchanged: (error) => error === unchanged });
+    await conditional(); // Passed.
+    vi.advanceTimersByTime(MINUTE);
+    let fail: () => void = () => undefined;
+    ghApi.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = () => reject(new Error('502')); }));
+    const other = read().catch(() => undefined);
+    ghApi.mockResolvedValueOnce({ workflow_runs: [{ id: 2, check_suite_id: 2, head_sha: 'a', status: 'completed', conclusion: 'failure', html_url: '', updated_at: '' }] });
+    const shared = conditional();
+    fail();
+    await other;
+    expect((await shared)[0]?.conclusion).toBe('failure');
+    vi.advanceTimersByTime(14 * MINUTE);
+    ghApi.mockRejectedValueOnce(unchanged);
+    await expect(conditional()).rejects.toThrow('304');
+    vi.advanceTimersByTime(MINUTE);
+    const before = ghApi.mock.calls.length;
+    const [run] = await newestPushRuns('acme/web', 'main', ghApi, { shared: true, standingMs: MAIN_RUNS_STANDING_MS });
+    expect([run?.conclusion, ghApi.mock.calls.length - before]).toEqual(['failure', 0]);
+  });
+
   it('does not stand when it lacks the commit that the event named', async () => {
     mainRunsMoved('acme/web', 'main', 'b');
     await read();

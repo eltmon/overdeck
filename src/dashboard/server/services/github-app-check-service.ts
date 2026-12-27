@@ -3,7 +3,8 @@
  *
  * A pass runs 6 hours after the last one ended, also while a row is missing (PAN-7396) and over a restart
  * (PAN-7439): the last result without an error is kept in `kept-starts.ts`. Without one, for another App, or after an
- * update that changed the one list, the first pass runs 2 minutes after the primary dashboard starts. A
+ * update that changed the one list, the first pass runs 2 minutes after the primary dashboard starts; one that is due
+ * at a start with a kept result comes between minute 10 and 30 (PAN-7615). A
  * request (Settings, `pan github connect`) runs one at once and never reads what is kept: GitHub holds the truth (D-11).
  *
  * A pass that fails keeps the rows of the last good one and adds the error, so a network fault
@@ -23,6 +24,8 @@ import { activateGitHubApp } from './github-app-activation.js';
 import { firstDelayMs, keepStart, keptStart } from './kept-starts.js';
 
 export const GITHUB_APP_CHECK_BOOT_DELAY_MS = 2 * 60_000;
+/** With a kept result nobody waits for the check: when it is due at a start, it comes at a random time in here, not with everything else (PAN-7615). */
+export const GITHUB_APP_CHECK_DUE_DELAY_MS = [10 * 60_000, 30 * 60_000] as const;
 export const GITHUB_APP_CHECK_INTERVAL_MS = 6 * 60 * 60_000;
 
 export interface GitHubAppCheckServiceDeps {
@@ -36,6 +39,7 @@ export interface GitHubAppCheckServiceDeps {
   /** Which App, installation and list a result is about; null while the App is not connected. */
   keptMark: () => string | null;
   now: () => number;
+  random: () => number;
 }
 
 const KEPT_KEY = 'github-app-check';
@@ -55,6 +59,7 @@ const DEFAULT_DEPS: GitHubAppCheckServiceDeps = {
   mayWrite: () => !isPeerDashboardProcess() && resolve(getOverdeckHome()) === dirname(APP_DIR),
   keptMark: appAndList,
   now: () => Date.now(),
+  random: () => Math.random(),
 };
 
 export interface GitHubAppCheckSnapshot {
@@ -142,8 +147,10 @@ export function startGitHubAppCheckService(overrides: Partial<GitHubAppCheckServ
   deps = { ...DEFAULT_DEPS, ...overrides };
   const kept = keptResult();
   if (kept) snapshot = kept.value;
+  const [earliest, latest] = GITHUB_APP_CHECK_DUE_DELAY_MS;
   schedule(firstDelayMs({
-    lastEndAt: kept?.at ?? null, intervalMs: GITHUB_APP_CHECK_INTERVAL_MS, bootDelayMs: GITHUB_APP_CHECK_BOOT_DELAY_MS, now: deps.now(),
+    lastEndAt: kept?.at ?? null, intervalMs: GITHUB_APP_CHECK_INTERVAL_MS, now: deps.now(),
+    bootDelayMs: kept ? earliest + deps.random() * (latest - earliest) : GITHUB_APP_CHECK_BOOT_DELAY_MS,
   }));
 }
 

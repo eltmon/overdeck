@@ -1,0 +1,121 @@
+{
+  "version": "1",
+  "issueId": "PAN-7615",
+  "created": "2026-12-27T15:16:30Z",
+  "updated": "2026-12-27T15:22:21.583Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The 60 seconds are the time that a repository somebody waits on may be old (HELD_PULSE_MS).",
+      "recordedAt": "2026-12-27T15:16:30Z"
+    },
+    {
+      "id": "D2",
+      "summary": "An event is believed only when the local state has it. So a lost or refused event asks as today.",
+      "recordedAt": "2026-12-27T15:16:30Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Moved is not saved: the App check (2 requests, every 6 hours) is made later. The count names it apart, up to minute 30.",
+      "recordedAt": "2026-12-27T15:16:30Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Expected in the first five minutes, from all five busy starts: 12 to 21 looks, of which 0 to 2 are only moved. In minutes 6 to 10, 1 or 2 pulses fewer.",
+      "recordedAt": "2026-12-27T15:16:30Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A page shows an old state after an action.",
+      "mitigation": "Only what is in the local state already asks for nothing. Everything else asks as fast as today, and a test loses the event."
+    },
+    {
+      "id": "H2",
+      "summary": "The Deacon decides on an old answer.",
+      "mitigation": "Decisions read GitHub live. The state it gets is at most 60 seconds old, else the server asks."
+    }
+  ],
+  "items": {
+    "own": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "own.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "own.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "events": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "deacon": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "deacon.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "deacon.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "deacon.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "spread": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "spread.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "spread.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "spread.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T15:22:21.582Z"
+    }
+  }
+}

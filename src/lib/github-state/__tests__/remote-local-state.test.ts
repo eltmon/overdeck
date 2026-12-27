@@ -72,6 +72,8 @@ it('passes on holds and refreshes', async () => {
   releases.forEach((release) => release());
   await gitHubLocalState()!.refresh();
   expect(asked.at(-1)).toBe('since=1&refresh=1');
+  await gitHubLocalState()!.refresh({ repository: 'o/r', changed: true });
+  expect(asked.at(-1)).toBe('since=1&refresh=o/r&changed=1');
 });
 
 it('has no provider while the dashboard\'s reader is off', async () => {

@@ -29,7 +29,7 @@ import { InterestSet, isPipelineBranch } from '../../../lib/github-state/interes
 import { setGitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { type GitHubLocalStateSnapshot, type GitHubReaderStatus, localStateFrom } from '../../../lib/github-state/local-view.js';
 import type { PulseGraphql } from '../../../lib/github-state/pulse.js';
-import { GitHubStateReader, type GitHubStateReaderDeps } from '../../../lib/github-state/reader.js';
+import { GitHubStateReader, HELD_PULSE_MS, type GitHubStateReaderDeps } from '../../../lib/github-state/reader.js';
 import { reduceGitHubWebhook, type GitHubStateSink } from '../../../lib/github-state/reducers.js';
 import { readSavedState, type SavedState, StateSaver } from '../../../lib/github-state/saved.js';
 import { GitHubStateStore } from '../../../lib/github-state/store.js';
@@ -128,6 +128,8 @@ interface RunningService {
 export interface SnapshotRequest {
   /** Ask GitHub first: about one repository, or about all. */
   refresh?: string | true | undefined;
+  /** Something changed that the state cannot have yet. Without it the asker only lacks an answer, and gets the one that is here while it is fresh (PAN-7615). */
+  changed?: boolean | undefined;
   /** Repositories the asking process holds, until its next request. */
   hold?: readonly string[] | undefined;
   /** Wait for GitHub's first answer after the start, for at most 10 seconds (PAN-7441). */
@@ -308,6 +310,12 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
   }));
   reader.start();
 
+  /** Whether GitHub confirmed the open pull requests of all of these within the last minute. */
+  const isFresh = (repositories: readonly string[]): boolean => repositories.length > 0 && repositories.every((repository) => {
+    const open = reader.view(repository)?.open;
+    return open != null && !open.restored && Date.now() - open.confirmedAt < HELD_PULSE_MS;
+  });
+
   return {
     reader,
     stop: () => {
@@ -317,9 +325,9 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       for (const stop of stops) stop();
     },
     status: () => reader.status(),
-    snapshot: async ({ refresh, hold = [] }) => {
+    snapshot: async ({ refresh, changed, hold = [] }) => {
       for (const repository of hold) if (reader.tracks(repository)) holdForRemote(repository.toLowerCase());
-      if (refresh !== undefined) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));
+      if (refresh !== undefined && (changed || !isFresh(refresh === true ? reader.repositories() : [refresh]))) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));
       const status = reader.status();
       return {
         // The ages move with every pulse, whether or not an answer changed.
@@ -350,7 +358,8 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
       const answered = pulseWanted(about?.repository);
       try {
         await ready;
-        await service?.reader.refresh(about?.repository);
+        if (about?.soon && about.repository) service?.reader.askSoon(about.repository);
+        else await service?.reader.refresh(about?.repository);
       } finally {
         answered();
       }
