@@ -13,8 +13,11 @@ import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isola
 test.setTimeout(180_000);
 test.use({ viewport: { width: 1440, height: 900 } });
 
-/** 31 paths, and a second question to two of them (`TWO_QUESTIONS`). Above 35, look for the address that is new. */
-const MOST_REQUESTS = 33;
+/**
+ * What CI printed for both runs of PAN-7515 (https://github.com/eltmon/overdeck/actions/runs/52058600361, shard 3/4):
+ * 30 paths, and a second question to two of them (`TWO_QUESTIONS`). Above it, look for the address that is new.
+ */
+const MOST_REQUESTS = 32;
 /** How long each request is held back in the slow run. */
 const HELD_MS = 500;
 
