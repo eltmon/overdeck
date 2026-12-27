@@ -907,7 +907,7 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
       listKeys: listWatchedPullRequestKeys,
       notify: (snapshots: Parameters<typeof notifyPullRequestWatches>[0]) =>
         notifyPullRequestWatches(snapshots, {
-          listActiveOwners: async () => new Set(['agent:agent-pan-1']),
+          listActiveOwners: async () => new Set(['agent:agent-pan-1', 'agent:agent-pan-2']),
           deliverToAgent,
           deliverToConversation: async () => true,
         }),
@@ -924,9 +924,9 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     };
   }
 
-  function watch(number: number, last: { state: 'open' | 'merged' | 'closed'; checks: 'green' | 'red' | 'pending'; reviewState: string; mergeable: boolean | null }) {
+  function watch(number: number, last: { state: 'open' | 'merged' | 'closed'; checks: 'green' | 'red' | 'pending'; reviewState: string; mergeable: boolean | null }, agentId = 'agent-pan-1') {
     return addPullRequestWatch({
-      agentId: 'agent-pan-1',
+      agentId,
       agentKind: 'agent',
       key: { host: 'github.com', repository: 'eltmon/overdeck', number, url: `https://github.com/eltmon/overdeck/pull/${number}` },
       last: last as never,
@@ -999,7 +999,7 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     }
   });
 
-  it('asks for the last check before the message as somebody who waits, and not once everybody was told (PAN-7561)', async () => {
+  it('asks for the last check before the message as somebody who waits, and never once everybody was told (PAN-7561, PAN-7641)', async () => {
     conversation('feature/unrelated');
     await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
     prRows = [pr(99, 'some-other-branch')];
@@ -1010,7 +1010,7 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     expect(deliverToAgent).toHaveBeenCalledTimes(1);
     await runPullRequestSyncOnce(T0 + 60_000, readPullRequest, undefined, deps);
     expect(deliverToAgent).toHaveBeenCalledTimes(1);
-    expect(seen).toEqual([true, false]);
+    expect(seen).toEqual([true]);
   });
 
   it('a slow confirmation of one watched PR does not hold back another PR\'s notice (PAN-6867)', async () => {
@@ -1050,7 +1050,7 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     expect(notices()[2]).toContain('#97: checks passed');
   });
 
-  it('a last check that is cut off sends no second message (PAN-7624)', async () => {
+  it('a last check that is cut off sends no second message to whoever was told (PAN-7624)', async () => {
     conversation('feature/unrelated');
     await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
     prRows = [pr(99, 'some-other-branch')];
@@ -1059,6 +1059,8 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     await runPullRequestSyncOnce(T0, async () => null, undefined, deps);
     expect(deliverToAgent).toHaveBeenCalledTimes(1);
 
+    // Somebody else begins to watch, so the check is made again.
+    await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true }, 'agent-pan-2');
     let asked = () => {};
     const isAsked = new Promise<void>((resolve) => { asked = resolve; });
     answer = () => { asked(); return new Promise<void>(() => {}); };
@@ -1071,7 +1073,7 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
 
     answer = async () => {};
     await runPullRequestSyncOnce(T0 + 120_000, async () => null, undefined, deps);
-    expect(deliverToAgent).toHaveBeenCalledTimes(1);
+    expect(deliverToAgent.mock.calls.map(([agentId]: unknown[]) => agentId)).toEqual(['agent-pan-1', 'agent-pan-2']);
   });
 
   it('the sweep leaves a watched PR that the local state holds alone, and hands on only the others (PAN-7624)', async () => {

@@ -34,7 +34,7 @@ import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { FIRST_ANSWER_WAIT_MS, holdForFirstAnswer } from '../../../../lib/network/first-answer.js';
-import { asAsked, isDeliberate, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { isDeliberate, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
 import { githubStateSource } from '../github-wait/sources.js';
 import { createChecksConfirmer } from '../pr-checks-confirm.js';
@@ -89,7 +89,7 @@ function check(name: string, conclusion: string | null, { lost = false } = {}): 
   const next = { id: known?.id ?? checks.length + 1, name, status: conclusion === null ? 'in_progress' : 'completed', conclusion };
   if (known) Object.assign(known, next);
   else checks.push(next);
-  const check_run = { ...next, head_sha: HEAD, app: { slug: 'github-actions' }, check_suite: { id: 1, head_branch: 'feature/pan-42' } };
+  const check_run = { ...next, head_sha: pr.sha, app: { slug: 'github-actions' }, check_suite: { id: 1, head_branch: 'feature/pan-42' } };
   if (!lost) noteGitHubWebhook('check_run', { action: 'completed', repository: { full_name: 'O/R' }, check_run });
 }
 /** The pull request itself changes, and its webhook arrives. */
@@ -99,6 +99,15 @@ function edit({ title = 'PR 42', mergeable = true }: { title?: string; mergeable
   noteGitHubWebhook('pull_request', { action: 'edited', repository: { full_name: 'O/R' }, pull_request });
 }
 const conflict = () => edit({ mergeable: false });
+/** A new commit with one running check. */
+function push(sha: string): void {
+  checks = [{ id: 100, name: 'test', status: 'in_progress', conclusion: null }];
+  github.repositories.get('o/r')!.checks[sha] = checks;
+  Object.assign(pr, { sha, updatedAt: iso() });
+  const pull_request = { number: 42, title: 'PR 42', state: 'open', mergeable: true, updated_at: pr.updatedAt, head: { ref: 'feature/pan-42', sha, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
+  noteGitHubWebhook('pull_request', { action: 'synchronize', repository: { full_name: 'O/R' }, pull_request });
+  check('test', null);
+}
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'watch-looks-'));
@@ -270,30 +279,68 @@ describe('the last check before "checks passed"', () => {
     expect(told()).toEqual(['checks passed (was pending).']);
   });
 
-  it('a last check that is cut off is made again after a minute, also for whoever was told', async () => {
-    store.watches = [watch({ checks: 'green' })];
-    checks[0] = { ...checks[0]!, status: 'completed', conclusion: 'success' };
+  it('a last check that is cut off is made again after a minute', async () => {
     const confirm = vi.fn(async (_key: unknown, _row: unknown, snapshot: never) => (confirm.mock.calls.length === 1 ? new Promise<never>(() => undefined) : snapshot));
-    startState();
-    startLooks({ confirmChecks: confirm });
-    for (let waited = 0; confirm.mock.calls.length === 0 && waited < MINUTE; waited += SECOND) await pass(SECOND);
+    await startAll({ confirmChecks: confirm });
+    check('test', 'success');
+    await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
     expect(confirm).toHaveBeenCalledTimes(1);
     await pass(WATCH_RETRY_MS + 6 * SECOND);
     expect(confirm).toHaveBeenCalledTimes(2);
-    expect(told()).toEqual([]);
+    expect(told()).toEqual(['checks passed (was pending).']);
   });
 
-  it('a look that an asked-for webhook started is not asked for itself', async () => {
-    await startAll({ confirmChecks });
-    check('test', 'success');
-    await pass(2 * MINUTE);
-    expect(asked).toEqual([true]);
-    // Fake timers run in the context of whoever moves the clock.
-    await asAsked(async () => {
-      edit({ title: 'another title' });
-      await pass(WATCH_SETTLE_MS);
+  describe('for a watch that was told (PAN-7641)', () => {
+    beforeEach(() => {
+      store.watches = [watch({ checks: 'green' })];
+      Object.assign(checks[0]!, { status: 'completed', conclusion: 'success' });
     });
-    expect(asked).toEqual([true, false]);
+
+    it('is not made: not after a start, not after an edit, and not when another check passes', async () => {
+      await startAll({ confirmChecks });
+      edit({ title: 'another title' });
+      await pass(2 * MINUTE);
+      check('lint', 'success');
+      await pass(2 * WATCH_SLOW_LOOK_MS);
+      expect(asked).toEqual([]);
+      expect(told()).toEqual([]);
+      expect((store.watches as PullRequestWatch[])[0]!.last.checks).toBe('green');
+    });
+
+    it('a new commit that turns red and then green gives a message for each', async () => {
+      await startAll({ confirmChecks });
+      push('sha-43');
+      await pass(WATCH_SETTLE_MS);
+      check('test', 'failure');
+      await pass(WATCH_SETTLE_MS);
+      expect(told()).toEqual(['checks failed (was pending).']);
+      check('test', 'success');
+      await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
+      expect(told()).toEqual(['checks failed (was pending).', 'checks passed (was red).']);
+      await pass(2 * WATCH_SLOW_LOOK_MS);
+      expect(asked).toEqual([true]);
+      expect(told()).toHaveLength(2);
+    });
+
+    it('the same commit that turns red and green again gives a message for each', async () => {
+      await startAll({ confirmChecks });
+      check('test', 'failure');
+      await pass(WATCH_SETTLE_MS);
+      check('test', 'success');
+      await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
+      expect(told()).toEqual(['checks failed (was green).', 'checks passed (was red).']);
+      expect(asked).toEqual([true]);
+    });
+
+    it('a new commit that passes at once gives one message', async () => {
+      await startAll({ confirmChecks });
+      push('sha-43');
+      await pass(WATCH_SETTLE_MS);
+      check('test', 'success');
+      await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
+      expect(told()).toEqual(['checks passed (was pending).']);
+      expect(asked).toEqual([true]);
+    });
   });
 
   it('a red check that passes says (was red)', async () => {
@@ -309,16 +356,13 @@ describe('the last check before "checks passed"', () => {
 describe('a pending that GitHub did not say', () => {
   /** What GitHub answers to the last check; it counts the reads of the runs. */
   let reads: number;
-  let fails: boolean;
   const confirmChecks = () => createChecksConfirmer(() => async (path) => {
     if (path.includes('/pulls/')) return { head: { sha: HEAD } };
     reads += 1;
-    if (fails) throw new Error('HTTP 502');
     return { workflow_runs: [{ id: 1, path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success' }] };
   });
   beforeEach(() => {
     reads = 0;
-    fails = false;
   });
 
   it('is not stored for a new watch on a PR whose checks passed already', async () => {
@@ -341,19 +385,6 @@ describe('a pending that GitHub did not say', () => {
     expect(told()).toEqual([]);
   });
 
-  it('is not stored for whoever was told when the last check fails', async () => {
-    store.watches = [watch({ checks: 'green' })];
-    Object.assign(checks[0]!, { status: 'completed', conclusion: 'success' });
-    fails = true;
-    await startAll({ confirmChecks: confirmChecks() });
-    expect(reads).toBe(1);
-    expect((store.watches as PullRequestWatch[])[0]!.last.checks).toBe('green');
-    fails = false;
-    await pass(3 * MINUTE);
-    expect(reads).toBe(2);
-    expect(told()).toEqual([]);
-  });
-
   it('reaches a second watcher who was not told, and not the first one', async () => {
     await startAll({ confirmChecks: confirmChecks() });
     check('test', 'success');
@@ -366,6 +397,8 @@ describe('a pending that GitHub did not say', () => {
     expect((store.watches as PullRequestWatch[]).map(({ last }) => last.checks)).toEqual(['green', 'pending']);
     await pass(3 * MINUTE);
     expect(deliver.mock.calls.map(([agentId]) => agentId)).toEqual(['agent-pan-1', 'agent-pan-2']);
+    // Its checks were confirmed for the first one, and did not change since.
+    expect(reads).toBe(1);
   });
 });
 

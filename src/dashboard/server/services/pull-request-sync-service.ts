@@ -549,14 +549,15 @@ export async function confirmWatchedChecks(
     const snapshot = ctx.snapshots.get(id);
     const row = ctx.rows.get(id);
     if (!snapshot || !row) return;
+    // Everybody who watches was told, and it still says so: no message can come of a check (PAN-7641).
+    if (key.told && snapshot.state === 'open' && snapshot.checks === 'green') return;
     // Green from the rows alone is not "checks passed".
     if (snapshot.state === 'open' && snapshot.checks === 'green') ctx.snapshots.set(id, { ...snapshot, checks: 'pending', unconfirmed: true });
     // It asks GitHub only when the visible checks pass: the last check before the message. A conversation asked for that
-    // message and waits for it, as `pan pr wait` does, so the budget for looks does not hold it (PAN-7561). Whoever was
-    // told already gets no message, and the other reads of a watch are looks.
+    // message and waits for it, as `pan pr wait` does, so the budget for looks does not hold it (PAN-7561).
+    // The other reads of a watch are looks.
     let unread = false;
-    const ask = () => confirm(key, row, snapshot, () => { unread = true; });
-    const answer = await (key.told ? ask() : asAsked(ask));
+    const answer = await asAsked(() => confirm(key, row, snapshot, () => { unread = true; }));
     ctx.snapshots.set(id, unread ? { ...answer, unconfirmed: true } : answer);
   }));
   let timer: ReturnType<typeof setTimeout> | undefined;
