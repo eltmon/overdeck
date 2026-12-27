@@ -22,6 +22,7 @@ import { requireModelOverride } from '../model-validation.js';
 import type { EffortLevel, EffortSource, MemoryIdentity } from '@overdeck/contracts';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import type { RuntimeName } from '../runtimes/types.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { ensureAutoApproveHookReady } from './hook-readiness.js';
 import { readTierOverrides, readWorkspacePlanSync, type TierOverridesMap } from '../xbrief/io.js';
 import type { XBriefDocument, XBriefDifficulty, XBriefItem, XBriefItemStatus } from '../xbrief/types.js';
@@ -614,7 +615,7 @@ async function transitionIssueState(issueId: string, state: IssueState, workspac
     }
     const [owner, repo] = projectConfig.github_repo.split('/');
     const tracker = createTracker({ type: 'github', owner, repo });
-    await Effect.runPromise(tracker.transitionIssue(issueId, state));
+    await withGitHubEvent('issue-write', issueId.toUpperCase(), () => Effect.runPromise(tracker.transitionIssue(issueId, state)));
     console.log(`[agents] Transitioned ${issueId} to ${state} via GitHub (${projectConfig.github_repo})`);
     return;
   }

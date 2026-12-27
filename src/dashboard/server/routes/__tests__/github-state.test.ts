@@ -1,9 +1,13 @@
 /** PAN-6698 WI-7: the PR and CI state routes over a fake source. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+
+import { currentNetworkLane, isDeliberate } from '../../../../lib/network/network-call.js';
 import type { CiStateView, GitHubStateSource, PrStateView } from '../../services/github-wait/sources.js';
 import { GitHubStateUnavailable } from '../../services/github-wait/sources.js';
-import { handleCiState, handleCiWait, handleDiscussion, handleLocalState, handlePrByIssue, handlePrState, handlePrWait, type GitHubStateRouteDeps } from '../github-state.js';
+import { handleCiState, handleCiWait, handleDiscussion, handleLocalState, handlePrByIssue, handlePrState, handlePrWait, makeGitHubStateRouteLayer, type GitHubStateRouteDeps } from '../github-state.js';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -160,6 +164,24 @@ describe('GET /api/github/discussions/:owner/:repo/:number (PAN-7309)', () => {
     expect(await handleDiscussion(request(PR), { ...deps, isRegistered: async () => false, isIsolated: () => true, readDiscussion })).toMatchObject({ status: 404 });
     expect(await handleDiscussion(request(PR, 'host=git.example.com'), { ...deps, readDiscussion })).toMatchObject({ status: 403 });
     expect(readDiscussion).not.toHaveBeenCalled();
+  });
+});
+
+describe('what somebody asked for (PAN-7552)', () => {
+  it('marks every read of an agent or a command, in the lane it has, and not the local state that the Deacon asks for', async () => {
+    vi.useRealTimers();
+    const seen: string[] = [];
+    const note = <T>(name: string, answer: T) => async (): Promise<T> => { seen.push(`${name} ${isDeliberate()} ${currentNetworkLane()}`); return answer; };
+    fake.source.readPr.mockImplementation(note('pr', prView({ checks: 'green' })));
+    fake.source.readCi.mockImplementation(note('ci', ciView({ verdict: { sha: A, conclusion: 'success', at: '2026-12-19T17:00:00.000Z' } as never })));
+    fake.source.findIssuePr.mockImplementation(note('find', prView().key));
+    const layer = makeGitHubStateRouteLayer({ ...deps, isRegistered: async () => true, readDiscussion: note('discussion', 'text'), localState: note('local', 'off' as const) } as never);
+    for (const path of ['discussions/o/r/1', 'pull-requests/by-issue/PAN-7', 'pull-requests/o/r/1', 'pull-requests/o/r/1/wait?until=checks', 'ci/o/r', 'ci/o/r/wait?timeoutMs=1', 'local-state']) {
+      const asked = HttpServerRequest.fromWeb(new Request(`http://localhost/api/github/${path}`));
+      const answer = await Effect.runPromise(Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(layer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, asked))));
+      expect([path, answer.status]).toEqual([path, 200]);
+    }
+    expect([...new Set(seen)]).toEqual(['discussion true undefined', 'find true undefined', 'pr true undefined', 'ci true undefined', 'local false undefined']);
   });
 });
 

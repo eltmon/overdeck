@@ -76,7 +76,7 @@ The door sorts each call; the first match wins:
 
 | Class | When | Refused over the budget? | Takes a place? |
 |---|---|---|---|
-| `deliberate` | an operator's action or opened page (`withDeliberateLane`, for 10 minutes), or the caller is `agent` or `cli` | never | no, counted beside the others |
+| `deliberate` | an operator's action or opened page (`withDeliberateLane`, for 10 minutes), what an agent or a `pan` command asks a route of `github-state.ts` for (`asAsked`), or the caller is `agent` or `cli` | never | no, counted beside the others |
 | `write` | it changes something | never: the decision is already taken | no |
 | `work` | it is a read of a piece of work, see [Work and its ceilings](#work-and-its-ceilings) | never | no |
 | `pulse` | lane `pulse` | when no place is left | yes |
@@ -89,7 +89,7 @@ The last two are **looks**: nobody asked for them, and no piece of work needs th
 
 A look takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, also while the budget only reports. When it is enforced, a refused read gets `NetworkPausedError` with reason `budget`.
 
-The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, a look waits up to 5 seconds for it and is refused without one. Everything else goes without waiting. An agent's read that the server sends counts as `deliberate`. A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
+The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, a look waits up to 5 seconds for it and is refused without one. Everything else goes without waiting. An agent's read that the server sends counts as `deliberate`: the discussion of a pull request, its state and its waits, and those of CI. It keeps its lane, so it goes out no sooner. For a tracked repository the reader sends it: the mark goes with the task or the pulse (`asked` in `reader-state.ts`), and only its requests carry it. When the budget made the reader wait, what somebody asked for goes out all the same. The local state is the exception, because only the Deacon asks for it (PAN-7552). A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
 
 The log gets one line for the first refusal of each caller, then one line a minute: `[github-budget] minute 2: would have refused close-out 83, pr-facts 12`.
 
@@ -122,16 +122,16 @@ for example `close-out PAN-1` (PAN-7501). Everything that `run` sends belongs to
 | --- | --- |
 | `close-out` | `issue-close-out.ts`, `pan close`, and the patrol from the holds of one issue on. What the patrol does before is a look |
 | `review` | `withReviewLifecycleGuard`, and the webhook that starts a review |
-| `review-remarks` | `relayCodeRabbitReview`, `releaseHeldCodeRabbitReviews` |
+| `review-remarks` | `relayCodeRabbitReview`, `releaseHeldCodeRabbitReviews`, and the verdict that a starting work agent reads (`assertWorkspaceStackHealthyForSpawn`) |
 | `red-check`, `test-result` | `relayCiFailureFeedback`, `recordCiTestGatePass` |
 | `verification` | the verification worker |
 | `planning` | the route `complete-planning` |
 | `merge` | `triggerMerge`, each issue that the merge queue looks at, a due row of the automatic merge (`processDueEntry`), and the door that schedules one |
-| `after-merge` | `postMergeLifecycle`, and the sweep that finds merges made elsewhere |
+| `after-merge` | `postMergeLifecycle`, the sweep that finds merges made elsewhere, and the delivery timeline of a new merge, as an event of its own (`PAN-1 timeline`). The timeline of a past merge is a look |
 | `promote` | `postUatGenerationPromotePayload`, and the check of a batch before it |
 | `clean-up` | each closed issue in `closed-issue-reaper.ts`, `askTracker`, `confirmClosedForRemoval`, and the clean-ups of Docker stacks and agent folders |
-| `conflict`, `blocker`, `operator-push`, `strike`, `advisory` | the live read of the patrol of that name |
-| `issue-write` | closing and reopening the pull request of an issue, and the reset or cancel of an issue |
+| `conflict`, `blocker`, `operator-push`, `strike`, `advisory` | the live read of the patrol of that name; `advisory` also files the follow-up issues after a merge |
+| `issue-write` | closing and reopening the pull request of an issue, the reset or cancel of an issue, the status that the start of an agent sets, and each request of `github-client.ts` for one ticket or its labels |
 
 Each kind has a ceiling, in `GITHUB_EVENT_CEILINGS` and in `scripts/github-event-ceilings.txt`. **It refuses nothing.**
 The first request above it is named in the log, `[github-budget] close-out PAN-1 sent 8 requests, and its ceiling is 7`.

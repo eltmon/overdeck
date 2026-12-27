@@ -49,7 +49,8 @@ export const MAX_WAIT_FOR_SLOT_MS: Record<NetworkLane, number> = { foreground: 3
 export const DELIBERATE_FOR_MS = 10 * 60_000;
 
 interface LaneContext {
-  lane: NetworkLane;
+  /** Left out: the default of the process or of the caller. */
+  lane?: NetworkLane;
   /** When the person or agent asked for it, in epoch milliseconds. */
   deliberateSince?: number;
 }
@@ -70,6 +71,11 @@ export function withNetworkLane<T>(lane: NetworkLane, fn: () => T): T {
  */
 export function withDeliberateLane<T>(fn: () => T, since: number = Date.now()): T {
   return laneContext.run({ lane: 'foreground', deliberateSince: since }, fn);
+}
+
+/** Somebody asked for this and waits, but no sooner than others: as `withDeliberateLane`, in the lane it has (PAN-7552). */
+export function asAsked<T>(fn: () => T): T {
+  return laneContext.run({ ...laneContext.getStore(), deliberateSince: Date.now() }, fn);
 }
 
 export function currentNetworkLane(): NetworkLane | undefined {
