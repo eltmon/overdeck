@@ -22,6 +22,7 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { SimulatedGitHub } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import type { GitHubReaderMode } from '../../../../lib/github-state/config.js';
+import { issuesSaidSince, resetIssueEventsForTests } from '../../../../lib/github-state/issue-events.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import type { SavedState } from '../../../../lib/github-state/saved.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
@@ -194,6 +195,28 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     const serving = githubStateSource();
     stop();
     expect(githubStateSource()).not.toBe(serving);
+  });
+
+  it('after a time without network, what events said about tickets explains nothing (PAN-7574)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    resetIssueEventsForTests();
+    await started();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    const readAt = Date.now();
+    const updated_at = new Date(readAt).toISOString();
+    noteGitHubWebhook('issues', { action: 'labeled', repository, issue: { number: 1, updated_at } } as never);
+    const explained = () => issuesSaidSince('o/r', updated_at, readAt) !== null;
+    expect(explained()).toBe(true);
+    // Any request notices it: the dashboard, a page or an agent.
+    const ask = () => networkCall({ host: 'api.github.com', lane: 'foreground' }, async () => {
+      if (github.down) throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
+    }).catch(() => undefined);
+    github.down = true;
+    for (let i = 0; i < 3; i += 1) await ask();
+    expect(explained()).toBe(true);
+    github.down = false;
+    for (let i = 0; i < 6; i += 1) { await vi.advanceTimersByTimeAsync(MINUTE); await ask(); }
+    expect(explained()).toBe(false);
   });
 
   it('a comment on a known pull request reaches the pages, with the same version', async () => {
