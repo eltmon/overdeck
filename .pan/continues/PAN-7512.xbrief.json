@@ -1,0 +1,98 @@
+{
+  "version": "1",
+  "issueId": "PAN-7512",
+  "created": "2026-12-27T03:57:35.650Z",
+  "updated": "2026-12-27T04:21:00.831Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T04:21Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T04:21:00.831Z"
+    }
+  ],
+  "items": {
+    "server-answer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7512",
+      "claimedAt": "2026-12-27T03:57:35.650Z",
+      "doneAt": "2026-12-27T04:00:17.388Z"
+    },
+    "server-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:00:17.388Z"
+    },
+    "server-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:00:17.388Z"
+    },
+    "server-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:00:17.388Z"
+    },
+    "server-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:00:17.388Z"
+    },
+    "server-answer.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:00:17.388Z"
+    },
+    "dialog-asks-once": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7512",
+      "claimedAt": "2026-12-27T04:00:20.647Z",
+      "doneAt": "2026-12-27T04:03:10.157Z"
+    },
+    "dialog-asks-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:03:10.157Z"
+    },
+    "dialog-asks-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:03:10.157Z"
+    },
+    "dialog-asks-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:03:10.157Z"
+    },
+    "dialog-asks-once.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:03:10.157Z"
+    },
+    "dialog-asks-once.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:03:10.157Z"
+    },
+    "topbar-count": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7512",
+      "claimedAt": "2026-12-27T04:03:10.691Z",
+      "doneAt": "2026-12-27T04:03:39.800Z"
+    },
+    "topbar-count.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:03:39.800Z"
+    },
+    "topbar-count.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:03:39.800Z"
+    },
+    "topbar-count.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:03:39.800Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T04:21:00Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7512\n\n# Review — PAN-7512\n## Verdict: CHANGES REQUESTED — an unclean restart that stops an answered session again leaves it `answered: true`, so no browser asks about it (AC4)\n\n## Context\n- Run ID: agent-pan-7512-review-e6b3ea62\n- Manifest: `.pan/review/agent-pan-7512-review-e6b3ea62/context.json`\n- Branch / workspace: `feature/pan-7512`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7512` (PR #7518)\n- HEAD reviewed: e6b3ea62e2855c362dd1ecabd712a7d971493f95\n- Base / prior cycle SHA: merge base 68b55a40d589ab18ed418a89ce96a4d27b88b676 / none\n- Author replies, CodeRabbit and Semgrep findings: none in the manifest\n\n## Blocking Findings\n### [correctness] The answer survives an unclean restart that stopped the same session again — `src/dashboard/server/services/backend-restart-recovery.ts:897` (`seedRebootOffer`)\n- Severity: !\n- Classification / requirement scope: implementation defect that follows an incomplete line of the PRD; in_pr_scope (AC4, FR-1, D-1).\n- Requirement: AC4 says \"when a later backend loss, shutdown **or unclean restart** stops a further session **or the same session again**, then the snapshot returns no answered field\". The PRD's carry-over table says for `seedRebootOffer` \"the old ones, without the fresh items\". `fresh` there means \"not held by the offer\", so the table misses a held session that ran again. The PRD's own trap (\"a session that stopped again must be asked about again\") and AC4 decide.\n- Trigger and changed-code connection:\n  1. Session `a` is offered. A person presses Later, or starts a Resume run. The new code records and saves `answered: [\"a\"]`.\n  2. The dashboard page is closed. `a` runs again, through that run or by hand (CLI).\n  3. Only `offered()` removes a live session from the saved offer. It runs from `GET /api/backend-restart-recovery` and from the needs-you feed. The feed's 5 s check runs only while a page is connected (`retainNeedsYouWatch`, `ws-rpc.ts:674`; `watched-reads.ts` `retain`). Without a read, the file keeps `a` in `names` and in `answered`.\n  4. The host reboots or runs out of memory. At boot `adoptPersisted` loads both. The candidate scan finds `a`, but `freshConversations` leaves it out because it is held. `seedRebootOffer` returns at \"nothing fresh\" and the answer stands.\n- Expected: no `answered` field, and the dialog opens.\n- Observed: `answered: true`. No browser opens the dialog for work that the crash just interrupted.\n- Impact: the session still shows in Needs you and as Resume N, so nothing is lost. The dialog, which is the feature's way to ask, stays silent in every browser. Before this PR the mark was per browser, so another browser still asked. A Resume run that exhausts memory after the page was closed is the case this service's header warns about.\n- Evidence: isolated probe (scratch file outside the repo) with the real service and the test file's fakes: offer `a`, answer it, make it run again, boot with an unclean verdict and `a` as a candidate.\n\n  | Answer | Offer read while `a` ran | `answered` after the reboot |\n  |---|---|---|\n  | Later, then resumed by hand | no | `true` (wrong) |\n  | Resume run | no | `true` (wrong) |\n  | Later, then resumed by hand | yes | absent |\n  | Resume run | yes | absent |\n\n  `scanAgentsAtLoss` handles the same case for a backend loss: it deletes the answer before its `held.has` check.\n  Limit: this needs no offer read between the resume and the crash, and no other unanswered session in the new offer. With a page connected the window is about 5 s.\n- The new test `asks about reboot items that join a %s offer` asserts the wrong result: `seedRebootOffer(NOW, found('a'))` with `a` answered expects `answered: true`. A candidate conversation is one that was active, or ended at most 60 s before the crash (`conversationSkipReason`), so `found('a')` means that `a` stopped again.\n- Fix: in `seedRebootOffer`, remove every id in `found.conversations` and `found.agents` from the answers, held or not, before the \"nothing fresh\" return, and persist when that changed something. The offer may keep its `lostAt`. Correct the PRD table row and that test, and add a test that goes through the saved file and the boot.\n\n## Non-blocking Findings\n- `?` [correctness] `scanAgentsAtLoss` (`backend-restart-recovery.ts:432`) treats every found agent as having worked again. The scan's window is 10 minutes of transcript activity. An agent that a first Herdr loss stopped could be found again by a second loss within 10 minutes if its state was not yet `stopped` for 60 s, and would be asked about twice. Not reproduced; `agentSkipReason` drops agents recorded as stopped earlier. It errs towards asking.\n- No security or performance findings. `settledNames` now also reads the interrupted names per offer read; it looks up only the offered rows and their parents.\n\n## Coverage\n### Changed files (all 37)\n| File | Result |\n|---|---|\n| `server/services/backend-restart-recovery.ts` | reviewed; blocking finding |\n| `server/services/restart-recovery/offer-store.ts`, `shutdown-stopped.ts` | reviewed; the optional field is validated, `exceptIdle` uses the display root's settle reason |\n| `server/routes/backend-restart-recovery.ts` | reviewed; origin check, body validation, wake |\n| `server/route-scopes.ts`, `isolated-agent-fence.ts` | reviewed; `operate`, fenced |\n| `packages/contracts/src/backend-restart-recovery.ts`, `needs-you-decisions.ts`, `telemetry.ts` | reviewed |\n| `frontend/src/components/RestartRecoveryDialog.tsx`, `lib/restartRecoveryDialogStore.ts`, `lib/backendRestartRecovery.ts` | reviewed |\n| `frontend/src/App/topbar/ResumeOfferButton.tsx`, `lib/resumeOfferSummary.ts` | reviewed |\n| Server tests: service, routes, `shutdown-stopped`, `isolated-agent-fence`, `link-fence`; `tests/unit/lib/overdeck/no-loss-matrix.ts` | reviewed; one assertion is wrong (see above) |\n| Frontend tests: dialog, store, `ResumeOfferButton`, palette | reviewed |\n| Playwright specs pan-5803, pan-6011, pan-6884 | reviewed, not run |\n| `docs/DASHBOARD-ARCHITECTURE.md`, `docs/DASHBOARD-AUTH.md`, `docs/TELEMETRY.md`, `docs/TERMINAL-BACKENDS.md`, `features/safe-shutdown.mdx`, `reference/troubleshooting.mdx`, `changelog.d/pan-7512.md` | reviewed; \"an unclean restart follow[s] the same rule\" becomes true with the fix |\n| `.pan/drafts/PAN-7512.md` | reviewed; one table row needs the correction above |\n| `.pan/specs/…PAN-7512….xbrief.json`, `.pan/continues/PAN-7512.xbrief.json` | planning artifacts; criteria read through the manifest, no runtime effect |\n\n### Dimensions\n- Correctness: one blocker. Also traced: refused and concurrent starts, the merge into an existing capture, a second shutdown, the dialog's open and close effect, and Later's mark, post, refetch and forget order.\n- Security: the new route has the same origin check, scope and fences as its siblings.\n- Performance: no new polling. The wake refreshes one feed, and only while a page watches.\n- Requirements and UX: below.\n\n### Acceptance criteria\n| # | Status | Evidence |\n|---|---|---|\n| 1 Later route | met | route and service tests |\n| 2 Survives a dashboard restart | met | service tests through the saved offer; `isOffer` |\n| 3 Started and refused run | met | service tests |\n| 4 Stopped again is asked again | **unmet** | backend loss and shutdown are correct; unclean restart fails, see the probe |\n| 5 Settled or closed leaves the offer | met | service and `shutdown-stopped` tests |\n| 6 Idle only opens no dialog | met | dialog tests |\n| 7 Closes when interrupted work leaves | met | dialog tests |\n| 8 Two browsers | met by unit tests and code trace | `answered` is part of the feed's change key; the real-server spec was not run here |\n| 9 Later posts, mark on failure | met | dialog tests |\n| 10 Texts | met | dialog tests; `features/safe-shutdown.mdx` |\n| 11 \"Resume 2\", nothing for idle alone | met | `ResumeOfferButton` tests |\n| 12 Progress of an idle-only run | met | `ResumeOfferButton` tests |\n| 13 Palette opens for idle alone | met | palette test |\n\nNon-goals: no violation found.\n\n## Verification\n- Root Vitest, 5 named files (service, routes, `shutdown-stopped`, both fence tests): 162 passed.\n- Frontend Vitest, 4 named files (dialog, store, top bar, palette): 58 passed.\n- `npm run lint:effect-diagnostics` on this HEAD: passed, 217 known findings, none new.\n- Isolated probe for AC4: results in the table above.\n- Playwright specs: not run here, unverified.\n- CI and the verification gate were still running when read; type-check, build and the full suite are unverified, not failed. No failed check was listed.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7512/.pan/review/agent-pan-7512-review-e6b3ea62/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7512 -m \"Fixed review issues\"`"
+    }
+  ]
+}

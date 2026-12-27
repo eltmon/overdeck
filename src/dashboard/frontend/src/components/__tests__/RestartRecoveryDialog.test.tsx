@@ -1,6 +1,6 @@
 /**
- * PAN-5803 WI-11: the restart-recovery dialog. Opens once per unseen
- * incident, groups by project, posts the selection, and switches its footer
+ * PAN-5803 WI-11: the restart-recovery dialog. Opens by itself for interrupted
+ * work nobody answered for (PAN-7512), groups by project, posts the selection, and switches its footer
  * for a running and a finished Resume all. fetch is stubbed; GETs answer the
  * snapshot under test and POSTs are recorded.
  */
@@ -80,7 +80,128 @@ function renderHost(snapshot: BackendRestartRecoverySnapshot = current) {
 const dialog = () => screen.getByRole('dialog');
 const groupNames = () => screen.getAllByTestId('restart-recovery-group').map((group) => group.querySelector('span[class*="groupName"]')?.textContent);
 
-describe('opening once per incident', () => {
+const ALL_INTERRUPTED = { conversations: ['flywheel', 'cal', 'twitch', 'restic'], agents: ['agent-pan-5802'] };
+const IDLE = [{ name: 'idle-a', title: 'Idle A', session: 'conv-idle-a', projectKey: 'overdeck', projectName: 'Overdeck' }];
+const PALETTE = 'Reopen it with Review restart recovery… in the command palette.';
+
+/** Deliver a new snapshot to the mounted host, as a push would. */
+async function push(client: QueryClient, snapshot: BackendRestartRecoverySnapshot) {
+  current = snapshot;
+  await act(async () => {
+    client.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, snapshot);
+    // React Query notifies its observers in a later macrotask.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+const openByPerson = () => act(() => useRestartRecoveryDialogStore.getState().openDialog());
+
+describe('when it opens and closes by itself (PAN-7512)', () => {
+  it('does not open for idle conversations alone, but openDialog does', async () => {
+    renderHost(offer({ cause: 'shutdown', conversations: [], agents: [], idle: IDLE }));
+    await act(async () => {});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    openByPerson();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Idle A' })).toBeInTheDocument();
+  });
+
+  it('opens for interrupted and idle together', async () => {
+    renderHost(offer({ cause: 'shutdown', idle: IDLE }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('closes when the interrupted work left the offer, and does not open for what remains', async () => {
+    const client = renderHost(offer({ cause: 'shutdown', idle: IDLE }));
+    await screen.findByRole('dialog');
+    await push(client, offer({ cause: 'shutdown', conversations: [], agents: [], idle: IDLE }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(useRestartRecoveryDialogStore.getState().open).toBe(false);
+  });
+
+  it('does not open for an offer answered in another browser', async () => {
+    renderHost(offer({ answered: true }));
+    await act(async () => {});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('closes when another browser answers, if it opened by itself', async () => {
+    const client = renderHost();
+    await screen.findByRole('dialog');
+    await push(client, offer({ answered: true }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(posts).toEqual([]);
+  });
+
+  it.each([
+    ['after a click on a checkbox', async () => userEvent.click(screen.getByRole('checkbox', { name: 'Flywheel' }))],
+    ['after openDialog', async () => openByPerson()],
+  ])('stays open %s', async (_name, touch) => {
+    const client = renderHost();
+    await screen.findByRole('dialog');
+    await touch();
+    await push(client, offer({ answered: true }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('keeps the dialog that shows its own run', async () => {
+    const client = renderHost();
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Resume all 5' }));
+    await push(client, offer({ answered: true }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+});
+
+describe('where the texts say a session is found (PAN-7512)', () => {
+  const hint = () => dialog().querySelector('p[class*="hint"]')?.textContent;
+  const titles = () => [screen.getByRole('button', { name: 'Later' }).title, screen.getByRole('button', { name: 'Close, decide later' }).title];
+  const PRESSURE = 'One at a time. Before each resume Overdeck waits until memory and CPU pressure allow it. ';
+
+  it('names Needs you and the top bar for interrupted work', async () => {
+    renderHost();
+    await screen.findByRole('dialog');
+    expect(hint()).toBe(`${PRESSURE}Unchecked items stay in Needs you.`);
+    expect(titles()).toEqual(['Close the dialog. Reopen it from Resume… in the top bar.', 'Close. Reopen it from Resume… in the top bar.']);
+    expect(screen.getByRole('button', { name: 'Resume none' })).toHaveAttribute('title', 'Drop the offer. Nothing resumes.');
+  });
+
+  it('names both places with idle ones beside interrupted work', async () => {
+    renderHost(offer({ cause: 'shutdown', idle: IDLE }));
+    await screen.findByRole('dialog');
+    expect(hint()).toBe(`${PRESSURE}Unchecked items stay in Needs you, idle ones only in the conversation list.`);
+  });
+
+  it('names the conversation list and the command palette for idle ones alone, and posts no later', async () => {
+    renderHost(offer({ cause: 'shutdown', conversations: [], agents: [], idle: IDLE }));
+    openByPerson();
+    await screen.findByRole('dialog');
+    expect(hint()).toBe(`${PRESSURE}Unchecked conversations stay in the conversation list.`);
+    expect(titles()).toEqual([`Close the dialog. ${PALETTE}`, `Close. ${PALETTE}`]);
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }));
+    expect(toastFn).toHaveBeenCalledWith(`Closed. ${PALETTE}`);
+    expect(posts).toEqual([]);
+    expect(isIncidentSeen(`shutdown:${LOST_AT}`)).toBe(false);
+  });
+
+  it('says where the rest of a finished run stays', async () => {
+    const base = offer();
+    // The failed item is still offered, so the dialog opens on the run's results.
+    renderHost(offer({
+      cause: 'shutdown',
+      conversations: base.conversations,
+      agents: [],
+      idle: IDLE,
+      answered: true,
+      run: { state: 'done', startedAt: LOST_AT, finishedAt: LOST_AT, current: null, waitingForPressure: false, results: [{ name: 'flywheel', outcome: 'failed' }], conversations: base.conversations.slice(0, 1), agents: [] },
+    }));
+    openByPerson();
+    await screen.findByRole('dialog');
+    expect(screen.getByTestId('restart-recovery-runline')).toHaveTextContent('3 not selected stay in Needs you. 1 idle stay in the conversation list.');
+  });
+});
+
+describe('opening for a new incident', () => {
   it('opens for an unseen incident', async () => {
     renderHost();
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -141,6 +262,39 @@ describe('grouping and selection', () => {
   });
 });
 
+describe('Later (PAN-7512)', () => {
+  it('posts later for the interrupted work and leaves no mark once the server answered', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') return new Response(JSON.stringify(current), { status: 200 });
+      posts.push({ path: String(input), body: JSON.parse(String(init.body)) });
+      current = offer({ cause: 'shutdown', idle: IDLE, answered: true });
+      return new Response(JSON.stringify({ answered: true }), { status: 200 });
+    }));
+    const client = renderHost(offer({ cause: 'shutdown', idle: IDLE }));
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(toastFn).toHaveBeenCalledWith('Closed. Reopen it from Resume… in the top bar.');
+    await waitFor(() => expect(client.getQueryData<BackendRestartRecoverySnapshot>(BACKEND_RESTART_RECOVERY_QUERY_KEY)?.answered).toBe(true));
+    await waitFor(() => expect(window.localStorage.getItem(SEEN_INCIDENT_STORAGE_KEY)).toBeNull());
+    expect(posts).toEqual([{ path: '/api/backend-restart-recovery/later', body: ALL_INTERRUPTED }]);
+  });
+
+  it('keeps the mark when the server refuses', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') return new Response(JSON.stringify(current), { status: 200 });
+      posts.push({ path: String(input), body: undefined });
+      return new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 });
+    }));
+    renderHost();
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    await act(async () => {});
+    expect(isIncidentSeen(`reboot:${LOST_AT}`)).toBe(true);
+  });
+});
+
 describe('offer actions', () => {
   it('posts the selected ids from the primary button', async () => {
     renderHost();
@@ -152,7 +306,8 @@ describe('offer actions', () => {
       path: '/api/backend-restart-recovery/resume-all',
       body: { conversations: ['flywheel', 'cal', 'restic'], agents: ['agent-pan-5802'] },
     });
-    expect(isIncidentSeen(`reboot:${LOST_AT}`)).toBe(true);
+    // The server keeps the answer of a started run.
+    expect(isIncidentSeen(`reboot:${LOST_AT}`)).toBe(false);
   });
 
   it('Enter resumes the selection', async () => {
@@ -164,13 +319,13 @@ describe('offer actions', () => {
     expect(posts[0]!.body).toEqual({ conversations: ['cal', 'twitch', 'restic'], agents: ['agent-pan-5802'] });
   });
 
-  it('Later closes, marks the incident seen and posts nothing', async () => {
+  it('Later closes and marks the incident seen', async () => {
     renderHost();
     await screen.findByRole('dialog');
     await userEvent.click(screen.getByRole('button', { name: 'Later' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // The stubbed server never says `answered`, so the mark stays.
     expect(isIncidentSeen(`reboot:${LOST_AT}`)).toBe(true);
-    expect(posts).toEqual([]);
     expect(toastFn).toHaveBeenCalledWith('Closed. Reopen it from Resume… in the top bar.');
   });
 
@@ -179,7 +334,7 @@ describe('offer actions', () => {
     await screen.findByRole('dialog');
     fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Flywheel' }), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(posts).toEqual([]);
+    await waitFor(() => expect(posts).toEqual([{ path: '/api/backend-restart-recovery/later', body: ALL_INTERRUPTED }]));
   });
 
   it('Resume none posts dismiss', async () => {
@@ -188,6 +343,7 @@ describe('offer actions', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Resume none' }));
     await waitFor(() => expect(posts).toEqual([{ path: '/api/backend-restart-recovery/dismiss', body: undefined }]));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(toastFn).toHaveBeenCalledWith('Offer dropped. Nothing was resumed.');
   });
 });
 
@@ -231,6 +387,7 @@ describe('idle conversations a shutdown stopped (PAN-6884)', () => {
 
   it('posts checked idle conversations under idle, and keeps them across a reopen', async () => {
     renderHost(shutdownOffer({ conversations: [], agents: [] }));
+    openByPerson();
     await screen.findByRole('dialog');
     expect(screen.getByRole('button', { name: /Resume 0 selected/ })).toBeDisabled();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select all in Idle conversations' }));

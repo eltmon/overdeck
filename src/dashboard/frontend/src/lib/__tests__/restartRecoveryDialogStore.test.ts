@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { postBackendRestartRecovery } from '../backendRestartRecovery';
 import {
   deselectedFor,
+  forgetIncidentSeen,
   incidentIdOf,
   isIncidentSeen,
   markIncidentSeen,
@@ -40,6 +41,44 @@ describe('incident helpers', () => {
   });
 });
 
+describe('forgetIncidentSeen (PAN-7512)', () => {
+  it('removes the mark only when it names this incident', () => {
+    markIncidentSeen('reboot:T1');
+    forgetIncidentSeen('reboot:T2');
+    forgetIncidentSeen(null);
+    expect(isIncidentSeen('reboot:T1')).toBe(true);
+    forgetIncidentSeen('reboot:T1');
+    expect(window.localStorage.getItem(SEEN_INCIDENT_STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe('a dialog that opened by itself (PAN-7512)', () => {
+  const state = () => useRestartRecoveryDialogStore.getState();
+
+  it('is marked so until a person opens it, checks something or keeps it', () => {
+    state().openByItself();
+    expect([state().open, state().byItself]).toEqual([true, true]);
+    for (const act of [
+      () => state().openDialog(),
+      () => state().keepOpen(),
+      () => state().setDeselected('reboot:T1', new Set()),
+      () => state().setIdleSelected('reboot:T1', new Set()),
+      () => state().close(),
+    ]) {
+      state().close();
+      state().openByItself();
+      act();
+      expect(state().byItself).toBe(false);
+    }
+  });
+
+  it('does not take over a dialog that is open already', () => {
+    state().openDialog();
+    state().openByItself();
+    expect([state().open, state().byItself]).toEqual([true, false]);
+  });
+});
+
 describe('dialog store', () => {
   it('opens and closes', () => {
     useRestartRecoveryDialogStore.getState().openDialog();
@@ -68,6 +107,17 @@ describe('postBackendRestartRecovery', () => {
     vi.stubGlobal('fetch', fetchMock);
     expect(await postBackendRestartRecovery('resume-all', { conversations: ['a'], agents: [] })).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith('/api/backend-restart-recovery/resume-all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversations: ['a'], agents: [] }),
+    });
+  });
+
+  it('sends the selection for later (PAN-7512)', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await postBackendRestartRecovery('later', { conversations: ['a'], agents: [] });
+    expect(fetchMock).toHaveBeenCalledWith('/api/backend-restart-recovery/later', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ conversations: ['a'], agents: [] }),
