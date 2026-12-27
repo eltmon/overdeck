@@ -107,6 +107,31 @@ describe('activity feed projection', () => {
     expect(store.queryByType('activity.feed_row')).toEqual([]);
   });
 
+  const question = { questionId: 'q1', question: 'Which one?', options: ['Yes', 'No'] };
+
+  it('a question that was stuck before the change is gone after a start', async () => {
+    const store = makeStore();
+    append(store, journal('PAN-1', 'operator.decision-requested', NOW - 2 * HOUR, question));
+    append(store, journal('PAN-1', 'verification.started', NOW - HOUR));
+
+    const rows = await (await start(store)).rows();
+
+    expect(rows).toMatchObject([{ key: 'issue:PAN-1', stage: 'in-review', needsYou: false }]);
+  });
+
+  it('a verification that ends a question sends the row', async () => {
+    const store = makeStore();
+    append(store, journal('PAN-1', 'review.requested', NOW - 2 * HOUR));
+    append(store, journal('PAN-1', 'operator.decision-requested', NOW - HOUR, question));
+    const changes = feedRowEvents(store);
+    await start(store);
+
+    append(store, journal('PAN-1', 'verification.started'));
+
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({ key: 'issue:PAN-1', row: { stage: 'in-review', needsYou: false } });
+  });
+
   it('folds more stored rows of one type than the query default returns', async () => {
     const store = makeStore();
     append(store, { type: 'activity.entry', timestamp: iso(NOW - HOUR), payload: { id: 'disk-alert:/', source: 'cloister', level: 'warn', message: 'Disk is low', audience: 'feed' } });

@@ -3253,7 +3253,10 @@ because groups depend on the time and the selected project:
   clears it. An agent's permission request also leaves at its `agent.stopped`; a request row
   stored after that stop never shows. A failed resume leaves when the agent's next resume reports
   under the same id (`agentResumeFailureId`). A new work agent clears only its own failed resume,
-  not its reviewer's (PAN-6848, PAN-6854).
+  not its reviewer's (PAN-6848, PAN-6854). Which question is open follows the rule of
+  `packages/contracts/src/operator-decision.ts`, the same one `pan ask` and the answer dialog use
+  (PAN-7594): an answer, a withdrawal, a later verification or a newer question ends it. A merge
+  ends only a question asked after a refused merge and keeps a question about something else.
 
   **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
   of its session says that its turn ended. A `claude` that the agent starts from its own shell

@@ -1,0 +1,299 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T13:25:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7594: Needs you keeps a question that is already settled, and nobody can remove it",
+    "updated": "2026-12-27T13:30:00.151Z"
+  },
+  "plan": {
+    "id": "pan-7594",
+    "title": "Needs you keeps a question that is already settled, and nobody can remove it",
+    "status": "running",
+    "uid": "95501e33-a334-468e-bfc7-f16c1e94fc63",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T13:25:00Z",
+    "updated": "2026-12-27T13:30:00.151Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7594",
+        "label": "PAN-7594",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "needs-you",
+      "activity-feed",
+      "pan-ask"
+    ],
+    "narratives": {
+      "Problem": "The Activity feed ends an agent's blocking question by other rules than the rest of Overdeck, so \"Needs you\" keeps a settled question that nobody can answer or withdraw.",
+      "Proposal": "Move the one clearing rule into packages/contracts, use it in the lib and in the feed fold, and let pan ask list show the same open question.",
+      "NonGoals": "- No change to what ends a question in deriveOpenOperatorDecision, and no looser check of a request\n- No new button, command, setting or feature flag to dismiss a question\n- No migration and no change to stored events or journals\n- No repair for journal entries that never reached the event store, and none for a refused merge older than the 7 days the store keeps\n- No change to how cancel, close and reset clear a feed row, or to the derived attention of a closed issue\n- No change to the non-blocking questions (pan ask --title) or to GET /api/questions"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The rule of the lib wins, including its strict check of a request",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "pan ask list also shows the open blocking question",
+        "rationale": "PRD D-5: the issue names it as a surface that must agree"
+      },
+      {
+        "summary": "Cancel, close and reset keep clearing the feed's question outside the shared rule",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The promise is the same answer for the same entries; lost deliveries stay out of scope",
+        "rationale": "PRD D-6: the cause of a lost delivery is another defect and needs its own issue"
+      },
+      {
+        "summary": "The history text of an entry that did not write the row's sentence comes from JOURNAL_TEXT",
+        "rationale": "PRD WI-2: without it, keeping an epic's question would label the merge with the question"
+      }
+    ],
+    "items": [
+      {
+        "id": "one-rule",
+        "title": "One rule decides which question is open, for the lib and the Activity feed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T13:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7594",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/operator-decision.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/activity-feed.ts",
+            "packages/contracts/src/__tests__/activity-feed.test.ts",
+            "packages/contracts/src/__tests__/fixtures/activity-24h-sample.json",
+            "src/lib/cloister/operator-decision.ts",
+            "src/lib/cloister/__tests__/operator-decision-parity.test.ts",
+            "src/dashboard/server/services/__tests__/activity-feed-projection.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7594.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/operator-decision-parity.test.ts src/lib/cloister/__tests__/operator-decision.test.ts src/lib/overdeck/__tests__/derived-merge-refusal.test.ts src/dashboard/server/services/__tests__/activity-feed-projection.test.ts packages/contracts/src/__tests__/activity-feed.test.ts packages/contracts/src/__tests__/activity-feed-sample.test.ts",
+            "npm run build:contracts:incremental",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "contracts build and typecheck complete without errors",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "acJustification": "Five criteria name behaviors of one inseparable rule change; the sixth covers the documentation of that rule, which review can only check when it is named."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7594.md: move the clearing rule into contracts as a step function and let the lib and the feed fold both use it."
+        },
+        "items": [
+          {
+            "id": "one-rule.ac1",
+            "title": "Given one table of journals (open, answered, withdrawn, an answer to another id, a verification from working and while in review, a newer question, a newer question withdrawn, a request without options, the journal of PAN-7428), when each is read by readOpenOperatorDecision and folded by createActivityFeedFold, then both return the same question or both return none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-rule.ac2",
+            "title": "Given a merge was refused and a question was asked after that, when merge.completed follows, then both readers return no open question, also when the issue had already merged once before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-rule.ac3",
+            "title": "Given an open question that was not asked after a refused merge, when merge.completed follows, then both readers still return it and the feed row still has needsYou true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-rule.ac4",
+            "title": "Given an event store that already holds a question and a later verification.started, when the feed projection starts, then it returns no needs-you row for that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-rule.ac5",
+            "title": "Given a running projection with an issue in review and an open question, when verification.started is appended, then the store emits one activity.feed_row for the issue with needsYou false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-rule.ac6",
+            "title": "Given the section \"Operator decisions\" of docs/PIPELINE-GATES.md, when a reader opens it, then it shows where the rule is, that a merge ends only a question asked after a refused merge, and that the Activity feed reads the same rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-text",
+        "title": "The issue history keeps the question and says what ended it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T13:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7594",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/activity-feed.ts",
+            "packages/contracts/src/__tests__/activity-feed.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/activity-feed.test.ts"
+          ],
+          "expected_outputs": [
+            "activity-feed.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7594.md: buildIssueTimeline uses the row's sentence only for the entry that sentence is about."
+        },
+        "items": [
+          {
+            "id": "history-text.ac1",
+            "title": "Given a question that was answered or was ended by a verification while in review, when buildIssueTimeline reads the events, then it returns the item with the question's text and an ending item \"The question was answered.\" or \"Verification started.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-text.ac2",
+            "title": "Given a merge of a part while a question about something else is open, when buildIssueTimeline reads the events, then the merge entry returns stage merged with the text \"Merge completed.\" and not the question's text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ask-list",
+        "title": "pan ask list also shows the open blocking question",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T13:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7594",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/operator-decision.ts",
+            "src/lib/cloister/__tests__/operator-decision.test.ts",
+            "src/cli/commands/ask-question.ts",
+            "src/cli/commands/__tests__/ask-question.test.ts",
+            "cli/pipeline-commands.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/operator-decision.test.ts src/cli/commands/__tests__/ask-question.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7594.md: list the open blocking questions from the journal after the non-blocking ones."
+        },
+        "items": [
+          {
+            "id": "ask-list.ac1",
+            "title": "Given an agent with an open pan ask <issue> question, when it runs pan ask list, then the output renders a line with the question's od- id, its text, the issue and the withdraw command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-list.ac2",
+            "title": "Given agents A and B with an open question each, when A runs pan ask list, then it returns only A's; when it runs without OVERDECK_AGENT_ID, then it returns both, oldest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-list.ac3",
+            "title": "Given neither an open blocking nor an open non-blocking question, when pan ask list runs, then it prints \"No open questions.\"; with either kind open, it prints the question and not that sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-list.ac4",
+            "title": "Given the page cli/pipeline-commands.mdx, when a reader opens the pan ask list paragraph, then it renders that the list shows both kinds, and those of all agents in a terminal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-rule",
+        "to": "history-text",
+        "type": "blocks"
+      },
+      {
+        "from": "one-rule",
+        "to": "ask-list",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 380 lines. The folders are many because one rule is read by the contracts, the lib, the server and the CLI, and each has its tests and its page of documentation; two rules at the same time is the defect itself, so the change cannot ship in parts.",
+      "canonicalFilename": "2026-12-27-PAN-7594-needs-you-keeps-a-question-that-is-already-settled-and-nobody-can-remove-it.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

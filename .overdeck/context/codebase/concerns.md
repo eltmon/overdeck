@@ -1293,4 +1293,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   meter (`conversation/context-usage.ts`, `latestAssistantUsage` in `parser.ts`) reads about double for that turn. The
   top-level `cache_creation` split covers only the first entry. `advisor_message` entries are in no total.
 
+- **A journal entry can miss the event store** (found planning PAN-7594) — `appendPipelineEntry` in a CLI process
+  forwards the entry to the dashboard with one HTTP request of at most 1 s and no retry (`src/lib/pipeline-notifier.ts`).
+  On 2026-12-27, 14 of 333 recent entries were missing, 13 of them from two issues within one hour; the cause is not
+  confirmed. The Activity feed folds the store, the issue state reads the journal, so the two can differ. Never treat a missing `pipeline.journal` event as proof that something did not happen.
+
 <!-- last-verified: 2026-11-04 -->

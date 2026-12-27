@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../exit.js', () => ({ exitCli: vi.fn(async () => {}) }));
 
+import type { OperatorDecision } from '../../../lib/cloister/operator-decision.js';
 import { exitCli } from '../../exit.js';
 import { askCommand } from '../ask.js';
 import { isQuestionForm, questionBody, runQuestionCommand } from '../ask-question.js';
@@ -13,7 +14,8 @@ function deps(status: number, body: unknown) {
   const call = vi.fn(async () => new Response(JSON.stringify(body), { status }));
   const log = vi.fn();
   const error = vi.fn();
-  return { call, log, error, env: { OVERDECK_AGENT_ID: 'conv-flywheel' } };
+  const openDecisions = vi.fn(async (): Promise<OperatorDecision[]> => []);
+  return { call, log, error, openDecisions, env: { OVERDECK_AGENT_ID: 'conv-flywheel' } };
 }
 
 describe('isQuestionForm', () => {
@@ -86,5 +88,34 @@ describe('runQuestionCommand', () => {
     ] });
     expect(await runQuestionCommand('list', undefined, {}, d)).toBe(0);
     expect(d.log.mock.calls.flat()).toEqual(['q-1  open  Mine?']);
+  });
+
+  const blocking: OperatorDecision = {
+    questionId: 'od-1a2b3c4d',
+    issueId: 'PAN-1148',
+    agentId: 'agent-pan-1148',
+    question: 'Keep the old\nendpoint?',
+    options: ['Keep', 'Drop'],
+    askedAt: '2026-12-27T00:00:00Z',
+  };
+  const line = 'od-1a2b3c4d  open  Keep the old endpoint?  (PAN-1148 waits for the answer; pan ask PAN-1148 --withdraw takes it back)';
+
+  it('lists an open blocking question after the others', async () => {
+    const d = deps(200, { questions: [{ id: 'q-1', askerId: 'flywheel', title: 'Mine?', status: 'open', answer: null }] });
+    d.openDecisions.mockResolvedValue([blocking]);
+    expect(await runQuestionCommand('list', undefined, {}, d)).toBe(0);
+    expect(d.openDecisions).toHaveBeenCalledWith('conv-flywheel');
+    expect(d.log.mock.calls.flat()).toEqual(['q-1  open  Mine?', line]);
+  });
+
+  it('says that nothing is open only when both lists are empty', async () => {
+    const none = deps(200, { questions: [] });
+    await runQuestionCommand('list', undefined, {}, none);
+    expect(none.log.mock.calls.flat()).toEqual(['No open questions.']);
+
+    const onlyBlocking = deps(200, { questions: [] });
+    onlyBlocking.openDecisions.mockResolvedValue([blocking]);
+    await runQuestionCommand('list', undefined, {}, onlyBlocking);
+    expect(onlyBlocking.log.mock.calls.flat()).toEqual([line]);
   });
 });

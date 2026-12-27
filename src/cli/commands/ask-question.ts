@@ -4,8 +4,10 @@
  * These questions do not stop the agent. The dashboard stores the question and
  * shows it as a card; the operator's choice arrives as a normal message in the
  * conversation that asked. `pan ask <issue> "<question>"` (`ask.ts`) is the
- * other kind: a pipeline agent that cannot go on without the answer.
+ * other kind: a pipeline agent that cannot go on without the answer. `list` shows
+ * both kinds (PAN-7594); the blocking ones come from the pipeline journals.
  */
+import type { OperatorDecision } from '../../lib/cloister/operator-decision.js'
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js'
 
 /** Between a choice's label and what happens when it is picked. */
@@ -26,6 +28,13 @@ export interface QuestionDeps {
   env?: NodeJS.ProcessEnv
   log?: (message: string) => void
   error?: (message: string) => void
+  openDecisions?: (agentId?: string) => Promise<OperatorDecision[]>
+}
+
+/** Loaded on demand: `isolated-forward.ts` imports this file at every start of the CLI. */
+async function readOpenDecisions(agentId?: string): Promise<OperatorDecision[]> {
+  const { listOpenOperatorDecisions } = await import('../../lib/cloister/operator-decision.js')
+  return listOpenOperatorDecisions(agentId)
 }
 
 /** True for the forms this file handles. Also read by `isolated-forward.ts`: they run with the agent's own token. */
@@ -88,8 +97,12 @@ export async function runQuestionCommand(
       if (!response.ok) return fail(await errorText(response))
       const { questions } = await response.json() as { questions: ListedQuestion[] }
       const own = questions.filter((q) => !from || q.askerId === from || `conv-${q.askerId}` === from)
-      if (own.length === 0) log('No open questions.')
+      const blocking = await (deps.openDecisions ?? readOpenDecisions)(from)
+      if (own.length === 0 && blocking.length === 0) log('No open questions.')
       for (const q of own) log(`${q.id}  ${q.status === 'open' ? 'open' : `answered: ${q.answer}`}  ${q.title}`)
+      for (const d of blocking) {
+        log(`${d.questionId}  open  ${d.question.replace(/\s+/g, ' ')}  (${d.issueId} waits for the answer; pan ask ${d.issueId} --withdraw takes it back)`)
+      }
       return 0
     }
     if (verb === 'resolve') {
