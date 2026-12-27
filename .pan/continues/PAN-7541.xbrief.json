@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7541",
   "created": "2026-12-27T14:03:10Z",
-  "updated": "2026-12-27T14:03:10Z",
+  "updated": "2026-12-27T14:26:32.954Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -47,61 +47,80 @@
   ],
   "items": {
     "write": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "write.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "write.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "write.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "write.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "write.ac5": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "reopen": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "reopen.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "reopen.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "reopen.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "merge": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "merge.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "merge.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "merge.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "merge.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "merge.ac5": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "words": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "words.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     },
     "words.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T14:26:32.954Z"
     }
   }
 }
