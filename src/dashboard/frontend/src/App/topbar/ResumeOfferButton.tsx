@@ -1,6 +1,7 @@
 /**
  * The top bar's Resume control (PAN-6011): shown while the restart-recovery
- * offer stands or a run is in progress, the same rule as the Needs-you row.
+ * offer stands or a run is in progress. Its dot asks for a person only while
+ * interrupted work is offered, as the Needs-you row does (PAN-7478).
  * Click opens the restart-recovery dialog (offer, or the Running view during
  * a run). Aggregate chrome like NeedsYouIndicator: a leaf, never moved into
  * AppChrome.
@@ -78,7 +79,7 @@ export function ResumeOfferButton() {
       <span
         aria-hidden="true"
         data-testid="topbar-resume-offer-dot"
-        className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'bg-state-live' : 'bg-state-needs-you'}`}
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'bg-state-live' : summary.offered > 0 ? 'bg-state-needs-you' : 'bg-state-waiting'}`}
       />
       {text}
     </button>
