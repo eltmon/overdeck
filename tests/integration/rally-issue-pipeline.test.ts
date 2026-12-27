@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { eventually } from '../helpers/eventually.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -365,7 +366,7 @@ it('US100 and DE100 go from the workspace to the merge without meeting each othe
   forge.duringMerge = async (url) => { if (url === prOf('US100').url) meanwhile = await triggerMerge('DE100'); };
   expect(await triggerMerge('US100')).toMatchObject({ success: true, outcome: 'merged' });
   expect(meanwhile).toMatchObject({ success: true, outcome: 'queued', message: expect.stringContaining('waiting for US100') });
-  await vi.waitFor(() => expect(prOf('DE100').state).toBe('MERGED'), { timeout: 60_000, interval: 100 });
+  await eventually(() => expect(prOf('DE100').state).toBe('MERGED'));
 
   for (const issueId of ISSUES) expect(await derived(issueId)).toMatchObject({ state: 'merged', pr: { url: prOf(issueId).url } });
   await git(shop, 'fetch', '-q', 'origin');
