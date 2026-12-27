@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7687",
   "created": "2026-12-27T23:09:52.279Z",
-  "updated": "2026-12-27T23:28:41.764Z",
+  "updated": "2026-12-27T23:28:42.498Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "book-links.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T23:28:41.764Z"
+    },
+    "pictures-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7687",
+      "claimedAt": "2026-12-27T23:28:42.497Z"
     }
   }
 }
