@@ -31,7 +31,7 @@ export interface QuestionRow {
   /** What probably keeps that promise. It is always a guess. */
   readonly later?: QuestionAnswer & { readonly isNew: boolean }
   /** What the agent asked back and nobody answered yet, and the text that asks it. */
-  readonly waits?: { readonly question: string; readonly messageId: string; readonly position: number }
+  readonly waits?: { readonly question: string; readonly messageId: string; readonly position: number; readonly at: string }
   /** `part`: the heading matches nothing in the message. `shared`: one answer to several messages, without a word of this one. */
   readonly doubt?: "part" | "shared"
 }

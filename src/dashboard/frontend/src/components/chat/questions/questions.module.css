@@ -1,0 +1,244 @@
+/* PAN-7670: "My questions" lies over the timeline, so the text never moves. */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  container-type: inline-size;
+  pointer-events: none;
+}
+
+.layer > * {
+  pointer-events: auto;
+}
+
+.list {
+  position: absolute;
+  top: 10px;
+  left: 36px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100% - 42px));
+  max-height: calc(100% - 20px);
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-floating);
+}
+
+.list:focus {
+  outline: none;
+}
+
+@container (max-width: 480px) {
+  .list {
+    left: 6px;
+    right: 6px;
+    width: auto;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.muted,
+.counts {
+  color: var(--muted-foreground);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.filter {
+  padding: 2px 9px;
+  color: var(--muted-foreground);
+  border-radius: 5px;
+}
+
+.filter:hover {
+  color: var(--foreground);
+}
+
+.filter[aria-pressed='true'] {
+  color: var(--selection-foreground, var(--foreground));
+  background: var(--selection, var(--accent));
+}
+
+.rows {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.row {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.row:hover {
+  background: var(--accent);
+}
+
+.row[data-part='true'] {
+  padding-left: 28px;
+}
+
+.main {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.question {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.row[data-new='true'] .question {
+  font-weight: 600;
+}
+
+.square {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: var(--primary);
+}
+
+.square[data-waits='true'] {
+  background: var(--warning);
+}
+
+.time {
+  flex: none;
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.answer {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 2px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+}
+
+.note {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted-foreground);
+}
+
+.later,
+.waits {
+  display: block;
+  margin-top: 3px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.later {
+  color: var(--primary-ink);
+}
+
+.waits {
+  color: var(--state-needs-you-foreground);
+}
+
+.later:hover,
+.waits:hover {
+  text-decoration: underline;
+}
+
+.empty {
+  padding: 14px;
+  color: var(--muted-foreground);
+}
+
+.more {
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  color: var(--primary-ink);
+}
+
+.filter:focus-visible,
+.main:focus-visible,
+.later:focus-visible,
+.waits:focus-visible,
+.more:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.answerLine {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  font-size: 13px;
+  color: var(--foreground);
+  background: var(--popover);
+  border-bottom: 1px solid var(--border);
+}
+
+.answerTo {
+  flex: 1;
+  min-width: 0;
+  max-width: 760px;
+  margin: 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close {
+  flex: none;
+  padding: 2px;
+  color: var(--muted-foreground);
+}
+
+.close:hover {
+  color: var(--foreground);
+}

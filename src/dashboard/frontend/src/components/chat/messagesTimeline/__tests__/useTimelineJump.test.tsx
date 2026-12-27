@@ -76,6 +76,22 @@ describe('useTimelineJump (PAN-7204)', () => {
     });
   });
 
+  describe('a place without a row of its own, such as a tool call (PAN-7670)', () => {
+    const request = (nonce: number): TimelineJumpRequest => ({ nonce, messageId: 'tool', isPlace: true, key: [at(5), 0, 0, 'tool'] });
+
+    it('lands on the last row before it, also when nothing follows', () => {
+      expect(setup({ request: request(1), rows: [row(1), row(4), row(7)], hasOlder: true }).land.mock.calls).toEqual([[1, 'row-4']]);
+      expect(setup({ request: request(1), rows: [row(1), row(4)] }).land.mock.calls).toEqual([[1, 'row-4']]);
+    });
+
+    it('prefers the message itself, and loads older rows when its place is not loaded', () => {
+      expect(setup({ request: { ...request(1), messageId: 'm1' }, rows: [row(1), row(4)] }).land.mock.calls).toEqual([[0, 'row-1']]);
+      const { land, loadOlderUntil } = setup({ request: request(1), rows: [row(8)], hasOlder: true });
+      expect(land).not.toHaveBeenCalled();
+      expect(loadOlderUntil).toHaveBeenCalledWith({ messageId: 'tool', key: [at(5), 0, 0, 'tool'], isPlace: true });
+    });
+  });
+
   it('follows only the second of two jumps', async () => {
     const { hook, land, settle, finish } = setup({ request: jump(1, 2), rows: [row(9)], hasOlder: true });
     hook.rerender({ request: jump(2, 9), rows: [row(9)], hasOlder: true });

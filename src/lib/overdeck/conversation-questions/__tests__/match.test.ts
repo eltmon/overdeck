@@ -70,7 +70,7 @@ describe('the real day', () => {
     expect(rowsAt('17:09:53', '17:10:12')).toEqual([expect.objectContaining({
       id: 'm-17:09:53', label: 'What is the status of overdeck slack integration?', isNew: false,
       answer: expect.objectContaining({ at: at('17:10:12'), sentence: 'The Slack integration is about a quarter built, and nobody can use it yet.' }),
-      waits: { question, messageId: 'a-17:10:12', position: expect.any(Number) },
+      waits: { question, messageId: 'a-17:10:12', position: expect.any(Number), at: expect.stringContaining('17:10:12') },
     })]);
     expect(rowsAt('17:09:53', '22:25:14')[0]!.waits?.question).toBe(question);
     expect(rowsAt('17:09:53', '22:25:34')[0]!.waits).toBeUndefined();
@@ -178,7 +178,7 @@ describe('a question back', () => {
   const chat = (count: number) => Array.from({ length: count }, (_, index) => [`+ Topic ${index} looks odd today`, '- Noted.']).flat();
 
   it('waits, and a reply ends that', () => {
-    expect(rows(ASK)[0]!.waits).toEqual({ question: 'Should I delete the old folder first?', messageId: 'm1', position: 100 });
+    expect(rows(ASK)[0]!.waits).toEqual({ question: 'Should I delete the old folder first?', messageId: 'm1', position: 100, at: expect.any(String) });
     expect(rows([...ASK, '+ sure'])[0]!.waits).toBeUndefined();
     expect(rows([...ASK, '+ I need no old folder, so delete it'])[0]!.waits).toBeUndefined();
     expect(rows([...ASK, '+ Yeah I think we would prefer to paint the garage in green'])[0]!.waits).toBeDefined();
@@ -210,7 +210,7 @@ describe('a question back', () => {
     const place = (index: number) => ({ messageId: `m${index}`, position: index * 100, at: rest[index - 1]!.at });
     const ask: ConversationFact = { ...place(1), kind: 'ask', question: 'Which color?', toolId: 't1' };
     const settled: ConversationFact = { ...place(2), kind: 'settled', toolId: 't1' };
-    expect(matchQuestions([first!, ask])).toEqual([expect.objectContaining({ answer: null, waits: { question: 'Which color?', messageId: 'm1', position: 100 } })]);
+    expect(matchQuestions([first!, ask])).toEqual([expect.objectContaining({ answer: null, waits: { question: 'Which color?', messageId: 'm1', position: 100, at: expect.any(String) } })]);
     const done = matchQuestions([first!, ask, settled, rest[2]!]);
     expect(done[0]!.waits).toBeUndefined();
     expect(done[0]!.answer?.messageId).toBe('m3');

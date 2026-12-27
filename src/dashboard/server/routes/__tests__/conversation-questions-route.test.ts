@@ -86,7 +86,7 @@ describe('GET /api/conversations/:name/questions', () => {
       expect.objectContaining({
         id: 'u1', position: 0, label: 'Why is the disk slow?', isNew: false,
         answer: { messageId: 'a1', position: expect.any(Number), at: '2026-12-27T10:00:05.000Z', sentence: 'The disk is almost full now.' },
-        waits: { question: 'Shall I clean it up?', messageId: 'a1', position: expect.any(Number) },
+        waits: { question: 'Shall I clean it up?', messageId: 'a1', position: expect.any(Number), at: '2026-12-27T10:00:05.000Z' },
       }),
       expect.objectContaining({ id: 'u3', answer: null }),
     ]);

@@ -35,6 +35,7 @@ import { useConversationViewRequest } from '../../lib/conversationViewRequest';
 import { ConversationHeader } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
+import { ConversationQuestionsProvider } from './questions/ConversationQuestions';
 import { ConversationChangesScope, useConversationChangesContext } from './conversationChanges/ConversationChangesScope';
 import { turnChangesByAnchor } from './messagesTimeline/turnChanges';
 import { BookmarksDrawer } from './bookmarks/BookmarksDrawer';
@@ -381,6 +382,11 @@ export function ConversationPanel({
     onViewModeChange?.(mode);
   }, [onViewModeChange, conversation.name]);
 
+  const showMessages = () => { // PAN-7670: "My questions" lies over them.
+    clearSubagent();
+    if (viewMode === 'terminal') handleViewMode('conversation');
+  };
+
   // Per-conversation UI state (client-only, localStorage). Embedded agent
   // panes pass controlled props from their own header toggle; when absent
   // (standalone conversation view) the internal hook is authoritative.
@@ -417,7 +423,7 @@ export function ConversationPanel({
   const { color: statusColor, label: statusLabel, hollow: statusHollow } = conversationHeaderStatus(conversation, { forking: isForkingHeader, spawning: isSpawningHeader, failed: isForkFailedHeader || isSpawnFailed });
   const machineState = conversationMachineState(conversation); // PAN-4650: which machine runs it (D-6 title bar states)
   return (
-    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationChangesScope conversation={conversation}><div
+    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationQuestionsProvider conversationName={conversation.name} agentId={agentId} messages={headerMessages} isWorking={isWorking} onOpen={showMessages}><ConversationChangesScope conversation={conversation}><div
       ref={panelRootRef}
       className={styles.conversationTerminal}
       data-conversation-panel=""
@@ -555,7 +561,7 @@ export function ConversationPanel({
           }}
         />
       )}
-    </div></ConversationChangesScope></ConversationBookmarksProvider></ConversationPullRequestProvider>
+    </div></ConversationChangesScope></ConversationQuestionsProvider></ConversationBookmarksProvider></ConversationPullRequestProvider>
   );
 }
 

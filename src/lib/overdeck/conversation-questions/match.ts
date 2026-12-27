@@ -227,7 +227,7 @@ class Matcher {
 function rowsOf(question: Question, isNew: (answer: Place) => boolean): QuestionRow[] {
   const { place, label, answer, back } = question;
   const waits = back && back.closedAt === undefined
-    ? { question: back.question, messageId: back.place.messageId, position: back.place.position }
+    ? { question: back.question, ...back.place }
     : undefined;
   if (!answer) return [{ id: place.messageId, ...place, label, answer: null, isNew: false, ...(waits ? { waits } : {}) }];
   // A section names a part only in the text that split the message.

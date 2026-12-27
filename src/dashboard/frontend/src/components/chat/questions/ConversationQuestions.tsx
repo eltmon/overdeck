@@ -1,0 +1,198 @@
+/**
+ * "My questions" of one conversation (PAN-7670): the rows of the server, whether the list is open and on which
+ * filter, and the jump to an answer. Mounted once per ConversationPanel, beside the bookmarks.
+ *
+ * The timeline reads only the jump, from a context of its own, so the list draws no message again.
+ */
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { countQuestions, isNewQuestion, type ConversationQuestions, type QuestionRow, type TimelineKey } from '@overdeck/contracts';
+import { fetchWithTimeout } from '../../../lib/apiFetch';
+import type { ChatMessage } from '../chat-types';
+import type { TimelineJumpRequest, TimelineJumpState } from '../messagesTimeline/useTimelineJump';
+
+export type QuestionsFilter = 'all' | 'new' | 'waits';
+/** `message`: a message of several parts. Its answer is the start of the text that has them. */
+export type QuestionTarget = 'answer' | 'message' | 'later' | 'waits';
+
+export interface QuestionsJump {
+  request: TimelineJumpRequest & { key: TimelineKey };
+  row: QuestionRow;
+  target: QuestionTarget;
+  /** Null when it goes to the message itself, because nothing answers it yet. */
+  answerTo: string | null;
+  /** The part to show, by its heading. */
+  heading?: string;
+  /** Null until the timeline answered. */
+  state: TimelineJumpState | null;
+}
+
+export interface ConversationQuestionsValue {
+  conversationName: string;
+  /** Oldest first. */
+  rows: readonly QuestionRow[];
+  tracksSeen: boolean;
+  counts: { fresh: number; waiting: number };
+  isOpen: boolean;
+  filter: QuestionsFilter;
+  /** The rows that were new when **New** was chosen. They stay in it, also when they were seen meanwhile. */
+  keptNew: ReadonlySet<string>;
+  open: (filter?: QuestionsFilter, keptNew?: ReadonlySet<string>) => void;
+  /** Escape gives the focus back to the button. */
+  close: (options?: { returnFocus: boolean }) => void;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  jump: QuestionsJump | null;
+  jumpTo: (row: QuestionRow, target: QuestionTarget) => void;
+  /** Takes the "Answer to" line away. */
+  endJump: () => void;
+}
+
+interface QuestionsJumpValue {
+  request: TimelineJumpRequest | null;
+  settle: (nonce: number, state: TimelineJumpState) => void;
+}
+
+const ConversationQuestionsContext = createContext<ConversationQuestionsValue | null>(null);
+const QuestionsJumpContext = createContext<QuestionsJumpValue | null>(null);
+
+export const useConversationQuestions = (): ConversationQuestionsValue | null => useContext(ConversationQuestionsContext);
+export const useQuestionsJump = (): QuestionsJumpValue | null => useContext(QuestionsJumpContext);
+
+/** Steps of one read. The server reads at most 64 MiB of a transcript in each. */
+const MAX_STEPS = 1000;
+const NO_ROWS: readonly QuestionRow[] = [];
+const NONE: ReadonlySet<string> = new Set();
+
+const isQuestions = (value: unknown): value is ConversationQuestions =>
+  typeof value === 'object' && value !== null && Array.isArray((value as { rows?: unknown }).rows);
+
+/** Null: this server, or the machine that has the conversation, does not know questions. */
+async function readQuestions(path: string, signal: AbortSignal): Promise<ConversationQuestions | null> {
+  for (let step = 0; step < MAX_STEPS; step += 1) {
+    const response = await fetchWithTimeout(path, { signal });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Failed to load the questions (${response.status})`);
+    const answer: unknown = await response.json();
+    if (!isQuestions(answer)) return null;
+    if (answer.complete) return answer;
+  }
+  throw new Error('The transcript could not be read to its end');
+}
+
+/** The newest message of the user side and the newest finished text, without rows that only the browser has. */
+function newestIds(messages: readonly ChatMessage[]): { user: string | null; finished: string | null } {
+  let user: string | null = null;
+  let finished: string | null = null;
+  for (let i = messages.length - 1; i >= 0 && (user === null || finished === null); i -= 1) {
+    const message = messages[i]!;
+    if (message.sequence === undefined) continue;
+    if (message.role === 'user') user ??= message.id;
+    else if (message.role === 'assistant' && message.completedAt && !message.streaming) finished ??= message.id;
+  }
+  return { user, finished };
+}
+
+function placeOf(row: QuestionRow, target: QuestionTarget): { messageId: string; position: number; at: string } {
+  if (target === 'later' && row.later) return row.later;
+  if (target === 'waits' && row.waits) return row.waits;
+  return row.answer ?? row;
+}
+
+export function ConversationQuestionsProvider({ conversationName, agentId, messages, isWorking, onOpen, children }: {
+  conversationName: string;
+  /** Set for the panel of an agent session. */
+  agentId?: string | undefined;
+  messages: readonly ChatMessage[];
+  isWorking: boolean;
+  /** The list lies over the messages: the panel shows them. */
+  onOpen: () => void;
+  children: ReactNode;
+}) {
+  const owner = agentId ?? conversationName;
+  const { user, finished } = newestIds(messages);
+  const { data, refetch } = useQuery({
+    queryKey: ['conversation-questions', agentId ? 'agent' : 'conversation', owner],
+    queryFn: ({ signal }) => readQuestions(
+      agentId ? `/api/agents/${encodeURIComponent(agentId)}/conversation/questions` : `/api/conversations/${encodeURIComponent(conversationName)}/questions`,
+      signal,
+    ),
+    enabled: user !== null || finished !== null,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: true,
+  });
+
+  // A new message, or a finished turn. While the agent works, its texts before tool calls answer nothing.
+  const askedRef = useRef<{ owner: string; user: string | null; finished: string | null } | null>(null);
+  useEffect(() => {
+    if (user === null && finished === null) return;
+    const asked = askedRef.current;
+    if (asked?.owner === owner && asked.user === user && (isWorking || asked.finished === finished)) return;
+    askedRef.current = { owner, user, finished };
+    // The first read of a conversation is the query's own.
+    if (asked?.owner === owner) void refetch();
+  }, [owner, user, finished, isWorking, refetch]);
+
+  const rows = data?.rows ?? NO_ROWS;
+  const counts = countQuestions(rows);
+  const [view, setView] = useState<{ owner: string; isOpen: boolean; filter: QuestionsFilter; keptNew: ReadonlySet<string> }>(
+    { owner, isOpen: false, filter: 'all', keptNew: NONE });
+  const [jump, setJump] = useState<QuestionsJump | null>(null);
+  // The panel stays mounted when another conversation is chosen.
+  if (view.owner !== owner) {
+    setView({ owner, isOpen: false, filter: 'all', keptNew: NONE });
+    setJump(null);
+  }
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const nonceRef = useRef(0);
+
+  const close = (options?: { returnFocus: boolean }) => {
+    setView((previous) => ({ ...previous, isOpen: false }));
+    if (options?.returnFocus) buttonRef.current?.focus({ preventScroll: true });
+  };
+  const settle = (nonce: number, state: TimelineJumpState) => {
+    if (nonce !== nonceRef.current) return;
+    setJump((previous) => (previous?.request.nonce === nonce ? { ...previous, state } : previous));
+    if (state === 'found') close({ returnFocus: true });
+  };
+
+  const value: ConversationQuestionsValue = {
+    conversationName,
+    rows,
+    tracksSeen: data?.tracksSeen ?? false,
+    counts,
+    isOpen: view.isOpen,
+    filter: view.filter,
+    keptNew: view.keptNew,
+    open: (filter = view.filter, keptNew) => {
+      if (!view.isOpen) {
+        onOpen();
+        // The note about an answer that is gone belongs to the list that showed it.
+        setJump((previous) => (previous?.state === 'missing' ? null : previous));
+      }
+      setView({ owner, isOpen: true, filter, keptNew: keptNew ?? new Set(rows.filter(isNewQuestion).map((row) => row.id)) });
+    },
+    close,
+    buttonRef,
+    jump,
+    jumpTo: (row, target) => {
+      nonceRef.current += 1;
+      const { messageId, position, at } = placeOf(row, target);
+      setJump({
+        request: { nonce: nonceRef.current, messageId, key: [at, position, 0, messageId], ...(target === 'waits' ? { isPlace: true } : {}) },
+        row,
+        target,
+        answerTo: messageId === row.messageId ? null : target === 'message' ? row.label : row.part?.heading ?? row.label,
+        ...(target === 'answer' && row.part ? { heading: row.part.heading } : {}),
+        state: null,
+      });
+    },
+    endJump: () => setJump(null),
+  };
+  return (
+    <ConversationQuestionsContext.Provider value={value}>
+      <QuestionsJumpContext.Provider value={{ request: jump?.request ?? null, settle }}>{children}</QuestionsJumpContext.Provider>
+    </ConversationQuestionsContext.Provider>
+  );
+}
