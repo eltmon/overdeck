@@ -31,6 +31,7 @@ let budget: GitHubBudget;
 let source: GitHubStateSource;
 /** What reached GitHub. */
 let sent: string[];
+let interest: InterestSet;
 
 /** The door that the real `graphql` and `rest` have. */
 const through = <T>(what: string, answer: () => T): Promise<T> => gitHubNetworkCall({ caller: 'github-state', write: false }, async () => {
@@ -44,11 +45,14 @@ function start(overrides: Partial<GitHubStateReaderDeps> = {}): void {
     graphql: (query) => through(query.startsWith('query Checks') ? 'checks' : 'pulse', () => github.answerGraphql(query)),
     rest: ((request) => through(request.path, () => ({ status: 200, ...github.answerRest(request.repo, request.path) }))) as GitHubStateReaderDeps['rest'],
     readCi: async (repo, _branch, rest) => { await rest({ repo, path: `repos/${repo}/actions/runs` }); },
-    interest: async () => new Set(), // Nobody follows them, so their checks are not read yet.
+    // Nobody else follows them, so their checks are not read yet.
+    interest: async (repository) => new Set(interest.heldNumbers(repository)),
+    heldPullRequests: (repository) => interest.heldNumbers(repository), heldRepositories: async () => interest.heldRepositories(),
     ...overrides,
   });
   const existing = { readPr: async () => null, readCi: async () => null, findIssuePr: async () => null, onChange: () => () => undefined, holdInterest: () => () => undefined };
-  source = storeSource(world.store, new InterestSet(), world.reader, existing, async (_key, _row, snapshot) => snapshot);
+  interest.onHold = (repository) => void world.reader.interestChanged(repository);
+  source = storeSource(world.store, interest, world.reader, existing, async (_key, _row, snapshot) => snapshot);
 }
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -59,14 +63,14 @@ async function useUpAllPlaces(): Promise<void> {
 }
 
 /** Over HTTP, as an agent asks. */
-async function get(path: string): Promise<{ status: number; body: unknown }> {
+async function get(path: string, meanwhile: () => Promise<unknown> = () => pass(TRIGGER_SPACING_MS)): Promise<{ status: number; body: unknown }> {
   const layer = makeGitHubStateRouteLayer({
     source, isPeer: () => false, isIsolated: () => false, isRegistered: async () => true, defaultBranch: () => 'main', noReviewComing: async () => null,
     localState: async ({ refresh }) => { await world.reader.refresh(typeof refresh === 'string' ? refresh : undefined); return 'off'; },
   });
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost/api/github/${path}`));
   const answer = Effect.runPromise(Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(layer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request))));
-  await pass(TRIGGER_SPACING_MS);
+  await meanwhile();
   const { status, body } = await answer;
   return { status, body: JSON.parse(new TextDecoder().decode((body as unknown as { body: Uint8Array }).body)) as unknown };
 }
@@ -77,6 +81,7 @@ beforeEach(() => {
   resetBreakersForTests(() => 0.5);
   resetNetworkCallsForTests();
   sent = [];
+  interest = new InterestSet();
   budget = new GitHubBudget({ startedAt: START, enforced: true, log: () => undefined });
   setGitHubBudgetDoor(budget);
   github = new SimulatedGitHub();
@@ -136,5 +141,55 @@ describe('what an agent asks for, with every place of the budget used (PAN-7552)
     expect(world.store.checksFreshness('o/r', 'sha-7')?.complete).toBe(true);
     expect(marks.length).toBeGreaterThan(1);
     expect(marks).not.toContain(true);
+  });
+
+  it('what a wait needs after its first read, until the wait ends (PAN-7557)', async () => {
+    const running = { ...check('test'), status: 'in_progress', conclusion: null as unknown as string };
+    github.add('o/r', { prs: [{ number: 7 }], checks: { 'sha-7': [running] } });
+    start();
+    await pass(SECOND);
+    await useUpAllPlaces();
+    const wait = () => get('pull-requests/o/r/7/wait?until=checks', () => pass(50 * SECOND));
+    expect(await wait()).toMatchObject({ body: { status: 'pending' } });
+    github.repositories.get('o/r')!.checks['sha-7'] = [check('test')];
+    expect(await wait()).toMatchObject({ body: { status: 'done', reason: 'checks-green' } });
+    const { deliberate } = budget.report();
+    await pass(120 * SECOND);
+    expect(budget.report()).toMatchObject({ automatic: 20, deliberate });
+  });
+
+  it('the runs that a wait for CI needs, and nothing for a hold that nobody asked for (PAN-7557)', async () => {
+    start({ ciUnsettled: () => ({ running: true, unidentified: false }) });
+    const release = world.reader.hold('o/r');
+    await pass(SECOND);
+    await useUpAllPlaces();
+    await pass(90 * SECOND);
+    expect(sent).toEqual(['pulse']);
+    release();
+    const runs = () => sent.filter((what) => what.includes('/actions/')).length;
+    for (let i = 0; i < 2; i += 1) await get('ci/o/r/wait', () => pass(50 * SECOND));
+    expect(runs()).toBeGreaterThan(1);
+  });
+
+  it('the full list that a first answer needs (PAN-7557)', async () => {
+    github.add('o/r', { prs: Array.from({ length: 31 }, (_, index) => ({ number: index + 1 })), checks: { 'sha-1': [check('test')] } });
+    await useUpAllPlaces();
+    start();
+    await pass(SECOND);
+    expect(await get('pull-requests/o/r/1')).toMatchObject({ status: 200, body: { headSha: 'sha-1' } });
+    expect(sent.map((what) => what.split('?')[0])).toEqual(['pulse', 'repos/o/r/pulls', 'checks']);
+  });
+
+  it('the retry of a read that failed (PAN-7557)', async () => {
+    let fails = true;
+    start({ readCi: async (repo, _branch, rest) => { await rest({ repo, path: `repos/${repo}/actions/runs` }); if (fails) throw new Error('HTTP 502'); } });
+    await pass(SECOND);
+    await useUpAllPlaces();
+    void world.reader.refresh('o/r');
+    await pass(TRIGGER_SPACING_MS);
+    await get('ci/o/r', () => pass(SECOND));
+    fails = false;
+    await pass(60 * SECOND);
+    expect(sent.filter((what) => what.includes('/actions/'))).toHaveLength(2);
   });
 });

@@ -25,17 +25,17 @@ import { hostOutage, onHostReachabilityChange } from '../network/breaker.js';
 import { firstAnswerAsked, firstAnswerCame, firstAnswerFailed } from '../network/first-answer.js';
 import { asAsked, isDeliberate, withNetworkLane } from '../network/network-call.js';
 import { isLowData, onDataModeChange } from '../network/data-mode.js';
-import type { CheckRow } from '../ci/checks-rule.js';
 import { isOverBudget, messageOf, ReadPostponed, SpreadOut, untilOf } from './read-errors.js';
 import { askFirstChecks, COMMITS_PER_QUESTION } from './checks-batch.js';
 import { checksEtagKeys, listOpenPullRequests, MAX_LIST_PAGES, readCommitChecks, TOO_MANY_OPEN, type ListPage } from './detail-reads.js';
+import { Holds } from './holds.js';
 import { NO_ISSUES, type LocalAnswer, type LocalDefaultBranch, type LocalPullRequest } from './local-state.js';
 import type { GitHubReaderStatus, RepositoryView } from './local-view.js';
 import {
   askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, MAX_OPEN_PAGE, OPEN_PAGE_SPARE,
   type PulseAnswer, type PulseBranch, type PulsePullRequest, type PulseTarget, type Rollup,
 } from './pulse.js';
-import type { GitHubStateReaderDeps, ReaderLimit, ReaderUsage, RepoState, Task, Waiter } from './reader-state.js';
+import { isRunning, quietWait, type GitHubStateReaderDeps, type ReaderLimit, type ReaderUsage, type RepoState, type Task, type Waiter } from './reader-state.js';
 import { confirmedAtOf, type SavedChecks, type SavedRepository, type SavedState } from './saved.js';
 import { factsFromRest, type PrRecord, type RestPullRequest } from './types.js';
 
@@ -91,16 +91,15 @@ const NO_LOGIN = /no gh login|HTTP 401/;
 /** Then the full size is tried again: GitHub may only have had a bad hour. */
 const BATCH_CUT_MS = 6 * HOUR;
 const backoff = (count: number): number => Math.min(FIRST_RETRY_MS * 2 ** (count - 1), MAX_RETRY_MS);
-/** 5, 10, 20, 40, then 60 minutes: what is read without a sign of change is read ever more rarely. Less half a minute, because no pulse is exactly on time. */
-const quietWait = (quiet: number): number => Math.min(PULSE_MS * 2 ** quiet, HOUR) - 30 * SECOND;
-const isRunning = (row: CheckRow): boolean => (row.status ? row.status !== 'completed' : ['pending', 'expected'].includes((row.state ?? '').toLowerCase()));
 
 export class GitHubStateReader {
   readonly #deps: GitHubStateReaderDeps;
   readonly #repos = new Map<string, RepoState>();
   readonly #saved: SavedState;
   readonly #savedAt: number | null;
-  readonly #holds = new Map<string, number>();
+  readonly #holds = new Holds();
+  /** `<repository> <task>` that a wait needs which somebody asked for (PAN-7557). */
+  readonly #askedHolds = new Holds();
   readonly #spent = new Map<ReaderLimit, number[]>();
   readonly #usage: ReaderUsage = { app: 0, user: 0, graphql: 0, notModified: 0 };
   readonly #listeners = new Set<(repositories: readonly string[]) => void>();
@@ -269,17 +268,14 @@ export class GitHubStateReader {
 
   /** Somebody waits on this repository until the returned function is called. */
   hold(repository: string): () => void {
-    const key = repository.toLowerCase();
-    this.#holds.set(key, (this.#holds.get(key) ?? 0) + 1);
+    const release = this.#holds.hold(repository.toLowerCase());
     this.wake();
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      const left = (this.#holds.get(key) ?? 1) - 1;
-      if (left > 0) this.#holds.set(key, left);
-      else this.#holds.delete(key);
-    };
+    return release;
+  }
+
+  /** Until the returned function is called, somebody who asked waits for this: its reads, and the pulses of the repository, are no looks. */
+  holdAsked(repository: string, key: 'ci' | `checks #${number}`): () => void {
+    return this.#askedHolds.hold(`${repository.toLowerCase()} ${key}`);
   }
 
   /** The interest set grew: what the new PR lacks is read without waiting for a pulse. */
@@ -312,9 +308,13 @@ export class GitHubStateReader {
 
   /** Whether a read cannot go out now. Overdeck's own limits do not hold what somebody asked for. */
   #isInVain(state: RepoState, key: string, asked: boolean, passesStart = asked): boolean {
+    this.#dropOwnLimit(state, key, asked, passesStart);
+    return this.#stopped || this.#refusedUntil(asked) > Date.now() || state.failures.has(key);
+  }
+
+  #dropOwnLimit(state: RepoState, key: string, asked: boolean, passesStart = asked): void {
     const failure = state.failures.get(key);
     if ((passesStart && failure?.spreadOut) || (asked && failure?.overBudget)) state.failures.delete(key);
-    return this.#stopped || this.#refusedUntil(asked) > Date.now() || state.failures.has(key);
   }
 
   /** Resolves when everything that is due now was tried. */
@@ -420,8 +420,21 @@ export class GitHubStateReader {
   /** When the next thing that somebody asked for can go out, also while the rest waits for the budget. */
   #nextAskedAt(): number {
     const times = [...this.#repos.values()].flatMap((state) => [...state.tasks.values()].flatMap((task) => (task.asked ? [task.at] : [])));
-    if (this.#waiters.some((waiter) => waiter.asked)) times.push(this.#triggerAt());
-    return Math.max(this.#refusedUntil(true), Math.min(...times));
+    return Math.max(this.#refusedUntil(true), Math.min(this.#askedPulseAt(), ...times));
+  }
+
+  /** When the next pulse is due that somebody who asked waits for. */
+  #askedPulseAt(): number {
+    const every = this.#waiters.some((waiter) => waiter.asked && waiter.repository === null) ? this.#triggerAt() : Infinity;
+    return Math.min(every, ...[...this.#repos.values()].filter((state) => this.#isAskedFor(state)).map((state) => this.#dueAt(state)));
+  }
+
+  /** `#held` is as old as the last run. A wait that began since then counts at once. */
+  #isWaitedOn = ({ repository }: RepoState): boolean => this.#held.has(repository) || this.#askedHolds.hasAny(`${repository} `);
+
+  #isAskedFor({ repository }: RepoState): boolean {
+    return this.#askedHolds.hasAny(`${repository} `)
+      || this.#waiters.some((waiter) => waiter.asked && (waiter.repository === null || waiter.repository === repository));
   }
 
   #triggerAt(): number {
@@ -438,7 +451,7 @@ export class GitHubStateReader {
   #dueAt(state: RepoState): number {
     if (state.askedAt === null) return this.#triggerAt();
     const spacing = isLowData() ? LOW_DATA_HELD_PULSE_MS : HELD_PULSE_MS;
-    const held = this.#held.has(state.repository) && !this.#deps.webhooksArrive(state.repository);
+    const held = this.#isWaitedOn(state) && !this.#deps.webhooksArrive(state.repository);
     return Math.min(
       held ? state.askedAt + (state.failure ? PULSE_MS : spacing) : Infinity,
       this.#followUpAt(state, spacing),
@@ -448,7 +461,7 @@ export class GitHubStateReader {
 
   /** Spaced over all repositories, so that many busy ones cost no more than one. */
   #followUpAt(state: RepoState, heldSpacing: number): number {
-    const waitedOn = this.#held.has(state.repository);
+    const waitedOn = this.#isWaitedOn(state);
     if (state.wantedAt === null || (!waitedOn && isLowData())) return Infinity;
     return Math.max(state.wantedAt, (this.#pulsedAt ?? 0) + (waitedOn ? heldSpacing : FOLLOW_UP_SPACING_MS));
   }
@@ -505,7 +518,7 @@ export class GitHubStateReader {
     if (this.#refusedUntil(true) > now) return false;
     /** The budget is used up: only what somebody asked for goes out. */
     const onlyAsked = this.#refusedUntil() > now;
-    const asked = this.#triggerAt() <= now && this.#waiters.some((waiter) => waiter.asked);
+    const asked = this.#askedPulseAt() <= now;
     const states = [...this.#repos.values()];
     const full = states.length > 0 && this.#fullDueAt() <= now;
     const due = full ? states : states.filter((state) => this.#dueAt(state) <= now);
@@ -620,9 +633,12 @@ export class GitHubStateReader {
       firstAnswerCame(GITHUB_HOST);
     }
     const asked = new Set(states.map((state) => state.repository));
-    this.#settleWaiters((waiter) => full || (waiter.repository !== null && asked.has(waiter.repository)));
+    this.#settleWaiters(({ repository }) => (repository === null ? full : asked.has(repository) && !this.#needsFirstList(this.#repos.get(repository))));
     this.#deps.store.sweep();
   }
+
+  /** GitHub listed only a part of its open pull requests, and nothing is known until the rest is read, which is next. */
+  #needsFirstList = (state: RepoState | undefined): boolean => state?.confirmedAt === null && (state.tasks.get('list')?.at ?? Infinity) <= Date.now();
 
   /** What was known stays, with its age; the repository only counts as not answered. */
   #failed(state: RepoState, reason: string): void {
@@ -697,7 +713,7 @@ export class GitHubStateReader {
       return null;
     }
     if (open.total > MAX_LIST_PAGES * 100) return TOO_MANY_OPEN;
-    this.#want(state, 'list', Date.now(), () => this.#list(state));
+    this.#want(state, 'list', Date.now(), () => this.#list(state), state.confirmedAt === null && this.#isAskedFor(state));
     return null;
   }
 
@@ -816,7 +832,9 @@ export class GitHubStateReader {
   }
 
   #want(state: RepoState, key: string, at: number, run: () => Promise<void>, asked = false): void {
-    state.tasks.set(key, { at: Math.max(at, state.failures.get(key)?.retryAt ?? 0), run, asked: asked || state.tasks.get(key)?.asked === true });
+    const forSomebody = asked || state.tasks.get(key)?.asked === true || this.#askedHolds.has(`${state.repository} ${key}`);
+    this.#dropOwnLimit(state, key, forSomebody);
+    state.tasks.set(key, { at: Math.max(at, state.failures.get(key)?.retryAt ?? 0), run, asked: forSomebody });
   }
 
   async #attempt(state: RepoState, key: string, task: Task): Promise<void> {
@@ -836,9 +854,11 @@ export class GitHubStateReader {
       state.failures.set(key, { count, message, retryAt, noAnswer: isNoAnswer(error), spreadOut: error instanceof SpreadOut, overBudget: isOverBudget(error) });
       if (key === 'list' && !(error instanceof ReadPostponed)) this.#failed(state, message);
       if (previous?.message !== message && !(error instanceof ReadPostponed) && !isNoAnswer(error)) console.warn(`[github-state] ${state.repository}: ${key} read failed: ${message}`);
-      if (!state.tasks.has(key)) state.tasks.set(key, { at: retryAt, run: task.run });
+      const planned = state.tasks.get(key) ?? { at: retryAt, run: task.run };
+      state.tasks.set(key, { ...planned, asked: planned.asked === true || task.asked === true });
     } finally {
       this.#forSomebody = false;
+      if (key === 'list') this.#settleWaiters((waiter) => waiter.repository === state.repository);
     }
   }
 

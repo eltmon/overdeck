@@ -1,0 +1,261 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T09:01:54Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7557: CodeRabbit follow-up for PAN-7552: a wait, a first list, a retry and a change of state are never looks"
+  },
+  "plan": {
+    "id": "pan-7557",
+    "title": "CodeRabbit follow-up for PAN-7552: a wait, a first list, a retry and a change of state are never looks",
+    "status": "running",
+    "uid": "35eb9431-a62b-4a5a-b900-c270edcb2025",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T09:01:54Z",
+    "updated": "2026-12-27T09:01:54Z",
+    "references": [
+      {
+        "uri": "pan-75577557",
+        "label": "PAN-7557",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75577436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "PAN-7552 sends the first read of an agent over the budget for looks. Four reads are still looks: what a wait needs after its first read, the full list that a repository with more than 30 open pull requests needs before its first answer, the retry of a read that somebody asked for, and the question whether an issue is closed after an event said that its state changed. With the limit on, a used-up budget would delay or refuse them.",
+      "Proposal": "The reader knows which reads a running wait of an agent needs, and marks them, and the pulse of that repository, until the wait ends. A first list is marked when somebody waits for the repository, and the refresh waits for it. A retry keeps the mark. The change of state opens the event clean-up.",
+      "NonGoals": "- The limit itself is PAN-7499.\n- A hold of the Deacon or of a watch marks nothing.\n- No read goes out sooner or more often than today while the budget has places.\n- The question for the checks of several commits that a refusal uses up is a note on PAN-7499."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "wait",
+        "title": "What a running wait needs is never a look",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:01:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7557",
+          "files_scope": [
+            "src/lib/github-state/holds.ts",
+            "src/lib/github-state/reader.ts",
+            "src/dashboard/server/services/github-wait/store-source.ts",
+            "src/dashboard/server/services/github-wait/__tests__/asked-reads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/github-wait/__tests__/asked-reads.test.ts src/lib/github-state/__tests__/reader.test.ts src/dashboard/server/services/github-wait/__tests__/store-source.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/holds.ts counts holds. reader.ts: holdAsked(repository, key) marks the tasks of that key and the pulses of that repository while it is held. store-source.ts holds it for a wait that somebody asked for."
+        },
+        "items": [
+          {
+            "id": "wait.ac1",
+            "title": "Given all places used and no webhooks, when the checks that an agent waits for end after its first read, then the wait answers them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait.ac2",
+            "title": "Given all places used and no webhooks, when the CI run that an agent waits for ends after its first read, then the reader asks for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait.ac3",
+            "title": "Given the wait has ended, when the next pulse is due, then that pulse is a look again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait.ac4",
+            "title": "Given a hold of the Deacon, when a pulse is due, then it is a look",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-and-retry",
+        "title": "A first list and a retry keep the mark",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:01:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7557",
+          "files_scope": [
+            "src/lib/github-state/reader.ts",
+            "src/dashboard/server/services/github-wait/__tests__/asked-reads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/github-wait/__tests__/asked-reads.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/reader.ts: #settleOpen marks the list of an unconfirmed repository when somebody asked for it, and a refresh of it ends after that list. #attempt plans a retry with the mark of the task that failed."
+        },
+        "items": [
+          {
+            "id": "list-and-retry.ac1",
+            "title": "Given all places used and a repository with 31 open pull requests that GitHub did not confirm yet, when an agent asks for one, then the list is read and the answer is that pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-and-retry.ac2",
+            "title": "Given all places used, when a read that somebody asked for fails with HTTP 502, then its retry is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "closed",
+        "title": "A change of state asks as clean-up",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:01:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7557",
+          "files_scope": [
+            "src/lib/cloister/service-reactive.ts",
+            "tests/unit/lib/cloister/guard-advancing-dispatch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/guard-advancing-dispatch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/service-reactive.ts: onIssueStateChange opens the event clean-up around its question whether the issue is closed."
+        },
+        "items": [
+          {
+            "id": "closed.ac1",
+            "title": "Given an event that an issue changed its state, when Overdeck asks whether it is closed, then the read belongs to clean-up and the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed.ac2",
+            "title": "Given that event, when the issue is closed, then no role is started, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:01:54Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7557",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7557.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/github-wait/__tests__/asked-reads.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: what a wait, a first list and a retry count as. changelog.d/pan-7557.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the reads of a running wait, then it finds that they are asked for until the wait ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7557.md, when a release is made, then it says that a running wait is not held back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wait",
+        "to": "list-and-retry",
+        "type": "blocks"
+      },
+      {
+        "from": "list-and-retry",
+        "to": "closed",
+        "type": "blocks"
+      },
+      {
+        "from": "closed",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

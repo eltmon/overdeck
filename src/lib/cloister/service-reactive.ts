@@ -14,6 +14,7 @@ import {
   decideAutonomousWorkDispatch,
   gatherAutonomousWorkDispatchInput,
 } from './autonomous-work-dispatch.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { isIssueClosed } from './issue-closed.js';
 import { shouldSkipDispatchAsMerged } from './merge-verification.js';
 import { externalReviewCheckout } from '../workspace-manager/issue-members.js';
@@ -220,7 +221,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
     return;
   }
 
-  if (await isIssueClosed(normalizedIssueId)) {
+  if (await withGitHubEvent('clean-up', normalizedIssueId, () => isIssueClosed(normalizedIssueId))) {
     const message = `${normalizedIssueId}: skipping ${role} dispatch — issue is closed`;
     console.log(`[cloister] ${message}`);
     emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message, issueId: normalizedIssueId });

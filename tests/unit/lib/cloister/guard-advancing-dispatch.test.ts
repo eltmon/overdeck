@@ -86,6 +86,12 @@ vi.mock('../../../../src/lib/cloister/issue-closed.js', () => ({
   isIssueClosed: vi.fn(async () => false),
 }));
 
+const closed = vi.hoisted(() => ({ answer: null as null | (() => boolean) }));
+vi.mock('../../../../src/lib/cloister/issue-closed.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../../src/lib/cloister/issue-closed.js')>();
+  return { ...original, isIssueClosed: async (issueId: string) => (closed.answer ? closed.answer() : original.isIssueClosed(issueId)) };
+});
+
 vi.mock('../../../../src/lib/activity-logger.js', () => ({
   emitActivityEntry: (...args: Parameters<typeof mockEmitActivityEntrySync>) => mockEmitActivityEntrySync(...args),
 }));
@@ -93,6 +99,7 @@ vi.mock('../../../../src/lib/activity-logger.js', () => ({
 import { beforeEach } from 'vitest';
 import { dispatchTestAgentAndNotify } from '../../../../src/lib/cloister/test-agent-queue.js';
 import { spawnReviewRoleForIssue } from '../../../../src/lib/cloister/review-agent.js';
+import { currentGitHubEvent } from '../../../../src/lib/github-quota/event.js';
 import { onIssueStateChange } from '../../../../src/lib/cloister/service.js';
 
 describe('guard-advancing-dispatch', () => {
@@ -155,6 +162,14 @@ describe('guard-advancing-dispatch', () => {
 
     expect(mockSpawnRun).toHaveBeenCalledWith('PAN-2420', 'review', expect.objectContaining({ workspace: '/tmp/workspace' }));
     expect(result.success).toBe(true);
+  });
+
+  it('service onIssueStateChange asks whether the issue is closed as clean-up, and starts no role when it is (PAN-7557)', async () => {
+    let event = '';
+    closed.answer = () => { event = `${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`; return true; };
+    await onIssueStateChange('pan-2420', 'in_progress').finally(() => { closed.answer = null; });
+    expect(event).toBe('clean-up PAN-2420');
+    expect(mockSpawnRun).not.toHaveBeenCalled();
   });
 
   it('service onIssueStateChange skips work-role spawnRun when the PR is already merged', async () => {
