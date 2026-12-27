@@ -1039,9 +1039,10 @@ export class IssueDataService {
   /**
    * PAN-7396: open or closed as the rows held now say, without waiting for a
    * tracker. An issue that no poll returns (closed long ago) is unknown at first,
-   * and is read in a batch in the background for the next question.
+   * and is read in a batch in the background for the next question, unless the
+   * caller must not cause a request to a tracker (`heldOnly`, PAN-7462).
    */
-  issueStates(issueIds: readonly string[]): Map<string, KnownIssueState> {
+  issueStates(issueIds: readonly string[], { heldOnly = false }: { heldOnly?: boolean } = {}): Map<string, KnownIssueState> {
     const wanted = new Set(issueIds.map((id) => id.trim().toUpperCase()));
     const states = new Map<string, KnownIssueState>([...wanted].map((id) => [id, 'unknown']));
     const polled = new Set<string>();
@@ -1056,7 +1057,7 @@ export class IssueDataService {
       polled.add(id);
       note(row, id);
     }
-    if (polled.size < wanted.size && this.started) void this.backfillIssues([...wanted].filter((id) => !polled.has(id))).catch(() => {});
+    if (!heldOnly && polled.size < wanted.size && this.started) void this.backfillIssues([...wanted].filter((id) => !polled.has(id))).catch(() => {});
     return states;
   }
 

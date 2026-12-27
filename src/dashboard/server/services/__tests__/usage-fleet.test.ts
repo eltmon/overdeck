@@ -42,7 +42,7 @@ function fakeLedger(rows: UsageRow[]): UsageLedger {
 function row(overrides: Partial<UsageRow>): UsageRow {
   return {
     hour: NOW - 2 * HOUR, provider: 'anthropic', model: 'claude-sonnet-4-6', issueId: 'PAN-1', agentId: 'agent-pan-1', sessionId: 's1',
-    accountKey: 'claude:native', storedPriced: true, cost: 1, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, count: 1,
+    accountKey: 'claude:native', storedPriced: true, advisor: false, cost: 1, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, cacheWriteUnknown: 0, count: 1,
     firstTs: NOW - 2 * HOUR, lastTs: NOW - 2 * HOUR, ...overrides,
   };
 }
@@ -95,6 +95,24 @@ describe('readFleetSpend', () => {
     expect(merged.heatmap).toEqual(self.heatmap);
     expect(fetchPeer).toHaveBeenCalledWith('env-desk', '/api/usage/spend?period=7d&providers=anthropic%2Copenai', expect.any(AbortSignal));
     expect(fetchPeer).not.toHaveBeenCalledWith('env-lab', expect.anything(), expect.anything());
+  });
+
+  it('keeps advisor rows apart and reads a peer without the PAN-7459 fields as false and 0', async () => {
+    const self = await spend([row({ cost: 2, cacheWriteUnknown: 5 }), row({ cost: 4, advisor: true })]);
+    const older = JSON.parse(JSON.stringify(await spend([row({ cost: 1, cacheWriteUnknown: 9 })]))) as UsageSpendAnswer;
+    delete (older.totals as Partial<UsageSpendAnswer['totals']>).unknownCacheWrite;
+    for (const bucket of [...older.series, ...older.breakdowns.bucket]) delete (bucket.total as Partial<typeof bucket.total>).unknownCacheWrite;
+    for (const model of older.breakdowns.model) delete (model as Partial<typeof model>).advisor;
+
+    const { merged } = await readFleetSpend(self, '7d', [], ['env-desk'], {
+      links: async () => LINKS, status: () => ({ state: 'online' }) as never, fetchPeer: async () => ({ status: 200, json: older }),
+    });
+
+    expect(merged.breakdowns.model.map((model) => [model.model, model.advisor, model.cost])).toEqual([
+      ['claude-sonnet-4-6', true, 4], ['claude-sonnet-4-6', false, 3],
+    ]);
+    expect(merged.totals.unknownCacheWrite).toBe(5);
+    expect(merged.series.reduce((sum, bucket) => sum + bucket.total.unknownCacheWrite, 0)).toBe(5);
   });
 
   it('marks a peer that never answers as error after 5 s and still resolves', async () => {

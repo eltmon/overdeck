@@ -58,6 +58,7 @@ import { deriveSessionPresence } from '../services/session-presence.js';
 import { getAgentRuntimeState, getAgentState } from '../../../lib/agents.js';
 import { enrichSessionsWithModelOrigin } from '../services/model-origin-enrich.js';
 import { getTmuxSessionName } from '../../../lib/cloister/specialists.js';
+import { idleBackgroundTaskCount } from './idle-background-tasks.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import type { ReviewerRoundMetadata } from './reviewer-tree.js';
 import {
@@ -303,6 +304,7 @@ async function collectSessionTreeNodes(
               : (state.status || 'completed'),
         ),
         presence,
+        runningBackgroundTaskCount: await idleBackgroundTaskCount(presence, state.harness, jsonlPath),
         awaitingInput: awaitingInput !== null,
         awaitingInputPrompt: awaitingInput?.prompt,
         awaitingInputReason: awaitingInput?.reason,

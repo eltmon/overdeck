@@ -12,7 +12,6 @@
  */
 
 import { homedir } from 'node:os';
-import { WebSocket } from 'ws';
 import { Effect } from 'effect';
 import * as pty from '@lydell/node-pty';
 import {
@@ -24,6 +23,7 @@ import {
   type PtyHub,
   type PtyHubListener,
 } from './pty-hub.js';
+import { closeTerminal } from './ws-terminal-close.js';
 import { buildTmuxArgs, capturePane, sessionExists, tmuxExecAsync } from '../../lib/tmux.js';
 import { buildChildEnvWithoutTmux } from '../../lib/child-env.js';
 import type { TerminalFrame } from '../../lib/terminal-backends/types.js';
@@ -66,9 +66,7 @@ export function attachHubPty(
   ptyProcess.onExit(() => {
     if (hubs.get(sessionName) === hub) hubs.delete(sessionName);
     for (const client of hub.clients) {
-      if (client.readyState === WebSocket.OPEN) {
-        client.close(1000, 'Session ended');
-      }
+      closeTerminal(client, sessionName, 1000, 'Session ended');
     }
     hub.clients.clear();
     hub.clientStates.clear();

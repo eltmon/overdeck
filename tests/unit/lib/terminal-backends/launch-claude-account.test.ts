@@ -148,6 +148,35 @@ describe('launchAgentPane env for Claude Code panes (ac2)', () => {
   });
 });
 
+describe('launchAgentPane advisor tool (PAN-7479)', () => {
+  it('does not let request.env turn the advisor on for a work pane', async () => {
+    const specs: StartAgentSpec[] = [];
+    await launchAgentPane({
+      issueId: 'PAN-1',
+      cwd: '/w/feature-pan-1',
+      agentId: 'agent-pan-1',
+      argv,
+      env: { CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '0' },
+      tokens: { issue: 'PAN-1', role: 'work', harness: 'claude-code', model: 'm' },
+    }, fakeBackend(specs));
+
+    expect(specs[0]?.env?.['CLAUDE_CODE_DISABLE_ADVISOR_TOOL']).toBe('1');
+  });
+
+  it('adds no advisor key to the Flywheel conversation pane', async () => {
+    const specs: StartAgentSpec[] = [];
+    await launchAgentPane({
+      cwd: '/w/conversations',
+      agentId: 'conv-flywheel',
+      argv,
+      env: {},
+      tokens: { role: 'conversation', harness: 'claude-code', model: 'm' },
+    }, fakeBackend(specs));
+
+    expect(specs[0]?.env).not.toHaveProperty('CLAUDE_CODE_DISABLE_ADVISOR_TOOL');
+  });
+});
+
 describe('launchAgentPane launch account stamp (WI-4)', () => {
   it('writes the stamp only after startAgent succeeds, for a claude-code launch (ac1)', async () => {
     // CodeRabbit (PAN-6352): stamping before startAgent let a duplicate-name

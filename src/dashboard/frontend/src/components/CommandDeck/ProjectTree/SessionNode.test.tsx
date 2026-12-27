@@ -258,8 +258,8 @@ describe('SessionNode', () => {
       />,
     );
 
-    // Redesign: no 'working' pill — the blue icon tile carries live state.
-    expect(screen.queryByText('working')).toBeNull();
+    // PAN-7454: a live row says what the session does, beside the blue icon tile.
+    expect(screen.getByText('working')).toHaveAttribute('title', expect.stringContaining('Current tool: Bash.'));
     expect(screen.getByText('Work').closest('button')?.querySelector('.sessionIconRunning')).toBeTruthy();
   });
 
@@ -343,7 +343,7 @@ describe('SessionNode', () => {
     expect(screen.getAllByText('View Terminal')).toHaveLength(2);
   });
 
-  it('renders no status pill for quietly-stopped sessions (PAN-1779)', () => {
+  it('says a stopped session ended, not its raw status', () => {
     render(
       <SessionNode
         session={makeSession({
@@ -354,9 +354,8 @@ describe('SessionNode', () => {
       />,
     );
 
-    // Redesign: idle/stopped rows stay quiet — only live, paused, or error
-    // states render a status pill.
     expect(screen.queryByText('stopped')).toBeNull();
+    expect(screen.getByText('ended')).toBeInTheDocument();
   });
 
   it('keeps Work and expandable Review status dots in the same grid slot', () => {
@@ -398,7 +397,7 @@ describe('SessionNode', () => {
       />,
     );
 
-    expect(screen.getByText('Ended unexpectedly')).toHaveAttribute(
+    expect(screen.getByText('ended unexpectedly')).toHaveAttribute(
       'title',
       expect.stringContaining('The session recorded an error before it ended.'),
     );

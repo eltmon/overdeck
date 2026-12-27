@@ -778,6 +778,8 @@ export const SessionNode = Schema.Struct({
   awaitingInputReason: Schema.optional(Schema.String),
   /** Which blocking surfaces are open — names the wait in the node's indicator. */
   pendingInputKinds: Schema.optional(Schema.Array(Schema.String)),
+  /** PAN-7454: background commands an idle live agent still has running. */
+  runningBackgroundTaskCount: Schema.optional(Schema.Number),
   roundMetadata: Schema.optional(ReviewerRoundMetadata),
   deliveryMethod: Schema.optional(Schema.Literals(['auto', 'channels', 'tmux', 'supervisor'])),
   // PAN-3917: the pause and troubled gates are gone with the agent mirror, and

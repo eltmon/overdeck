@@ -72,7 +72,8 @@ export const PTY_WS_HIGH_WATER_BYTES = 8 * 1024 * 1024;
 
 function closeBackloggedClient(client: WebSocket, backlog: number): void {
   // PAN-6439: dropping chunks would corrupt the client's xterm; closing makes XTerminal re-attach with a fresh snapshot.
-  console.warn(`[pty-hub] Closing a terminal client ${backlog} bytes behind (limit ${PTY_WS_HIGH_WATER_BYTES})`);
+  const sessionName = [...activePtyHubs].find(([, hub]) => hub.clients.has(client))?.[0] ?? '(unnamed)';
+  console.warn(`[pty-hub] Closing terminal for ${sessionName}: 1006 client is ${backlog} bytes behind (limit ${PTY_WS_HIGH_WATER_BYTES})`);
   client.terminate();
 }
 

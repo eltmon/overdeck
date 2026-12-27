@@ -28,6 +28,42 @@ export function setIssueStatesReader(reader: IssueStatesReader): () => void {
   return () => { if (localReader === reader) localReader = null; };
 }
 
+type MembershipReader = (issueId: string) => boolean | null | Promise<boolean | null>;
+let localMembershipReader: MembershipReader | null = null;
+
+/** The dashboard's own reader of the pipeline membership. Returns the function that takes it back. */
+export function setPipelineMembershipReader(reader: MembershipReader): () => void {
+  localMembershipReader = reader;
+  return () => { if (localMembershipReader === reader) localMembershipReader = null; };
+}
+
+async function askForMembership(issueId: string): Promise<boolean | null> {
+  if (process.env.VITEST) throw new Error('no pipeline membership reader registered');
+  const origin = internalDashboardOrigin();
+  const url = new URL('/api/issues/states', origin);
+  url.searchParams.set('ids', issueId);
+  url.searchParams.set('pipeline', '1');
+  const body = await withRequestLimit('pipeline membership', REQUEST_LIMIT_MS, async (signal) => {
+    const response = await fetch(url, { signal, headers: { ...dashboardAuthHeaders(), origin } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json() as { inPipeline?: Record<string, boolean> };
+  });
+  return body.inPipeline?.[issueId] ?? null;
+}
+
+/**
+ * PAN-7462: whether the dashboard holds the issue as in the pipeline. Null when
+ * it does not know, or cannot be asked. Never causes a request to a tracker or a forge.
+ */
+export async function readKnownPipelineMembership(rawIssueId: string): Promise<boolean | null> {
+  const issueId = rawIssueId.trim().toUpperCase();
+  try {
+    return await (localMembershipReader ?? askForMembership)(issueId);
+  } catch {
+    return null;
+  }
+}
+
 async function askDashboard(issueIds: readonly string[]): Promise<IssueStates> {
   // A test must not reach the dashboard of the machine it runs on.
   if (process.env.VITEST) throw new Error('no issue state reader registered');

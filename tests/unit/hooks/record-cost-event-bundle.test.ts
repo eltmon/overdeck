@@ -181,6 +181,29 @@ describe('built record-cost-event.js bundle', { timeout: 30_000 }, () => {
     }
   });
 
+  it('stores the row in a database that does not have the PAN-7459 columns yet', () => {
+    const { home, overdeckHome, dbPath, deployed } = scratchHome();
+    seedDatabase(dbPath);
+    const old = openDatabase(dbPath);
+    for (const column of ['cache_write_1h', 'context_tokens']) old.exec(`ALTER TABLE cost_events DROP COLUMN ${column}`);
+    old.close();
+    const transcript = join(home, 'transcript.jsonl');
+    writeFileSync(transcript, assistant('req-1', 'claude-opus-5-6', 10, 20) + '\n');
+
+    const result = runHook(home, overdeckHome, deployed, transcript);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toBe('');
+    const db = openDatabase(dbPath, { readOnly: true });
+    try {
+      expect(db.prepare('SELECT request_id, input, output, account_key FROM cost_events').all()).toEqual([
+        { request_id: 'req-1', input: 10, output: 20, account_key: 'claude:native' },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('never creates overdeck.db and keeps the JSONL line when the database does not exist', () => {
     const { home, overdeckHome, dbPath, deployed } = scratchHome();
     const transcript = join(home, 'transcript.jsonl');

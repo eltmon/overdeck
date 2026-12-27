@@ -9,7 +9,7 @@ export function spendAnswer(over: Partial<UsageSpendAnswer> = {}): UsageSpendAns
   const series = Array.from({ length: 30 }, (_, i) => ({
     start: today - (29 - i) * DAY,
     byProvider: { anthropic: { cost: 2 + i, tokens: 1000 * (i + 1) }, openai: { cost: 1, tokens: 500 } },
-    total: { cost: 3 + i, tokens: 1000 * (i + 1) + 500 },
+    total: { cost: 3 + i, tokens: 1000 * (i + 1) + 500, unknownCacheWrite: 0 },
   }));
   return {
     period: '30d',
@@ -24,6 +24,7 @@ export function spendAnswer(over: Partial<UsageSpendAnswer> = {}): UsageSpendAns
       unpricedShare: 0.021,
       cacheSavings: 12.5,
       planShare: 0.6,
+      unknownCacheWrite: 0,
     },
     series,
     shares: {
@@ -52,8 +53,8 @@ export function spendAnswer(over: Partial<UsageSpendAnswer> = {}): UsageSpendAns
     cache: { hit: 0.71, zeroCacheReadTurns: 3 },
     breakdowns: {
       model: [
-        { rank: 1, model: 'claude-sonnet-4-6', provider: 'anthropic', cost: 495, tokens: 400_000, share: 495 / 525, unpricedTokens: 0, unpriced: false, inferred: false, planShare: 1 },
-        { rank: 2, model: 'future-model-x', provider: 'custom', cost: 30, tokens: 70_000, share: 30 / 525, unpricedTokens: 9_870, unpriced: true, inferred: true, planShare: 0 },
+        { rank: 1, model: 'claude-sonnet-4-6', advisor: false, provider: 'anthropic', cost: 495, tokens: 400_000, share: 495 / 525, unpricedTokens: 0, unpriced: false, inferred: false, planShare: 1 },
+        { rank: 2, model: 'future-model-x', advisor: false, provider: 'custom', cost: 30, tokens: 70_000, share: 30 / 525, unpricedTokens: 9_870, unpriced: true, inferred: true, planShare: 0 },
       ],
       project: [
         { project: 'overdeck', cost: 400, tokens: 300_000, share: 400 / 525, weekCost: 120, planShare: 0.5, prefixes: ['PAN'] },

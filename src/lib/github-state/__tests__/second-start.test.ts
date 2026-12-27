@@ -1,8 +1,10 @@
 /**
  * PAN-7419: what a start costs when Overdeck ran before. The real reader over a
  * simulated GitHub, and the real close-out patrol, pipeline gather, CI watch and
- * CI refill, with a home of the measured shape: 11 repositories, 25 waiting
- * issues of which 11 are held, 5 open pull requests. Every read they send is counted.
+ * CI refill, with a home of the measured shape: 11 repositories, one of them without issues, 25 waiting
+ * issues, 5 open pull requests. Of the issues 11 are held, 9 are not live yet, 3 missed their Definition of Done and 2
+ * span two projects. Every read they send is counted. The patrol starts as the deacon starts it: once it is known what
+ * changed (PAN-7441).
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +18,12 @@ vi.mock('../../tracker-utils.js', async (original) => ({
 }));
 vi.mock('../../workspace-manager/issue-members.js', async (original) => ({
   ...(await original<typeof import('../../workspace-manager/issue-members.js')>()),
-  hasRegisteredMembers: () => false, adoptedHomePullRequest: () => null, reviewBranchFor: (id: string) => `feature/${id.toLowerCase()}`,
+  hasRegisteredMembers: (id: string) => /-12[34]$/.test(id),
+  resolveIssueMembers: () => [
+    { key: 'r1', isHome: true, config: { github_repo: 'acme/r1' }, entry: { key: 'r1' } },
+    { key: 'r2', isHome: false, config: { github_repo: 'acme/r2' }, entry: { key: 'r2' } },
+  ],
+  adoptedHomePullRequest: () => null, reviewBranchFor: (id: string) => `feature/${id.toLowerCase()}`,
 }));
 
 const membership = vi.hoisted(() => ({ ask: vi.fn(), askText: vi.fn() }));
@@ -29,7 +36,7 @@ import { readMainCiState } from '../../ci/red-main.js';
 import { closeOutChangeMark } from '../../cloister/auto-close-out-deps.js';
 import { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues, type AutoCloseOutDeps, type KeptCloseOut } from '../../cloister/auto-close-out-patrol.js';
 import { listClosedByReferenceIssues, resetClosedByReferenceForTests, type AutoCloseOutCandidate } from '../../cloister/closed-by-reference.js';
-import { listVerifyingOnMainIssues, resetVerifyingListingForTests } from '../../cloister/verifying-on-main-listing.js';
+import { type ListedIssue, listVerifyingOnMainIssues, resetVerifyingListingForTests } from '../../cloister/verifying-on-main-listing.js';
 import { KeptAnswers, type KeptName } from '../../kept-answers.js';
 import { setKnownClosedStore } from '../../known-closed-issues.js';
 import { NetworkPausedError } from '../../network/network-call.js';
@@ -38,19 +45,33 @@ import { createProjectCiFillState, fillAllProjectCi } from '../../overdeck/proje
 import { defaultGatherDeps, enableIssueStateCache, gatherProjectLensSignals, resetMergedHeadsSeenForTests } from '../../pipeline-membership-gather.js';
 import { keepMembershipAnswers, resetMembershipLocalForTests } from '../../pipeline-membership-local.js';
 import type { IssueLensSignals } from '../../pipeline-membership.js';
+import { holdForFirstAnswer, resetFirstAnswerForTests } from '../../network/first-answer.js';
+import { whenGitHubKnown } from '../local-state.js';
 import { startLocalReader } from './local-reader-world.js';
 import { SimulatedGitHub } from './simulated-github.js';
 
 const MINUTE = 60_000;
 const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
+const WITHOUT_ISSUES = 'acme/r11';
 /** 25 issues wait in the first repository; the first 11 are held. */
 const waiting = Array.from({ length: 25 }, (_, i) => ({ number: 100 + i, updatedAt: '2026-12-20T10:00:00Z' }));
-const isHeld = (issueId: string) => Number(issueId.split('-')[1]) < 111;
+const numberOf = (issueId: string) => Number(issueId.split('-')[1]);
+const isHeld = (issueId: string) => numberOf(issueId) < 111;
+const missesGate = (issueId: string) => numberOf(issueId) >= 120 && numberOf(issueId) < 123;
+const spansProjects = (issueId: string) => numberOf(issueId) >= 123;
+/** What the close-out, its list and its search send. */
+const CLOSE_OUT_READ = /^(merge|holds|labels-now|refusal|close|verifying|search) /;
+/** Enough passes for 25 issues, 3 in each. */
+const FIRST_LIFE = 50;
 
 let dir: string;
 let github: SimulatedGitHub;
 /** The repository of every read the consumers send, with what sent it. */
 let reads: string[];
+/** Answers GitHub's word on an issue right before it is closed. */
+let openNow: (issueId: string) => boolean;
+let gateMissed: (issueId: string) => boolean;
+let closed: string[];
 /** `cache.db`, by tracker and key. */
 let cache: Map<string, unknown>;
 /** The last gather of each repository, or why it failed. */
@@ -70,15 +91,19 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'second-start-'));
   github = new SimulatedGitHub();
   reads = [];
+  closed = [];
+  openNow = () => true;
+  gateMissed = missesGate;
   cache = new Map();
   gathered = new Map();
   for (const name of REPOSITORIES) {
     github.add(name, {
       head: { sha: 'main-1', rollup: 'SUCCESS' },
-      issues: [
+      // The last one has no issues at all (PAN-7441).
+      ...(name === WITHOUT_ISSUES ? { issuesAt: null } : { issues: [
         { number: 1, updatedAt: '2026-12-25T09:00:00Z' }, { number: 2, labels: ['in-progress'], updatedAt: '2026-12-24T09:00:00Z' },
         { number: 3, state: 'closed', updatedAt: '2026-12-23T09:00:00Z' }, { number: 4, state: 'closed', labels: ['verifying-on-main'], updatedAt: '2026-12-22T09:00:00Z' },
-      ],
+      ] }),
     });
   }
   membership.ask.mockImplementation((query: string) => {
@@ -107,6 +132,9 @@ const count = <T>(what: string, repository: string, value: T): T => { reads.push
 /** One life of server and deacon; returns what they sent while it lasted. */
 async function live(minutes: number): Promise<string[]> {
   for (const reset of [__resetAutoCloseOutPatrolForTests, resetClosedByReferenceForTests, resetVerifyingListingForTests, resetMembershipLocalForTests, resetMergedHeadsSeenForTests, resetRedMainWatchForTests]) reset();
+  // As network-boot does, before the reader.
+  resetFirstAnswerForTests();
+  holdForFirstAnswer('api.github.com');
   const files = new Map<KeptName, KeptAnswers<unknown>>();
   const file = <T>(name: KeptName) => {
     if (!files.has(name)) files.set(name, new KeptAnswers<unknown>(name, { path: join(dir, `${name}.json`) }));
@@ -131,7 +159,7 @@ async function live(minutes: number): Promise<string[]> {
     readSettings: async () => ({ auto: true, delayMinutes: 60 }),
     listCandidates: async () => [
       ...await listVerifyingOnMainIssues(Date.now(), {
-        repos,
+        repos, kept: file<ListedIssue[]>('close-out-listings'),
         run: async (query) => count('verifying', 'all', JSON.stringify({
           data: Object.fromEntries([...query.matchAll(/(r\d+): repository\(owner: "acme", name: "(r\d+)"\)/g)].map(([, alias, name]) => [alias, {
             issues: { nodes: name !== 'r1' ? [] : waiting.map(({ number, updatedAt }) => ({ number, updatedAt, labels: { nodes: [{ name: 'verifying-on-main' }] } })) },
@@ -145,10 +173,20 @@ async function live(minutes: number): Promise<string[]> {
     ],
     changeMark: closeOutChangeMark, kept: file<KeptCloseOut>('close-out'), noteOutlook: () => {}, issuePause: () => 'unpaused',
     // The others were merged, and wait for a deploy that never comes here.
-    readMerge: async (issueId: string) => count('merge', issueId, { mergedAt, ...(isHeld(issueId) ? {} : { mergeCommit: 'abc' }) }),
+    readMerge: async (issueId: string) => count('merge', issueId, spansProjects(issueId)
+      ? { waitingOn: '1 of 2 member PRs merged' } : { mergedAt, ...(isHeld(issueId) || missesGate(issueId) ? {} : { mergeCommit: 'abc' }) }),
     checkDeploy: async () => ({ id: 'deploy', num: 8, title: 'deploy', status: 'miss', expected: '', observed: 'not live' }),
     readHolds: async ({ issueId }: { issueId: string }) => count('holds', issueId, isHeld(issueId) ? [{ kind: 'partial', text: 'merged without closing it' }] : []),
     resolveContext: (issueId: string) => ({ issueId, projectPath: dir, github: { ...repoOf(issueId), number: 1 } }),
+    writeRefusal: async (issueId: string) => count('refusal', issueId, null),
+    readOpenLabels: async (issueId: string) => count('labels-now', issueId, openNow(issueId) ? ['verifying-on-main'] : null),
+    runCloseOut: async ({ issueId }: { issueId: string }) => {
+      count('close', issueId, null);
+      if (!gateMissed(issueId)) closed.push(issueId);
+      const rows = gateMissed(issueId) ? [{ id: 'main-verify', num: 6, title: 'main', status: 'miss', expected: '', observed: 'main CI red' }] : [];
+      return { workflow: 'close-out', issueId, success: rows.length === 0, steps: [], duration: 1, dodGate: { rows, passed: rows.length === 0, misses: [], accepted: [] } };
+    },
+    notifyClosed: async () => undefined,
     workspacePath: () => null, announce: async () => 'posted',
   } as unknown as AutoCloseOutDeps;
 
@@ -175,9 +213,12 @@ async function live(minutes: number): Promise<string[]> {
   const fillState = createProjectCiFillState(file('ci'));
   const projects = REPOSITORIES.map((name) => ({ key: name, config: { name, path: `/repos/${name}`, github_repo: name } }));
 
+  let pass: Promise<unknown> = Promise.resolve();
   for (let minute = 0; minute < minutes; minute += 1) {
     await vi.advanceTimersByTimeAsync(MINUTE);
-    await autoCloseOutVerifiedIssues(Date.now(), patrol);
+    whenGitHubKnown(() => { pass = autoCloseOutVerifiedIssues(Date.now(), patrol); });
+    await vi.advanceTimersByTimeAsync(0);
+    await pass;
     for (const { owner, repo } of repos()) {
       await gather(owner, repo);
       await watchCi({ key: repo, repo: `${owner}/${repo}` }, null, async () => {
@@ -197,21 +238,57 @@ async function live(minutes: number): Promise<string[]> {
 }
 
 describe('a second start', () => {
-  it('asks almost nothing when nothing changed while Overdeck was down', async () => {
-    const first = await live(20);
-    expect(first.filter((read) => read.startsWith('merge'))).toHaveLength(25);
+  it.each([3, 8])('asks almost nothing when nothing changed while Overdeck was down for %i hours, and nothing at all for the close-out', async (hours) => {
+    const first = await live(FIRST_LIFE);
+    expect(new Set(first.filter((read) => read.startsWith('merge'))).size).toBe(25);
+    expect(first.filter((read) => read.startsWith('close')).length).toBeGreaterThanOrEqual(3);
     expect(first.length).toBeGreaterThan(100);
-    await vi.advanceTimersByTimeAsync(3 * 60 * MINUTE);
+    await vi.advanceTimersByTimeAsync(hours * 60 * MINUTE);
     const second = await live(5);
+    expect(second.filter((read) => CLOSE_OUT_READ.test(read))).toEqual([]);
     expect(second.length, second.join(', ')).toBeLessThanOrEqual(5);
     expect(membershipReads(second)).toEqual([]);
-    for (const name of REPOSITORIES) expect([...signals(name).keys()]).toEqual([1, 2, 3, 4].map((number) => `${prefixOf(name)}-${number}`));
+    for (const name of REPOSITORIES) expect([...signals(name).keys()]).toEqual((name === WITHOUT_ISSUES ? [] : [1, 2, 3, 4]).map((number) => `${prefixOf(name)}-${number}`));
+  });
+
+  it('reads nothing for the close-out while the first pulse fails for 30 minutes, and closes nothing (PAN-7441)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    gateMissed = () => false;
+    github.fail = () => new Error('GitHub GraphQL: HTTP 502');
+    const reading = await live(30);
+    expect(reading.filter((read) => CLOSE_OUT_READ.test(read))).toEqual([]);
+    expect(closed).toEqual([]);
+    // The same home with an answer: the patrol does run then.
+    github.fail = null;
+    expect((await live(FIRST_LIFE)).some((read) => CLOSE_OUT_READ.test(read))).toBe(true);
+    // The simulated list goes on naming them.
+    expect([...new Set(closed)]).toEqual(['R1-120', 'R1-121', 'R1-122']);
+    vi.restoreAllMocks();
+  });
+
+  it('reads an issue live that was reopened while Overdeck was off, and leaves it open (PAN-7441)', async () => {
+    await live(FIRST_LIFE);
+    // Its gate would pass now, but GitHub says that its label is gone.
+    gateMissed = () => false;
+    openNow = (issueId) => issueId !== 'R1-120';
+    waiting.find((issue) => issue.number === 120)!.updatedAt = '2026-12-26T13:30:00Z';
+    github.repositories.get('acme/r1')!.issues![0]!.updatedAt = '2026-12-26T13:30:00Z';
+    const second = await live(5);
+    expect(second.filter((read) => read.endsWith('R1-120'))).toEqual(['holds R1-120', 'merge R1-120', 'refusal R1-120', 'labels-now R1-120']);
+    expect(closed).toEqual([]);
+  });
+
+  it('reads an issue that spans projects again when the pull request of a member moved (PAN-7441)', async () => {
+    await live(FIRST_LIFE);
+    github.repositories.get('acme/r2')!.prs.push({ number: 7, state: 'merged', branch: 'feature/r1-124', updatedAt: '2026-12-26T13:30:00Z' });
+    const second = await live(5);
+    expect(second.filter((read) => /^(merge|holds) /.test(read))).toEqual(['merge R1-124']);
   });
 
   it('asks nothing more when the pull requests that name the held issues are no longer among the newest 30', async () => {
     const { prs } = github.repositories.get('acme/r1')!;
     prs.push(...waiting.map(({ number }) => ({ number, state: 'merged' as const, branch: `feature/r1-${number}`, updatedAt: '2026-12-26T11:00:00Z' })));
-    await live(20);
+    await live(FIRST_LIFE);
     prs.push(...Array.from({ length: 40 }, (_, i) => ({ number: 600 + i, state: 'merged' as const, branch: `feature/r1-${2000 + i}`, updatedAt: '2026-12-26T14:00:00Z' })));
     await vi.advanceTimersByTimeAsync(3 * 60 * MINUTE);
     const second = await live(5);
@@ -219,7 +296,7 @@ describe('a second start', () => {
   });
 
   it('asks only about the repository, and the issue, that changed', async () => {
-    await live(20);
+    await live(FIRST_LIFE);
     await vi.advanceTimersByTimeAsync(3 * 60 * MINUTE);
     github.repositories.get('acme/r1')!.issues![0]!.updatedAt = '2026-12-26T14:00:00Z';
     waiting[4]!.updatedAt = '2026-12-26T14:00:00Z';

@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { gitHubLocalState, gitHubLocalStateForDisplay } from '../local-state.js';
-import { REMOTE_MAX_AGE_MS, REMOTE_POLL_MS, startRemoteGitHubLocalState } from '../remote-local-state.js';
+import { FIRST_ANSWER_WAIT_MS, firstAnswer, resetFirstAnswerForTests } from '../../network/first-answer.js';
+import { gitHubLocalState, gitHubLocalStateForDisplay, whenGitHubKnown } from '../local-state.js';
+import { REMOTE_MAX_AGE_MS, REMOTE_POLL_MS, REMOTE_WAITING_POLL_MS, startRemoteGitHubLocalState } from '../remote-local-state.js';
 
 const view = (issues: string, restored = false) => ({ open: { value: [], confirmedAt: 1, restored }, finished: null, issuesChangedAt: { value: issues, confirmedAt: 1, restored }, defaultBranch: null });
 let answer: () => Promise<Response>;
@@ -17,6 +18,7 @@ const serve = (version: string, repositories: object) => async () => Response.js
 
 beforeEach(() => {
   vi.useFakeTimers();
+  resetFirstAnswerForTests();
   asked.length = 0;
 });
 afterEach(() => {
@@ -80,4 +82,88 @@ it('has no provider while the dashboard\'s reader is off', async () => {
   answer = serve('1', { 'o/r': view('a') });
   await vi.advanceTimersByTimeAsync(REMOTE_POLL_MS);
   expect(gitHubLocalState()!.issuesChangedAt('o/r')?.value).toBe('a');
+});
+
+describe('the first answer (PAN-7441)', () => {
+  const HOST = 'api.github.com';
+  /** What a patrol would do now. */
+  const patrol = async () => {
+    const pass = vi.fn();
+    whenGitHubKnown(pass);
+    await vi.advanceTimersByTimeAsync(0);
+    return pass;
+  };
+
+  it('is asked for until the dashboard has one; then the copy is there and what waited goes on', async () => {
+    answer = async () => Response.json({ mode: 'serve', version: '1', status: {}, repositories: { 'o/r': view('a', true) }, waiting: true });
+    start();
+    const early = await patrol();
+    expect(gitHubLocalState()!.current()).toBe(false);
+    answer = async () => Response.json({ mode: 'serve', unchanged: true, waiting: true });
+    await vi.advanceTimersByTimeAsync(REMOTE_WAITING_POLL_MS);
+    expect(asked).toEqual(['first=1', 'first=1&since=1']);
+    expect(await patrol()).not.toHaveBeenCalled();
+    expect(early).not.toHaveBeenCalled();
+
+    answer = serve('2', { 'o/r': view('b') });
+    await vi.advanceTimersByTimeAsync(REMOTE_WAITING_POLL_MS);
+    expect(firstAnswer(HOST)).toBeNull();
+    expect(gitHubLocalState()!.current()).toBe(true);
+    expect(await patrol()).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(REMOTE_WAITING_POLL_MS);
+    expect(asked).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(REMOTE_POLL_MS);
+    expect(asked.at(-1)).toBe('since=2');
+  });
+
+  it('a patrol that began before the answer runs after it was applied', async () => {
+    let send: (response: Response) => void = () => undefined;
+    answer = () => new Promise((resolve) => { send = resolve; });
+    start();
+    const seen = vi.fn();
+    whenGitHubKnown(() => seen(gitHubLocalState()!.issuesChangedAt('o/r')?.value));
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(seen).not.toHaveBeenCalled();
+    send(await serve('1', { 'o/r': view('a') })());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen.mock.calls).toEqual([['a']]);
+  });
+
+  it('a dashboard that does not answer ends nothing, but nobody waits longer than 10 seconds', async () => {
+    answer = async () => { throw new Error('ECONNREFUSED'); };
+    start();
+    const pass = vi.fn();
+    whenGitHubKnown(pass);
+    let waited = false;
+    void firstAnswer(HOST)!.then(() => { waited = true; });
+    await vi.advanceTimersByTimeAsync(FIRST_ANSWER_WAIT_MS - 1);
+    expect(waited).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(waited).toBe(true);
+    expect(await firstAnswer(HOST)).toMatchObject({ came: false });
+    expect(pass).not.toHaveBeenCalled();
+  });
+
+  it('a patrol does not run on a copy older than 90 seconds, and runs at once with the reader off', async () => {
+    answer = serve('1', { 'o/r': view('a') });
+    start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await patrol()).toHaveBeenCalledTimes(1);
+    answer = async () => { throw new Error('ECONNREFUSED'); };
+    await vi.advanceTimersByTimeAsync(REMOTE_MAX_AGE_MS + 1);
+    expect(await patrol()).not.toHaveBeenCalled();
+    answer = async () => Response.json({ mode: 'off' });
+    await vi.advanceTimersByTimeAsync(REMOTE_POLL_MS);
+    const pass = vi.fn();
+    whenGitHubKnown(pass);
+    expect(pass).toHaveBeenCalledTimes(1);
+  });
+
+  it('a dashboard whose reader is off holds nobody', async () => {
+    answer = async () => Response.json({ mode: 'off' });
+    start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(firstAnswer(HOST)).toBeNull();
+    expect(await patrol()).toHaveBeenCalledTimes(1);
+  });
 });

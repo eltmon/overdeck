@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
+import { paneAgentKey } from '@overdeck/contracts';
 import { toastStartWarnings } from '../lib/start-warnings';
 import { Play, X, AlertTriangle, Loader2, CheckCircle } from 'lucide-react';
 import { useDashboardStore, selectAgents, selectIssues } from '../lib/store';
@@ -127,8 +128,11 @@ export function StoppedAgentsBanner({ variant = 'banner' }: { variant?: 'banner'
 
   const stoppedAgents = useMemo(() => {
     const agentForPane = (pane: BackendPane): Agent | undefined =>
-      agents.find((a) => a.id === pane.id || a.id === pane.terminalId)
+      agents.find((a) => a.id === paneAgentKey(pane) || a.id === pane.id)
       ?? (pane.role === undefined ? undefined : agents.find((a) => a.issueId?.toUpperCase() === pane.issue?.toUpperCase() && a.role === pane.role));
+
+    // PAN-7454: an exited pane beside a live one is a restart, not a stopped agent.
+    const liveAgentIds = new Set(Object.values(panesById).filter((pane) => pane.state !== 'exited').map(paneAgentKey));
 
     // One row per issue — the backend can leave several exited panes behind.
     const byIssue = new Map<string, Agent>();
@@ -137,7 +141,7 @@ export function StoppedAgentsBanner({ variant = 'banner' }: { variant?: 'banner'
       const derivedState = derivedByIssueId[pane.issue]?.state;
       if (SPECIALIST_PANE_ROLES.has(pane.role) && derivedState && SETTLED_ISSUE_STATES.has(derivedState)) continue;
       const agent = agentForPane(pane);
-      if (!agent) continue;
+      if (!agent || liveAgentIds.has(agent.id)) continue;
       if (!byIssue.has(pane.issue)) byIssue.set(pane.issue, agent);
     }
     return Array.from(byIssue.values());

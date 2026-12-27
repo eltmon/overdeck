@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { BackendPane } from '@overdeck/contracts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { terminalHandle, type BackendPane } from '@overdeck/contracts';
 
 vi.mock('../../../../../src/lib/agents.js', () => ({
   getAgentDir: vi.fn(),
@@ -19,7 +19,12 @@ vi.mock('../../../../../src/lib/projects.js', () => ({
   resolveProjectFromIssueSync: vi.fn(() => null),
 }));
 
+const countRunningBackgroundTasks = vi.hoisted(() => vi.fn(async () => 1));
+vi.mock('../../../../../src/dashboard/server/services/conversation/background-task-count.js', () => ({ countRunningBackgroundTasks }));
+
+import { idleBackgroundTaskCount } from '../../../../../src/dashboard/server/routes/idle-background-tasks.js';
 import { buildSpecialistSessionNodes } from '../../../../../src/dashboard/server/routes/session-tree-specialists.js';
+import { resolveJsonlPath } from '../../../../../src/dashboard/server/routes/jsonl-resolver.js';
 
 function pane(overrides: Partial<BackendPane> = {}): BackendPane {
   return {
@@ -61,5 +66,52 @@ describe('buildSpecialistSessionNodes', () => {
 
     const test = sections.find((s) => s.type === 'test');
     expect(test?.presence).toBe('active');
+  });
+
+  it.each(['review', 'test'] as const)('PAN-7454: a live Herdr review pane gives the agent name (%s)', async (role) => {
+    const agentId = `agent-pan-7431-${role}`;
+    const sections = await buildSpecialistSessionNodes({
+      issueId: 'PAN-7431',
+      fallbackProjectKey: 'overdeck',
+      workspacePath: '/tmp/overdeck/workspaces/feature-pan-7431',
+      projectPath: '/tmp/overdeck',
+      tmuxSessionNames: new Set(),
+      derived: null,
+      panes: [pane({ id: 'w1:p2', terminalId: terminalHandle('term_66390d8e1e6bbb2'), agentId, role })],
+    });
+
+    expect(sections.find((s) => s.type === role)).toMatchObject({ sessionId: agentId, tmuxSession: agentId });
+    expect(JSON.stringify(sections)).not.toContain('term_');
+  });
+});
+
+describe('background commands of an idle agent (PAN-7454)', () => {
+  beforeEach(() => { countRunningBackgroundTasks.mockReset().mockResolvedValue(1); });
+
+  it('counts them for an idle live agent only', async () => {
+    await expect(idleBackgroundTaskCount('idle', 'claude-code', '/t.jsonl')).resolves.toBe(1);
+    for (const presence of ['active', 'suspended', 'ended'] as const) {
+      await expect(idleBackgroundTaskCount(presence, 'claude-code', '/t.jsonl')).resolves.toBeUndefined();
+    }
+    await expect(idleBackgroundTaskCount('idle', 'codex', '/t.jsonl')).resolves.toBeUndefined();
+    await expect(idleBackgroundTaskCount('idle', 'claude-code', null)).resolves.toBeUndefined();
+    expect(countRunningBackgroundTasks).toHaveBeenCalledTimes(1);
+  });
+
+  it('an unreadable transcript leaves the count out and the row in', async () => {
+    vi.mocked(resolveJsonlPath).mockResolvedValue('/t.jsonl');
+    const build = (state: BackendPane['state']) => buildSpecialistSessionNodes({
+      issueId: 'PAN-7431', fallbackProjectKey: 'overdeck', workspacePath: '/w', projectPath: '/p',
+      tmuxSessionNames: new Set(), derived: null, panes: [pane({ role: 'review', state }), pane({ id: 'w1:p2', role: 'test', state })],
+    });
+    try {
+      expect((await build('done')).map((row) => row.runningBackgroundTaskCount)).toEqual([1, 1]);
+      expect((await build('working')).map((row) => row.runningBackgroundTaskCount)).toEqual([undefined, undefined]);
+      countRunningBackgroundTasks.mockRejectedValue(new Error('EACCES'));
+      const rows = await build('done');
+      expect(rows.map((row) => [row.type, row.presence, row.runningBackgroundTaskCount])).toEqual([['review', 'idle', undefined], ['test', 'idle', undefined]]);
+    } finally {
+      vi.mocked(resolveJsonlPath).mockResolvedValue(null);
+    }
   });
 });

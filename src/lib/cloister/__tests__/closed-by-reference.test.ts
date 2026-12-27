@@ -109,6 +109,16 @@ describe('listClosedByReferenceIssues', () => {
       expect(gh).toHaveBeenCalledTimes(2);
     });
 
+    it('not after a restart for a repository without issues, whose mark stays (PAN-7441)', async () => {
+      const gh = vi.fn(async () => page([]));
+      const kept = keptInMemory();
+      for (let pass = 0; pass < 3; pass += 1) {
+        await listClosedByReferenceIssues(pass * scan, deps(gh, { changeMark: () => 'none main-1', kept }));
+        resetClosedByReferenceForTests();
+      }
+      expect(gh).toHaveBeenCalledTimes(1);
+    });
+
     it('not before it is known what changed, but looks again soon, and in the end asks anyway (PAN-7419)', async () => {
       const gh = vi.fn(async () => page([issue(1, [PR_7230])]));
       let mark: string | null = null;

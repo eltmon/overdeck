@@ -8,6 +8,9 @@ import { PendingAgentRequestCards } from '../../chat/PendingAgentRequestCard';
 import type { RoundMarker } from '../../chat/MessagesTimeline';
 import { ChatMarkdown } from '../../chat/ChatMarkdown';
 import { XTerminal } from '../../XTerminal';
+import { OpenConversationButton } from '../../XTerminalStatusBanner';
+import { useKeptTerminal } from '../../../lib/useKeptTerminal';
+import { readView, writeView, type PanelView } from '../../../lib/sessionPanelView';
 import { AwaitingInputIndicator } from '../../AwaitingInputIndicator';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { useDashboardStore, selectPendingPermissionAgentIds } from '../../../lib/store';
@@ -48,29 +51,6 @@ interface SessionPanelProps {
   /** Reviewer sessions — passed when session.type === 'review' to show ReviewSummary. */
   reviewers?: readonly SessionNodeType[];
 }
-
-function getViewKey(sessionId: string): string {
-  return `mc-session-panel-view:${sessionId}`;
-}
-
-type PanelView = 'conversation' | 'terminal' | 'findings';
-
-function readView(sessionId: string): PanelView {
-  try {
-    const stored = localStorage.getItem(getViewKey(sessionId));
-    if (stored === 'terminal' || stored === 'findings') return stored;
-    return 'conversation';
-  } catch {
-    return 'conversation';
-  }
-}
-
-function writeView(sessionId: string, view: PanelView): void {
-  try {
-    localStorage.setItem(getViewKey(sessionId), view);
-  } catch { /* ignore */ }
-}
-
 
 function toRoundVerdict(status?: string): RoundVerdict {
   switch (status) {
@@ -310,7 +290,7 @@ export function SessionPanel({ session, issueId, roundMarkers, reviewers }: Sess
   // either the explicit tmuxSession field or the sessionId (which is the
   // canonical tmux name for reviewer/specialist sessions).
   const tmuxName = session.tmuxSession || (session.presence === 'active' ? session.sessionId : undefined);
-  const hasTerminal = !!tmuxName && session.presence !== 'ended';
+  const terminal = useKeptTerminal(session.sessionId, view === 'terminal', session.presence !== 'ended' ? tmuxName ?? null : null);
   const isEnded = session.presence === 'ended';
   const outcome = useSessionNodeOutcome(session, issueId);
   const roundData = useMemo(() => deriveRoundData(session.roundMetadata), [session.roundMetadata]);
@@ -521,8 +501,17 @@ export function SessionPanel({ session, issueId, roundMarkers, reviewers }: Sess
                 Open Conversation
               </button>
             </div>
-          ) : hasTerminal && tmuxName ? (
-            <XTerminal sessionName={tmuxName} />
+          ) : terminal ? (
+            <XTerminal
+              key={terminal.run}
+              sessionName={terminal.name}
+              wayOut={
+                <>
+                  {hasJsonl && <OpenConversationButton onClick={() => handleSetView('conversation')} />}
+                  {issueId && session.type === 'work' && <SessionResumeButton issueId={issueId} />}
+                </>
+              }
+            />
           ) : (
             <div
               className={`${styles.sessionPanelEmpty} ${outcome?.tone === 'attention' ? 'text-destructive' : ''}`}

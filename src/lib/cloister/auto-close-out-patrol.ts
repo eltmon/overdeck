@@ -49,7 +49,16 @@
  * and why it waits. The reasons are read again when the issue or a pull request
  * that names it changed (`changeMark`), and after `KEPT_WAIT_MAX_MS` in any case,
  * because a deleted branch, or a pull request that names the issue only in its
- * text, changes neither. Right before a close-out everything is read afresh.
+ * text, changes neither. A missed Definition of Done is kept as well, for
+ * `AUTO_CLOSE_OUT_RETRY_MS`: its rows also depend on this machine. Right before
+ * a close-out everything is read afresh.
+ *
+ * What is old is spread out (PAN-7441): in the first pass of a process a kept
+ * reason that only became too old still counts, and a pass examines at most
+ * `AUTO_CLOSE_OUT_MAX_PER_PASS` issues at GitHub, the least recently examined
+ * first. The others go on as far as they can without a question. An issue of
+ * which nothing is kept waits for the second pass, so the ones that an earlier
+ * life did not get to are no burden for a start.
  *
  * What the dashboard says about a waiting issue comes from here too (PAN-7452):
  * each look notes the issue's outlook (`close-out-outlook.ts`). A look that learned
@@ -59,8 +68,7 @@
  * An issue that waits is logged with the row it waits on when that changes, not
  * on every pass (PAN-7123).
  *
- * A miss or a failure backs the issue off for `AUTO_CLOSE_OUT_RETRY_MS`, and a
- * pass runs at most `AUTO_CLOSE_OUT_MAX_PER_PASS` close-outs. Never throws.
+ * A miss or a failure backs the issue off for `AUTO_CLOSE_OUT_RETRY_MS`. Never throws.
  */
 import { existsSync } from 'node:fs';
 
@@ -77,6 +85,7 @@ import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js'
 
 export const AUTO_CLOSE_OUT_SCAN_INTERVAL_MS = 5 * 60_000;
 export const AUTO_CLOSE_OUT_RETRY_MS = 30 * 60_000;
+/** Issues examined at GitHub in one pass, and so also the most that it closes. */
 export const AUTO_CLOSE_OUT_MAX_PER_PASS = 3;
 /** A held issue's reasons are posted again after this long: the event store keeps an entry for 7 days. */
 export const CLOSE_OUT_HOLD_REPOST_MS = 5 * 24 * 60 * 60_000;
@@ -111,8 +120,8 @@ export interface AutoCloseOutWait {
   unread?: true;
 }
 
-/** What is kept of an issue: its merge, or the log line that says why it waits. */
-export type KeptCloseOut = { merge: AutoCloseOutMerge } | { wait: string; pullRequests: string[]; outlook?: CloseOutOutlook };
+/** What is kept of an issue: its merge, or the log line that says why it waits. `retry`: only until the next try is due. */
+export type KeptCloseOut = { merge: AutoCloseOutMerge } | { wait: string; pullRequests: string[]; outlook?: CloseOutOutlook; retry?: true };
 
 /** What of an issue can change while it waits. */
 export interface CloseOutChangeMark {
@@ -134,7 +143,7 @@ export interface AutoCloseOutDeps {
    */
   changeMark?(candidate: AutoCloseOutCandidate): CloseOutChangeMark | null | undefined;
   /** Survives a restart of the deacon. */
-  kept?: Pick<KeptAnswers<KeptCloseOut>, 'get' | 'set' | 'delete'>;
+  kept?: Pick<KeptAnswers<KeptCloseOut>, 'get' | 'has' | 'set' | 'delete'>;
   /** PAN-7452: what the dashboard shows of the waiting issue; null when it is not known. */
   noteOutlook(issueId: string, outlook: CloseOutOutlook | null): void;
   /** `getIssuePause(issueId).status`. */
@@ -162,6 +171,10 @@ const VERIFYING_ON_MAIN_LABEL = 'verifying-on-main';
 
 let lastScanAt: number | null = null;
 let firstScanAt: number | null = null;
+/** Until a pass of this process had its candidates. */
+let firstPass = true;
+/** When each issue was last examined at GitHub. */
+const examinedAt = new Map<string, number>();
 const retryAfter = new Map<string, number>();
 const mergeMemo = new Map<string, AutoCloseOutMerge>();
 /** The last wait logged per issue, so an unchanged wait is logged once, not every pass (PAN-7123). */
@@ -178,6 +191,8 @@ export function __resetAutoCloseOutPatrolForTests(): void {
   passInFlight = null;
   lastScanAt = null;
   firstScanAt = null;
+  firstPass = true;
+  examinedAt.clear();
   retryAfter.clear();
   mergeMemo.clear();
   lastWait.clear();
@@ -286,6 +301,8 @@ function held(reason: string, details: string, needsYou: boolean): CloseOutOutlo
   return { status: 'held', reason, details, needsYou };
 }
 
+const missedOutlook = (misses: readonly DodRowResult[]): CloseOutOutlook => held('a last check did not pass', missDetails(misses), true);
+
 /** The outlook of an issue whose agent is paused; not known when the pause could not be read. */
 function pauseOutlook(pause: 'paused' | 'unknown'): CloseOutOutlook | null {
   return pause === 'paused' ? held('its agent is paused', 'The agent of the issue is paused.', false) : null;
@@ -298,7 +315,7 @@ function missedRows(result: WorkflowResult): DodRowResult[] {
 async function announceRefusal(issueId: string, result: WorkflowResult, deps: AutoCloseOutDeps): Promise<string> {
   const misses = missedRows(result);
   if (misses.length > 0) {
-    deps.noteOutlook(issueId, held('a last check did not pass', missDetails(misses), true));
+    deps.noteOutlook(issueId, missedOutlook(misses));
     return announceMisses(issueId, misses, 'feed', deps);
   }
   const failed = result.steps.find((step) => !step.success && !step.skipped);
@@ -360,10 +377,13 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     deps.kept?.delete(`merge:${issueId}`);
   };
 
-  let ran = 0;
-  for (const candidate of candidates) {
+  const ageCounts = !firstPass;
+  firstPass = false;
+  let examined = 0;
+  // Else the first ones of the list, due again after each back-off, would keep the last ones from ever being examined.
+  const inTurn = [...candidates].sort((a, b) => (examinedAt.get(a.issueId) ?? 0) - (examinedAt.get(b.issueId) ?? 0));
+  for (const candidate of inTurn) {
     const { issueId, labels } = candidate;
-    if (ran >= AUTO_CLOSE_OUT_MAX_PER_PASS) break;
     if (labels.some((label) => label.toLowerCase() === PARKED_LABEL)) {
       deps.noteOutlook(issueId, held('it is parked', 'The issue has the label "parked".', false));
       continue;
@@ -382,11 +402,12 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       continue;
     }
     const known = mark ? deps.kept?.get(`wait:${issueId}`, mark.updatedAt) : null;
-    if (mark && known && 'wait' in known.value && now - known.at < KEPT_WAIT_MAX_MS) {
+    const believedFor = known && 'wait' in known.value && known.value.retry ? AUTO_CLOSE_OUT_RETRY_MS : KEPT_WAIT_MAX_MS;
+    if (mark && known && 'wait' in known.value && (!ageCounts || now - known.at < believedFor)) {
       // After a start only the newest finished pull requests are known, so only a new one or a new state is a change.
-      // The open ones are all known: one that is gone has merged or closed.
+      // The open ones are all known: one that is gone has merged or closed. That of a member project has its repository in front.
       const { wait, pullRequests, outlook } = known.value;
-      const openLeft = pullRequests.some((entry) => /^#\d+ open /.test(entry) && !mark.pullRequests.includes(entry));
+      const openLeft = pullRequests.some((entry) => /^\S*#\d+ open /.test(entry) && !mark.pullRequests.includes(entry));
       if (!openLeft && mark.pullRequests.every((entry) => pullRequests.includes(entry))) {
         logWait(issueId, wait);
         // One that was kept before PAN-7452 has none: the issue stays unknown until it is read again.
@@ -394,14 +415,24 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         continue;
       }
     }
-    const keepWait = (line: string, outlook: CloseOutOutlook | null): void => {
+    const keepWait = (line: string, outlook: CloseOutOutlook | null, retry?: true): void => {
       logWait(issueId, line);
-      if (mark) deps.kept?.set(`wait:${issueId}`, mark.updatedAt, { wait: line, pullRequests: mark.pullRequests, ...(outlook ? { outlook } : {}) });
+      if (mark) deps.kept?.set(`wait:${issueId}`, mark.updatedAt, { wait: line, pullRequests: mark.pullRequests, ...(outlook ? { outlook } : {}), ...(retry ? { retry } : {}) });
+    };
+    let examining = false;
+    /** False when this pass examined enough others, or is the first and knows nothing of the issue: it then waits for the next one. */
+    const mayExamine = (): boolean => {
+      if (examining) return true;
+      if (examined >= AUTO_CLOSE_OUT_MAX_PER_PASS || (!ageCounts && mark && deps.kept?.has(`wait:${issueId}`) === false)) return false;
+      examined += 1;
+      examinedAt.set(issueId, now);
+      return examining = true;
     };
 
     try {
       // A merged PR stays merged, so its merge is read once per issue.
-      const merge = mergeMemo.get(issueId) ?? keptMerge(issueId) ?? await deps.readMerge(issueId);
+      const merge = mergeMemo.get(issueId) ?? keptMerge(issueId) ?? (mayExamine() ? await deps.readMerge(issueId) : null);
+      if (!merge) continue;
       const mergedAtMs = 'waitingOn' in merge ? Number.NaN : Date.parse(merge.mergedAt);
       if ('waitingOn' in merge || !Number.isFinite(mergedAtMs)) {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
@@ -448,6 +479,7 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         deps.noteOutlook(issueId, { status: 'scheduled', since: new Date(anchor.at).toISOString() });
         continue;
       }
+      if (!mayExamine()) continue;
       const holds = await deps.readHolds(ctx);
       if (holds.length > 0) {
         // The pull request that finishes the issue may be a later one, so its merge is read again.
@@ -487,7 +519,6 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         continue;
       }
 
-      ran += 1;
       const result = await deps.runCloseOut({ ...ctx, auto: true, finishingMerge: { mergedAt: merge.mergedAt, ...(merge.mergeCommit ? { mergeCommit: merge.mergeCommit } : {}) }, ...(merge.closedBy !== undefined ? { closedBy: merge.closedBy } : {}) });
       if (result.success) {
         retryAfter.delete(issueId);
@@ -504,7 +535,9 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         deps.noteOutlook(issueId, pauseOutlook('paused'));
       } else {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
-        logWait(issueId, await announceRefusal(issueId, result, deps));
+        const line = await announceRefusal(issueId, result, deps);
+        const misses = missedRows(result);
+        if (misses.length > 0) keepWait(line, missedOutlook(misses), true); else logWait(issueId, line);
       }
     } catch (err) {
       retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);

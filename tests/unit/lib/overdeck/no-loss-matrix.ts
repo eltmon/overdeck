@@ -564,6 +564,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/metrics/summary',                  kind: 'http', disposition: 'AGGREGATE',   door: 'Issues + Agents + Merge' },
   { surface: 'GET /api/metrics/costs',                    kind: 'http', disposition: 'READ',        door: 'CostResolver.summary("day")' },
   { surface: 'GET /api/metrics/stuck',                    kind: 'http', disposition: 'AGGREGATE',   door: 'Issues + Agents (stuck agents)' },
+  { surface: 'GET /api/metrics/role-context',             kind: 'http', disposition: 'READ',        door: 'role-context.readRoleContext in the database worker (PAN-7459)' },
   { surface: 'GET /api/activity',                         kind: 'http', disposition: 'AGGREGATE',   door: 'Issues + Agents + events (activity feed)' },
   { surface: 'GET /api/activity/feed',                    kind: 'http', disposition: 'AGGREGATE',   door: 'activity-feed-projection (in-memory fold of stored events)' },
   { surface: 'GET /api/issues/:id/activity',              kind: 'http', disposition: 'AGGREGATE',   door: 'buildIssueTimeline over the event store (7-day retention)' },

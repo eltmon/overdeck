@@ -9,6 +9,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { join, basename } from 'path';
 import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { TokenUsage, calculateCost, getPricing, AIProvider } from '../cost.js';
+import { claudePartTokens, claudeUsageParts, type ClaudeUsage } from '../costs/claude-usage.js';
 
 // Claude Code JSONL message format
 export interface ClaudeMessage {
@@ -21,28 +22,10 @@ export interface ClaudeMessage {
     id?: string;
     role?: 'user' | 'assistant';
     model?: string;
-    usage?: {
-      input_tokens?: number;
-      output_tokens?: number;
-      cache_creation_input_tokens?: number;
-      cache_read_input_tokens?: number;
-      cache_creation?: {
-        ephemeral_1h_input_tokens?: number;
-        ephemeral_5m_input_tokens?: number;
-      };
-    };
+    usage?: ClaudeUsage;
   };
   // Some messages have usage at top level
-  usage?: {
-    input_tokens?: number;
-    output_tokens?: number;
-    cache_creation_input_tokens?: number;
-    cache_read_input_tokens?: number;
-    cache_creation?: {
-      ephemeral_1h_input_tokens?: number;
-      ephemeral_5m_input_tokens?: number;
-    };
-  };
+  usage?: ClaudeUsage;
   model?: string;
 }
 
@@ -248,7 +231,8 @@ export function normalizeModelName(model: string): { provider: AIProvider; model
  * (e.g., when Claude Max auto-upgrades from Sonnet to Opus mid-conversation).
  *
  * Cost Calculation:
- * - `cost_v2`: Accurate per-message pricing. Each message is costed using its own model's pricing.
+ * - `cost_v2`: Accurate per-message pricing. Each message is costed using its own model's pricing,
+ *   and so is each advisor call inside it (PAN-7459); `usage` and `messageCount` leave those out.
  * - `cost`: DEPRECATED. Uses first model's pricing for all messages (kept for backward compatibility).
  *
  * Model Display:
@@ -293,6 +277,8 @@ export function parseClaudeSession(sessionFile: string): SessionUsage | null {
     cacheWriteTokens?: number;
   }> = {};
   let totalCostV2 = 0;
+  // The models the session itself ran on, in order; an advisor is not one of them.
+  const requestModels = new Set<string>();
 
   // Claude Code repeats the same `usage` on every JSONL line of one API response
   // (text line, each tool_use line, …). Dedup on requestId/message.id so a multi-block
@@ -332,47 +318,26 @@ export function parseClaudeSession(sessionFile: string): SessionUsage | null {
         totalUsage.cacheWriteTokens = (totalUsage.cacheWriteTokens || 0) + (usage.cache_creation_input_tokens || 0);
         messageCount++;
 
-        // NEW: Calculate cost for THIS message using THIS message's model
-        if (modelId) {
+        // Calculate cost for THIS message using THIS message's model, and for each
+        // advisor call inside it using the advisor's model (PAN-7459).
+        for (const part of claudeUsageParts(modelId ?? '', usage)) {
+          if (!part.model) continue;
           // Normalize model name for pricing lookup
-          const { provider, model: normalizedModel } = normalizeModelName(modelId);
+          const { provider, model: normalizedModel } = normalizeModelName(part.model);
           const pricing = getPricing(provider, normalizedModel);
+          if (!pricing) continue;
+          const partCost = calculateCost(claudePartTokens(part), pricing);
+          totalCostV2 += partCost;
+          if (!part.advisor) requestModels.add(part.model);
 
-          if (pricing) {
-            // Create message-specific usage object
-            const msgUsage: TokenUsage = {
-              inputTokens: usage.input_tokens || 0,
-              outputTokens: usage.output_tokens || 0,
-              cacheReadTokens: usage.cache_read_input_tokens || 0,
-              cacheWriteTokens: usage.cache_creation_input_tokens || 0,
-              cacheTTL: usage.cache_creation?.ephemeral_1h_input_tokens
-                && !usage.cache_creation?.ephemeral_5m_input_tokens
-                ? '1h'
-                : '5m',
-            };
-
-            // Calculate cost for this message
-            const msgCost = calculateCost(msgUsage, pricing);
-            totalCostV2 += msgCost;
-
-            // Track breakdown by exact model ID
-            if (!modelBreakdown[modelId]) {
-              modelBreakdown[modelId] = {
-                cost: 0,
-                inputTokens: 0,
-                outputTokens: 0,
-                messageCount: 0,
-              };
-            }
-            modelBreakdown[modelId].cost += msgCost;
-            modelBreakdown[modelId].inputTokens += msgUsage.inputTokens;
-            modelBreakdown[modelId].outputTokens += msgUsage.outputTokens;
-            modelBreakdown[modelId].cacheReadTokens = (modelBreakdown[modelId].cacheReadTokens || 0)
-              + (msgUsage.cacheReadTokens || 0);
-            modelBreakdown[modelId].cacheWriteTokens = (modelBreakdown[modelId].cacheWriteTokens || 0)
-              + (msgUsage.cacheWriteTokens || 0);
-            modelBreakdown[modelId].messageCount++;
-          }
+          // Track breakdown by exact model ID
+          const breakdown = modelBreakdown[part.model] ??= { cost: 0, inputTokens: 0, outputTokens: 0, messageCount: 0 };
+          breakdown.cost += partCost;
+          breakdown.inputTokens += part.input;
+          breakdown.outputTokens += part.output;
+          breakdown.cacheReadTokens = (breakdown.cacheReadTokens || 0) + part.cacheRead;
+          breakdown.cacheWriteTokens = (breakdown.cacheWriteTokens || 0) + part.cacheWrite;
+          breakdown.messageCount++;
         }
       }
 
@@ -403,7 +368,7 @@ export function parseClaudeSession(sessionFile: string): SessionUsage | null {
   // Generate model display string (normalized names)
   // For multi-model sessions: "claude-sonnet-4-6 → claude-opus-4-6"
   // For single-model sessions: "claude-sonnet-4-6"
-  const normalizedModels = Object.keys(modelBreakdown)
+  const normalizedModels = [...requestModels]
     .map(id => normalizeModelName(id).model);
   const modelDisplay = normalizedModels.length > 0
     ? (normalizedModels.length > 1

@@ -18,6 +18,7 @@ import { inferMessageOrigin, withMessageOrigin } from './message-origin.js';
 import { resolveEffort } from './resolve-effort.js';
 import { getClaudeAuthStatus } from '../claude-auth.js';
 import { materializeAcpContextFile } from '../acp/context.js';
+import { withPiMemory } from '../memory/pi-prompt-memory.js';
 import { overdeckMcpEnabledFor } from '../mcp/overdeck-mcp-gate.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { hostLabel, hostLaunchErrorFile, hostSessionIdFile, hostSocketPath, hostTokenFile, type HostTransport } from '../runtimes/host-transport.js';
@@ -554,25 +555,15 @@ async function injectPiPromptTimeMemory(agentId: string, prompt: string): Promis
     return prompt;
   }
 
-  try {
-    const identity: MemoryIdentity = {
-      projectId: inferMemoryProjectId(agentState.workspace),
-      workspaceId: basename(agentState.workspace),
-      issueId: agentState.issueId,
-      runId: agentId,
-      sessionId: agentId,
-      agentRole: agentState.role ?? 'work',
-      agentHarness: agentState.harness ?? 'claude-code',
-    };
-    const { injectPromptTimeMemory } = await import('../memory/injection.js');
-    const result = await injectPromptTimeMemory({ prompt, identity, surface: 'user-prompt' });
-    if (result.context) {
-      return `${result.context}\n\n---\n\n${prompt}`;
-    }
-  } catch (error) {
-    console.warn(`[agents] Prompt-time memory injection failed for ${agentId}:`, error instanceof Error ? error.message : String(error));
-  }
-  return prompt;
+  return withPiMemory(() => import('../memory/injection.js'), prompt, {
+    projectId: inferMemoryProjectId(agentState.workspace),
+    workspaceId: basename(agentState.workspace),
+    issueId: agentState.issueId,
+    runId: agentId,
+    sessionId: agentId,
+    agentRole: agentState.role ?? 'work',
+    agentHarness: agentState.harness ?? 'claude-code',
+  }, false);
 }
 
 /**
@@ -590,25 +581,15 @@ export async function injectPiConversationMemory(
   prompt: string,
 ): Promise<string> {
   if (!prompt.trim() || !opts.issueId || !opts.cwd) return prompt;
-  try {
-    const identity: MemoryIdentity = {
-      projectId: inferMemoryProjectId(opts.cwd),
-      workspaceId: basename(opts.cwd),
-      issueId: opts.issueId,
-      runId: opts.conversationName,
-      sessionId: opts.conversationName,
-      agentRole: 'work',
-      agentHarness: opts.harness ?? 'ohmypi',
-    };
-    const { injectPromptTimeMemory } = await import('../memory/injection.js');
-    const result = await injectPromptTimeMemory({ prompt, identity, surface: 'user-prompt' });
-    if (result.context) {
-      return `${result.context}\n\n---\n\n${prompt}`;
-    }
-  } catch (error) {
-    console.warn(`[agents] Conversation memory injection failed for ${opts.conversationName}:`, error instanceof Error ? error.message : String(error));
-  }
-  return prompt;
+  return withPiMemory(() => import('../memory/injection.js'), prompt, {
+    projectId: inferMemoryProjectId(opts.cwd),
+    workspaceId: basename(opts.cwd),
+    issueId: opts.issueId,
+    runId: opts.conversationName,
+    sessionId: opts.conversationName,
+    agentRole: 'work',
+    agentHarness: opts.harness ?? 'ohmypi',
+  }, true);
 }
 
 /**

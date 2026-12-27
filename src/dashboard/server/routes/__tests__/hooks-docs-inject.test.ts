@@ -20,6 +20,7 @@ import { deterministicDocsTestEmbedding } from '../../../../../tests/helpers/doc
 let rootDir: string;
 let paths: DocsPathOverrides;
 let syncSourcesRoot: string;
+let originalHome: string | undefined;
 
 const identity: MemoryIdentity = {
   projectId: 'overdeck',
@@ -98,13 +99,15 @@ async function fastPath(prompt: string, config = docsConfig(), sessionId = 'sess
       context: 'prompt-time memory context',
       decision: {} as never,
     }),
-    injectBriefing: async (input) => ({ context: input.context, injected: false, briefingMtimeMs: null }),
+    injectBriefing: async (input) => ({ context: input.context, injected: false, briefingLines: [] }),
   });
 }
 
 describe('POST /api/memory/inject docs context fast path', { timeout: 30_000 }, () => {
   beforeEach(async () => {
     rootDir = await mkdtemp(join(tmpdir(), 'pan-hooks-docs-inject-'));
+    originalHome = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = join(rootDir, 'home');
     syncSourcesRoot = join(rootDir, 'sync-sources');
     paths = {
       indexPath: join(rootDir, 'docs-state', 'index.sqlite'),
@@ -116,6 +119,8 @@ describe('POST /api/memory/inject docs context fast path', { timeout: 30_000 }, 
 
   afterEach(async () => {
     vi.useRealTimers();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
     await rm(rootDir, { recursive: true, force: true });
   });
 
@@ -138,7 +143,7 @@ describe('POST /api/memory/inject docs context fast path', { timeout: 30_000 }, 
         context: 'slow memory context',
         decision: {} as never,
       }),
-      injectBriefing: async (input) => ({ context: input.context, injected: false, briefingMtimeMs: null }),
+      injectBriefing: async (input) => ({ context: input.context, injected: false, briefingLines: [] }),
     });
 
     const state = await readDocsBudgetState(paths);
@@ -150,7 +155,7 @@ describe('POST /api/memory/inject docs context fast path', { timeout: 30_000 }, 
 
     const result = await fastPath('pan harness docs', docsConfig({ promptInjectionEnabled: false }));
 
-    expect(result).toEqual({ ok: true, context: 'compliance warning\n\nprompt-time memory context' });
+    expect(result).toEqual({ ok: true, context: 'prompt-time memory context\n\ncompliance warning' });
   });
 
   it('preserves compliance context without docs for a non-trigger prompt', async () => {
@@ -158,13 +163,13 @@ describe('POST /api/memory/inject docs context fast path', { timeout: 30_000 }, 
 
     const result = await fastPath('ordinary prompt', docsConfig({ trigger: { regexes: ['pan'] } }));
 
-    expect(result).toEqual({ ok: true, context: 'compliance warning\n\nprompt-time memory context' });
+    expect(result).toEqual({ ok: true, context: 'prompt-time memory context\n\ncompliance warning' });
   });
 
   it('preserves compliance context without docs when the index is missing', async () => {
     const result = await fastPath('pan harness docs', docsConfig(), 'missing-index');
 
-    expect(result).toEqual({ ok: true, context: 'compliance warning\n\nprompt-time memory context' });
+    expect(result).toEqual({ ok: true, context: 'prompt-time memory context\n\ncompliance warning' });
     const state = await readDocsBudgetState(paths);
     expect(state.records['session:missing-index'].injections).toEqual([]);
     await expect(readFile(paths.telemetryPath!, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
@@ -186,7 +191,7 @@ describe('POST /api/memory/inject docs context fast path', { timeout: 30_000 }, 
           decision: {} as never,
         }), 100);
       }),
-      injectBriefing: async (input) => ({ context: input.context, injected: false, briefingMtimeMs: null }),
+      injectBriefing: async (input) => ({ context: input.context, injected: false, briefingLines: [] }),
     });
 
     await vi.advanceTimersByTimeAsync(25);

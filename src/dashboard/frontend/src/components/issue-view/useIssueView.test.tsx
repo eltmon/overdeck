@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import type { AgentSnapshot, SessionNode } from '@overdeck/contracts';
+import { terminalHandle, type AgentSnapshot, type BackendPane, type SessionNode } from '@overdeck/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import {
@@ -593,5 +593,34 @@ describe('useIssueView hook', () => {
     const { result } = renderHook(() => useIssueView('PAN-2499'), { wrapper: wrapper(queryClient) });
 
     expect(result.current.agents[0]!.active).toBe(true);
+  });
+
+  describe('PAN-7454: a review row finds its pane by agent id', () => {
+    const agentId = 'agent-pan-7431-review';
+    const base = { agentId, issue: 'PAN-2499', role: 'review' as const, model: 'claude-opus-5-6' };
+    it.each<[string, BackendPane[]]>([
+      ['Herdr, an exited pane first', [
+        { ...base, id: 'w1:p1', harness: 'codex', model: 'gpt-5.6', state: 'exited', terminalId: terminalHandle('term_65c6f40babca233') },
+        { ...base, id: 'w1:p2', harness: 'pi', state: 'working', terminalId: terminalHandle('term_66390d8e1e6bbb2') },
+      ]],
+      ['tmux', [{ ...base, id: agentId, harness: 'pi', state: 'working', terminalId: terminalHandle(agentId) }]],
+    ])('%s', (_label, panes) => {
+      vi.mocked(useDerivedIssueState).mockReturnValue(makeDerived('working'));
+      vi.mocked(useWorkspaceQuery).mockReturnValue({ data: undefined } as ReturnType<typeof useWorkspaceQuery>);
+      vi.mocked(useDashboardStore).mockImplementation((selector) => selector({ agentsById: {} } as never));
+      vi.mocked(useBackendPanes).mockReturnValue(panes);
+      vi.mocked(useIssueCostsQuery).mockReturnValue({
+        data: { issueId: 'PAN-2499', totalCost: 1.5, totalTokens: 10, sessions: [{ sessionId: agentId, agentId, cost: 1.5 }], byModel: {} },
+      } as unknown as ReturnType<typeof useIssueCostsQuery>);
+      vi.mocked(useActivityQuery).mockReturnValue({
+        data: makeActivity([makeSession({ type: 'review', sessionId: agentId, tmuxSession: agentId, model: '' })]),
+      } as ReturnType<typeof useActivityQuery>);
+
+      const { result } = renderHook(() => useIssueView('PAN-2499'), { wrapper: wrapper(queryClient) });
+      const row = result.current.agents.find((candidate) => candidate.sessionId === agentId);
+      expect(row?.harness).toBe('pi');
+      expect(row?.cost).toContain('$1.50');
+      expect(row?.model?.toLowerCase()).toContain('opus');
+    });
   });
 });
