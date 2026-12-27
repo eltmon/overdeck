@@ -36,6 +36,7 @@ vi.mock('../../lib/store', () => ({
   useDashboardStore: (selector: (state: { agentRuntimeById: typeof runtimeById }) => unknown) => (
     selector({ agentRuntimeById: runtimeById })
   ),
+  useDerivedIssueState: () => undefined,
 }));
 
 vi.mock('../../lib/useResolvedModels', () => ({
@@ -115,6 +116,13 @@ vi.mock('../CommandDeck/styles/command-deck.module.css', () => ({
     sessionIconSlot: 'sessionIconSlot',
     sessionTypeIcon: 'sessionTypeIcon',
     sessionLabel: 'sessionLabel',
+    sessionNodeTwoLine: 'sessionNodeTwoLine',
+    sessionTrailing: 'sessionTrailing',
+    sessionSecondLine: 'sessionSecondLine',
+    sessionWords: 'sessionWords',
+    sessionWordsLive: 'sessionWordsLive',
+    sessionWordsWaiting: 'sessionWordsWaiting',
+    sessionWordsAttention: 'sessionWordsAttention',
     sessionStatus: 'sessionStatus',
     sessionStatus_running: 'sessionStatus_running',
     sessionStatus_error: 'sessionStatus_error',
@@ -200,7 +208,7 @@ describe('AgentStepRow', () => {
     expect(screen.getByText('Work')).toBeInTheDocument();
     expect(screen.getByText('sonnet-4-6')).toBeInTheDocument();
     expect(screen.getByText('2m')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Work/ })).toHaveAttribute('title', 'Work — running');
+    expect(screen.getByRole('button', { name: /Work/ })).toHaveAttribute('title', 'Work — working');
   });
 
   it('renders a rail row with slot label for swarm slots', () => {
@@ -428,7 +436,7 @@ describe('AgentStepRow', () => {
       />,
     );
 
-    const status = screen.getByText('Merged');
+    const status = screen.getByText('ended · merged');
     expect(status).toHaveClass('muted');
     expect(status).not.toHaveClass('bad');
   });
@@ -444,7 +452,7 @@ describe('AgentStepRow', () => {
       />,
     );
 
-    const status = screen.getByText('Changes requested');
+    const status = screen.getByText('ended · changes requested');
     expect(status).toHaveClass('muted');
     expect(status).not.toHaveClass('bad');
     expect(screen.getByTestId('status-dot')).toHaveAttribute('data-status', 'done');
@@ -461,7 +469,7 @@ describe('AgentStepRow', () => {
       />,
     );
 
-    const status = screen.getByText('Ended unexpectedly');
+    const status = screen.getByText('ended unexpectedly');
     expect(status).toHaveClass('bad');
     expect(screen.getByTestId('status-dot')).toHaveAttribute('data-status', 'error');
   });
@@ -477,7 +485,7 @@ describe('AgentStepRow', () => {
       />,
     );
 
-    expect(screen.getByText('Stopped by close-out')).toBeInTheDocument();
+    expect(screen.getByText('ended · stopped by close-out')).toBeInTheDocument();
   });
 
   it('the status tooltip no longer contains "Session ended cleanly"', () => {
@@ -550,5 +558,44 @@ describe('AgentStepRow agent cost (PAN-7320)', () => {
 
     expect(container.querySelector('[data-section="agent-row-duration"]')).toHaveTextContent('2m');
     expect(container.querySelector('[data-section="agent-row-cost"]')).toBeNull();
+  });
+});
+
+describe('AgentStepRow words (PAN-7454)', () => {
+  beforeEach(() => {
+    runtimeById = {};
+    agentCosts = {};
+    sessionOutcome = null;
+  });
+
+  const row = (overrides?: Partial<SessionNodeType>) => {
+    const { container } = render(<AgentStepRow session={makeSession(overrides)} issueId="PAN-821" density="rail" onAction={() => {}} />);
+    return container.querySelector<HTMLElement>('.sessionNode')!;
+  };
+
+  it('puts the name and the cost on the first line, the words, the time and the model on the second', () => {
+    agentCosts = { 'PAN-821/agent-pan-821': 1.25 };
+    runtimeById = { 'agent-pan-821': { activity: 'working', lastActivity: '2026-05-06T11:55:00.000Z' } as AgentRuntimeSnapshot };
+    const node = row();
+    expect(node).toHaveClass('sessionNodeTwoLine');
+    const second = node.querySelector<HTMLElement>('.sessionSecondLine')!;
+    expect([...second.children].map((child) => child.textContent)).toEqual(['working', '5m ago', 'sonnet-4-6']);
+    expect(second).not.toHaveTextContent('$1.25');
+    expect(node.querySelector('.sessionLabel')).toHaveTextContent('Work');
+    expect(node.querySelector('.sessionTrailing')).toHaveTextContent('$1.25');
+  });
+
+  it('says that an idle Review with a running command waits for its tests, as live work', () => {
+    const node = row({ type: 'review', presence: 'idle', runningBackgroundTaskCount: 1 });
+    expect(screen.getByText('waiting for its tests')).toHaveClass('sessionWordsLive');
+    expect(node.querySelector('.sessionIconReview')).toBeTruthy();
+  });
+
+  it('colours an unexpected end, and never the age of an ended session', () => {
+    sessionOutcome = { kind: 'ended-unexpectedly', label: 'Ended unexpectedly', detail: '', tone: 'attention' };
+    runtimeById = { 'agent-pan-821': { lastActivity: '2026-05-06T10:00:00.000Z' } as AgentRuntimeSnapshot };
+    row({ presence: 'ended', status: 'stopped' });
+    expect(screen.getByText('ended unexpectedly')).toHaveClass('sessionWordsAttention');
+    expect(screen.getByTitle('Last heard: 5m ago').style.color).toBe('var(--muted-foreground)');
   });
 });

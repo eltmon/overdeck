@@ -19,7 +19,7 @@ export function wantsTerminalHeartbeat(url: URL): boolean {
 }
 
 /** Start the heartbeat for one socket; returns a stop function. */
-export function startTerminalHeartbeat(ws: WebSocket, sendPing: () => void): () => void {
+export function startTerminalHeartbeat(ws: WebSocket, sendPing: () => void, sessionName = '(unnamed)'): () => void {
   let receivedSinceTick = false;
   let missed = 0;
   ws.on('message', () => {
@@ -30,7 +30,7 @@ export function startTerminalHeartbeat(ws: WebSocket, sendPing: () => void): () 
     receivedSinceTick = false;
     if (missed >= TERMINAL_HEARTBEAT_MAX_MISSED) {
       clearInterval(timer);
-      console.warn(`[ws-terminal] No client traffic for ${TERMINAL_HEARTBEAT_MAX_MISSED} heartbeat intervals; terminating`);
+      console.warn(`[ws-terminal] Closing terminal for ${sessionName}: 1006 no client traffic for ${TERMINAL_HEARTBEAT_MAX_MISSED} heartbeat intervals`);
       ws.terminate();
       return;
     }

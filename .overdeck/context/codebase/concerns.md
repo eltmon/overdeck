@@ -475,7 +475,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   served every Herdr agent as stopped. Use `indexPanesByAgentKey` /
   `paneAgentKey` from `@overdeck/contracts` (non-exited pane wins a key
   collision). Test fixtures must be Herdr-shaped; a tmux-shaped pane
-  (`terminalId` = agent id) hides the bug. Herdr work agents run without the
+  (`terminalId` = agent id) hides the bug. The reverse leak is as bad: a
+  `terminalId` sent to the page as `SessionNode.tmuxSession` or `sessionId`
+  leaves the terminal empty, because `/ws/terminal` takes the agent name
+  (PAN-7454). Herdr work agents run without the
   PTY supervisor, so the enrichment poller's `agent.created` is the only way a
   post-boot agent enters the read model's `agentsById`.
 - **Composer text reaches Claude Code as a paste** (PAN-4305) — Claude Code

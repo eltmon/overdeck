@@ -32,6 +32,7 @@ import type { Conversation } from '../CommandDeck/ConversationList';
 import { useConfirm } from '../DialogProvider';
 import { ViewToggle } from '../shared/ViewToggle';
 import { XTerminal } from '../XTerminal';
+import { OpenConversationButton } from '../XTerminalStatusBanner';
 
 export const FLYWHEEL_POPOUT_PATH = '/popout/flywheel-conversation';
 
@@ -280,7 +281,11 @@ export function FlywheelConversationPane({ onOpenSettings }: FlywheelConversatio
           </div>
         ) : conversation ? (
           viewMode === 'terminal' ? (
-            <XTerminal sessionName={FLYWHEEL_CONVERSATION_NAME} focusKey={FLYWHEEL_CONVERSATION_NAME} />
+            <XTerminal
+              sessionName={FLYWHEEL_CONVERSATION_NAME}
+              focusKey={FLYWHEEL_CONVERSATION_NAME}
+              wayOut={<OpenConversationButton onClick={() => setViewMode('conversation')} />}
+            />
           ) : panelReady ? (
             <ConversationPanel
               key={runIdentity}
