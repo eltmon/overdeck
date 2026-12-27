@@ -1,0 +1,303 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T07:40:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7430: Left column: check touch and keyboard scrolling of the conversation list, and the footer in low windows",
+    "updated": "2026-12-27T07:40:48.635Z"
+  },
+  "plan": {
+    "id": "pan-7430",
+    "title": "Left column: check touch and keyboard scrolling of the conversation list, and the footer in low windows",
+    "status": "proposed",
+    "uid": "a198d812-67f4-4308-b170-65a989fad13e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T07:40:47Z",
+    "updated": "2026-12-27T07:40:48.635Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7430",
+        "label": "PAN-7430",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "left-column",
+      "keyboard",
+      "touch",
+      "e2e"
+    ],
+    "narratives": {
+      "Problem": "Of the three open checks, touch works but has no test, Page Down loses the focus and ends all keyboard scrolling of the conversation list, and detailed plan usage pushes the menu's footer out of low windows.",
+      "Proposal": "Add a swipe test, make Page Down and Page Up move the focused row by one page, and limit the open usage block to 35 % of the menu, each with a browser test.",
+      "NonGoals": "- No new test for the wheel to the last row or for Home and End: 'the chosen list has the whole height below the tabs' in pan-7480-left-side.spec.ts covers them.\n- No support for windows below 320 px high: the footer (167 px) and the top bar (49 px) leave no room there for the rest of the menu.\n- No change to useVirtualList, and the focused row is not kept mounted: a wheel turn or a swipe away from a focused row still drops its focus.\n- No change to touch behavior: no touch-action, no touch handlers, no drag of rows by touch.\n- No touch support for the handle that resizes the list column.\n- No change to the Issues list, to the layout with both lists at once in low windows, to the number of Tab stops in a row, or to the phone screens under /m.\n- No change to the compact usage chips or to the rail of rings in the icon menu.\n- No setting, flag or preference for any of this."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Checked every point on main first; checks that main already tests are dropped and named",
+        "rationale": "The issue owner asks for this in the comment of 2026-12-27, written after the rebuild (#7505) and the end-of-list fix (#7544); PRD 'What is true on main'."
+      },
+      {
+        "summary": "Page Down and Page Up move the focus by one page instead of keeping the focused row mounted",
+        "rationale": "PRD D-1 and D-2; tried on a patched copy of the built page."
+      },
+      {
+        "summary": "320 px is the lowest window height in which the footer has to be whole",
+        "rationale": "PRD D-5; the issue says 'under about 520 px' and gives no lower limit."
+      },
+      {
+        "summary": "The open usage block takes the same 35 % limit as the rail of the icon menu",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "Three items in a chain",
+        "rationale": "Each can be reverted alone, but all three edit pan-7480-left-side.spec.ts (PRD D-6)."
+      }
+    ],
+    "items": [
+      {
+        "id": "touch-test",
+        "title": "A browser test swipes through the conversation list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:40:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7480-left-side.spec.ts -g 'a swipe scrolls'",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both 'a swipe scrolls the conversations' tests pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7430.md: add the swipe test for the list beside the page and in the drawer, and name the working CDP call in docs/TESTING.md."
+        },
+        "items": [
+          {
+            "id": "touch-test.ac1",
+            "title": "Given 60 conversations at 1440x900 with touch, when the test swipes up with Input.dispatchTouchEvent at most 4 times, then the list rests less than 2 px from its end with its last row in view, and a swipe down moves it back up",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "touch-test.ac2",
+            "title": "Given the drawer at 800x1000 on an emulated touch device, when the same swipes run, then the list reaches its last row and moves back up in the same way",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "touch-test.ac3",
+            "title": "Given a swipe that starts on a conversation row, when it ends, then the page has recorded no click and no dragstart, and its URL is the same as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "touch-test.ac4",
+            "title": "The section 'Writing e2e specs' of docs/TESTING.md names Input.dispatchTouchEvent as the call for a swipe, and says that Input.synthesizeScrollGesture with a touch source produces no scrolling in headless Chromium",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-keys",
+        "title": "Page Down and Page Up move the focused conversation by one page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:40:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/VirtualConversationRows.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.keys.test.tsx",
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts",
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7430.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/ConversationList.keys.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7480-left-side.spec.ts -g 'Page Down and Page Up|the chosen list has'",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "ConversationList.keys.test.tsx passes with the four new tests",
+            "the React Compiler check reports no new skip",
+            "the new page-key test and both 'the chosen list has the whole height' tests pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7430.md: add pageKeyTarget and use it for Page Down and Page Up in onKeyDown."
+        },
+        "items": [
+          {
+            "id": "page-keys.ac1",
+            "title": "Given 60 conversations with the first row focused, when Page Down is pressed until the focus stops moving, then the last row has the focus, and after every press the focused element is a row that is whole in view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-keys.ac2",
+            "title": "Given any Page Down press on the way, then the first row in view is at most one row beyond the last row that was in view before the press, so the press skips no row; repeated Page Up presses then return the focus to the first row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-keys.ac3",
+            "title": "Given the focus on a button inside a row or on a section header, when Page Down is pressed, then a conversation row one page further takes the focus; given the focus in the rename field, the press moves no focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-keys.ac4",
+            "title": "Given the first row focused, when Down is pressed 20 times, then after each press the focused row is whole in view, and Home and End still reach both ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-keys.ac5",
+            "title": "Given a reader of features/conversations.mdx, then its keyboard paragraph shows that Page Down and Page Up move by one page; changelog.d/pan-7430.md shows the repair under Fixed, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "footer-in-low-windows",
+        "title": "The footer of the menu stays whole in low windows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:40:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/PlanUsageWidget.tsx",
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts",
+            "features/usage.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7430.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/plan-usage/__tests__/PlanUsageWidget.test.tsx",
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7480-left-side.spec.ts -g 'scrolls its top in a short window|nothing is cut off'",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "PlanUsageWidget.test.tsx passes",
+            "the short-window tests and 'nothing is cut off or overlaps' pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7430.md: give the open usage block the 35 % limit of the rail, and test the footer at 520, 420 and 320 px in five states."
+        },
+        "items": [
+          {
+            "id": "footer-in-low-windows.ac1",
+            "title": "Given names shown and detailed usage of six providers, when the window is 520, 420 or 320 px high, then Machines, Bots, Settings and Help are all whole in the viewport, and the usage rows scroll inside their block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "footer-in-low-windows.ac2",
+            "title": "Given the menu of icons, names with compact usage, the lists folded away, or the drawer with names, when the window is 520, 420 or 320 px high, then the same four buttons are whole in the viewport",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "footer-in-low-windows.ac3",
+            "title": "Given a window 900 px high and detailed usage of six providers, then the usage block is 253 px high (2 px either way), as before the change, because the 35 % limit does not apply there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "footer-in-low-windows.ac4",
+            "title": "Given a window 420 px high, then the top part of the menu still scrolls to its last entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "footer-in-low-windows.ac5",
+            "title": "Given a reader of features/usage.mdx, then the Detailed entry shows that the rows scroll in a low window; 'Menu, bottom' in docs/DASHBOARD-ARCHITECTURE.md shows 320 px as the lowest window in which the footer is whole, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "touch-test",
+        "to": "page-keys",
+        "type": "blocks"
+      },
+      {
+        "from": "page-keys",
+        "to": "footer-in-low-windows",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7430-left-column-check-touch-and-keyboard-scrolling-of-the-conversation-list-and-the-footer-in-low-windows.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
