@@ -1,0 +1,227 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T13:29:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7362: CodeRabbit follow-up for PAN-7338 (PR #7350): 4 unsettled finding(s)",
+    "updated": "2026-12-27T13:33:11.896Z"
+  },
+  "plan": {
+    "id": "pan-7362",
+    "title": "CodeRabbit follow-up for PAN-7338 (PR #7350): 4 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "340c1e85-7c29-40e3-af34-d0d078d26d95",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T13:29:46Z",
+    "updated": "2026-12-27T13:33:11.896Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7362",
+        "label": "PAN-7362",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7350",
+        "label": "PR #7350",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "analytics",
+      "delivery-timelines",
+      "coderabbit"
+    ],
+    "narratives": {
+      "Problem": "Delivery timelines store 0 or a partial number where the source is unknown, never retry a failed write, and count some Codex waits and gates as tool time.",
+      "Proposal": "Fix all four CodeRabbit findings where each fact is produced: the transcript reader, the write door, the builder and the gate log reader.",
+      "NonGoals": "- No change to rows that are already in delivery_timelines, and no backfill\n- No database schema change and no change to the API response or the Analytics page\n- No parsing of the JavaScript in Codex's custom tool exec; its input stays raw, and so does a function_call whose command is an array\n- No change to how empty write_stdin polls of a running command are counted (about 100 of 538 exec minutes in the sample); that is a separate defect\n- No change to the queue, spacing or retry times of delivery-timeline-recorder.ts\n- No rewrite of gate-log-started.json and no change to writeSinceMarker or to the 30-day retention\n- No new setting, flag or environment variable"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all four findings; close none with a reason",
+        "rationale": "Each one was confirmed in the current code (PRD Problem)."
+      },
+      {
+        "summary": "Add lastAt instead of reading reviewers again from the window start",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "recordDeliveryTimeline returns recorded, duplicate or failed",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Clamp since at read time instead of rewriting the marker when pruning",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Decode only JSON arguments, although current Codex versions send almost none",
+        "rationale": "PRD D-4"
+      }
+    ],
+    "items": [
+      {
+        "id": "timeline-known-and-retry",
+        "title": "Timelines: reviewer record in the window, retry of a failed write, Codex command decoding",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T13:29:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7362",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/transcript-activity.ts",
+            "src/lib/cloister/delivery-timelines.ts",
+            "src/dashboard/server/services/delivery-timeline-builder.ts",
+            "src/lib/cloister/__tests__/transcript-activity.test.ts",
+            "src/lib/cloister/__tests__/delivery-timelines.test.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7362.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/transcript-activity.test.ts src/lib/cloister/__tests__/delivery-timelines.test.ts src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts src/dashboard/server/__tests__/delivery-metrics-route.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "transcript-activity.test.ts, delivery-timelines.test.ts, delivery-timeline-builder.test.ts and delivery-metrics-route.test.ts pass",
+            "typecheck exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7362.md: add lastAt to TranscriptActivity and use it in reviewerKnown, let recordDeliveryTimeline tell a duplicate from a failed write, and decode the JSON arguments of a Codex function_call before classification."
+        },
+        "items": [
+          {
+            "id": "timeline-known-and-retry.ac1",
+            "title": "Given a review.verdict inside the timeline window and a reviewer whose only record is before the window starts, buildDeliveryTimeline records null for every step; given the same reviewer with an earlier record and also a record inside the window, it records known steps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-known-and-retry.ac2",
+            "title": "Given a failed insert, recordDeliveryTimeline returns 'failed' without throwing, and buildDeliveryTimeline returns 'retry' and does not call forgetCi",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-known-and-retry.ac3",
+            "title": "Given a pull request that already has a row, recordDeliveryTimeline returns 'duplicate', and buildDeliveryTimeline returns 'skipped' and calls forgetCi",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-known-and-retry.ac4",
+            "title": "readTranscriptActivity returns a gateCommand interval and queuedGate true for a Codex function_call with arguments {\"cmd\":\"tsc --noEmit\"}, returns no tool or gate interval for {\"cmd\":\"sleep 60\"} and {\"command\":\"sleep 60\"}, and falls back to the raw text for arguments that are not JSON and for the custom tool exec",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-known-and-retry.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md states that the reviewer is unknown when a verdict has no reviewer record between the start of the timeline and the merge, that a build whose row cannot be written is tried again, and that Codex exec JavaScript is matched as raw text; changelog.d/pan-7362.md creates one Fixed entry that npm run lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-log-coverage",
+        "title": "Gate log: time before the oldest kept day is unknown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T13:29:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7362",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/gate-admission-log.ts",
+            "src/dashboard/server/services/delivery-timeline-builder.ts",
+            "tests/unit/lib/cloister/gate-admission-log.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/gate-admission-log.test.ts src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "gate-admission-log.test.ts and delivery-timeline-builder.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7362.md: clamp the since of readGateLog to the start of the oldest day that pruneGateLog keeps, with a required nowMs."
+        },
+        "items": [
+          {
+            "id": "gate-log-coverage.ac1",
+            "title": "Given a marker older than 30 days, readGateLog returns as since 00:00 UTC of the oldest day that pruneGateLog keeps for the same nowMs, and gate-log-started.json keeps its content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-log-coverage.ac2",
+            "title": "Given a marker newer than that day, readGateLog returns the marker as since; given no marker, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-log-coverage.ac3",
+            "title": "buildDeliveryTimeline calls readGates with the window start, the merge time and deps.now(), and the default readGates passes that time to readGateLog as nowMs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-log-coverage.ac4",
+            "title": "The gate log section of docs/PIPELINE-GATES.md and the Gate log row of docs/DASHBOARD-ARCHITECTURE.md both show that time before the oldest kept day is unknown, and the first says that this applies whatever gate-log-started.json contains",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "timeline-known-and-retry",
+        "to": "gate-log-coverage",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7362-coderabbit-follow-up-for-pan-7338-pr-7350-4-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
