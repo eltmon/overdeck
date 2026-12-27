@@ -46,7 +46,8 @@ import {
 } from './delegation-agents.js';
 import { defaultCreateConversation, defaultMessageConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
-import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationInstallOptions } from './integration-handlers.js';
+import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
+import type { IntegrationTokens } from './integration-tokens.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { conversationLastMessageId } from './linear-conversation-activity.js';
 import { matchProjectAnswer, type ProjectEntry } from './linear-project-choice.js';
@@ -61,8 +62,9 @@ import {
   SLACK_TEXT,
   type SlackStart,
 } from './slack-request.js';
-import { slackRecordKey, type SlackThreadRecord, type SlackThreadStore } from './slack-threads.js';
-import { isSlackTransient, type SlackThread, type SlackWebApi } from './slack-web-api.js';
+import { startSlackThreadRelay } from './slack-thread-relay.js';
+import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
+import { createSlackWebApi, isSlackTransient, type SlackThread, type SlackWebApi } from './slack-web-api.js';
 
 /** The caller name a message to an agent carries. */
 export const SLACK_CALLER = 'slack-reply';
@@ -604,5 +606,24 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
     },
     isStarting: (key) => slack.isStarting(key),
     idle: () => slack.idle(),
+  };
+}
+
+/**
+ * Registers the handler and starts the relay over one record store and one Slack client. Returns
+ * the function that undoes both.
+ */
+export function startSlackDelegation({ tokens, handlers }: {
+  readonly tokens: Pick<IntegrationTokens, 'withToken'>;
+  readonly handlers: IntegrationHandlerRegistry;
+}): () => void {
+  const store = new SlackThreadStore();
+  const api = createSlackWebApi({ tokens });
+  const handler = createSlackHandler({ store, api });
+  const unregister = handlers.register(handler);
+  const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting });
+  return () => {
+    unregister();
+    relay.stop();
   };
 }

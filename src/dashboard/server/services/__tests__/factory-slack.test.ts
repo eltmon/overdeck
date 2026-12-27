@@ -10,13 +10,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { decodeDelegation, type DelegationEffect, type DerivedIssueState } from '@overdeck/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { receiveIntegration, type IntakeDeps } from '../factory-intake.js';
-import { createSlackHandler, type SlackHandler, type SlackHandlerDeps } from '../factory-slack.js';
+import { createSlackHandler, startSlackDelegation, type SlackHandler, type SlackHandlerDeps } from '../factory-slack.js';
 import { IntegrationHandlerRegistry } from '../integration-handlers.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
@@ -547,6 +547,25 @@ describe('claims', () => {
     await say({ text: 'fix PAN-123' });
     expect(messages).toHaveLength(1);
     expect(logs.some((line) => line.endsWith(' post_permanent'))).toBe(true);
+  });
+});
+
+describe('startSlackDelegation', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('registers the handler and starts the relay, and its undo ends both', () => {
+    vi.useFakeTimers();
+    const handlers = new IntegrationHandlerRegistry();
+    const stop = startSlackDelegation({ tokens: { withToken: async () => { throw new Error('no Slack in tests'); } }, handlers });
+    expect(handlers.get('slack')?.provider).toBe('slack');
+    expect(vi.getTimerCount()).toBe(1);
+    stop();
+    expect(handlers.get('slack')).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    // Free again for the next boot.
+    startSlackDelegation({ tokens: { withToken: async () => { throw new Error('no Slack in tests'); } }, handlers })();
   });
 });
 

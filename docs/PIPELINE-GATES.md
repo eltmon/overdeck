@@ -5778,10 +5778,10 @@ otherwise be (D-14): synthetic data never supports an effectiveness claim.
 
 **Limitations.** The pilot runs on synthetic fixtures only; it draws no
 conclusion from real trial data and starts no real 20-issue trial (that is
-future work, outside this harness). Slack has only the connect Worker intake
-and the shared `decodeDelegation`/`readSlackEvent` contract on this head — no
-machine-side handler exists yet, so the `channels` slice's
-`slack-machine-handler` check is reported `pending`, never claimed passed.
+future work, outside this harness). The `channels` slice covers the shared
+`decodeDelegation`/`readSlackEvent` contract and does not run the machine-side
+Slack handler (PAN-6601, `factory-slack.ts`), so its `slack-machine-handler`
+check is reported `pending`, never claimed passed.
 Rally's shared delegation contract accepts only a dashless `FormattedID`
 (for example `US100`); the real `rallyPipelineReady` does not yet accept one
 ([PAN-6605](https://github.com/eltmon/overdeck/issues/6605)), so the `rally`

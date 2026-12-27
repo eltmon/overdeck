@@ -1,9 +1,9 @@
 /**
  * PAN-6523: channels slice. A synthetic Slack envelope v2 (app mention)
  * through the real decodeDelegation and a real IntegrationLedgerStore on a
- * temp path (D-13). Slack has no machine-side handler on this head, so the
- * run path stops at the shared contract boundary (D-4); the pending check
- * below records that rather than claiming an unobserved path passed. See
+ * temp path (D-13). This slice does not run the machine-side Slack handler
+ * (PAN-6601), so its path stops at the shared contract boundary (D-4); the pending
+ * check below records that rather than claiming an unobserved path passed. See
  * docs/PIPELINE-GATES.md, "Software factory pilot (PAN-6523)".
  */
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -122,8 +122,8 @@ async function enabledChecks(home: string, now: number): Promise<SliceCheck[]> {
     releaseKeepsAudit = { name: 'release-keeps-audit', status: 'fail', detail: 'no_command' };
   }
 
-  // D-4: Slack's machine-side handler is not on this head; reported pending, never claimed passed.
-  const slackMachineHandler: SliceCheck = { name: 'slack-machine-handler', status: 'pending', detail: 'entry point not on candidate head' };
+  // D-4: this slice does not run Slack's machine-side handler; reported pending, never claimed passed.
+  const slackMachineHandler: SliceCheck = { name: 'slack-machine-handler', status: 'pending', detail: 'machine-side handler not run by this slice' };
 
   return [
     slackStartDecodes,
