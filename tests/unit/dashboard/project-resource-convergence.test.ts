@@ -31,7 +31,7 @@ function recordingQueue(gatherMs = 0) {
         paths: paths(batch),
         reasons: batch.map((entry) => [...(context.reasonsByProjectPath.get(entry.path) ?? [])]),
       });
-      if (gatherMs > 0) await new Promise((resolve) => setTimeout(resolve, gatherMs));
+      if (gatherMs > 0) await new Promise((resolve) => setTimeout(resolve, gatherMs)); // wall-clock-ok: fake timers
     },
   });
   /** The periodic turns, in the order the projects were gathered. */
@@ -42,6 +42,7 @@ function recordingQueue(gatherMs = 0) {
 
 /** Advance in steps until `done`, so that a test stops right after a given turn. */
 async function advanceUntil(done: () => boolean): Promise<void> {
+  // turn-count-ok: only fake timers and mocks move the condition, so no machine is too slow for the budget.
   for (let i = 0; i < 100_000 && !done(); i++) await vi.advanceTimersByTimeAsync(100);
   expect(done()).toBe(true);
 }
