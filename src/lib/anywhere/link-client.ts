@@ -18,9 +18,15 @@
  * the instance pin and the handshake (PAN-4885). A caller that needs a
  * shorter bound passes its own `signal`. The supervisor registers itself
  * through `setLinkRouteSource`; this module never imports the dashboard.
+ *
+ * Both request functions ask for gzip and unpack it, so their callers see the
+ * plain body (PAN-7186). They use `node:http`, which has no trouble with a gzip
+ * answer that a time limit cuts off, unlike Node's `fetch` (PAN-7164).
  */
-import { Agent, request as httpRequest, type AgentOptions, type ClientRequestArgs } from 'node:http';
+import { Agent, request as httpRequest, type AgentOptions, type ClientRequestArgs, type IncomingHttpHeaders } from 'node:http';
 import type { Duplex } from 'node:stream';
+import { promisify } from 'node:util';
+import { gunzip } from 'node:zlib';
 import type { LinkState } from '@overdeck/contracts';
 
 import type { AccessTokenScope } from '../access-tokens.js';
@@ -243,6 +249,20 @@ async function onlineRoute(environmentId: string, routeSource?: LinkRouteSource)
   return info!;
 }
 
+const gunzipAsync = promisify(gunzip);
+
+/** An answer with a plain body: a gzip one is unpacked, and the two headers that described the packed bytes are gone. */
+async function plainAnswer(headers: IncomingHttpHeaders, body: Buffer): Promise<{ headers: IncomingHttpHeaders; body: Buffer }> {
+  if (body.length === 0 || headers['content-encoding']?.trim().toLowerCase() !== 'gzip') return { headers, body };
+  const { 'content-encoding': _encoding, 'content-length': _length, ...rest } = headers;
+  try {
+    return { headers: rest, body: await gunzipAsync(body, { maxOutputLength: LINK_FORWARD_MAX_BYTES }) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') throw new LinkForwardTooLargeError('response');
+    throw error;
+  }
+}
+
 /**
  * One JSON request to a linked machine. Rejects with `LinkUnavailableError`
  * when the link cannot carry it (offline at once, unreachable after 2.5 s).
@@ -267,6 +287,7 @@ export async function linkFetch(
         agent,
         headers: {
           accept: 'application/json',
+          'accept-encoding': 'gzip',
           authorization: `Bearer ${info.token}`,
           ...linkActorHeaders(init.actor, init.ceiling),
           ...(payload ? { 'content-type': 'application/json', 'content-length': String(payload.length) } : {}),
@@ -275,17 +296,19 @@ export async function linkFetch(
       },
       (res) => {
         responded = true;
-        let text = '';
-        res.setEncoding('utf8');
-        res.on('data', (chunk: string) => { text += chunk; });
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => { chunks.push(chunk); });
         res.on('end', () => {
-          let json: unknown = null;
-          try {
-            json = text ? JSON.parse(text) : null;
-          } catch {
-            json = { error: 'invalid-json', text };
-          }
-          resolve({ status: res.statusCode ?? 0, json });
+          plainAnswer(res.headers, Buffer.concat(chunks)).then(({ body }) => {
+            const text = body.toString('utf8');
+            let json: unknown = null;
+            try {
+              json = text ? JSON.parse(text) : null;
+            } catch {
+              json = { error: 'invalid-json', text };
+            }
+            resolve({ status: res.statusCode ?? 0, json });
+          }).catch(reject);
         });
         res.on('error', (error: Error) => reject(Object.assign(error, { [ATTEMPT]: { reusedSocket: req.reusedSocket === true, responded: true } satisfies AttemptFacts })));
       },
@@ -305,7 +328,7 @@ export async function linkFetch(
   }
 }
 
-/** Largest request or response body `linkForward` carries (D-4650-4). */
+/** Largest request or response body `linkForward` carries (D-4650-4), and the largest either function unpacks. */
 export const LINK_FORWARD_MAX_BYTES = 32 * 1024 * 1024;
 export const LINK_FORWARD_TIMEOUT_MS = 120_000;
 
@@ -342,9 +365,10 @@ export interface LinkForwardResponse {
 
 /**
  * Forward one request of any content type to a linked machine and buffer its
- * answer (PAN-4650 D-4650-4). Bodies over 32 MiB on either side reject with
- * `LinkForwardTooLargeError`; an unavailable link rejects with
- * `LinkUnavailableError` within 2.5 s.
+ * answer (PAN-4650 D-4650-4). The answer's body is plain, and an answer that
+ * came compressed has no `content-encoding` and no `content-length`. Bodies
+ * over 32 MiB on either side reject with `LinkForwardTooLargeError`; an
+ * unavailable link rejects with `LinkUnavailableError` within 2.5 s.
  */
 export async function linkForward(environmentId: string, init: LinkForwardInit): Promise<LinkForwardResponse> {
   if (init.body && init.body.length > LINK_FORWARD_MAX_BYTES) throw new LinkForwardTooLargeError('request');
@@ -362,6 +386,7 @@ export async function linkForward(environmentId: string, init: LinkForwardInit):
         timeout: init.timeoutMs ?? LINK_FORWARD_TIMEOUT_MS,
         headers: {
           ...init.headers,
+          'accept-encoding': 'gzip',
           authorization: `Bearer ${info.token}`,
           ...linkActorHeaders(init.actor, init.ceiling),
           ...(init.body ? { 'content-length': String(init.body.length) } : {}),
@@ -381,7 +406,9 @@ export async function linkForward(environmentId: string, init: LinkForwardInit):
           }
           chunks.push(chunk);
         });
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+        res.on('end', () => {
+          plainAnswer(res.headers, Buffer.concat(chunks)).then((answer) => resolve({ status: res.statusCode ?? 0, ...answer }), reject);
+        });
         res.on('error', (error: Error) => reject(Object.assign(error, { [ATTEMPT]: { reusedSocket: req.reusedSocket === true, responded: true } satisfies AttemptFacts })));
       },
     );

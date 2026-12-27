@@ -314,6 +314,21 @@ channel, when it dies with `ECONNRESET` or `EPIPE` on a reused channel before an
 byte arrives. Every other method, and any request that already got a response, is never
 resent.
 
+Answers inside a `link`-mode channel are gzip-compressed (PAN-7186), as plain HTTP
+`Content-Encoding`, so a peer that does not ask for it gets what it always got.
+`channel-compression-layer.ts` compresses when the request came through such a channel **and** its
+`Accept-Encoding` allows gzip, and only an answer with status 200, a body of 1 KB or more that is
+whole in memory, and the type `application/json` or `text/*`. `linkFetch`, `linkForward` and the
+phone's client ask for it; `linkFetch` and `linkForward` unpack at most 32 MiB. These stay plain:
+
+- Every caller outside a channel, whatever its `Accept-Encoding` says. Node's `fetch` asks for gzip
+  by itself and can lose such an answer when a time limit fires (PAN-7164). The channel's clients
+  do not use `fetch`.
+- A `pairing`-mode channel, because its answer carries a new access token.
+- A stream, such as the heartbeat: collecting it to compress it would stop it.
+- WebSocket frames, and the channel's own byte stream. Compressing that stream would put bearer
+  tokens and page data in one compression context.
+
 Opening a channel to a link has two budgets. A `connecting` link gets `LINK_WAIT_MS` (2.5 s) to come
 online, and an `offline`, `revoked` or `unsupported` link fails at once. The open itself (transport
 connect plus handshake) to an online link gets `LINK_OPEN_MS` (10 s): over the public Fly route, TLS to
@@ -1383,7 +1398,8 @@ a network stall.
 
 The viewer keeps the answers in `linked_conversations` (`src/lib/overdeck/linked-conversations.ts`;
 the owner's answer is its only writer). `linked-conversations-sync.ts` fetches on every
-connect and when a heartbeat's hash differs from the cached one; nothing polls. The
+connect and when a heartbeat's hash differs from the cached one; nothing polls. The whole
+list comes each time, compressed (PAN-7186): 206 real rows are 115 KB plain and 16 KB in gzip. The
 link reconcile prunes environments with no active link. `GET /api/conversations` merges
 the cache on page 1 (`linked-conversations-merge.ts`): one row per conversation, local
 over linked over the vault saved copy (`vault-<vaultId>`); hidden or unlinked machines

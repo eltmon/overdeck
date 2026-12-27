@@ -55,6 +55,33 @@ describe('conversation list since a mark (PAN-7177)', () => {
     expect(tab.read(since, rows)?.changed).toEqual([rows[0]]);
   });
 
+  it('a change of only the quiet field sends nothing', () => {
+    const since = createListDelta('name', 'run', 'seenAt');
+    const first = since([row('a', { seenAt: 1 }), row('b')], 'new');
+    expect(since([row('a', { seenAt: 2 }), row('b', { seenAt: 1 })], first.mark!)).toEqual({ mark: first.mark, delta: { changed: [] } });
+    // Only the row's own field is quiet, not one of the same name deeper down.
+    const nested = [row('a', { pullRequest: { seenAt: 1 } }), row('b')];
+    expect(since(nested, first.mark!).delta).toEqual({ changed: [nested[0]] });
+  });
+
+  it('a list without a quiet field sends a row for every field', () => {
+    const since = createListDelta('name');
+    const { mark } = since([row('a', { machineLastSeenAt: 1 })], 'new');
+    const next = [row('a', { machineLastSeenAt: 2 })];
+    expect(since(next, mark!).delta).toEqual({ changed: next });
+  });
+
+  it('a row that changes elsewhere is sent with the newest value of the quiet field', () => {
+    const since = createListDelta('name', 'run', 'seenAt');
+    const { mark } = since([row('a', { seenAt: 1 })], 'new');
+    since([row('a', { seenAt: 2 })], mark!);
+    const next = [row('a', { seenAt: 3, title: 'renamed' })];
+    expect(since(next, mark!).delta).toEqual({ changed: next });
+    // A page that asks later for the same change gets the time of that moment.
+    const later = [row('a', { seenAt: 4, title: 'renamed' })];
+    expect(since(later, mark!).delta).toEqual({ changed: later });
+  });
+
   it('follows rows that come, go and move', () => {
     const since = createListDelta('name');
     const tab = page();

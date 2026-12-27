@@ -689,13 +689,15 @@ jobs:
         name: Browser specs
         run: npm run test:e2e:browser
 
-      # The Anywhere two-machine test (PAN-4774). It runs also after a red browser
-      # spec, so that neither hides the other, but not after a failed setup.
+      # The Anywhere two-machine test (PAN-4774) and the idle bytes of a link and a
+      # phone (PAN-7186), one after the other: AC-1 has time budgets. They run also
+      # after a red browser spec, so that neither hides the other, but not after a
+      # failed setup.
       - name: Anywhere AC-1 two-machine test
         if: ${{ !cancelled() && steps.browser.outcome != 'skipped' }}
         run: |
           tmux -V
-          VITEST_INCLUDE_SLOW=1 npx vitest run tests/integration/anywhere/two-machine-ac1.slow.test.ts
+          VITEST_INCLUDE_SLOW=1 npx vitest run --no-file-parallelism tests/integration/anywhere/two-machine-ac1.slow.test.ts tests/integration/anywhere/idle-link-bytes.slow.test.ts
 
   # PAN-4837 FR-15, D-10: the phone app (apps/mobile) builds its web bundle,
   # passes its unit tests, and assembles the Android debug APK. It feeds the

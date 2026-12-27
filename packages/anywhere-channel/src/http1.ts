@@ -7,10 +7,11 @@
  * ({@link ResponseParser}). Both are pure: no streams, no timers.
  *
  * Header hygiene (PAN-4834 NFR-4): every request carries `Host: link.invalid`,
- * `Connection: keep-alive` and `Accept-Encoding: identity`, and never the
+ * `Connection: keep-alive` and `Accept-Encoding: gzip`, and never the
  * caller's `Origin`, `Cookie` or framing headers. Phone credentials skip the
  * server's Origin and CSRF checks, and the machine-to-machine `ws` client
- * already sends no `Origin`.
+ * already sends no `Origin`. The parser leaves a gzip body packed;
+ * `requestOnChannel` unpacks it.
  *
  * The parser is incremental: bytes can arrive one at a time. Bytes after a
  * completed response are returned as `leftover`, never dropped (the first
@@ -45,6 +46,7 @@ export type HttpParseErrorCode =
   | 'headers-too-large'
   | 'body-too-large'
   | 'bad-chunk'
+  | 'bad-encoding'
   | 'truncated';
 
 export class HttpParseError extends Error {
@@ -105,7 +107,7 @@ export function serializeRequest(req: HttpRequest): Uint8Array {
   const headers: HeaderPairs = [
     ['Host', CHANNEL_HOST],
     ['Connection', 'keep-alive'],
-    ['Accept-Encoding', 'identity'],
+    ['Accept-Encoding', 'gzip'],
   ];
   for (const [name, value] of callerHeaders) {
     if (!DROPPED_REQUEST_HEADERS.has(name.toLowerCase())) headers.push([name, value]);

@@ -24,12 +24,14 @@ it('keeps the mark while a linked machine only sends heartbeats, and changes it 
   expect(await markOf(linked('offline', 't2'))).not.toBe(online);
 });
 
-it('leaves the marks that pages hold alone, so a page still gets the new time', async () => {
-  const held = [{ name: 'l', machineLastSeenAt: 't1' }];
-  const { mark } = conversationListSince(held, 'new');
+it('sends no linked row for a heartbeat, and the row with its latest time when the machine goes offline', async () => {
+  const linked = (machineState: string, machineLastSeenAt: string) => [{ name: 'l', machineState, machineLastSeenAt }];
+  const { mark } = conversationListSince(linked('online', 't1'), 'new');
   await markOf(rows());
-  const next = [{ name: 'l', machineLastSeenAt: 't2' }];
-  expect(conversationListSince(next, mark!).delta).toEqual({ changed: next });
+  const heartbeat = conversationListSince(linked('online', 't2'), mark!);
+  expect(heartbeat).toEqual({ mark, delta: { changed: [] } });
+  const offline = linked('offline', 't3');
+  expect(conversationListSince(offline, heartbeat.mark!).delta).toEqual({ changed: offline });
 });
 
 it('fails when a name repeats, so that the pages poll', async () => {

@@ -5,11 +5,12 @@
 import { createServer, type Server } from 'node:http';
 import net from 'node:net';
 import { duplexPair, type Duplex } from 'node:stream';
+import { gzipSync } from 'node:zlib';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { LINK_ACTOR_HEADER, LINK_CEILING_HEADER } from '../link-actor.js';
-import { _resetLinkClientForTests, isStaleChannelFailure, LINK_POOL_IDLE_MS, LinkAgent, linkActorHeaders, linkFetch, linkForward, type LinkRouteSource } from '../link-client.js';
+import { _resetLinkClientForTests, isStaleChannelFailure, LINK_FORWARD_MAX_BYTES, LINK_POOL_IDLE_MS, LinkAgent, linkActorHeaders, linkFetch, linkForward, LinkForwardTooLargeError, type LinkRouteSource } from '../link-client.js';
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -164,6 +165,81 @@ describe('pooled channels (PAN-4740)', () => {
     const result = await linkFetch('env-peer', '/x', { agent, routeSource: source });
     expect(result.status).toBe(200);
     expect(connections()).toBe(2);
+  });
+});
+
+describe('gzip answers (PAN-7186)', () => {
+  let server: Server;
+  let agent: LinkAgent;
+  let answer: { headers?: Record<string, string>; body: Buffer };
+  let asked: Array<string | undefined>;
+  const routeSource = poolSource();
+
+  beforeEach(async () => {
+    asked = [];
+    server = createServer((req, res) => {
+      asked.push(req.headers['accept-encoding'] as string | undefined);
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': String(answer.body.length), ...answer.headers });
+      res.end(answer.body);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    agent = pooledAgent((server.address() as net.AddressInfo).port, routeSource).agent;
+  });
+
+  afterEach(async () => {
+    agent.destroy();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  const value = { title: 'Größe ✓', rows: Array.from({ length: 20_000 }, (_, index) => `é${index}`) };
+  const plain = Buffer.from(JSON.stringify(value));
+  const packed = (body: Buffer) => ({ headers: { 'content-encoding': 'gzip' }, body: gzipSync(body) });
+  const fetchIt = () => linkFetch('env-peer', '/x', { agent, routeSource });
+  const forwardIt = (headers?: Record<string, string>) => linkForward('env-peer', { method: 'GET', path: '/x', agent, routeSource, ...(headers ? { headers } : {}) });
+
+  it('both functions ask for gzip, and a caller cannot replace that', async () => {
+    answer = { body: plain };
+    await fetchIt();
+    await forwardIt({ 'Accept-Encoding': 'identity' });
+    expect(asked).toEqual(['gzip', 'gzip']);
+  });
+
+  it('both functions read a gzip and a plain answer alike', async () => {
+    for (const next of [packed(plain), { body: plain }]) {
+      answer = next;
+      expect(await fetchIt()).toEqual({ status: 200, json: value });
+      expect((await forwardIt()).body.equals(plain)).toBe(true);
+    }
+  });
+
+  it('linkForward drops the headers that described the packed bytes, and only then', async () => {
+    answer = packed(plain);
+    const unpacked = await forwardIt();
+    expect(unpacked.headers).toMatchObject({ 'content-type': 'application/json' });
+    expect(unpacked.headers).not.toHaveProperty('content-encoding');
+    expect(unpacked.headers).not.toHaveProperty('content-length');
+    answer = { body: plain };
+    expect((await forwardIt()).headers['content-length']).toBe(String(plain.length));
+  });
+
+  it('an empty body is never unpacked', async () => {
+    answer = { headers: { 'content-encoding': 'gzip' }, body: Buffer.alloc(0) };
+    expect(await fetchIt()).toEqual({ status: 200, json: null });
+    expect((await forwardIt()).body).toHaveLength(0);
+  });
+
+  it('an answer that unpacks to more than 32 MiB is refused', async () => {
+    answer = packed(Buffer.alloc(LINK_FORWARD_MAX_BYTES + 1, 32));
+    expect(answer.body.length).toBeLessThan(100_000);
+    await expect(fetchIt()).rejects.toBeInstanceOf(LinkForwardTooLargeError);
+    await expect(forwardIt()).rejects.toMatchObject({ name: 'LinkForwardTooLargeError', side: 'response' });
+  });
+
+  it('a broken gzip body rejects, and the request is not sent again', async () => {
+    answer = { headers: { 'content-encoding': 'gzip' }, body: gzipSync(plain).subarray(0, 200) };
+    await expect(fetchIt()).rejects.toThrow('unexpected end of file');
+    await expect(forwardIt()).rejects.toThrow('unexpected end of file');
+    expect(asked).toHaveLength(2);
   });
 });
 

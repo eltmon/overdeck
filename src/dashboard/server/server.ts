@@ -52,6 +52,7 @@ import { setupBrowserBridgeWebSocket } from './ws-browser-bridge.js';
 import { knowledgeViewerRouteLayer, setupKnowledgeViewerProxy } from './routes/knowledge-viewer.js';
 import { setupVoiceWebSocket } from './ws-voice.js';
 import { setupAutoPresoWebSocket } from './ws-autopreso.js';
+import { channelCompressionLayer } from './channel-compression-layer.js';
 import { installChannelListener } from './channel-listener.js';
 import { installAgentApiSocket } from './agent-api-socket.js';
 import { operatorLaneLayer } from './operator-lane-layer.js';
@@ -504,6 +505,8 @@ export const makeRoutesLayer = Layer.mergeAll(
   deploymentCoherenceLayer,
   // PAN-7369: names the route of each request of the start for the [start-requests] log.
   startRequestRouteLayer,
+  // PAN-7186: gzip for what crosses a secure channel. Above the linked conversation proxy, whose answers it must pack too.
+  channelCompressionLayer,
   // PAN-3762: global middleware; requires a credential for non-local /api and /events requests.
   remoteRequestGateLayer,
   // PAN-4947 D-5: rate limit and audit public MCP requests through Tailscale Funnel.
