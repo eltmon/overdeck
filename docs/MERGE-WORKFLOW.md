@@ -1557,7 +1557,9 @@ For an ordinary GitHub ticket the step after a merge asks GitHub once and sends 
 `src/lib/cloister/merged-ticket-write.ts`, `src/lib/lifecycle/issue-state-write.ts`): `merged` and
 `verifying-on-main` on, the workflow labels off, and reopened when GitHub closed it with the merge. The
 reopen comes after the labels, because the close-out takes a reopen without `verifying-on-main` right
-before it for that of a person. Only a missing `verifying-on-main` fails the step; everything else is a
+before it for that of a person. GitHub closes a ticket 1 or 2 seconds after the merge of a pull request
+with a closing word. So one that was still open, and has such a pull request, is looked at once more
+after 10 seconds and reopened if it is closed by then. Only a missing `verifying-on-main` fails the step; everything else is a
 warning. After a lost connection GitHub is asked before anything is sent again. The two single steps
 (`cleanupMergedLabels`, then the transition) still run for an open epic (only the first), for an issue
 that spans projects, and when GitHub does not say how the ticket is now. Every status change reopens a

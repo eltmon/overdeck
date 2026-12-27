@@ -6,13 +6,14 @@
  */
 import { writeIssueState, type IssueStateWritten, type StateLabel } from '../lifecycle/issue-state-write.js';
 import { MERGED_LABELS } from '../lifecycle/merged-labels.js';
-import { resolveGitHubIssue } from '../tracker-utils.js';
+import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 
 /** False for an issue that spans projects: its transition is skipped when it ran before, and `merged` would then be missing. */
 export function writesLabelsAtOnce(issueId: string): boolean {
   try {
-    return resolveGitHubIssue(issueId).isGitHub && !hasRegisteredMembers(issueId);
+    // Both, as the transition asks the first and the label step the second.
+    return resolveTrackerType(issueId) === 'github' && resolveGitHubIssue(issueId).isGitHub && !hasRegisteredMembers(issueId);
   } catch {
     return false; // The membership record cannot be read. The closure says so.
   }

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readIssueHistory } from '../close-out-holds.js';
-import { writeIssueState, type IssueStateWrite, type IssueStateWriteDeps } from '../issue-state-write.js';
+import { CLOSED_LATER_MS, writeIssueState, type IssueStateWrite, type IssueStateWriteDeps } from '../issue-state-write.js';
 
 const label = (name: string) => ({ name, color: '000000', description: '' });
 const WRITE: IssueStateWrite = { owner: 'o', repo: 'r', number: 7, add: [label('merged'), label('verifying-on-main')], remove: ['in-review', 'in-progress'], reopen: true };
@@ -10,6 +10,7 @@ const lost = () => new TypeError('fetch failed', { cause: Object.assign(new Erro
 
 let repository: Set<string>;
 let ticket: { closed: boolean; labels: Set<string>; more: number };
+let closers: number;
 let events: string[];
 let writes: string[];
 /** What GitHub refuses, by the alias of the part. */
@@ -39,7 +40,7 @@ function run(mutation: string, variables: Record<string, unknown>) {
 const deps = {
   ask: vi.fn(async (query: string) => ({
     data: { repository: {
-      issue: { id: 'I7', state: ticket.closed ? 'CLOSED' : 'OPEN', labels: { totalCount: ticket.labels.size + ticket.more, nodes: [...ticket.labels].map((name) => ({ id: idOf(name), name })) } },
+      issue: { id: 'I7', state: ticket.closed ? 'CLOSED' : 'OPEN', labels: { totalCount: ticket.labels.size + ticket.more, nodes: [...ticket.labels].map((name) => ({ id: idOf(name), name })) }, closers: { totalCount: closers } },
       ...Object.fromEntries([...query.matchAll(/(l\d+):label\(name:"([^"]+)"\)/g)].map(([, alias, name]) => [alias, repository.has(name!) ? { id: idOf(name!) } : null])),
     } }, errors: [] as Array<{ message: string }>,
   })),
@@ -47,6 +48,7 @@ const deps = {
     writes.push(mutation);
     return run(mutation, variables);
   }),
+  wait: vi.fn(async (_ms: number): Promise<void> => undefined),
   createLabel: vi.fn(async (_write: IssueStateWrite, { name }: { name: string }) => { repository.add(name); }),
 };
 const write = (over: Partial<IssueStateWrite> = {}) => writeIssueState({ ...WRITE, ...over }, deps as unknown as IssueStateWriteDeps);
@@ -56,7 +58,7 @@ beforeEach(() => {
   for (const mock of Object.values(deps)) mock.mockClear();
   repository = new Set(['merged', 'verifying-on-main', 'in-review', 'in-progress', 'bug']);
   ticket = { closed: true, labels: new Set(['bug', 'in-review']), more: 0 };
-  [events, writes, refused] = [[], [], {}];
+  [events, writes, refused, closers] = [[], [], {}, 0];
 });
 
 describe('writeIssueState', () => {
@@ -79,6 +81,46 @@ describe('writeIssueState', () => {
     ticket.labels = new Set(['merged', 'verifying-on-main']);
     expect(await write()).toEqual(allRight);
     expect(writes).toHaveLength(1);
+  });
+
+  describe('a ticket that a pull request closes', () => {
+    beforeEach(() => { [ticket.closed, closers] = [false, 1]; });
+
+    it('is reopened when GitHub closes it after the first look', async () => {
+      deps.wait.mockImplementationOnce(async () => { ticket.closed = true; });
+      expect(await write()).toEqual(allRight);
+      expect(ticket.closed).toBe(false);
+      expect(events).toEqual(['+merged', '+verifying-on-main', '-in-review', 'reopened']);
+      expect(deps.wait).toHaveBeenCalledWith(CLOSED_LATER_MS);
+    });
+
+    it('costs one more look, and no write, when it stays open', async () => {
+      expect(await write()).toEqual(allRight);
+      expect([deps.ask.mock.calls.length, writes.length]).toEqual([2, 1]);
+    });
+
+    it('is looked at once more also when its labels were right already', async () => {
+      ticket.labels = new Set(['merged', 'verifying-on-main']);
+      deps.wait.mockImplementationOnce(async () => { ticket.closed = true; });
+      await write();
+      expect(ticket.closed).toBe(false);
+    });
+
+    it('is named when that look gets no answer, and what failed before stays named', async () => {
+      refused = { add0: 'no right to merged' };
+      deps.wait.mockImplementationOnce(async () => { deps.ask.mockRejectedValueOnce(lost()); });
+      expect(await write()).toEqual({ read: true, failed: new Map([['merged', 'no right to merged'], ['reopen', expect.stringContaining('not known whether GitHub closed')]]) });
+    });
+
+    it('is not waited for when it was closed already, is not to be reopened, or no pull request closes it', async () => {
+      ticket.closed = true;
+      await write();
+      await write({ reopen: false });
+      closers = 0;
+      ticket.closed = false;
+      await write();
+      expect(deps.wait).not.toHaveBeenCalled();
+    });
   });
 
   it('leaves a closed ticket closed when it is not to be reopened', async () => {
