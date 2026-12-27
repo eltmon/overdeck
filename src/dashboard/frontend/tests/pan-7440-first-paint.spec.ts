@@ -42,8 +42,10 @@ test('the first page asks for each small status and each model list once', async
   await page.goto(`${dashboard.baseUrl}/`, { waitUntil: 'commit' });
   await page.waitForTimeout(WINDOW_MS); // wall-clock-ok: the window in which requests are counted
 
+  const inWindow = asked.length;
+
   const count = (path: string) => asked.filter((entry) => entry === `GET ${path}`).length;
-  console.log(`[pan-7440] ${asked.length} API requests in the first ${WINDOW_MS / 1000} s:\n${[...new Set(asked)].sort().map((entry) => `  ${asked.filter((other) => other === entry).length} ${entry}`).join('\n')}`);
+  console.log(`[pan-7440] ${inWindow} API requests in the first ${WINDOW_MS / 1000} s:\n${[...new Set(asked)].sort().map((entry) => `  ${asked.filter((other) => other === entry).length} ${entry}`).join('\n')}`);
 
   // Without a session cookie the first read gets 401 and is sent once more after the mint,
   // unless the session was there before the server judged it.
@@ -51,6 +53,9 @@ test('the first page asks for each small status and each model list once', async
   expect(count('/api/page-status?small=1')).toBeLessThanOrEqual(2);
   expect(count('/api/needs-you/feeds')).toBeGreaterThan(0);
   expect(IN_A_BUNDLE.filter((path) => count(path) > 0)).toEqual([]);
+  // The policy is asked for after the model list has answered. On a loaded machine a new server takes
+  // 5 s for that list, so the request can fall after the window (PAN-7493).
+  await expect.poll(() => count('/api/settings/harness-policy'), { timeout: 30_000 }).toBeGreaterThan(0);
   expect(Object.fromEntries(MODEL_LISTS.map((path) => [path, count(path)]))).toEqual(Object.fromEntries(MODEL_LISTS.map((path) => [path, 1])));
-  expect(asked.length).toBeLessThanOrEqual(MOST_REQUESTS);
+  expect(inWindow).toBeLessThanOrEqual(MOST_REQUESTS);
 });
