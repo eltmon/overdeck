@@ -39,6 +39,7 @@ import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { writeFeedbackFile } from './feedback-writer.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 import type { FailedCheck, PrFacts } from './pr-facts.js';
+import { ReadsAfterEvents } from './reads-after-events.js';
 import { readVerificationArtifact, writeVerificationArtifact } from './verification-artifact.js';
 import { ciTestFailureHead, isCiTestHead, reverifyAfterCiTestGreen, type ReverifyDeps } from './ci-test-reverify.js';
 import {
@@ -137,6 +138,9 @@ const lastJournaledTestFailureSha = new Map<string, string>();
  * time makes "count this head once" hold.
  */
 const issueQueues = new Map<string, Promise<unknown>>();
+/** PAN-7509: what the relays of an issue read while they wait for each other. */
+const factReads = new ReadsAfterEvents<PrFacts>();
+const failureReads = new ReadsAfterEvents<CiFailure[]>();
 
 /** Run `fn` after every earlier relay for `issueId` has settled. */
 async function withIssueQueue<T>(issueId: string, fn: () => Promise<T>): Promise<T> {
@@ -147,7 +151,11 @@ async function withIssueQueue<T>(issueId: string, fn: () => Promise<T>): Promise
   try {
     return await run;
   } finally {
-    if (issueQueues.get(issueId) === tail) issueQueues.delete(issueId);
+    if (issueQueues.get(issueId) === tail) {
+      issueQueues.delete(issueId);
+      factReads.forget(issueId);
+      failureReads.forget(issueId);
+    }
   }
 }
 
@@ -156,6 +164,8 @@ export function resetCiFailureFeedbackStateForTests(): void {
   lastNotified.clear();
   lastJournaledTestFailureSha.clear();
   issueQueues.clear();
+  factReads.clear();
+  failureReads.clear();
 }
 
 /** Review of #3993: only `feature/<issue>` is the work agent's branch; strike and bypass PRs are not its gate. */
@@ -264,6 +274,7 @@ async function assessCiTestGateFailure(
   projectPath: string | undefined,
   workspacePath: string | undefined,
   deps: CiFailureFeedbackDeps,
+  event: number,
 ): Promise<CiTestGateFailure | 'repeat' | null> {
   const head8 = opts.headSha.slice(0, 8);
   if (!isFeatureHead(opts.headRef)) {
@@ -280,7 +291,7 @@ async function assessCiTestGateFailure(
 
   let facts: PrFacts;
   try {
-    facts = await (deps.readPrFacts ?? readFreshPrFacts)(issueId);
+    facts = await factReads.read(issueId, opts.headSha, event, () => (deps.readPrFacts ?? readFreshPrFacts)(issueId));
   } catch (err) {
     console.warn(
       `[ci-failure-feedback] Could not read PR checks for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,
@@ -395,7 +406,8 @@ async function reportUndelivered(
  */
 async function recordCiTestGatePassInQueue(
   opts: CiTestGatePassOptions,
-  deps: CiFailureFeedbackDeps = {},
+  deps: CiFailureFeedbackDeps,
+  event: number,
 ): Promise<boolean> {
   const issueId = opts.issueId.toUpperCase();
   // A strike or bypass PR's green test job says nothing about the feature branch.
@@ -413,7 +425,7 @@ async function recordCiTestGatePassInQueue(
 
   let facts: PrFacts;
   try {
-    facts = await (deps.readPrFacts ?? readFreshPrFacts)(issueId);
+    facts = await factReads.read(issueId, opts.headSha, event, () => (deps.readPrFacts ?? readFreshPrFacts)(issueId));
   } catch {
     return false;
   }
@@ -480,7 +492,8 @@ export function recordCiTestGatePass(
   opts: CiTestGatePassOptions,
   deps: CiFailureFeedbackDeps = {},
 ): Promise<boolean> {
-  return withIssueQueue(opts.issueId.toUpperCase(), () => recordCiTestGatePassInQueue(opts, deps));
+  const event = factReads.event();
+  return withIssueQueue(opts.issueId.toUpperCase(), () => recordCiTestGatePassInQueue(opts, deps, event));
 }
 
 function agentIdForIssue(issueId: string): string {
@@ -751,7 +764,8 @@ async function deliverCiTestGateFeedback(
 
 async function relayCiFailureFeedbackInQueue(
   opts: CiFailureFeedbackOptions,
-  deps: CiFailureFeedbackDeps = {},
+  deps: CiFailureFeedbackDeps,
+  events: { facts: number; failures: number },
 ): Promise<CiFailureFeedbackResult> {
   const issueId = opts.issueId.toUpperCase();
 
@@ -760,7 +774,7 @@ async function relayCiFailureFeedbackInQueue(
   // PAN-3965: record a CI test-gate failure whether or not an agent is live —
   // the journal and the attempt count record what happened to the PR, not who
   // was told.
-  const gate = await assessCiTestGateFailure(issueId, opts, projectPath, workspacePath, deps);
+  const gate = await assessCiTestGateFailure(issueId, opts, projectPath, workspacePath, deps, events.facts);
   if (gate === 'repeat') {
     // Review of #3993: the per-run record says this head was counted and its
     // feedback sent. A replay (duplicate webhook, a restart) delivers nothing:
@@ -803,7 +817,7 @@ async function relayCiFailureFeedbackInQueue(
   const mainFailingNames = await failingNamesOnMain(owner, repo);
 
   // Collect the concrete failures for this PR head.
-  const failures = await collectFailures(owner, repo, opts.headRef, opts.headSha, mainFailingNames);
+  const failures = [...await failureReads.read(issueId, opts.headSha, events.failures, () => collectFailures(owner, repo, opts.headRef, opts.headSha, mainFailingNames))];
   if (failures.length === 0 && opts.trigger && FAILED_CHECK_RUN_CONCLUSIONS.has(opts.trigger.conclusion.toLowerCase())) {
     const { name, url, jobId } = opts.trigger;
     failures.push({ name, ...(url ? { url } : {}), ...(jobId !== undefined ? { jobId } : {}), excerpt: '', inheritedFromMain: mainFailingNames.has(name) });
@@ -933,5 +947,6 @@ export function relayCiFailureFeedback(
   opts: CiFailureFeedbackOptions,
   deps: CiFailureFeedbackDeps = {},
 ): Promise<CiFailureFeedbackResult> {
-  return withIssueQueue(opts.issueId.toUpperCase(), () => relayCiFailureFeedbackInQueue(opts, deps));
+  const events = { facts: factReads.event(), failures: failureReads.event() };
+  return withIssueQueue(opts.issueId.toUpperCase(), () => relayCiFailureFeedbackInQueue(opts, deps, events));
 }

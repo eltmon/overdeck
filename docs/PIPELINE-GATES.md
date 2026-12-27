@@ -387,7 +387,12 @@ the PR head is the test gate**:
   `Effect.forkChild` meant no handler ran). When a `check_run` or failing
   `check_suite` payload lists no pull requests, the handler resolves the PR
   from the head branch and accepts it only when the forge reports it open at
-  the same head SHA. For a CI-mode project the relay reads
+  the same head SHA. A check that ran on another commit than the head of the
+  pull request in the event starts no relay: a push cancels the checks of the
+  commit before it, and their events name the new head (PAN-7509). Relays of one
+  head that wait for each other share a read of the pull request and of its
+  failures, but only one that began after their event came in
+  (`cloister/reads-after-events.ts`). For a CI-mode project the relay reads
   the PR's checks, and when the test job is red on the head the webhook
   reported, it records the failure once per head as a per-run verification
   artifact (`via: 'ci'`), appends
