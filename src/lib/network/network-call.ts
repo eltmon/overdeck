@@ -91,6 +91,9 @@ export function defaultNetworkLane(): NetworkLane {
   return defaultLane;
 }
 
+/** Part of the message when the budget refused a look. Readers that turn an error into a value keep it as text. */
+export const BUDGET_USED_UP = 'the budget for looks is used up';
+
 /** The call was not sent. Never a statement about the thing that was asked for. */
 export class NetworkPausedError extends Error {
   /** ISO time before which asking again is pointless. */
@@ -99,7 +102,7 @@ export class NetworkPausedError extends Error {
   constructor(readonly host: string, readonly reason: 'offline' | 'low-data' | 'busy' | 'budget' | 'not-yet', untilMs: number) {
     super(reason === 'offline' ? `${host} is not reachable; not asked again yet`
       : reason === 'low-data' ? `${host} not asked: low-data mode is on`
-        : reason === 'budget' ? `${host} not asked: the budget for automatic requests is used up`
+        : reason === 'budget' ? `${host} not asked: ${BUDGET_USED_UP}`
           : reason === 'not-yet' ? `${host} not asked: what changed is not known yet`
             : `${host} not asked: too many requests are waiting`);
     this.name = 'NetworkPausedError';

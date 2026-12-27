@@ -352,7 +352,7 @@ describe('looks at pull requests', () => {
     };
     await deacon.lookedReviews('O/R', 7);
     for (head of ['b'.repeat(40), 'c'.repeat(40)]) {
-      const { stdout } = await deacon.decisionRead(() => deacon.runGh(['pr', 'view', '7', '--repo', 'O/R', '--json', 'headRefOid'], { caller: 'merge' }));
+      const { stdout } = await deacon.decisionRead({ kind: 'merge', subject: 'PAN-7' }, () => deacon.runGh(['pr', 'view', '7', '--repo', 'O/R', '--json', 'headRefOid'], { caller: 'merge' }));
       expect(JSON.parse(stdout)).toEqual({ headRefOid: head });
     }
     expect([received.length, direct]).toEqual([3, []]);

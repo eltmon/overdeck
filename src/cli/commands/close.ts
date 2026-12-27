@@ -16,6 +16,7 @@ import { resolveBareNumericId } from '../../lib/issue-id.js';
 import { mapGitHubStateToCanonical, type CanonicalState } from '../../core/state-mapping.js';
 import { acceptFlagFor, canAcceptDodMisses, DOD_ROWS, type DodRowId } from '../../lib/lifecycle/dod.js';
 import { isTrackerIssueClosed } from '../../lib/cloister/issue-closed.js';
+import type { CloseOutFacts } from '../../lib/lifecycle/close-out-facts.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { sendCloseOutMembershipRefresh } from '../../lib/cloister/close-out-refresh.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
@@ -303,9 +304,14 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
 
   // PAN-7259: what the automatic close-out would wait for. stderr, so --json stays readable.
   // An abandoned or residue issue is closed without landed work on purpose.
+  let facts: CloseOutFacts | undefined;
   if (!abandonReason && !residueReason) {
-    const { closeOutWarnings } = await import('../../lib/lifecycle/close-out-warnings.js');
-    for (const warning of await closeOutWarnings(ctx, canonicalState === 'done' || canonicalState === 'canceled')) console.error(chalk.yellow(`Warning: ${warning}`));
+    const { closeOutWarnings, holdsInOneQuestion } = await import('../../lib/lifecycle/close-out-warnings.js');
+    const issueClosed = canonicalState === 'done' || canonicalState === 'canceled';
+    // PAN-7522: the close-out takes the same answer, unless the person takes longer than 30 seconds to confirm.
+    const read = issueClosed ? { deps: {} } : await withGitHubEvent('close-out', issueUpper, () => holdsInOneQuestion(ctx));
+    facts = 'facts' in read ? read.facts : undefined;
+    for (const warning of await closeOutWarnings(ctx, issueClosed, read.deps)) console.error(chalk.yellow(`Warning: ${warning}`));
   }
 
   // Confirmation
@@ -362,6 +368,7 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
   }
 
   const result = await withGitHubEvent('close-out', issueUpper, () => Effect.runPromise(closeOut(ctx, {
+    ...(facts ? { facts } : {}),
     dodAcceptedRows,
     dodAcceptedBy: process.env.OVERDECK_AGENT_ID || userInfo().username,
     ...(abandonReason

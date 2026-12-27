@@ -19,18 +19,29 @@ export function knownPullRequestAtHead(repository: string, branch: string, sha: 
 /** Each green shard sends an event; only the last one can make the test job green. A lost event must not hide that for long. */
 const shardLooks = createLookAgain(2 * 60_000);
 
-/** Whether another test check of this head still runs, so its test job cannot have passed yet. */
-export function otherTestChecksRun(repository: string, number: number, sha: string): boolean {
-  const pr = gitHubLocalState()?.pullRequest(repository, number)?.value;
+/**
+ * Whether another test check of this head still runs, so its test job cannot have passed yet. A list of checks that was
+ * not read is read first: it costs what one look at the pull request costs, and serves every later event (PAN-7529).
+ */
+export async function otherTestChecksRun(repository: string, number: number, sha: string): Promise<boolean> {
+  const local = gitHubLocalState();
+  let pr = local?.pullRequest(repository, number)?.value;
+  const missing = pr?.headSha === sha && !pr.checksRead;
+  if (missing && local?.readChecks) {
+    await local.readChecks(repository, number);
+    pr = local.pullRequest(repository, number)?.value;
+  }
   if (!pr?.checksRead || pr.headSha !== sha) return false;
   const running = pr.checkRows.some((row) => isCiTestRollupCheck(row)
     && (row.status ? row.status.toLowerCase() !== 'completed' : (row.state ?? '').toLowerCase() === 'pending'));
   if (!running) return false;
   const key = `${repository}#${number}@${sha}`.toLowerCase();
-  if (shardLooks.due(key)) {
+  // A list that was just read holds what a lost event would have said.
+  if (!missing && shardLooks.due(key)) {
     shardLooks.looked(key);
     return false;
   }
+  if (missing) shardLooks.looked(key);
   return true;
 }
 

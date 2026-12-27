@@ -1,0 +1,358 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T04:21:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7515: The first page asks some addresses twice when answers are slow",
+    "updated": "2026-12-27T04:29:10.777Z"
+  },
+  "plan": {
+    "id": "pan-7515",
+    "title": "The first page asks some addresses twice when answers are slow",
+    "status": "running",
+    "uid": "8e89c60b-8085-4fe5-887c-28df3315558f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T04:21:05Z",
+    "updated": "2026-12-27T04:29:10.777Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7515",
+        "label": "PAN-7515",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7508",
+        "label": "PAN-7508",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "performance",
+      "first-page",
+      "testing"
+    ],
+    "metadata": {
+      "sizeJustification": "About 500 changed lines in 39 files. Nine of the files are routes that get one recording call each, three are API clients that get one line each, and 14 are tests, documents and the changelog. The parts cannot ship as separate issues: the test that proves the result fails while any one of the causes is left.",
+      "canonicalFilename": "2026-12-27-PAN-7515-the-first-page-asks-some-addresses-twice-when-answers-are-slow.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "On a first page whose stream comes up late, the server's first look at each large answer counts as a change, so the page asks up to nine addresses again; five more requests are doubled at any speed, and a test limit 3 above a normal run fails other pull requests by chance.",
+      "Proposal": "Let the first look compare with what the route served, give each remaining address one reader, ask for costs only with a project, and test the first page at full speed and with answers held back.",
+      "NonGoals": "- No higher request limit, no retry of the test and no fixed waiting time in it.\n- No rule that a first look is never a change: an open page must still read again after a server restart, and after a change between its read and the first look.\n- No change to polls: system/health every 1 s while the server measures, the project list every 5 s while a scan is waiting, and all polls of a page whose stream is not up after 5 s.\n- No change to the retry of a failed or timed-out request, or of one that an expired session cookie got refused.\n- No merge of page-status?small=1 with the full page status, or of the first needs-you read with the one that asks for the list.\n- No recording for /api/merge-train/generations, which the first page does not ask for; its first look works as today.\n- No new setting or flag, no new route, and no new field in an answer of the server.\n- costs/by-issue does not go into a bundle."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The first look compares with what the routes served, instead of never counting as a change.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "All addresses that go out twice are fixed, not only the four that the issue names.",
+        "rationale": "The issue expects one request per address on the first page, and a test for it cannot pass while others are doubled."
+      },
+      {
+        "summary": "Page status and needs-you feeds stay two addresses each.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Polls that mean 'not ready yet' stay, and the test waits until the server has measured.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The Activity feed is read when the stream is live, not before.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The one request that #7505 added, costs/by-issue, is asked only with a project selected.",
+        "rationale": "Without a project the Issues list shows no issue, and before #7505 it was not asked there either."
+      },
+      {
+        "summary": "The browser test does not count two kinds of repeated read: one with revision=, which follows an announcement of the server (its URL must still be unique), and a second /api/system/health, because the load of the test machine can change it for real. It still prints both.",
+        "rationale": "PRD WI-3, Checks. The unit tests of WI-1 hold the rule for both."
+      },
+      {
+        "summary": "The slow run holds the WebSocket until the first answers are in, not the session mint.",
+        "rationale": "Measured: with the mint held, machines and github/app are refused with 401 and must be asked again, so that run would fail a correct build."
+      },
+      {
+        "summary": "On a first visit the reads that need the session wait for the mint.",
+        "rationale": "PRD D-3"
+      }
+    ],
+    "items": [
+      {
+        "id": "first-look",
+        "title": "The server's first look at an answer compares with what its route served",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T04:21:05Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7515",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/watched-reads.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/services/page-status-announced.ts",
+            "src/dashboard/server/services/page-status-wake.ts",
+            "src/dashboard/server/services/conversation-list-mark.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/server/routes/workspace-registry.ts",
+            "src/dashboard/server/routes/projects.ts",
+            "src/dashboard/server/routes/flywheel.ts",
+            "src/dashboard/server/routes/github-app.ts",
+            "src/dashboard/server/routes/machines.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/dashboard/server/routes/misc/health.ts",
+            "src/dashboard/server/services/__tests__/page-status.test.ts",
+            "src/dashboard/server/services/__tests__/needs-you-list.test.ts",
+            "src/dashboard/server/routes/__tests__/served-session-trees.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/page-status.test.ts src/dashboard/server/services/__tests__/page-status-stream.test.ts src/dashboard/server/services/__tests__/needs-you-list.test.ts src/dashboard/server/services/__tests__/needs-you-state.test.ts src/dashboard/server/services/__tests__/conversation-list-mark.test.ts src/dashboard/server/routes/__tests__/served-session-trees.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "foundationFor": [
+            "first-page-spec"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7515.md: record what each large route served, compare the first look with it, and raise a revision for a first answer only when a reader was told that it is missing."
+        },
+        "items": [
+          {
+            "id": "first-look.ac1",
+            "title": "Given a route served a large answer and the first look finds the same answer, when a page reads the page status, then its age is the time since that serving began, so the page does not read the route again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-look.ac2",
+            "title": "Given a large answer changed between the serving and the first look, or no route has served it in this server run, when a page reads the page status, then its age counts from the first look, so a page that holds an earlier answer reads the route once more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-look.ac3",
+            "title": "Given no reader was told that a source is missing, when that source answers for the first time, then the revision stays the same; given a reader was told, then one event without names is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-look.ac4",
+            "title": "A filtered, partial or stripped body records nothing: a conversation list with a query or for an isolated agent, a workspace list with a query, session trees of only some projects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-look.ac5",
+            "title": "When computing the key of a served answer throws, the route still returns its body with status 200 and the next look works as if nothing was served",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-reader",
+        "title": "One reader for each address on the first page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T04:21:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/wsTransport.ts",
+            "src/dashboard/frontend/src/lib/bootAnswers.ts",
+            "src/dashboard/frontend/src/lib/buildDrift.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/machinesApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereApi.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/githubAppApi.ts",
+            "src/dashboard/frontend/src/components/HttpsAddressBanner.tsx",
+            "src/dashboard/frontend/src/components/EventRouter.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/ActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/useIssueCosts.ts",
+            "src/dashboard/frontend/src/components/frame/IssuesSection.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/bootAnswers.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/buildDrift.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/HttpsAddressBanner.test.tsx",
+            "src/dashboard/frontend/src/components/EventRouter.test.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/__tests__/ActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/IssuesSection.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/firstVisitSession.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/bootAnswers.test.tsx src/lib/__tests__/bootRequests.test.ts src/lib/__tests__/buildDrift.test.ts src/components/__tests__/HttpsAddressBanner.test.tsx src/components/__tests__/NeedsYouSync.test.tsx src/components/EventRouter.test.tsx src/components/activityFeed/__tests__/ActivityFeed.test.tsx src/components/frame/__tests__/IssuesSection.test.tsx src/lib/__tests__/firstVisitSession.test.ts src/App/AppHealthHosts.requests.test.tsx"
+          ],
+          "expected_outputs": [
+            "the ten named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7515.md: let the reads that need the session wait for the mint on a first visit, share the read of /api/health and of the Activity feed, and ask for the costs only with a project selected."
+        },
+        "items": [
+          {
+            "id": "one-reader.ac1",
+            "title": "Given a browser without a sign of an earlier session, when the page starts, then each of the two bundles, /api/machines, /api/github/app and /api/anywhere/status is sent once, after the session mint has settled; given that sign, then they leave at once, and a bundle that gets 401 is still sent once more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-reader.ac2",
+            "title": "When the stream goes live, the page sends one GET /api/health; the new-build notice and the HTTPS address banner both use its answer, and the banner still shows only after this browser has reached the address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-reader.ac3",
+            "title": "When the snapshot arrives, the page sends one GET /api/activity/feed, also with an open Activity feed; a failed read shows the error with Try again; before the stream is live the feed shows its loading rows and sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-reader.ac4",
+            "title": "Given no project or All projects is selected, the Issues list sends no GET /api/costs/by-issue; given one project, it sends it and its rows show their costs as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-page-spec",
+        "title": "The browser test holds one request per address, fast and slow",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T04:21:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7515",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7440-first-paint.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/TESTING.md",
+            "changelog.d/pan-7515.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7440-first-paint.spec.ts --list",
+            "npm run lint:test-wall-clock",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the list names two tests, one at full speed and one with answers held back",
+            "lint:test-wall-clock reports no finding in the spec",
+            "lint:docs reports no finding"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7515.md: run the first-page test at full speed and with answers held back, end it on the page's own signal, set the ceiling, and write the documents and the proof."
+        },
+        "items": [
+          {
+            "id": "first-page-spec.ac1",
+            "title": "In both runs, at full speed and with answers held back on purpose, the spec fails when a method, path and query is sent twice, or when a path is sent more often than the PRD's check 2 permits, and names that address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-page-spec.ac2",
+            "title": "In both runs the spec fails when a route of a bundle or /api/costs/by-issue is asked, and above MOST_REQUESTS, which equals the number that CI prints for this change and is at most 35; the comment beside it names that CI run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-page-spec.ac3",
+            "title": "The spec contains no waitForTimeout and no retry: it ends when the page has subscribed to the page status, every must-be-asked address was asked and every API request has ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-page-spec.ac4",
+            "title": "Run against main's build without this change, the slow run fails and names issues/resource-allocated, machines, registered-projects and workspace-registry among the doubled addresses; the pull request shows that output, the table before and the two lists that CI prints after",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-page-spec.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md says when a first look counts as a change, that a route of a new large answer records what it served, and which reads wait for the mint or the stream; docs/TESTING.md names the two runs, how the start ends and what the ceiling leaves out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "first-look",
+        "to": "first-page-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "one-reader",
+        "to": "first-page-spec",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

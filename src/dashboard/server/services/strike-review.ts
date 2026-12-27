@@ -317,7 +317,7 @@ export async function dispatchStrikeReviews(deps: DispatchStrikeReviewsDeps = {}
   const forgeOf = deps.forgeOf ?? listing.forgeForProject;
   const listPullRequests = deps.listPullRequests ?? listing.readOpenRepoPullRequests;
   // PAN-7396: the listing picks the strike, the forge itself is asked before its review starts.
-  const facts = deps.facts ?? ((issueId: string, branch: string) => decisionRead(() => defaultFacts(issueId, branch)));
+  const facts = deps.facts ?? ((issueId: string, branch: string) => decisionRead({ kind: 'strike', subject: issueId.toUpperCase() }, () => defaultFacts(issueId, branch)));
   const start = deps.start ?? ((issueId: string, listedHead?: string) =>
     startStrikeReview(issueId, { isCurrent, ...(listedHead ? { listedHead } : {}) }, { ...deps, facts }));
 

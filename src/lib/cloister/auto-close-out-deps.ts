@@ -85,8 +85,9 @@ function knownPullRequests(local: GitHubLocalState, repository: string): LocalPu
 }
 
 /**
- * PAN-7465: what one question brought about the issue that is being closed out. The holds, the second look at its merge
- * and its labels, and the close-out itself follow each other within seconds, so they share it.
+ * PAN-7465: what one question brought about the issue that is being looked at. The search for its merge (PAN-7522), the
+ * holds, the second look at its merge and its labels, and the close-out itself can follow each other within seconds, so
+ * they share it.
  */
 let shared: { issueId: string; facts: CloseOutFacts } | null = null;
 
@@ -94,6 +95,17 @@ async function sharedFacts(issueId: string): Promise<CloseOutFacts | null> {
   if (shared?.issueId !== issueId) return null;
   const { FACTS_FRESH_MS } = await import('../lifecycle/close-out-gate.js');
   return Date.now() - shared.facts.readAt < FACTS_FRESH_MS ? shared.facts : null;
+}
+
+/** The shared answer, or a new one that is shared from now on. Null for an issue that the one question does not cover. */
+async function askShared(ctx: LifecycleContext): Promise<CloseOutFacts | null> {
+  const { oneQuestionAnswers, readFactsOf } = await import('../lifecycle/close-out-gate.js');
+  if (!oneQuestionAnswers(ctx)) return null;
+  const known = await sharedFacts(ctx.issueId);
+  if (known) return known;
+  const { askGitHubAs } = await import('../lifecycle/close-out-facts.js');
+  shared = { issueId: ctx.issueId, facts: await readFactsOf(ctx, askGitHubAs('close-out')) };
+  return shared.facts;
 }
 
 /** The labels GitHub shows on the open issue now; null when it is closed or GitHub does not say. */
@@ -155,7 +167,8 @@ async function readMerge(issueId: string): Promise<AutoCloseOutMerge | AutoClose
   const known = lastMergedAt ? undefined : locateIssuePr(issueId);
   // PAN-7396: an open pull request ends the look here; that one merged is read from GitHub.
   if (known?.kind === 'found' && known.pr.state === 'open') return { waitingOn: `PR #${known.pr.key.number} is not merged` };
-  const facts = await sharedFacts(issueId);
+  const ctx = lastMergedAt ? null : resolveContext(issueId);
+  const facts = ctx && await askShared(ctx);
   const { pr, error } = facts ? await (await import('../lifecycle/close-out-gate.js')).pullRequestOf(facts, issueId) : await fetchIssuePullRequest(issueId);
   if (error) return { waitingOn: `the pull request could not be read: ${error}`, unread: true };
   if (pr && !pr.mergedAt) return { waitingOn: `PR #${pr.number} is not merged` };
@@ -170,6 +183,8 @@ async function readMerge(issueId: string): Promise<AutoCloseOutMerge | AutoClose
 export function productionAutoCloseOutDeps(
   opts: { listWorkspaces?: () => ReadonlyArray<{ issueId?: string | null; path?: string | null }> } = {},
 ): AutoCloseOutDeps {
+  // A new patrol starts without an answer of the one before.
+  shared = null;
   return {
     async readSettings() {
       const view = await readCloseOutSettings();
@@ -199,12 +214,10 @@ export function productionAutoCloseOutDeps(
     async readHolds(ctx) {
       const { readCloseOutHolds } = await import('../lifecycle/close-out-holds.js');
       const { tellAboutLeftoverBranches } = await import('../lifecycle/leftover-branch-notice.js');
-      const { holdDepsOf, oneQuestionAnswers, readFactsOf } = await import('../lifecycle/close-out-gate.js');
-      const { askGitHubAs } = await import('../lifecycle/close-out-facts.js');
+      const { holdDepsOf } = await import('../lifecycle/close-out-gate.js');
       const holds = await withGitHubCaller('close-out', async () => {
-        if (!oneQuestionAnswers(ctx)) return readCloseOutHolds(ctx);
-        shared = { issueId: ctx.issueId, facts: await readFactsOf(ctx, askGitHubAs('close-out')) };
-        return readCloseOutHolds(ctx, holdDepsOf(shared.facts, ctx));
+        const facts = await askShared(ctx);
+        return facts && ctx.github ? readCloseOutHolds(ctx, holdDepsOf(facts, { github: ctx.github })) : readCloseOutHolds(ctx);
       });
       await tellAboutLeftoverBranches(ctx.issueId, holds); // PAN-7453
       return holds;

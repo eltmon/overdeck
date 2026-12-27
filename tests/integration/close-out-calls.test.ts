@@ -45,11 +45,12 @@ vi.mock('../../src/lib/workspace-manager/docker.js', async (importOriginal) => (
 }));
 vi.mock('../../src/lib/cloister/advisory-followup-patrol.js', () => ({ flushAdvisoryFollowupsBeforeReap: async () => {} }));
 vi.mock('../../src/lib/lifecycle/dod-deploy-probe.js', async (importOriginal) => ({ ...(await importOriginal<object>()), readHealthWithRetry: async () => ({ repoRoot: '/somewhere/else', buildCommit: 'a'.repeat(40) }) }));
-vi.mock('../../src/lib/lifecycle/handoff-successors.js', () => ({ archiveIssueHandoffSuccessors: async () => ({ steps: [], archived: [] }) }));
+vi.mock('../../src/lib/lifecycle/handoff-successors.js', () => ({ unfinishedHandoffSuccessors: async () => [], archiveIssueHandoffSuccessors: async () => ({ steps: [], archived: [] }) }));
 vi.mock('../../src/lib/telemetry/pipeline.js', () => ({ capturePipelineStage: () => {}, resolvePipelineTelemetryContext: async () => null }));
 
 const { Effect } = await import('effect');
 const { closeOut } = await import('../../src/lib/lifecycle/index.js');
+const { closeOutWarnings, holdsInOneQuestion } = await import('../../src/lib/lifecycle/close-out-warnings.js');
 const { productionAutoCloseOutDeps } = await import('../../src/lib/cloister/auto-close-out-deps.js');
 const { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues } = await import('../../src/lib/cloister/auto-close-out-patrol.js');
 
@@ -112,6 +113,16 @@ afterEach(() => {
 
 const context = (number: number) => ({ issueId: `WEB-${number}`, projectPath: state.path, projectName: 'web', github: { owner: 'acme', repo: 'web', number }, auto: true });
 const close = (number: number) => Effect.runPromise(closeOut(context(number), { dodAcceptedBy: 'deacon-lite:auto-close-out' }));
+/** One pass of the real patrol over these issues, as after a start that knows them. */
+const patrol = (numbers: number[], { delayMinutes, kept }: { delayMinutes: number; kept: object }) => {
+  __resetAutoCloseOutPatrolForTests();
+  return autoCloseOutVerifiedIssues(Date.now(), {
+    ...productionAutoCloseOutDeps(), readSettings: async () => ({ auto: true, delayMinutes }), changeMark: undefined, kept: kept as never,
+    listCandidates: async () => numbers.map((number) => ({ issueId: `WEB-${number}`, labels: ['verifying-on-main'] })),
+    checkDeploy: async () => ({ id: 'deploy', status: 'pass', observed: 'live' }) as never,
+    noteOutlook: () => {}, notifyClosed: async () => {}, announce: (async () => {}) as never,
+  } as never);
+};
 const names = () => state.order.map((entry) => entry.replace(/^\d+ /, ''));
 
 describe('the requests of a close-out (PAN-7465)', () => {
@@ -186,23 +197,60 @@ describe('the requests of a close-out (PAN-7465)', () => {
     expect(names().slice(-2)).toEqual(['LastLook', 'CloseOut']);
   }, 60_000);
 
+  it.each([
+    ['is one for the search when the issue is not due yet', 60, ['CloseOut']],
+    ['are three over its whole life when it is due at once', 0, ['CloseOut', 'LastLook', 'CloseOut']],
+  ])('of an issue whose merge the patrol does not know yet: %s (PAN-7522)', async (_, delayMinutes, expected) => {
+    const pr = (await addIssue(7)).prs[0]!;
+    pr.mergedAt = new Date(Date.now() - 60_000).toISOString();
+    const kept = new Map<string, unknown>();
+    await patrol([7], { delayMinutes, kept: { get: () => undefined, set: (key: string, _mark: string, value: unknown) => { kept.set(key, value); }, delete: () => {}, has: () => true } });
+    expect(names()).toEqual(expected);
+    if (delayMinutes > 0) expect(kept.get('merge:WEB-7')).toEqual({ merge: { mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit } });
+  }, 60_000);
+
+  it('waits as unread when the search for the merge gets no answer (PAN-7522)', async () => {
+    (await addIssue(7)).fails.add('CloseOut');
+    const kept: string[] = [];
+    const actions = await patrol([7], { delayMinutes: 0, kept: { get: () => undefined, set: (key: string) => { kept.push(key); }, delete: () => {}, has: () => true } });
+    expect(actions).toEqual([expect.stringContaining('waits on DoD row 4 (merged): the pull request could not be read')]);
+    expect(kept).toEqual([]);
+    expect(existsSync(worktree(7))).toBe(true);
+  }, 60_000);
+
   it('of three issues that are due together come one issue after the other', async () => {
     for (const number of [7, 8, 9]) await addIssue(number);
-    __resetAutoCloseOutPatrolForTests();
-    const production = productionAutoCloseOutDeps(async () => {});
     const merge = (id: string) => { const pr = hubOf(id.split('-')[1]!).prs[0]!; return { merge: { mergedAt: pr.mergedAt!, mergeCommit: pr.mergeCommit! } }; };
-    const actions = await autoCloseOutVerifiedIssues(Date.now(), {
-      ...production,
-      readSettings: async () => ({ auto: true, delayMinutes: 0 }) as never,
-      listCandidates: async () => [7, 8, 9].map((number) => ({ issueId: `WEB-${number}`, labels: ['verifying-on-main'] })) as never,
-      changeMark: undefined,
-      // The merge was read at an earlier look, before the delay of the close-out began.
-      kept: { get: (key: string) => (key.startsWith('merge:') ? { at: Date.now(), value: merge(key.slice(6)) } : undefined), set: () => {}, delete: () => {}, has: () => true } as never,
-      checkDeploy: async () => ({ id: 'deploy', status: 'pass', observed: 'live' }) as never,
-      noteOutlook: () => {}, notifyClosed: async () => {}, announce: (async () => {}) as never,
-    });
+    // The merge was read at an earlier look, before the delay of the close-out began.
+    const kept = { get: (key: string) => (key.startsWith('merge:') ? { at: Date.now(), value: merge(key.slice(6)) } : undefined), set: () => {}, delete: () => {}, has: () => true };
+    const actions = await patrol([7, 8, 9], { delayMinutes: 0, kept });
     expect(actions.filter((line) => line.includes('closed out'))).toHaveLength(3);
     expect(state.order).toEqual([7, 8, 9].flatMap((number) => ['CloseOut', 'LastLook', 'CloseOut'].map((name) => `${number} ${name}`)));
+  }, 60_000);
+});
+
+describe('pan close (PAN-7522)', () => {
+  it('asks one question for its warnings and the close-out, and a new one when the person took more than 30 seconds', async () => {
+    const hub = await addIssue(7);
+    hub.issue.reopened.push('2026-12-26T18:00:00Z');
+    const ctx = context(7);
+    const { facts, deps } = await holdsInOneQuestion(ctx);
+    const now = await closeOutWarnings(ctx, false, { ...deps, deletedRepositories: async () => [], unfinishedConversations: async () => [] });
+    expect(names()).toEqual(['CloseOut']);
+    const before = await closeOutWarnings(ctx, false, { deletedRepositories: async () => [], unfinishedConversations: async () => [] });
+    expect(now).toEqual(before);
+    expect(now).toHaveLength(1);
+
+    state.order = [];
+    expect((await Effect.runPromise(closeOut(ctx, { facts: { ...facts!, readAt: Date.now() - 31_000 } }))).success).toBe(true);
+    expect(names()).toEqual(['CloseOut', 'LastLook', 'CloseOut']);
+
+    await addIssue(8);
+    state.order = [];
+    const second = await holdsInOneQuestion(context(8));
+    await closeOutWarnings(context(8), false, second.deps);
+    expect((await Effect.runPromise(closeOut(context(8), { facts: second.facts! }))).success).toBe(true);
+    expect(names()).toEqual(['CloseOut', 'LastLook', 'CloseOut']);
   }, 60_000);
 });
 

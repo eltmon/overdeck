@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedEntryRow, FeedIssueRow, FeedRow, IssueActivityResponse, MemoryObservation } from '@overdeck/contracts';
 import { DialogProvider } from '../../DialogProvider';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
+import { useConnectionState } from '../../../lib/connectionState';
 import { useDashboardStore } from '../../../lib/store';
 import * as useDecisionsModule from '../../../lib/useDecisions';
 import type { Decision } from '../../../lib/useDecisions';
@@ -89,6 +90,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   useDashboardStore.setState({ activityFeedByKey: {}, observationsByIssueId: {}, recentActivity: [], agentsById: {}, issuesRaw: [], derivedIssueStateByIssueId: {} });
   useAskUserQuestionUiStore.setState({ reopenId: null, reopenNonce: 0 });
+  useConnectionState.setState({ streamLive: true });
 });
 
 afterEach(() => {
@@ -256,6 +258,19 @@ describe('ActivityFeed rows', () => {
 });
 
 describe('ActivityFeed states', () => {
+  it('asks nothing before the stream is live, and shows its loading rows (PAN-7515)', async () => {
+    useConnectionState.setState({ streamLive: false });
+    feedResponse = () => Response.json({ rows: [issueRow('PAN-1', 3)] });
+    const reads = () => fetchMock.mock.calls.filter(([input]) => String(input) === '/api/activity/feed').length;
+    renderFeed();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(screen.getByRole('status', { name: 'Loading activity' })).toBeInTheDocument();
+    expect(reads()).toBe(0);
+    act(() => useConnectionState.setState({ streamLive: true }));
+    expect(await screen.findByTestId('feed-row-PAN-1')).toBeInTheDocument();
+    expect(reads()).toBe(1);
+  });
+
   it('shows a loading state, then the rows the request returns', async () => {
     let answer!: (response: Response) => void;
     feedResponse = () => new Promise<Response>((resolve) => { answer = resolve; });

@@ -76,6 +76,9 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+/** Looks, work and writes: what Overdeck sent on its own. */
+const sentBy = ({ automatic, work = 0, writes }: { automatic: number; work?: number; writes: number }): number => automatic + work + writes;
+
 /** Rows are `<count> <quiet|changed>/<caller>`. */
 function readCeilings(): Map<string, number> {
   const rows = readFileSync(CEILINGS_FILE, 'utf-8').split('\n').filter((line) => line.trim() !== '' && !line.startsWith('#'));
@@ -97,13 +100,18 @@ function overCeiling(name: 'quiet' | 'changed', { received }: MeasuredLife, ceil
 
 describe('a start of the server and its Deacon', () => {
   it.each(['close-out', 'pipeline-membership', 'pr-facts', 'ci-repair', 'pr-sync', 'github-state'])('wakes %s when nothing is known yet', (caller) => {
-    const sent = lives.cold.report.callers.filter((row) => row.caller === caller).reduce((sum, row) => sum + row.automatic, 0);
+    const sent = lives.cold.report.callers.filter((row) => row.caller === caller).reduce((sum, row) => sum + sentBy(row), 0);
     expect(sent).toBeGreaterThan(0);
   });
 
   it.each(['quiet', 'changed'] as const)('stays below the ceiling of every caller: %s', (name) => {
     const over = overCeiling(name, lives[name], readCeilings());
     expect(over, over.join('\n')).toEqual([]);
+  });
+
+  it.each(['quiet', 'changed'] as const)('has at most 20 looks, and the budget would refuse none: %s (PAN-7520)', (name) => {
+    expect(lives[name].report.automatic).toBeLessThanOrEqual(20);
+    expect(lives[name].report.refused).toBe(0);
   });
 
   it('names the caller, the count, the ceiling and the requests when one is passed, and lets no caller in without a row', () => {
@@ -125,9 +133,9 @@ describe('a start of the server and its Deacon', () => {
     expect(misplaced, misplaced.join('\n')).toEqual([]);
     const count = (rows: Array<[key: string, count: number]>) => Object.fromEntries(rows.filter(([, sent]) => sent > 0).sort());
     const byGitHub = Map.groupBy(received, ({ call, from }) => `${from} ${call!.caller}`);
-    expect(count(report.callers.map((row) => [`${row.from} ${row.caller}`, row.automatic])))
+    expect(count(report.callers.map((row) => [`${row.from} ${row.caller}`, sentBy(row)])))
       .toEqual(count([...byGitHub].map(([key, requests]) => [key, requests.length])));
-    expect(report.automatic).toBe(received.length);
+    expect(sentBy(report)).toBe(received.length);
   });
 
   it.each(['cold', 'quiet', 'changed'] as const)('starts no gh for a read: %s', (name) => {

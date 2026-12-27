@@ -119,9 +119,15 @@ function localTime(iso: string | undefined): string {
 
 /** `5 minutes`, or how long a start lasted that was stopped earlier. */
 function startLength({ startedAt, endedAt }: GitHubStartReport): string {
-  const minutes = Math.floor(((endedAt ?? startedAt) - startedAt) / 60_000);
+  // The record of a whole start can end a millisecond early.
+  const minutes = Math.floor(((endedAt ?? startedAt) - startedAt + 1_000) / 60_000);
   return minutes === 0 ? 'less than a minute' : `${minutes} minute${minutes === 1 ? '' : 's'}`;
 }
+
+/** PAN-7520: a record from before looks and work were counted apart has one number for both, and no goal holds for that. */
+const startCounts = ({ automatic, work, writes, limit }: GitHubStartReport): string => (work === undefined
+  ? `${automatic} automatic requests, looks and work together`
+  : `${automatic} looks (goal: at most ${limit}), ${work + writes} requests of work`);
 
 /** PAN-7438: the row of `pan doctor`. It is `ok` whatever the number, because the limit only reports and the user cannot change it. */
 export function checkGitHubStart(): Array<{ name: string; status: 'ok'; message: string }> {
@@ -130,7 +136,7 @@ export function checkGitHubStart(): Array<{ name: string; status: 'ok'; message:
   return [{
     name: 'GitHub requests at start',
     status: 'ok',
-    message: `${start.automatic} automatic in ${startLength(start)} (goal: at most ${start.limit}), ${start.connections} connections`,
+    message: `in ${startLength(start)}: ${startCounts(start)}, ${start.connections} connections`,
   }];
 }
 
@@ -168,17 +174,17 @@ function printLastStart(start: GitHubStartReport | null): void {
     console.log(chalk.dim('  (no start of the dashboard is recorded yet)\n'));
     return;
   }
-  console.log(`  ${new Date(start.startedAt).toLocaleString()}, the first ${startLength(start)}: ${start.automatic} automatic requests (goal: at most ${start.limit}), ${start.connections} connections`);
-  console.log(`  of these ${start.decisions} for live decisions and ${start.writes} writes; ${start.deliberate} more for what you or an agent did`);
-  if (start.refused > 0) console.log(`  the limit ${start.enforced ? 'refused' : 'only reports: it would have refused'} ${start.refused} calls`);
+  console.log(`  ${new Date(start.startedAt).toLocaleString()}, the first ${startLength(start)}: ${startCounts(start)}, ${start.connections} connections`);
+  console.log(`  ${start.deliberate} more for what you or an agent did`);
+  if (start.refused > 0) console.log(`  the limit ${start.enforced ? 'refused' : 'only reports: it would have refused'} ${start.refused} looks`);
   if (start.outsideDoor > 0) console.log(chalk.yellow(`  ${start.outsideDoor} requests did not pass Overdeck's network door`));
   if (start.otherCommands) console.log(chalk.dim(`  other processes (agents, pan) ran ${start.otherCommands} gh commands meanwhile`));
   if (start.estimated) console.log(chalk.dim('  a gh command did not say how many requests it sent; it counts as one'));
   if (start.callers.length > 0) {
-    console.log(chalk.dim(`  ${'caller'.padEnd(22)}${'process'.padEnd(9)}${['automatic', 'decisions', 'writes', 'you/agent', 'connections'].map((name) => name.padStart(12)).join('')}`));
+    console.log(chalk.dim(`  ${'caller'.padEnd(22)}${'process'.padEnd(9)}${[start.work === undefined ? 'automatic' : 'looks', 'work', 'writes', 'you/agent', 'connections'].map((name) => name.padStart(12)).join('')}`));
   }
   for (const row of start.callers) {
-    const counts = [row.automatic, row.decisions, row.writes, row.deliberate, row.connections];
+    const counts = [row.automatic, row.work ?? '-', row.writes, row.deliberate, row.connections];
     console.log(`  ${row.caller.padEnd(22)}${row.from.padEnd(9)}${counts.map((count) => String(count).padStart(12)).join('')}`);
   }
   console.log('');

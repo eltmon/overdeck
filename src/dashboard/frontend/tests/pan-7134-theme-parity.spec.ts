@@ -39,6 +39,8 @@ interface Baseline { commit: string; properties: string[]; styles: string[]; pag
 
 /** Settles when two reads 500 ms apart see the same elements. */
 async function settle(page: Page): Promise<void> {
+  // These pages have no live connection, so an open Activity feed shows its loading rows for 5 s first (PAN-7515).
+  await expect(page.getByTestId('activity-feed-loading')).toHaveCount(0, { timeout: 30_000 });
   const visible = () => page.evaluate(() => [...document.querySelectorAll('[data-testid]')].filter((el) => el.checkVisibility()).map((el) => el.getAttribute('data-testid')).join());
   let last = await visible();
   await expect.poll(async () => {

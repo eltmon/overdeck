@@ -279,7 +279,7 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
   let unregister: () => void;
   beforeEach(() => {
     known = true;
-    Object.assign(branch, { sha: 'sha-current', checks: 'success' });
+    Object.assign(branch, { sha: 'sha-current', checks: 'success', workflows: undefined });
     unregister = setGitHubLocalState({
       defaultBranch: () => (known ? { value: { ...branch }, confirmedAt: 1, restored: false } : null), refresh,
     } as unknown as GitHubLocalState);
@@ -399,6 +399,32 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
       beforeEach(() => keepMissingWorkflows(kept));
       afterEach(() => keepMissingWorkflows(null));
       const failing = (error: Error) => fillAllProjectCi({ ghApi: async () => { throw error; }, append: async () => true, projects: [project] });
+
+      it('takes the head of the branch from the pulse when that one names the workflows (PAN-7546)', async () => {
+        const asked = async (local: object, knownCi?: () => never) => {
+          Object.assign(branch, { sha: 'sha-moved', workflows: undefined }, local);
+          const paths: string[] = [];
+          const ghApi = async (path: string) => {
+            paths.push(path.includes('/branches/') ? 'branch' : path.includes('/workflows/') ? 'workflow' : new URL(`x:${path}`).searchParams.get('head_sha')!);
+            return path.includes('/branches/') ? { commit: { sha: 'sha-moved' } } : { workflow_runs: [] };
+          };
+          const append = vi.fn(async (_event: unknown) => true);
+          await fillAllProjectCi({ ghApi, append, projects: [project], state: createProjectCiFillState(kept), ...(knownCi ? { knownCi } : {}) });
+          expect(append).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ headSha: 'sha-moved', suites: {} }) }));
+          return paths;
+        };
+        Object.assign(branch, { workflows: null });
+        await failing(Object.assign(new Error('Command failed: gh api'), { stderr: 'gh: Not Found (HTTP 404)' }));
+        expect(await asked({ workflows: null })).toEqual(['sha-moved']);
+        // A webhook wrote a record: it may know a newer head.
+        const record = { repo: 'eltmon/overdeck', branch: 'main', headSha: 'sha-older', suites: {} };
+        expect(await asked({ workflows: null }, () => record as never)).toEqual(['branch', 'sha-moved']);
+        // The pulse does not say whose head it is: the CI of the project may run on another branch.
+        entries.clear();
+        Object.assign(branch, { workflows: undefined });
+        await failing(Object.assign(new Error('Command failed: gh api'), { stderr: 'gh: Not Found (HTTP 404)' }));
+        expect(await asked({})).toEqual(['branch', 'sha-moved']);
+      });
 
       it('is remembered for the commit after a 404', async () => {
         await failing(Object.assign(new Error('Command failed: gh api'), { stderr: 'gh: Not Found (HTTP 404)' }));

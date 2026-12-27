@@ -1,0 +1,91 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T05:31:04Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7535: Flaky e2e test: the end of the conversation list moves away after the wheel reached it"
+  },
+  "plan": {
+    "id": "pan-7535",
+    "title": "Flaky e2e test: the end of the conversation list moves away after the wheel reached it",
+    "status": "running",
+    "uid": "12070adf-10ed-44da-ab46-b00c6ec6a8e5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T05:31:04Z",
+    "updated": "2026-12-27T05:31:04Z",
+    "references": [
+      {
+        "uri": "pan-75357535",
+        "label": "PAN-7535",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75357436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The test turns the wheel until the list is at its end, and stops the first time that is true. The list draws the rows near the view, and measures them after they are drawn. As they grow, the end moves away again, and nothing scrolls any more. 2 of 7 finished CI runs failed on it on 2026-12-27.",
+      "Proposal": "The loop also expects that the last row is in view and stays there: three drawn frames in a row must find the list at its end. So it turns the wheel again as long as the end moves.",
+      "NonGoals": "- The list itself does not change here. A person sees the same: one long turn of the wheel stops about 58 px above the end. That is an issue of its own (decided by the lead).\n- No timeout is raised, no retry is added, and no expectation is dropped.\n- No documented surface changes, so there is no docs item and no changelog entry."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "wheel",
+        "title": "The wheel turns until the last row is in view",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:31:04Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-7535",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/tests/pan-7480-left-side.spec.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts, the test about the whole height below the tabs: inside toPass the last row is expected in the viewport, and three drawn frames in a row must find the list at its end."
+        },
+        "items": [
+          {
+            "id": "wheel.ac1",
+            "title": "Given rows that grow after they were drawn, when the wheel reached the end once, then the test turns it again until the last row is in view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wheel.ac2",
+            "title": "Given a list whose last row cannot be reached, when the time of the loop is over, then the test fails as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "docsJustification": "Only a browser test changes. No behaviour, setting or documented surface is touched."
+    }
+  }
+}

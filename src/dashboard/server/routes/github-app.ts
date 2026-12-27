@@ -27,6 +27,7 @@ import { escapeHtml } from '../../../lib/mcp/oauth-flow.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publicIngressOf } from '../public-ingress.js';
 import { gitHubAppCheckSnapshot, runGitHubAppCheck } from '../services/github-app-check-service.js';
+import { servedPageAnswer } from '../services/page-status-wake.js';
 import { CALLBACK_PATH, gitHubAppConnectService, installUrlFor, START_PATH, type CallbackResult } from '../services/github-app-connect.js';
 import {
   hasProxyForwardingHeader,
@@ -113,7 +114,12 @@ const viewRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const refused = rejectUnauthorizedDashboardRequest(request);
     if (refused) return refused;
-    return jsonResponse(yield* Effect.promise(() => readView(request)), { headers: NO_STORE });
+    const at = Date.now();
+    // Taken before the view: a check that ends meanwhile then counts as a change.
+    const checked = gitHubAppCheckSnapshot();
+    const view = yield* Effect.promise(() => readView(request));
+    servedPageAnswer('githubApp', () => checked, at);
+    return jsonResponse(view, { headers: NO_STORE });
   })),
 );
 

@@ -985,9 +985,11 @@ The left column's conversation list (PAN-7110; `ConversationRowContent`,
 (a favorite keeps its star, the project mark comes first in All projects). Line 2, the meta line,
 flows: Latest, Continued or Side branch, activity, pull request (`#N`, muted), cost, changes,
 chips, schedule, snooze, then the model at the right end. An item that does not fit drops whole
-and is never cut. An optional note line carries one sentence. A lane shows one line: its full key
-in UI mono, role and iteration in words (*Builder 2*), one badge, the model. The hover actions
-float over the title's right end, so the text never moves.
+and is never cut. A bordered item (label, lane badge) is as high as the line, border included, so
+it produces no overflow, and a label alone on the line shortens its text with "…". An optional
+note line carries one sentence. A lane shows one line: its full key in UI mono, role and iteration
+in words (*Builder 2*), one badge, the model. The hover actions float over the title's right end,
+so the text never moves.
 
 **Thread.** A conversation and its successors are members at one left edge, joined by a 2 px
 spine through the marks (`--line`: `color-mix(--foreground 36%, --card)`). Lanes, side branches

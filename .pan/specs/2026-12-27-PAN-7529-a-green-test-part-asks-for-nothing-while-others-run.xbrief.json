@@ -1,0 +1,214 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T04:57:16Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7529: Every test check that ends green asks GitHub for the pull request again"
+  },
+  "plan": {
+    "id": "pan-7529",
+    "title": "Every test check that ends green asks GitHub for the pull request again",
+    "status": "running",
+    "uid": "537b51ed-0b4c-40e7-bba9-13031fb80274",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T04:57:16Z",
+    "updated": "2026-12-27T04:57:16Z",
+    "references": [
+      {
+        "uri": "pan-75297529",
+        "label": "PAN-7529",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75297436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "When a test check ends green, recordCiTestGatePass reads the pull request with 2 requests, to see whether the whole test job is green. otherTestChecksRun prevents that while another part still runs, but it only knows it when the list of checks of the commit was read. The reader sends at most 6 detail reads in the first two minutes after a start, so at the start of 23:48 the list of one pull request came after 127 seconds. Until then each of its green parts asked: 12 requests.",
+      "Proposal": "An event about a test check whose commit has no list yet brings the read of the list forward. The events keep the list up to date from then on, so nothing is asked while a part still runs. The live read before the pass is recorded stays.",
+      "NonGoals": "- The live read that confirms the last green part stays, and so does the look every 2 minutes for a lost event.\n- What makes the test job green, and what happens with a red check, does not change.\n- Which lists the reader reads by itself after a start does not change (PAN-7532).\n- No new timer, setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "list-first",
+        "title": "An event reads the missing list of checks, once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:57:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7529",
+          "files_scope": [
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/github-state/local-view.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/lib/webhook-known-facts.ts",
+            "src/lib/webhook-handlers.ts",
+            "src/lib/github-state/__tests__/reader.test.ts",
+            "src/lib/__tests__/github-reads-on-change.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/reader.test.ts src/lib/__tests__/github-reads-on-change.test.ts tests/unit/lib/webhook-handlers.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/reader.ts: wantChecks reads the checks of one pull request now. It passes the limit of the first reads after a start, also when that limit had put the same read off, and several askers share one read. local-state.ts and local-view.ts offer it as readChecks, optional, because the Deacon has only a copy. webhook-known-facts.ts: otherTestChecksRun becomes async; when the list is missing it asks for it and then judges."
+        },
+        "items": [
+          {
+            "id": "list-first.ac1",
+            "title": "Given a start whose 6 first reads are used up, when a test part of a pull request without a list ends green, then the list is read at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-first.ac2",
+            "title": "Given three parts that end green together while others run, when their events come in, then the list is read once and the pull request is not read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-first.ac3",
+            "title": "Given a list that could not be read, when a part ends green, then the pull request is read as today, and nothing is recorded as green unread",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-first.ac4",
+            "title": "Given the last part that ends green, when its event comes in, then the pull request is read live before the pass is recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "named",
+        "title": "These reads name their caller",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:57:16Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-7529",
+          "files_scope": [
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/__tests__/pr-facts-single-flight.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pr-facts-single-flight.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/pr-facts.ts: the path of getPrFacts that keeps no answer remembers its callers as the other one does."
+        },
+        "items": [
+          {
+            "id": "named.ac1",
+            "title": "Given a read of getPrFacts with a reader of its own, when it is sent, then the ledger line names the function that asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named.ac2",
+            "title": "Given a read with preferBranch, when it is sent, then the ledger line names the function that asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say what a green test part asks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:57:16Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7529",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7529.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md, The pulse (the limit of the first reads and who passes it) and What webhooks write. changelog.d/pan-7529.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the limit of the first reads, then it says that an event passes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "list-first",
+        "to": "named",
+        "type": "blocks"
+      },
+      {
+        "from": "named",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

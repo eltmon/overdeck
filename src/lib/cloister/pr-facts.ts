@@ -21,6 +21,8 @@ import { rememberCallers } from '../call-site.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { isGitHubAppConfigured } from '../github-app.js';
 import { currentGitHubCaller, withDefaultGitHubCaller } from '../github-quota/caller-context.js';
+import { currentGitHubEvent } from '../github-quota/event.js';
+import { BUDGET_USED_UP } from '../network/network-call.js';
 import { isWaitingForGitLab } from '../gitlab-quota/gate.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import type { ListBranchPullRequests } from '../github-pr-lookup.js';
@@ -554,7 +556,7 @@ export function resetPrFactsCache(): void {
 /** Drop one issue's cached facts: for a fresh read, and after a change of its PR by the server itself (PAN-7389). */
 export function forgetPrFacts(issueId: string): void {
   bumpIssuePrTabCacheGeneration(issueId); // The read below the facts has a 60 s cache of its own.
-  for (const tier of ['waiting', 'essential', 'deferrable']) prFactsCache.invalidate(`${tier}:${issueId.toUpperCase()}`, { includeInFlight: true });
+  for (const tier of ['waiting', 'essential', 'deferrable', 'work']) prFactsCache.invalidate(`${tier}:${issueId.toUpperCase()}`, { includeInFlight: true });
 }
 
 export async function getPrFacts(
@@ -563,19 +565,22 @@ export async function getPrFacts(
   options: PrFactsOptions = {},
 ): Promise<PrFacts> {
   const cacheable = Object.keys(deps).length === 0 && !options.preferBranch;
-  if (!cacheable) return readPrFacts(issueId, deps, options);
+  if (!cacheable) return rememberCallers(() => readPrFacts(issueId, deps, options));
   const issue = issueId.toUpperCase();
   // PAN-5824: a read that waits out a GitLab rate limit is not shared with readers that must answer now.
   const tier = isWaitingForGitLab() ? 'waiting'
     : NON_ESSENTIAL_GITHUB_CALLERS.has(currentGitHubCaller() ?? 'other') ? 'deferrable' : 'essential';
   if (options.fresh) forgetPrFacts(issue);
-  return prFactsCache(`${tier}:${issue}`, () => rememberCallers(async () => {
+  const get = () => rememberCallers(async () => {
     const facts = await readPrFacts(issueId, deps, options);
     // #4066 review: a trusted marker naming the head, read here by any
     // caller, also answers the board's `ready` for that head.
     if (!facts.error) recordReadApprovalAtHead(facts);
     return facts;
-  }));
+  });
+  const facts = await prFactsCache(`${tier}:${issue}`, get);
+  // PAN-7520: a look may have started this read, and the budget refuses looks. It never refuses work.
+  return facts.error?.includes(BUDGET_USED_UP) && currentGitHubEvent() ? prFactsCache(`work:${issue}`, get) : facts;
 }
 
 let warnedMarkerApprovalTrust = false;

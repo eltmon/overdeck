@@ -1,0 +1,225 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T05:14:21Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7530: The state of main is asked once a minute, and twice at the start"
+  },
+  "plan": {
+    "id": "pan-7530",
+    "title": "The state of main is asked once a minute, and twice at the start",
+    "status": "running",
+    "uid": "fc2070eb-9812-43b9-97bb-33378616d108",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T05:14:21Z",
+    "updated": "2026-12-27T05:14:21Z",
+    "references": [
+      {
+        "uri": "pan-75307530",
+        "label": "PAN-7530",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75307436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "At the start of 23:48 the runs of ci.yml on main were read at 15, 19, 66, 126 and 186 seconds. The patrol means to read a running main once in 5 minutes. But each entry that the CI record gets while a run is unfinished counts as a change, also one that says that something runs. And the answer that readers share is dropped at the first event of each suite after a start, also when the read had listed that suite in the same state.",
+      "Proposal": "What a read listed is no news. The patrol reads again when the record says that something ended which the last read showed as running or did not show. An event drops the shared answer only when it says something else than the last read. The shared read names its caller, so that the ledger shows whether a read was for a merge.",
+      "NonGoals": "- A merge asks live, as today.\n- A red main: every change of the record is read, as today.\n- The read once in 5 minutes while a run is unfinished stays, for events that got lost.\n- fillAllProjectCi and its 3 requests do not change here.\n- No new timer, store, setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "patrol",
+        "title": "The patrol reads a running main again only when something ended",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:14:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7530",
+          "files_scope": [
+            "src/lib/ci/red-main.ts",
+            "src/dashboard/server/services/red-main-watch.ts",
+            "src/dashboard/server/services/__tests__/red-main-watch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/red-main-watch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/ci/red-main.ts: MainCiState names the unfinished runs it saw (openRuns, their links). src/dashboard/server/services/red-main-watch.ts: while the last answer is unfinished and not red, a record of the same commit is news only when a suite failed, or when a finished suite is one of openRuns or has no link."
+        },
+        "items": [
+          {
+            "id": "patrol.ac1",
+            "title": "Given a main whose CI runs, when the record gets an entry for a suite that runs, then the patrol does not read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol.ac2",
+            "title": "Given a main whose CI runs, when the record says that this run ended, green or red, then the patrol reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol.ac3",
+            "title": "Given a main whose CI runs, when the record gets a finished entry of another workflow that passed, then the patrol does not read, and when it failed, then it reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol.ac4",
+            "title": "Given a red main, when the record changes, then the patrol reads as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared",
+        "title": "An event that says what the last read listed does not drop the shared answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:14:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7530",
+          "files_scope": [
+            "src/lib/ci/main-runs.ts",
+            "src/lib/ci/__tests__/main-runs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/ci/__tests__/main-runs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/ci/main-runs.ts: a read notes the state of each suite it listed, and mainRunsMoved compares with that. The shared read remembers its callers."
+        },
+        "items": [
+          {
+            "id": "shared.ac1",
+            "title": "Given a read that listed a suite as running, when the first event of that suite says that it runs, then the next asker shares the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared.ac2",
+            "title": "Given a read that listed a suite as running, when an event says that it ended, then the next asker reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared.ac3",
+            "title": "Given an event that comes in while a read is on its way, when that read listed an older state, then the next asker reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared.ac4",
+            "title": "Given a read of the runs for a merge, when it is sent, then the ledger line names the function that asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say when main is read again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:14:21Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7530",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7530.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md, the part about newestPushRuns and the red-main patrol, says what counts as news. changelog.d/pan-7530.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for when main is read again, then it says that what a read listed is no news",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "patrol",
+        "to": "shared",
+        "type": "blocks"
+      },
+      {
+        "from": "shared",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

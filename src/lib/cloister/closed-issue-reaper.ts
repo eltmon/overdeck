@@ -14,6 +14,7 @@ import { askTracker, forgetStopNotice, issueClosedNow, stopAnswer, tellWorkerPan
 import { isNotedClosed } from './issue-closed.js';
 import { readIssueStates, type IssueStates } from './issue-state-index.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { reapIssueResidue, type ReapIssueResidueOptions } from './reap-issue-residue.js';
 import {
   collectClosedIssueResidueSnapshot,
@@ -224,6 +225,9 @@ function listDirectoryNames(path: string): string[] {
 /** Issues whose agent was told and is stopped at a later look: their panes, containers and files wait with it. */
 type SparedIssues = Set<string>;
 
+/** What is asked about one closed issue is one piece of work (PAN-7520). */
+const asCleanUp = <T>(issueId: string, run: () => Promise<T>): Promise<T> => withGitHubEvent('clean-up', issueId.toUpperCase(), run);
+
 async function stopClosedAgent(agentId: string, issueId: string, actions: string[], spared: SparedIssues): Promise<void> {
   const answer = await stopAnswer(agentId, issueId);
   if (answer === 'later') spared.add(issueId);
@@ -250,7 +254,10 @@ async function stopClosedAgent(agentId: string, issueId: string, actions: string
 export async function handleIssueStatusChangedClosed(issueId: string): Promise<string[]> {
   const upperIssueId = issueId.trim().toUpperCase();
   if (!upperIssueId) return [];
+  return asCleanUp(upperIssueId, () => handleClosedIssue(upperIssueId));
+}
 
+async function handleClosedIssue(upperIssueId: string): Promise<string[]> {
   // Guard against spurious events: only act when the tracker says closed (PAN-7311). The event itself is
   // the reason to ask; the polled issues may not have caught up with it.
   if (!await issueClosedNow(upperIssueId, { maybeClosed: async () => true })) return [];
@@ -356,11 +363,13 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
     const issueId = (agent.issueId ?? '').trim().toUpperCase();
     if (!issueId) continue;
 
-    if (!await isClosedIssue(issueId, checks)) continue;
+    await asCleanUp(issueId, async () => {
+      if (!await isClosedIssue(issueId, checks)) return;
 
-    await stopClosedAgent(agent.id, issueId, actions, spared);
-    reapedAgentIds.add(agent.id);
-    closedIssueIds.add(issueId);
+      await stopClosedAgent(agent.id, issueId, actions, spared);
+      reapedAgentIds.add(agent.id);
+      closedIssueIds.add(issueId);
+    });
   }
 
   for (const sessionName of sessionNames) {
@@ -369,28 +378,36 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
     const issueId = issueIdFromStatelessSession(sessionName);
     if (!issueId) continue;
 
-    if (!await isClosedIssue(issueId, checks)) continue;
+    await asCleanUp(issueId, async () => {
+      if (!await isClosedIssue(issueId, checks)) return;
 
-    await stopClosedAgent(sessionName, issueId, actions, spared);
-    reapedAgentIds.add(sessionName);
-    closedIssueIds.add(issueId);
+      await stopClosedAgent(sessionName, issueId, actions, spared);
+      reapedAgentIds.add(sessionName);
+      closedIssueIds.add(issueId);
+    });
   }
 
   for (const issueId of closedIssueIds) {
     if (spared.has(issueId)) continue;
-    await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
+    await asCleanUp(issueId, async () => {
+      await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
+    });
   }
 
   for (const { project, issueId } of [...workspaces, ...agentDirs]) {
     if (spared.has(issueId) || residueRecentlyReaped(issueId)) continue;
-    if (!await isClosedIssue(issueId, checks)) continue;
-    await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
+    await asCleanUp(issueId, async () => {
+      if (!await isClosedIssue(issueId, checks)) return;
+      await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
+    });
   }
 
   for (const issueId of devnetIssueIds) {
     if (spared.has(issueId) || residueRecentlyReaped(issueId)) continue;
-    if (!await isClosedIssue(issueId, checks)) continue;
-    await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
+    await asCleanUp(issueId, async () => {
+      if (!await isClosedIssue(issueId, checks)) return;
+      await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
+    });
   }
 
   return actions;

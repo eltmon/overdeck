@@ -1,9 +1,9 @@
 # The most requests each part of Overdeck may send to GitHub in the first 5 minutes of a start (PAN-7438).
 # Rows: <count> <quiet|changed>/<caller>, measured by tests/integration/github-start-budget.test.ts.
 # A caller without a row may send nothing. A ceiling only goes down: lint-ratchet-audit.sh refuses a raise.
-3 quiet/github-state
+2 quiet/github-state
 4 changed/ci-repair
 2 changed/close-out
-3 changed/github-state
+2 changed/github-state
 1 changed/issue-poller
 1 changed/pipeline-membership

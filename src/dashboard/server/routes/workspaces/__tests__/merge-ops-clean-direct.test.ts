@@ -1,3 +1,5 @@
+import { currentGitHubEvent } from '../../../../../lib/github-quota/event.js';
+import { currentNetworkLane } from '../../../../../lib/network/network-call.js';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedIssueState, IssueState } from '@overdeck/contracts';
@@ -298,6 +300,37 @@ describe('triggerMerge clean PR direct merge', () => {
       if (file === 'git' && args[0] === 'merge-base') throw new Error('not rebased');
       return { stdout: '', stderr: '' };
     });
+  });
+
+  it('is one event of the merge, from its gate on, in the lane of a person who waits (PAN-7520)', async () => {
+    const seen: string[] = [];
+    const passes = mocks.mergeGate.getMockImplementation()!;
+    mocks.mergeGate.mockImplementation(async (...args: unknown[]) => {
+      seen.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject} ${currentNetworkLane()}`);
+      return passes(...args);
+    });
+    await triggerMerge('pan-3110');
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set(['merge PAN-3110 foreground']));
+    mocks.mergeGate.mockImplementation(passes);
+  });
+
+  it('starts the next merge of the queue outside its own event, and each issue there is a merge of its own (PAN-7520)', async () => {
+    const around = () => { const event = currentGitHubEvent(); return event ? `${event.kind} ${event.subject}` : 'none'; };
+    const seen: string[] = [];
+    const walks: Array<Promise<unknown>> = [];
+    mocks.redMainHold.mockImplementation(async () => { seen.push(`hold: ${around()}`); return null; });
+    mocks.advanceMergeQueue.mockImplementation(async (deps: { hold: (issueId: string, verdict: object) => Promise<unknown> }) => {
+      seen.push(`walk: ${around()}`);
+      const walk = deps.hold('pan-9', {});
+      walks.push(walk);
+      await walk;
+    });
+    await triggerMerge('PAN-3110');
+    await Promise.all(walks);
+    expect(new Set(seen)).toEqual(new Set(['walk: none', 'hold: merge PAN-9']));
+    mocks.advanceMergeQueue.mockImplementation(async () => undefined);
+    mocks.redMainHold.mockImplementation(async () => null);
   });
 
   it('merges a clean PR without a work agent or rebase probe', async () => {

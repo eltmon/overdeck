@@ -55,16 +55,18 @@ const plural = (count: number, name: string) => `${count} ${name}${count === 1 ?
 /** PAN-7438: what the last start of the server and its Deacon asked GitHub. */
 function GitHubStart({ start }: { start: GitHubStartReport }) {
   const now = useNow().getTime();
-  const { startedAt, endedAt, automatic, limit, connections, deliberate, callers } = start;
-  const minutes = endedAt === null ? null : Math.floor((endedAt - startedAt) / 60_000);
-  const requests = plural(automatic, 'automatic request');
-  const goal = `(goal: at most ${limit})`;
+  const { startedAt, endedAt, automatic, work, writes, limit, connections, deliberate, callers } = start;
+  const minutes = endedAt === null ? null : Math.floor((endedAt - startedAt + 1_000) / 60_000); // It can end a millisecond early.
+  // An older server counts looks and work together, and the goal is for looks alone (PAN-7520).
+  const requests = work === undefined
+    ? `${plural(automatic, 'automatic request')} to GitHub`
+    : `${plural(automatic, 'look')} at GitHub (goal: at most ${limit}) and ${plural(work + writes, 'request')} for work such as reviews and merges`;
   return (
     <div data-testid="network-github-start" className="text-xs text-muted-foreground px-4 mt-1">
       <p>
         {minutes === null
-          ? `This start so far: ${requests} to GitHub ${goal}, over ${plural(connections, 'connection')}.`
-          : `Last start, ${clock(startedAt, now)}: ${requests} to GitHub in ${minutes === 0 ? 'less than a minute' : plural(minutes, 'minute')} ${goal}, over ${plural(connections, 'connection')}.`}
+          ? `This start so far: ${requests}, over ${plural(connections, 'connection')}.`
+          : `Last start, ${clock(startedAt, now)}: ${requests}, in ${minutes === 0 ? 'less than a minute' : plural(minutes, 'minute')} and over ${plural(connections, 'connection')}.`}
         {deliberate > 0 && ` ${deliberate} more ${deliberate === 1 ? 'was' : 'were'} for what you or an agent did.`}
       </p>
       {callers.length > 0 && (
@@ -76,7 +78,8 @@ function GitHubStart({ start }: { start: GitHubStartReport }) {
                 <tr className="text-left">
                   <th className="pr-6 font-medium">Part</th>
                   <th className="pr-6 font-medium">Process</th>
-                  <th className="pr-6 text-right font-medium">Automatic</th>
+                  <th className="pr-6 text-right font-medium">{work === undefined ? 'Automatic' : 'Looks'}</th>
+                  {work !== undefined && <th className="pr-6 text-right font-medium">Work</th>}
                   <th className="pr-6 text-right font-medium">You or an agent</th>
                   <th className="text-right font-medium">Connections</th>
                 </tr>
@@ -87,6 +90,7 @@ function GitHubStart({ start }: { start: GitHubStartReport }) {
                     <td className="pr-6 font-mono-ui text-foreground">{row.caller}</td>
                     <td className="pr-6">{row.from === 'deacon' ? 'Deacon' : 'Server'}</td>
                     <td className="pr-6 text-right">{row.automatic}</td>
+                    {work !== undefined && <td className="pr-6 text-right">{(row.work ?? 0) + row.writes}</td>}
                     <td className="pr-6 text-right">{row.deliberate}</td>
                     <td className="text-right">{row.connections}</td>
                   </tr>

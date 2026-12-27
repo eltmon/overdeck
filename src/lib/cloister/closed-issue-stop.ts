@@ -23,6 +23,7 @@ import { deliverAgentMessage } from '../agents/delivery.js';
 import { idleAgeMs } from '../agents/liveness.js';
 import { senderFromEnv } from '../terminal-backends/prompt-guard.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { noAnswerBackoffMs, trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { isIssueClosed, readLiveTrackerIssueState } from './issue-closed.js';
@@ -51,7 +52,8 @@ export interface ClosedIssueStopDeps {
 }
 
 /** The tracker's own word. It guards a stop, so it is sent in low-data mode too. */
-export const askTracker = (issueId: string): Promise<'open' | 'closed'> => withNetworkLane('foreground', () => readLiveTrackerIssueState(issueId));
+export const askTracker = (issueId: string): Promise<'open' | 'closed'> =>
+  withGitHubEvent('clean-up', issueId.toUpperCase(), () => withNetworkLane('foreground', () => readLiveTrackerIssueState(issueId)));
 
 const defaultDeps: ClosedIssueStopDeps = {
   maybeClosed: (issueId) => isIssueClosed(issueId),

@@ -1,0 +1,77 @@
+{
+  "version": "1",
+  "issueId": "PAN-7546",
+  "created": "2026-12-27T06:31:35Z",
+  "updated": "2026-12-27T06:35:10.939Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "An answer that is wanted for an act names its work; what only looks is limited. The next follow-up is an act: its review would start late.",
+      "recordedAt": "2026-12-27T06:31:35Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A run of main that ends could be missed.",
+      "mitigation": "The end of an open run is known by its id, any failure is read, and the read once in 5 minutes stays."
+    }
+  ],
+  "items": {
+    "follow-up": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "follow-up.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "follow-up.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "patrol": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "patrol.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "patrol.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "patrol.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "fill": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "fill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "fill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:35:10.939Z"
+    }
+  }
+}

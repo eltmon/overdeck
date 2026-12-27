@@ -56,10 +56,12 @@ describe('the Deacon', () => {
   it('gets the verdict of the server when the budget is enforced', async () => {
     const budget = budgetFor(true);
     const door = deaconBudgetDoor(channelTo(budget).channel, { enforced: true });
-    for (let i = 0; i < 9; i += 1) expect(await door.enter(callOf('background', `7-${i}`))).toBeNull();
-    expect(await door.enter(callOf('background', '7-9'))).toBeGreaterThan(Date.now());
-    expect(await door.enter(callOf('decision', '7-10'))).toBeNull();
-    expect(budget.report()).toMatchObject({ automatic: 10, decisions: 1, refused: 1 });
+    for (let i = 0; i < 15; i += 1) expect(await door.enter(callOf('background', `7-${i}`))).toBeNull();
+    expect(await door.enter(callOf('background', '7-15'))).toBeGreaterThan(Date.now());
+    // Work waits for no answer.
+    expect(door.enter(callOf('work', '7-16'))).toBeNull();
+    await Promise.resolve();
+    expect(budget.report()).toMatchObject({ automatic: 15, work: 1, refused: 1 });
     expect(vi.getTimerCount()).toBe(1); // The budget's own line at the end of the minute.
   });
 
@@ -87,7 +89,7 @@ describe('the Deacon', () => {
     const budget = budgetFor(true);
     const messages: unknown[] = [];
     const door = deaconBudgetDoor({ send: (message) => { messages.push(message); }, onMessage: () => undefined }, { enforced: true });
-    const verdict = door.enter(callOf('decision'));
+    const verdict = door.enter(callOf('pulse'));
     await vi.advanceTimersByTimeAsync(BUDGET_ANSWER_MS);
     expect(await verdict).toBeGreaterThan(Date.now());
     for (const message of messages) answerDeaconBudget(budget, message, () => undefined);
@@ -111,11 +113,11 @@ describe('the server', () => {
   it('continues the count for a second Deacon', async () => {
     const budget = budgetFor(true);
     const first = deaconBudgetDoor(channelTo(budget).channel, { enforced: true });
-    for (let i = 0; i < 6; i += 1) await first.enter(callOf('background', `7-${i}`));
+    for (let i = 0; i < 12; i += 1) await first.enter(callOf('background', `7-${i}`));
     const second = deaconBudgetDoor(channelTo(budget).channel, { enforced: true });
     const verdicts = await Promise.all([1, 2, 3, 4].map((i) => second.enter(callOf('background', `8-${i}`))));
     expect(verdicts.map((until) => until === null)).toEqual([true, true, true, false]);
-    expect(budget.report().automatic).toBe(9);
+    expect(budget.report().automatic).toBe(15);
   });
 
   it.each<[string, unknown]>([

@@ -1,0 +1,157 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T05:05:46Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7531: States and titles of issues go out in eight requests after a start"
+  },
+  "plan": {
+    "id": "pan-7531",
+    "title": "States and titles of issues go out in eight requests after a start",
+    "status": "running",
+    "uid": "136cf32a-21a8-45f7-9c17-3276849ac592",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T05:05:46Z",
+    "updated": "2026-12-27T05:05:46Z",
+    "references": [
+      {
+        "uri": "pan-75317531",
+        "label": "PAN-7531",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75317436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The project tree asks for the titles of issues that have no row, in the first 20 seconds after a start. 370 issues are saved over a restart, but a saved one is only used when it is known that nothing changed since, and that is not known yet. So all are asked again, 100 in a request: 5 requests at the start of 23:48.",
+      "Proposal": "resolveMissingIssueTitles takes a saved title while it is not known whether the issue changed. When GitHub names the issue as changed, it is read as today.",
+      "NonGoals": "- States of issues, the per-issue page and every other caller of resolveMissingIssues read as before.\n- What is saved, and for how long, does not change.\n- No new timer, store, setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "saved-title",
+        "title": "A saved title is shown until the issue is known to have changed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:05:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7531",
+          "files_scope": [
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/dashboard/server/services/__tests__/order-book-lookup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/order-book-lookup.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/issue-title-fallback.ts: resolveMissingIssueTitles asks only about issues without a saved title, and about those that changedOnGitHub names as changed."
+        },
+        "items": [
+          {
+            "id": "saved-title.ac1",
+            "title": "Given 370 saved issues and a start that does not know yet what changed, when the tree asks for their titles, then it gets them and no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "saved-title.ac2",
+            "title": "Given a saved issue that GitHub names as changed, when its title is asked for, then it is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "saved-title.ac3",
+            "title": "Given an issue that is not saved, when its title is asked for, then it is read as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "saved-title.ac4",
+            "title": "Given a saved closed issue and a start that does not know yet what changed, when its state is asked for, then it is read as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say what a saved issue may be used for",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:05:46Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7531",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7531.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md, the row of kept-issues, says what a saved issue may answer before the changes are known. changelog.d/pan-7531.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for kept-issues, then it says that a title is shown before the changes are known, and a state is not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "saved-title",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

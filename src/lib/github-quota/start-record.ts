@@ -33,7 +33,7 @@ export async function writeStartRecord(report: GitHubStartReport): Promise<void>
   await rename(temporary, path);
 }
 
-const COUNTS = ['startedAt', 'endedAt', 'limit', 'automatic', 'decisions', 'writes', 'deliberate', 'connections', 'refused', 'outsideDoor'] as const;
+const COUNTS = ['startedAt', 'endedAt', 'limit', 'automatic', 'writes', 'deliberate', 'connections', 'refused', 'outsideDoor'] as const;
 
 function isStartReport(value: unknown): value is GitHubStartReport {
   if (typeof value !== 'object' || value === null) return false;

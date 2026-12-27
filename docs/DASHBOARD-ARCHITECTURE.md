@@ -211,9 +211,12 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   Then follow three more reads (PAN-7440): `GET /api/page-status?small=1` and
   `GET /api/needs-you/feeds`, which carry the answers of 23 routes, and the settings. The
   first read of each small status waits for its part of a bundle (`lib/bootAnswers.ts`), and
-  a reader that mounts meanwhile joins it. A browser without the session cookie, as on a
-  first visit, is refused with 401 before the mint has answered; a refused bundle is sent
-  once more after it. When a bundle fails, lacks a feed or is refused again, that reader
+  a reader that mounts meanwhile joins it. On a first visit there is no session cookie, and a
+  read that leaves before the mint has answered is refused and sent again. So both bundles
+  and the reads of `/api/machines`, `/api/github/app` and `/api/anywhere/status` wait for
+  the mint there (`firstVisitSession()`, `lib/firstVisitSession.ts`, PAN-7515). A mark in
+  local storage tells a later visit, where nothing waits; when the cookie has expired since,
+  a refused bundle is sent once more after the mint. When a bundle fails, lacks a feed or is refused again, that reader
   asks its own route once. `small=1` leaves out the large
   answers and the announced ones, so no list and no Docker listing holds up the small ones.
   So a new small status needs no request of its own at the page start: add its source on the
@@ -229,7 +232,9 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   error state although the list is still there: a reader that replaces its content on an error checks
   `isLoadingError` (nothing was ever loaded), not `isError`. `readSettings()`
   (`src/dashboard/frontend/src/lib/settingsRead.ts`) does the same for `GET /api/settings`;
-  use it for a read that can run while the page starts. `lib/modelCatalogRead.ts` does it for
+  use it for a read that can run while the page starts. `EventRouter` reads the Activity feed
+  once the stream is live, because its events are not replayed and an earlier answer can
+  lack a row; an open Activity feed joins that read (PAN-7515). `lib/modelCatalogRead.ts` does it for
   the model list, the OpenRouter list and the harness policy (PAN-7440). After a save,
   `invalidateAvailableModelsCache()` also makes the next readers send requests of their own,
   because one that is under way can be older than the save. The version in the left menu's
@@ -1672,7 +1677,7 @@ PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answer
 
 An upload needs an HTTP connection. When it sends no bytes for 1 s, `pollPause.ts` aborts the open polls of every tab and holds new ones back until bytes move; a stopped poll goes out again by itself. All tabs must pause, because they share the connections: the tab tells the others over the `overdeck-poll-pause` `BroadcastChannel`, and they go on by themselves after 15 s if it is gone. A poll is a `GET` to `/api/` that the page already had an answer to, so the first reads of a page are never touched. The price of that rule: after a reload with a server that hangs, all reads are first reads, and an upload still waits behind six of them. Do not queue or limit reads in the page to protect a send: a gate that did so made God View show its data after 11 s instead of 7 s.
 
-**The HTTPS address (PAN-7164):** at `http://localhost:3011` (HTTP/1.1) a browser opens at most six connections, for all tabs together. `https://overdeck.localhost` uses HTTP/2 and has no such limit. `/api/health` reports `secureUrl`, the HTTPS address that Traefik puts in front of the primary dashboard. `HttpsAddressBanner` offers it on a local plain HTTP page after the browser has reached it, so it never points at an address with a stopped Traefik or an untrusted certificate.
+**The HTTPS address (PAN-7164):** at `http://localhost:3011` (HTTP/1.1) a browser opens at most six connections, for all tabs together. `https://overdeck.localhost` uses HTTP/2 and has no such limit. `/api/health` reports `secureUrl`, the HTTPS address that Traefik puts in front of the primary dashboard. `HttpsAddressBanner` offers it on a local plain HTTP page after the browser has reached it, so it never points at an address with a stopped Traefik or an untrusted certificate. The banner does not read `/api/health` of its own server: the new-build check keeps `secureUrl` from its answer in `useBuildDrift` (PAN-7515).
 
 **Session lifecycle rules:**
 - On WebSocket close, do NOT kill the PTY — the tmux session survives independently.
@@ -1731,6 +1736,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **A set of its own.** Some of these sources are slow. In the needs-you set, one that does not answer would bring all of those polls back. Here a reader polls only when its own status is missing: it takes its options from `usePageStatusPolling('<name>', ms)` (`lib/pageStatusPush.ts`).
   - **Pace and change rule.** These rules are for the 14 small answers. `everyMs` is at least the interval the page polled at while all was well. Stranded sessions, Codex sign-in and the workspace list cost the main thread 58 to 85 ms per read, so they are read once a minute, and the list also at most 10 s after an event that can change it (`WORKSPACE_LIST_EVENTS`). All 14 together cost about 0.3 s a minute; the budget is 0.5 s. A reader that polled faster during a problem still does (a blocked Linear sign-in, CLIProxy down). `changeKey` leaves out what moves on every read, such as `checkedAt`, free space without an alert, and the sound daemon's queue and video memory; without it, every check would send an event. A view that shows such a number keeps its own poll while it is open (the sound menu).
   - **Age.** The answer gives each status's age. A page takes one only when it was read later than what the page holds, so an older shared answer never undoes a click. The workspace list is `large`: the answer gives only the time since it changed, and the page then reads the list's own route.
+  - **The first look (PAN-7515).** The server first looks at a source when a page comes, often after that page has read the source's own route. So the route of a `large` answer records what it served (`servedPageAnswer`, `services/page-status-wake.ts`), and the first look compares with that. The same answer is no change, and the page does not read it again. Without a record the first look counts as a change, as before.
   - **Access.** Each status follows its own route's row in `route-scopes.ts`.
   - **A new status** needs a route and a source in `page-status.ts` and a query key in `PAGE_STATUS_KEYS` (`lib/watchedFeedKeys.ts`). A route file that announces its own write calls `wakePageStatus('<name>')` from `services/page-status-wake.ts`; importing `page-status.ts` there would be an import cycle.
 - **The Command Deck's own answers are announced (PAN-7355).** `services/page-status-announced.ts` adds eleven answers to the same set, so that an idle tab does not read one again to learn that nothing changed. An idle, visible tab sends 6 requests a minute, or 8 while a container runs: `version`, `page-status`, `needs-you/feeds` and `costs/by-issue` once each, the epics of the Workspaces section twice, and the container numbers twice. The change summary of an open conversation adds 2 while that conversation works.
@@ -1754,7 +1760,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **A cache write keeps `updatedAt`.** A missed message is found by the age that `GET /api/page-status` gives once a minute: the page reads again what it read before the last change. So code that patches one field of an announced or pushed answer (`speaking`, a session-tree delta, a counted-on duration) passes the held `dataUpdatedAt` to `setQueryData`. Otherwise old data looks newer than the change.
   - **What moves by itself** is left out of the change rule, and the page takes care of it: `useDeckProjects` counts durations on every 30 s, and a view that shows live host numbers passes `live` to `useSystemHealth`. The health dot reads once when the pointer or the focus comes to it and its answer is old.
   - **When the stream is down, or a source fails,** each reader polls at its old pace, as with the small answers. The project list still asks every 5 s while a project waits for its first scan, and the conversation list every 1 or 2 s while a row starts or forks.
-  - **A new announced answer** needs a route and a source in `page-status-announced.ts` that returns only what a page shows, `everyMs` of at most the poll it replaces, a key in `OWN_ROUTE_KEYS`, `usePageStatusPolling('<name>', ms)` in each reader, and a row in this table. The source imports its modules inside `read`.
+  - **A new announced answer** needs a route and a source in `page-status-announced.ts` that returns only what a page shows, `everyMs` of at most the poll it replaces, a key in `OWN_ROUTE_KEYS`, `usePageStatusPolling('<name>', ms)` in each reader, and a row in this table. A `large` one also calls `servedPageAnswer('<name>', …)` in its route with the body that the source's `read` returns, or each first page of a server run reads it twice. The source imports its modules inside `read`.
   - **The count** is in `App/AppHealthHosts.requests.test.tsx`, for a quiet minute, a minute with speech and one without the stream. `scripts/measure-idle-tab.mjs` counts a real tab ([TESTING.md](TESTING.md)).
 - **Two long lists send only what changed (PAN-7177):** the conversation list and the cost of every issue (`GET /api/costs/by-issue`). `lib/conversationListFetch.ts` is the one reader of the plain `GET /api/conversations`; a new reader of the `['conversations']` key uses its `fetchConversations`. `fetchCostsByIssue` (`components/frame/deck/issueCostRows.ts`) is the one reader of the costs. An issue's row also has `agentCosts`, the lifetime cost of each of its agents by agent id, which the server reads from `cost_agent_rollup`; without that rollup the rows have no `agentCosts`, and the ledger is not scanned for them (PAN-7320). It is inside the row because the delta reader keeps only rows. Both come from `createListReader` (`lib/listDeltaFetch.ts`). It sends the mark of the list it holds in the header `x-overdeck-list-mark` (`new` at first), and the server's `createListDelta(<key field>)` (`services/list-delta.ts`) answers with the changed rows, and with all keys in order when a row came, went or moved.
   - **One state for all pages.** Each row has the number of its last change, and a mark is `<server run>-<number>`. The server keeps one copy of the list and nothing per page. Rows are compared field by field, not as JSON.
@@ -2875,7 +2881,9 @@ server is now running, and offers a one-click way to catch up.
   `vite serve`, because `pan dev` hot-rebuilds only the server, so a dev tab
   would otherwise always look stale.
 - **Server commit** — `GET /api/health`'s `buildCommit`, the same field
-  `StaleBuildChip` reads. `buildDrift.ts` fetches it itself, once per
+  `StaleBuildChip` reads. The same answer gives `HttpsAddressBanner` the
+  machine's HTTPS address (`secureUrl`), so the page start reads the route
+  once. `buildDrift.ts` fetches it itself, once per
   `useConnectionState` stream rising edge (`streamLive` going `false` →
   `true`, on first bootstrap and every reconnect) — never polled. A failed or
   timed-out fetch (3 s, `fetchServerBuildCommit`) keeps the previous value and
@@ -4959,7 +4967,7 @@ still sees it.
 | `useSessionTreeSubscription.ts` | Subscribes to `subscribeProjectSessionTree` for each project and patches the bulk session-tree cache entry with `applySessionTreeDelta`; a `session_added` delta refetches it instead. |
 | `useContainerStats.ts` | Reads `GET /api/resources?view=containers` every 30 s under its own key `['resources', 'containers']`, only while some issue reports containers and the tab is visible, and returns the stats by container name. |
 | `issueCostRows.ts` | `fetchCostsByIssue`, the one reader of `GET /api/costs/by-issue`, and `useAgentCost(issueId, agentId)`, which a session row uses and which never fetches. It is a leaf, so a row can import it. |
-| `useIssueCosts.ts` | The `['costs-by-issue']` query (60 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. |
+| `useIssueCosts.ts` | The `['costs-by-issue']` query (60 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. With `enabled: false` (the Issues list without a project) it asks nothing and gives what another reader loaded. |
 | `useProjectScope.ts` | `useProjectScope(deckKey, conversations?, { poll? })` (`poll: false` reads beside another reader): the `conversations` list it scoped (the `['conversations']` query unless the caller passes one), `projectConvs`, `projectConvIdSet`, `projectIssueIds`, the project data and registry entry, `resolveConversationProjectName`, and the `membership` flags (`pending`, `registryError`, `unknown`). |
 | `useIssueSessionActions.ts` | `useIssueSessionActions(deckKey)`: one memoized object of the issue and session handlers (select, terminal, transcript, stop, pause, resume, unpause, restart, deep wipe, state dir, orphan cleanup, Plan dialog). Also the `useDeckDialogs` store that holds the open Plan dialog's issue. |
 | `newConversationDefaults.ts` | The `useNewConversationDefaults` store: `model`, `harness` and `effort` for quick create, loaded from storage and re-derived when the model catalog syncs, and re-derived once the settings' default conversation model loads. |
@@ -5615,7 +5623,15 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   skip per file. It ignores 0x0 rect reports and keeps the estimate for a
   0 px row, so happy-dom tests see a bounded window. Rows render absolutely
   positioned inside a `position: relative` box of height `totalSize`, with
-  `ref={list.measureElement}` and `data-index`. Grouped lists flatten into
+  `ref={list.measureElement}` and `data-index`. A list that reaches its end
+  stays there while its rows get their real heights (PAN-7537): on the end
+  means on the end now, or on the end the list had when the scroll was asked
+  for or last moved, because an animated scroll goes to that one. Only a first
+  measurement keeps the end; a row that grows later, for example because a
+  person opened it, and rows that are added move nothing. The hook sets
+  `shouldAdjustScrollPositionOnItemSizeChange` for this and repeats
+  virtual-core's own rule in it, so compare the two when you update the
+  library. Grouped lists flatten into
   header and item rows; the Pipeline keeps its phase headers sticky with a
   `rangeExtractor` that always includes the header of the phase at
   `rangeStart`, and Kanban columns over 25 cards keep the dragged card in

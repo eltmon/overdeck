@@ -127,14 +127,14 @@ describe('deacon supervisor', () => {
     });
     const stopBudget = startServerGitHubBudget({ isPeerDashboard: false, startedAt: Date.now() });
     const call = (child: ReturnType<typeof fakeChild>, number: number) => {
-      const budgetCall = { id: `${child.pid}-${number}`, caller: 'close-out', class: 'decision', from: 'deacon' };
+      const budgetCall = { id: `${child.pid}-${number}`, caller: 'close-out', class: 'pulse', from: 'deacon' };
       child.emit('message', { type: 'github-budget', ask: null, call: budgetCall });
       child.emit('message', { type: 'github-budget-sent', call: budgetCall, sent: { requests: 1, connections: 0, estimated: false } });
     };
     try {
       await supervisor.startDeaconChild();
       for (let number = 1; number <= 6; number += 1) call(first, number);
-      expect(serverGitHubBudget()!.report()).toMatchObject({ automatic: 6, decisions: 6 });
+      expect(serverGitHubBudget()!.report()).toMatchObject({ automatic: 6, work: 0 });
 
       first.emit('exit', 1, null);
       await vi.advanceTimersByTimeAsync(1_000);

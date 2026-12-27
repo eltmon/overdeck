@@ -42,7 +42,7 @@ export function asRestored(view: RepositoryView): RepositoryView {
 
 export function localStateFrom(
   viewOf: (repository: string) => RepositoryView | null,
-  actions: Pick<GitHubLocalState, 'refresh' | 'hold' | 'onChange'> & Partial<Pick<GitHubLocalState, 'current'>>,
+  actions: Pick<GitHubLocalState, 'refresh' | 'hold' | 'onChange'> & Partial<Pick<GitHubLocalState, 'current' | 'readChecks'>>,
 ): GitHubLocalState {
   const view = (repository: string) => viewOf(repository.toLowerCase());
   const find = (repository: string, matches: (pr: LocalPullRequest) => boolean): LocalAnswer<LocalPullRequest> | null => {

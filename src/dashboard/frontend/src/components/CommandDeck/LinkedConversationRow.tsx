@@ -11,6 +11,7 @@ import { Archive, Copy, EyeOff, Loader2, MonitorSmartphone } from 'lucide-react'
 import { loadMachines, MACHINES_QUERY_KEY, setMachineHidden } from '../Settings/anywhere/machinesApi';
 import { MenuItemButton, MenuSeparator } from '../shared/ContextMenu';
 import styles from './styles/command-deck.module.css';
+import css from './styles/conversation-thread.module.css';
 
 /**
  * The linked-row fields these pieces read. A structural type, not
@@ -45,12 +46,12 @@ export function LinkedMachineChip({ conv }: { conv: LinkedRow }) {
   const offline = isOfflineLinked(conv);
   return (
     <span
-      className={`${styles.conversationBranchChip} ${offline ? styles.linkedMachineChipOffline : styles.linkedMachineChipOnline}`}
+      className={offline ? css.chip : `${css.chip} ${css.chipOnline}`}
       title={offline ? `Runs on ${label}, which is offline` : `Runs on ${label}`}
       data-testid="linked-machine-chip"
     >
       <MonitorSmartphone size={10} />
-      <span className={styles.conversationBranchChipText}>{chipMachineLabel(label)}</span>
+      <span>{chipMachineLabel(label)}</span>
     </span>
   );
 }

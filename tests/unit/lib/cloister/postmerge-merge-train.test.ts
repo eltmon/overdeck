@@ -219,6 +219,18 @@ describe('postMergeLifecycle rolls the merge train (PAN-4801)', () => {
     expect(mockRunMergeTrainReconcile).toHaveBeenCalledWith(ISSUE_ID);
   }, 30_000);
 
+  it('is an event of its own, also inside the merge (PAN-7520)', async () => {
+    const { currentGitHubEvent, withGitHubEvent } = await import('../../../../src/lib/github-quota/event.js');
+    const seen = new Set<string>();
+    mockExecAsync.mockImplementation(async (cmd: string) => {
+      if (cmd.startsWith('gh ')) seen.add(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`);
+      return defaultExecAsync(cmd);
+    });
+    await withGitHubEvent('merge', ISSUE_ID, () => postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH));
+    await settle();
+    expect(seen).toEqual(new Set([`after-merge ${ISSUE_ID.toUpperCase()}`]));
+  }, 30_000);
+
   it('does not hold the lifecycle for the sibling rebases', async () => {
     mockRunMergeTrainReconcile.mockImplementation(() => new Promise(() => undefined));
 

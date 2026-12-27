@@ -23,6 +23,7 @@ import { getRuntimeCensusSnapshot } from '../../../../lib/runtime-census.js';
 import { listLiveAgentIds } from '../../../../lib/terminal-backends/inventory.js';
 import { checkAgentHealth } from '../../../lib/health-filtering.js';
 import { ReadModelService } from '../../read-model.js';
+import { servedPageAnswer } from '../../services/page-status-wake.js';
 import {
   getAcceptedSystemHealthSnapshot,
   getDeployStaleness,
@@ -118,7 +119,12 @@ const getSystemHealthRoute = HttpRouter.add(
   'GET',
   '/api/system/health',
   httpHandler(buildSystemHealthResponse({
-    snapshot: Effect.promise(() => getAcceptedSystemHealthSnapshot()),
+    snapshot: Effect.promise(async () => {
+      const at = Date.now();
+      const snapshot = await getAcceptedSystemHealthSnapshot();
+      servedPageAnswer('systemHealth', () => snapshot, at);
+      return snapshot;
+    }),
   })),
 );
 

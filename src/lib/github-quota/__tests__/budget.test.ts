@@ -10,6 +10,9 @@ import { resetDataModeForTests } from '../../network/data-mode.js';
 import { DELIBERATE_FOR_MS, isDeliberate, resetNetworkCallsForTests, withDeliberateLane, withNetworkLane } from '../../network/network-call.js';
 import { addToWireTally } from '../../network/wire-count.js';
 import { GITHUB_BUDGET_ENFORCED, GitHubBudget, setGitHubBudgetDoor, type BudgetCall, type CallClass } from '../budget.js';
+import { getPrFacts, resetPrFactsCache } from '../../cloister/pr-facts.js';
+import * as pullRequests from '../../overdeck/pull-requests.js';
+import { withGitHubEvent } from '../event.js';
 import { gitHubNetworkCall } from '../github-door.js';
 import { flushLedgerWrites, readLedgerWindow } from '../ledger.js';
 import { isNoAnswer } from '../no-answer.js';
@@ -45,91 +48,81 @@ function ask(budget: GitHubBudget, kind: CallClass, caller?: GitHubQuotaCaller):
 const askTimes = (budget: GitHubBudget, kind: CallClass, times: number) => Array.from({ length: times }, () => ask(budget, kind)).filter(Boolean).length;
 
 describe('the first 5 minutes', () => {
-  it('leaves the last place for reads to the pulse, keeps 10 for decisions, and refuses the 21st call', () => {
+  it('has 20 places for looks, and leaves the last 5 to the pulse', () => {
     const budget = budgetFor(true);
-    expect(askTimes(budget, 'background', 12)).toBe(9);
-    expect(askTimes(budget, 'pulse', 3)).toBe(1);
-    expect(askTimes(budget, 'decision', 12)).toBe(10);
-    expect(budget.report()).toMatchObject({ limit: 20, enforced: true, automatic: 20, decisions: 10, refused: 7, endedAt: null });
+    expect(askTimes(budget, 'background', 18)).toBe(15);
+    expect(askTimes(budget, 'pulse', 7)).toBe(5);
+    expect(budget.report()).toMatchObject({ limit: 20, enforced: true, automatic: 20, work: 0, writes: 0, refused: 5, endedAt: null });
   });
 
-  it('gives reads what decisions left when those took more than their 10', () => {
+  it('never refuses work, a write or a deliberate call, and none of them takes a place', () => {
     const budget = budgetFor(true);
-    expect(askTimes(budget, 'decision', 15)).toBe(15);
-    expect(askTimes(budget, 'pulse', 10)).toBe(5);
-  });
-
-  it('never refuses a write or a deliberate call; only the write takes a place', () => {
-    const budget = budgetFor(true);
-    expect(askTimes(budget, 'deliberate', 30)).toBe(30);
-    expect(askTimes(budget, 'write', 25)).toBe(25);
-    expect(ask(budget, 'decision')).toBe(false);
-    expect(askTimes(budget, 'deliberate', 1)).toBe(1);
-    expect(budget.report()).toMatchObject({ automatic: 25, writes: 25, deliberate: 31, refused: 1 });
+    for (const kind of ['work', 'write', 'deliberate'] as const) expect(askTimes(budget, kind, 60)).toBe(60);
+    expect(askTimes(budget, 'background', 20)).toBe(15);
+    expect(askTimes(budget, 'pulse', 5)).toBe(5);
+    // With all places used.
+    for (const kind of ['work', 'write', 'deliberate'] as const) expect(ask(budget, kind)).toBe(true);
+    expect(budget.report()).toMatchObject({ automatic: 20, work: 61, writes: 61, deliberate: 61, refused: 5 });
   });
 
   it('says when asking again may help', () => {
     const budget = budgetFor(true);
-    askTimes(budget, 'decision', 20);
-    // After 5:00 a place comes back every 5 s; reads leave 6, background reads 7.
-    expect(budget.enter(callOf('decision'))).toBe(START + 5 * MINUTE + 5_000);
-    expect(budget.enter(callOf('pulse'))).toBe(START + 5 * MINUTE + 35_000);
-    expect(budget.enter(callOf('background'))).toBe(START + 5 * MINUTE + 40_000);
+    askTimes(budget, 'pulse', 20);
+    // After 5:00 a place comes back every 5 s; background reads leave one to the pulse.
+    expect(budget.enter(callOf('pulse'))).toBe(START + 5 * MINUTE + 5_000);
+    expect(budget.enter(callOf('background'))).toBe(START + 5 * MINUTE + 10_000);
   });
 
-  it('records 3 places for 3 pages and none for a call that sent nothing', () => {
+  it('records 3 places for 3 pages and none for a call that sent nothing; pages of work take none', () => {
     const budget = budgetFor(true);
-    const pages = callOf('decision');
-    budget.enter(pages);
-    budget.settle(pages, sent(3));
-    const nothing = callOf('decision');
-    budget.enter(nothing);
-    budget.settle(nothing, sent(0));
-    expect(budget.report()).toMatchObject({ automatic: 3, connections: 1 });
-    expect(askTimes(budget, 'decision', 20)).toBe(17);
+    const settle = (kind: CallClass, requests: number) => {
+      const call = callOf(kind);
+      budget.enter(call);
+      budget.settle(call, sent(requests));
+    };
+    settle('pulse', 3);
+    settle('pulse', 0);
+    settle('work', 40);
+    settle('write', 40);
+    expect(budget.report()).toMatchObject({ automatic: 3, work: 40, writes: 40, connections: 3 });
+    expect(askTimes(budget, 'pulse', 20)).toBe(17);
   });
 });
 
 describe('after the start', () => {
-  it('has no place at 5:00 after a burst in minute one, and sends at most 12 until 6:00', () => {
+  it('has no place at 5:00 after a burst in minute one, and sends at most 12 looks until 6:00', () => {
     const budget = budgetFor(true);
-    askTimes(budget, 'decision', 20);
+    askTimes(budget, 'pulse', 20);
     vi.setSystemTime(START + 5 * MINUTE);
-    expect(ask(budget, 'decision')).toBe(false);
-    let decisions = 0;
+    expect(ask(budget, 'pulse')).toBe(false);
+    let looks = 0;
     for (let second = 1; second <= 60; second += 1) {
       vi.setSystemTime(START + 5 * MINUTE + second * 1_000);
-      decisions += askTimes(budget, 'decision', 3);
+      looks += askTimes(budget, 'pulse', 3);
     }
-    expect(decisions).toBe(12);
+    expect(looks).toBe(12);
   });
 
-  it('sends about 6 reads in minute six, also after a quiet start', () => {
-    const budget = budgetFor(true);
-    let reads = 0;
-    for (let second = 0; second <= 60; second += 1) {
-      vi.setSystemTime(START + 5 * MINUTE + second * 1_000);
-      reads += askTimes(budget, 'pulse', 3);
-    }
-    expect(reads).toBe(6);
-  });
-
-  it('holds at most 12 places, and gets places taken below zero back first', () => {
+  it('holds at most 12 places, leaves one of them to the pulse, and gets places taken below zero back first', () => {
     const budget = budgetFor(true);
     vi.setSystemTime(START + 60 * MINUTE);
-    expect(askTimes(budget, 'background', 20)).toBe(5);
-    expect(askTimes(budget, 'pulse', 20)).toBe(1);
-    expect(askTimes(budget, 'decision', 20)).toBe(6);
-    askTimes(budget, 'write', 2);
+    expect(askTimes(budget, 'background', 20)).toBe(11);
+    const pages = callOf('pulse');
+    expect(budget.enter(pages)).toBeNull();
+    budget.settle(pages, sent(3));
+    // Work with many pages leaves the places as they are.
+    const work = callOf('work');
+    budget.enter(work);
+    budget.settle(work, sent(50));
     vi.setSystemTime(START + 60 * MINUTE + 10_000);
-    expect(ask(budget, 'decision')).toBe(false);
+    expect(ask(budget, 'pulse')).toBe(false);
     vi.setSystemTime(START + 60 * MINUTE + 15_000);
-    expect(askTimes(budget, 'decision', 2)).toBe(1);
+    expect(askTimes(budget, 'pulse', 2)).toBe(1);
   });
 
   it('counts a call of the start that ends later in the start, and nothing else', () => {
     const budget = budgetFor(true);
-    const late = callOf('decision');
+    const late = callOf('work');
     vi.setSystemTime(START + 5 * MINUTE - 1);
     budget.enter(late);
     budget.outside(sent(1));
@@ -137,7 +130,7 @@ describe('after the start', () => {
     budget.settle(late, sent(2));
     budget.outside(sent(1));
     ask(budget, 'write');
-    expect(budget.report()).toMatchObject({ endedAt: START + 5 * MINUTE, automatic: 2, writes: 0, outsideDoor: 1, connections: 2 });
+    expect(budget.report()).toMatchObject({ endedAt: START + 5 * MINUTE, automatic: 0, work: 2, writes: 0, outsideDoor: 1, connections: 2 });
   });
 });
 
@@ -149,24 +142,21 @@ describe('report mode', () => {
 
   it('counts what it would refuse without taking a place, and logs a first line and one line a minute', async () => {
     const budget = budgetFor(false);
-    askTimes(budget, 'background', 9);
+    askTimes(budget, 'background', 15);
     await vi.advanceTimersByTimeAsync(41_000);
     askTimes(budget, 'background', 80);
-    askTimes(budget, 'pulse', 1);
-    askTimes(budget, 'decision', 10);
-    askTimes(budget, 'decision', 3);
-    for (let i = 0; i < 12; i += 1) ask(budget, 'background', 'pr-facts');
-    ask(budget, 'decision', 'merge');
+    askTimes(budget, 'work', 10);
+    askTimes(budget, 'pulse', 5);
+    for (let i = 0; i < 12; i += 1) ask(budget, 'pulse', 'pr-facts');
     expect(log).toEqual([
-      '[github-budget] 0:41 after the start: close-out would be refused (9 of 10 places for reads are used)',
+      '[github-budget] 0:41 after the start: close-out would be refused (15 of 20 places are used, and background reads leave 5 to the pulse)',
       '[github-budget] 0:41 after the start: pr-facts would be refused (20 of 20 places are used)',
-      '[github-budget] 0:41 after the start: merge would be refused (20 of 20 places are used)',
     ]);
     log.length = 0;
     await vi.advanceTimersByTimeAsync(19_000);
-    expect(log).toEqual(['[github-budget] minute 1: would have refused close-out 83 (80 reads, 3 decisions), pr-facts 12 (12 reads), merge 1 (1 decision)']);
-    expect(budget.report()).toMatchObject({ automatic: 116, decisions: 14, refused: 96, enforced: false });
-    expect(budget.report().callers[0]).toMatchObject({ caller: 'close-out', from: 'server', automatic: 103, refused: 83 });
+    expect(log).toEqual(['[github-budget] minute 1: would have refused close-out 80, pr-facts 12']);
+    expect(budget.report()).toMatchObject({ automatic: 112, work: 10, refused: 92, enforced: false });
+    expect(budget.report().callers[0]).toMatchObject({ caller: 'close-out', from: 'server', automatic: 100, work: 10, refused: 80 });
 
     // A quiet minute writes nothing; a later refusal of a known caller only the line of its minute.
     log.length = 0;
@@ -174,7 +164,7 @@ describe('report mode', () => {
     ask(budget, 'background');
     expect(log).toEqual([]);
     await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(log).toEqual(['[github-budget] minute 3: would have refused close-out 1 (1 read)']);
+    expect(log).toEqual(['[github-budget] minute 3: would have refused close-out 1']);
   });
 });
 
@@ -221,13 +211,12 @@ describe('the door', () => {
     return 'answer';
   });
 
-  it('rejects an automatic read over the budget unsent, and sends decisions, writes, agents and an operator', async () => {
+  it('rejects a look over the budget unsent, and sends work, writes, agents and an operator', async () => {
     const budget = now(true);
-    for (let i = 0; i < 9; i += 1) await send('close-out');
-    await send('github-state');
+    for (let i = 0; i < 15; i += 1) await send('close-out');
     const run = vi.fn(async () => 'answer');
     const error = await gitHubNetworkCall({ caller: 'close-out', write: false }, run).catch((thrown: unknown) => thrown);
-    expect(error).toMatchObject({ name: 'NetworkPausedError', reason: 'budget', message: 'api.github.com not asked: the budget for automatic requests is used up' });
+    expect(error).toMatchObject({ name: 'NetworkPausedError', reason: 'budget', message: 'api.github.com not asked: the budget for looks is used up' });
     expect(isNoAnswer(error)).toBe(true);
     expect(run).not.toHaveBeenCalled();
     const exec = vi.fn(async () => ({ stdout: '[]' }));
@@ -236,28 +225,96 @@ describe('the door', () => {
     await flushLedgerWrites();
     expect(readLedgerWindow(Date.now())).toEqual([]);
 
-    for (let i = 0; i < 10; i += 1) expect(await send('merge')).toBe('answer');
-    await expect(send('merge')).rejects.toMatchObject({ reason: 'budget' });
+    // Three close-outs, a red test and a review, and the pulse still finds its places.
+    const work = [['close-out', 'PAN-1'], ['close-out', 'PAN-2'], ['close-out', 'PAN-3'], ['red-check', 'PAN-4'], ['review', 'PAN-5']] as const;
+    await Promise.all(work.map(([kind, subject]) => withGitHubEvent(kind, subject, async () => {
+      for (let i = 0; i < 7; i += 1) expect(await withNetworkLane('foreground', () => send('lifecycle'))).toBe('answer');
+      expect(await send('close-out')).toBe('answer');
+    })));
+    for (let i = 0; i < 5; i += 1) expect(await withNetworkLane('pulse', () => send('github-state'))).toBe('answer');
+    await expect(withNetworkLane('pulse', () => send('github-state'))).rejects.toMatchObject({ reason: 'budget' });
+    expect(await withGitHubEvent('merge', 'PAN-6', () => send('merge'))).toBe('answer');
     expect(await send('close-out', true)).toBe('answer');
     expect(await send('agent')).toBe('answer');
     expect(await withDeliberateLane(() => send('close-out'))).toBe('answer');
-    expect(budget.report()).toMatchObject({ automatic: 21, decisions: 10, writes: 1, deliberate: 2, refused: 3 });
+    expect(budget.report()).toMatchObject({ automatic: 20, work: 41, writes: 1, deliberate: 2, refused: 3 });
+  });
+
+  it('takes a live read without an event for a look, and names it and a write without one once for each place (PAN-7520)', async () => {
+    now(true);
+    const said = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    async function somePatrolLooksLive(): Promise<string> { return await withNetworkLane('foreground', () => send('pr-facts')); }
+    async function somePatrolWrites(): Promise<string> { return await send('pr-facts', true); }
+    for (let i = 0; i < 15; i += 1) await somePatrolLooksLive();
+    await expect(somePatrolLooksLive()).rejects.toMatchObject({ reason: 'budget' });
+    for (let i = 0; i < 2; i += 1) await somePatrolWrites();
+    await withGitHubEvent('merge', 'PAN-1', () => somePatrolLooksLive());
+    await withDeliberateLane(() => somePatrolLooksLive());
+    const lines = said.mock.calls.map(([line]) => String(line));
+    expect(lines).toEqual([
+      expect.stringMatching(/^\[github-budget\] a live read without an event: .*somePatrolLooksLive/),
+      expect.stringMatching(/^\[github-budget\] a write without an event: .*somePatrolWrites/),
+    ]);
+    said.mockRestore();
+  });
+
+  it('knows the work of a request that waited for its turn until the work was over (PAN-7520)', async () => {
+    const budget = now(true);
+    for (let i = 0; i < 15; i += 1) await send('close-out');
+    let free = (): void => undefined;
+    const busy = new Promise<void>((resolve) => { free = resolve; });
+    const others = Array.from({ length: 4 }, () => withGitHubEvent('review', 'PAN-1', () => withNetworkLane('foreground', () => (
+      gitHubNetworkCall({ caller: 'review', write: false }, async () => { await busy; addToWireTally(sent(1)); })))));
+    let late: Promise<string> | undefined;
+    await withGitHubEvent('advisory', 'PAN-2', async () => { late = withNetworkLane('foreground', () => send('review')); });
+    free();
+    await Promise.all(others);
+    expect(await late).toBe('answer');
+    expect(budget.report()).toMatchObject({ automatic: 15, work: 5, refused: 0 });
+  });
+
+  it('answers work that joined the read of a refused look, and only then asks again (PAN-7520)', async () => {
+    now(true);
+    resetPrFactsCache();
+    for (let i = 0; i < 15; i += 1) await send('close-out');
+    const { NetworkPausedError } = await import('../../network/network-call.js');
+    const read = vi.spyOn(pullRequests, 'fetchIssuePullRequest').mockImplementation(async (issueId: string) => {
+      try {
+        await send('pr-facts');
+        return { issueId, pr: null } as never;
+      } catch (error) {
+        return { issueId, pr: null, error: (error as InstanceType<typeof NetworkPausedError>).message } as never;
+      }
+    });
+    const look = getPrFacts('PAN-9');
+    const work = withGitHubEvent('merge', 'PAN-9', () => getPrFacts('PAN-9'));
+    expect((await look).error).toContain('the budget for looks is used up');
+    expect((await work).error).toBeUndefined();
+    expect(read).toHaveBeenCalledTimes(2);
+
+    read.mockClear();
+    resetPrFactsCache();
+    read.mockResolvedValue({ issueId: 'PAN-9', pr: null, error: 'HTTP 502' } as never);
+    expect((await withGitHubEvent('merge', 'PAN-9', () => getPrFacts('PAN-9'))).error).toContain('HTTP 502');
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockRestore();
+    resetPrFactsCache();
   });
 
   it('counts a call inside another one once, with all it sent', async () => {
     const budget = now(true);
-    const nested = () => gitHubNetworkCall({ caller: 'merge', write: false }, () => send('merge'));
+    const nested = () => gitHubNetworkCall({ caller: 'close-out', write: false }, () => send('close-out'));
     expect(await nested()).toBe('answer');
     expect(budget.report().automatic).toBe(1);
-    await send('merge', false, 3);
-    await send('merge', false, 0);
+    await send('close-out', false, 3);
+    await send('close-out', false, 0);
     expect(budget.report().automatic).toBe(4);
   });
 
   it('sends everything at once in report mode', async () => {
     const budget = now(false);
     for (let i = 0; i < 25; i += 1) expect(await send('close-out')).toBe('answer');
-    expect(budget.report()).toMatchObject({ automatic: 25, refused: 16 });
+    expect(budget.report()).toMatchObject({ automatic: 25, refused: 10 });
     expect(log).toHaveLength(1);
 
     // A verdict that never comes holds nothing up.

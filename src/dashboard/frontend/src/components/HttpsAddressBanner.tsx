@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Gauge } from 'lucide-react';
 import { useState } from 'react';
+import { useBuildDrift } from '../lib/buildDrift';
 
 const DISMISSED_KEY = 'overdeck:https-address-dismissed';
 
@@ -20,19 +21,16 @@ function wasDismissed(): boolean {
 }
 
 /**
- * The machine's HTTPS address, once this browser has reached it. The request
- * fails when Traefik is down or the browser does not trust the certificate, so
- * the banner never points at an address that does not open.
+ * Whether this browser reaches the machine's HTTPS address. The request fails
+ * when Traefik is down or the browser does not trust the certificate, so the
+ * banner never points at an address that does not open.
  */
-export async function fetchReachableHttpsAddress(): Promise<string | null> {
-  const response = await fetch('/api/health');
-  const { secureUrl } = await response.json() as { secureUrl?: string | null };
-  if (!secureUrl) return null;
+async function isReachable(secureUrl: string): Promise<boolean> {
   try {
     await fetch(`${secureUrl}/api/health`, { mode: 'no-cors', cache: 'no-store', credentials: 'omit' });
-    return secureUrl;
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -44,14 +42,16 @@ export async function fetchReachableHttpsAddress(): Promise<string | null> {
 export function HttpsAddressBanner() {
   const [dismissed, setDismissed] = useState(wasDismissed);
   const offered = !dismissed && onLocalHttpPage(window.location);
-  const { data: secureUrl } = useQuery({
-    queryKey: ['https-address'],
-    queryFn: fetchReachableHttpsAddress,
-    enabled: offered,
+  // The new-build check reads this server's health once per connection, and the address is in that answer.
+  const secureUrl = useBuildDrift((state) => state.secureUrl);
+  const { data: reachable } = useQuery({
+    queryKey: ['https-address', secureUrl],
+    queryFn: () => isReachable(secureUrl!),
+    enabled: offered && secureUrl !== null,
     staleTime: Infinity,
     retry: false,
   });
-  if (!offered || !secureUrl) return null;
+  if (!offered || !secureUrl || !reachable) return null;
 
   const { pathname, search, hash } = window.location;
   const dismiss = () => {

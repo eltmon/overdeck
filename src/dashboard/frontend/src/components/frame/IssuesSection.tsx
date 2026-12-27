@@ -80,7 +80,9 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
   const { projectsWithSessions, isLoading } = useDeckProjects();
   const { selectedProjectData, visibleFeatures, selectedRegisteredProject, membership } = useProjectScope(selectedProject);
   const actions = useIssueSessionActions(selectedProject);
-  const { issueCosts } = useIssueCosts();
+  const oneProject = selectedProject !== null && selectedProject !== ALL_PROJECTS_KEY;
+  // Without a project the list shows no issue, so it needs no costs.
+  const { issueCosts } = useIssueCosts({ enabled: oneProject });
   const containerStats = useContainerStats(projectsWithSessions);
   const selectedFeature = useCommandDeckSelection((s) => s.selectedFeature);
   const selectedSessionId = useCommandDeckSelection((s) => (s.selectedFeature ? s.selectedSessionByIssue[s.selectedFeature] ?? null : null));
@@ -90,7 +92,6 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
   const leaveSavedPlace = useListScroll(scrollerRef, selectedProject, 'issues');
   useRevealedIssue(scrollerRef, selectedFeature, visibleFeatures, leaveSavedPlace);
 
-  const oneProject = selectedProject !== null && selectedProject !== ALL_PROJECTS_KEY;
   const workspacesGroup = <WorkspacesSection {...workspaces} />;
 
   return (

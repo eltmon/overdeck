@@ -171,6 +171,18 @@ describe('startNextFollowUp (PAN-7222)', () => {
     expect(waiting.startOwnPr).not.toHaveBeenCalled();
   });
 
+  it('looks for the next one as part of the step after the merge, and starts its review as work of its own (PAN-7546)', async () => {
+    const { currentGitHubEvent } = await import('../../github-quota/event.js');
+    const around = () => { const event = currentGitHubEvent(); return event ? `${event.kind} ${event.subject}` : 'none'; };
+    const seen: string[] = [];
+    const d = deps({
+      openPrs: async () => { seen.push(`list: ${around()}`); return [{ number: 7300, branch: 'feature/pan-7199', draft: false }]; },
+      startOwnPr: vi.fn(async () => { seen.push(`review: ${around()}`); }),
+    });
+    await startNextFollowUp('o/r', 'pan-7199', PART_2.branch, d);
+    expect(seen).toEqual(['list: after-merge PAN-7199', 'review: none']);
+  });
+
   it('frees the ended worktree and reviews the oldest waiting follow-up', async () => {
     const d = deps({ openPrs: async () => [
       { number: 7215, branch: 'feature/pan-7199-part-3', draft: false }, { number: 7209, branch: PART_2.branch, draft: false },

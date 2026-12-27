@@ -212,7 +212,7 @@ function resolveDeps(deps: ConflictRepairDeps): Resolved {
     appendEntry: deps.appendEntry ?? appendPipelineEntry,
     getIssuePause: deps.getIssuePause ?? getIssuePause,
     evaluateGate: deps.evaluateGate ?? previewGate,
-    confirmGate: deps.confirmGate ?? deps.evaluateGate ?? ((issueId) => decisionRead(() => freshGate(issueId))),
+    confirmGate: deps.confirmGate ?? deps.evaluateGate ?? ((issueId) => decisionRead({ kind: 'conflict', subject: issueId.toUpperCase() }, () => freshGate(issueId))),
     resolveTarget: deps.resolveTarget ?? ((issueId) => resolveIssueFeedbackTarget(issueId)),
     deliver: deps.deliver ?? defaultDeliver,
     surfaceNeedsYou: deps.surfaceNeedsYou ?? surfaceIssueFeedbackNeedsYou,

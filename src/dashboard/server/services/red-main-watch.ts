@@ -109,9 +109,23 @@ function saysTheSame(record: ProjectCiSnapshot, { verdict, ciHead }: MainCiState
   return verdict.kind === 'red' && suites.some((suite) => suite.htmlUrl === verdict.url && isFailedSuite(suite));
 }
 
+/**
+ * While a run is unfinished, what else runs changes nothing. News is that one of the open runs ended, or that something
+ * failed (PAN-7530). What the record said at the last look already is none (PAN-7546).
+ */
+function endedNothing(record: ProjectCiSnapshot, last: Seen): boolean {
+  const { ciHead, openSuites = [] } = last.state;
+  if (record.headSha !== ciHead) return false;
+  const [, before] = JSON.parse(last.record ?? '[null,[]]') as [string | null, Array<[id: string, status: string, conclusion: string | null]>];
+  const known = new Map(before.map(([id, ...suite]) => [id, JSON.stringify(suite)]));
+  return Object.entries(record.suites).every(([id, suite]) => !isFinishedSuite(suite) || known.get(id) === JSON.stringify([suite.status, suite.conclusion])
+    || (!isFailedSuite(suite) && !openSuites.includes(id) && !openSuites.includes(null)));
+}
+
 /** No record says nothing: it is empty after a start until somebody writes it. The first one is a change only when it says something else. */
 function recordMoved(last: Seen, record: ProjectCiSnapshot | null): boolean {
   if (!record || suitesOf(record) === last.record) return false;
+  if (last.state.unfinished && !isRed(last.state)) return !endedNothing(record, last);
   return last.record !== null || !saysTheSame(record, last.state);
 }
 

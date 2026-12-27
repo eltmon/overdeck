@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-7537",
+  "created": "2026-12-27T05:59:13.692Z",
+  "updated": "2026-12-27T06:07:24.716Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "keep-the-end": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7537",
+      "claimedAt": "2026-12-27T05:59:13.692Z",
+      "doneAt": "2026-12-27T06:07:24.716Z"
+    },
+    "keep-the-end.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:07:24.716Z"
+    },
+    "keep-the-end.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:07:24.716Z"
+    },
+    "keep-the-end.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:07:24.716Z"
+    },
+    "keep-the-end.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:07:24.716Z"
+    },
+    "keep-the-end.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T06:07:24.716Z"
+    }
+  }
+}
