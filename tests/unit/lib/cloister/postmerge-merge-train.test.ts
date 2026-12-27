@@ -289,6 +289,15 @@ describe('postMergeLifecycle kicks the advisory follow-up filer (PAN-5218)', () 
     expect(mockFileAdvisoryFollowups).toHaveBeenCalledWith(ISSUE_ID, WORKSPACE_PATH);
   }, 30_000);
 
+  it('files in an event of its own, also inside the merge (PAN-7552)', async () => {
+    const { currentGitHubEvent, withGitHubEvent } = await import('../../../../src/lib/github-quota/event.js');
+    let seen = '';
+    mockFileAdvisoryFollowups.mockImplementation(async () => { seen = `${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`; return []; });
+    await withGitHubEvent('merge', ISSUE_ID, () => postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH));
+    await settle();
+    expect(seen).toBe(`advisory ${ISSUE_ID.toUpperCase()}`);
+  }, 30_000);
+
   it('does not hold the lifecycle when the filer never resolves', async () => {
     mockFileAdvisoryFollowups.mockImplementation(() => new Promise(() => undefined));
 

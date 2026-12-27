@@ -12,6 +12,8 @@
  *
  * A leaf module: `issue-pr-refresh.ts` imports it, so it imports no builder.
  */
+import { withGitHubEvent } from '../../../lib/github-quota/event.js';
+
 export interface MergeRef {
   /** Upper-case issue id. */
   issueId: string;
@@ -59,7 +61,8 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
     running = true;
     let outcome: BuildOutcome;
     try {
-      outcome = await deps.build(merge);
+      // Built after a merge, but nothing of the merge waits for it: an event of its own (PAN-7552).
+      outcome = await withGitHubEvent('after-merge', merge.issueId.toUpperCase(), () => deps.build(merge));
     } catch (error) {
       console.warn(`[delivery-timelines] ${merge.issueId}: ${error instanceof Error ? error.message : String(error)}`);
       outcome = 'retry';
