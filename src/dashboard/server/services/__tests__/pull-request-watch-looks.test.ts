@@ -362,6 +362,23 @@ describe('the last check before "checks passed"', () => {
         expect(last()).toMatchObject([{ checks: 'green', headSha: 'sha-43' }]);
         expect(told()).toEqual([]);
       });
+
+      it('is asked about again when GitHub did not answer, and only an answer makes it told', async () => {
+        let isAnswered = false;
+        const confirm = vi.fn<NonNullable<WatchLookDeps['confirmChecks']>>(async (_key, _row, snapshot, onUnread) => {
+          if (isAnswered) return { ...snapshot, checks: 'red' };
+          onUnread?.();
+          return { ...snapshot, checks: 'pending' };
+        });
+        await startAll({ confirmChecks: confirm });
+        pushPassed('sha-43');
+        await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(last()).toMatchObject([{ checks: 'green', headSha: HEAD }]);
+        isAnswered = true;
+        await pass(2 * MINUTE);
+        expect(told()).toEqual(['checks failed (was green).']);
+      });
     });
 
     it('a watch from before the commit was stored is confirmed once', async () => {
