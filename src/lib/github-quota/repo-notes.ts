@@ -127,6 +127,18 @@ export function clearAppNotInstalled(owner: string, repo: string): void {
   }
 }
 
+/** Forget the notes of the repositories that have the App by now: the newer answer counts, also when both have run out. Never throws. */
+export function clearAppNotesOf(isInstalled: (owner: string, repo: string) => boolean): void {
+  try {
+    const map = loadNotes();
+    const outdated = [...map.keys()].filter((key) => isInstalled(...key.split('/') as [string, string]));
+    for (const key of outdated) map.delete(key);
+    if (outdated.length > 0) persistNotes();
+  } catch {
+    // Bookkeeping never fails the caller.
+  }
+}
+
 /** Forget every note. Never throws. */
 export function clearAppNotes(): void {
   try {
@@ -147,17 +159,21 @@ let writing: Promise<void> | null = null;
 function persistNotes(): void {
   isUnsaved = true;
   // One write after the other: of ten at once, the last to end would win, with the notes that it had when it began.
-  writing ??= write().catch(() => undefined).finally(() => {
+  if (writing) return;
+  const run = write().catch(() => undefined).finally(() => {
+    if (writing !== run) return;
     writing = null;
     // Noted after the last look of the loop.
     if (isUnsaved) persistNotes();
   });
+  writing = run;
 }
 
 async function write(): Promise<void> {
-  while (isUnsaved && notes) {
+  while (isUnsaved) {
     isUnsaved = false;
     const map = notes;
+    if (!map) return;
     const file = repoNotesFile();
     await mkdir(dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.${Date.now()}.${persistSeq++}.tmp`;
@@ -184,4 +200,6 @@ export function resetRepoNotesForTests(): void {
   notes = null;
   notesDir = null;
   notesStamp = null;
+  isUnsaved = false;
+  writing = null;
 }

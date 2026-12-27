@@ -67,6 +67,14 @@ describe('repo notes follow the file on disk (PAN-5153)', () => {
     await eventually(() => expect(readAppMissingRepos()).toEqual([]));
   });
 
+  it('ends its writing when the notes are reset meanwhile (PAN-7657)', async () => {
+    markAppNotInstalled('acme', 'web');
+    markAppNotInstalled('acme', 'api');
+    resetRepoNotesForTests();
+    // Without an end it would run in microtasks alone, and this turn would never come.
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+
   it('picks up a note another process wrote', () => {
     expect(isAppMarkedNotInstalled('acme', 'api')).toBe(false);
     const now = Date.now();
