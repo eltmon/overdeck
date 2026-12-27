@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7574",
   "created": "2026-12-27T12:16:38Z",
-  "updated": "2026-12-27T12:16:38Z",
+  "updated": "2026-12-27T12:27:26.657Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -37,58 +37,76 @@
   ],
   "items": {
     "events": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "events.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "events.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "events.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "events.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "issue-list": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "issue-list.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "issue-list.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "issue-list.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "issue-list.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "issue-list.ac5": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "pipeline-lists": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "pipeline-lists.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "pipeline-lists.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "pipeline-lists.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "words": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "words.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     },
     "words.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T12:27:26.657Z"
     }
   }
 }
