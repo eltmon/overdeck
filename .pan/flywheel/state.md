@@ -1446,3 +1446,13 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **For a counted busy start** hold a pull request whose tests are already finished; one with running tests does not merge at the planned minute.
 - **Network faults at GitHub** turned four runs red without a failed test: uploads (#7545), downloads and checkouts (PAN-7556, PAN-7565). Rerun only the failed job, do not push.
 - A stable wrong number in every retry (0.8678 in 13 tries, PAN-7487) is a real layout fault, not a flake.
+
+## 2026-12-27 07:35 to 14:25
+
+- **Operator, 11:32: "Only what I release".** The loop had started 12 unreleased issues because the machine was idle. Memory: `flywheel-starts-only-released-issues`. Allowed without a release: what the operator asks for, running work, a red main, the epic PAN-7436.
+- **Counted starts:** busy 25 (08:35), 18 (10:00), with the operator at the dashboard 23 (11:16) and 32 (12:42), 16 (14:04). Three causes in a row were found only live (closed tickets asked again after a start, statistics, tree rows of an open tab). Since #7644 a start test with a merge, open tabs, 210 closed tickets and GitHub's messages counts looks by name, 20 at most. It found a new fault before it went live (PAN-7641). Learning: build the realistic test after the second live surprise, not after the fifth.
+- **An estimate from one start is worthless.** Use the range of all counted starts, and split "saved" from "moved" and "chance".
+- **Holding back a pull request (draft, then ready)** cost a second verification and review until PAN-7593.
+- **A closing word before a foreign number** in a pull request text closes that issue again (PAN-7428). A pull request that does not say `Closes #n` leaves its issue open for ever (PAN-7574, PAN-7575).
+- **Check a new page with real data and a live connection.** The pictures of PAN-7616 had no old issues, so "not known" on most rows was seen only live (PAN-7647). A read-only browser without `/ws/rpc` shows less than the operator sees; `rolive` in the scratchpad lets only reading messages through.
+- **A contradiction between two texts on one page** ("Approved, 2 tests left" beside "In review") is what the operator reports as "why does it take so long".
