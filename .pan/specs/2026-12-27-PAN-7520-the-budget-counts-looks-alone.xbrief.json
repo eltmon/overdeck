@@ -1,0 +1,430 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T05:42:04Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7520: The budget for GitHub counts looks alone, and all work opens its event"
+  },
+  "plan": {
+    "id": "pan-7520",
+    "title": "The budget for GitHub counts looks alone, and all work opens its event",
+    "status": "running",
+    "uid": "112e6991-4c9c-4f4f-a3dc-0e6f2c3d5ff9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T05:42:04Z",
+    "updated": "2026-12-27T05:42:04Z",
+    "references": [
+      {
+        "uri": "pan-75207520",
+        "label": "PAN-7520",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75207436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "PAN-7501 gave a request its event for seven kinds of work. The budget still counts the live reads of work as decisions, which take places and could be refused, so PAN-7499 cannot switch it on: three close-outs in the first minutes would use up the places of the pulse.",
+      "Proposal": "The remaining kinds of work open their event. decisionRead and decisionAnswer take the event first, so the compiler finds every caller. The budget gets the class work, which like a write takes no place and is never refused; a live read without an event is a look. The start report, pan doctor and Settings name looks and work apart.",
+      "NonGoals": "- GITHUB_BUDGET_ENFORCED stays false; PAN-7499 switches it on.\n- No request is saved, added or moved here.\n- The look for left-over agents (PAN-7527) and the three looks of a merge (PAN-7523) stay as they are; they only get their event.\n- What any gate decides does not change.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "live-reads",
+        "title": "A live read names its work",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:42:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7520",
+          "files_scope": [
+            "src/lib/github-state/decision-read.ts",
+            "src/lib/agent-directory-cleanup.ts",
+            "src/lib/cloister/merged-docker-cleanup-worker.ts",
+            "src/lib/cloister/blocker-wake.ts",
+            "src/lib/cloister/out-of-band-merge-sweep.ts",
+            "src/lib/cloister/coderabbit-held-release.ts",
+            "src/lib/cloister/operator-push-tick.ts",
+            "src/lib/cloister/advisory-followup-patrol.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/dashboard/server/services/batch-auto-promote.ts",
+            "src/dashboard/server/services/auto-merge-scheduler.ts",
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/dashboard/server/services/strike-review.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/decision-read.test.ts src/lib/github-quota/__tests__/github-events-open.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "decisionRead(event, read) and decisionAnswer(event, read, refused) in src/lib/github-state/decision-read.ts take { kind, subject } first and open that event around the read. Every caller names its work: clean-up, blocker, after-merge, review-remarks, operator-push, advisory, conflict, promote, merge, strike. An open event around it wins."
+        },
+        "items": [
+          {
+            "id": "live-reads.ac1",
+            "title": "Given a caller of decisionRead without an event, when the types are checked, then they fail",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-reads.ac2",
+            "title": "Given a live read inside an open event, when it is sent, then it belongs to the outer event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-reads.ac3",
+            "title": "Given a read that waits for the first answer after a start, when it is sent, then its event is the one the caller named",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-opens",
+        "title": "The rest of the work opens its event",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:42:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7520",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "src/dashboard/server/services/uat-train.ts",
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/lib/cloister/closed-issue-stop.ts",
+            "src/lib/cloister/issue-closed.ts",
+            "src/lib/overdeck/issue-transitions.ts",
+            "src/dashboard/server/services/auto-merge-executor.ts",
+            "src/lib/github-quota/event.ts",
+            "src/lib/github-quota/__tests__/event.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/github-events-open.test.ts src/lib/github-quota/__tests__/event.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "merge in triggerMerge (merge-ops.ts); the merge queue opens one for each issue it looks at, and starts the next merge outside the event that ended; after-merge in postMergeLifecycle (merge-agent.ts); promote around the whole promotion (postUatGenerationPromotePayload in uat-train.ts); clean-up in closed-issue-reaper.ts, closed-issue-stop.ts and issue-closed.ts; issue-write in issue-transitions.ts. The lane stays: an event sets none, so withNetworkLane foreground stays around each of these reads. The step after a merge runs inside triggerMerge, and is an event of its own there too: after-merge is the one kind that an open event does not swallow. In auto-merge-executor.ts one due row is one merge event, from its first live read to its end."
+        },
+        "items": [
+          {
+            "id": "work-opens.ac1",
+            "title": "Given each entry point of the table in PAN-7501, when it runs with stubbed readers, then its request belongs to the kind and the issue that the table names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-opens.ac2",
+            "title": "Given a merge whose step after it runs inside triggerMerge, when both send, then they are two events, merge and after-merge, and each counts only its own requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-opens.ac3",
+            "title": "Given a due row of the automatic merge, when it is judged and merged, then its live reads and the merge are one event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-opens.ac4",
+            "title": "Given a read inside one of these events, when it is sent, then its lane is the one it has today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-opens.ac5",
+            "title": "Given an event of these kinds, when it ends, then its count stands in pan doctor github-quota",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "looks-alone",
+        "title": "The budget counts looks alone",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:42:04Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7520",
+          "files_scope": [
+            "src/lib/github-quota/budget.ts",
+            "src/lib/github-quota/budget-link.ts",
+            "src/lib/github-quota/github-door.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts",
+            "src/lib/github-quota/__tests__/budget-link.test.ts",
+            "src/lib/github-quota/__tests__/github-door-budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts src/lib/github-quota/__tests__/budget-link.test.ts src/lib/github-quota/__tests__/github-door-budget.test.ts tests/integration/github-start-budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/budget.ts: the class work replaces decision, in the order deliberate, write, work (an open event), else the lane; foreground without an event counts as background. Work and writes take no place. 20 places in the start, of which background leaves 5 to the pulse; afterwards 12 a minute, of which background leaves 1. START_PLACES_FOR_READS and PLACES_READS_LEAVE go. budget-link.ts tells the class over IPC, and a Deacon does not wait for the answer of the server for work. The door names a write or a live read without an event once per function in the log. It reads the event where it reads the lane, before the wait for a turn. Neither enter, nor the count of further pages in settle, takes a place for work or a write."
+        },
+        "items": [
+          {
+            "id": "looks-alone.ac1",
+            "title": "Given a budget that enforces and has no free place, when three close-outs, a red test and a review send, then none is refused or waits, and the pulse still goes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "looks-alone.ac2",
+            "title": "Given a live read without an event and no free place, when the budget enforces, then it is refused with the reason budget",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "looks-alone.ac3",
+            "title": "Given work with many pages, when it ended, then the places for looks are as many as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "looks-alone.ac4",
+            "title": "Given a live read or a write without an event, when it is sent twice from one function, then the log names it once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "looks-alone.ac5",
+            "title": "Given the constant GITHUB_BUDGET_ENFORCED, when this issue is done, then it is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-read",
+        "title": "Work that joins the read of a look gets its answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:42:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7520",
+          "files_scope": [
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/github-quota/__tests__/github-door-budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/github-door-budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "getPrFacts shares a read that is under way. When a look started it and the budget refused it, work that joined asks once more itself."
+        },
+        "items": [
+          {
+            "id": "shared-read.ac1",
+            "title": "Given a look and work that share one read of a pull request, when the look is refused by the budget, then work gets its answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-read.ac2",
+            "title": "Given a shared read that ends with another error, when work joined it, then it gets that error and asks nothing more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "numbers",
+        "title": "The numbers name looks and work apart",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:42:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7520",
+          "files_scope": [
+            "packages/contracts/src/network-status.ts",
+            "src/lib/github-quota/start-record.ts",
+            "src/cli/commands/doctor-github-quota.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/NetworkSection.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/start-record.test.ts src/dashboard/frontend/src/components/Settings/sections/__tests__/NetworkSection.test.tsx src/cli/commands/__tests__/doctor-github-quota.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "packages/contracts/src/network-status.ts: work, optional, because an older server lacks it; automatic means looks. start-record.ts keeps it. pan doctor compares looks with 20, and Settings, Network says looks and work apart."
+        },
+        "items": [
+          {
+            "id": "numbers.ac1",
+            "title": "Given a start with 18 looks and 60 requests of work, when pan doctor runs, then the row of the start is ok and names both numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbers.ac2",
+            "title": "Given a report of an older server without work, when pan doctor and Settings show it, then they show no number for work instead of 0, and do not compare its automatic requests with 20",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say what the budget counts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T05:42:04Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7520",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "configuration/network.mdx",
+            "changelog.d/pan-7520.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md (classes and places, the exception for the step after a merge and its reason), configuration/network.mdx (looks and work), changelog.d/pan-7520.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for what takes a place, then looks do, and work and writes do not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "live-reads",
+        "to": "work-opens",
+        "type": "blocks"
+      },
+      {
+        "from": "work-opens",
+        "to": "looks-alone",
+        "type": "blocks"
+      },
+      {
+        "from": "looks-alone",
+        "to": "shared-read",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-read",
+        "to": "numbers",
+        "type": "blocks"
+      },
+      {
+        "from": "numbers",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One signature changes (decisionRead takes its event), so all of its callers change in the same commit; most of these files change by one or two lines. PAN-7501 was already split off."
+    }
+  }
+}
