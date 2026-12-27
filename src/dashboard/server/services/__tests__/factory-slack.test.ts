@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { decodeDelegation, type DelegationEffect, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
@@ -218,7 +219,7 @@ describe('a mention that names an issue', () => {
     handler = open({ launch: async (args, { cwd }) => { launches.push({ args, cwd }); return { completion: new Promise<void>((resolve) => { exit = resolve; }) }; } });
     agent = 'agent-pan-123';
     await say({ text: 'fix PAN-123' }, false);
-    await expect.poll(() => launches.length).toBe(1);
+    await eventually(() => expect(launches).toHaveLength(1));
     await say(inThread({ text: 'and run the tests', as: 'reply' }), false);
     expect(messages).toEqual([]);
     exit();
@@ -251,7 +252,7 @@ describe('a mention that names an issue', () => {
     handler = open({ launch: async (args, { cwd }) => { launches.push({ args, cwd }); agent = 'agent-pan-123'; return { completion: new Promise<void>((resolve) => { exit = resolve; }) }; } });
     await say({ text: 'fix PAN-123' }, false);
     await say({ text: 'fix PAN-123', channel: 'C2' }, false);
-    await expect.poll(() => slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]);
+    await eventually(() => expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]));
     exit();
     await handler.idle();
     expect(launches).toHaveLength(1);
