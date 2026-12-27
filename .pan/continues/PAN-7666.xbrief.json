@@ -1,0 +1,52 @@
+{
+  "version": "1",
+  "issueId": "PAN-7666",
+  "created": "2026-12-27T21:52:10Z",
+  "updated": "2026-12-27T21:52:10Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The spans are kept with the position, because the pages of one moment can lie before a restart.",
+      "recordedAt": "2026-12-27T21:52:10Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The loop for the changes does not end in a repository that changes all the time.",
+      "mitigation": "Each full piece moves the position forward, and a piece that is not full ends it."
+    }
+  ],
+  "items": {
+    "all-changes": {
+      "status": "pending"
+    },
+    "all-changes.ac1": {
+      "status": "pending"
+    },
+    "all-changes.ac2": {
+      "status": "pending"
+    },
+    "spare-few": {
+      "status": "pending"
+    },
+    "spare-few.ac1": {
+      "status": "pending"
+    },
+    "spare-few.ac2": {
+      "status": "pending"
+    },
+    "limit": {
+      "status": "pending"
+    },
+    "limit.ac1": {
+      "status": "pending"
+    },
+    "limit.ac2": {
+      "status": "pending"
+    }
+  }
+}
