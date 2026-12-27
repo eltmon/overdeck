@@ -37,28 +37,36 @@
   ],
   "items": {
     "call-site": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
     },
     "call-site.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
     },
     "call-site.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
     },
     "call-site.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
     },
     "call-site.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T00:25:44Z"
     }
   }
 }
