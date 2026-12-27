@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6603",
+  "created": "2026-12-27T23:40:52.100Z",
+  "updated": "2026-12-27T23:40:52.100Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "slack-install": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:40:52.100Z"
+    }
+  }
+}
