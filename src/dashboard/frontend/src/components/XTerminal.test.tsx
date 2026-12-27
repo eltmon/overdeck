@@ -11,6 +11,7 @@ import { useTheme } from '../hooks/useTheme';
 import { useColorTheme } from '../hooks/useColorTheme';
 import { useDesignLanguage } from '../hooks/useDesignLanguage';
 import { XTerminal } from './XTerminal';
+import { useKeptTerminal } from '../lib/useKeptTerminal';
 
 // XTerminal awaits the session mint before opening a socket (PAN-1166 W8).
 // Resolve by default so the existing WebSocket-focused tests below need no
@@ -1158,6 +1159,28 @@ describe('XTerminal - patient reconnect', () => {
     await act(async () => vi.advanceTimersByTimeAsync(3_000));
     act(() => MockWebSocket.instances[3].onclose?.({ code: 4404, reason: 'session-not-found' }));
     expect(screen.getByRole('status')).toHaveTextContent('There is no terminal for this session.');
+  });
+
+  it('PAN-7454: a kept terminal reconnects by itself when its ended agent runs again', async () => {
+    function Host({ live }: { live: boolean }) {
+      const kept = useKeptTerminal('agent-pan-1', true, live ? 'agent-pan-1' : null);
+      return kept && <XTerminal key={kept.run} sessionName={kept.name} />;
+    }
+    const { rerender } = render(<Host live />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    act(() => MockWebSocket.instances[0].onmessage?.({ data: `\u0000${JSON.stringify({ type: 'snapshot', cols: 80, rows: 24, data: 'hello' })}` }));
+    act(() => MockWebSocket.instances[0].onclose?.({ code: 4404, reason: 'session-not-found' }));
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    act(() => MockWebSocket.instances[1].onclose?.({ code: 4404, reason: 'session-not-found' }));
+    rerender(<Host live={false} />);
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(screen.getByRole('status')).toHaveTextContent('This session has ended.');
+    expect(MockWebSocket.instances).toHaveLength(2);
+
+    rerender(<Host live />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(MockWebSocket.instances).toHaveLength(3);
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('names Herdr and keeps retrying while the terminal backend is down (PAN-7053)', async () => {

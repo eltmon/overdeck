@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Agent } from '../../types';
@@ -22,9 +23,11 @@ vi.mock('../chat/ConversationPanel', () => ({
   ),
 }));
 
+/** Each mount of the real terminal opens its own socket. */
+const terminalMounts = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../XTerminal', () => ({
   XTerminal: ({ sessionName, wayOut }: { sessionName: string; wayOut?: import('react').ReactNode }) => (
-    <div data-testid="xterminal">{sessionName}{wayOut}</div>
+    <div data-testid="xterminal" data-mount={useState(() => ++terminalMounts.count)[0]}>{sessionName}{wayOut}</div>
   ),
 }));
 
@@ -288,8 +291,13 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
       <DrawerAgentSession view="terminal" agents={[agent({ id: 'agent-pan-1', role: 'work', status })]} agentId="agent-pan-1" onSelectAgent={vi.fn()} />
     );
     const { rerender, unmount } = render(tab('running'));
+    const mount = () => Number(screen.getByTestId('xterminal').getAttribute('data-mount'));
+    const first = mount();
     rerender(tab('stopped'));
-    expect(screen.getByTestId('xterminal')).toBeInTheDocument();
+    expect(mount()).toBe(first);
+    // Resumed: a fresh terminal attaches to the agent that runs now.
+    rerender(tab('running'));
+    expect(mount()).toBe(first + 1);
     unmount();
     render(tab('stopped'));
     expect(screen.queryByTestId('xterminal')).toBeNull();

@@ -52,9 +52,11 @@ vi.mock('../../chat/ChatMarkdown', () => ({
   ),
 }));
 
+/** Each mount of the real terminal opens its own socket. */
+const terminalMounts = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../../XTerminal', () => ({
   XTerminal: ({ sessionName, wayOut }: { sessionName: string; wayOut?: import('react').ReactNode }) => (
-    <div data-testid="x-terminal">{sessionName}{wayOut}</div>
+    <div data-testid="x-terminal" data-mount={useState(() => ++terminalMounts.count)[0]}>{sessionName}{wayOut}</div>
   ),
 }));
 
@@ -205,16 +207,22 @@ describe('SessionPanel', () => {
   });
 
   it('PAN-7454: keeps an open terminal when the session list reports the end first', () => {
-    let end!: () => void;
+    let setEnded!: (ended: boolean) => void;
     function Host() {
-      const [ended, setEnded] = useState(false);
-      end = () => setEnded(true);
+      const [ended, set] = useState(false);
+      setEnded = set;
       return <SessionPanel issueId="PAN-1" session={makeSession({ hasJsonl: true, ...(ended ? { presence: 'ended' as const, tmuxSession: undefined } : {}) })} />;
     }
     render(<Host />);
     fireEvent.click(screen.getByText('Terminal'));
-    act(() => end());
+    const mount = () => Number(screen.getByTestId('x-terminal').getAttribute('data-mount'));
+    const first = mount();
+    act(() => setEnded(true));
+    expect(mount()).toBe(first);
     expect(within(screen.getByTestId('x-terminal')).getByRole('button', { name: 'Open conversation' })).toBeInTheDocument();
+    // Resumed: a fresh terminal attaches to the agent that runs now.
+    act(() => setEnded(false));
+    expect(mount()).toBe(first + 1);
   });
 
   it('persists view toggle to localStorage per session', () => {

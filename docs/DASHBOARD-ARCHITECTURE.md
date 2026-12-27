@@ -106,6 +106,8 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   | `1006`, `1008` and any other | "Connection lost — reconnecting…" | yes, the patient policy |
 
   When the terminal is gone, the host adds a way out, such as **Open conversation** (`wayOut`).
+  An open terminal stays when its session ends, and a fresh one attaches when that session runs again
+  (`lib/useKeptTerminal.ts`).
 - The session is an agent name. A saved Herdr handle (`term_…`) attaches to the agent whose live pane
   carries it; without one the server closes with `4404 stale-terminal-handle`.
 - The server logs one line for every terminal it closes, with the session, the code and the reason

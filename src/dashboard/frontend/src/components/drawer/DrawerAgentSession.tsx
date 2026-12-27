@@ -363,7 +363,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
   const linked = agent ? null : conversations.find((candidate) => candidate.name === agentId) ?? null;
   const conversation = useMemo(() => (agent ? agentToConversation(agent) : null), [agent]);
   const outcome = useAgentSessionOutcome(agent);
-  const terminalName = useKeptTerminal(agent?.id ?? '', view === 'terminal', agent && !isEndedAgent(agent) ? agent.id : null);
+  const terminal = useKeptTerminal(agent?.id ?? '', view === 'terminal', agent && !isEndedAgent(agent) ? agent.id : null);
   const section = sections?.find((candidate) => candidate.sessionId === (agent?.id ?? linked?.tmuxSession));
   // PAN-6397 FR-16: until a snapshot from the server has applied, the store's
   // agent list may be empty or stale (the localStorage cache can predate an
@@ -603,14 +603,14 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       onToggleHideToolCalls={toggleHideToolCalls}
       hideComposer={hideComposer}
     />
-  ) : !terminalName ? (
+  ) : !terminal ? (
     <div className={`flex h-full items-center justify-center p-[18px] text-[13px] ${outcome?.tone === 'attention' ? 'text-destructive' : 'text-muted-foreground'}`}>
       {(outcome ?? SESSION_ENDED_FALLBACK).label} — no live terminal to attach.
     </div>
   ) : (
     <XTerminal
-      key={agent.id}
-      sessionName={terminalName}
+      key={`${agent.id}:${terminal.run}`}
+      sessionName={terminal.name}
       focusKey={agent.id}
       wayOut={onChangeView && <OpenConversationButton onClick={() => onChangeView('conversation')} />}
     />
@@ -625,7 +625,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     const harness = agent.harness ?? agent.runtime;
     const status = paused ? (
       <span data-testid="drawer-agent-status" className="text-warning-foreground">paused</span>
-) : section ? (
+    ) : section ? (
       <SectionStatus section={section} issueId={issueId} />
     ) : !ended ? (
       <span data-testid="drawer-agent-status" className="text-info-foreground">active</span>

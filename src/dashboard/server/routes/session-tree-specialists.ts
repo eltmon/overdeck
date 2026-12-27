@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { getHarnessBehavior, presenceForPaneState, type AgentSnapshot, type SessionNode, type SessionNodePresence } from '@overdeck/contracts';
+import { presenceForPaneState, type AgentSnapshot, type SessionNode, type SessionNodePresence } from '@overdeck/contracts';
 
 import {
   getAgentDir,
@@ -16,7 +16,7 @@ import {
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
 import { normalizeAgentStatus } from '../services/agent-status.js';
-import { countRunningBackgroundTasks } from '../services/conversation/background-task-count.js';
+import { idleBackgroundTaskCount } from './idle-background-tasks.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import { buildReviewerNodes, readSynthesisRounds } from './reviewer-tree.js';
 
@@ -53,21 +53,6 @@ export async function treeRowAwaitingInput(input: {
   if (input.screen) return detectAwaitingInputFromPane(input.screen, { isPlanning: input.isPlanning });
   const live = input.tmuxSessionNames.has(input.agentId) || (input.pane !== undefined && input.pane.state !== 'exited');
   return live ? (input.detect ?? detectAwaitingInputForAgent)(input.agentId, { isPlanning: input.isPlanning }) : null;
-}
-
-/**
- * PAN-7454: how many background commands an idle live agent still has running,
- * from its transcript (PAN-7020). Undefined when the question does not apply
- * or the transcript cannot be read: the row then reads as plain idle.
- */
-export async function idleBackgroundTaskCount(
-  presence: SessionNodePresence,
-  harness: string | null | undefined,
-  jsonlPath: string | null | undefined,
-): Promise<number | undefined> {
-  if (presence !== 'idle' || !jsonlPath) return undefined;
-  if (!getHarnessBehavior(harness as Parameters<typeof getHarnessBehavior>[0]).capabilities.supportsBackgroundTasks) return undefined;
-  return countRunningBackgroundTasks(jsonlPath).catch(() => undefined);
 }
 
 /** A pane's harness, or the recorded one while the pane reports none. */

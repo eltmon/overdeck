@@ -22,7 +22,8 @@ vi.mock('../../../../../src/lib/projects.js', () => ({
 const countRunningBackgroundTasks = vi.hoisted(() => vi.fn(async () => 1));
 vi.mock('../../../../../src/dashboard/server/services/conversation/background-task-count.js', () => ({ countRunningBackgroundTasks }));
 
-import { buildSpecialistSessionNodes, idleBackgroundTaskCount } from '../../../../../src/dashboard/server/routes/session-tree-specialists.js';
+import { idleBackgroundTaskCount } from '../../../../../src/dashboard/server/routes/idle-background-tasks.js';
+import { buildSpecialistSessionNodes } from '../../../../../src/dashboard/server/routes/session-tree-specialists.js';
 import { resolveJsonlPath } from '../../../../../src/dashboard/server/routes/jsonl-resolver.js';
 
 function pane(overrides: Partial<BackendPane> = {}): BackendPane {

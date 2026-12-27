@@ -290,7 +290,7 @@ export function SessionPanel({ session, issueId, roundMarkers, reviewers }: Sess
   // either the explicit tmuxSession field or the sessionId (which is the
   // canonical tmux name for reviewer/specialist sessions).
   const tmuxName = session.tmuxSession || (session.presence === 'active' ? session.sessionId : undefined);
-  const terminalName = useKeptTerminal(session.sessionId, view === 'terminal', session.presence !== 'ended' ? tmuxName ?? null : null);
+  const terminal = useKeptTerminal(session.sessionId, view === 'terminal', session.presence !== 'ended' ? tmuxName ?? null : null);
   const isEnded = session.presence === 'ended';
   const outcome = useSessionNodeOutcome(session, issueId);
   const roundData = useMemo(() => deriveRoundData(session.roundMetadata), [session.roundMetadata]);
@@ -501,9 +501,10 @@ export function SessionPanel({ session, issueId, roundMarkers, reviewers }: Sess
                 Open Conversation
               </button>
             </div>
-          ) : terminalName ? (
+          ) : terminal ? (
             <XTerminal
-              sessionName={terminalName}
+              key={terminal.run}
+              sessionName={terminal.name}
               wayOut={
                 <>
                   {hasJsonl && <OpenConversationButton onClick={() => handleSetView('conversation')} />}

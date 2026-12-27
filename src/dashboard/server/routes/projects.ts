@@ -58,12 +58,12 @@ import { deriveSessionPresence } from '../services/session-presence.js';
 import { getAgentRuntimeState, getAgentState } from '../../../lib/agents.js';
 import { enrichSessionsWithModelOrigin } from '../services/model-origin-enrich.js';
 import { getTmuxSessionName } from '../../../lib/cloister/specialists.js';
+import { idleBackgroundTaskCount } from './idle-background-tasks.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import type { ReviewerRoundMetadata } from './reviewer-tree.js';
 import {
   awaitingInputFromProjection,
   buildSpecialistSessionNodes,
-  idleBackgroundTaskCount,
   treeRowAwaitingInput,
 } from './session-tree-specialists.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME, WORKSPACE_RUNTIME_DIRNAME } from '../../../lib/pan-dir/index.js';
