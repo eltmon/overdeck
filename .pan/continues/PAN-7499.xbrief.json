@@ -1,0 +1,52 @@
+{
+  "version": "1",
+  "issueId": "PAN-7499",
+  "created": "2026-12-27T23:05:22Z",
+  "updated": "2026-12-27T23:05:22Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "No exception for a start that knows nothing: the lead decided it after the advice in ticket 7677.",
+      "recordedAt": "2026-12-27T23:05:22Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The limit hurts in a way that no test shows.",
+      "mitigation": "The hours and the starts are counted with names as before, Settings turns amber over 60 seconds, and the release before is the way back."
+    }
+  ],
+  "items": {
+    "new-user": {
+      "status": "pending"
+    },
+    "new-user.ac1": {
+      "status": "pending"
+    },
+    "new-user.ac2": {
+      "status": "pending"
+    },
+    "new-user.ac3": {
+      "status": "pending"
+    },
+    "on": {
+      "status": "pending"
+    },
+    "on.ac1": {
+      "status": "pending"
+    },
+    "on.ac2": {
+      "status": "pending"
+    },
+    "on.ac3": {
+      "status": "pending"
+    },
+    "on.ac4": {
+      "status": "pending"
+    }
+  }
+}
