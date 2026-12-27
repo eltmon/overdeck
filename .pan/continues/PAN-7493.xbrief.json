@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7493",
   "created": "2026-12-27T01:35:12.909Z",
-  "updated": "2026-12-27T01:36:29.398Z",
+  "updated": "2026-12-27T01:36:29.949Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "editor-host.ac3": {
       "status": "completed",
       "doneAt": "2026-12-27T01:36:29.398Z"
+    },
+    "shared-body": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7493",
+      "claimedAt": "2026-12-27T01:36:29.948Z"
     }
   }
 }
