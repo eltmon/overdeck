@@ -482,8 +482,8 @@ const defaultWatchPassDeps: WatchPassDeps = {
 };
 
 /** What a watch is compared with. Null while nobody read the checks of an open PR: that they passed, or run again, is no news to send. */
-export function watchedSnapshot(row: GhPrRow, syncedAt: string): PullRequestSnapshot | null {
-  const snapshot = snapshotFromGhRow(row, syncedAt);
+export function watchedSnapshot(row: GhPrRow, syncedAt: string): WatchedPullRequestSnapshot | null {
+  const snapshot = { ...snapshotFromGhRow(row, syncedAt), headSha: row.headRefOid ?? null };
   if (row.statusCheckRollup !== undefined) return snapshot;
   return snapshot.state === 'open' ? null : { ...snapshot, checks: 'pending' };
 }
