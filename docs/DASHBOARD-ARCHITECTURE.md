@@ -4830,6 +4830,53 @@ and `tests/pan-7112-backlog-width.spec.ts`. An empty or loading page sweeps clea
 so assert the seeded rows before the sweep. The sweep also cannot see rows that
 overlap or a name cut to a few letters: check those in the spec itself.
 
+## Which project is open (PAN-7679)
+
+The server knows which projects the visible dashboard pages name, and when a person last used each
+project. `src/dashboard/server/services/open-projects.ts` holds the open projects in memory
+(`listOpenProjects(nowMs)` answers `{ key, sinceMs }[]`); `project_personal` in `overdeck.db` holds the
+stars and the last use (`src/lib/overdeck/project-personal.ts`, the only door to the table). Everything
+is keyed by registry key. Nothing here asks another host for anything.
+
+| Route | Scope | Body |
+| --- | --- | --- |
+| `GET /api/registered-projects/personal` | `read:state` | none |
+| `POST /api/registered-projects/personal/star` | `approve` | `{ key, starred }` |
+| `POST /api/registered-projects/personal/open` | `approve` | `{ page, seq, projects, used }` |
+
+All three answer `{ stars, lastUsed, open }` for registered projects. A conversation agent's token holds
+`approve` too, so both writes also ask for a person's credential (`isPersonCredential`): a dashboard
+session, a paired device or a paired phone. Every other credential gets 403.
+
+**What a page names.** A surface adds a claim while it is mounted (`useOpenClaim`,
+`src/dashboard/frontend/src/lib/openProjects.ts`). The page names the union of its claims, at most 20
+projects, while the document is visible. It does not need focus: a page on a second monitor is open.
+
+| Surface | Claim |
+| --- | --- |
+| The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
+| A workspace page (`WorkspaceView.tsx`, `TicketWorkspacePage.tsx`) | Its project, else its issue's project |
+| An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
+| A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
+
+All projects, No project, Home, Settings, a project filter on a Work page, a hover and the project name in
+the left column of another page claim nothing. A new surface that shows one project adds its own claim.
+
+**What counts as used.** Only input on the page: a pointer press, a key or the wheel, at most 5 s before
+the project opened or at any time while it is open. It counts for every project the page then names.
+Selecting, restoring and loading alone do not count, so a direct link counts at the first input.
+`useUiCommands` forgets earlier input before it acts, so `pan open` from an agent never counts by itself.
+
+**Rhythm.** `ProjectOpenSync` reports at once when the set or the visibility changes and at the first use
+of an open project, then every 40 s while the page names something. A page that hides or closes sends one
+note with no projects. The server drops a page after 90 s of silence, so a restarted server knows all open
+projects again after at most 40 s. `seq` counts up for each page, and a note that arrives after a later one
+is ignored. After a 401, 403 or 404 the page stops reporting until it loads again.
+
+The notes are plain HTTP and not a `pan.*` stream. A new page status stream counts as a page opening
+(`page-open.ts`), which wakes the GitHub reader, and an older server ends every stream of a newer phone app
+that calls a method it does not know.
+
 ## Left column (PAN-5293, PAN-7480)
 
 One left column, `components/frame/LeftColumn.tsx`, stands beside every desktop

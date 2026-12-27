@@ -1,10 +1,10 @@
-/** PAN-7679: the operator's stars, through the routes and a real overdeck.db. Only the credential is a fake. */
+/** PAN-7679: stars, use and open notes through the routes and a real overdeck.db. The credential is a fake. */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DashboardCredential } from '../dashboard-auth.js';
 
@@ -22,6 +22,8 @@ vi.mock('../dashboard-auth.js', async (importOriginal) => ({
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { listProjectPersonal } = await import('../../../../lib/overdeck/project-personal.js');
 const { PROJECTS_CONFIG_FILE } = await import('../../../../lib/projects.js');
+const { isPageOpen, onPageOpened } = await import('../../services/page-open.js');
+const { _resetOpenProjectsForTests } = await import('../../services/open-projects.js');
 const { requiredScopeFor } = await import('../../route-scopes.js');
 const { projectPersonalRouteLayer } = await import('../project-personal.js');
 
@@ -57,10 +59,12 @@ const star = (key: unknown, starred: unknown) => call('POST', `${PERSONAL}/star`
 
 beforeEach(() => {
   auth.credential = ROOT;
+  _resetOpenProjectsForTests();
   writeFileSync(PROJECTS_CONFIG_FILE, 'projects:\n  alpha:\n    name: Alpha\n    path: /p/alpha\n  beta:\n    name: Beta\n    path: /p/beta\n');
   listProjectPersonal();
   getOverdeckDatabase().exec('DELETE FROM project_personal');
 });
+afterEach(() => { vi.useRealTimers(); });
 afterAll(() => {
   closeOverdeckDatabase();
   vi.unstubAllEnvs();
@@ -114,5 +118,76 @@ describe('GET /api/registered-projects/personal', () => {
   it('is a state read, and a star needs approve', () => {
     expect(requiredScopeFor('GET', PERSONAL)).toBe('read:state');
     expect(requiredScopeFor('POST', `${PERSONAL}/star`)).toBe('approve');
+  });
+});
+
+describe('the open route', () => {
+  const T = 1_800_000_000_000;
+  const open = (page: string, seq: number, projects: string[], used: string[] = []) => call('POST', `${PERSONAL}/open`, { page, seq, projects, used });
+  const read = async () => (await call('GET', PERSONAL)).body;
+  beforeEach(() => { vi.useFakeTimers({ now: T, toFake: ['Date'] }); });
+
+  it('lists the projects of two pages, and drops one that hides and one that falls silent', async () => {
+    await open('tab-1', 1, ['alpha']);
+    expect((await open('tab-2', 1, ['beta'])).body).toEqual({ stars: [], lastUsed: {}, open: ['alpha', 'beta'] });
+    await open('tab-2', 2, []);
+    expect(await read()).toMatchObject({ open: ['alpha'] });
+    vi.setSystemTime(T + 90_000);
+    expect(await read()).toMatchObject({ open: [] });
+  });
+
+  it('stamps a use with server time and moves it forward ten minutes later; opening alone is no use', async () => {
+    expect((await open('tab-1', 1, ['alpha'])).body).toMatchObject({ lastUsed: {} });
+    vi.setSystemTime(T + 2_000);
+    expect((await open('tab-1', 2, ['alpha'], ['alpha'])).body).toMatchObject({ lastUsed: { alpha: T + 2_000 } });
+    vi.setSystemTime(T + 600_000);
+    await open('tab-1', 3, ['alpha'], ['alpha']);
+    expect(await read()).toMatchObject({ lastUsed: { alpha: T + 600_000 } });
+  });
+
+  it('ignores a late note, its use included, and a project that is not registered', async () => {
+    await open('tab-1', 5, []);
+    expect((await open('tab-1', 4, ['alpha'], ['alpha'])).body).toEqual({ stars: [], lastUsed: {}, open: [] });
+    expect((await open('tab-1', 6, ['alpha', 'gone'], ['gone'])).body).toEqual({ stars: [], lastUsed: {}, open: ['alpha'] });
+    expect(listProjectPersonal()).toEqual([]);
+  });
+
+  it('answers 403 to every credential that is not a person\'s', async () => {
+    for (const credential of OTHERS) {
+      auth.credential = credential;
+      expect((await open('tab-1', 1, ['alpha'], ['alpha'])).status, JSON.stringify(credential)).toBe(403);
+    }
+    auth.credential = ROOT;
+    expect(await read()).toEqual({ stars: [], lastUsed: {}, open: [] });
+    for (const credential of PEOPLE) {
+      auth.credential = credential;
+      expect((await open(credential.kind, 1, ['alpha'])).status, credential.kind).toBe(200);
+    }
+    expect(requiredScopeFor('POST', `${PERSONAL}/open`)).toBe('approve');
+  });
+
+  it('answers 400 to a wrong note', async () => {
+    const good = { page: 'tab-1', seq: 0, projects: ['alpha'], used: ['alpha'] };
+    expect((await call('POST', `${PERSONAL}/open`, good)).status).toBe(200);
+    for (const wrong of [
+      { page: '' }, { page: 'x'.repeat(65) }, { page: 1 }, { seq: -1 }, { seq: 1.5 }, { seq: '1' }, { projects: 'alpha' }, { projects: [1] },
+      { projects: Array.from({ length: 21 }, (_, i) => `p${i}`), used: [] }, { used: ['beta'] }, { used: undefined },
+    ]) {
+      expect((await call('POST', `${PERSONAL}/open`, { ...good, seq: 1, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
+    }
+  });
+
+  it('causes no GitHub read: the state reader is not woken, no page counts as opened and nothing is fetched', async () => {
+    const reader = { pageOpened: vi.fn() };
+    const stop = onPageOpened(() => reader.pageOpened()); // as github-state-service.ts wires it
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    await star('alpha', true);
+    await open('tab-1', 1, ['alpha'], ['alpha']);
+    await read();
+    stop();
+    expect(reader.pageOpened).not.toHaveBeenCalled();
+    expect(isPageOpen()).toBe(false);
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockRestore();
   });
 });

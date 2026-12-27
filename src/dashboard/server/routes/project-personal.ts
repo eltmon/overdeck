@@ -1,20 +1,24 @@
 /**
- * PAN-7679: the operator's stars and last use of the registered projects.
+ * PAN-7679: the operator's stars and last use of the registered projects, and which projects visible pages name.
  *
  * - `GET /api/registered-projects/personal` (`read:state`)
  * - `POST /api/registered-projects/personal/star` (`approve`), body `{ key, starred }`; 404 for a key that is not registered.
+ * - `POST /api/registered-projects/personal/open` (`approve`), body `{ page, seq, projects, used }`: a page's note of the
+ *   projects it names, and of those a person used since its note before. Keys that are not registered are dropped.
  *
- * Both answer `{ stars, lastUsed, open }`, by registry key and for registered projects only. A conversation agent's
- * token holds `approve` too, so the write also asks for a person's credential: a dashboard session, a paired device or
- * a paired phone. No route here asks another host for anything.
+ * All answer `{ stars, lastUsed, open }`, by registry key and for registered projects only. A conversation agent's
+ * token holds `approve` too, so a write also asks for a person's credential: a dashboard session, a paired device or a
+ * paired phone. No route here asks another host for anything, and none counts as a page opening (`page-open.ts`),
+ * which would wake the GitHub reader.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
-import { listProjectPersonal, setProjectStar } from '../../../lib/overdeck/project-personal.js';
+import { listProjectPersonal, noteProjectsUsed, setProjectStar } from '../../../lib/overdeck/project-personal.js';
 import { listProjectsSync } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isPersonCredential } from '../person-credential.js';
+import { listOpenProjects, noteOpenProjects } from '../services/open-projects.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
@@ -37,7 +41,7 @@ function personalBody(registered: ReadonlySet<string>): ProjectPersonalBody {
   return {
     stars: rows.filter((row) => row.starredAtMs !== null).map((row) => row.key),
     lastUsed: Object.fromEntries(rows.flatMap((row) => (row.lastUsedAtMs === null ? [] : [[row.key, row.lastUsedAtMs]]))),
-    open: [],
+    open: listOpenProjects(Date.now()).map((project) => project.key).filter((key) => registered.has(key)),
   };
 }
 
@@ -56,6 +60,26 @@ function parseObject(text: string): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+const MAX_PAGE_ID_LENGTH = 64;
+const MAX_OPEN_PROJECTS = 20;
+
+interface OpenBody {
+  page: string;
+  seq: number;
+  projects: string[];
+  used: string[];
+}
+
+function openBodyOf(body: Record<string, unknown>): OpenBody | null {
+  const { page, seq, projects, used } = body;
+  const isKeys = (value: unknown): value is string[] => Array.isArray(value) && value.every((key) => typeof key === 'string');
+  if (typeof page !== 'string' || page.length < 1 || page.length > MAX_PAGE_ID_LENGTH) return null;
+  if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return null;
+  if (!isKeys(projects) || projects.length > MAX_OPEN_PROJECTS) return null;
+  if (!isKeys(used) || used.length > projects.length || !used.every((key) => projects.includes(key))) return null;
+  return { page, seq, projects, used };
 }
 
 const readRoute = HttpRouter.add(
@@ -82,4 +106,23 @@ const starRoute = HttpRouter.add(
   })),
 );
 
-export const projectPersonalRouteLayer = Layer.mergeAll(readRoute, starRoute);
+const openRoute = HttpRouter.add(
+  'POST',
+  '/api/registered-projects/personal/open',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refusal = refuseUnlessPerson(request);
+    if (refusal) return refusal;
+    const note = openBodyOf(parseObject(yield* request.text));
+    if (!note) return jsonResponse({ error: 'The note needs page, seq, projects (at most 20) and used, a part of projects' }, { status: 400 });
+    const registered = registeredKeys();
+    const isRegistered = (key: string) => registered.has(key);
+    const nowMs = Date.now();
+    if (noteOpenProjects({ page: note.page, seq: note.seq, projects: note.projects.filter(isRegistered) }, nowMs)) {
+      noteProjectsUsed(note.used.filter(isRegistered), nowMs);
+    }
+    return jsonResponse(personalBody(registered));
+  })),
+);
+
+export const projectPersonalRouteLayer = Layer.mergeAll(readRoute, starRoute, openRoute);

@@ -37,6 +37,10 @@ export interface RegisteredProjectLite {
   gitlabRepo?: string | null;
   /** PAN-5161: projects.yaml `owner`, the sidebar group label, or null. */
   owner?: string | null;
+  /** Every issue prefix of the project, upper case (PAN-6887). */
+  issuePrefixes?: string[];
+  /** The main issue prefix; the only one an older server sends. */
+  linearTeam?: string | null;
 }
 
 /**

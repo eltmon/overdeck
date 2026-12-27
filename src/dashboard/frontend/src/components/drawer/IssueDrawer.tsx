@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 
 import { ExternalLink, X } from 'lucide-react';
 import { selectIsBootstrapped, useDashboardStore } from '../../lib/store';
+import { useOpenClaim } from '../../lib/openProjects';
 import { trackerIssueUrl } from '../../lib/issueLinks';
 import DrawerActionBar from './DrawerActionBar';
 import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail';
@@ -23,6 +24,7 @@ function taskBadge(tasks: ReturnType<typeof useDrawerData>['tasks']) {
  */
 export function IssueDrawer() {
   const drawer = useDashboardStore((state) => state.drawer);
+  useOpenClaim(drawer.issueId ? { issue: drawer.issueId } : null);
   const closeIssue = useDashboardStore((state) => state.closeIssue);
   const setDrawerTab = useDashboardStore((state) => state.setDrawerTab);
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();

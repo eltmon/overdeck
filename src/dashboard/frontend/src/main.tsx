@@ -15,6 +15,7 @@ import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDial
 import { LinkIssueDialogHost } from './components/chat/LinkIssueDialog';
 import { NeedsYouSync } from './components/NeedsYouSync';
 import { PageStatusSync } from './components/PageStatusSync';
+import { ProjectOpenSync } from './components/ProjectOpenSync';
 import { SkillsPanelHost } from './components/skills/SkillsPanel';
 import { ConversationScheduleDialogHost } from './components/chat/ConversationScheduleDialog';
 import { PullHereDialogHost } from './components/chat/PullHereDialog';
@@ -97,6 +98,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <App />
           <NeedsYouSync />
           <PageStatusSync />
+          <ProjectOpenSync />
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
           <LinkIssueDialogHost />
