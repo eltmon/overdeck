@@ -151,6 +151,14 @@ describe('reading in pieces (PAN-7656)', () => {
     expect(pieces.length).toBeLessThan(7);
   });
 
+  it('says of no ticket that it is gone when it needed pages of one moment: the border between them can move (PAN-7659)', () => {
+    const items = tickets(150).map((item) => ({ ...item, at: Date.parse(OLD) }));
+    const { pieces, ended } = readAll(begin(true), items, (piece) => { if (piece === 2) items[0]!.at = T; });
+    const missed = items.find(({ number }) => !named(pieces).has(number))!;
+    expect(missed.number).toBe(101);
+    expect(ended.isGone(row('R-101', OLD))).toBe(false);
+  });
+
   it('goes on after a restart where it stopped', () => {
     const items = tickets(250);
     const before = begin();

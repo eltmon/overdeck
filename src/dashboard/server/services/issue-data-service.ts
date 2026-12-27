@@ -1238,6 +1238,8 @@ export class IssueDataService {
         attempt.failed(Date.now());
         state.lastError = error.message;
       } finally {
+        // The mark of the repository did not move, so nothing else would bring the rest of the read (PAN-7659).
+        if (this.gitHubLists.isCutOff(repository)) this.githubSchedule.noteChanged(repository);
         // Also the pieces that came before a failure.
         changed = this.showGitHubRows(asked) || changed;
       }

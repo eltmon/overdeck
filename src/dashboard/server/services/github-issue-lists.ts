@@ -13,7 +13,7 @@
  * stay shown and changes go on coming in.
  */
 import { withNetworkLane } from '../../../lib/network/network-call.js';
-import { askAgainAt } from '../../../lib/tracker/missing-answer.js';
+import { askAgainAt, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 import type { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
 import { COMPLETE_FOR_MS, IssueCursors, mergeIssueChanges, numberOf, type KnownIssues, type SavedIssueCursors } from './github-issue-changes.js';
 import { askIssueCounts, countedSince, countsFit } from './github-issue-counts.js';
@@ -30,6 +30,7 @@ const TOGETHER_MS = 60 * 60_000;
 /** GitHub's numbers can lag behind a change, so a difference is looked at again after this long. */
 export const COUNT_AGAIN_MS = 5 * 60_000;
 const FAILED_CHECK_MS = 15 * 60_000;
+const REPOSITORY_FAILURE = { firstMs: FAILED_CHECK_MS, maxMs: DAY_MS };
 
 export interface GitHubRepository { owner: string; repo: string; issuePrefix: string }
 
@@ -59,6 +60,8 @@ export class GitHubIssueLists {
   #startedAt = 0;
   #checkNotBefore = 0;
   readonly #notBefore = new Map<string, number>();
+  /** Failures in a row of one repository, in `check`. */
+  readonly #failures = new Map<string, number>();
   /** Repositories whose numbers differed the last time. */
   readonly #differed = new Set<string>();
 
@@ -89,9 +92,12 @@ export class GitHubIssueLists {
   async read(octokit: Octokit, repository: GitHubRepository, fresh = false): Promise<void> {
     const name = nameOf(repository);
     const context = () => ({ windowStart: this.#windowStart(), now: Date.now() });
+    const goesOn = !fresh && this.isCutOff(name);
     if (fresh) this.#cursors.beginFullRead(name, context(), false);
     let hasMore = true;
     while (hasMore) hasMore = await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
+    // The caller knows of the changes since this call. Those since the read began, long ago, are asked for.
+    if (goesOn) await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
   }
 
   /** When `check` has something to do next (ms). */
@@ -112,8 +118,16 @@ export class GitHubIssueLists {
       return await withNetworkLane('background', async () => {
         const reading = names.find((name) => this.#isPieceDue(name, now));
         if (reading === undefined) return this.#compare(repositories, names.filter((name) => (this.#cursors.completeAt(name) ?? now) + COMPLETE_FOR_MS <= now + TOGETHER_MS && (this.#notBefore.get(name) ?? 0) <= now), now);
-        await this.#ask(octokit, repositories.get(reading)!, this.#cursors.piece(reading)!);
-        this.#notBefore.set(reading, Date.now() + PIECE_PAUSE_MS);
+        try {
+          await this.#ask(octokit, repositories.get(reading)!, this.#cursors.piece(reading)!);
+          this.#failures.delete(reading);
+          this.#notBefore.set(reading, Date.now() + PIECE_PAUSE_MS);
+        } catch (error) {
+          // No answer at all, or our own refusal, says nothing about this repository.
+          if (trackerGaveNoAnswer(error)) throw error;
+          this.#noteFailure(reading, now);
+          console.warn(`[issue-lists] ${reading}: could not read on:`, error instanceof Error ? error.message : String(error));
+        }
         return [];
       });
     } catch (error) {
@@ -143,6 +157,13 @@ export class GitHubIssueLists {
 
   #isPieceDue(name: string, now: number): boolean {
     return this.#cursors.reading(name) === 'slow' && this.#dueAt(name) <= now;
+  }
+
+  /** The others must not wait for it. */
+  #noteFailure(name: string, now: number): void {
+    const failures = (this.#failures.get(name) ?? 0) + 1;
+    this.#failures.set(name, failures);
+    this.#notBefore.set(name, now + noAnswerBackoffMs(failures, REPOSITORY_FAILURE));
   }
 
   /** One question; its answer is kept at once. True when there is more to ask. */
@@ -175,8 +196,9 @@ export class GitHubIssueLists {
     for (const name of names) {
       const known = this.known(repositories.get(name)!);
       const answer = counts.get(name);
+      if (answer) this.#failures.delete(name);
       if (!known || !answer) {
-        this.#notBefore.set(name, now + FAILED_CHECK_MS);
+        this.#noteFailure(name, now);
       } else if (answer.newest !== null && !this.#cursors.hasRead(name, answer.newest)) {
         // A new issue that is not known here would hide one that was deleted.
         unread.push(name);
