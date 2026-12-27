@@ -631,6 +631,19 @@ describe('IssueDataService polling (PAN-7396)', () => {
         expect(github.requests).toEqual([]);
       });
 
+      it('asks together for those whose day ends within an hour', async () => {
+        useRepos(...names.slice(0, 7));
+        service = await start();
+        await vi.advanceTimersByTimeAsync(20 * MINUTE);
+        // A project that is added later.
+        useRepos(...names);
+        await service.invalidateTracker('github');
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(ids(service)).toContain('H-17');
+        await vi.advanceTimersByTimeAsync(DAY);
+        expect(github.counted.map((asked) => asked.length)).toEqual([8]);
+      });
+
       it('finds a ticket that is gone without an event, reads its repository alone, slowly and in the background', async () => {
         github.issues.set('c', many(250));
         await readOnce();
