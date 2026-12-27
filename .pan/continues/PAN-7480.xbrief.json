@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7480",
   "created": "2026-12-27T00:42:17.194Z",
-  "updated": "2026-12-27T02:06:56.830Z",
+  "updated": "2026-12-27T02:06:57.457Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "browser-proof.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T02:06:56.829Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7480",
+      "claimedAt": "2026-12-27T02:06:57.457Z"
     }
   }
 }
