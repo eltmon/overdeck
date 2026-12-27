@@ -58,6 +58,8 @@ describe('listUnresolvedThreadCounts (PAN-4753 WI-7)', () => {
 
 describe('with the local GitHub state (PAN-7600)', () => {
   let updatedAt: string;
+  /** The other open pull requests, listed before number 1. */
+  let others: number[];
   let withdraw: () => void;
   const saved = new Map<string, { mark: string; value: unknown; at: number }>();
   const store = {
@@ -68,9 +70,10 @@ describe('with the local GitHub state (PAN-7600)', () => {
   beforeEach(() => {
     saved.clear();
     updatedAt = '2026-12-25T00:00:00Z';
+    others = [];
     keepThreadCounts(store);
     withdraw = setGitHubLocalState({
-      openPullRequests: () => ({ value: [{ key: { number: 1 }, updatedAt }] as unknown as LocalPullRequest[], confirmedAt: 0, restored: false }),
+      openPullRequests: () => ({ value: [...others.map((number) => ({ key: { number }, updatedAt: '2026-12-24T00:00:00Z' })), { key: { number: 1 }, updatedAt }] as unknown as LocalPullRequest[], confirmedAt: 0, restored: false }),
       refresh: async () => undefined,
     } as unknown as GitHubLocalState);
   });
@@ -84,12 +87,50 @@ describe('with the local GitHub state (PAN-7600)', () => {
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
+  it('the open pull requests in another order are the same ones', async () => {
+    others = [3, 2];
+    ask.mockResolvedValue(answer(repository([1, [false]], [2, [false, false]])));
+    await read();
+    resetUnresolvedThreadsForTests();
+    others = [2, 3];
+    ask.mockRejectedValue(lost());
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    expect(await read()).toEqual([[1, 1], [2, 2]]);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a restart with a changed pull request the last counts are shown at once, also when GitHub does not answer', async () => {
+    ask.mockResolvedValue(answer(repository([1, [false, false]])));
+    await read();
+    resetUnresolvedThreadsForTests();
+    updatedAt = '2026-12-25T01:00:00Z';
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    ask.mockRejectedValue(lost());
+    expect([...await listUnresolvedThreadCounts('o/a')]).toEqual([[1, 2]]);
+    expect(await read()).toEqual([[1, 2]]);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['after the read', 'during the read', 'right after the restart'])('a thread event %s is not forgotten by a restart', async (when) => {
+    ask.mockImplementation(async () => { if (when === 'during the read') noteReviewThreadEvent('o/a'); return answer(repository([1, [false, false]])); });
+    await read();
+    if (when === 'after the read') noteReviewThreadEvent('o/a');
+    resetUnresolvedThreadsForTests();
+    if (when === 'right after the restart') noteReviewThreadEvent('o/a');
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    ask.mockReset().mockResolvedValue(answer(repository([1, [false]])));
+    await read();
+    expect(await read()).toEqual([[1, 1]]);
+  });
+
   it('a pull request that changed during the restart is read, and so is everything after half an hour', async () => {
     ask.mockResolvedValue(answer(repository([1, [false, false]])));
     await read();
     resetUnresolvedThreadsForTests();
     updatedAt = '2026-12-25T01:00:00Z';
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
     ask.mockResolvedValue(answer(repository([1, [false]])));
+    await read();
     expect(await read()).toEqual([[1, 1]]);
     expect(ask).toHaveBeenCalledTimes(2);
 
@@ -114,9 +155,9 @@ describe('with the local GitHub state (PAN-7600)', () => {
   it('a lost answer keeps the counts, saves nothing, and is not taken for a fresh one', async () => {
     ask.mockResolvedValue(answer(repository([1, [false]])));
     await read();
-    const before = JSON.stringify([...saved]);
     ask.mockRejectedValue(lost());
     noteReviewThreadEvent('O/A');
+    const before = JSON.stringify([...saved]);
     await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
     for (let look = 0; look < 4; look += 1) expect(await read()).toEqual([[1, 1]]);
     expect(ask).toHaveBeenCalledTimes(2);

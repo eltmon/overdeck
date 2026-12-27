@@ -79,6 +79,22 @@ describe('listSubstrateIssues', () => {
     expect(mocks.ask).toHaveBeenCalledTimes(3);
   });
 
+  it('two pages opened together share one read, and a narrower one does not replace a wider one', async () => {
+    let finish: Array<() => void> = [];
+    mocks.ask.mockImplementation((_query: string) => new Promise((resolve) => { finish.push(() => resolve(page([issue(1, { createdAt: '2026-10-20T00:00:00Z' }), issue(2)]))); }));
+    const narrow = listSubstrateIssues('/p', SINCE);
+    const later = listSubstrateIssues('/p', new Date(SINCE.getTime() + 5));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.ask).toHaveBeenCalledTimes(1);
+    const wide = listSubstrateIssues('/p', new Date('2026-10-01T00:00:00Z'));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.ask).toHaveBeenCalledTimes(2);
+    for (const done of finish.reverse()) { done(); await vi.advanceTimersByTimeAsync(1); }
+    await Promise.all([narrow, later, wide]);
+    expect(await read(new Date('2026-10-01T00:00:00Z'))).toEqual([1, 2]);
+    expect(mocks.ask).toHaveBeenCalledTimes(2);
+  });
+
   it('without an answer the kept ones stay, keep their age, and the next try comes after 5 minutes', async () => {
     mocks.ask.mockResolvedValue(page([issue(1)]));
     await read();
