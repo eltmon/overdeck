@@ -18,6 +18,13 @@ const host = vi.hoisted(() => ({
   mergeSet: null as null | { repos: Array<{ repoKey: string; repoMerge: string }> },
 }));
 
+// The mark of a partial listing is private to `pr-listing.ts`: injected rows get it here.
+const partial = vi.hoisted(() => new WeakSet<object>());
+vi.mock('../../../../src/lib/overdeck/pr-listing.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/overdeck/pr-listing.js')>()),
+  isPartialListing: (rows: object) => partial.has(rows),
+}));
+
 vi.mock('../../../../src/lib/workspace-manager/issue-members.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/workspace-manager/issue-members.js')>()),
   hasRegisteredMembers: (issueId: string) => {
@@ -54,7 +61,12 @@ function open(number: number, url: string): Row {
 
 /** Each member repo's listing by checkout path; `null` is a failed read. */
 let listings: Record<string, Row[] | null>;
-const readMemberPullRequests = async (repoPath: string) => (listings[repoPath] ?? []) as never;
+const readMemberPullRequests = async (repoPath: string) => (listings[repoPath] === undefined ? [] : listings[repoPath]) as never;
+/** A listing whose older finished PRs are not read yet. */
+function partialRows(...rows: Row[]): Row[] {
+  partial.add(rows);
+  return rows;
+}
 
 const offline = {
   panes: [],
@@ -129,7 +141,10 @@ describe('derived state of an issue spanning registered projects (PAN-6944)', ()
     for (const derived of [await getDerivedIssueState('SVC-42', offline), await batch()]) {
       expect(derived.state).not.toBe('merged');
       expect(derived).toMatchObject({ landedCount: 1, requiredCount: 2 });
+      expect(derived.pr).toMatchObject({ number: 7, mergeable: null });
       expect(derived.pr?.merged).toBeUndefined();
+      // Only a partial listing makes a landed PR unshowable: a failed read may stay unknown for good.
+      expect(derived.prUnknown).toBeUndefined();
     }
   });
 
@@ -175,6 +190,46 @@ describe('derived state of an issue spanning registered projects (PAN-6944)', ()
       expect(derived).toMatchObject({ state: 'merged', pr: { number: 7, merged: true } });
       expect(derived.landedCount).toBeUndefined();
       expect(derived.requiredCount).toBeUndefined();
+    }
+  });
+});
+
+describe('a member listing whose older finished PRs are not read yet (PAN-7434)', () => {
+  const both = async () => [await getDerivedIssueState('SVC-42', offline), await batch()];
+
+  it("is not known while a member's pull request is missing from a partial listing", async () => {
+    listings = { '/repos/service': partialRows(), '/repos/deploy': [] };
+
+    for (const derived of await both()) {
+      expect(derived.prUnknown).toBe(true);
+      expect(derived.pr).toBeUndefined();
+    }
+  });
+
+  it("does not show a landed member as an open pull request while another member's is not known", async () => {
+    listings = { '/repos/service': [merged(7, SERVICE_PR)], '/repos/deploy': partialRows() };
+
+    for (const derived of await both()) {
+      expect(derived).toMatchObject({ prUnknown: true, landedCount: 1, requiredCount: 2 });
+      expect(derived.pr).toBeUndefined();
+    }
+  });
+
+  it('keeps a landed member of the merge set while its listing is partial', async () => {
+    listings = { '/repos/service': [merged(7, SERVICE_PR)], '/repos/deploy': partialRows() };
+    host.mergeSet = { repos: [{ repoKey: 'deploy', repoMerge: 'merged' }] };
+
+    for (const derived of await both()) {
+      expect(derived).toMatchObject({ state: 'merged', landedCount: 2, requiredCount: 2 });
+    }
+  });
+
+  it("shows the open pull request of one member while another member's is not known", async () => {
+    listings = { '/repos/service': [open(7, SERVICE_PR)], '/repos/deploy': partialRows() };
+
+    for (const derived of await both()) {
+      expect(derived.pr).toMatchObject({ number: 7, url: SERVICE_PR });
+      expect(derived.prUnknown).toBeUndefined();
     }
   });
 });

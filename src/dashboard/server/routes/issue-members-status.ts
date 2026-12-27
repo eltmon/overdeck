@@ -174,7 +174,8 @@ function prView(fact: MemberPrFact | undefined, setUrl: string | null): MemberPr
   if (!setUrl) return null;
   return {
     url: setUrl,
-    state: pr === null && fact?.repoMerge === 'merged' ? 'merged' : 'unknown',
+    // No open PR exists for `olderUnread` either, so the set's record of the merge stands.
+    state: (pr === null || fact?.olderUnread) && fact?.repoMerge === 'merged' ? 'merged' : 'unknown',
     checks: 'unknown',
     review: 'unknown',
     mergeable: null,

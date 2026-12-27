@@ -14,7 +14,9 @@
  * on a host with no PR listing (`git:` origin) and a membership record or
  * merge set that cannot be read all count as not landed. A false "merged"
  * here would make the merge door refuse the retry that merges the remaining
- * member ("Already merged").
+ * member ("Already merged"). A member that is absent from a listing whose
+ * older finished PRs are not read yet has no open PR, so there the merge set's
+ * `merged` record counts (PAN-7434).
  *
  * A leaf of `derived-issue-state.ts`, which passes its row reader in as
  * {@link MemberListingReaders}; this module must not import it.
@@ -22,13 +24,15 @@
 import { getMergeSet, type MergeSetRepoMergeStatus } from '../merge-set.js';
 import { hasRegisteredMembers, memberSourceBranch, resolveIssueMembers, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
 import { type GlabMrRow, type LoadedPr, mrFromGlabRow } from './gitlab-mr-listing.js';
-import type { GhPrRow } from './pr-listing.js';
+import { type GhPrRow, isPartialListing } from './pr-listing.js';
 
 /** One member's evidence, in membership-record order. */
 export interface MemberPrFact {
   readonly key: string;
-  /** The member's PR on the issue branch: null when its listing has none, undefined when no listing could be read. */
+  /** The member's PR on the issue branch: null when its listing has none, undefined when it is not known. */
   readonly pr: LoadedPr | null | undefined;
+  /** Absent from a listing whose older finished PRs are not read yet; no open one exists (PAN-7434). */
+  readonly olderUnread?: true;
   /** The stored merge set's `repoMerge` for the member, when the set has a row for it. */
   readonly repoMerge?: MergeSetRepoMergeStatus;
 }
@@ -40,13 +44,14 @@ export interface MemberMergeAggregate {
   readonly requiredCount: number;
   /**
    * The issue's PR for display: the first unmerged member PR in record order,
-   * else the last one. Its `merged` is the issue's (`prMerged`), so no reader
+   * else the last one, but none while an `olderUnread` member has not landed:
+   * a landed PR would read as an open one. Its `merged` is the issue's (`prMerged`), so no reader
    * of `pr.merged` takes one landed member for the issue shipping; a landed PR
    * shown while the issue is not merged reports unknown mergeability, so it
    * never derives `ready`.
    */
   readonly primaryPr: LoadedPr | null;
-  /** No member showed a PR and one member's listing could not be read, so there may be one (PAN-7396). */
+  /** There is no PR to show and one member's PR is not known, so there may be one (PAN-7396, PAN-7434). */
   readonly prUnknown?: true;
 }
 
@@ -63,12 +68,13 @@ export interface MemberListingReaders {
 /**
  * A member landed when its forge listing reports its PR merged. A listing that
  * was read and holds no PR for the branch (an old merge that left the listing
- * window) falls back to the merge set's record of the door's merge. An open PR
- * wins over the set; an unread listing is unknown and never landed.
+ * window, or one not read yet: `olderUnread`) falls back to the merge set's
+ * record of the door's merge. An open PR wins over the set; an unread listing
+ * is unknown and never landed.
  */
 function memberLanded(fact: MemberPrFact): boolean {
-  if (fact.pr === undefined) return false;
   if (fact.pr) return fact.pr.merged;
+  if (fact.pr === undefined && !fact.olderUnread) return false;
   return fact.repoMerge === 'merged';
 }
 
@@ -77,7 +83,8 @@ export function aggregateMemberPrs(facts: readonly MemberPrFact[]): MemberMergeA
   const landedCount = facts.filter(memberLanded).length;
   const prMerged = facts.length > 0 && landedCount === facts.length;
   const prs = facts.flatMap((fact) => (fact.pr ? [fact.pr] : []));
-  const primary = prs.find((pr) => !pr.merged) ?? prs.at(-1) ?? null;
+  const olderMayDecide = facts.some((fact) => fact.olderUnread && !memberLanded(fact));
+  const primary = prs.find((pr) => !pr.merged) ?? (olderMayDecide ? null : prs.at(-1) ?? null);
   return {
     prMerged,
     landedCount,
@@ -100,23 +107,27 @@ function chooseMrForBranch(rows: readonly GlabMrRow[], branch: string): LoadedPr
   return newestMerged;
 }
 
-/** One member's PR from its own forge listing, by the forge its record names; undefined when unknown. */
-async function readMemberPr(issueId: string, member: ResolvedIssueMember, readers: MemberListingReaders): Promise<LoadedPr | null | undefined> {
+type MemberPrRead = Pick<MemberPrFact, 'pr' | 'olderUnread'>;
+
+/** One member's PR from its own forge listing, by the forge its record names; `pr` undefined when unknown. */
+async function readMemberPr(issueId: string, member: ResolvedIssueMember, readers: MemberListingReaders): Promise<MemberPrRead> {
   const branch = memberSourceBranch(issueId, member.entry);
   const kind = member.entry.repository.slice(0, member.entry.repository.indexOf(':'));
   try {
     if (kind === 'github') {
       const rows = await readers.github(member.checkout);
-      return rows === null ? undefined : readers.choose(rows, branch);
+      if (rows === null) return { pr: undefined };
+      const pr = readers.choose(rows, branch);
+      return !pr && isPartialListing(rows) ? { pr: undefined, olderUnread: true } : { pr };
     }
     if (kind === 'gitlab') {
       const rows = await readers.gitlab(member.checkout);
-      return rows === null ? undefined : chooseMrForBranch(rows, branch);
+      return { pr: rows === null ? undefined : chooseMrForBranch(rows, branch) };
     }
   } catch {
     // A failed read is unknown, the same as a listing that answered null.
   }
-  return undefined;
+  return { pr: undefined };
 }
 
 const UNREADABLE: MemberMergeAggregate = { prMerged: false, landedCount: 0, requiredCount: 0, primaryPr: null };
@@ -153,10 +164,10 @@ export async function loadMemberPrFacts(
   repoMerge: ReadonlyMap<string, MergeSetRepoMergeStatus>,
   readers: MemberListingReaders,
 ): Promise<MemberPrFact[]> {
-  const prs = await Promise.all(members.map((member) => readMemberPr(issueId, member, readers)));
+  const reads = await Promise.all(members.map((member) => readMemberPr(issueId, member, readers)));
   return members.map((member, index) => {
     const setState = repoMerge.get(member.key);
-    return { key: member.key, pr: prs[index], ...(setState ? { repoMerge: setState } : {}) };
+    return { key: member.key, ...reads[index]!, ...(setState ? { repoMerge: setState } : {}) };
   });
 }
 
