@@ -64,6 +64,8 @@ interface FullRead {
   named: number[];
   /** The rows are shown and right but for a deleted one, so it takes its time. */
   isSlow: boolean;
+  /** It needed pages of one moment. Their border moves when an issue changes, and then one is in neither. */
+  hadPages?: boolean;
 }
 
 interface Cursor {
@@ -211,6 +213,7 @@ export class IssueCursors {
     reading.newest = newest([reading.newest, ...answer.updated]);
     if (answer.isFull) {
       Object.assign(reading, positionAfter(question, answer));
+      if (reading.page > 1) reading.hadPages = true;
       return true;
     }
     if (reading.list === 'open') {
@@ -233,7 +236,7 @@ export class IssueCursors {
     const named = new Set(reading.named);
     return {
       // What changed since it began may have moved between the lists behind its back.
-      isGone: (row) => !named.has(numberOf(row)) && (row.updatedAt === undefined || Date.parse(row.updatedAt) < covered),
+      isGone: (row) => !reading.hadPages && !named.has(numberOf(row)) && (row.updatedAt === undefined || Date.parse(row.updatedAt) < covered),
     };
   }
 }

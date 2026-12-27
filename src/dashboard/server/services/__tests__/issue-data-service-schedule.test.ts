@@ -780,9 +780,9 @@ describe('IssueDataService polling (PAN-7396)', () => {
         expect(ids(service).length).toBeGreaterThan(400);
         await vi.advanceTimersByTimeAsync(3 * MINUTE);
         expect(ids(service)).toHaveLength(1_000);
-        // Ten full pieces, the end of the open ones and the closed ones: none is asked twice.
-        expect(github.requests).toHaveLength(12);
-        expect(new Set(github.requests.map(({ state, since }) => `${state} ${since}`)).size).toBe(12);
+        // Ten full pieces, the end of the open ones and the closed ones: none is asked twice. Then what changed meanwhile.
+        expect(github.requests).toHaveLength(13);
+        expect(new Set(github.requests.map(({ state, since }) => `${state} ${since}`)).size).toBe(13);
       });
 
       it('goes on with a new repository at once after a restart', async () => {
@@ -802,7 +802,111 @@ describe('IssueDataService polling (PAN-7396)', () => {
         service = await start();
         await vi.advanceTimersByTimeAsync(10_000);
         expect(ids(service)).toHaveLength(350);
-        expect(github.requests.map(({ state }) => state)).toEqual(['open', 'open', 'closed']);
+        expect(github.requests.map(({ state }) => state)).toEqual(['open', 'open', 'closed', 'all']);
+      });
+
+      describe('when a read is cut off (PAN-7659)', () => {
+        /** The next `count` requests go through, and those after them fail until `open()`. */
+        const failAfter = (count: number, error: () => Error = offline) => {
+          let left = count;
+          mocks.paginate.mockImplementation(async (...args: Parameters<FakeGitHub['paginate']>) => {
+            if (left <= 0) throw error();
+            left -= 1;
+            return github.paginate(...args);
+          });
+          return () => { left = Infinity; };
+        };
+
+        it('a refresh of everything goes on in a repository without changes, and the daily question comes again', async () => {
+          useRepos('a');
+          github.issues.set('a', many(250));
+          await readOnce();
+          const open = failAfter(1);
+          await service.clearCacheAndRefresh();
+          expect(github.requests).toHaveLength(1);
+          open();
+          await vi.advanceTimersByTimeAsync(30 * MINUTE);
+          expect(github.requests.map(({ state }) => state)).toEqual(['open', 'open', 'open', 'closed', 'all']);
+          github.requests = [];
+          await vi.advanceTimersByTimeAsync(DAY);
+          expect(github.counted).toHaveLength(1);
+          expect(github.requests).toEqual([]);
+        });
+
+        it('a first read has what was created and renamed before it went on, although no event told of it', async () => {
+          useRepos('a');
+          const open = failAfter(1);
+          service = await start();
+          await vi.advanceTimersByTimeAsync(5_000);
+          // The open ones are read. The local state says the new time before the read goes on, so its mark covers them.
+          github.issues.set('a', [...github.issues.get('a')!.filter(({ number }) => number !== 1), { number: 1, state: 'open', updated_at: iso(Date.now()), title: 'renamed' } as never, { number: 77, state: 'open', updated_at: iso(Date.now()) }]);
+          local.tell('o/a', Date.now());
+          open();
+          await vi.advanceTimersByTimeAsync(30 * MINUTE);
+          expect(ids(service)).toEqual(['A-1', 'A-10', 'A-2', 'A-77']);
+          expect(service.getIssues({ cycle: 'all', includeCompleted: true }).find(({ identifier }) => identifier === 'A-1')).toMatchObject({ title: 'renamed' });
+        });
+
+        it('a first read that nothing cuts off is followed by no question for changes', async () => {
+          await readOnce();
+          service.stop();
+          cache = memoryCache();
+          await readOnce();
+          github.requests = [];
+          cache = memoryCache();
+          service.stop();
+          service = await start();
+          await vi.advanceTimersByTimeAsync(5 * MINUTE);
+          expect(github.requests).toHaveLength(16);
+          expect(github.requests.every(({ state }) => state !== 'all')).toBe(true);
+        });
+
+        it('one that always fails is tried ever more rarely, and holds back nobody', async () => {
+          await readOnce();
+          without('a', 1);
+          mocks.paginate.mockImplementation(async (...args: Parameters<FakeGitHub['paginate']>) => {
+            const answer = await github.paginate(...args);
+            if (args[1].repo === 'a') throw Object.assign(new Error('Not Found'), { status: 404, response: { headers: {} } });
+            return answer;
+          });
+          await vi.advanceTimersByTimeAsync(5 * DAY + HOUR);
+          const tried = github.requests.filter(({ repo }) => repo === 'a').length;
+          expect(tried).toBeGreaterThan(2);
+          expect(tried).toBeLessThanOrEqual(12);
+          expect(github.counted.filter((asked) => asked.includes('o/b')).length).toBeGreaterThanOrEqual(5);
+          // When it answers again, the read ends.
+          mocks.paginate.mockImplementation(github.paginate);
+          await vi.advanceTimersByTimeAsync(2 * DAY);
+          expect(ids(service)).not.toContain('A-1');
+        });
+
+        it('a repository that GitHub leaves out of its answer is asked about ever more rarely', async () => {
+          await readOnce();
+          mocks.counts.mockImplementation(async (...args: Parameters<FakeGitHub['counts']>) => {
+            const counts = await github.counts(...args);
+            counts.delete('o/a');
+            return counts;
+          });
+          await vi.advanceTimersByTimeAsync(2 * DAY);
+          const asked = github.counted.filter((names) => names.includes('o/a')).length;
+          expect(asked).toBeGreaterThan(2);
+          expect(asked).toBeLessThanOrEqual(9);
+        });
+
+        it('a refusal by the limit is no failure of the repository: it goes on at the time that was named', async () => {
+          github.issues.set('c', many(250));
+          await readOnce();
+          without('c', 120);
+          while (github.requests.length === 0) await vi.advanceTimersByTimeAsync(5_000);
+          const refusal = vi.fn(() => refused(Date.now() + 40_000));
+          const open = failAfter(0, refusal);
+          await vi.advanceTimersByTimeAsync(30_000);
+          expect(refusal).toHaveBeenCalledTimes(1);
+          expect(github.requests).toHaveLength(1);
+          open();
+          await vi.advanceTimersByTimeAsync(3 * MINUTE);
+          expect(ids(service).filter((id) => id.startsWith('C-'))).toHaveLength(249);
+        });
       });
 
       it('takes a ticket out at once when an event says that it is gone, without a question', async () => {
