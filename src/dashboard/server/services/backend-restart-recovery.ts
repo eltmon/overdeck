@@ -71,7 +71,7 @@
  *    cause `reboot`. It resumes them with cause `system`, like a backend
  *    restart. Sessions a skip rule drops are listed as not listed. An unclean
  *    boot that finds nothing new keeps the saved offer, its loss time and so
- *    its incident. When the backend does not answer yet, the offer is saved
+ *    its incident, and asks again about what it found in it (PAN-7512). When the backend does not answer yet, the offer is saved
  *    unsettled and appears once it does (PAN-7052); `terminal-backend-boot.ts`
  *    starts a dead Herdr server.
  *
@@ -115,6 +115,7 @@ import { isShutdownDrainingSync, type ShutdownStoppedSession } from '../../../li
 import { listLiveAgentIds } from '../../../lib/terminal-backends/inventory.js';
 import { onBackendConnectionChange } from './backend-inventory.js';
 import { readProcMemory } from './proc-memory.js';
+import { answersWithout, wroteSince } from './restart-recovery/answers.js';
 import { describeAgent, describeConversation, selectRestartCandidates, type RestartCandidates } from './restart-recovery/candidates.js';
 import { loadOffer, saveOffer, type PersistedOffer } from './restart-recovery/offer-store.js';
 import { startDashboardRunMarker, type PreviousRunVerdict } from './restart-recovery/run-marker.js';
@@ -345,13 +346,6 @@ function persist(): void {
   });
 }
 
-/** The answers without these sessions: what stopped again is asked about again (PAN-7512). */
-function answersWithout(current: Capture | null, stoppedAgain: Iterable<string>): Set<string> {
-  const answered = new Set(current?.answered);
-  for (const id of stoppedAgain) answered.delete(id);
-  return answered;
-}
-
 /** An operator conversation this machine owns and can resume. */
 function isResumableHere(row: RecoveryConversationRow): boolean {
   return row.tmuxSession.startsWith('conv-') && !row.archivedAt && row.origin !== 'vault' && !row.releasedTo;
@@ -395,6 +389,7 @@ export function noteBackendLost(): void {
   const agents = capture?.agents ?? [];
   const cause = capture?.cause ?? 'backend-restart';
   const details = capture?.details ?? new Map<string, BackendRestartItemDetails>();
+  const previousLossMs = capture?.lostAtMs ?? 0;
   if (run?.state === 'running') run.cancelled = true;
   run = null;
   const merged = [...new Set([...carried, ...names])];
@@ -404,7 +399,7 @@ export function noteBackendLost(): void {
     names: merged,
     agents,
     idle: carriedIdle.filter((name) => !merged.includes(name)),
-    answered: answersWithout(capture, names),
+    answered: answersWithout(capture?.answered, names),
     stopped: capture?.stopped ?? null,
     restored: false,
     settled: false,
@@ -417,20 +412,20 @@ export function noteBackendLost(): void {
   capture = current;
   fillDetails(current, merged, agents.map((agent) => agent.id));
   persist();
-  void scanAgentsAtLoss(current, now).catch((error: unknown) => {
+  void scanAgentsAtLoss(current, now, previousLossMs).catch((error: unknown) => {
     console.warn(`[backend-restart-recovery] work-agent scan failed: ${error instanceof Error ? error.message : String(error)}`);
     if (capture === current) endAgentScan(current);
   });
 }
 
 /** Work agents active in the 10 minutes before the loss join the incident (PAN-5803, D-6). */
-async function scanAgentsAtLoss(current: Capture, lostAtMs: number): Promise<void> {
+async function scanAgentsAtLoss(current: Capture, lostAtMs: number, previousLossMs: number): Promise<void> {
   const found = await deps.selectCandidates({ endedAtMs: lostAtMs, windowEndMs: lostAtMs + LOSS_SCAN_SLACK_MS, kinds: ['agent'] });
   if (capture !== current) return;
   const held = new Set(current.agents.map((agent) => agent.id));
   for (const agent of found.agents) {
-    // It worked again before this loss, so an earlier answer does not count for it.
-    current.answered.delete(agent.id);
+    // It worked again since the previous loss, so an earlier answer does not count for it.
+    if (wroteSince(agent.lastActivityAt, previousLossMs + LOSS_SCAN_SLACK_MS)) current.answered.delete(agent.id);
     if (held.has(agent.id)) continue;
     current.agents.push({ id: agent.id, issueId: agent.issueId, label: agent.label });
     current.details.set(agent.id, itemDetails(agent));
@@ -501,7 +496,7 @@ export function seedShutdownOffer(sessions: readonly ShutdownStoppedSession[]): 
     names: merged,
     agents: [...agents.values()],
     idle,
-    answered: answersWithout(capture, [...stopped.interrupted, ...stopped.agents.map((agent) => agent.id)]),
+    answered: answersWithout(capture?.answered, [...stopped.interrupted, ...stopped.agents.map((agent) => agent.id)]),
     stopped: stopped.counts,
     restored: true,
     settled: true,
@@ -886,8 +881,9 @@ function itemDetails(item: BackendRestartItemDetails & { role?: string | null })
 
 /**
  * Offer the sessions an unclean restart stopped (PAN-5803, WI-7). Only items
- * the current offer does not hold count: with none, nothing changes, so a
- * saved offer keeps its loss time (its incident). A shutdown offer keeps its
+ * the current offer does not hold are added: with none, the offer and its loss
+ * time (its incident) stay, and only the answers for what was found go
+ * (PAN-7512). A shutdown offer keeps its
  * cause and takes the new items in; any other becomes a `reboot` offer that
  * carries the names it still holds.
  */
@@ -896,7 +892,14 @@ export function seedRebootOffer(lostAtMs: number, found: RestartCandidates, reas
   const heldAgents = new Set((capture?.agents ?? []).map((agent) => agent.id));
   const freshConversations = found.conversations.filter((conversation) => !heldNames.has(conversation.name));
   const freshAgents = found.agents.filter((agent) => !heldAgents.has(agent.id));
-  if (freshConversations.length === 0 && freshAgents.length === 0) return;
+  // A candidate ran until the last run ended, so it stopped again, held by the offer or not (PAN-7512).
+  const answered = answersWithout(capture?.answered, [...found.conversations.map((conversation) => conversation.name), ...found.agents.map((agent) => agent.id)]);
+  const asksAgain = answered.size < (capture?.answered.size ?? 0);
+  if (capture) capture.answered = answered;
+  if (freshConversations.length === 0 && freshAgents.length === 0) {
+    if (asksAgain) persist();
+    return;
+  }
   if (run?.state === 'running') run.cancelled = true;
   run = null;
   const details = capture?.details ?? new Map<string, BackendRestartItemDetails>();
@@ -911,7 +914,6 @@ export function seedRebootOffer(lostAtMs: number, found: RestartCandidates, reas
   const notListed = capture?.cause === 'shutdown' ? capture.notListed : new Map<string, BackendRestartNotListed>();
   for (const entry of found.notListed) notListed.set(entry.id, entry);
   const endedAtSeen = capture?.cause === 'shutdown' ? capture.endedAtSeen : new Map<string, string>();
-  const answered = answersWithout(capture, [...freshConversations.map((conversation) => conversation.name), ...freshAgents.map((agent) => agent.id)]);
   for (const conversation of freshConversations) {
     const row = deps.getConversation(conversation.name);
     if (row?.status === 'ended' && row.endedAt && !endedAtSeen.has(conversation.name)) endedAtSeen.set(conversation.name, row.endedAt);
@@ -920,7 +922,6 @@ export function seedRebootOffer(lostAtMs: number, found: RestartCandidates, reas
     capture.names = names;
     capture.idle = idle;
     capture.agents = agents;
-    capture.answered = answered;
   } else {
     capture = {
       cause: 'reboot',

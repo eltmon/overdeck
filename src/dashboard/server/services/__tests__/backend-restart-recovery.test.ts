@@ -1503,14 +1503,49 @@ describe('an answer counts everywhere (PAN-7512)', () => {
     else seedRebootOffer(NOW - 60_000, found('a'));
     await vi.advanceTimersByTimeAsync(0);
     answerBackendRestartRecovery();
-    // Nothing fresh: the answer stands.
-    seedRebootOffer(NOW, found('a'));
+    // The boot found nothing running: the answer stands.
+    seedRebootOffer(NOW, { conversations: [], agents: [], notListed: [] });
     expect(await answeredNow()).toBe(true);
     seedRebootOffer(NOW, found('new'));
     const snapshot = await snapshotNow();
     expect(snapshot.cause).toBe(cause);
     expect(snapshot.conversations.map((c) => c.name)).toEqual(['a', 'new']);
     expect(snapshot).not.toHaveProperty('answered');
+  });
+
+  it.each(['conversation', 'agent'] as const)('asks again about an answered %s that an unclean restart stopped again, though nobody read the offer since', async (kind) => {
+    const w = shutdownOffer();
+    answerBackendRestartRecovery();
+    const saved = w.saved.at(-1)!;
+    // It ran again with no page open, and the host went down: the saved offer still holds it, answered.
+    w.verdict = { unclean: true, reason: 'host-rebooted', endedAtMs: NOW + 60 * 60_000, windowEndMs: NOW + 60 * 60_000 + 90_000 };
+    w.candidates = kind === 'conversation'
+      ? { conversations: [{ name: 'a', title: null, session: 'conv-a' }], agents: [], notListed: [] }
+      : { conversations: [], agents: [{ id: 'agent-pan-1', issueId: 'PAN-1', label: 'PAN-1 work agent' }], notListed: [] };
+    await restartService(w, saved);
+    const snapshot = await snapshotNow();
+    expect(snapshot.lostAt).toBe(new Date(NOW).toISOString());
+    expect(snapshot).not.toHaveProperty('answered');
+    expect(w.saved.at(-1)?.answered).toEqual(['a', 'b', 'agent-pan-1'].filter((id) => id !== (kind === 'conversation' ? 'a' : 'agent-pan-1')));
+  });
+
+  it('keeps the answer for an agent that a second backend loss only finds again', async () => {
+    const w = world([]);
+    w.agentStates = new Set(['agent-pan-1']);
+    startBackendRestartRecovery(w.deps);
+    const agent = { id: 'agent-pan-1', issueId: 'PAN-1', label: 'PAN-1 work agent', lastActivityAt: new Date(NOW - 60_000).toISOString() };
+    w.candidates = { conversations: [], agents: [agent], notListed: [] };
+    await restart(w);
+    answerBackendRestartRecovery();
+    // Five minutes later: the scan's window still holds the write from before the first loss.
+    vi.setSystemTime(NOW + 5 * 60_000);
+    await restart(w);
+    expect(await answeredNow()).toBe(true);
+    // It wrote again since the second loss, so the third one stopped it anew.
+    vi.setSystemTime(NOW + 10 * 60_000);
+    w.candidates = { conversations: [], agents: [{ ...agent, lastActivityAt: new Date(NOW + 9 * 60_000).toISOString() }], notListed: [] };
+    await restart(w);
+    expect(await snapshotNow()).not.toHaveProperty('answered');
   });
 
   it('a saved answer does not count for a session the loading boot already recorded', async () => {

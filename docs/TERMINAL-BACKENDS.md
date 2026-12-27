@@ -262,8 +262,8 @@ restart of Overdeck itself (step 5):
    `ended_at` baselines, carrying over only the names the last offer still held, so a conversation
    resumed after the first restart is offered again when the second one stops it. Answers (step 4)
    stay with what is only carried over. A conversation or agent that the second loss stops, or that
-   worked again before it, is asked about again (PAN-7512). A shutdown and an unclean restart follow
-   the same rule.
+   worked again since the loss before, is asked about again (PAN-7512). A shutdown and an unclean
+   restart follow the same rule.
 3. **Offer.** `GET /api/backend-restart-recovery` (`read:conversations`) serves the list as one
    Needs-you row (`BackendRestartCard`). Each read drops conversations that are live again, archived,
    released to another machine, paused (`pan pause`), holding a `--hold` kickoff, settled, or stopped
@@ -337,8 +337,9 @@ restart of Overdeck itself (step 5):
    `conv-flywheel`). The rest form an offer with cause `reboot`, resumed with cause `system`. An
    in-window session that is paused, held, stopped on purpose, or ended more than 60 s before the run
    ended is **not listed**: the dialog shows it, with the reason, under "N not listed". An unclean
-   boot that finds nothing the offer does not already hold changes nothing, so the saved offer keeps
-   its loss time. When the backend does not answer yet, the offer is saved unsettled and shows nothing
+   boot that finds nothing the offer does not already hold adds nothing, so the saved offer keeps
+   its loss time. A candidate the offer holds already ran until the host went down, so its answer is
+   removed and it is asked about again (PAN-7512). When the backend does not answer yet, the offer is saved unsettled and shows nothing
    (PAN-7052). The first read the backend answers drops the sessions that are live and shows the rest,
    however late that is, also after another dashboard restart.
 
