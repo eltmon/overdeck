@@ -14,6 +14,7 @@ import {
 import { isLowData } from '../network/data-mode.js';
 import { isStartHeld } from '../network/start-hold.js';
 import { isShutdownDrainingSync } from '../shutdown/drain-record.js';
+import { earlyPassReason, noteAutomaticPassStarted } from './early-pass.js';
 import { examinedManifestPathFor, sequenceMdPath } from './sequence-io.js';
 import { EmptyBacklogError, getSequencerStartFailure, spawnSequencerAgent } from './sequencer-agent.js';
 
@@ -48,8 +49,13 @@ const _incrementalTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let _spawnInFlight = false;
 
 const DEBOUNCE_MS = 30_000;
-/** PAN-5357, PAN-7460: at most one automatic pass per project per 4 hours. Operator passes are immediate. */
+/**
+ * PAN-5357, PAN-7460: at most one automatic pass per project per 4 hours,
+ * unless `earlyPassReason` gives a reason. Operator passes are immediate.
+ */
 export const MIN_AUTO_PASS_INTERVAL_MS = 4 * 60 * 60_000;
+/** PAN-7460 D-6: an early pass still keeps this far from the last one, so a pass that dies does not start again at every change. */
+const EARLY_PASS_INTERVAL_MS = 30 * 60_000;
 /** PAN-7396: how soon a pass that waits for a normal link looks again. */
 const LINK_RETRY_MS = 30 * 60_000;
 
@@ -113,13 +119,26 @@ async function startAutomaticPass(projectKey: string): Promise<void> {
   const projectRoot = await automaticPassRoot(projectKey).catch(() => null);
   if (projectRoot === null) return;
   const lastPassAt = await lastSequencerPassAt(projectKey, projectRoot);
-  const wait = lastPassAt === null ? 0 : lastPassAt + MIN_AUTO_PASS_INTERVAL_MS - Date.now();
-  if (wait > 0) return holdUnlessNewer(projectKey, wait);
+  let earlyReason: string | null = null;
+  if (lastPassAt !== null) {
+    const sinceLastPass = Date.now() - lastPassAt;
+    if (sinceLastPass < EARLY_PASS_INTERVAL_MS) return holdUnlessNewer(projectKey, EARLY_PASS_INTERVAL_MS - sinceLastPass);
+    if (sinceLastPass < MIN_AUTO_PASS_INTERVAL_MS) {
+      earlyReason = await earlyPassReason(projectKey, projectRoot).catch((err: unknown) => {
+        console.warn(`[backlog-auto-trigger] early-pass check for ${projectKey} failed:`, err);
+        return null;
+      });
+      if (earlyReason === null) return holdUnlessNewer(projectKey, lastPassAt + MIN_AUTO_PASS_INTERVAL_MS - Date.now());
+    }
+  }
   // The check and the take of the slot run with no await between them.
   if (_spawnInFlight) return holdUnlessNewer(projectKey, DEBOUNCE_MS);
   _spawnInFlight = true;
   try {
-    await spawnSequencerAgent('incremental', { projectKey, projectRoot, skipWhenUnchanged: true });
+    if (earlyReason !== null) console.log(`[backlog-auto-trigger] early pass for ${projectKey}: ${earlyReason}`);
+    const agent = await spawnSequencerAgent('incremental', { projectKey, projectRoot, skipWhenUnchanged: true });
+    // A spawn skipped as unchanged is no pass: the reason it ran for still stands.
+    if (agent) noteAutomaticPassStarted(projectKey);
   } finally {
     _spawnInFlight = false;
   }
@@ -128,7 +147,8 @@ async function startAutomaticPass(projectKey: string): Promise<void> {
 /**
  * PAN-1866: call on every backlog delta. Deltas within DEBOUNCE_MS collapse into
  * one check; PAN-5357: a check inside the pause after the last pass holds one
- * pass to the pause's end. PAN-1999: per project.
+ * pass to the pause's end, unless it finds a reason to run early (PAN-7460).
+ * PAN-1999: per project.
  */
 export function triggerDebouncedIncrementalPass(projectKey: string): void {
   schedule(projectKey, DEBOUNCE_MS);

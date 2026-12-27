@@ -777,6 +777,19 @@ describe('spawnSequencerAgent skipWhenUnchanged (PAN-5357, PAN-7460)', () => {
     expect(spawnRun).toHaveBeenCalledOnce();
   });
 
+  it('a pass a person asks for starts at once, one minute after a pass with nothing changed (PAN-7460)', async () => {
+    await passAndSubmit([ISSUE]);
+    const oneMinuteAgo = new Date(Date.now() - 60_000);
+    await writeFile(scratch('examined-manifest.json'), await readFile(scratch('manifest.json'), 'utf-8'), 'utf-8');
+    await utimes(scratch('examined-manifest.json'), oneMinuteAgo, oneMinuteAgo);
+
+    // The regenerate route passes no skipWhenUnchanged.
+    const agent = await spawnSequencerAgent('auto', { projectRoot: dir, issues: [ISSUE] });
+
+    expect(agent).not.toBeNull();
+    expect(spawnRun).toHaveBeenCalledOnce();
+  });
+
   it('restores the prior manifest.json and order-key.txt when spawnRun rejects', async () => {
     await mkdir(join(dir, '.pan', 'backlog'), { recursive: true });
     const priorManifestText = JSON.stringify([{ id: 'PAN-0' }]);

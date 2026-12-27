@@ -19,11 +19,16 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-// Mock issue-service-singleton before importing sequencer-agent (which lazy-requires it)
+// PAN-7460: what the early-pass check reads. By default there is no readable
+// sequence, so no check gives a reason and the pause holds.
+const selectionInput = vi.hoisted(() => vi.fn());
+vi.mock('../pickup-input.js', () => ({ loadStartSelectionInput: selectionInput }));
+
+// The issue read model the early-pass check reads.
 const mockGetIssues = vi.fn().mockReturnValue([
   { id: '1', ref: 'PAN-1', title: 'Real issue', description: '', state: 'open', labels: [], tracker: 'github', url: '' },
 ]);
-vi.mock('../../dashboard/server/services/issue-service-singleton.js', () => ({
+vi.mock('../../../dashboard/server/services/issue-service-singleton.js', () => ({
   getSharedIssueService: () => ({ getIssues: mockGetIssues }),
 }));
 
@@ -59,6 +64,7 @@ import {
   triggerDebouncedIncrementalPass,
   triggerIncrementalPassesForIssues,
 } from '../backlog-auto-trigger.js';
+import { resetEarlyPassForTests } from '../early-pass.js';
 import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
 import { EmptyBacklogError, spawnSequencerAgent } from '../sequencer-agent.js';
 
@@ -96,6 +102,8 @@ describe('backlog-auto-trigger', () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     resetBacklogAutoTriggerForTests();
+    resetEarlyPassForTests();
+    selectionInput.mockReset().mockResolvedValue({ sequence: 'absent' });
     // A spawned pass leaves its agent row, which is what the pause is read from.
     vi.mocked(spawnSequencerAgent).mockReset().mockImplementation((async (_pass: string, opts: { projectKey: string }) => {
       writeRow(opts.projectKey);
@@ -291,6 +299,106 @@ describe('backlog-auto-trigger', () => {
       await vi.advanceTimersByTimeAsync(30_000);
 
       expect(spawnSequencerAgent).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('a pass before the pause ends (PAN-7460)', () => {
+    const calls = () => vi.mocked(spawnSequencerAgent).mock.calls.length;
+    const URGENT = { identifier: 'PAN-9', title: 'Main is red', canonicalStatus: 'open', labels: ['blocks-main'] };
+    let log: ReturnType<typeof vi.spyOn>;
+    const logged = () => log.mock.calls.flat().join(' ');
+
+    /** A readable sequence with PAN-1 ranked; `startable` false puts it in flight. */
+    function sequenceWith({ startable }: { startable: boolean }): void {
+      selectionInput.mockResolvedValue({
+        sequence: 'ok',
+        input: {
+          doc: { nodes: [{ issue: 'PAN-1', rank: 1, size: 'S', gate: 'auto', zones: [] }], edges: [], zones: [] },
+          lk: {
+            labels: (id: string) => (id === 'PAN-9' ? URGENT.labels : ['ready', 'released']),
+            isPlanned: () => true,
+            isInPipeline: () => !startable,
+          },
+          slots: 4,
+        },
+      });
+    }
+
+    async function change(waitMs = 30_000): Promise<void> {
+      triggerDebouncedIncrementalPass('overdeck');
+      await vi.advanceTimersByTimeAsync(waitMs);
+      await vi.dynamicImportSettled();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    beforeEach(() => {
+      log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      mockGetIssues.mockReturnValue([]);
+    });
+    afterEach(() => {
+      log.mockRestore();
+    });
+
+    it('spawns after the debounce for an urgent new issue, and logs why', async () => {
+      writeRow('overdeck', { startedAt: ago(HOUR_MS) });
+      sequenceWith({ startable: true });
+      mockGetIssues.mockReturnValue([URGENT]);
+
+      await change();
+
+      expect(calls()).toBe(1);
+      expect(logged()).toContain('early pass for overdeck: urgent-issue');
+    });
+
+    it('spawns once when the list runs out, and a spawn skipped as unchanged does not use that pass up', async () => {
+      writeRow('overdeck', { startedAt: ago(HOUR_MS) });
+      sequenceWith({ startable: true });
+      await change();
+      expect(calls()).toBe(0);
+
+      // The workflow label that emptied the list is no change to the order.
+      vi.mocked(spawnSequencerAgent).mockResolvedValueOnce(null);
+      sequenceWith({ startable: false });
+      await change();
+      expect(calls()).toBe(1);
+
+      await change();
+      expect(calls()).toBe(2);
+      expect(logged()).toContain('early pass for overdeck: nothing-to-start');
+
+      // That pass started: 30 minutes later the empty list is no reason again.
+      await change(31 * 60_000);
+      expect(calls()).toBe(2);
+    });
+
+    it('waits until 30 minutes after the last pass', async () => {
+      writeRow('overdeck', { startedAt: ago(10 * 60_000) });
+      sequenceWith({ startable: true });
+      mockGetIssues.mockReturnValue([URGENT]);
+
+      await change();
+      await vi.advanceTimersByTimeAsync(19 * 60_000);
+      expect(calls()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.dynamicImportSettled();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(calls()).toBe(1);
+    });
+
+    it('holds to the end of the pause and warns when the check throws', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      writeRow('overdeck', { startedAt: ago(HOUR_MS) });
+      selectionInput.mockRejectedValue(new Error('unreadable'));
+
+      await change();
+      await vi.advanceTimersByTimeAsync(3 * HOUR_MS - 60_000);
+      expect(calls()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(calls()).toBe(1);
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
     });
   });
 
