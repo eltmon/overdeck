@@ -21,6 +21,8 @@ import { githubRest, type GitHubRestRequest } from '../../../lib/github-quota/gi
 import { githubGraphqlPartial } from '../../../lib/github-quota/graphql-partial.js';
 import { setActiveGitHubState } from '../../../lib/github-state/active.js';
 import type { GitHubReaderMode } from '../../../lib/github-state/config.js';
+import { onHostReachabilityChange } from '../../../lib/network/breaker.js';
+import { doubtIssueEvents } from '../../../lib/github-state/issue-events.js';
 import { InterestSet, isPipelineBranch } from '../../../lib/github-state/interest.js';
 import { setGitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { type GitHubLocalStateSnapshot, type GitHubReaderStatus, localStateFrom } from '../../../lib/github-state/local-view.js';
@@ -283,6 +285,13 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       ci: { keptCurrent: (repository, branch) => reader.tracks(repository) && ciBranch(repository) === branch },
     }))),
   ];
+  let wasOffline = false;
+  stops.push(onHostReachabilityChange((host, reachability) => {
+    if (host !== 'api.github.com') return;
+    // Events that came meanwhile are lost (PAN-7574).
+    if (wasOffline && reachability === 'online') doubtIssueEvents();
+    wasOffline = reachability === 'offline' || (wasOffline && reachability !== 'online');
+  }));
   reader.start();
 
   return {

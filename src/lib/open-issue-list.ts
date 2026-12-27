@@ -16,11 +16,15 @@
  * - A label that was renamed changes no issue. So all issues that carry a label
  *   the gather reads are asked for once a day.
  *
+ * A change that an event brought is not asked for at once either: the list is given
+ * out with it, and the question follows 15 minutes later (`issue-events.ts`, PAN-7574).
+ *
  * "Nothing open is missing" (`isProvenComplete`) and "the count fits" are two
  * facts: the last proven list with every change since cannot lack an open
  * issue unless GitHub counts more than it has.
  */
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
+import { issuesSaidSince, type SaidTicket } from './github-state/issue-events.js';
 import type { AskMembershipAlong, MembershipAnswer, MembershipNeed } from './pipeline-membership-batch.js';
 import { PAGE, PIPELINE_LABELS, type ChangedIssue, type OpenIssue } from './pipeline-membership-question.js';
 
@@ -123,8 +127,12 @@ export function issuesDue(repository: string, mark: string | undefined): Members
   if (!kept || now < kept.asOf) return { since: null, labelled: true };
   const labelled = kept.labelsAt === undefined
     || (now - kept.labelsAt >= LABELS_READ_MS && process.uptime() * 1_000 >= LABELS_AFTER_START_MS);
-  if (mark !== undefined && kept.mark === mark && !labelled) return null;
+  if (mark !== undefined && !labelled && (kept.mark === mark || issuesSaidSince(repository, mark, kept.asOf) !== null)) return null;
   return { since: kept.asOf - OVERLAP_MS, labelled };
+}
+
+function ticketOf({ number, state, labels }: SaidTicket): ChangedIssue {
+  return { number, state: state === 'closed' ? 'closed' : 'open', labels: (labels ?? []).flatMap((label) => (typeof label === 'string' ? label : label.name ?? [])) };
 }
 
 /** The list while an answer is taken over. */
@@ -146,7 +154,11 @@ class IssueState {
       this.phaseClosed.clear();
     }
     // The changes come last: they were read since the last list, whatever the label read says.
-    for (const { number, state, labels } of [...(labelled ?? []), ...issues]) {
+    return this.takeChanges([...(labelled ?? []), ...issues]);
+  }
+
+  takeChanges(issues: readonly ChangedIssue[]): this {
+    for (const { number, state, labels } of issues) {
       this.open.delete(number);
       this.phaseClosed.delete(number);
       if (state === 'open') this.open.set(number, { number, labels });
@@ -165,7 +177,12 @@ async function read(repository: string, mark: string | undefined, { ask }: Repos
   const key = keyOf(repository);
   const kept = keptFor(key) ?? undefined;
   const due = issuesDue(repository, mark);
-  if (!due && kept) return resultOf(kept.issues, kept.phaseClosed ?? []);
+  if (!due && kept) {
+    if (kept.mark === mark || mark === undefined) return resultOf(kept.issues, kept.phaseClosed ?? []);
+    // PAN-7574: with what events said since. Neither kept nor proven complete, because an event may have got lost.
+    const state = new IssueState(kept).takeChanges((issuesSaidSince(repository, mark, kept.asOf) ?? []).map(ticketOf));
+    return resultOf([...state.open.values()], [...state.phaseClosed.values()]);
+  }
 
   let answer = await ask(repository, due ?? { since: null, labelled: true });
   const firstDiffered = differsSince.get(key);

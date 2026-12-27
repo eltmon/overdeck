@@ -25,6 +25,8 @@ import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import { sharedSignedReplayGuard, signedDeliveryKey, type SignedReplayGuard } from '../../../lib/signed-delivery-replay.js';
 import { noteGitHubWebhook } from '../../../lib/github-state/active.js';
+import type { EventIssue } from '../../../lib/github-state/issue-events.js';
+import { isIssueGone } from '../../../lib/github-state/reducers.js';
 import { isFreshGitHubWebhook } from '../../../lib/webhook-freshness.js';
 import {
   handleCheckSuite,
@@ -131,6 +133,15 @@ const MEMBER_REPO_EVENTS: ReadonlySet<string> = new Set([
   'check_suite', 'check_run', 'pull_request', 'pull_request_review', 'status', 'workflow_run', 'push',
 ]);
 
+/** PAN-7574: the ticket goes into the issue list at once. PAN-4507: one that cannot be taken over makes the repository due. */
+function takeOverTicket(eventType: string, payload: WebhookPayload): void {
+  const { issue, repository } = payload;
+  if (issue ? issue.pull_request !== undefined : eventType !== 'issues') return;
+  const service = getSharedIssueService();
+  const isTaken = issue !== undefined && !isIssueGone(eventType, payload.action) && service.takeIssueEvent(repository?.full_name, issue as unknown as EventIssue);
+  if (!isTaken) service.resetPollCadence('github', repository?.full_name);
+}
+
 async function dispatchWebhook(eventType: string, payload: WebhookPayload, signed: SignedBody): Promise<void> {
   // PAN-6698: the store takes the payload first, so a reader the handlers wake finds it applied.
   noteGitHubWebhook(eventType, payload);
@@ -159,14 +170,14 @@ async function dispatchWebhook(eventType: string, payload: WebhookPayload, signe
       break;
     case 'issue_comment':
       await handleIssueComment(payload);
+      takeOverTicket(eventType, payload);
       await delegateFromGitHub('issue_comment', payload, signed);
       break;
     case 'status':
       await handleStatus(payload);
       break;
     case 'issues':
-      // PAN-4507, PAN-7396: an issue changed upstream — this repository's issues are read again soon.
-      getSharedIssueService().resetPollCadence('github', payload.repository?.full_name);
+      takeOverTicket(eventType, payload);
       await delegateFromGitHub('issues', payload, signed);
       break;
     case 'deployment_status': {
