@@ -15,6 +15,7 @@ vi.mock('../../project-repos.js', async (importOriginal) => ({
   resolveProjectReposForIssue: () => [],
 }));
 
+import { callSite } from '../../call-site.js';
 import { withGitHubCaller } from '../../github-quota/caller-context.js';
 import { forgetPrFacts, getPrFacts, resetPrFactsCache } from '../pr-facts.js';
 
@@ -108,5 +109,23 @@ describe('getPrFacts single-flight (PAN-6442)', () => {
     vi.advanceTimersByTime(2_000);
     await getPrFacts('PAN-6442');
     expect(mocks.fetchIssuePullRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a reader of its own', { fetchGitHubPr: (id: string) => mocks.fetchIssuePullRequest(id) }, {}],
+    ['a branch', {}, { preferBranch: 'feature/pan-6442' }],
+  ])('a read with %s, which is not kept, names who asked (PAN-7529)', async (_what, deps, options) => {
+    let asker: string | undefined;
+    mocks.fetchIssuePullRequest.mockImplementation(async () => {
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      asker = callSite();
+      return { pr: null };
+    });
+    async function somePatrol(): Promise<void> {
+      const facts = getPrFacts('PAN-6442', deps as never, options);
+      await facts;
+    }
+    await somePatrol();
+    expect(asker).toContain('somePatrol');
   });
 });

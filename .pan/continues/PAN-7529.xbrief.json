@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7529",
+  "created": "2026-12-27T04:57:16Z",
+  "updated": "2026-12-27T05:04:53.055Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The list costs 2 requests and is read by the reader anyway, only later. So bringing it forward adds none.",
+      "recordedAt": "2026-12-27T04:57:16Z"
+    },
+    {
+      "id": "D2",
+      "summary": "It is a read of the GitHub state, which the reader makes, and it counts as one.",
+      "recordedAt": "2026-12-27T04:57:16Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A list that is read while events arrive could lose one of them.",
+      "mitigation": "applyChecksRead keeps what a webhook said after the read began, as today."
+    },
+    {
+      "id": "H2",
+      "summary": "A lost event of the last part would leave the pass unrecorded.",
+      "mitigation": "The look every 2 minutes stays, as today."
+    }
+  ],
+  "items": {
+    "list-first": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "list-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "list-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "list-first.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "list-first.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "named": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "named.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "named.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:04:53.055Z"
+    }
+  }
+}

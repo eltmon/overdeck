@@ -563,7 +563,7 @@ export async function getPrFacts(
   options: PrFactsOptions = {},
 ): Promise<PrFacts> {
   const cacheable = Object.keys(deps).length === 0 && !options.preferBranch;
-  if (!cacheable) return readPrFacts(issueId, deps, options);
+  if (!cacheable) return rememberCallers(() => readPrFacts(issueId, deps, options));
   const issue = issueId.toUpperCase();
   // PAN-5824: a read that waits out a GitLab rate limit is not shared with readers that must answer now.
   const tier = isWaitingForGitLab() ? 'waiting'

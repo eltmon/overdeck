@@ -323,6 +323,10 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
       await ready;
       await service?.reader.refresh(about?.repository);
     },
+    readChecks: async (repository, number) => {
+      await ready;
+      await service?.reader.wantChecks(repository, number);
+    },
     hold: (repository) => {
       let release: (() => void) | undefined;
       let released = false;

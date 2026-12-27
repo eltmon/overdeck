@@ -154,7 +154,7 @@ A pulse says which few things need a read of their own. These are REST requests 
 - the list of a repository with more open pull requests than the pulse asks for;
 - the CI runs of the project's branch, for an hour after somebody asked for them.
 
-**Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads. A repository with more than 1,000 open pull requests is not tracked.
+**Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads. The checks of a pull request that somebody asks for (`wantChecks`) are read at once all the same: a wait, or a test check that ended green on a commit whose checks were not read yet (PAN-7529). A repository with more than 1,000 open pull requests is not tracked.
 
 ## Before the first answer
 
@@ -204,6 +204,8 @@ The local state has no age limit: it can be hours old while GitHub answers other
 | `issue_comment` and the review events | nothing in the store; an open page reads the discussion again |
 
 Facts with an older `updated_at` than the store holds are dropped, because GitHub does not order deliveries. Checks are judged by the shared rule in `src/lib/ci/checks-rule.ts`; advisory checks (CodeRabbit) do not count. When a pull request merges, the store clears `mergeable` of the other open ones on the same base and asks again, because GitHub sends no event for that.
+
+A test check that ends green asks nothing while another test check of the commit still runs (`otherTestChecksRun`). Once in 2 minutes one of them reads the pull request all the same, because an event can get lost. After the last one, GitHub is read before the pass is recorded.
 
 `workflow_run`, `push` and `issues` are optional events of the GitHub App. Without them the pulse finds the same things later. See [GitHub App](../configuration/github-app.mdx).
 

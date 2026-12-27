@@ -27,6 +27,7 @@ import { firstAnswerAsked, firstAnswerCame, firstAnswerFailed } from '../network
 import { withNetworkLane } from '../network/network-call.js';
 import { isLowData, onDataModeChange } from '../network/data-mode.js';
 import type { CheckRow } from '../ci/checks-rule.js';
+import { messageOf, ReadPostponed, SpreadOut, untilOf } from './read-errors.js';
 import { checksEtagKeys, listOpenPullRequests, MAX_LIST_PAGES, readCommitChecks, TOO_MANY_OPEN, type ListPage, type ReaderRequest } from './detail-reads.js';
 import { NO_ISSUES, type LocalAnswer, type LocalDefaultBranch, type LocalPullRequest } from './local-state.js';
 import type { GitHubReaderStatus, RepositoryView } from './local-view.js';
@@ -116,16 +117,6 @@ export interface ReaderUsage {
   notModified: number;
 }
 
-/** Like a quota pause, it names when to go on. */
-class ReadPostponed extends Error {
-  readonly until: string;
-
-  constructor(message: string, untilMs: number) {
-    super(message);
-    this.until = new Date(untilMs).toISOString();
-  }
-}
-
 interface Task {
   at: number;
   run: () => Promise<void>;
@@ -161,7 +152,7 @@ interface RepoState {
   /** A pulse for this repository alone is wanted at this time. */
   wantedAt: number | null;
   tasks: Map<string, Task>;
-  failures: Map<string, { count: number; message: string; retryAt: number; noAnswer: boolean }>;
+  failures: Map<string, { count: number; message: string; retryAt: number; noAnswer: boolean; spreadOut: boolean }>;
   checks: Map<number, LastRead>;
   mergeableFollowUps: Map<number, number>;
   ciHead: PulseBranch | null;
@@ -176,11 +167,6 @@ interface Waiter {
   resolve: () => void;
 }
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-const untilOf = (error: unknown): number | null => {
-  const until = Date.parse((error as { until?: string } | null)?.until ?? '');
-  return Number.isFinite(until) ? until : null;
-};
 /** GitHub gave up on the question, so a smaller one may do. A refused login or a rejected query does not get better by asking for less. */
 const TOO_BIG = /HTTP 5\d\d|something went wrong|time[d ]*out/i;
 /** No answer can come before the operator signs in, so nobody waits for one. */
@@ -205,6 +191,8 @@ export class GitHubStateReader {
   readonly #end = new AbortController();
   #waiters: Waiter[] = [];
   #afterRun: Array<() => void> = [];
+  /** The reads of `wantChecks` that are under way. */
+  readonly #asked = new Map<string, Promise<void>>();
   #unsubscribe: Array<() => void> = [];
   #timer: NodeJS.Timeout | null = null;
   /** The async context of `start`. A run is nobody's request, so it takes neither the lane nor the caller of whoever woke it. */
@@ -377,12 +365,24 @@ export class GitHubStateReader {
     this.wake();
   }
 
-  /** Somebody asks for one PR whose checks were not read. Resolves when they are known, or could not be read. */
-  async wantChecks(repository: string, number: number): Promise<void> {
+  /**
+   * Somebody asks for one PR whose checks were not read. Resolves when they are known, or could not be read. The limit of
+   * the first reads after a start is for what nobody asks for: it does not hold this one (PAN-7529).
+   */
+  wantChecks(repository: string, number: number): Promise<void> {
     const state = this.#repos.get(repository.toLowerCase());
+    if (!state) return Promise.resolve();
     const key = `checks #${number}`;
-    if (!state || this.#stopped || this.#refusedUntil() > Date.now() || state.failures.has(key)) return;
-    this.#want(state, key, Date.now(), () => this.#readChecks(state, number));
+    const asked = `${state.repository} ${key}`;
+    const reading = this.#asked.get(asked) ?? this.#readAsked(state, key, number).finally(() => { this.#asked.delete(asked); });
+    this.#asked.set(asked, reading);
+    return reading;
+  }
+
+  async #readAsked(state: RepoState, key: string, number: number): Promise<void> {
+    if (state.failures.get(key)?.spreadOut) state.failures.delete(key);
+    if (this.#stopped || this.#refusedUntil() > Date.now() || state.failures.has(key)) return;
+    this.#want(state, key, Date.now(), () => this.#readChecks(state, number, true));
     await this.#nextRun();
   }
 
@@ -887,7 +887,7 @@ export class GitHubStateReader {
       const count = (previous?.count ?? 0) + 1;
       const message = messageOf(error);
       const retryAt = Math.max(untilOf(error) ?? Date.now() + backoff(count), Date.now() + SECOND);
-      state.failures.set(key, { count, message, retryAt, noAnswer: isNoAnswer(error) });
+      state.failures.set(key, { count, message, retryAt, noAnswer: isNoAnswer(error), spreadOut: error instanceof SpreadOut });
       if (key === 'list' && !(error instanceof ReadPostponed)) this.#failed(state, message);
       if (previous?.message !== message && !(error instanceof ReadPostponed) && !isNoAnswer(error)) console.warn(`[github-state] ${state.repository}: ${key} read failed: ${message}`);
       if (!state.tasks.has(key)) state.tasks.set(key, { at: retryAt, run: task.run });
@@ -895,10 +895,10 @@ export class GitHubStateReader {
   }
 
   /** Send one request, and count it. The schedule runs one at a time. */
-  async #request<T>(request: Omit<GitHubRestRequest, 'caller'>): Promise<GitHubRestResult<T>> {
+  async #request<T>(request: Omit<GitHubRestRequest, 'caller'>, asked = false): Promise<GitHubRestResult<T>> {
     const startupEnds = this.#startedAt + STARTUP_MS;
-    if (Date.now() < startupEnds) {
-      if (this.#startupReads >= STARTUP_READS) throw new ReadPostponed('the first reads after a start are spread out', startupEnds);
+    if (!asked && Date.now() < startupEnds) {
+      if (this.#startupReads >= STARTUP_READS) throw new SpreadOut('the first reads after a start are spread out', startupEnds);
       this.#startupReads += 1;
     }
     // Finding the pool and a new installation token are requests too, and name no caller of their own.
@@ -959,7 +959,7 @@ export class GitHubStateReader {
     this.#touch(repository);
   }
 
-  async #readChecks(state: RepoState, number: number): Promise<void> {
+  async #readChecks(state: RepoState, number: number, asked = false): Promise<void> {
     const { repository } = state;
     const { store } = this.#deps;
     const record = store.getPrByNumber(repository, number);
@@ -981,7 +981,7 @@ export class GitHubStateReader {
       this.#touch(repository);
     }
     const startedAt = Date.now();
-    const { commit, ...read } = await readCommitChecks(repository, sha, (request) => this.#request(request), { statuses });
+    const { commit, ...read } = await readCommitChecks(repository, sha, (request) => this.#request(request, asked), { statuses });
     store.applyChecksRead(repository, sha, read, startedAt);
     commit();
     const same = unchanged && JSON.stringify(store.checkRows(record)) === JSON.stringify(before);
