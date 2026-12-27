@@ -148,6 +148,7 @@
       "description": "No GitHub workflow calls bun install or npm ci directly, or downloads a tool without a cache, a retry and a checksum (tests/unit/scripts/workflow-installs.test.ts and workflow-downloads.test.ts)",
       "paths": [
         ".github/**",
+        ".bun-version",
         "tests/unit/scripts/workflow-installs.test.ts",
         "tests/unit/scripts/workflow-downloads.test.ts"
       ],

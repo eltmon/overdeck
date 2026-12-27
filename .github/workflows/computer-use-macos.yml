@@ -13,6 +13,7 @@ on:
       - 'scripts/build-computer-macos.mjs'
       - 'scripts/ci/macos-helper-smoke.ts'
       - 'src/lib/computer-use/**'
+      - '.bun-version'
       - '.github/workflows/computer-use-macos.yml'
   pull_request:
     paths:
@@ -20,6 +21,7 @@ on:
       - 'scripts/build-computer-macos.mjs'
       - 'scripts/ci/macos-helper-smoke.ts'
       - 'src/lib/computer-use/**'
+      - '.bun-version'
       - '.github/workflows/computer-use-macos.yml'
   workflow_dispatch:
 
@@ -80,7 +82,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: node scripts/ci/install-deps.mjs bun

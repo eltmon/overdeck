@@ -176,6 +176,13 @@ curl -fsSL https://github.com/BurntSushi/ripgrep/releases/download/<version>/rip
 
 Both are part of the cache key, so the next run downloads the new archive.
 
+**Raise the Bun version.** Change `.bun-version`; it holds one exact version,
+and every `oven-sh/setup-bun` reads it (`bun-version-file: .bun-version`). With
+an exact version the action takes Bun from its cache. With `latest` it uses no
+cache and asks the GitHub API for the list of tags in every job. A pull request
+that changes the file runs every workflow that uses Bun and runs on pull
+requests.
+
 `tests/unit/scripts/workflow-downloads.test.ts` reads the `run:` text of every
 workflow and action, and fails for any other `curl`, `wget`,
 `Invoke-WebRequest`, `gh release download`, `playwright install`, `pip install`,

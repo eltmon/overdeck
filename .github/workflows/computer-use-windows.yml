@@ -25,11 +25,13 @@ on:
     paths:
       - native/computer-use-windows/**
       - src/lib/computer-use/**
+      - .bun-version
       - .github/workflows/computer-use-windows.yml
   pull_request:
     paths:
       - native/computer-use-windows/**
       - src/lib/computer-use/**
+      - .bun-version
       - .github/workflows/computer-use-windows.yml
 
 permissions:
@@ -122,7 +124,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: node scripts/ci/install-deps.mjs bun

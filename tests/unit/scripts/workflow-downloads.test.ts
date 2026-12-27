@@ -14,7 +14,7 @@ import { parse } from 'yaml';
 
 const root = join(import.meta.dirname, '..', '..', '..');
 interface Step { id?: string; name?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
-interface Doc { jobs?: Record<string, { steps?: Step[] }>; runs?: { steps?: Step[] } }
+interface Doc { on?: Record<string, { paths?: string[] } | null>; jobs?: Record<string, { steps?: Step[] }>; runs?: { steps?: Step[] } }
 interface Download { file: string; job: string; line: string }
 
 const DOWNLOAD = new RegExp([
@@ -98,6 +98,38 @@ describe('every download in a workflow or an action follows the rule', () => {
 
   it('reports an exception that no line needs', () => {
     expect(offenses([], [{ file: 'a.yml', job: 'b', line: 'curl x' }])).toEqual([expect.stringContaining('a.yml: job "b"')]);
+  });
+});
+
+/** What keeps setup-bun from its cache, or a pull request that raises Bun from its workflows. */
+export function bunOffenses(doc: Doc, file: string): string[] {
+  const steps = Object.entries(doc.jobs ?? {}).flatMap(([job, { steps: list }]) => (list ?? []).filter(({ uses }) => uses?.startsWith('oven-sh/setup-bun@')).map((entry) => ({ job, with: entry.with })));
+  const paths = doc.on?.pull_request?.paths;
+  return [
+    ...steps.filter((entry) => entry.with?.['bun-version-file'] !== '.bun-version' || 'bun-version' in entry.with)
+      .map(({ job }) => `${file}: job "${job}": setup-bun must read bun-version-file: .bun-version and name no version itself`),
+    ...(steps.length && paths && !paths.includes('.bun-version') ? [`${file}: the paths of pull_request lack .bun-version`] : []),
+  ];
+}
+
+describe('Bun is pinned in .bun-version, so setup-bun takes it from its cache', () => {
+  it('names an exact version', () => {
+    expect(readFileSync(join(root, '.bun-version'), 'utf8')).toMatch(/^\d+\.\d+\.\d+\n$/);
+  });
+
+  it('is read by every setup-bun, and starts the workflows that use it', () => {
+    expect(files.flatMap(({ file, doc }) => bunOffenses(doc, file))).toEqual([]);
+    const filters = parse(String(files.find(({ file }) => file.endsWith('/ci.yml'))!.doc.jobs!.integrations!.steps!.find(({ id }) => id === 'f')!.with!.filters)) as Record<string, string[]>;
+    expect(Object.keys(filters).filter((name) => filters[name]!.includes('.bun-version'))).toEqual(['mobile', 'install']);
+  });
+
+  it.each([{ 'bun-version': 'latest' }, { 'bun-version': '1.5.0', 'bun-version-file': '.bun-version' }, undefined])('refuses setup-bun with %j', (inputs) => {
+    expect(bunOffenses({ jobs: { build: { steps: [{ uses: 'oven-sh/setup-bun@v2', with: inputs }] } } }, 'new.yml')).toEqual([expect.stringContaining('new.yml: job "build"')]);
+  });
+
+  it('refuses a path list without the file', () => {
+    const steps = [{ uses: 'oven-sh/setup-bun@v2', with: { 'bun-version-file': '.bun-version' } }];
+    expect(bunOffenses({ on: { pull_request: { paths: ['bun.lock'] } }, jobs: { build: { steps } } }, 'new.yml')).toEqual([expect.stringContaining('lack .bun-version')]);
   });
 });
 
