@@ -3,7 +3,10 @@
  * Each event's payload already carries the new state. Pure apart from the
  * writes on `sink`.
  */
+import { parseUatVerdict } from '../cloister/uat-verdict-marker.js';
+import { parseVerdictMarker } from '../cloister/verdict-marker.js';
 import { noteIssueEvent, type EventIssue } from './issue-events.js';
+import { notePrEvent } from './pr-events.js';
 import { checkRunFromRest, factsFromRest, type RestCheckRun, type RestPullRequest } from './types.js';
 import type { GitHubStateStore } from './store.js';
 
@@ -55,6 +58,10 @@ export interface GitHubStatePayload {
   workflow_run?: SuitePayload & { name?: string; path?: string; event?: string; check_suite_id?: number; html_url?: string };
   /** `issues` and `issue_comment` events. */
   issue?: { number?: number; updated_at?: string; pull_request?: unknown; [field: string]: unknown };
+  /** `issue_comment` and `pull_request_review` events, and what an `edited` one changed. */
+  comment?: { body?: string | null };
+  review?: { state?: string; body?: string | null };
+  changes?: { body?: { from?: string }; base?: unknown };
   /** `status` event. */
   sha?: string;
   state?: string;
@@ -72,10 +79,26 @@ export const isIssueGone = (event: string, action: string | undefined): boolean 
 
 /** After these a `mergeable: null` means GitHub is computing it; on any other action it says nothing. */
 const MERGEABILITY_ACTIONS = new Set(['opened', 'reopened', 'synchronize', 'edited', 'ready_for_review']);
+const PR_EVENTS = new Set(['pull_request', 'pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread', 'issue_comment']);
 const REVIEW_ACTIONS = new Set(['opened', 'reopened', 'synchronize', 'ready_for_review']);
 
 function times(suite: SuitePayload): Pick<SuiteFacts, 'createdAt' | 'updatedAt'> {
   return { ...(suite.created_at ? { createdAt: suite.created_at } : {}), ...(suite.updated_at ? { updatedAt: suite.updated_at } : {}) };
+}
+
+const carriesVerdict = (...bodies: Array<string | null | undefined>): boolean =>
+  bodies.some((body) => parseVerdictMarker(body) !== null || parseUatVerdict(body) !== null);
+
+/** PAN-7575: which change of a pull request this event explains, and whether another verdict may stand on it now. */
+function noteWhatChanged(event: string, repository: string, payload: GitHubStatePayload, now: number): void {
+  const { action, pull_request: pr, issue, comment, review, changes } = payload;
+  const [number, updatedAt] = event === 'issue_comment' ? [issue?.pull_request === undefined ? undefined : issue.number, issue?.updated_at] : [pr?.number, pr?.updated_at];
+  if (number === undefined || !updatedAt) return;
+  const isNew = event === 'pull_request' && (action === 'opened' || action === 'synchronize');
+  const touchesVerdict = event === 'pull_request' ? action === 'reopened' || changes?.base !== undefined
+    : event === 'pull_request_review' ? action !== 'submitted' || review?.state?.toLowerCase() !== 'commented' || carriesVerdict(review.body)
+      : event === 'issue_comment' && carriesVerdict(comment?.body, changes?.body?.from);
+  notePrEvent(repository, number, { updatedAt, touchesVerdict, ...(isNew ? { newHead: pr?.head?.sha } : {}) }, now);
 }
 
 function reducePullRequest(repository: string, payload: GitHubStatePayload, sink: GitHubStateSink, now: number): void {
@@ -102,6 +125,8 @@ export function reduceGitHubWebhook(event: string, payload: GitHubStatePayload, 
   const repository = payload.repository?.full_name;
   if (!repository) return;
   const ciBranch = sink.ciBranch(repository);
+  // Before the change is announced: whoever hears of it asks what the event said.
+  if (PR_EVENTS.has(event)) noteWhatChanged(event, repository, payload, now);
   switch (event) {
     case 'pull_request':
       reducePullRequest(repository, payload, sink, now);

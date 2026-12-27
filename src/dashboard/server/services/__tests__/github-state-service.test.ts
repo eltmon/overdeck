@@ -24,6 +24,7 @@ import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import type { GitHubReaderMode } from '../../../../lib/github-state/config.js';
 import { issuesSaidSince, resetIssueEventsForTests } from '../../../../lib/github-state/issue-events.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { resetPrEventsForTests, verdictStands } from '../../../../lib/github-state/pr-events.js';
 import type { SavedState } from '../../../../lib/github-state/saved.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { FIRST_ANSWER_WAIT_MS, firstAnswer, holdForFirstAnswer } from '../../../../lib/network/first-answer.js';
@@ -197,26 +198,28 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(githubStateSource()).not.toBe(serving);
   });
 
-  it('after a time without network, what events said about tickets explains nothing (PAN-7574)', async () => {
+  it('after a time without network, what events said explains nothing (PAN-7574, PAN-7575)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     resetIssueEventsForTests();
+    resetPrEventsForTests();
     await started();
     await vi.advanceTimersByTimeAsync(MINUTE);
     const readAt = Date.now();
     const updated_at = new Date(readAt).toISOString();
     noteGitHubWebhook('issues', { action: 'labeled', repository, issue: { number: 1, updated_at } } as never);
-    const explained = () => issuesSaidSince('o/r', updated_at, readAt) !== null;
-    expect(explained()).toBe(true);
+    noteGitHubWebhook('pull_request', { action: 'labeled', repository, pull_request: { ...pullRequest, updated_at } } as never);
+    const explained = () => [issuesSaidSince('o/r', updated_at, readAt) !== null, verdictStands('o/r', 8, updated_at, readAt)];
+    expect(explained()).toEqual([true, true]);
     // Any request notices it: the dashboard, a page or an agent.
     const ask = () => networkCall({ host: 'api.github.com', lane: 'foreground' }, async () => {
       if (github.down) throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
     }).catch(() => undefined);
     github.down = true;
     for (let i = 0; i < 3; i += 1) await ask();
-    expect(explained()).toBe(true);
+    expect(explained()).toEqual([true, true]);
     github.down = false;
     for (let i = 0; i < 6; i += 1) { await vi.advanceTimersByTimeAsync(MINUTE); await ask(); }
-    expect(explained()).toBe(false);
+    expect(explained()).toEqual([false, false]);
   });
 
   it('a comment on a known pull request reaches the pages, with the same version', async () => {
