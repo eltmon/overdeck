@@ -1,0 +1,55 @@
+{
+  "version": "1",
+  "issueId": "PAN-7646",
+  "created": "2026-12-27T19:16:11Z",
+  "updated": "2026-12-27T19:16:11Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "None is not kept at all, in place of a mark that moves with the default branch: it costs one request after a start and cannot be wrong.",
+      "recordedAt": "2026-12-27T19:16:11Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The test goes over 20 with two more causes.",
+      "mitigation": "It had 17. If it does, the causes go to the Flywheel before a pull request."
+    }
+  ],
+  "items": {
+    "found": {
+      "status": "pending"
+    },
+    "found.ac1": {
+      "status": "pending"
+    },
+    "found.ac2": {
+      "status": "pending"
+    },
+    "shown": {
+      "status": "pending"
+    },
+    "shown.ac1": {
+      "status": "pending"
+    },
+    "shown.ac2": {
+      "status": "pending"
+    },
+    "shown.ac3": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
