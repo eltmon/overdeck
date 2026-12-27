@@ -309,3 +309,22 @@ describe('older rows of a bounded Claude conversation', () => {
     expect(bytesRead()).toBeLessThan(size / 3);
   });
 });
+
+describe('advisor calls and cache-write durations (PAN-7459)', () => {
+  const fixture = join(import.meta.dirname, '../../../../../lib/costs/__tests__/fixtures/claude/advisor-session.jsonl');
+
+  it('counts advisor calls and 1-hour cache writes in the cost and tokens, not in the context usage', async () => {
+    const { result } = await readClaudeTranscript(fixture);
+    expect(result.totalCost).toBeCloseTo(2.8061, 4);
+    // 1,121,688 tokens of the 7 requests and 154,418 of the advisor call.
+    expect(result.totalTokens).toBe(1_121_688 + 148_425 + 5_993);
+    expect(result.latestAssistantUsage).toEqual({
+      lastInputTokens: 2,
+      lastCacheReadTokens: 149_264,
+      lastCacheCreationTokens: 916,
+      maxObservedInputTokens: 4 + 292_912 + 3_543,
+      lastModel: 'claude-opus-5-6',
+      lastTimestamp: '2026-12-23T08:55:50.344Z',
+    });
+  });
+});

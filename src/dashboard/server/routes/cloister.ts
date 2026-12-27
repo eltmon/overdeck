@@ -30,6 +30,7 @@ import {
 } from '../../../lib/cloister/close-out-settings.js';
 import { cleanupClosedIssueWorkspaces, collectClosedIssueWorkspaces } from '../../../lib/workspaces/closed-issue-workspaces.js';
 import { emergencyBrake } from '../../../lib/cloister/concurrency.js';
+import { refreshMergedIssueStates } from '../services/issue-pr-refresh.js';
 import { saveAgentStateAndEmitEventProgram } from '../services/agent-projection.js';
 import { getAgentState } from '../../../lib/agents.js';
 import { httpHandler } from './http-handler.js';
@@ -274,6 +275,7 @@ const putCloisterCloseOutRoute = HttpRouter.add(
         try {
           const settings = await writeCloseOutSetting(key, value);
           const reload = reloadDurableCloisterConfig();
+          if (key === 'auto' || key === 'auto_delay_minutes') refreshMergedIssueStates();
           return jsonResponse({ settings, reloaded: reload.accepted });
         } catch (err) {
           if (err instanceof CloseOutSettingsError) {

@@ -248,6 +248,21 @@ The sequencer writes its JSON to `sequenceResultPath(projectRoot)` (`src/lib/bac
 
 The commit and push happen only when `decideProjectArtifactCommit` (`src/lib/overdeck/project-artifact-policy.ts`, PAN-6945) allows it; otherwise the command prints `Backlog sequence saved in …; not committed: …` to stderr and `sequence.md` stays as the only record of the write.
 
+**When both sides changed (PAN-4166).** The push replays the local commits onto the upstream tip. If one conflicts, `pushPlanArtifacts` combines both sides by content into one commit instead (`src/lib/overdeck/plan-files-combine.ts`):
+
+- **`sequence.md`** (`sequence-combine.ts`): the ranking with the newer date wins as a whole. What the operator set is merged on its own against the common base: dependencies (added, dismissed or removed), zones, zone entries, `gate` and `planning`. The side that changed a value wins. If both sides changed it differently, or the dependencies of both form a circle, nothing is pushed and the message names it. If the newer ranking no longer has the issue, the setting is left out and a warning says so. If both rank an issue for the first time with a different `gate` or `planning`, the newer ranking counts, and a warning says so: the sequencer sets these values too.
+- **An order book** is merged by entry against the common base. Entries that either side added stay, and a removal on one side counts. If two entries of a lane then have the same number, the lane is numbered again. If both sides changed the same entry or field differently, nothing is pushed and the message names it.
+- **`index.json`** is built from the merged books and keeps the local queue order.
+- If the local commits also change any other file, for example a spec, nothing is combined and nothing is pushed, also when that file does not conflict.
+
+Local commits also reach upstream under another sha, for example when a branch that started from local `main` is squash-merged. Then git's merge base is too old, and an entry that was removed since would look like a new one. So each value is also compared with what the two sides had since the base (`decide`, `src/lib/overdeck/combine-values.ts`): if upstream has a value that the local side had and changed again, the local decision is the later one, and the other way round.
+
+Before the push, the old local tip is kept under `refs/overdeck/plan-backup/<time>` (the newest 10 stay). To read one: `git show <ref>:.pan/backlog/sequence.md`. A verb combines at most 20 local commits, none older than a day. A larger drift is `held`: nothing is pushed or moved, and the Activity feed says so once a day. `pushPlanArtifacts(planHome, { byPerson: true })` combines it anyway; only code that acts for a person may pass that. Nothing is ever force-pushed.
+
+If the combined push lands but local `main` cannot move onto it (an uncommitted change is in the way), `refs/overdeck/plan-combined/<branch>` remembers what was pushed. The next combine starts from there, so an entry removed since then stays removed.
+
+**To repair a held drift by hand:** merge the upstream branch into the local one, combine the files by the rules above, and push. Compare the operator settings in the JSON block of both `sequence.md` versions, not only the ranking.
+
 ## Gate mapping
 
 The sequence file keeps the legacy `NodeGate` spelling for backward compatibility; the pickup vocabulary is normalized on read (X-3):

@@ -13,7 +13,7 @@
 
 import { Cause, Effect, Layer, Queue, Context, Stream } from 'effect';
 import { homedir } from 'node:os';
-import { PanRpcError, TerminalOutput } from '@overdeck/contracts';
+import { isTerminalHandle, PanRpcError, terminalHandle, TerminalOutput, type BackendPane } from '@overdeck/contracts';
 import { buildTmuxArgs, resizeWindow, sessionExists } from '../../../lib/tmux.js';
 import { buildChildEnvWithoutTmux } from '../../../lib/child-env.js';
 import { findHerdrAgent, probeHerdrAgentLiveness, type HerdrLivenessProbe } from '../../../lib/terminal-backends/herdr.js';
@@ -226,7 +226,9 @@ export type TerminalAttachTarget =
   | { readonly kind: 'tmux' }
   | { readonly kind: 'missing' }
   /** Herdr did not answer, so whether the session exists is unknown (PAN-7053). */
-  | { readonly kind: 'backend-down' };
+  | { readonly kind: 'backend-down' }
+  /** The name is a Herdr terminal handle that no live pane carries (PAN-7454). */
+  | { readonly kind: 'stale-handle' };
 
 export interface TerminalAttachTargetDeps {
   readonly resolveHerdr: (sessionName: string) => Promise<string | null>;
@@ -236,6 +238,8 @@ export interface TerminalAttachTargetDeps {
   readonly waitForRespawn: (sessionName: string, timeoutMs: number) => Promise<boolean>;
   /** True when the configured backend cannot say whether the session exists. */
   readonly backendDown: (sessionName: string) => Promise<boolean>;
+  /** The agent whose live pane carries this Herdr handle, or null. */
+  readonly agentForHandle: (handle: string) => Promise<string | null>;
   readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -248,6 +252,29 @@ export async function herdrGaveNoAnswer(
   } = { backendName: hostTerminalBackendName, probe: (name) => probeHerdrAgentLiveness(name) },
 ): Promise<boolean> {
   return (await deps.backendName()) === 'herdr' && (await deps.probe(sessionName)).kind === 'indeterminate';
+}
+
+/** The agent of the live pane that carries this handle (PAN-7454). */
+export function agentForTerminalHandle(handle: string, panes: readonly BackendPane[]): string | null {
+  const wanted = terminalHandle(handle);
+  return panes.find((pane) => pane.state !== 'exited' && pane.terminalId === wanted && pane.agentId)?.agentId ?? null;
+}
+
+/**
+ * A saved tab or bookmark can still name a Herdr handle (PAN-7454). It attaches
+ * through the agent that owns the handle now. An inventory that Herdr could not
+ * fill lists no pane or old ones, so "gone" is said only while Herdr answers.
+ */
+async function resolveHandleTarget(handle: string, deps: TerminalAttachTargetDeps): Promise<TerminalAttachTarget> {
+  let agentId: string | null;
+  try {
+    agentId = await deps.agentForHandle(handle);
+  } catch {
+    return { kind: 'backend-down' };
+  }
+  const terminalId = agentId ? await deps.resolveHerdr(agentId) : null;
+  if (terminalId) return { kind: 'herdr', terminalId };
+  return { kind: (await deps.backendDown(agentId ?? handle)) ? 'backend-down' : 'stale-handle' };
 }
 
 /**
@@ -266,6 +293,7 @@ export async function resolveTerminalAttachTarget(
   respawnWaitMs: number,
   deps: TerminalAttachTargetDeps,
 ): Promise<TerminalAttachTarget> {
+  if (isTerminalHandle(sessionName)) return resolveHandleTarget(sessionName, deps);
   const initial = await deps.resolveHerdr(sessionName);
   if (initial) return { kind: 'herdr', terminalId: initial };
   if ((await deps.listTmuxSessions()).includes(sessionName)) return { kind: 'tmux' };

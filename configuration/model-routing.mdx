@@ -165,6 +165,9 @@ A disabled provider does not reroute a role: the agent still launches on the
 model you configured, and `pan doctor` flags a crew model, or `roles.work.model`
 when tiered execution is off, whose provider is not enabled.
 
+Google models run only on `antigravity`. Any other explicit pick or saved
+provider default is refused with the reason, and nothing falls back.
+
 If the chosen harness is denied by policy for the model, an explicit pick
 fails loudly. A provider-default pick falls back to `claude-code` only for
 models native to `claude-code`, and otherwise fails the same way.

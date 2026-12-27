@@ -222,6 +222,13 @@ describe('settings secret masking (PAN-5695)', () => {
       expect(res.json.conflicts[0].userValue).toMatch(/^\u2022{8}/);
     });
 
+    it('answers for a Gemini model, which needs no provider env on Antigravity (PAN-7431)', async () => {
+      conflictsMock.mockReturnValue(Effect.succeed([]));
+      const res = await call('POST', '/api/settings/provider-env-conflicts', { model: 'gemini-4-argon' }, credentialHeaders);
+      expect(res.status).toBe(200);
+      expect(conflictsMock).toHaveBeenCalledWith({});
+    });
+
     it('refuses with no credential and calls detectProviderEnvConflicts never', async () => {
       conflictsMock.mockReturnValue(Effect.succeed([]));
       const res = await call('POST', '/api/settings/provider-env-conflicts', { model: 'claude-sonnet-5-5' });

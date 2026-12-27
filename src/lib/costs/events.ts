@@ -54,6 +54,18 @@ export interface CostEvent {
   /** Which account served the request (PAN-6056, `costs/account-key.ts`); absent on legacy rows. */
   accountKey?: string;
 
+  /** The part of `cacheWrite` written for 1 hour (PAN-7459); absent when the duration is unknown. */
+  cacheWrite1h?: number;
+
+  /** What the model received in the request's last step (PAN-7459); main Claude transcripts only. */
+  contextTokens?: number;
+
+  /** PAN-7459: this line only adds cost to requests recorded earlier; it is not a request. */
+  correction?: 'cache-ttl';
+
+  /** On a correction: cache-write tokens of the corrected requests whose duration is now known. */
+  cacheWriteKnown?: number;
+
   /** Set when the model had no price row at record time and `cost` is 0 (PAN-6056). */
   warnings?: Array<{ type: 'unpriced-model'; provider: string | null; model: string; reason: string }>;
 }

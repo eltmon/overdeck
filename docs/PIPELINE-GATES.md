@@ -602,6 +602,11 @@ main's CI treat a commit without a decisive run as "keep looking," not
   branch head. It falls back to the branch head when the project has no such
   workflow. Both the REST fill (`overdeck/project-ci-fill.ts`) and the
   `check_suite` webhook (`webhook-handlers.ts`) verify against this CI head.
+  The fill asks once per commit whether the workflow is missing. After a
+  restart the record is empty until the first fill, 2 minutes after the start.
+  The fill puts back what was kept while the local GitHub state still names the
+  same commit and the same result, and reads only the projects where it does
+  not (PAN-7437, [GITHUB-STATE.md](GITHUB-STATE.md)).
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
   in-progress and `cancelled` runs), and the deploy rule is
@@ -4009,7 +4014,8 @@ Lines from different processes interleave in arrival order. The pool is
 the identity spent: `user` (the `gh` CLI token), `pat` (`GITHUB_TOKEN`) or
 `app` (GitHub App installation tokens). Readers aggregate the last 60
 minutes from the current and previous hour files; files older than 3 hours
-are deleted on the hour rollover. The dashboard, the deacon child, CLI
+are deleted on the hour rollover. What each dashboard start sent
+is kept apart, in `starts.jsonl` beside them ([GITHUB-STATE.md](GITHUB-STATE.md#the-budget)). The dashboard, the deacon child, CLI
 processes and the agent
 `gh` shim (beside the agent git guard; conversations get it beside a trailer-only `git` shim, PAN-5281), which
 counts every call and, for agent panes and the Flywheel conversation, refuses
@@ -4081,9 +4087,8 @@ failures, and the closed-issue reaper treats the issue as not closed.
 **Wasted calls removed.**
 
 - A project with no resolvable tracker (no `tracker`, `rally_project`, `github_repo`, `issue_prefix` or `gitlab_repo`) is skipped by every membership refresh, logged once per `projects.yaml` mtime, and listed by `pan doctor` as a warn row.
-- A 404 from a GitHub App issue listing marks the repo App-not-installed for 6 hours (`repo-notes.json`); its issues are listed through the `gh` user token meanwhile.
 - A minted App installation token is reused until 5 minutes before it expires.
-- Boot-warm refreshes are staggered over 60 seconds and periodic convergence over 4 minutes, one project per refresh batch; the first CI refill runs at boot + 2 minutes.
+- After a start the gathers wait for the first pulse, at most 10 seconds; then the projects with live agents are gathered together and the others one at a time (PAN-7442). Periodic convergence is staggered over 4 minutes, one project per refresh batch; the first CI refill runs at boot + 2 minutes.
 - The close-out merged-PR lookup (`isSquashMergedViaPr`) runs through `runGh` instead of a raw unmetered exec, and a "not merged" answer for a `(project, branch, tip SHA)` is cached for one hour so the deacon's 60-second closed-issue reaper does not re-ask GitHub every tick for a still-unmerged branch (PAN-4291).
 - The closed-issue reaper's passive scans (workspace dirs, `agent-<issue>` state dirs, leaked `_devnet` networks) skip an issue whose residue the same deacon process reaped in the last 6 hours (`REAPED_RESIDUE_RECHECK_MS`). Reaping keeps the `agent-<issue>` directory, so without this every closed issue was re-checked against GitHub forever; 400+ of them spent the whole App REST quota. The running-agent loops still check every tick (PAN-5001).
 - The `agent-<issue>` scan first checks for local residue (sessions, workspace folder, Docker objects, feature branches, prunable agent-state entries) from one per-pass snapshot. It skips an issue with none without a tracker read or merge check. In the patrol, Docker teardown runs only when the snapshot shows the stack (or volumes of a proven-merged issue), and a reap that did nothing logs nothing (PAN-6066).
@@ -4091,8 +4096,8 @@ failures, and the closed-issue reaper treats the issue as not closed.
 - A routine run (including the detached reaper pass) that takes longer than `DEACON_LITE_INTERVAL_MS` writes exactly one line to deacon.log: `[deacon-lite] <routine> took <N>s, longer than the 60s patrol interval`. A tick that joins an in-flight patrol whose current routine has run longer than the interval writes `[deacon-lite] patrol still running: <routine> has run <N>s`; a tick that joins a reaper pass running longer than the interval writes `[deacon-lite] reapClosedIssueAgents still running: <N>s` (PAN-6066).
 - `readRepoPullRequests` skips the `gh pr list` call entirely — no exec, no ledger line — for a repo with no git remote or a project with no resolvable tracker.
 - The PR-cache listing is split into an open read and a closed read (PAN-5042): the open read at 30 rows unless the last read returned 30 or more, then 100 (PAN-5261), the closed read at 100 rows — a single combined `gh pr list --state all --limit 100` with `statusCheckRollup` measured an HTTP 504 from GitHub's GraphQL gateway at ~11s on a busy repo. The open read (`readOpenRepoPullRequests`) asks every field; the closed read drops `statusCheckRollup`, `reviewRequests` and `mergeable` — fields only an open PR's status needs. **PAN-5224:** both reads' settled TTLs follow webhook health (see [EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md#webhooks-drive-pr-freshness-pan-5224)) — 5 minutes (open, with an OPEN row) / 15 minutes (idle, no OPEN row) while the Webhook relay health row is `running`, and 30 seconds / 5 minutes otherwise; a listing with an `UNKNOWN` mergeable row on an issue branch stays at 30 seconds. A failed read always retries at 30 seconds. A webhook invalidates a repo's cached and in-flight listings at once — a `pull_request` event invalidates both reads and the membership snapshot, a review/check/status event invalidates only the open read (PAN-5261). A PR number leaving the open set forces one extra closed re-read even inside the idle window, so a PR that just merged or closed is reflected promptly. `readRepoPullRequests` combines both by number, sequentially (closed after open, never in parallel).
-- **Pipeline membership (PAN-5224):** periodic convergence re-gathers a GitHub-tracked project at most every 30 minutes while the Webhook relay runs (5 minutes otherwise, and always for other trackers); any other membership-refresh reason (the review door, `merge.completed`, a `pull_request` open/close/reopen, a tracker state/label change, boot-warm, closed-out) still re-gathers at once. Each gather reuses GraphQL issue-state answers for up to 30 minutes in the dashboard; a tracker change to an issue drops its answer (PAN-5261).
-- **Merged pull request lookup in pipeline membership (PAN-5263):** GitHub is asked about merged PRs per branch name, 50 names per GraphQL call. A gather asks about `feature/<id>` and `strike/<id>` only for an open issue with evidence of work: a branch, an open PR, a spec, or a phase, `ready` or `epic` label. Every open issue is still listed. A branch name seen merged is remembered until the process ends and is not asked about again; "not merged" is never remembered. For `eltmon/overdeck` with 784 open issues this is 2 calls per gather instead of 32. One answer changes: an open issue whose PR merged, and that has no branch, spec or such label left, shows as backlog instead of `post_merge_limbo`, unless the process saw the merge earlier. GitLab projects are not affected: they read the merged list per repository.
+- **Pipeline membership (PAN-5224):** periodic convergence re-gathers a GitHub-tracked project at most every 30 minutes while the Webhook relay runs (5 minutes otherwise, and always for other trackers); any other membership-refresh reason (the review door, `merge.completed`, a `pull_request` open/close/reopen, a tracker state/label change, boot-warm, closed-out) still re-gathers at once. The issues come from one GraphQL question per change (PAN-7442): the first gather that needs an answer asks for every registered repository whose issues changed, and the others find theirs ready ([EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md)). A repository without a change costs no call. Each gather reuses GraphQL issue-state answers for up to 30 minutes in the dashboard; a tracker change to an issue drops its answer (PAN-5261).
+- **Merged pull request lookup in pipeline membership (PAN-5263):** GitHub is asked about merged PRs per branch name, 50 names per GraphQL call. A gather asks about `feature/<id>` and `strike/<id>` only for an open issue with evidence of work: a branch, an open PR, a spec, or a phase, `ready` or `epic` label. Every open issue is still listed. A branch name seen merged is not asked about again. The dashboard also keeps "not merged" over a restart, with the time it was read (PAN-7442). When the default branch moved meanwhile, the 100 newest merged pull requests come with the question about the issues: if they reach back to five minutes before that read, or are all there are, the branches among them become merged and the others stay unmerged; else the unmerged ones are asked for by name again. A process without the local GitHub state never remembers "not merged". For `eltmon/overdeck` with 784 open issues this is 2 calls per gather instead of 32. One answer changes: an open issue whose PR merged, and that has no branch, spec or such label left, shows as backlog instead of `post_merge_limbo`, unless the process saw the merge earlier. GitLab projects are not affected: they read the merged list per repository.
 - `gh pr list`/`gh issue list` calls are priced by the GraphQL pages they actually walk (`priceGhListCall`), weighted by which `--json` fields GitHub joins in, instead of a flat 1 point.
 - A `gh` failure GitHub never saw (bad args, no git remote, `gh` missing) costs 0, not 1; only a failure whose stderr shows GitHub actually answered (an HTTP status or a `GraphQL:` error) still costs 1.
 
@@ -5161,7 +5166,9 @@ running is skipped and logged, never stacked.
         `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
         "Part of #n" never does, and neither does one that merged before
         Overdeck last closed the issue out (its newest `closed-out` label
-        event) or before someone reopened it. A reopen within 5 minutes after
+        event).
+      - Someone reopened the issue after the merge that finished it (kind
+        `reopened`, PAN-7452). A reopen within 5 minutes after
         the label `verifying-on-main` is the post-merge step's own and does
         not count. An issue with registered member projects, or adopted from an
         existing pull request, is exempt: its member set says when it is
@@ -5199,9 +5206,9 @@ running is skipped and logged, never stacked.
       only `issues: read` (see `configuration/github-app.mdx`), and in this
       repository none of 221 such merges closed one.
 
-      The issue gets one `timeline` entry with the reasons and what to do, and
-      the issue page's status line shows it instead of "Wrapping up"
-      (`StatusNarrative.tsx`). Changed reasons post again, and unchanged ones
+      The issue gets one `timeline` entry with the reasons and what to do. The
+      rows and the issue page do not read that entry: they show the outlook
+      below. Changed reasons post again, and unchanged ones
       after 5 days, because the event store keeps an entry for 7. When a later
       pull request finishes the issue, the delay and the deploy check count
       from that merge. A failed read is only logged. The routine
@@ -5216,8 +5223,32 @@ running is skipped and logged, never stacked.
       the issue and the set of missed rows, so the event store's
       idempotency key keeps it to one post across scans and deacon
       restarts, and a different set of misses posts again. A miss or a
-      failure after the gate backs the issue off for 30 minutes, and a scan
-      runs at most 3 close-outs.
+      failure after the gate backs the issue off for 30 minutes, and a miss
+      keeps doing so over a deacon restart while nothing about the issue
+      changed. A scan examines at most 3 issues at GitHub, the least recently
+      examined first, so it also closes at most 3 (PAN-7441).
+    - **Outlook (PAN-7452).** Each look notes what it learned about the issue
+      in `cloister/close-out-outlook.ts`:
+
+      | What the look found | Outlook | Needs a person |
+      |---|---|---|
+      | the `parked` label, a pause of its agent, or row 4 waits | held | no |
+      | the live build lacks the merge (row 8) | not-live | |
+      | the delay runs | scheduled, with the start of the delay | |
+      | holds (**Unfinished issues** above) | held; the short reason is the first of open pull request, reopened, no finishing pull request, open branch | yes, unless a pull request is open, the issue was reopened, or one of the reads failed |
+      | the GitHub issue may not be this ticket, a gate row missed, or a step failed | held | yes |
+      | closed, no project, an unreadable pause, or changed labels | unknown | |
+      | a failed read, an error, a back-off, or the delay is over and the holds are not read yet | the last outlook stays | |
+
+      It is in memory only, so after a start an issue is unknown until it is
+      looked at: in the first pass, or, when nothing is kept of it, in a later
+      one that has room to examine it. The kept reason (`KeptCloseOut`) of a
+      held issue, or of one that missed a gate row, carries its outlook, so
+      that one needs no GitHub read. The deacon child sends each
+      change to the dashboard over the IPC channel of `patrol-done`, as
+      `close-out-outlook`. See "When a merged issue closes" in
+      [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md) for what the
+      dashboard makes of it.
 17. `watchStartableOrderItems` (`cloister/flywheel-startable-watch.ts`,
     PAN-6956) runs right after `watchFlywheelLoop`. It catches a loop that
     keeps ticking but leaves order-book items at "Starts next". It reads the

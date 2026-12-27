@@ -11,6 +11,11 @@ export function formatTokenCount(tokens: number): string {
   return `${Math.round(tokens)}`;
 }
 
+/** Why a cost is a lower bound (PAN-7459): cache writes recorded before Overdeck kept their duration. */
+export function unknownCacheWriteText(tokens: number): string {
+  return `At least this much: ${formatTokenCount(tokens)} cache-write tokens have no recorded duration, so they count at the lower 5-minute price.`;
+}
+
 /** A 0..1 share as a percentage with one decimal under 10 %: 2.1%, 34%. */
 export function formatShare(share: number): string {
   const percent = share * 100;

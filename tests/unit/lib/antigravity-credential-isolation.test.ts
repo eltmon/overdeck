@@ -145,7 +145,7 @@ describe('Antigravity credential isolation (PAN-6434 NFR-1)', () => {
   });
 
   it('the only recorded .gemini path is the CLI keyring marker, reached only through stat or lstat (PAN-6468 D8, ac5)', async () => {
-    await resolveAntigravityCredential(deps(undefined, false, 'test-gemini-key'));
+    await expect(resolveAntigravityCredential(deps(undefined, false, 'test-gemini-key'))).rejects.toThrow('Antigravity needs a Google sign-in.');
     const geminiCalls = recorded.calls.filter((call) => call.path.split(sep).includes('.gemini'));
     expect(geminiCalls.length).toBeGreaterThan(0);
     for (const call of geminiCalls) {

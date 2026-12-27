@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { parseSequenceMd, renderSequenceMd } from '../../../../src/lib/backlog/sequence-io.js';
+import type { SequenceDoc } from '../../../../src/lib/backlog/types.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from'../../../../src/lib/overdeck/plan-artifact-commit.js';
 
 let repo: string;
@@ -215,6 +217,275 @@ describe('pushPlanArtifacts', () => {
     expect(!result.pushed && result.reason).toContain('conflicts');
     expect(originMain()).toBe(before);
     expect(at(home, 'rev-parse', 'HEAD')).toBe(head);
+  });
+
+  describe('when a local commit conflicts with origin (PAN-4166)', () => {
+    const SEQUENCE = '.pan/backlog/sequence.md';
+    const BOOK = '.pan/orders/intake.json';
+    const INDEX = '.pan/orders/index.json';
+    const sequence = (minute: number, planning: 'auto' | 'interactive' = 'auto'): string => renderSequenceMd({
+      version: 2, project: 'overdeck', generatedAt: `2026-12-26T10:${String(minute).padStart(2, '0')}:00.000Z`, model: 'm', pass: 'incremental', openCount: 1, zones: [], edges: [],
+      nodes: [{ issue: 'PAN-1', rank: 1, size: 'M', importance: 'high', score: 50, condition: 'ok', dependsOn: [], zones: [], why: 'Why.', gate: 'auto', planning }],
+    } satisfies SequenceDoc);
+    const item = (issue: string, order: number) => ({
+      issue, lane: 'A', order, prereqs: [], reVerify: false, addedAt: '2026-12-20T00:00:00.000Z', addedBy: 'test',
+    });
+    const commitBook = (cwd: string, updatedAt: string, items: unknown[]): void => {
+      const book = { id: 'intake', name: 'Intake', status: 'ready', settings: { laneAConcurrency: 8, posture: 'open' }, items, createdAt: '2026-12-19T00:00:00.000Z', updatedAt };
+      mkdirSync(join(cwd, '.pan', 'orders'), { recursive: true });
+      writeFileSync(join(cwd, INDEX), `${JSON.stringify([{ id: 'intake', name: 'Intake', status: 'ready', updatedAt }], null, 2)}\n`);
+      writeFileSync(join(cwd, BOOK), `${JSON.stringify(book, null, 2)}\n`);
+      at(cwd, 'add', '--', '.pan/orders');
+      at(cwd, 'commit', '-q', '-m', 'chore(orders): change');
+    };
+    const pushOther = (): void => { at(other, 'push', '-q', 'origin', 'main'); };
+    const onOrigin = (path: string): string => at(origin, 'show', `main:${path}`);
+    const backups = (): string[] => at(home, 'for-each-ref', '--format=%(objectname)', 'refs/overdeck/plan-backup/').split('\n').filter(Boolean);
+    /** Both clones start from a sequence that can be read. */
+    const shareStart = (): void => {
+      commitFile(home, SEQUENCE, sequence(0), 'chore(workspace): backlog sequence');
+      at(home, 'push', '-q', 'origin', 'main');
+      at(other, 'pull', '-q', '--ff-only');
+    };
+    /** `count` superseded versions in home, each of which conflicts with the one that origin got. */
+    const supersede = (count: number): void => {
+      shareStart();
+      commitFile(other, SEQUENCE, sequence(1), 'chore(workspace): backlog sequence');
+      pushOther();
+      for (let minute = 2; minute <= count + 1; minute++) commitFile(home, SEQUENCE, sequence(minute), 'chore(workspace): backlog sequence');
+    };
+
+    it('pushes the newest of 15 superseded sequences as one commit', async () => {
+      supersede(15);
+      const [before, head] = [originMain(), at(home, 'rev-parse', 'HEAD')];
+      writeFileSync(join(home, 'src', 'app.ts'), 'uncommitted\n', 'utf8');
+
+      const result = await pushPlanArtifacts(home);
+
+      expect(result).toMatchObject({ pushed: true, rebased: true });
+      expect(result.pushed && result.warning).toBeFalsy();
+      expect(at(origin, 'rev-list', '--count', `${before}..main`)).toBe('1');
+      expect(onOrigin(SEQUENCE)).toBe(sequence(16).trim());
+      expect(at(home, 'rev-parse', 'HEAD')).toBe(originMain());
+      expect(backups()).toEqual([head]);
+      expect(at(home, 'show', `${head}:${SEQUENCE}`)).toBe(sequence(16).trim());
+      expect(at(home, 'diff', '--name-only')).toBe('src/app.ts');
+    });
+
+    it('keeps an operator setting of either side, and tells the truth when nothing is left to push', async () => {
+      shareStart();
+      const planningOnOrigin = () => { const parsed = parseSequenceMd(onOrigin(SEQUENCE)); return parsed.ok && parsed.doc.nodes[0]?.planning; };
+      commitFile(other, SEQUENCE, sequence(5, 'interactive'), 'chore(workspace): backlog sequence');
+      pushOther();
+      commitFile(home, SEQUENCE, sequence(10), 'chore(workspace): backlog sequence');
+      expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+      expect(planningOnOrigin()).toBe('interactive');
+
+      at(other, 'pull', '-q', '--ff-only');
+      commitFile(other, SEQUENCE, sequence(20, 'interactive'), 'chore(workspace): backlog sequence');
+      pushOther();
+      commitFile(home, SEQUENCE, sequence(15, 'interactive'), 'chore(workspace): backlog sequence');
+      const before = originMain();
+      const result = await pushPlanArtifacts(home);
+      expect(result).toMatchObject({ pushed: false, skipped: true });
+      expect(!result.pushed && result.reason).toBe('origin/main has the newer planning files, so 1 local commit(s) added nothing; moved main onto it');
+      expect(originMain()).toBe(before);
+      expect(at(home, 'rev-parse', 'HEAD')).toBe(before);
+    });
+
+    it('takes a removal after a push that the branch could not follow', async () => {
+      commitFile(home, 'notes.txt', 'one\n', 'chore: note');
+      commitBook(home, '2026-12-20T01:00:00.000Z', [item('PAN-1', 1)]);
+      at(home, 'push', '-q', 'origin', 'main');
+      at(other, 'pull', '-q', '--ff-only');
+      commitFile(other, 'notes.txt', 'two\n', 'chore: note');
+      commitBook(other, '2026-12-20T02:00:00.000Z', [item('PAN-1', 1), item('PAN-2', 2)]);
+      pushOther();
+      writeFileSync(join(home, 'notes.txt'), 'uncommitted\n', 'utf8');
+      commitBook(home, '2026-12-20T03:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2)]);
+      const first = await pushPlanArtifacts(home);
+      expect(first.pushed && first.warning).toContain('could not move main');
+
+      commitBook(home, '2026-12-20T04:00:00.000Z', [item('PAN-1', 1)]);
+      expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+
+      const book = JSON.parse(onOrigin(BOOK)) as { items: Array<{ issue: string }> };
+      expect(book.items.map((entry) => entry.issue)).toEqual(['PAN-1', 'PAN-2']);
+    });
+
+    describe('when origin received earlier local commits under another sha', () => {
+      const issues = (cwd: string): string[] => (JSON.parse(at(cwd, 'show', `main:${BOOK}`)) as { items: Array<{ issue: string }> }).items.map((entry) => entry.issue);
+      /** What a squash merge of a branch that started from local main does. */
+      const squashIntoOrigin = (): void => {
+        at(other, 'fetch', '-q', home, 'main');
+        at(other, 'checkout', '-q', 'FETCH_HEAD', '--', '.');
+        at(other, 'commit', '-q', '-m', 'PAN-9: something else (#9)');
+        pushOther();
+      };
+      const start = (): void => {
+        commitBook(home, '2026-12-20T01:00:00.000Z', [item('PAN-1', 1)]);
+        at(home, 'push', '-q', 'origin', 'main');
+        at(other, 'pull', '-q', '--ff-only');
+      };
+      const addTwo = (): void => {
+        commitBook(home, '2026-12-20T02:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2)]);
+        commitBook(home, '2026-12-20T03:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2), item('PAN-4', 3)]);
+      };
+
+      it('keeps an entry removed that came to origin in a squash merge', async () => {
+        start();
+        addTwo();
+        squashIntoOrigin();
+        commitBook(home, '2026-12-20T04:00:00.000Z', [item('PAN-1', 1), item('PAN-4', 2)]);
+
+        expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+        expect(issues(origin)).toEqual(['PAN-1', 'PAN-4']);
+        expect(issues(home)).toEqual(['PAN-1', 'PAN-4']);
+      });
+
+      it('keeps it removed also when origin added another entry since', async () => {
+        start();
+        addTwo();
+        squashIntoOrigin();
+        commitBook(other, '2026-12-20T05:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2), item('PAN-4', 3), item('PAN-5', 4)]);
+        pushOther();
+        commitBook(home, '2026-12-20T04:00:00.000Z', [item('PAN-1', 1), item('PAN-4', 2)]);
+
+        expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+        expect(issues(origin)).toEqual(['PAN-1', 'PAN-4', 'PAN-5']);
+      });
+
+      it('keeps it removed after a clean replay that the branch could not follow', async () => {
+        commitFile(home, 'notes.txt', 'one\n', 'chore: note');
+        start();
+        commitFile(other, 'notes.txt', 'two\n', 'chore: note');
+        pushOther();
+        writeFileSync(join(home, 'notes.txt'), 'uncommitted\n', 'utf8');
+        commitBook(home, '2026-12-20T02:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2)]);
+        const first = await pushPlanArtifacts(home);
+        expect(first.pushed && first.warning).toContain('could not move main');
+        expect(backups()).toEqual([]);
+        at(other, 'pull', '-q', '--ff-only');
+        commitBook(other, '2026-12-20T03:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2), item('PAN-5', 3)]);
+        pushOther();
+        commitBook(home, '2026-12-20T04:00:00.000Z', [item('PAN-1', 1)]);
+
+        expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+        expect(issues(origin)).toEqual(['PAN-1', 'PAN-5']);
+      });
+
+      it('keeps a withdrawn planning value, and a deleted order book', async () => {
+        shareStart();
+        commitFile(home, SEQUENCE, sequence(1, 'interactive'), 'chore(workspace): backlog sequence');
+        commitBook(home, '2026-12-20T02:00:00.000Z', [item('PAN-1', 1)]);
+        squashIntoOrigin();
+        commitFile(other, SEQUENCE, sequence(2, 'interactive'), 'chore(workspace): backlog sequence');
+        pushOther();
+        commitFile(home, SEQUENCE, sequence(3), 'chore(workspace): backlog sequence');
+        at(home, 'rm', '-q', BOOK);
+        writeFileSync(join(home, INDEX), '[]\n');
+        at(home, 'commit', '-qam', 'chore(orders): delete');
+
+        expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: true });
+        expect(onOrigin(SEQUENCE)).toBe(sequence(3).trim());
+        expect(at(origin, 'ls-tree', '--name-only', 'main', BOOK)).toBe('');
+        expect(JSON.parse(onOrigin(INDEX))).toEqual([]);
+      });
+    });
+
+    it('keeps the entries that both sides added to one order book', async () => {
+      commitBook(home, '2026-12-20T01:00:00.000Z', [item('PAN-1', 1)]);
+      await pushPlanArtifacts(home);
+      at(other, 'pull', '-q', '--ff-only');
+      commitBook(other, '2026-12-20T02:00:00.000Z', [item('PAN-1', 1), item('PAN-2', 2)]);
+      pushOther();
+      commitBook(home, '2026-12-20T03:00:00.000Z', [item('PAN-1', 1), item('PAN-3', 2)]);
+
+      const result = await pushPlanArtifacts(home);
+
+      expect(result).toMatchObject({ pushed: true, rebased: true });
+      const book = JSON.parse(onOrigin(BOOK)) as { items: Array<{ issue: string }>; updatedAt: string };
+      expect(book.items.map((entry) => entry.issue)).toEqual(['PAN-1', 'PAN-3', 'PAN-2']);
+      expect(JSON.parse(onOrigin(INDEX))).toMatchObject([{ id: 'intake', updatedAt: '2026-12-20T03:00:00.000Z' }]);
+    });
+
+    it('pushes nothing when both sides changed the same entry', async () => {
+      commitBook(home, '2026-12-20T01:00:00.000Z', [item('PAN-1', 1)]);
+      await pushPlanArtifacts(home);
+      at(other, 'pull', '-q', '--ff-only');
+      commitBook(other, '2026-12-20T02:00:00.000Z', [{ ...item('PAN-1', 1), lane: 'B' }]);
+      pushOther();
+      commitBook(home, '2026-12-20T03:00:00.000Z', [item('PAN-1', 7)]);
+      const [before, head] = [originMain(), at(home, 'rev-parse', 'HEAD')];
+
+      const result = await pushPlanArtifacts(home);
+
+      expect(result).toMatchObject({ pushed: false, skipped: false });
+      expect(!result.pushed && result.reason).toContain('PAN-1 in order book intake was changed on both sides');
+      expect(originMain()).toBe(before);
+      expect(at(home, 'rev-parse', 'HEAD')).toBe(head);
+      expect(backups()).toEqual([]);
+    });
+
+    it('holds 21 commits for a person, who can then start the repair', async () => {
+      supersede(21);
+      const [before, head] = [originMain(), at(home, 'rev-parse', 'HEAD')];
+
+      const held = await pushPlanArtifacts(home);
+
+      expect(held).toMatchObject({ pushed: false, skipped: false, held: true });
+      expect(!held.pushed && held.reason).toContain('21 commit(s) wait since');
+      expect(!held.pushed && held.reason).toContain('a person must repair main (docs/BACKLOG-SEQUENCING.md');
+      expect(originMain()).toBe(before);
+      expect(at(home, 'rev-parse', 'HEAD')).toBe(head);
+
+      expect(await pushPlanArtifacts(home, { byPerson: true })).toMatchObject({ pushed: true });
+      expect(onOrigin(SEQUENCE)).toBe(sequence(22).trim());
+    });
+
+    it('holds a single commit that is older than a day', async () => {
+      commitFile(other, SEQUENCE, sequence(0), 'chore(workspace): backlog sequence');
+      pushOther();
+      writeFileSync(join(home, SEQUENCE), sequence(1), 'utf8');
+      const date = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
+      execFileSync('git', ['commit', '-qam', 'old'], { cwd: home, env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
+
+      expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: false, held: true });
+    });
+
+    it('names a planning file that it cannot combine', async () => {
+      commitFile(other, '.pan/notes/a.md', 'theirs\n', 'note');
+      pushOther();
+      commitFile(home, '.pan/notes/a.md', 'mine\n', 'note');
+
+      const result = await pushPlanArtifacts(home);
+
+      expect(!result.pushed && result.reason).toContain('the local commits also change .pan/notes/a.md, which is no backlog or order book file');
+    });
+
+    it('refuses a commit outside .pan/ also when a person asks', async () => {
+      const before = originMain();
+      commitFile(home, 'src/app.ts', 'export const local = 1;\n', 'feat: unpushed operator work');
+
+      const result = await pushPlanArtifacts(home, { byPerson: true });
+
+      expect(!result.pushed && result.reason).toContain('src/app.ts');
+      expect(originMain()).toBe(before);
+    });
+
+    it('keeps one backup of a tip whose push is refused again and again', async () => {
+      supersede(2);
+      const hook = join(home, '.git', 'hooks', 'pre-push');
+      writeFileSync(hook, '#!/bin/sh\necho "pre-push refused" >&2\nexit 1\n', 'utf8');
+      chmodSync(hook, 0o755);
+      const head = at(home, 'rev-parse', 'HEAD');
+
+      expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: false });
+      expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: false });
+
+      expect(backups()).toEqual([head]);
+      expect(at(home, 'rev-parse', 'HEAD')).toBe(head);
+    });
   });
 
   it('reports a push the hooks refuse', async () => {

@@ -62,7 +62,7 @@ const MOCK_ISSUE: Issue = {
   source: 'github',
 };
 
-function makeFetchMock(sessionName = 'planning-pan-503', active = true, harness?: string) {
+function makeFetchMock(sessionName = 'planning-pan-503', active = true, harness?: string, availableModels: Record<string, unknown[]> = {}) {
   return vi.fn((url: string | URL | Request) => {
     const urlStr = url.toString();
     if (urlStr.includes('/api/planning/') && urlStr.includes('/status')) {
@@ -81,7 +81,7 @@ function makeFetchMock(sessionName = 'planning-pan-503', active = true, harness?
     if (urlStr.includes('/api/settings/available-models')) {
       return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({}),
+        json: () => Promise.resolve(availableModels),
       } as Response);
     }
     if (urlStr.includes('/api/settings')) {
@@ -222,6 +222,31 @@ describe('PlanDialog — XTerminal rendering', () => {
     await clickPlanAutomatically();
 
     await waitFor(() => expect(startPlanningBody(fetchMock)).toMatchObject({ harness }));
+  });
+
+  it('names no harness without a pick and without a role harness (PAN-7431)', async () => {
+    const fetchMock = makeFetchMock('planning-pan-503', false);
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    renderPlanDialog(true, { ...MOCK_ISSUE, status: 'Todo' });
+    await clickPlanAutomatically();
+
+    await waitFor(() => expect(startPlanningBody(fetchMock)).toMatchObject({ auto: true }));
+    expect(startPlanningBody(fetchMock)).not.toHaveProperty('harness');
+  });
+
+  it('sends Antigravity with a picked Gemini row, over the role harness (PAN-7431)', async () => {
+    const fetchMock = makeFetchMock('planning-pan-503', false, 'claude-code', {
+      google: [{ id: 'gemini-4-argon', name: 'Gemini 4 Argon — Antigravity', costPer1MTokens: 10, harness: 'antigravity' }],
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    renderPlanDialog(true, { ...MOCK_ISSUE, status: 'Todo' });
+    fireEvent.click(await screen.findByRole('button', { name: /claude-opus-4-7/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Gemini 4 Argon — Antigravity/ }));
+    await clickPlanAutomatically();
+
+    await waitFor(() => expect(startPlanningBody(fetchMock)).toMatchObject({ model: 'gemini-4-argon', harness: 'antigravity' }));
   });
 
   it('shows the plan role model from settings as the default model', async () => {

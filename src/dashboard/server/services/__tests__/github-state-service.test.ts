@@ -23,10 +23,10 @@ import { SimulatedGitHub } from '../../../../lib/github-state/__tests__/simulate
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import type { GitHubReaderMode } from '../../../../lib/github-state/config.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
-import { FIRST_PULSE_DELAY_MS } from '../../../../lib/github-state/reader.js';
 import type { SavedState } from '../../../../lib/github-state/saved.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
-import { resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { FIRST_ANSWER_WAIT_MS, firstAnswer, holdForFirstAnswer } from '../../../../lib/network/first-answer.js';
+import { networkCall, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { liveRing, resetCommitRingForTests } from '../github-wait/commit-ring.js';
 import { githubStateSource } from '../github-wait/sources.js';
 import { gitHubLocalStateSnapshot, gitHubReaderStatus, REMOTE_HOLD_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
@@ -88,7 +88,7 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
   it('provides a state that knows nothing before the config is read, and none after the stop', async () => {
     stop = startGitHubStateService({ isPeerDashboard: false }, deps());
     expect(gitHubLocalState()!.openPullRequests('o/r')).toBeNull();
-    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(gitHubLocalState()!.openPullRequests('O/R')?.value).toHaveLength(1);
     stop();
     expect(gitHubLocalState()).toBeNull();
@@ -104,7 +104,7 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     const seen = local.refresh().then(() => local.issuesChangedAt('o/r')?.value);
     await vi.advanceTimersByTimeAsync(1_000);
     readMode('serve');
-    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     // One pulse answers it, well within the 15 seconds the issue poller waits.
     expect(await seen).toBe('2026-12-25T11:00:00Z');
     expect(heard).toHaveBeenCalledWith(['o/r']);
@@ -113,6 +113,52 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     release();
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     expect(github.count(0, Infinity, 'graphql')).toBe(3);
+  });
+
+  it.each([
+    ['the reader is off', { readMode: async () => 'off' }],
+    ['the service cannot start', { readSaved: async () => { throw new Error('disk'); } }],
+    ['there is no tracked repository', { listRepositories: async () => [] }],
+  ] as Array<[string, Partial<GitHubStateServiceDeps>]>)('PAN-7441: automatic reads do not wait when %s', async (_name, over) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    holdForFirstAnswer('api.github.com');
+    const run = vi.fn(async () => 'answer');
+    const call = networkCall({ host: 'api.github.com', lane: 'background' }, run);
+    await started(over);
+    await expect(call).resolves.toBe('answer');
+    expect(github.requests).toEqual([]);
+  });
+
+  it('PAN-7441: a snapshot that waits for the first answer comes with it, or after 10 seconds without', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let answer = (): void => undefined;
+    const graphql: NonNullable<GitHubStateServiceDeps['graphql']> = async (query) => {
+      await new Promise<void>((resolve) => { answer = resolve; });
+      return github.graphql(query);
+    };
+    holdForFirstAnswer('api.github.com');
+    await started({ graphql });
+    const [early, late] = [vi.fn(), vi.fn()];
+    void gitHubLocalStateSnapshot({ first: true }).then(early);
+    await vi.advanceTimersByTimeAsync(FIRST_ANSWER_WAIT_MS - 1);
+    expect(early).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(early.mock.calls[0]![0]).toMatchObject({ waiting: true, repositories: {} });
+    expect(await gitHubLocalStateSnapshot({ first: true })).toMatchObject({ waiting: true });
+    answer();
+    await vi.advanceTimersByTimeAsync(0);
+    void gitHubLocalStateSnapshot({ first: true }).then(late);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late.mock.calls[0]![0]).not.toHaveProperty('waiting');
+    expect(late.mock.calls[0]![0]).toMatchObject({ repositories: { 'o/r': { open: { restored: false } } } });
+  });
+
+  it('PAN-7441: a snapshot asked for before the pulse was answered is one from after it', async () => {
+    holdForFirstAnswer('api.github.com');
+    const snapshot = gitHubLocalStateSnapshot({ first: true });
+    await started();
+    expect(await snapshot).toMatchObject({ repositories: { 'o/r': { open: { restored: false } } } });
+    expect(await snapshot).not.toHaveProperty('waiting');
   });
 
   it('PAN-7396 D: a refresh from before the start settles when the reader is off, and when the dashboard stops', async () => {
@@ -127,13 +173,13 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
   it('serves when the config cannot be read', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await started({ readMode: async () => { throw new Error('bad yaml'); } });
-    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(github.count(0, Infinity, 'graphql')).toBe(1);
   });
 
   it('a webhook reaches waits, readers and events, and CI goes to the ring', async () => {
     await started();
-    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     emitOnly.mockClear();
     const heard = vi.fn();
     const unsubscribe = githubStateSource().onChange('github:o/r', heard);
@@ -174,7 +220,7 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
 
   it('saves what it knows, and the next start shows it before GitHub answers', async () => {
     await started();
-    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     stop();
     await vi.advanceTimersByTimeAsync(0);
     const before = saved['o/r']!;
@@ -189,7 +235,7 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
   it('says how old what it shows from disk is, until GitHub answers', async () => {
     await started();
     expect(gitHubReaderStatus()).not.toHaveProperty('savedAt');
-    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     stop();
     await vi.advanceTimersByTimeAsync(0);
     const before = saved;
@@ -207,7 +253,7 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
 
   it('the snapshot changes its version with each pulse, and its hold ends unless renewed', async () => {
     await started();
-    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     const first = await gitHubLocalStateSnapshot({ hold: ['O/R', 'o/unknown'] });
     expect(await gitHubLocalStateSnapshot()).toEqual(first);
     const from = Date.now();
@@ -224,9 +270,9 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     await started({ listRepositories: async () => names });
     const send = (name: string, event: string, payload: object) => noteGitHubWebhook(event, { repository: { full_name: name }, ...payload } as never);
     let from = 0;
-    // Half an hour to settle, then the hour that counts.
+    // Half an hour to settle, then the hour that counts, which begins after the pulse due then.
     for (let at = 0; at < 180; at += 1) {
-      if (at === 60) from = Date.now();
+      if (at === 60) from = Date.now() + 1;
       const name = names[at % 8]!;
       const sha = `sha-${at}`;
       const row = { id: 1000 + at, name: 'lint', status: 'completed', conclusion: 'success' };
@@ -261,9 +307,18 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     it('applies a partial answer', async () => {
       github.add('o/unreadable', { unreadable: 'Resource not accessible' });
       await started({ graphql, listRepositories: async () => ['o/r', 'o/unreadable'] });
-      await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+      await vi.advanceTimersByTimeAsync(1_000);
       expect(gitHubLocalState()!.openPullRequests('o/r')?.value).toHaveLength(1);
       expect(gitHubLocalState()!.openPullRequests('o/unreadable')).toBeNull();
+    });
+
+    it('PAN-7441: sends the first pulse although automatic reads are held, and lets them go when it was applied', async () => {
+      holdForFirstAnswer('api.github.com');
+      const seen = networkCall({ host: 'api.github.com', lane: 'background' }, async () => gitHubLocalState()!.openPullRequests('o/r')?.value.length);
+      await started({ graphql });
+      await expect(seen).resolves.toBe(1);
+      expect(sizes()).toEqual([1]);
+      expect(firstAnswer('api.github.com')).toBeNull();
     });
 
     it('asks for less after a gateway error', async () => {
@@ -283,7 +338,7 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
         { headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': String(reset), 'x-ratelimit-resource': 'graphql' } },
       ));
       await started({ graphql });
-      await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS);
+      await vi.advanceTimersByTimeAsync(0);
       // The pause is written to disk before the refusal is thrown.
       await eventually(async () => expect((await gitHubLocalStateSnapshot() as { status: { failure: unknown } }).status.failure).not.toBeNull(), { advanceFakeTimers: false });
       await vi.advanceTimersByTimeAsync(19 * MINUTE);

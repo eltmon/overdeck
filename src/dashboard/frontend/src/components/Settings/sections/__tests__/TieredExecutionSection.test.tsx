@@ -496,6 +496,27 @@ describe('TieredExecutionSection', () => {
     expect(onSettingsChange.mock.calls.at(-1)?.[0].tiered_execution.supervisor.subscribe).toBe('all');
   });
 
+  it('offers only antigravity for a Gemini supervisor and saves the harness with the model (PAN-7431)', () => {
+    const onSettingsChange = vi.fn();
+    const settings = (model: string, harness: string) => baseSettings({
+      tiered_execution: { enabled: false, tiers: {}, by_kind: {}, supervisor: { model, harness, subscribe: 'flagged' }, replay_threshold: 0.5 },
+    } as never);
+    const view = render(<TieredExecutionSection formData={settings('claude-haiku-4-5', 'claude-code')} onSettingsChange={onSettingsChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /Standing reviewer/ }));
+    const model = screen.getByLabelText<HTMLSelectElement>('Model');
+    expect([...model.options].map((option) => option.value)).not.toContain('gemini-3.5-flash-lite');
+    fireEvent.change(model, { target: { value: 'gemini-4-argon' } });
+    expect(onSettingsChange.mock.calls.at(-1)?.[0].tiered_execution.supervisor).toMatchObject({ model: 'gemini-4-argon', harness: 'antigravity' });
+
+    view.rerender(<TieredExecutionSection formData={settings('gemini-4-argon', 'antigravity')} onSettingsChange={onSettingsChange} />);
+    const harness = screen.getByLabelText<HTMLSelectElement>('Harness');
+    expect([...harness.options].map((option) => option.text)).toEqual(['auto (antigravity)', 'antigravity']);
+
+    view.rerender(<TieredExecutionSection formData={settings('gemini-4-argon', 'pi')} onSettingsChange={onSettingsChange} />);
+    expect([...harness.options].filter((option) => !option.disabled).map((option) => option.value)).toEqual(['auto', 'antigravity']);
+    expect(harness.selectedOptions[0]?.text).toBe('pi (not allowed)');
+  });
+
   it('shows no inspection-ownership control for the retired owns_inspection setting', () => {
     const onSettingsChange = vi.fn();
     render(<TieredExecutionSection formData={baseSettings({ tiered_execution: {

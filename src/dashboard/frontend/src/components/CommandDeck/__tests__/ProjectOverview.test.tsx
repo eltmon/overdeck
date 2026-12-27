@@ -111,7 +111,7 @@ describe('bucketFeaturePhase', () => {
       agentStatus: 'stopped',
       sessions: [{ type: 'work', presence: 'active' }] as ProjectFeature['sessions'],
     });
-    expectPhase('ship', { stateLabel: 'Merged — Needs Close-Out' });
+    expectPhase('ship', { stateLabel: 'Merged — Close-Out Pending' });
     expectPhase('review', { stateLabel: 'In Review' });
     expectPhase('plan', { hasPlanning: true });
     expectPhase('todo', { agentStatus: 'stopped' });

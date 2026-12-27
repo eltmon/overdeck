@@ -1,5 +1,5 @@
 import { Data, Effect } from 'effect';
-import { isAgentPane, paneAgentKey, type BackendPane } from '@overdeck/contracts';
+import { isAgentPane, paneAgentKey, type BackendPane, type TerminalHandle } from '@overdeck/contracts';
 
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import type { CostEvent } from '../../../../lib/costs/events.js';
@@ -75,7 +75,7 @@ export interface MinimalAgentState {
   role: string;
   model: string;
   /** Herdr terminal handle (PAN-5843): invalidates a cached root pid across a pane restart. */
-  terminalId?: string;
+  terminalId?: TerminalHandle;
 }
 
 /** PAN-6484: the one pane → agent-stats row mapping (listAgentPanes and the Resources snapshot). */
@@ -256,7 +256,7 @@ function pruneIdleAgeMemo(liveAgents: readonly MinimalAgentState[]): void {
 }
 
 /** paneId -> last-resolved shell pid, invalidated when terminalId changes or the pid drops out of the process table. */
-const shellPidCache = new Map<string, { terminalId: string | undefined; shellPid: number }>();
+const shellPidCache = new Map<string, { terminalId: TerminalHandle | undefined; shellPid: number }>();
 
 /** Tests only: drop the Herdr root-pid cache and the idle-age memo between runs. */
 export function resetAgentStatsCachesForTests(): void {

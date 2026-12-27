@@ -24,6 +24,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import type { KnownIssueState } from '../../../lib/cloister/issue-state-index.js';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
+import { addCloseOut } from './close-out-state.js';
 import { beginFullRead, NOT_A_FULL_READ } from './issue-states-known.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
@@ -995,7 +996,7 @@ export class IssueDataService {
       const key = keyOf.get(projectPath)!;
       read.started(key);
       try {
-        const states = await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs });
+        const states = await addCloseOut(await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs }), issues);
         for (const [issueId, state] of states) {
           if ((this.derivedWrittenRun.get(issueId) ?? 0) > run) continue;
           this.derivedWrittenRun.set(issueId, run);
@@ -1038,9 +1039,10 @@ export class IssueDataService {
   /**
    * PAN-7396: open or closed as the rows held now say, without waiting for a
    * tracker. An issue that no poll returns (closed long ago) is unknown at first,
-   * and is read in a batch in the background for the next question.
+   * and is read in a batch in the background for the next question, unless the
+   * caller must not cause a request to a tracker (`heldOnly`, PAN-7462).
    */
-  issueStates(issueIds: readonly string[]): Map<string, KnownIssueState> {
+  issueStates(issueIds: readonly string[], { heldOnly = false }: { heldOnly?: boolean } = {}): Map<string, KnownIssueState> {
     const wanted = new Set(issueIds.map((id) => id.trim().toUpperCase()));
     const states = new Map<string, KnownIssueState>([...wanted].map((id) => [id, 'unknown']));
     const polled = new Set<string>();
@@ -1055,7 +1057,7 @@ export class IssueDataService {
       polled.add(id);
       note(row, id);
     }
-    if (polled.size < wanted.size && this.started) void this.backfillIssues([...wanted].filter((id) => !polled.has(id))).catch(() => {});
+    if (!heldOnly && polled.size < wanted.size && this.started) void this.backfillIssues([...wanted].filter((id) => !polled.has(id))).catch(() => {});
     return states;
   }
 

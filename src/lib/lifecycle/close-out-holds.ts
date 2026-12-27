@@ -7,14 +7,15 @@
  *   links it by a closing reference, or when it is the pull request Overdeck
  *   opened for the issue's plan. "Part of #n" never does, and neither does one
  *   that merged before Overdeck last closed the issue out: the issue is open
- *   again for work that came later. Nor does one that merged before someone
- *   reopened the issue: the reopen says the work is not done (PAN-7265; #243 was
- *   reopened after #1406). The post-merge step also reopens an issue, one that
- *   GitHub closed at the merge; that reopen follows its label
- *   `verifying-on-main` within seconds and does not count (#7201).
+ *   again for work that came later.
  *   An issue with registered member projects, or adopted from an existing pull
  *   request, is exempt: its member set says when it is complete, and the merge
  *   read already waits for every member (PAN-7123).
+ * - `reopened`: a pull request finished the issue, and someone reopened it after
+ *   that merge: the reopen says the work is not done (PAN-7265; #243 was
+ *   reopened after #1406). The post-merge step also reopens an issue, one that
+ *   GitHub closed at the merge; that reopen follows its label
+ *   `verifying-on-main` within seconds and does not count (#7201).
  * - `open-pr`: another pull request of the issue is open, or one that closes it.
  * - `open-branch`: a pushed branch of the issue has commits that no merged pull
  *   request holds. Squash merges leave a merged branch ahead of main for good,
@@ -41,7 +42,7 @@ import { throughGitDoor } from '../network/git-network.js';
 export interface HeldBranch { name: string; sha: string; repoPath: string }
 
 export interface CloseOutHold {
-  kind: 'partial' | 'open-pr' | 'open-branch' | 'unreadable';
+  kind: 'partial' | 'reopened' | 'open-pr' | 'open-branch' | 'unreadable';
   /** One sentence for the operator, naming the pull request or branch. */
   text: string;
   /** Of an `open-branch` hold, for the message to its author (`leftover-branch-notice.ts`). */
@@ -178,7 +179,7 @@ async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[
   if (finishing.some((pr) => reopenedAt === null || Date.parse(pr.mergedAt ?? '') > reopenedAt)) return [];
   if (finishing.length > 0) {
     const numbers = [...new Set(finishing.map((pr) => `#${pr.number}`))].join(', ');
-    return [{ kind: 'partial', text: `${issueId} was reopened after ${numbers} merged, so its work is not done` }];
+    return [{ kind: 'reopened', text: `${issueId} was reopened after ${numbers} merged, so its work is not done` }];
   }
   const named = own.filter(counts).map((pr) => `#${pr.number}`).join(', ');
   return [{

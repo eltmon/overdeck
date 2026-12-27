@@ -5,10 +5,14 @@
  * lane also passes a breaker that holds everything else back, and a patrol
  * comes again every minute: so after a read that GitHub did not answer, no
  * patrol asks again for `DECISION_RETRY_MS`, or until GitHub answers somebody.
+ *
+ * After a start it waits, as background reads do, until it is known what
+ * changed: a decision taken before that rests on old facts (PAN-7441).
  */
 import { hostOutage, hostReachability, onHostReachabilityChange } from '../network/breaker.js';
 import { isNoAnswer } from '../github-quota/no-answer.js';
-import { NetworkPausedError, withNetworkLane } from '../network/network-call.js';
+import { firstAnswer } from '../network/first-answer.js';
+import { NetworkPausedError, untilFirstAnswer, withNetworkLane } from '../network/network-call.js';
 
 const GITHUB_HOST = 'api.github.com';
 export const DECISION_RETRY_MS = 10 * 60_000;
@@ -27,6 +31,8 @@ export async function decisionRead<T>(read: () => Promise<T>): Promise<T> {
     listening = true;
     onHostReachabilityChange((host, reachability) => { if (host === GITHUB_HOST && reachability === 'online') waitUntil = 0; });
   }
+  const first = firstAnswer(GITHUB_HOST);
+  if (first) await untilFirstAnswer(GITHUB_HOST, first);
   const now = Date.now();
   const retryAt = Math.max(waitUntil, hostOutage(GITHUB_HOST)?.retryAt ?? 0);
   if (retryAt > now) throw new NetworkPausedError(GITHUB_HOST, 'offline', retryAt);

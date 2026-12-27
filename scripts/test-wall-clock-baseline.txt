@@ -240,7 +240,6 @@
 1 tests/unit/lib/mcp/relay/cert-manager.test.ts
 1 tests/unit/lib/mcp/relay/relay-loopback.test.ts
 3 tests/unit/lib/overdeck/conversation-forks-through.test.ts
-1 tests/unit/lib/pipeline-membership-app-fallback.test.ts
 1 tests/unit/lib/pipeline-membership-gather.test.ts
 2 tests/unit/lib/projects/create-intent.test.ts
 13 tests/unit/lib/projects/create-perform.test.ts

@@ -175,6 +175,13 @@ describe('GET /api/github/local-state (PAN-7396)', () => {
     expect(localState.mock.calls.slice(2)).toEqual([[{ hold: ['o/r', 'o/s'], refresh: 'o/r' }], [{ hold: [], refresh: true }]]);
   });
 
+  it('PAN-7441: asks to wait for the first answer, and says `waiting` also when nothing changed', async () => {
+    const localState = vi.fn(async () => ({ ...snapshot, waiting: true as const }));
+    expect(await handleLocalState(request({}, 'first=1'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', ...snapshot, waiting: true } });
+    expect(await handleLocalState(request({}, 'first=1&since=3'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', unchanged: true, waiting: true } });
+    expect(localState.mock.calls).toEqual([[{ hold: [], first: true }], [{ hold: [], first: true }]]);
+  });
+
   it('tells an off reader from one that has not started, and refuses agents and bad names', async () => {
     expect(await handleLocalState(request({}), { ...deps, localState: async () => 'off' })).toEqual({ status: 200, body: { mode: 'off' } });
     expect((await handleLocalState(request({}), { ...deps, localState: async () => null })).status).toBe(503);

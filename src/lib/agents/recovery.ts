@@ -12,6 +12,8 @@ import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
+import { GeminiHarnessError } from '../harness-policy.js';
+import { geminiRelaunchRefusal } from './gemini-relaunch-refusal.js';
 import { normalizeModelOverride, requireModelOverride } from '../model-validation.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
 import { resolveRelaunchEffort } from './relaunch-effort.js';
@@ -283,6 +285,12 @@ export async function restartAgent(
     const reason = error instanceof Error ? error.message : String(error);
     logLifecycle(normalizedId, `restartAgent BLOCKED: ${reason}`);
     return { success: false, error: reason };
+  }
+  // PAN-7431: refused before the restart warning and the stop; the text names the way out.
+  const geminiRefusal = geminiRelaunchRefusal(agentState.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), newHarness ?? agentState.harness, effectiveModel);
+  if (geminiRefusal) {
+    logLifecycle(normalizedId, `restartAgent BLOCKED: ${geminiRefusal}`);
+    return { success: false, error: geminiRefusal };
   }
   // PAN-6517: checked before the restart warning and the stop, so a refusal leaves the running agent alone.
   if (isBudgetedWorkAgent(agentState)) {
@@ -581,6 +589,12 @@ export async function recoverAgent(
   // PAN-6517: a refusal throws BudgetPausedError before the pane is closed or relaunched.
   if (isBudgetedWorkAgent({ ...state, role: recoveryRole })) {
     admitWorkLaunch({ issueId: state.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), agentId: normalizedId, workspace: state.workspace, model: state.model });
+  }
+  // PAN-7431: like the budget refusal, thrown before the pane is closed or the recovery is counted.
+  const geminiRefusal = geminiRelaunchRefusal(state.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), normalizeHarness(state.harness ?? null) ?? undefined, state.model);
+  if (geminiRefusal) {
+    logAgentLifecycle(normalizedId, `recoverAgent BLOCKED: ${geminiRefusal}`);
+    throw new GeminiHarnessError(geminiRefusal);
   }
   if (await closeAgentPane(normalizedId)) {
     console.log(`[agents] ${normalizedId} pane was a zombie (${liveness.reason}) — closed it and recovering`);

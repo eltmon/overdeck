@@ -408,7 +408,7 @@ export interface KimiCodeRuntimeOptions {
   readonly overdeckHome?: string;
   readonly kimiHome?: string;
   readonly execCommand?: (command: string) => Promise<{ readonly stdout: string }>;
-  readonly prepareLaunch?: () => Promise<{ readonly binaryPath: string; readonly pathExport: string }>;
+  readonly prepareLaunch?: (model?: string) => Promise<{ readonly binaryPath: string; readonly pathExport: string }>;
   readonly listAgentStates?: () => AgentState[];
   readonly deliverMessage?: (
     agentId: string,
@@ -428,7 +428,7 @@ export class KimiCodeRuntimeSync implements AgentRuntimeSync {
   private readonly overdeckHomeOverride: string | undefined;
   private readonly kimiHomeOverride: string | undefined;
   private readonly execCommand: (command: string) => Promise<{ readonly stdout: string }>;
-  private readonly prepareLaunch: () => Promise<{ readonly binaryPath: string; readonly pathExport: string }>;
+  private readonly prepareLaunch: (model?: string) => Promise<{ readonly binaryPath: string; readonly pathExport: string }>;
   private readonly resolveAgentStates: () => AgentState[];
   private readonly deliverMessage: (
     agentId: string,
@@ -443,7 +443,7 @@ export class KimiCodeRuntimeSync implements AgentRuntimeSync {
     this.overdeckHomeOverride = options.overdeckHome;
     this.kimiHomeOverride = options.kimiHome;
     this.execCommand = options.execCommand ?? (async (command) => execAsync(command));
-    this.prepareLaunch = options.prepareLaunch ?? (() => prepareHarnessLaunch('kimi-code'));
+    this.prepareLaunch = options.prepareLaunch ?? ((model) => prepareHarnessLaunch('kimi-code', { model }));
     this.resolveAgentStates = options.listAgentStates ?? (() => listAgentStates());
     this.deliverMessage = options.deliverMessage ?? ((agentId, message, preparedKimiContext) => (
       deliverAgentMessage(agentId, message, 'runtime:kimi-code', undefined, { preparedKimiContext })
@@ -548,7 +548,7 @@ export class KimiCodeRuntimeSync implements AgentRuntimeSync {
   }
 
   async spawnAgent(config: SpawnConfig): Promise<Agent> {
-    const { pathExport } = await this.prepareLaunch();
+    const { pathExport } = await this.prepareLaunch(config.model);
     const model = config.model ?? '';
 
     const bucketDir = kimiSessionsRoot(this.kimiHome(), config.workspace);

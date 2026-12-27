@@ -1,0 +1,20 @@
+/**
+ * The one way the server closes a terminal WebSocket (PAN-7454). It logs why,
+ * so a terminal that stays empty can be explained from the server log. The
+ * planned restart (`broadcastServerRestarting`) closes every client at once
+ * and does not come through here.
+ */
+import { WebSocket } from 'ws';
+
+/**
+ * Close a terminal client and log one line with the session, code and reason.
+ *
+ * `reason` is a short fixed word the page may act on: `ws` throws when a close
+ * reason is longer than 123 bytes. Error texts go into `detail`, which is only
+ * logged. A client that is already closing gets no second close and no line.
+ */
+export function closeTerminal(ws: WebSocket, sessionName: string, code: number, reason: string, detail?: unknown): void {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  console.log(`[ws-terminal] Closing terminal for ${sessionName}: ${code} ${reason}${detail === undefined ? '' : ` (${detail})`}`);
+  ws.close(code, reason);
+}

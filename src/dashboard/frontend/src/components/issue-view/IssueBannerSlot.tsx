@@ -21,17 +21,17 @@ export function IssueBannerSlot({ issueId, agents, onOpenAgentConversation }: {
   const model = useIssueView(issueId);
   const actions = useIssueActions(issueId);
   const panes = useBackendPanes(issueId);
-  // A needs-you item's sessionId can be an agent id, or — on Herdr, where a
-  // pane's own terminalId stands in for an agent not yet recorded — a
-  // backend pane's terminalId or pane id. Resolve every key an item might
-  // carry to the real agent id Open conversation/Unpause/Recover need.
+  // A needs-you item's sessionId is an agent id or a backend pane id, never a
+  // terminal handle (PAN-7454). A live pane also answers for an agent that is
+  // not recorded yet. Resolve every key an item might carry to the real agent
+  // id Open conversation/Unpause/Recover need.
   const agentIdByKey = useMemo(() => {
     const map = new Map<string, string>();
     for (const agent of agents) map.set(agent.id, agent.id);
     for (const pane of panes) {
       if (!pane.agentId) continue;
       map.set(pane.id, pane.agentId);
-      if (pane.terminalId) map.set(pane.terminalId, pane.agentId);
+      map.set(pane.agentId, pane.agentId);
     }
     return map;
   }, [agents, panes]);

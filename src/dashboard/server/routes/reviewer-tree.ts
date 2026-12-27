@@ -27,6 +27,7 @@ import {
   parseReviewerSessionName,
   type ReviewerRole,
 } from '../../../lib/cloister/specialists.js';
+import { idleBackgroundTaskCount } from './idle-background-tasks.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import { capturePane } from '../../../lib/tmux.js';
 import type { AwaitingInputDetection } from '../../../lib/agent-input-detection.js';
@@ -135,6 +136,7 @@ export interface ReviewerNode {
   status: AgentStatus;
   transcript?: string;
   presence: SessionNodePresence;
+  runningBackgroundTaskCount?: number;
   hasJsonl?: boolean;
   roundMetadata?: ReviewerRoundMetadata;
   awaitingInput?: boolean;
@@ -485,6 +487,7 @@ export async function buildReviewerNodes(
           : null,
         status,
         presence,
+        runningBackgroundTaskCount: await idleBackgroundTaskCount(presence, getAgentState(sessionId)?.harness, jsonlPath),
         awaitingInput: reviewerAwaitingInput !== undefined ? (reviewerAwaitingInput !== null) : false,
         awaitingInputPrompt: reviewerAwaitingInput?.prompt,
         awaitingInputReason: reviewerAwaitingInput?.reason,

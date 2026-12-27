@@ -72,4 +72,28 @@ describe('Breakdown', () => {
     expect(screen.getByTestId('breakdown-project-overdeck').getAttribute('data-focused')).toBe('true');
     expect(screen.getByTestId('breakdown-project-myn').getAttribute('data-focused')).toBeNull();
   });
+
+  it('shows advisor calls on a model as a row of their own (PAN-7459)', () => {
+    const data = spendAnswer();
+    const [request] = data.breakdowns.model;
+    data.breakdowns.model = [{ ...request!, cost: 300 }, { ...request!, rank: 2, advisor: true, cost: 195 }];
+    show({}, data);
+    expect(screen.getByTestId('breakdown-model-claude-sonnet-4-6').textContent).not.toContain('advisor');
+    expect(screen.getByTestId('breakdown-model-claude-sonnet-4-6').textContent).toContain('300');
+    const advisor = screen.getByTestId('breakdown-model-claude-sonnet-4-6-advisor');
+    expect(within(advisor).getByText('advisor')).toBeTruthy();
+    expect(advisor.textContent).toContain('195');
+  });
+
+  it('marks only a day whose cost is a lower bound, and only on Cost (PAN-7459)', () => {
+    const data = spendAnswer();
+    data.breakdowns.bucket = data.breakdowns.bucket.map((bucket, i) => (i === 1 ? { ...bucket, total: { ...bucket.total, unknownCacheWrite: 1_500_000 } } : bucket));
+    const { unmount } = show({ breakdown: 'bucket' }, data);
+    const marked = screen.getAllByText(/≥/);
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.getAttribute('title')).toBe('At least this much: 1.5M cache-write tokens have no recorded duration, so they count at the lower 5-minute price.');
+    unmount();
+    show({ breakdown: 'bucket', metric: 'tokens' }, data);
+    expect(screen.queryByText(/≥/)).toBeNull();
+  });
 });

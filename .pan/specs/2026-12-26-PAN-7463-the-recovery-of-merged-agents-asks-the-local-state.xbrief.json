@@ -1,0 +1,208 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T23:35:04Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7463: After every start Overdeck asks GitHub live for the pull request of every running agent"
+  },
+  "plan": {
+    "id": "pan-7463",
+    "title": "After every start Overdeck asks GitHub live for the pull request of every running agent",
+    "status": "running",
+    "uid": "2f1df88b-673e-46c8-a607-76f5502cd536",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T23:35:04Z",
+    "updated": "2026-12-26T23:35:04Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7463",
+        "label": "PAN-7463",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "30 seconds after a start, recoverInterruptedPostMergeLifecycles reads the pull request of every issue with a running work or planning agent live from GitHub. Measured at the start of 18:23:19 on 2026-12-26: 18 calls.",
+      "Proposal": "The merge time comes from the local GitHub state. While that does not know, the recovery looks again every minute. postMergeLifecycle checks the merge live before it stops anything, as today.",
+      "NonGoals": "- What counts as a leftover agent does not change.\n- No change of postMergeLifecycle or of the out-of-band sweep.\n- No new store, setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "merge-from-local",
+        "title": "The merge time comes from the local state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:35:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7463",
+          "files_scope": [
+            "src/lib/cloister/merged-agent-recovery.ts",
+            "src/lib/cloister/__tests__/merged-agent-recovery-local.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merged-agent-recovery-local.test.ts tests/unit/lib/cloister/merged-agent-recovery.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/merged-agent-recovery.ts: readMergedAt uses locateIssuePr. Found and merged: its mergedAt. Found and open, or not listed: no merge. Not listed and stored as merged (stored-merge.ts): one live read for the time. No local state, or no GitHub repository: the live read of today."
+        },
+        "items": [
+          {
+            "id": "merge-from-local.ac1",
+            "title": "Given 5 running agents with an open pull request and 4 without one, when the recovery runs, then no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-from-local.ac2",
+            "title": "Given a pull request that merged while Overdeck was down, when the recovery runs, then the lifecycle runs for its issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-from-local.ac3",
+            "title": "Given one that merged too long ago to be listed and is stored as merged, when the recovery runs, then it is read once and the lifecycle runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-from-local.ac4",
+            "title": "Given a process without the local state, when the recovery runs, then the pull request is read live as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unknown-waits",
+        "title": "What is not known yet is looked at again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:35:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7463",
+          "files_scope": [
+            "src/lib/cloister/merged-agent-recovery.ts",
+            "src/lib/cloister/__tests__/merged-agent-recovery-local.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merged-agent-recovery-local.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The recovery returns the issues whose repository is not known. scheduleMergedAgentRecovery looks at those again every minute, at most 15 times, and then logs their names. The timer is unref'd."
+        },
+        "items": [
+          {
+            "id": "unknown-waits.ac1",
+            "title": "Given a first pulse that arrives after 3 minutes, when the recovery looked before, then it runs the lifecycle after the pulse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unknown-waits.ac2",
+            "title": "Given a pulse that never arrives, when 15 looks are over, then the log names the issues, no request was sent and no agent was stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say where the recovery looks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:35:04Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7463",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7463.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Change the paragraph of docs/MERGE-WORKFLOW.md that names merged-agent-recovery.ts, and add changelog.d/pan-7463.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/MERGE-WORKFLOW.md, when a reader looks for the recovery at boot, then the local state and the wait for it are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given changelog.d/pan-7463.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "merge-from-local",
+        "to": "unknown-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "unknown-waits",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -151,6 +151,23 @@ is correct precisely because `~/.overdeck` owns the `overdeck` instance. A secon
 needs its own unit with its own `--session overdeck-<hash>`; it must not reuse the default unit or
 the default session name.
 
+### Handles are not session names
+
+Herdr gives every terminal its own id, such as `term_66390d8e1e6bbb2`. It changes at every relaunch.
+The page, `/ws/terminal`, stop, costs and transcripts look an agent up by its **agent name**, such as
+`agent-pan-7431-review`. Until PAN-7454 three places sent the handle where the name belongs, so the
+terminal of every running reviewer stayed empty.
+
+- `BackendPane.terminalId` has the opaque type `TerminalHandle` (`packages/contracts/src/backend-pane.ts`).
+  Using it as a session name does not compile. Mark a backend's id with `terminalHandle(...)` where it
+  enters a pane, and compare it only with another handle.
+- Join a pane to its agent with `paneAgentKey` or `indexPanesByAgentKey`, never by the handle.
+- A saved tab or bookmark can still name a handle. `resolveTerminalAttachTarget` attaches it to the agent
+  whose live pane carries it. Without one, the page says that the terminal is gone.
+- On tmux the pane id, the handle and the agent id are all the session name, so a tmux-shaped fixture hides
+  this mistake. `tests/pan-7454-agent-terminals.spec.ts` (dashboard frontend) starts an isolated Herdr
+  (`fixtures/isolated-herdr.ts`) and opens the terminal of every kind of agent in a browser.
+
 ### Host setup (PAN-3956)
 
 `pan install` and `pan sync` run Herdr host setup (`src/lib/herdr-setup/`). With Herdr installed,

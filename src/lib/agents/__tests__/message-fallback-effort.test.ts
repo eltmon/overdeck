@@ -117,6 +117,20 @@ describe('messageAgent fresh-launch fallback re-applies the persisted effort (PA
     expect(readLauncher(agentId)).toContain('--settings "$PAN_ISO_SETTINGS"');
   });
 
+  it('relaunches a stopped Gemini agent on Antigravity by message (PAN-7431)', async () => {
+    const agentId = 'agent-message-fallback-gemini';
+    saveAgentStateSync({
+      id: agentId, issueId: 'PAN-7431', workspace, harness: 'antigravity', role: 'work', model: 'gemini-4-argon',
+      status: 'stopped', startedAt: new Date().toISOString(),
+    } as never);
+
+    await messageAgent(agentId, 'feedback for the stopped agent');
+
+    expect(mocks.prepareHarnessLaunch).toHaveBeenCalledWith('antigravity', { model: 'gemini-4-argon' });
+    expect(mocks.launchAgentPane).toHaveBeenCalledTimes(1);
+    expect(readLauncher(agentId)).toContain('unset GEMINI_API_KEY');
+  });
+
   it("reports an undelivered message under the id the agent's next start clears (PAN-6848)", async () => {
     const agentId = 'agent-message-fallback-failure-id';
     saveAgentStateSync({

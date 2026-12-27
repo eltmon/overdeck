@@ -1,0 +1,495 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7441: Nothing asks GitHub before the first pulse, and the close-out no longer searches at every start",
+    "updated": "2026-12-26T21:46:30.883Z"
+  },
+  "plan": {
+    "id": "pan-7441",
+    "title": "Nothing asks GitHub before the first pulse, and the close-out no longer searches at every start",
+    "status": "running",
+    "uid": "e04efb15-0ead-4824-b724-063ca7d77101",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-26T21:45:00Z",
+    "updated": "2026-12-26T21:46:30.883Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7441",
+        "label": "PAN-7441",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "network",
+      "github",
+      "close-out",
+      "deacon",
+      "startup"
+    ],
+    "narratives": {
+      "Problem": "At a start, automatic readers ask GitHub before the one pulse has said what changed, and the close-out and the reaper ask again about what was known before the stop.",
+      "Proposal": "Send the pulse at once, hold every automatic read at the network door until it answered, and choose close-out and clean-up candidates only from kept answers and what the pulse says changed.",
+      "NonGoals": "- No move of the search to a later minute, and no burst when a wait ends.\n- No change to a live check before a close, a merge or a removal (readHolds, readMerge before the close, writeRefusal, readOpenLabels, askTracker, issueClosedNow, confirmClosedForRemoval).\n- Nothing a person starts, and no write, waits for the pulse; local rows and local patrol routines never wait.\n- No answer that is missing, stale or refused is treated as none, closed, merged or green.\n- No counting or budget at the door (PAN-7438), no change to membership (PAN-7442), CI on main (PAN-7437), pull request facts (PAN-7420), or one reader for all (PAN-7439).\n- The 5 reads of old agent folders at a start only wait for the pulse; they are not made fewer.\n- No feature flag, no setting, no low-data mode switched on, no agent held.\n- No second store: only new names in src/lib/kept-answers.ts."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Checkpoint of the issue: what PAN-7419 covers was read in the code, because no start with it is measured yet",
+        "rationale": "PRD Problem: the last start ran build c9516110, from before the merge."
+      },
+      {
+        "summary": "The hold sits at the network door, in src/lib/network, which PAN-7438 owns",
+        "rationale": "PRD D-1; the touch is a few lines, and PRD Traps gives the order when both are in."
+      },
+      {
+        "summary": "No time limit after which readers ask on their own; exceptions are reader off and no valid gh login",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "A repository GitHub did not answer about keeps the 15-minute rule once the pulse itself came",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Issues with member projects and a missed Definition of Done are in scope",
+        "rationale": "Both are read again at every restart today, so 0 calls would not hold; PRD WI-4."
+      },
+      {
+        "summary": "One pass examines at most 3 issues, and age alone brings no read in the first pass",
+        "rationale": "PRD D-9; 3 is the existing AUTO_CLOSE_OUT_MAX_PER_PASS."
+      },
+      {
+        "summary": "An opened page only wakes the reader",
+        "rationale": "PRD D-8."
+      }
+    ],
+    "items": [
+      {
+        "id": "first-answer",
+        "title": "The first pulse runs at once, and automatic reads wait for it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7441",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "deacon-waits",
+            "kept-lists"
+          ],
+          "files_scope": [
+            "src/lib/network/first-answer.ts",
+            "src/lib/network/network-call.ts",
+            "src/lib/network/__tests__/first-answer.test.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/github-state/decision-read.ts",
+            "src/lib/github-state/__tests__/reader.test.ts",
+            "src/lib/github-state/__tests__/local-reader-world.ts",
+            "src/dashboard/server/services/network-boot.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "src/lib/agent-directory-cleanup.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/network/__tests__/first-answer.test.ts src/lib/network/__tests__/network-call.test.ts src/lib/github-state/__tests__/reader.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "first-answer.test.ts, network-call.test.ts, reader.test.ts and github-state-service.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "parallelSafeReason": "Runs first and alone; every other item depends on it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7441.md: add the first-answer signal, let the network door and decisionRead wait for it, and send the first pulse at the start of the reader."
+        },
+        "items": [
+          {
+            "id": "first-answer.ac1",
+            "title": "Given a start with the network known, when the reader starts, then it sends the first pulse at second 0, and a background GitHub call made before the answer is sent only after that answer was applied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-answer.ac2",
+            "title": "Given the first pulse fails or gives no answer for 10 seconds, when background calls are waiting or are made later, then each rejects as \"no answer\" (isNoAnswer returns true) without a request, and 30 of them in a row together wait 10 seconds at most",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-answer.ac3",
+            "title": "Given the hold lasts, when a foreground call, a write or the pulse itself goes out, then it is sent without waiting; when a decisionRead is made, it waits and rejects like a background call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-answer.ac4",
+            "title": "Given a pulse that GitHub answered 1 minute ago, when a dashboard page is opened, then no pulse is sent; when it is opened after 5 minutes without webhooks, then exactly one is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-answer.ac5",
+            "title": "Given the reader is off, there is no tracked repository, or the pulse failed twice in a row for a missing or rejected gh login, when a background call is made, then it is sent as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deacon-waits",
+        "title": "The Deacon waits for the same answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7441",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-state/remote-local-state.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/github-state/local-view.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/routes/github-state.ts",
+            "src/lib/github-state/__tests__/remote-local-state.test.ts",
+            "src/lib/github-state/__tests__/local-reader-world.ts",
+            "src/dashboard/server/routes/__tests__/github-state.test.ts",
+            "tests/unit/lib/cloister/deacon-lite.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/remote-local-state.test.ts src/dashboard/server/routes/__tests__/github-state.test.ts tests/unit/lib/cloister/deacon-lite.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "remote-local-state.test.ts, github-state.test.ts and deacon-lite.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": []
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7441.md: carry the first answer to the Deacon over local-state, and start its two GitHub passes only when it is known what changed."
+        },
+        "items": [
+          {
+            "id": "deacon-waits.ac1",
+            "title": "Given the dashboard still waits for the first pulse, when the Deacon asks GET /api/github/local-state?first=1, then the route answers after the pulse, or after 10 seconds with waiting: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-waits.ac2",
+            "title": "Given the first pulse fails, when the Deacon patrols, then neither the closed-issue reaper nor the automatic close-out starts, and reconcileAgentLiveness and watchFlywheelLoop still run in that patrol",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-waits.ac3",
+            "title": "Given the first answer comes, when the next patrol runs, then each of the two passes starts exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-waits.ac4",
+            "title": "Given the copy in the Deacon is older than 90 seconds, when a patrol runs, then neither pass starts; given the reader is off, both start at once as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept-lists",
+        "title": "The two lists of the close-out are kept, also for repositories without issues",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7441",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "reaper-remembers",
+            "patrol-few-reads"
+          ],
+          "files_scope": [
+            "src/lib/cloister/repository-mark.ts",
+            "src/lib/cloister/closed-by-reference.ts",
+            "src/lib/cloister/verifying-on-main-listing.ts",
+            "src/lib/kept-answers.ts",
+            "src/lib/cloister/__tests__/repository-mark.test.ts",
+            "src/lib/cloister/__tests__/closed-by-reference.test.ts",
+            "src/lib/cloister/__tests__/verifying-on-main-listing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/repository-mark.test.ts src/lib/cloister/__tests__/closed-by-reference.test.ts src/lib/cloister/__tests__/verifying-on-main-listing.test.ts"
+          ],
+          "expected_outputs": [
+            "repository-mark.test.ts, closed-by-reference.test.ts and verifying-on-main-listing.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": []
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7441.md: give both lists one shared mark, and keep the verifying-on-main list under it."
+        },
+        "items": [
+          {
+            "id": "kept-lists.ac1",
+            "title": "Given 27 repositories that were listed before a restart, when nothing changed, then the verifying-on-main list returns the same issues with 0 requests; when one repository changed, then the one request names only that repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-lists.ac2",
+            "title": "Given a repository without issues, when the pulse has answered, then its mark is a fixed value, and after a restart it is neither listed nor searched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-lists.ac3",
+            "title": "Given a repository GitHub did not answer about, when it has no kept list, then it is not asked about for 15 minutes from the first look, and is asked about after that",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-lists.ac4",
+            "title": "Given a failed or partial answer, when the list is stored, then nothing is kept for the repositories without an answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reaper-remembers",
+        "title": "The closed-issue reaper remembers over a restart what it cleaned",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7441",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/dashboard/server/deacon-main.ts",
+            "src/lib/cloister/__tests__/closed-issue-reaper.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/closed-issue-reaper.test.ts"
+          ],
+          "expected_outputs": [
+            "closed-issue-reaper.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": []
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7441.md: keep the reaped issues in reaped-issues, written by the Deacon only."
+        },
+        "items": [
+          {
+            "id": "reaper-remembers.ac1",
+            "title": "Given 10 closed issues whose folders remained after they were reaped, when the Deacon restarts 8 hours later and nothing changed in the repository, then the first pass makes 0 live reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-remembers.ac2",
+            "title": "Given an issue that the dashboard still lists as closed but that was reopened while Overdeck was off, when the reaper looks at it, then it asks the tracker, and no agent is stopped and no folder, container or branch is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-remembers.ac3",
+            "title": "Given a kept entry, when an agent of that issue runs, then the loops over agents and sessions still ask the tracker about it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-remembers.ac4",
+            "title": "Given an entry older than 6 hours whose mark changed, or that has no mark, when the reaper meets the issue, then it asks the tracker live before it removes anything",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "patrol-few-reads",
+        "title": "A close-out pass examines few issues, a restart without a change none, and the docs say so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7441",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/auto-close-out-patrol.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/cloister/__tests__/auto-close-out-patrol.test.ts",
+            "src/lib/cloister/__tests__/close-out-kept.test.ts",
+            "src/lib/cloister/__tests__/close-out-change-mark.test.ts",
+            "src/lib/github-state/__tests__/second-start.test.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7441.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/auto-close-out-patrol.test.ts src/lib/cloister/__tests__/close-out-kept.test.ts src/lib/cloister/__tests__/close-out-change-mark.test.ts src/lib/github-state/__tests__/second-start.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "parallelSafeReason": "Runs last, after every item whose files or behavior it proves; no other item is open then."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7441.md: extend the marks, limit the issues examined per pass, prove the restart in second-start.test.ts, and describe the whole issue in docs/GITHUB-STATE.md."
+        },
+        "items": [
+          {
+            "id": "patrol-few-reads.ac1",
+            "title": "Given at least 10 waiting issues (held, not live yet, with member projects, and with a Definition of Done missed under 30 minutes ago), when Overdeck restarts and nothing changed, then list, search and close-out make 0 GitHub calls in the first 5 minutes, also after a stop of 8 hours",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-few-reads.ac2",
+            "title": "Given the first pulse fails for 30 minutes, when the simulated start runs, then close-out, list and search make 0 calls and no issue is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-few-reads.ac3",
+            "title": "Given an issue reopened while Overdeck was off, when the close-out examines it, then it reads that issue live and leaves it open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-few-reads.ac4",
+            "title": "Given 10 waiting issues that all changed, when one pass runs, then it reads at most 3 of them at GitHub, and the next passes read the others; right before a close-out readHolds, readMerge, writeRefusal and readOpenLabels still each run live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-few-reads.ac5",
+            "title": "docs/GITHUB-STATE.md states that automatic reads wait at most 10 seconds for the first pulse and then get \"not known\", names the two exceptions, and lists close-out-listings and reaped-issues with their marks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "first-answer",
+        "to": "deacon-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "first-answer",
+        "to": "kept-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-lists",
+        "to": "reaper-remembers",
+        "type": "blocks"
+      },
+      {
+        "from": "deacon-waits",
+        "to": "patrol-few-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-lists",
+        "to": "patrol-few-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "reaper-remembers",
+        "to": "patrol-few-reads",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "37 files, of which 17 are tests and docs. The 20 others get small edits around one signal: the door, the reader, the Deacon copy and the close-out must agree on when the first answer came. Shipped apart, a held door without the waiting patrols only delays the same calls, and the kept lists without the hold are read before their mark is known.",
+      "canonicalFilename": "2026-12-26-PAN-7441-nothing-asks-github-before-the-first-pulse-and-the-close-out-no-longer-searches-at-every-start.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
