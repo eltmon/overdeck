@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7112",
   "created": "2026-12-27T14:22:44.215Z",
-  "updated": "2026-12-27T14:42:49.583Z",
+  "updated": "2026-12-27T14:42:50.055Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "usage-page-width.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T14:42:49.583Z"
+    },
+    "backlog-width-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7112",
+      "claimedAt": "2026-12-27T14:42:50.055Z"
     }
   }
 }
