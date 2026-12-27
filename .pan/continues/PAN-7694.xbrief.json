@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7694",
   "created": "2026-12-27T23:45:51.172Z",
-  "updated": "2026-12-27T23:54:16.468Z",
+  "updated": "2026-12-27T23:54:17.342Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "legal-texts.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T23:54:16.468Z"
+    },
+    "site-pages": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7694",
+      "claimedAt": "2026-12-27T23:54:17.342Z"
     }
   }
 }
