@@ -255,7 +255,7 @@ vi.mock('../../../../../lib/cloister/factory-proof-load.js', () => ({
 
 import { endQueuedMergeRun, reconcileGitHubMergeStatus, triggerMerge } from '../merge-ops.js';
 import { WORKSPACE_REMEDY } from '../merge-target.js';
-import { passingReason } from '../../../../../lib/cloister/merge-refusal.js';
+import { openMergeRefusal, passingReason } from '../../../../../lib/cloister/merge-refusal.js';
 import { resetMergeRetriesForTests } from '../../../../../lib/cloister/merge-retry.js';
 
 // PAN-5776: a manual merge starts from the workspace HEAD and the freshly
@@ -441,6 +441,22 @@ describe('triggerMerge clean PR direct merge', () => {
       resetMergeRetriesForTests();
       deps.waiting('PAN-9', { ready: false, facts: { headBranch: null, headSha: HEAD_SHA, checks: 'pending' } });
       expect(types()).toEqual(['merge.retrying']);
+    });
+
+    it('a cancelled merge waits for nothing any more, so nobody hears of it after 45 minutes', async () => {
+      mocks.mergeReviewArtifact.mockRejectedValue(new Error('fetch failed'));
+      await triggerMerge('PAN-3110', automatic);
+      endQueuedMergeRun('PAN-3110', { cleared: true });
+      endQueuedMergeRun('PAN-3110', { cleared: true });
+      expect(types()).toEqual(['merge.attempted', 'merge.retrying', 'merge.retrying']);
+      expect(mocks.journal.at(-1)!.data).toEqual({ settled: true });
+      expect(openMergeRefusal(mocks.journal as never)).toBeNull();
+    });
+
+    it('marks the end of a blocked row, which is armed again by itself', () => {
+      mocks.mergeRun = { phase: 'queued', step: 'verifying' };
+      endQueuedMergeRun('PAN-3110', { failed: 'PAN-3110 is not ready to merge: the head moved', rearmed: true });
+      expect(mocks.journal.at(-1)).toMatchObject({ type: 'merge.failed', data: { rearmed: true } });
     });
 
     it('waits for a red main and for checks without any entry of a failure', async () => {

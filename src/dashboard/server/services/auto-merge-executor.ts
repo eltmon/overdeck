@@ -154,7 +154,7 @@ export interface AutoMergeExecutorDeps {
   /** PAN-5771: the issue's newest auto-merge row, any status (the end-of-tick sweep). */
   latestEntry?: (issueId: string) => PendingAutoMerge | null;
   /** PAN-5771: end a merge run this executor left `queued` once its row ended. */
-  endQueuedRun?: (issueId: string, end: { failed: string } | { cleared: true }) => Promise<boolean> | boolean;
+  endQueuedRun?: (issueId: string, end: { failed: string; rearmed?: boolean } | { cleared: true }) => Promise<boolean> | boolean;
   log?: (message: string) => void;
 }
 
@@ -251,7 +251,7 @@ function dueOrder(a: PendingAutoMerge, b: PendingAutoMerge): number {
     || a.scheduledMergeAt.localeCompare(b.scheduledMergeAt) || a.id - b.id;
 }
 
-async function defaultEndQueuedRun(issueId: string, end: { failed: string } | { cleared: true }): Promise<boolean> {
+async function defaultEndQueuedRun(issueId: string, end: { failed: string; rearmed?: boolean } | { cleared: true }): Promise<boolean> {
   const { endQueuedMergeRun } = await import('../routes/workspaces/merge-ops.js');
   return endQueuedMergeRun(issueId, end);
 }
@@ -283,7 +283,8 @@ async function settleEndedRuns(deps: AutoMergeExecutorDeps): Promise<void> {
       mergeRetryCounts.delete(key);
       deferredMerges.delete(key);
       const end = latest && (latest.status === 'blocked' || latest.status === 'failed')
-        ? { failed: latest.failureReason ?? `Auto-merge for ${issueId} ${latest.status}` }
+        // A blocked row is armed again once the gate passes, so nobody has to act on it (PAN-7580).
+        ? { failed: latest.failureReason ?? `Auto-merge for ${issueId} ${latest.status}`, ...(latest.status === 'blocked' ? { rearmed: true } : {}) }
         : { cleared: true as const };
       if (await (deps.endQueuedRun ?? defaultEndQueuedRun)(issueId, end)) {
         log(`[auto-merge] ended the queued merge run for ${issueId}: its auto-merge row is ${latest?.status ?? 'gone'}`);

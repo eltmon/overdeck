@@ -110,6 +110,8 @@ export interface MergeRefusal {
   readonly passing: { readonly reason: PassingReason; readonly since: string } | null;
   /** The merge gate had proven the approval of this head: only then does a merge begin. A dropped queue entry may lack it. */
   readonly approved: boolean;
+  /** The row of an automatic merge was blocked: the scheduler arms it again once the gate passes. */
+  readonly rearmed: boolean;
   /** Where a merge that is tried again got stuck: before it began, or at GitHub. Null when nobody tries it again. */
   readonly retried: 'gate' | 'merge' | null;
   /** When the agent was asked about this refusal. */
@@ -143,6 +145,7 @@ export function openMergeRefusal(entries: readonly PipelineJournalEntry[]): Merg
       prUrl: text(data?.['prUrl']),
       workflowFiles: refusedTo ? { refusedTo, files: Array.isArray(data?.['files']) ? data['files'].filter((file) => typeof file === 'string') : workflowFilesIn(reason) } : null,
       passing: passing ? { reason: passing, since: text(data?.['since']) ?? at } : null,
+      rearmed: data?.['rearmed'] === true,
       approved: source !== 'merge-queue' || passing !== null,
       retried: type === 'merge.retrying' ? (data?.['where'] === 'gate' ? 'gate' : 'merge') : null,
       askedAt,
@@ -154,7 +157,7 @@ export function openMergeRefusal(entries: readonly PipelineJournalEntry[]): Merg
 
 /** Whether a person has to act on it now. The caller knows whether the pull request still waits for a merge. */
 export function refusalNeedsPerson(refusal: MergeRefusal): boolean {
-  return refusal.escalated !== null || (refusal.workflowFiles === null && refusal.passing === null);
+  return refusal.escalated !== null || (refusal.workflowFiles === null && refusal.passing === null && !refusal.rearmed);
 }
 
 /**

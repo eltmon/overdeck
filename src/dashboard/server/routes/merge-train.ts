@@ -74,6 +74,7 @@ import {
   type ScheduleAutoMergeResult,
 } from '../../../lib/overdeck/merge-sync.js';
 import { removeQueuedMerge } from '../../../lib/overdeck/merge.js';
+import { noteMergeSettled } from '../../../lib/cloister/merge-retry.js';
 import { clearManualQueueRun, getMergeRun } from '../services/merge-queue-service.js';
 import {
   issueIdFromBranch,
@@ -758,7 +759,10 @@ export function getAutoMergeProblemPayload(): PendingAutoMerge[] {
 /** PAN-5774: drop the issue's waiting queue entry and the merge run that waited on it. */
 function removeQueuedMergeAndRun(issueId: string): number {
   const removed = removeQueuedMerge(issueId);
-  if (removed > 0) clearManualQueueRun(issueId);
+  if (removed > 0) {
+    clearManualQueueRun(issueId);
+    noteMergeSettled(issueId, 'any'); // PAN-7580: nobody wants this merge any more.
+  }
   return removed;
 }
 

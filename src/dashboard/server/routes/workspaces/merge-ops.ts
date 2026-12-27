@@ -80,7 +80,7 @@ const triedAgain = new Map<string, { passing: PassingReason; reason: string } | 
  * (PAN-3917 FR-12): the forge owns whether the PR merged, and
  * `services/derived-issue-state.ts` answers that. Nothing here is a status.
  */
-const setStatus = (issueId: string, patch: MergeRunPatch, workflow?: Parameters<typeof refusalData>[2]): void => {
+const setStatus = (issueId: string, patch: MergeRunPatch, workflow?: Parameters<typeof refusalData>[2], rearmed = false): void => {
   const passing = patch.phase === 'failed' && patch.notes && triedAgain.has(issueId.toUpperCase()) ? passingReason(patch.notes) : null;
   if (passing) {
     // Not a failure: `triggerMerge` turns the end of this run into a wait.
@@ -98,7 +98,7 @@ const setStatus = (issueId: string, patch: MergeRunPatch, workflow?: Parameters<
     type: 'merge.failed',
     issueId: issueId.toUpperCase(),
     source: 'merge-button',
-    ...(patch.notes ? { data: refusalData(patch.notes, mergeFacts.get(issueId.toUpperCase()) ?? {}, workflow) } : {}),
+    ...(patch.notes ? { data: { ...refusalData(patch.notes, mergeFacts.get(issueId.toUpperCase()) ?? {}, workflow), ...(rearmed ? { rearmed } : {}) } } : {}),
   });
 };
 
@@ -1086,10 +1086,11 @@ setMergeQueueAdvanceHandler((projectKey) => dequeueNextMerge(projectKey));
  * is not the executor's to end. Every other exit ends its own run (PAN-5774,
  * docs/MERGE-WORKFLOW.md "Ending a merge run"). Returns whether it ended it.
  */
-export function endQueuedMergeRun(issueId: string, end: { failed: string } | { cleared: true }): boolean {
+export function endQueuedMergeRun(issueId: string, end: { failed: string; rearmed?: boolean } | { cleared: true }): boolean {
+  if ('cleared' in end) noteMergeSettled(issueId, 'any'); // PAN-7580: nobody wants this merge any more.
   const run = getMergeRun(issueId);
   if (run?.phase !== 'queued' || run.step === 'queued') return false;
-  if ('failed' in end) setStatus(issueId, { phase: 'failed', notes: end.failed });
+  if ('failed' in end) setStatus(issueId, { phase: 'failed', notes: end.failed }, undefined, end.rearmed === true);
   else clearMergeRun(issueId);
   return true;
 }

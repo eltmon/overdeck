@@ -66,6 +66,7 @@ describe('why a merge was refused (PAN-7580)', () => {
   it('asks a person about anything that is neither a workflow file nor passes by itself', () => {
     expect(refusalNeedsPerson(open(failed('Workspace does not exist'))!)).toBe(true);
     expect(refusalNeedsPerson(open(failed(TO_APP))!)).toBe(false);
+    expect(refusalNeedsPerson(open(failed('PAN-1 is not ready to merge: the head moved', { rearmed: true }))!)).toBe(false);
     expect(refusalNeedsPerson(open(failed('x', { passing: 'no-answer', since: '2026-12-27T10:00:00Z' }))!)).toBe(false);
   });
 

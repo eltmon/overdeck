@@ -1052,6 +1052,7 @@ describe('auto-merge executor ends merge runs it left queued (PAN-5771)', () => 
     expect(endQueuedRun).toHaveBeenCalledOnce();
     expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', {
       failed: `PAN-1486 PR head moved from aaaaaaaaaaaa to ${NEW_HEAD.slice(0, 12)} since the auto-merge was scheduled`,
+      rearmed: true, // PAN-7580: the scheduler arms it again, so nobody has to act
     });
   });
 
@@ -1149,6 +1150,7 @@ describe('auto-merge executor ends merge runs a deferral left queued (PAN-5774)'
     expect(endQueuedRun).toHaveBeenCalledOnce();
     expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', {
       failed: `PAN-1486 PR head moved from aaaaaaaaaaaa to ${NEW_HEAD.slice(0, 12)} since the auto-merge was scheduled`,
+      rearmed: true, // PAN-7580: the scheduler arms it again, so nobody has to act
     });
   });
 
