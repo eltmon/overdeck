@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7556",
   "created": "2026-12-27T08:50:32.934Z",
-  "updated": "2026-12-27T08:53:24.770Z",
+  "updated": "2026-12-27T08:53:25.461Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "cached-downloads.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "pinned-bun": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7556",
+      "claimedAt": "2026-12-27T08:53:25.461Z"
     }
   }
 }
