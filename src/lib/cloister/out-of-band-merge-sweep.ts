@@ -125,7 +125,7 @@ async function defaultHasOpenMember(issueId: string): Promise<boolean> {
 
 async function defaultVerifyMerged(issueId: string, projectPath: string): Promise<MergeVerdict> {
   const { verifyMergedBeforeLifecycle } = await import('./merge-verification.js');
-  return decisionRead(() => verifyMergedBeforeLifecycle(issueId, projectPath));
+  return decisionRead({ kind: 'after-merge', subject: issueId.toUpperCase() }, () => verifyMergedBeforeLifecycle(issueId, projectPath));
 }
 
 async function defaultRunLifecycle(issueId: string, projectPath: string): Promise<void> {

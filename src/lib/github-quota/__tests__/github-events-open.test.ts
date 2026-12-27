@@ -12,7 +12,24 @@ vi.mock('../../cloister/verification-runner.js', async (original) => ({ ...(awai
 vi.mock('../../cloister/factory-verification.js', async (original) => ({ ...(await original<object>()), runAcceptanceAfterVerification: async () => {} }));
 vi.mock('../local-door-client.js', async (original) => ({ ...(await original<object>()), useLocalGitHubDoor: () => async () => {} }));
 
+const github = vi.hoisted(() => ({ sees: (_what: string): void => {} }));
+vi.mock('../../github-app.js', async (original) => ({ ...(await original<object>()), getIssueState: async () => { github.sees('state'); return { state: 'closed' }; } }));
+vi.mock('../../github-app-installations.js', async (original) => ({ ...(await original<object>()), appCoversRepo: async () => true }));
+vi.mock('../run-gh.js', async (original) => ({ ...(await original<object>()), runGh: async (args: string[]) => {
+  github.sees(args.slice(0, 2).join(' '));
+  return { stdout: JSON.stringify([{ number: 7, isCrossRepository: false, mergedAt: null }]) };
+} }));
+vi.mock('../../tracker-utils.js', async (original) => ({
+  ...(await original<object>()), resolveGitHubIssue: () => ({ isGitHub: true, owner: 'o', repo: 'r', number: 1 }), resolveTrackerType: () => 'github',
+  resolveGitHubPullRequestRepo: () => ({ owner: 'o', repo: 'r' }),
+}));
+
 const { currentGitHubEvent } = await import('../event.js');
+const { currentNetworkLane } = await import('../../network/network-call.js');
+const { decisionAnswer, decisionRead } = await import('../../github-state/decision-read.js');
+const { askTracker } = await import('../../cloister/closed-issue-stop.js');
+const { confirmClosedForRemoval } = await import('../../cloister/issue-closed.js');
+const { closeIssuePullRequest, reopenIssuePullRequest } = await import('../../overdeck/issue-transitions.js');
 const { withReviewLifecycleGuard } = await import('../../review-lifecycle-guard.js');
 const { relayCodeRabbitReview } = await import('../../cloister/coderabbit-feedback.js');
 const { releaseHeldCodeRabbitReviews } = await import('../../cloister/coderabbit-held-release.js');
@@ -66,6 +83,25 @@ describe('the entry points of the work (PAN-7501)', () => {
     }
     expect(seen).toEqual(['gates: verification PAN-1']);
     expect(JSON.parse(readFileSync(join(dir, 'result.json'), 'utf-8'))).toEqual({ outcome: 'passed' });
+  });
+
+  it('a live read before an act: the work that its caller names, in the lane of a person who waits (PAN-7520)', async () => {
+    const live = (answer: boolean) => async () => { seen.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject} ${currentNetworkLane()}`); return answer; };
+    await decisionRead({ kind: 'blocker', subject: 'PAN-1' }, live(true));
+    await decisionAnswer({ kind: 'strike', subject: 'PAN-2' }, live(true), () => false);
+    expect(seen).toEqual(['blocker PAN-1 foreground', 'strike PAN-2 foreground']);
+  });
+
+  it('a clean-up and the pull request of a cancelled or reopened issue (PAN-7520)', async () => {
+    github.sees = (what) => { seen.push(`${what}: ${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}${what === 'state' ? ` ${currentNetworkLane()}` : ''}`); };
+    expect(await askTracker('pan-1')).toBe('closed');
+    expect(await confirmClosedForRemoval('pan-1')).toBeNull();
+    await closeIssuePullRequest('pan-1');
+    await reopenIssuePullRequest('pan-1');
+    expect(seen).toEqual([
+      'state: clean-up PAN-1 foreground', 'state: clean-up PAN-1 foreground',
+      'pr list: issue-write PAN-1', 'pr close: issue-write PAN-1', 'pr list: issue-write PAN-1', 'pr reopen: issue-write PAN-1',
+    ]);
   });
 
   it('the patrol of the close-out: a look first, and from the holds on the work on one issue', async () => {

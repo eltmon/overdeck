@@ -16,13 +16,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
+import { callSite } from '../call-site.js';
 import { noteAnswered } from '../network/breaker.js';
 import { isCertificateFailure, isConnectionFailure } from '../network/failure.js';
 import { currentNetworkLane, defaultNetworkLane, networkCall, NetworkPausedError, type NetworkLane } from '../network/network-call.js';
 import { countsWire, newWireTally, withWireTally, type WireTally } from '../network/wire-count.js';
 import { classOfGitHubCall, gitHubBudgetDoor, nextBudgetCallId, type BudgetCall, type BudgetDoor } from './budget.js';
 import { currentGitHubCaller } from './caller-context.js';
-import { addToGitHubEvent, currentGitHubEvent } from './event.js';
+import { addToGitHubEvent, currentGitHubEvent, type GitHubEvent } from './event.js';
 import { queueLedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { laneForGitHubCaller } from './no-answer.js';
 
@@ -78,8 +79,7 @@ export interface GitHubNetworkCallOptions {
 const callWithPlace = new AsyncLocalStorage<{ live: boolean }>();
 
 /** Sends one call, and says what it really sent: also when it failed. */
-async function sendCounted<T>(send: () => Promise<T>, sent: (tally: WireTally) => void): Promise<T> {
-  const event = currentGitHubEvent();
+async function sendCounted<T>(event: GitHubEvent | null, send: () => Promise<T>, sent: (tally: WireTally) => void): Promise<T> {
   const place = { live: true };
   const tally = newWireTally();
   try {
@@ -93,7 +93,7 @@ async function sendCounted<T>(send: () => Promise<T>, sent: (tally: WireTally) =
 }
 
 /** Asks the budget, then sends. An error of the budget never fails the call, and a budget that only reports never delays it. */
-async function sendWithinBudget<T>(door: BudgetDoor, call: BudgetCall, send: () => Promise<T>): Promise<T> {
+async function sendWithinBudget<T>(door: BudgetDoor, call: BudgetCall, event: GitHubEvent | null, send: () => Promise<T>): Promise<T> {
   let verdict: ReturnType<BudgetDoor['enter']> = null;
   try {
     verdict = door.enter(call);
@@ -105,7 +105,7 @@ async function sendWithinBudget<T>(door: BudgetDoor, call: BudgetCall, send: () 
     const until = await settled;
     if (until !== null) throw new NetworkPausedError(GITHUB_API_HOST, 'budget', until);
   }
-  return sendCounted(send, (tally) => {
+  return sendCounted(event, send, (tally) => {
     try {
       door.settle(call, tally);
     } catch {
@@ -114,10 +114,24 @@ async function sendWithinBudget<T>(door: BudgetDoor, call: BudgetCall, send: () 
   });
 }
 
+const namedWithoutEvent = new Set<string>();
+
+/** PAN-7520: a live read that names no work is a look, and an enforced budget can refuse it. Named once for each place in the code. */
+function nameWithoutEvent(write: boolean): void {
+  const line = `${write ? 'a write' : 'a live read'} without an event: ${callSite() ?? 'unknown'}`;
+  if (namedWithoutEvent.has(line)) return;
+  namedWithoutEvent.add(line);
+  console.log(`[github-budget] ${line}`);
+}
+
 /** Run one GitHub request (or `gh` process) through `networkCall`. */
 export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, run: () => Promise<T>): Promise<T> {
   const { caller = currentGitHubCaller(), write, waitLimitMs, signal, ledger, program = false } = options;
   const lane = gitHubLane(caller, write);
+  // Taken here: the wait for a turn can be longer than the event.
+  const event = currentGitHubEvent();
+  const kind = classOfGitHubCall(caller, write, lane, event !== null);
+  if (event === null && kind !== 'deliberate' && (write || lane === 'foreground') && gitHubBudgetDoor() !== null) nameWithoutEvent(write);
   const wait = new AbortController();
   // A write keeps waiting: giving it up would lose a decision that is already taken.
   const maxWaitMs = transport === null || program || lane !== 'foreground' ? undefined : write ? Infinity : LIVE_READ_WAIT_MS;
@@ -142,10 +156,10 @@ export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, ru
       const budget = gitHubBudgetDoor();
       // A call inside another one is part of it.
       if (callWithPlace.getStore()?.live) return send();
-      if (budget === null) return currentGitHubEvent() ? sendCounted(send, () => undefined) : send();
+      if (budget === null) return event ? sendCounted(event, send, () => undefined) : send();
       return sendWithinBudget(budget, {
-        id: nextBudgetCallId(), caller: caller ?? 'other', class: classOfGitHubCall(caller, write, lane), from: budget.from,
-      }, send);
+        id: nextBudgetCallId(), caller: caller ?? 'other', class: kind, from: budget.from,
+      }, event, send);
     });
   } catch (error) {
     if (ledger && sent && (isConnectionFailure(error) || isCertificateFailure(error))) {

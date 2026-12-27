@@ -51,11 +51,11 @@ A merge, a review verdict and closing an issue always ask GitHub first. Without 
 
 ## GitHub requests at a start
 
-Overdeck counts what it asks GitHub in the first 5 minutes after it starts. **Settings → Network** shows the last start:
+Overdeck counts what it asks GitHub in the first 5 minutes after it starts, and counts two things apart. A **look** is a read that nobody asked for, for example to see what changed. **Work** is what a review, a merge or the closing of an issue needs. The goal is for looks alone, because how much work there is depends on you. **Settings → Network** shows the last start:
 
-> Last start, 16:00: 452 automatic requests to GitHub in 5 minutes (goal: at most 20), over 178 connections. 12 more were for what you or an agent did.
+> Last start, 16:00: 18 looks at GitHub (goal: at most 20) and 60 requests for work such as reviews and merges, in 5 minutes and over 12 connections. 20 more were for what you or an agent did.
 
-Open **By part of Overdeck** to see which part sent them. In a terminal, `pan doctor` shows the same number in the row "GitHub requests at start", and `pan doctor github-quota` lists it by part.
+Open **By part of Overdeck** to see which part sent them. In a terminal, `pan doctor` shows the same numbers in the row "GitHub requests at start", and `pan doctor github-quota` lists it by part.
 
 **Connections** are all that Overdeck opened to GitHub in those 5 minutes, one after the other. At most two are open at the same time, plus one for each change that Overdeck makes with `gh`. GitHub closes a connection that is quiet for half a minute, and the next request opens a new one, so the number is higher than two. The reads of your agents use the same connections.
 

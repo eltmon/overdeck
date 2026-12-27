@@ -1,0 +1,150 @@
+{
+  "version": "1",
+  "issueId": "PAN-7520",
+  "created": "2026-12-27T05:42:04Z",
+  "updated": "2026-12-27T05:46:48.135Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The design and the decisions D-8 to D-10 are those of PAN-7501.",
+      "recordedAt": "2026-12-27T05:42:04Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Exception to D-8, the outer event wins (decided by the lead): the step after a merge, after-merge, is always its own event, also inside a merge. Reason: it runs inside triggerMerge, so both would count as one event of about 45 requests, above the ceiling of 31 at every merge, and neither number would say anything. The exception and its reason stand next to the rule in event.ts and in docs/GITHUB-STATE.md.",
+      "recordedAt": "2026-12-27T05:42:04Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The order after this issue is PAN-7499, PAN-7527, PAN-7523 (decided by the lead).",
+      "recordedAt": "2026-12-27T05:42:04Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Knowingly looks: epic-read, issue-title-fallback, pr-listing, pipeline-membership-gather and sampler.",
+      "recordedAt": "2026-12-27T05:42:04Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A place that is forgotten is a look, and PAN-7499 would refuse it.",
+      "mitigation": "The log names a live read or a write without an event once, and PAN-7499 starts only when a live start names none, and when a quiet and a busy start stay under 20 looks."
+    },
+    {
+      "id": "H2",
+      "summary": "Work without a limit could grow unseen.",
+      "mitigation": "The ceiling of its event names it in the log and in pan doctor."
+    },
+    {
+      "id": "H3",
+      "summary": "An event could get lost while a request waits for its turn.",
+      "mitigation": "The door reads it before the wait, and a test lets one wait behind a request of another event."
+    }
+  ],
+  "items": {
+    "live-reads": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "live-reads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "live-reads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "live-reads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "work-opens": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "work-opens.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "work-opens.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "work-opens.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "work-opens.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "work-opens.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "looks-alone": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "looks-alone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "looks-alone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "looks-alone.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "looks-alone.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "looks-alone.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "shared-read": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "shared-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "shared-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "numbers": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "numbers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "numbers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T05:46:48.135Z"
+    }
+  }
+}

@@ -3,8 +3,8 @@
  *
  * The server owns it, because it lives longer: a new Deacon finds the old count. The Deacon asks and reports
  * over the IPC channel to its parent. While the budget only reports, the Deacon tells and does not wait. When it
- * is enforced, the Deacon waits up to 5 seconds; without an answer a read is refused, and a write or a
- * deliberate call goes out.
+ * is enforced, a look of the Deacon waits up to 5 seconds, and is refused without an answer. Everything else goes out
+ * without waiting.
  */
 import { GITHUB_QUOTA_CALLERS, type GitHubStartReport } from '@overdeck/contracts';
 
@@ -30,7 +30,7 @@ export interface ParentChannel {
   onMessage(listener: (message: unknown) => void): void;
 }
 
-const CLASSES: ReadonlySet<unknown> = new Set<CallClass>(['deliberate', 'write', 'decision', 'pulse', 'background']);
+const CLASSES: ReadonlySet<unknown> = new Set<CallClass>(['deliberate', 'write', 'work', 'pulse', 'background']);
 const CALLERS: ReadonlySet<unknown> = new Set(GITHUB_QUOTA_CALLERS);
 
 const fieldsOf = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null ? value as Record<string, unknown> : {});
@@ -61,7 +61,7 @@ export function deaconBudgetDoor(channel: ParentChannel, options: { enforced?: b
     from: 'deacon',
     enforced,
     enter(call) {
-      if (!enforced || call.class === 'write' || call.class === 'deliberate') {
+      if (!enforced || call.class === 'write' || call.class === 'work' || call.class === 'deliberate') {
         channel.send({ type: 'github-budget', ask: null, call });
         return null;
       }

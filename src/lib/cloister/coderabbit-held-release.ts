@@ -51,7 +51,7 @@ async function releaseHeld(
   const patrol = now !== undefined;
   if (patrol && !unknownApprovals.due(issueId)) return 0;
   const approved = patrol
-    ? await decisionRead(() => approvalAtHead(issueId, deps)).catch(() => undefined)
+    ? await decisionRead({ kind: 'review-remarks', subject: issueId.toUpperCase() }, () => approvalAtHead(issueId, deps)).catch(() => undefined)
     : await approvalAtHead(issueId, deps);
   if (patrol && approved === undefined) unknownApprovals.looked(issueId);
   if (approved === undefined || (stage === 'rework' && approved)) return 0;

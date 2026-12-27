@@ -38,7 +38,7 @@ describe('the start in GET /api/network/status (PAN-7438)', () => {
     const stop = startServerGitHubBudget({ isPeerDashboard: false, startedAt: Date.now() });
     try {
       serverGitHubBudget()!.enter({ id: '1-1', caller: 'pr-facts', class: 'write', from: 'server' });
-      expect(networkStatus().gitHubStart).toMatchObject({ endedAt: null, automatic: 1, writes: 1, otherCommands: null });
+      expect(networkStatus().gitHubStart).toMatchObject({ endedAt: null, automatic: 0, writes: 1, otherCommands: null });
     } finally {
       stop();
     }

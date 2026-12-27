@@ -10,6 +10,7 @@ import { createLookAgain } from '../look-again.js';
 import { gitHubRepositoryOfUrl, paceByRepositories, UNPROMPTED_READ_MS } from '../repository-watch.js';
 
 const PR = 'https://github.com/O/Repo/pull/7';
+const WORK = { kind: 'merge', subject: 'PAN-7' } as const;
 let withdraw: () => void = () => undefined;
 let listeners: Set<(repositories: readonly string[]) => void>;
 let held: string[];
@@ -44,21 +45,21 @@ describe('decisionRead', () => {
 
   it('after a lost answer asks no more until the retry time, and then again', async () => {
     const read = vi.fn(lost);
-    await expect(decisionRead(read)).rejects.toThrow('fetch failed');
+    await expect(decisionRead(WORK, read)).rejects.toThrow('fetch failed');
     for (let minute = 0; minute < 9; minute += 1) {
-      await expect(decisionRead(read)).rejects.toBeInstanceOf(NetworkPausedError);
+      await expect(decisionRead(WORK, read)).rejects.toBeInstanceOf(NetworkPausedError);
       await vi.advanceTimersByTimeAsync(60_000);
     }
     expect(read).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(DECISION_RETRY_MS);
     read.mockImplementation(answered as never);
-    await expect(decisionRead(read)).resolves.toBe('answer');
+    await expect(decisionRead(WORK, read)).resolves.toBe('answer');
   });
 
   it('asks at once when somebody else got an answer', async () => {
-    await decisionRead(lost).catch(() => undefined);
+    await decisionRead(WORK, lost).catch(() => undefined);
     await answered();
-    await expect(decisionRead(answered)).resolves.toBe('answer');
+    await expect(decisionRead(WORK, answered)).resolves.toBe('answer');
   });
 });
 
@@ -67,8 +68,8 @@ describe('decisionAnswer', () => {
   const refused = (answer: { ready: boolean }) => !answer.ready;
 
   it('passes on what GitHub says, also a refusal', async () => {
-    await expect(decisionAnswer(says(true), refused)).resolves.toEqual({ ready: true });
-    await expect(decisionAnswer(says(false), refused)).resolves.toEqual({ ready: false });
+    await expect(decisionAnswer(WORK, says(true), refused)).resolves.toEqual({ ready: true });
+    await expect(decisionAnswer(WORK, says(false), refused)).resolves.toEqual({ ready: false });
   });
 
   it('is null when a reader made a refusal of a lost answer, and while asking is pointless', async () => {
@@ -76,14 +77,14 @@ describe('decisionAnswer', () => {
       await networkCall({ host: 'api.github.com' }, async () => { throw Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }); }).catch(() => undefined);
       return { ready: false };
     };
-    await expect(decisionAnswer(lost, refused)).resolves.toBeNull();
+    await expect(decisionAnswer(WORK, lost, refused)).resolves.toBeNull();
     const read = vi.fn(says(true));
-    await expect(decisionAnswer(read, refused)).resolves.toBeNull();
+    await expect(decisionAnswer(WORK, read, refused)).resolves.toBeNull();
     expect(read).not.toHaveBeenCalled();
   });
 
   it('throws an error that is not about the network', async () => {
-    await expect(decisionAnswer(async () => { throw new Error('broken record'); }, refused)).rejects.toThrow('broken record');
+    await expect(decisionAnswer(WORK, async () => { throw new Error('broken record'); }, refused)).rejects.toThrow('broken record');
   });
 });
 

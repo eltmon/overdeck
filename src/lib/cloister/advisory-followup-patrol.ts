@@ -84,7 +84,7 @@ export async function recoverAdvisoryFollowups(now = Date.now(), deps: AdvisoryP
       // PAN-7396: a candidate the last pass could not settle is not asked about each minute.
       if (!unsettled.due(issueId)) continue;
       unsettled.looked(issueId);
-      const outcomes = await decisionRead(() => file(issueId, workspace.path!));
+      const outcomes = await decisionRead({ kind: 'advisory', subject: issueId }, () => file(issueId, workspace.path!));
       actions.push(`${issueId}: ${outcomes.length} follow-up outcome(s)`);
     } catch (err) {
       if (isNoAnswer(err)) continue;

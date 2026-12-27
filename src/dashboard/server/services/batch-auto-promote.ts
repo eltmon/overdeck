@@ -315,7 +315,7 @@ async function runTick(
         if (waited) outcomes.push(waited);
         continue;
       }
-      const { sha, verdict } = await decisionRead(async () => {
+      const { sha, verdict } = await decisionRead({ kind: 'promote', subject: gen.name }, async () => {
         const head = await branchHead(projectPath, gen.name);
         return { sha: head, verdict: head ? batchCiVerdict(await workflowRuns(projectPath, head)) : 'none' as BatchCiVerdict };
       });
