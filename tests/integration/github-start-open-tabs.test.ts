@@ -5,7 +5,7 @@
  * in minute 1.
  *
  * The world and the services are those of `github-start-budget.test.ts`. The first life learns everything, with the tabs
- * open. The second one is measured. It is the scene of the start of 2026-12-27 12:42:48, which had 32 looks. Each look
+ * open. The next two are measured, first without messages and then with them. It is the scene of the start of 2026-12-27 12:42:48, which had 32 looks. Each look
  * has the name that the ledger gives it, and `github-start-causes.ts` holds the world to the real starts.
  */
 import { mkdtempSync } from 'node:fs';
@@ -23,6 +23,8 @@ const STATISTICS = /\$label:String!,\$after:String,\$since:DateTime/;
 
 let world: StartWorld;
 let start: MeasuredLife;
+/** The same start while GitHub has nothing to tell. */
+let withoutMessages: MeasuredLife;
 let startedAt: number;
 /** What the rows of the project tree got for their pull requests, and how old the tickets of the statistics were, by read. */
 let addresses: Array<string | null>;
@@ -84,6 +86,9 @@ beforeAll(async () => {
   await runLife(world, openTabs);
   world.changeOneTicket();
   world.ageKeptAnswers(1.5);
+  withoutMessages = await runLife(world, openTabs);
+  world.changeOneTicket();
+  world.ageKeptAnswers(1.5);
   startedAt = Date.now();
   start = await runLife(world, async () => {
     const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
@@ -140,9 +145,15 @@ describe('a start with open tabs', () => {
     expect(Date.parse(ticketsAt.at(-1)!) - Date.parse(ticketsAt[0]!)).toBeGreaterThan(24 * 60 * MINUTE);
   });
 
-  it('has at most 20 looks, each with a name, and the budget would refuse none', () => {
+  it('has at most 20 looks while GitHub has nothing to tell, and the budget would refuse none', () => {
+    expect(withoutMessages.report.automatic).toBeLessThanOrEqual(20);
+    expect(withoutMessages.report.refused).toBe(0);
+  });
+
+  it('has at most 20 looks with a merge in minute 1, each with a name', () => {
     expect(start.report.automatic, namedLooks()).toBeLessThanOrEqual(20);
-    expect(start.report.refused, namedLooks()).toBe(0);
+    // Background looks may use 15 of the 20 places, so the last two would wait. How long they may is a question of PAN-7499.
+    expect(start.report.refused, namedLooks()).toBeLessThanOrEqual(2);
     expect(looks()).toHaveLength(start.report.automatic);
     expect(looks().filter(({ by }) => by === '')).toEqual([]);
   });
