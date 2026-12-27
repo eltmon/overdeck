@@ -24,7 +24,7 @@
  * issue unless GitHub counts more than it has.
  */
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
-import { issuesSaidSince, type EventIssue } from './github-state/issue-events.js';
+import { issuesSaidSince, type SaidTicket } from './github-state/issue-events.js';
 import type { AskMembershipAlong, MembershipAnswer, MembershipNeed } from './pipeline-membership-batch.js';
 import { PAGE, PIPELINE_LABELS, type ChangedIssue, type OpenIssue } from './pipeline-membership-question.js';
 
@@ -131,7 +131,7 @@ export function issuesDue(repository: string, mark: string | undefined): Members
   return { since: kept.asOf - OVERLAP_MS, labelled };
 }
 
-function ticketOf({ number, state, labels }: EventIssue): ChangedIssue {
+function ticketOf({ number, state, labels }: SaidTicket): ChangedIssue {
   return { number, state: state === 'closed' ? 'closed' : 'open', labels: (labels ?? []).flatMap((label) => (typeof label === 'string' ? label : label.name ?? [])) };
 }
 

@@ -43,8 +43,10 @@ const keyOf = (repository: string) => repository.toLowerCase();
 export class GitHubIssueSchedule {
   private readonly polls = new Map<string, RepositoryPoll>();
 
-  /** `fullReadAt`: when a repository was last read in full, null when that is not known. */
-  /** `checkDueAt`: when events brought every change that is known of since that moment, the time of the read behind them (PAN-7574). */
+  /**
+   * `fullReadAt`: when a repository was last read in full, null when that is not known.
+   * `checkDueAt`: when events brought every change that is known of since that moment, the time of the read behind them (PAN-7574).
+   */
   constructor(
     private readonly fullReadAt: (repository: string) => number | null = () => null,
     private readonly checkDueAt: (repository: string, mark: string, since: number) => number | null = () => null,

@@ -245,6 +245,52 @@ describe('IssueDataService polling (PAN-7396)', () => {
         expect(labelsOf('A-1')).toEqual(['lost']);
       });
 
+      describe('what the page gets', () => {
+        let pushed: Array<string[] | undefined>;
+        beforeEach(() => {
+          pushed = [];
+          service.onIssuesChanged((issues) => { pushed.push((issues as Array<{ identifier: string; labels: string[] }>).find((issue) => issue.identifier === 'A-1')?.labels); });
+        });
+
+        it('a lost change, after one other event and then silence', async () => {
+          await change(1, 'lost', true);
+          await change(3, 'heard');
+          expect(pushed).toEqual([[]]);
+          await vi.advanceTimersByTimeAsync(16 * MINUTE);
+          expect(pushed).toEqual([[], ['lost']]);
+          expect(labelsOf('A-1')).toEqual(['lost']);
+        });
+
+        it.each([['with no read in between', false], ['right after a read', true]])('two events of the same second that differ, %s', async (_name, isRead) => {
+          await change(1, 'first');
+          if (isRead) {
+            doubtIssueEvents();
+            local.tell('o/a', Date.now());
+            await vi.advanceTimersByTimeAsync(3_000);
+            expect(github.requests).toHaveLength(1);
+          }
+          const second = { ...github.issues.get('a')![0]!, labels: [{ name: 'second' }] };
+          github.issues.set('a', [second, github.issues.get('a')![1]!]);
+          deliver(second);
+          await vi.advanceTimersByTimeAsync(2 * MINUTE);
+          expect(pushed.at(-1)).toEqual(['second']);
+        });
+
+        it('many events of one moment at once', async () => {
+          for (let i = 0; i < 20; i += 1) deliver({ number: 1, updated_at: iso(Date.now() + i), labels: [{ name: `label-${i}` }] } as never);
+          await vi.advanceTimersByTimeAsync(1_000);
+          expect(pushed).toEqual([['label-19']]);
+        });
+
+        it('nothing when the check finds what is shown already', async () => {
+          await change(1, 'new');
+          expect(pushed).toHaveLength(1);
+          await vi.advanceTimersByTimeAsync(16 * MINUTE);
+          expect(github.requests).toHaveLength(1);
+          expect(pushed).toHaveLength(1);
+        });
+      });
+
       it('reads at once what only the pulse names', async () => {
         await change(1, 'lost', true);
         local.tell('o/a', Date.now());
