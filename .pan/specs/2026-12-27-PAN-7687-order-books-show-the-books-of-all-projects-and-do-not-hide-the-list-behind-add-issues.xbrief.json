@@ -4,17 +4,17 @@
     "created": "2026-12-27T23:08:38Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7687: Order books: show the books of all projects, and do not hide the list behind Add issues",
-    "updated": "2026-12-27T23:09:15.603Z"
+    "updated": "2026-12-27T23:09:44.729Z"
   },
   "plan": {
     "id": "pan-7687",
     "title": "Order books: show the books of all projects, and do not hide the list behind Add issues",
-    "status": "proposed",
+    "status": "running",
     "uid": "6ff4b533-8c22-41da-8181-89ffe8e61aaa",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T23:08:38Z",
-    "updated": "2026-12-27T23:09:15.603Z",
+    "updated": "2026-12-27T23:09:44.729Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7687",
@@ -505,5 +505,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

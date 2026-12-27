@@ -27,6 +27,7 @@ import {
   validateBookForStart,
 } from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
+import { orderBooksOverview, wantsAllProjects } from '../services/order-books-overview.js';
 import { createFullyPolled, liveOrderIssueStates, type OrderIssueStates } from '../services/order-issue-states.js';
 import {
   addItems,
@@ -862,6 +863,8 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
     '/api/orders',
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
+      // PAN-7687: `all=1` lists the books of every project from what the server knows.
+      if (wantsAllProjects(request)) return resultResponse(yield* Effect.promise(() => routeResult(() => orderBooksOverview.read(readScope(request, deps)))));
       return resultResponse(yield* Effect.promise(() => getOrdersPayload(deps, projectParam(request), readScope(request, deps))));
     })),
   );

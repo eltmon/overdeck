@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   backlogSequencePath,
+  listOrderBookIds,
+  listOrderBookIdsAsync,
   orderBookIndexPath,
   orderBookPath,
   readOrderBook,
@@ -40,5 +42,24 @@ describe('orders io', () => {
     expect(() => readOrderBook(root, '2026-07-17-malformed')).toThrow(
       /Could not parse order book 2026-07-17-malformed:.*JSON/,
     );
+  });
+
+  it('lists the same books with and without sync fs', async () => {
+    const root = fixtureRoot();
+    expect(await listOrderBookIdsAsync(root)).toEqual([]);
+
+    mkdirSync(join(root, 'orders'));
+    writeFileSync(orderBookPath(root, '2026-07-17-b'), '{}', 'utf8');
+    writeFileSync(orderBookPath(root, '2026-07-17-a'), '{}', 'utf8');
+    writeFileSync(join(root, 'orders', 'notes.json'), '{}', 'utf8');
+    expect(await listOrderBookIdsAsync(root)).toEqual(['2026-07-17-a', '2026-07-17-b']);
+    expect(await listOrderBookIdsAsync(root)).toEqual(listOrderBookIds(root));
+
+    const updatedAt = '2026-07-17T00:00:00.000Z';
+    writeFileSync(orderBookIndexPath(root), JSON.stringify([{ id: '2026-07-17-b', name: 'B', status: 'ready', updatedAt }]), 'utf8');
+    expect(await listOrderBookIdsAsync(root)).toEqual(['2026-07-17-b']);
+
+    writeFileSync(orderBookIndexPath(root), '{bad', 'utf8');
+    await expect(listOrderBookIdsAsync(root)).rejects.toThrow('Could not parse order book index');
   });
 });
