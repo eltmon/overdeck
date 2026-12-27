@@ -1,0 +1,49 @@
+{
+  "version": "1",
+  "issueId": "PAN-7531",
+  "created": "2026-12-27T05:05:46Z",
+  "updated": "2026-12-27T05:05:46Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A title says nothing about whether an issue is open. So an old one may be shown, and an old state may not.",
+      "recordedAt": "2026-12-27T05:05:46Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A renamed issue could keep its old title.",
+      "mitigation": "A new title is a change of the issue. The next answer about changes names it, and then it is read."
+    }
+  ],
+  "items": {
+    "saved-title": {
+      "status": "pending"
+    },
+    "saved-title.ac1": {
+      "status": "pending"
+    },
+    "saved-title.ac2": {
+      "status": "pending"
+    },
+    "saved-title.ac3": {
+      "status": "pending"
+    },
+    "saved-title.ac4": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
