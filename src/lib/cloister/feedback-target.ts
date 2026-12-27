@@ -187,7 +187,7 @@ export async function resolveIssueFeedbackTarget(
   const suffix = requestedItemId ? ` for item ${requestedItemId}` : '';
   return {
     needsYou: true,
-    reason: `No live feedback target for ${normalizedIssue}${suffix}: ${wholeIssueAgentId} is not running, no assigned swarm slot has a live tmux session, and resurrection of ${attempted.size} candidate agent(s) failed.`,
+    reason: `No live feedback target for ${normalizedIssue}${suffix}: ${wholeIssueAgentId} is not running, no assigned swarm slot has a live tmux session, and resurrection of ${attempted.size} candidate agent(s) failed. Start the work agent again.`,
   };
 }
 

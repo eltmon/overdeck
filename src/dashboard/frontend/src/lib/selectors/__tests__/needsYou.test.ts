@@ -397,7 +397,7 @@ describe('buildNeedsYouItems usage-limit hold (PAN-5856)', () => {
     window.removeEventListener('overdeck:open-plan-usage', listener)
     expect(events).toEqual([{ provider: 'claude' }])
     expect(navigateToDecisionSubject).not.toHaveBeenCalled()
-    expect(item!.ask).toBe('Plan near its usage limit')
+    expect(item!.ask).toBe('Switch the account, or pause work')
   })
 })
 

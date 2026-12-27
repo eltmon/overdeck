@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedEntryRow, FeedIssueRow } from '../activity-feed';
 import { type AgentQuestion, feedDecisions, type NeedsYouDecision, subjectDecision, subjectsBesideHold } from '../needs-you-decisions';
-import type { PendingInputSubject } from '../needs-you-input';
+import { agentPendingInputSubjects, conversationPendingInputSubjects, NEEDS_YOU_ACTION, type PendingInputSubject } from '../needs-you-input';
+import type { AgentSnapshot } from '../types';
 import { buildNeedsYouList, countNeedsYou, dismissedNeedsYouItems, flywheelNeedsYouRows, type NeedsYouListSources, type NeedsYouResolution, openNeedsYouItems } from '../needs-you-list';
 
 const PROJECTS: Record<string, string> = { PAN: 'overdeck' };
@@ -31,6 +32,26 @@ const asks = (agentId: string, issueId?: string, extra: Partial<PendingInputSubj
 });
 const resolved = (overrides: Partial<NeedsYouResolution> = {}): NeedsYouResolution => ({
   answeredToolUseIds: new Set(), dismissedSubjectIds: new Set(), resolvedPlanToolUseIds: new Set(), dismissedPlanSubjectIds: new Set(), ...overrides,
+});
+
+describe('every entry names what a person can do (PAN-7478)', () => {
+  const agent = (id: string, pendingInputKinds: string[]) => ({ id, issueId: 'PAN-1', pendingInputKinds, hasPendingQuestion: true }) as unknown as AgentSnapshot;
+
+  it('shows the action of a decision, not its state', () => {
+    const items = list({ decisions: [decision('d', { kinds: ['harnessUpdateFailed'] }), decision('new', { kinds: ['fromANewerMachine'] })] });
+    expect(items.map((item) => item.ask)).toEqual(['Run the update command', 'fromANewerMachine']);
+    for (const action of Object.values(NEEDS_YOU_ACTION)) expect(action).not.toBe('');
+  });
+
+  it('makes no item of a plan that is still being drafted, but one of a plan that waits for approval', () => {
+    const subjects = agentPendingInputSubjects([agent('drafts', ['enterPlanMode']), agent('waits', ['exitPlanMode']), agent('newer', ['fromANewerMachine'])], []);
+    expect(subjects.map((subject) => subject.agentId)).toEqual(['newer', 'waits']);
+    expect(conversationPendingInputSubjects([{ name: 'drafts', pendingInputKinds: ['enterPlanMode'] }])).toEqual([]);
+    expect(conversationPendingInputSubjects([{ name: 'both', pendingInputKinds: ['enterPlanMode'], heldKickoff: { since: '' } }])[0]!.kinds).toEqual(['heldKickoff']);
+    // An older linked machine still reports it.
+    const machine = { environmentId: 'env', label: 'Desk', conversations: [], agents: [agent('drafts', ['enterPlanMode']), agent('waits', ['exitPlanMode', 'enterPlanMode'])] } as never;
+    expect(feedDecisions({ fleet: { machines: [machine], unreachable: [] } } as never, new Map())).toMatchObject([{ id: '@env/waits', kinds: ['exitPlanMode'] }]);
+  });
 });
 
 describe('buildNeedsYouList: the Activity rows that need a person', () => {

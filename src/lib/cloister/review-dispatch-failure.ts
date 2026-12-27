@@ -7,6 +7,15 @@
  */
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 
+/** The Activity feed cuts a row's sentence at 400 characters; the step must not be what is cut off. */
+const MAX_BEFORE_STEP = 290;
+
+/** An entry about a review that Overdeck gave up on, with what the operator can do about it (PAN-7478). */
+export function thenRequestReview(message: string, issueId: string): string {
+  const text = message.trim().replace(/\.$/, '');
+  return `${text.length > MAX_BEFORE_STEP ? `${text.slice(0, MAX_BEFORE_STEP - 1).trimEnd()}…` : `${text}.`} Request the review again on the issue page, or run pan review request ${issueId}.`;
+}
+
 export interface ReviewDispatchFailureInput {
   readonly issueId: string;
   readonly workspace: string;
@@ -24,7 +33,7 @@ export async function recordReviewDispatchFailure(input: ReviewDispatchFailureIn
       data: { reviewer: input.reviewer, error: input.error },
     });
     const { surfaceIssueFeedbackNeedsYou } = await import('./feedback-target.js');
-    await surfaceIssueFeedbackNeedsYou(issueId, `review kickoff rejected: ${input.error}`, {
+    await surfaceIssueFeedbackNeedsYou(issueId, thenRequestReview(`review kickoff rejected: ${input.error}`, issueId), {
       reviewer: input.reviewer,
       error: input.error,
     });
@@ -65,7 +74,7 @@ export function recordReviewPipelineFailure(issueId: string, workspacePath: stri
         const { surfaceIssueFeedbackNeedsYou } = await import('./feedback-target.js');
         await surfaceIssueFeedbackNeedsYou(
           canonicalIssueId,
-          `review dispatch failed twice with the same error${head ? ` at ${head}` : ''}; it is not retried until review is requested again: ${detail}`,
+          thenRequestReview(`review dispatch failed twice with the same error${head ? ` at ${head}` : ''} and is not retried: ${detail}`, canonicalIssueId),
           { error: detail, ...(head ? { head } : {}) },
         );
       }

@@ -368,7 +368,6 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
             pendingAskUserQuestion = auqSnapshot;
           }
           if (scan.exitPlanModePending) kinds.push('exitPlanMode');
-          if (scan.enterPlanModeOpen && !scan.exitPlanModePending) kinds.push('enterPlanMode');
           pendingInputKinds = kinds;
           pendingInputCount = kinds.length;
         } catch {

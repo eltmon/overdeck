@@ -199,7 +199,7 @@ export async function runStallSweeperPatrol(deps: StallSweeperDeps): Promise<str
       if (dueForResurface(state, now)) {
         recordEscalation(issueId, orbit, state, now);
         emitEvent('sweep.escalated', { issueId, orbit, reason: `exhausted ${SWEEP_MAX_RECOMMENDATIONS_PER_ROW} sweep recommendations` });
-        emitActivity({ level: 'warn', audience: 'feed', needsYou: true, issueId, message: `🧹 sweeper: ${issueId} (${orbit}) exhausted ${SWEEP_MAX_RECOMMENDATIONS_PER_ROW} recommendations — needs a human. ${row.parkReason}` });
+        emitActivity({ level: 'warn', audience: 'feed', needsYou: true, issueId, message: `🧹 sweeper: ${issueId} (${orbit}) exhausted ${SWEEP_MAX_RECOMMENDATIONS_PER_ROW} recommendations — needs a human. ${row.parkReason}. Release: ${row.unparkCondition}` });
         outcome.escalations.push(`${issueId} (${orbit}) exhausted → operator`);
       }
       continue;

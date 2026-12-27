@@ -508,7 +508,6 @@ export async function getConversationRead(
         pendingAskUserQuestion = askUserQuestionSnapshotFromScan(scan);
       }
       if (scan.exitPlanModePending) kinds.push('exitPlanMode');
-      if (scan.enterPlanModeOpen && !scan.exitPlanModePending) kinds.push('enterPlanMode');
       pendingInputKinds = kinds;
       pendingInputCount = kinds.length;
     }

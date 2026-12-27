@@ -160,6 +160,8 @@ describe('runStallSweeperPatrol — gates, exhaustion, escalation', () => {
     expect(recommendations(h)).toHaveLength(0);
     expect(h.calls.events.some((e) => e.type === 'sweep.escalated'
       && String(e.payload.reason).includes('exhausted'))).toBe(true);
+    // PAN-7478: the row says what releases it.
+    expect(h.calls.activity.at(-1)).toMatchObject({ needsYou: true, message: expect.stringMatching(/needs a human\. .*Release: test release condition$/) });
   });
 
   it('recommendations cool down per orbit', async () => {

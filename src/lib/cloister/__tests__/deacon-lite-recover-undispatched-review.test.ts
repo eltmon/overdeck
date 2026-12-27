@@ -361,6 +361,7 @@ describe('recoverUndispatchedReviews', () => {
     expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
     expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
+    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/giving up\. Request the review again on the issue page, or run pan review request PAN-4221\.$/) }));
 
     expect(await recoverUndispatchedReviews(NOW + MINUTE)).toEqual([]);
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
@@ -390,7 +391,7 @@ describe('recoverUndispatchedReviews', () => {
     const first = await recoverUndispatchedReviews(NOW);
     expect(first).toEqual([`recoverUndispatchedReviews: PAN-4221: the review route refused deacon-lite's re-request of the undispatched review — ${reason}`]);
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
-    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', issueId: 'PAN-4221' }));
+    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', issueId: 'PAN-4221', message: expect.stringMatching(/Commit the changes\.+ Request the review again on the issue page, or run pan review request PAN-4221\.$/) }));
 
     // Past the cooldown, the same tail is retried but not announced again.
     expect(await recoverUndispatchedReviews(NOW + 61 * MINUTE)).toEqual([]);

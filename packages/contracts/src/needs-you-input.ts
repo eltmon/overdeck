@@ -82,6 +82,51 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   awaitingPush: 'Waiting for your push',
 };
 
+/**
+ * What a person can do about each kind (PAN-7478). "Needs you" holds only what a person has to do, so a kind
+ * without an action (`null`) never makes an item, and a new kind does not compile without this decision.
+ */
+export const NEEDS_YOU_ACTION: Record<PendingInputKind, string | null> = {
+  askUserQuestion: 'Answer the question',
+  permissionRequest: 'Allow or deny the request',
+  exitPlanMode: 'Approve the plan, or say what to change',
+  // The agent is still writing its plan. It asks when the plan is ready (`exitPlanMode`).
+  enterPlanMode: null,
+  sessionResume: 'Choose how the session resumes',
+  rateLimit: 'Pick a model',
+  paneChoice: 'Pick an option from the menu',
+  usageLimit: 'Wait for the reset, or pick another option',
+  agentTurnEnded: 'Answer the agent',
+  paneQuestion: 'Answer the question in the terminal',
+  heldKickoff: 'Start the handoff, or archive it',
+  secretRequest: 'Give the secret, or decline',
+  machineLink: 'Link the machine, or decline',
+  mcpSignIn: 'Approve or deny the sign-in',
+  connectorRequest: 'Compare the code, then approve or deny',
+  diskLow: 'Free disk space',
+  diskCritical: 'Free disk space now',
+  machineUnreachable: 'Check that the machine is on and online',
+  harnessUpdateFailed: 'Run the update command',
+  githubAppIncomplete: 'Add the missing permissions',
+  backendRestart: 'Choose what to resume',
+  connectorConnected: 'Remove the bot if you do not know it',
+  planUsageAlert: 'Switch the account, or pause work',
+  budgetHold: 'Raise the limit and resume the work',
+  agentQuestion: 'Answer the question',
+  awaitingPush: 'Push the branch',
+};
+
+/** The kinds that name an action. A kind that this version does not know stays: a newer machine may send it. */
+export function actionableKinds(kinds: ReadonlyArray<string> | undefined): string[] {
+  return (kinds ?? []).filter((kind) => (NEEDS_YOU_ACTION as Record<string, string | null | undefined>)[kind] !== null);
+}
+
+/** What a person can do about these kinds, or null when this version knows none of them. */
+export function needsYouAction(kinds: ReadonlyArray<string>): string | null {
+  const actions = kinds.flatMap((kind) => (NEEDS_YOU_ACTION as Record<string, string | null | undefined>)[kind] ?? []);
+  return actions.length > 0 ? [...new Set(actions)].join('. ') : null;
+}
+
 /** PAN-4371 — replaces "Answer the agent" when Jev read the turn end with confidence. */
 export const TURN_END_KIND_LABEL: Record<string, string> = {
   asks_operator: 'Asked you a question',
@@ -273,7 +318,7 @@ export function agentPendingInputSubjects(
 
   const subjects: PendingInputSubject[] = []
   for (const a of agents) {
-    const jsonlKinds = a.pendingInputKinds ? [...a.pendingInputKinds] : []
+    const jsonlKinds = actionableKinds(a.pendingInputKinds)
     const agentPerms = permByAgent.get(a.id) ?? []
     const kinds = [...jsonlKinds]
     // PAN-3051 — the Channels map is one of TWO sources for this kind now; see
@@ -346,7 +391,8 @@ export interface ConversationPendingInputRow {
 
 /** Kinds a conversation row reports, derived when the REST door does not spell them out. */
 function conversationKinds(c: ConversationPendingInputRow): string[] {
-  if (c.pendingInputKinds?.length) return [...c.pendingInputKinds];
+  const reported = actionableKinds(c.pendingInputKinds);
+  if (reported.length > 0) return reported;
   return [
     ...(c.pendingAskUserQuestion ? ['askUserQuestion'] : []),
     ...(c.pendingProposedPlan ? ['exitPlanMode'] : []),

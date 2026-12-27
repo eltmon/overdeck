@@ -9,6 +9,7 @@ import type { DiskAlertSnapshot } from './disk-alert';
 import { gitHubAppMissingCount, type GitHubAppView } from './github-app';
 import type { HarnessAutoUpdateFailure, HarnessAutoUpdateSnapshot } from './harness-auto-update';
 import {
+  actionableKinds,
   type ConversationPendingInputRow,
   conversationPendingInputSubjects,
   formatIssueRef,
@@ -546,7 +547,7 @@ export function usageLimitHoldLabel(snapshot: UsageLimitHoldSnapshot): string {
  * menu, which the hold row already shows; only kinds with their own structured
  * payload stay.
  */
-const HELD_SUBJECT_KINDS = new Set(['askUserQuestion', 'exitPlanMode', 'enterPlanMode', 'secretRequest', 'machineLink']);
+const HELD_SUBJECT_KINDS = new Set(['askUserQuestion', 'exitPlanMode', 'secretRequest', 'machineLink']);
 
 export function heldSubjectKinds(kinds: ReadonlyArray<string>): string[] {
   return kinds.filter((kind) => HELD_SUBJECT_KINDS.has(kind));
@@ -575,15 +576,17 @@ export function fleetDecisions(machines: ReadonlyArray<FleetNeedsYouMachine>): N
       out.push({ ...subjectDecision(subject), id: `@${machine.environmentId}/${subject.agentId}`, ...onMachine });
     }
     for (const agent of rowsOf(machine.agents)) {
-      if (agent.pendingInputKinds.length === 0) continue;
+      // An older machine still reports a plan that is being drafted (PAN-7478).
+      const kinds = actionableKinds(agent.pendingInputKinds);
+      if (kinds.length === 0) continue;
       out.push({
         id: `@${machine.environmentId}/${agent.id}`,
         source: 'agent',
         label: formatIssueRef(agent.issueId ?? undefined, undefined) ?? agent.id,
         issueId: agent.issueId ?? undefined,
-        kinds: agent.pendingInputKinds,
+        kinds,
         since: '',
-        blocking: isBlockingDecision(agent.pendingInputKinds),
+        blocking: isBlockingDecision(kinds),
         ...onMachine,
       });
     }

@@ -175,7 +175,7 @@ describe('resolveIssueFeedbackTarget — resurrection-first delivery (PAN-2209 +
 
     expect(agentState.clearPaused).not.toHaveBeenCalled();
     expect(resume.resumeAgent).not.toHaveBeenCalled();
-    expect(target).toMatchObject({ needsYou: true });
+    expect(target).toMatchObject({ needsYou: true, reason: expect.stringMatching(/^No live feedback target for PAN-9999.* Start the work agent again\.$/) });
   });
 
   it('holds an operator pause that a later machine pause re-labelled with a needs-you reason (PAN-3911)', async () => {
