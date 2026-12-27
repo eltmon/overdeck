@@ -14,6 +14,7 @@ import {
   PRESSURE_WAIT_MS,
   RESTART_EXIT_WINDOW_MS,
   _resetBackendRestartRecoveryForTests,
+  answerBackendRestartRecovery,
   dismissBackendRestartRecovery,
   getBackendRestartRecoverySnapshot,
   noteBackendLost,
@@ -79,6 +80,8 @@ interface World {
   /** Conversations resumed without the resume message, and the settled ones (PAN-6884). */
   silent: string[];
   settled: Set<string>;
+  /** Settled by the idle sweep only (PAN-7512). */
+  idleSettled: Set<string>;
   /** Issues known to be closed (PAN-7478). */
   closed: Set<string>;
   /** Agents with a state file; `liveAgents` null means the inventory did not answer. */
@@ -111,6 +114,7 @@ function world(rows: RecoveryConversationRow[]): World {
     causes: [] as ResumeCause[],
     silent: [] as string[],
     settled: new Set<string>(),
+    idleSettled: new Set<string>(),
     closed: new Set<string>(),
     agentStates: new Set<string>(),
     liveAgents: new Set<string>(),
@@ -132,7 +136,7 @@ function world(rows: RecoveryConversationRow[]): World {
     isHeld: (name) => w.held.has(name),
     stoppedSince: (name, since) => (w.stopped.get(name) ?? -Infinity) >= since,
     pressureBand: async () => w.bands.shift() ?? 'ok',
-    settledNames: (names) => new Set(names.filter((name) => w.settled.has(name))),
+    settledNames: (names, options) => new Set(names.filter((name) => w.settled.has(name) || (!options?.exceptIdle && w.idleSettled.has(name)))),
     closedIssues: async (ids) => new Set(ids.filter((id) => w.closed.has(id))),
     resume: async (name, cause, sendResumeMessage) => {
       w.resumed.push(name);
@@ -1367,6 +1371,213 @@ describe('work agents after a terminal-backend restart (PAN-5803)', () => {
       ['agent-pan-9', 'operator'],
       ['agent-pan-7', 'system'],
     ]);
+  });
+});
+
+describe('an answer counts everywhere (PAN-7512)', () => {
+  const endedAt = new Date(NOW - 1_000).toISOString();
+  const ended = (name: string) => row(name, { status: 'ended', endedAt });
+  const snapshotNow = () => getBackendRestartRecoverySnapshot();
+  const answeredNow = async () => (await snapshotNow()).answered;
+
+  /** Two interrupted conversations and one agent that a shutdown stopped. */
+  function shutdownOffer(): World {
+    const w = world([ended('a'), ended('b')]);
+    w.agentStates = new Set(['agent-pan-1', 'agent-pan-2']);
+    startBackendRestartRecovery(w.deps);
+    seedShutdownOffer([stopped('conversation', 'a'), stopped('conversation', 'b'), stopped('agent', 'agent-pan-1')]);
+    return w;
+  }
+
+  async function restartService(w: World, saved: PersistedOffer): Promise<void> {
+    _resetBackendRestartRecoveryForTests();
+    w.persisted = JSON.parse(JSON.stringify(saved)) as PersistedOffer;
+    startBackendRestartRecovery(w.deps);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it('Later answers and keeps the offer', async () => {
+    shutdownOffer();
+    expect(await snapshotNow()).not.toHaveProperty('answered');
+    expect(answerBackendRestartRecovery({ conversations: ['a', 'b'] })).toBe(true);
+    // The agent is not answered for yet.
+    expect(await snapshotNow()).not.toHaveProperty('answered');
+    expect(answerBackendRestartRecovery({ agents: ['agent-pan-1'] })).toBe(true);
+    const snapshot = await snapshotNow();
+    expect(snapshot.answered).toBe(true);
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a', 'b']);
+    expect(snapshot.agents.map((agent) => agent.id)).toEqual(['agent-pan-1']);
+  });
+
+  it('answers for every interrupted session without a selection, and for nothing without an offer', async () => {
+    const w = world([]);
+    startBackendRestartRecovery(w.deps);
+    expect(answerBackendRestartRecovery()).toBe(false);
+    w.agentStates = new Set(['agent-pan-1']);
+    seedShutdownOffer([stopped('agent', 'agent-pan-1')]);
+    expect(answerBackendRestartRecovery()).toBe(true);
+    expect(await answeredNow()).toBe(true);
+  });
+
+  it('keeps the answer in the saved offer across a restart of the service', async () => {
+    const w = shutdownOffer();
+    answerBackendRestartRecovery();
+    const saved = w.saved.at(-1)!;
+    expect(saved.answered).toEqual(['a', 'b', 'agent-pan-1']);
+    await restartService(w, saved);
+    expect(await answeredNow()).toBe(true);
+  });
+
+  it('loads a saved file without the field as not answered', async () => {
+    const w = shutdownOffer();
+    const saved = w.saved.at(-1)!;
+    expect(saved).not.toHaveProperty('answered');
+    await restartService(w, saved);
+    expect(await offeredNames()).toEqual(['a', 'b']);
+    expect(await snapshotNow()).not.toHaveProperty('answered');
+  });
+
+  it('a started run answers for the unselected items too', async () => {
+    const w = shutdownOffer();
+    expect(await startBackendRestartResumeAll({ conversations: ['a'] })).toEqual({ started: true, conversations: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    const snapshot = await snapshotNow();
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['b']);
+    expect(snapshot.answered).toBe(true);
+    expect(w.saved.at(-1)?.answered).toEqual(['b', 'agent-pan-1']);
+  });
+
+  it('a refused start answers nothing', async () => {
+    shutdownOffer();
+    expect(await startBackendRestartResumeAll({ conversations: ['zzz'] })).toEqual({ started: false, reason: 'nothing-to-resume' });
+    expect(await snapshotNow()).not.toHaveProperty('answered');
+  });
+
+  it('keeps carried sessions answered through a backend restart', async () => {
+    const w = shutdownOffer();
+    answerBackendRestartRecovery();
+    vi.setSystemTime(NOW + 60 * 60_000);
+    await restart(w);
+    const snapshot = await snapshotNow();
+    expect(snapshot.lostAt).toBe(new Date(NOW + 60 * 60_000).toISOString());
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a', 'b']);
+    expect(snapshot.answered).toBe(true);
+  });
+
+  it('asks again about a conversation that stopped again', async () => {
+    const w = shutdownOffer();
+    answerBackendRestartRecovery();
+    vi.setSystemTime(NOW + 60 * 60_000);
+    // Resumed by hand, then lost with the backend.
+    w.rows.set('a', row('a'));
+    await restart(w);
+    expect(await snapshotNow()).not.toHaveProperty('answered');
+  });
+
+  it('asks again about an agent that worked again before the loss', async () => {
+    const w = shutdownOffer();
+    answerBackendRestartRecovery();
+    vi.setSystemTime(NOW + 60 * 60_000);
+    w.candidates = { conversations: [], agents: [{ id: 'agent-pan-1', issueId: 'PAN-1', label: 'PAN-1 work agent' }], notListed: [] };
+    await restart(w);
+    expect(await snapshotNow()).not.toHaveProperty('answered');
+  });
+
+  it('asks about a further session a second shutdown stopped, and about the same one again', async () => {
+    const w = shutdownOffer();
+    answerBackendRestartRecovery();
+    seedShutdownOffer([stopped('agent', 'agent-pan-2')]);
+    expect(await snapshotNow()).not.toHaveProperty('answered');
+    answerBackendRestartRecovery();
+    seedShutdownOffer([]);
+    expect(await answeredNow()).toBe(true);
+    seedShutdownOffer([stopped('agent', 'agent-pan-1')]);
+    expect(await snapshotNow()).not.toHaveProperty('answered');
+  });
+
+  it.each(['shutdown', 'reboot'] as const)('asks about reboot items that join a %s offer', async (cause) => {
+    const w = world([ended('a'), row('new')]);
+    startBackendRestartRecovery(w.deps);
+    const found = (name: string): RestartCandidates => ({ conversations: [{ name, title: null, session: `conv-${name}` }], agents: [], notListed: [] });
+    if (cause === 'shutdown') seedShutdownOffer([stopped('conversation', 'a')]);
+    else seedRebootOffer(NOW - 60_000, found('a'));
+    await vi.advanceTimersByTimeAsync(0);
+    answerBackendRestartRecovery();
+    // The boot found nothing running: the answer stands.
+    seedRebootOffer(NOW, { conversations: [], agents: [], notListed: [] });
+    expect(await answeredNow()).toBe(true);
+    seedRebootOffer(NOW, found('new'));
+    const snapshot = await snapshotNow();
+    expect(snapshot.cause).toBe(cause);
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a', 'new']);
+    expect(snapshot).not.toHaveProperty('answered');
+  });
+
+  it.each(['conversation', 'agent'] as const)('asks again about an answered %s that an unclean restart stopped again, though nobody read the offer since', async (kind) => {
+    const w = shutdownOffer();
+    answerBackendRestartRecovery();
+    const saved = w.saved.at(-1)!;
+    // It ran again with no page open, and the host went down: the saved offer still holds it, answered.
+    w.verdict = { unclean: true, reason: 'host-rebooted', endedAtMs: NOW + 60 * 60_000, windowEndMs: NOW + 60 * 60_000 + 90_000 };
+    w.candidates = kind === 'conversation'
+      ? { conversations: [{ name: 'a', title: null, session: 'conv-a' }], agents: [], notListed: [] }
+      : { conversations: [], agents: [{ id: 'agent-pan-1', issueId: 'PAN-1', label: 'PAN-1 work agent' }], notListed: [] };
+    await restartService(w, saved);
+    const snapshot = await snapshotNow();
+    expect(snapshot.lostAt).toBe(new Date(NOW).toISOString());
+    expect(snapshot).not.toHaveProperty('answered');
+    expect(w.saved.at(-1)?.answered).toEqual(['a', 'b', 'agent-pan-1'].filter((id) => id !== (kind === 'conversation' ? 'a' : 'agent-pan-1')));
+  });
+
+  it('keeps the answer for an agent that a second backend loss only finds again', async () => {
+    const w = world([]);
+    w.agentStates = new Set(['agent-pan-1']);
+    startBackendRestartRecovery(w.deps);
+    const agent = { id: 'agent-pan-1', issueId: 'PAN-1', label: 'PAN-1 work agent', lastActivityAt: new Date(NOW - 60_000).toISOString() };
+    w.candidates = { conversations: [], agents: [agent], notListed: [] };
+    await restart(w);
+    answerBackendRestartRecovery();
+    // Five minutes later: the scan's window still holds the write from before the first loss.
+    vi.setSystemTime(NOW + 5 * 60_000);
+    await restart(w);
+    expect(await answeredNow()).toBe(true);
+    // It wrote again since the second loss, so the third one stopped it anew.
+    vi.setSystemTime(NOW + 10 * 60_000);
+    w.candidates = { conversations: [], agents: [{ ...agent, lastActivityAt: new Date(NOW + 9 * 60_000).toISOString() }], notListed: [] };
+    await restart(w);
+    expect(await snapshotNow()).not.toHaveProperty('answered');
+  });
+
+  it('a saved answer does not count for a session the loading boot already recorded', async () => {
+    // `b` ended before the loss window, so the loss does not record it.
+    const w = world([row('a'), row('b', { status: 'ended', endedAt: new Date(NOW - 2 * RESTART_EXIT_WINDOW_MS).toISOString() })]);
+    let release: (offer: PersistedOffer) => void = () => undefined;
+    w.deps.loadOffer = () => new Promise<PersistedOffer>((resolve) => { release = resolve; });
+    startBackendRestartRecovery(w.deps);
+    noteBackendLost();
+    release({ version: 1, cause: 'backend-restart', lostAtMs: NOW - 60_000, names: ['a', 'b'], agents: [], answered: ['a', 'b'], settled: true, endedAtSeen: {}, details: {}, notListed: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    noteBackendRestored();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await offeredNames()).toEqual(['a', 'b']);
+    expect(w.saved.at(-1)?.answered).toEqual(['b']);
+  });
+
+  it('drops a settled interrupted conversation with its reason, and keeps one only the idle sweep settled', async () => {
+    const w = shutdownOffer();
+    w.settled.add('a');
+    w.idleSettled.add('b');
+    const snapshot = await snapshotNow();
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['b']);
+    expect(snapshot.notListed).toEqual([{ id: 'a', kind: 'conversation', label: 'Title a', reason: 'settled' }]);
+  });
+
+  it('drops a settled interrupted conversation from a backend-restart offer too', async () => {
+    const w = world([row('a'), row('b')]);
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+    w.settled.add('a');
+    expect(await offeredNames()).toEqual(['b']);
   });
 });
 

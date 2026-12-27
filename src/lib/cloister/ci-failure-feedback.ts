@@ -56,6 +56,7 @@ import { collectCheckRunFailures, FAILED_CHECK_RUN_CONCLUSIONS, isSemgrepCheckNa
 import { isDaggerCloudUrl, resolveVerificationTestsMode, TEST_GATE_NAME } from './verification-tests-mode.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 
 export interface CiFailureFeedbackOptions {
   issueId: string;
@@ -495,7 +496,7 @@ export function recordCiTestGatePass(
   deps: CiFailureFeedbackDeps = {},
 ): Promise<boolean> {
   const event = factReads.event();
-  return withIssueQueue(opts.issueId.toUpperCase(), () => recordCiTestGatePassInQueue(opts, deps, event));
+  return withIssueQueue(opts.issueId.toUpperCase(), () => withGitHubEvent('test-result', opts.issueId.toUpperCase(), () => recordCiTestGatePassInQueue(opts, deps, event)));
 }
 
 function agentIdForIssue(issueId: string): string {
@@ -956,5 +957,5 @@ export function relayCiFailureFeedback(
   deps: CiFailureFeedbackDeps = {},
 ): Promise<CiFailureFeedbackResult> {
   const events = { facts: factReads.event(), failures: failureReads.event() };
-  return withIssueQueue(opts.issueId.toUpperCase(), () => relayCiFailureFeedbackInQueue(opts, deps, events));
+  return withIssueQueue(opts.issueId.toUpperCase(), () => withGitHubEvent('red-check', opts.issueId.toUpperCase(), () => relayCiFailureFeedbackInQueue(opts, deps, events)));
 }

@@ -4142,10 +4142,11 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    and the displaced reasons render in its **Ready to start** and **Having
    trouble** groups, outside the number (PAN-5413).
 5. **Resume N** (`App/topbar/ResumeOfferButton.tsx`, PAN-6011), rendered only while the
-   restart-recovery offer stands or a run is in progress (`lib/resumeOfferSummary.ts`,
-   the same rule as the Needs-you row). It shows `Resume N` with an amber dot, or
-   `Resuming k/N` with a blue dot during a run; the tooltip names the cause and the
-   loss time. Click opens `RestartRecoveryDialog` through
+   restart-recovery offer holds interrupted work or a run is in progress
+   (`lib/resumeOfferSummary.ts`). N counts interrupted work only; idle conversations
+   alone render nothing and are reached through the command palette (PAN-7512). It shows
+   `Resume N` with an amber dot, or `Resuming k/N` with a blue dot during a run, also a
+   run of idle conversations only; the tooltip names the cause and the loss time. Click opens `RestartRecoveryDialog` through
    `useRestartRecoveryDialogStore.openDialog()`. It shares the offer query
    (`BACKEND_RESTART_RECOVERY_QUERY_KEY`), so it adds no polling.
 6. **Exception chips**, each rendered only while its condition is true:

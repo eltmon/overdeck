@@ -260,11 +260,16 @@ restart of Overdeck itself (step 5):
    ended row's `ended_at`. The list only shrinks after this, so a conversation that dies later is never
    offered as a restart casualty. A second loss starts a new incident: a fresh loss time and fresh
    `ended_at` baselines, carrying over only the names the last offer still held, so a conversation
-   resumed after the first restart is offered again when the second one stops it.
+   resumed after the first restart is offered again when the second one stops it. Answers (step 4)
+   stay with what is only carried over. A conversation or agent that the second loss stops, or that
+   worked again since the loss before, is asked about again (PAN-7512). A shutdown and an unclean
+   restart follow the same rule.
 3. **Offer.** `GET /api/backend-restart-recovery` (`read:conversations`) serves the list as one
    Needs-you row (`BackendRestartCard`). Each read drops conversations that are live again, archived,
-   released to another machine, paused (`pan pause`), holding a `--hold` kickoff, or stopped on
-   purpose. Stopped on purpose is either a deliberate stop recorded since a minute before the loss
+   released to another machine, paused (`pan pause`), holding a `--hold` kickoff, settled, or stopped
+   on purpose. An interrupted conversation counts as settled when a person or a merge settled it, not
+   when only the idle sweep did (PAN-7512): that sweep settles what nobody touched for days, and the
+   offer must not vanish unseen. An idle conversation leaves on any settle. Stopped on purpose is either a deliberate stop recorded since a minute before the loss
    (`handleConversationStop`, lane stop and lane reap write `conversations.stopped_on_purpose_at`
    through `conversation-stop-marks.ts`, from any process, including `pan flywheel pause` in a CLI
    process; a dashboard restart keeps it) or a row ended again after the offer first saw it ended.
@@ -286,7 +291,12 @@ restart of Overdeck itself (step 5):
    resume cause `system` (`operator` after a shutdown).
    An optional JSON body `{ "conversations"?: string[], "agents"?: string[] }` resumes only the
    offered items it names; the rest stay offered, and a malformed body answers 400
-   `invalid-selection`. `POST /api/backend-restart-recovery/stop` (`operate`, PAN-5803) stops a
+   `invalid-selection`. `POST /api/backend-restart-recovery/later` (`operate`, PAN-7512) records that
+   a person answered for the interrupted sessions the body names (all of them without a body) and
+   keeps the offer; 200 `{ "answered": boolean }`, false when there is no offer. A started run records
+   an answer for every interrupted session offered at that moment, also the unselected ones; a refused
+   one records nothing. The snapshot has `answered: true` while every interrupted session in it is
+   answered, so no browser asks again. `POST /api/backend-restart-recovery/stop` (`operate`, PAN-5803) stops a
    running Resume all before its next item and keeps the offer (200, or 409 `not-running`). `POST
    /api/backend-restart-recovery/dismiss` drops the offer and stops a running Resume all before its
    next item; the one in flight finishes.
@@ -327,27 +337,34 @@ restart of Overdeck itself (step 5):
    `conv-flywheel`). The rest form an offer with cause `reboot`, resumed with cause `system`. An
    in-window session that is paused, held, stopped on purpose, or ended more than 60 s before the run
    ended is **not listed**: the dialog shows it, with the reason, under "N not listed". An unclean
-   boot that finds nothing the offer does not already hold changes nothing, so the saved offer keeps
-   its loss time. When the backend does not answer yet, the offer is saved unsettled and shows nothing
+   boot that finds nothing the offer does not already hold adds nothing, so the saved offer keeps
+   its loss time. A candidate the offer holds already ran until the host went down, so its answer is
+   removed and it is asked about again (PAN-7512). When the backend does not answer yet, the offer is saved unsettled and shows nothing
    (PAN-7052). The first read the backend answers drops the sessions that are live and shows the rest,
    however late that is, also after another dashboard restart.
 
 The offer (never the run) is saved to `<OVERDECK_HOME>/restart-recovery-offer.json` on every change
 and loaded at primary boot, so a dashboard restart such as the Flywheel's `pan reload` keeps it. A
-restart ends a run in progress; its unstarted items stay offered. Dismiss deletes the file. tmux hosts
+restart ends a run in progress; its unstarted items stay offered. The file also holds the answered
+sessions (`answered`), so an answer survives the restart. Dismiss deletes the file. tmux hosts
 never fire the edges, because the tmux adapter has no event stream, but the unclean-restart offer
 works on every backend.
 
 **The dialog.** The Needs-you row (`BackendRestartCard`) shows the cause (Unclean restart, Herdr
 restarted, pan shutdown), the time and the first stopped names, with one **Review…** button. It
-opens `RestartRecoveryDialog`, and the top bar's **Resume N** control (shown while the offer stands
-or a run is in progress) and the command palette's **Review restart recovery…** action also open it.
-It also opens by itself once per incident (`cause:lostAt`,
-remembered in `localStorage['overdeck.restartRecovery.seenIncident']`). The dialog groups the items by
+opens `RestartRecoveryDialog`, and the top bar's **Resume N** control (shown while interrupted work is
+offered or a run is in progress) and the command palette's **Review restart recovery…** action also
+open it; with idle conversations alone, only the palette does. It opens by itself only while
+interrupted work is offered that nobody answered for (PAN-7512). A dialog that opened by itself also
+closes by itself when that reason goes: answered in another browser, resumed by hand, or the issue
+turned out to be closed. One a person opened, or in which they checked something, stays open. **Later**
+writes `localStorage['overdeck.restartRecovery.seenIncident']` (`cause:lostAt`) first, posts `later`
+with the interrupted items, and removes the mark once the snapshot says `answered`, so a reload in
+between, or a device that may read but not write, does not ask again. The dialog groups the items by
 project, every item checked to start. Idle conversations a shutdown stopped are one group after the
-projects, unchecked to start; the selection bar and Resume all leave them out. **Resume N selected** (Enter) posts the selection, **Resume
-all** posts no body, **Later** (or X, Escape, a scrim click) closes the dialog, keeps the Needs-you
-row and the top-bar control, and keeps the operator's unchecked items for the next open until a
+projects, unchecked to start; the selection bar and Resume all leave them out. **Resume N selected**
+(Enter) posts the selection, **Resume all** posts no body, **Later** (or X, Escape, a scrim click)
+closes the dialog, keeps the offer, and keeps the operator's unchecked items for the next open until a
 resume or Resume none acts on them, and **Resume none** dismisses the offer. During a run it offers
 **Stop after current** and **Hide, keep running**; after a run, **Retry failed** and **Close**.
 Nothing resumes by itself.

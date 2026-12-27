@@ -335,6 +335,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agents/:id/work-complete`
 - `/api/backend-restart-recovery`
 - `/api/backend-restart-recovery/dismiss`
+- `/api/backend-restart-recovery/later`
 - `/api/backend-restart-recovery/resume-all`
 - `/api/backend-restart-recovery/stop`
 - `/api/bot-tasks`

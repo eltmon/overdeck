@@ -450,6 +450,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/conversations/:name/resume': OWN_CONVERSATION,
   'POST /api/backend-restart-recovery/resume-all': 'refused',
   'POST /api/backend-restart-recovery/dismiss': 'refused',
+  'POST /api/backend-restart-recovery/later': 'refused',
   'POST /api/backend-restart-recovery/stop': 'refused',
   'POST /api/network/resume-held': 'refused',
   'POST /api/plan-usage/refresh': 'refused',

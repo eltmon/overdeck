@@ -46,6 +46,20 @@ describe('openRestartRecoveryFromPalette', () => {
     expect(toastFn).not.toHaveBeenCalled();
   });
 
+  it('opens the dialog for idle conversations alone, which have no top-bar control (PAN-7512)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      lostAt: '2026-12-01T00:00:00.000Z',
+      cause: 'shutdown',
+      conversations: [],
+      agents: [],
+      idle: [{ name: 'i1', title: null }],
+      run: null,
+    }), { status: 200 })));
+    await openRestartRecoveryFromPalette();
+    expect(useRestartRecoveryDialogStore.getState().open).toBe(true);
+    expect(toastFn).not.toHaveBeenCalled();
+  });
+
   it('toasts NOTHING_TO_RESUME for an empty offer', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       lostAt: null,

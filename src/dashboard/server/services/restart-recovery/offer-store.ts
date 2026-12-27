@@ -3,8 +3,8 @@
  *
  * `<OVERDECK_HOME>/restart-recovery-offer.json` holds the offer (never the
  * run) so it survives a dashboard restart, such as the Flywheel's `pan reload`
- * after each merge, and a **Later** on it keeps meaning something. Dismiss
- * deletes it. Saves are serialized in call order and skip a write whose JSON
+ * after each merge, and a **Later** on it keeps meaning something (PAN-7512
+ * stores the answered sessions in it). Dismiss deletes it. Saves are serialized in call order and skip a write whose JSON
  * equals the last one written. A file that does not parse is deleted on load.
  */
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
@@ -29,6 +29,8 @@ export interface PersistedOffer {
   /** PAN-6884; a file saved before it has neither field. */
   idle?: string[];
   stopped?: BackendRestartStoppedCounts | null;
+  /** PAN-7512: conversation names and agent ids a person answered for; absent when none. */
+  answered?: string[];
   settled: boolean;
   /** PAN-7052: no inventory has confirmed yet which of `agents` run; absent in older files. */
   agentsUnverified?: boolean;
@@ -78,6 +80,7 @@ function isOffer(value: unknown): value is PersistedOffer {
     && Array.isArray(value['names']) && value['names'].every((name) => typeof name === 'string')
     && Array.isArray(value['agents']) && value['agents'].every((a) => isRecord(a) && typeof a['id'] === 'string')
     && (value['idle'] === undefined || (Array.isArray(value['idle']) && value['idle'].every((name) => typeof name === 'string')))
+    && (value['answered'] === undefined || (Array.isArray(value['answered']) && value['answered'].every((id) => typeof id === 'string')))
     && (value['stopped'] === undefined || value['stopped'] === null || isRecord(value['stopped']))
     && typeof value['settled'] === 'boolean'
     && (value['agentsUnverified'] === undefined || typeof value['agentsUnverified'] === 'boolean')

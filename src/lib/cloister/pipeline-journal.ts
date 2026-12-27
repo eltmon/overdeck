@@ -43,7 +43,7 @@ export type PipelineJournalEntryType =
   | 'review.stalled' | 'review.stall-escalated' | 'review.dispatch-failed' | 'review.resume-declined'
   | 'review.approval-carried' | 'review.stale-approval-rerequested' | 'review.skipped-merged'
   | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped' | 'feedback.held'
-  | 'feedback.undelivered' | 'feedback.followup_filed' | 'feedback.followup_failed'
+  | 'feedback.undelivered' | 'feedback.followup_filed' | 'feedback.followup_failed' | 'feedback.followup_settled'
   | 'merge.attempted' | 'merge.completed' | 'merge.failed'
   | 'strike.landed'
   | 'conflict.repair-requested' | 'conflict.repair-escalated'
@@ -254,11 +254,12 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
  * report (PAN-7274): it can land while a review of the same head still runs.
  * Nor do a review that starts beside its verification, a verdict that waits for
  * it, and a reminder (PAN-7335): the verification entry around them stays the step.
+ * Nor does the note that all review remarks are settled (PAN-7517): it comes after the merge.
  */
 export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type' | 'data'>): boolean {
   return !isHousekeepingEntry(entry)
     && entry.type !== 'planning.finalized'
-    && entry.type !== 'feedback.held'
+    && entry.type !== 'feedback.held' && entry.type !== 'feedback.followup_settled'
     && entry.type !== 'close-out.deploy-observed'
     && entry.type !== 'release.accepted'
     && entry.type !== 'review.started' && entry.type !== 'review.verdict-held' && entry.type !== 'review.reminded'

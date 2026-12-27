@@ -29,6 +29,7 @@ import {
 } from './ci/project-ci-observation.js';
 import { knownHeadBranch } from './github-state/active.js';
 import { polyrepoMemberPathsForRepo } from './overdeck/github-listing-repos.js';
+import { withGitHubEvent } from './github-quota/event.js';
 import { isOwnRepository, ownRepositoryRows, type RepositoryRef } from './pr-head-repository.js';
 import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun } from './webhook-known-facts.js';
 
@@ -460,7 +461,7 @@ async function continueWithNextPr(pr: WebhookPr, repo: string, settled: Promise<
     if (!startReview) return;
     await startNextFollowUp(repo, issueId, pr.head.ref, {
       startReview,
-      startOwnPr: (own) => startOwnPrReview(issueId, { number: own.number, headRef: own.branch, headSha: own.headSha }, repo, `follow-up on ${pr.head.ref} ended`),
+      startOwnPr: (own) => withGitHubEvent('review', issueId.toUpperCase(), () => startOwnPrReview(issueId, { number: own.number, headRef: own.branch, headSha: own.headSha }, repo, `follow-up on ${pr.head.ref} ended`)),
     });
   } catch (err: any) {
     console.warn(`[webhook] Could not continue after PR ${repo}#${pr.number}: ${err?.message ?? err}`);
@@ -562,7 +563,7 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
       // PAN-7222: reviews of the issue read a follow-up's worktree now, so this one waits its turn.
       const waits = startReview && pr.number != null
         && await (await import('./cloister/follow-up-pr.js')).ownPrWaits(outsidePrOf(pr, repo), issueId, { startReview });
-      if (!waits) await startOwnPrReview(issueId, { number: pr.number, headRef: pr.head.ref, headSha: pr.head.sha }, repo, payload.action);
+      if (!waits) await withGitHubEvent('review', issueId.toUpperCase(), () => startOwnPrReview(issueId, { number: pr.number, headRef: pr.head.ref, headSha: pr.head.sha }, repo, payload.action!));
     } catch (err: any) {
       console.warn(`[webhook] Failed to start the review pipeline for ${issueId}: ${err?.message ?? err}`);
     }

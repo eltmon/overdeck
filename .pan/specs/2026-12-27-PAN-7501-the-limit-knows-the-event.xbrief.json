@@ -1,0 +1,372 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T04:16:20Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7501: The GitHub limit knows which event a call belongs to, and each kind of event has a ceiling"
+  },
+  "plan": {
+    "id": "pan-7501",
+    "title": "The GitHub limit knows which event a call belongs to, and each kind of event has a ceiling",
+    "status": "running",
+    "uid": "eba4d967-8cc2-4a2c-934a-9911bcd0e6c2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T04:16:20Z",
+    "updated": "2026-12-27T04:16:20Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7501",
+        "label": "PAN-7501",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Nothing says when one close-out or one review sends more requests to GitHub than it should. A made-up world once said 6 to 16 calls where a real start made 400. And the budget of the start cannot tell a look from work, so once it refuses calls it would stop work halfway.",
+      "Proposal": "A function opens an event with a kind and a subject, for example close-out PAN-1, and every request sent inside belongs to it. Each kind has a ceiling that only names what went above it. The seven most frequent kinds of work open their event here; PAN-7520 does the rest and then lets the budget count looks alone.",
+      "NonGoals": "- The budget and its places do not change here, nor what it counts. That is PAN-7520.\n- The limit is not switched on, that is PAN-7499.\n- No call is refused, delayed or left out because of a ceiling.\n- Fewer requests of any event.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "event",
+        "title": "The door learns the event",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:16:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7501",
+          "files_scope": [
+            "src/lib/github-quota/event.ts",
+            "src/lib/github-quota/github-door.ts",
+            "src/lib/github-quota/ledger.ts",
+            "src/lib/github-quota/__tests__/event.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/event.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/event.ts is new: withGitHubEvent(kind, subject, run) and currentGitHubEvent() over an AsyncLocalStorage. The outer event wins, and an event ends with its function. src/lib/github-quota/github-door.ts adds what a call really sent to the open event, in every process, also in one without a budget, such as a verification worker or a pan command. The local door of PAN-7439 stays as it is: it sends for the Deacon and the workers, tells them the count, and counts nothing itself. src/lib/github-quota/ledger.ts: a line gets the optional field event."
+        },
+        "items": [
+          {
+            "id": "event.ac1",
+            "title": "Given an event opened inside another, when a request is sent, then it belongs to the outer one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event.ac2",
+            "title": "Given a timer that was started inside an event, when it fires after the event ended, then its request has no event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event.ac3",
+            "title": "Given 20 events that run at once through Effect.runPromise and yield, when each sends a request, then each request has its own event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event.ac4",
+            "title": "Given a process whose requests go through the server, when its event ends, then the event has the number that the server sent for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ceilings",
+        "title": "Each kind of event has a ceiling that only names",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:16:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7501",
+          "files_scope": [
+            "src/lib/github-quota/event.ts",
+            "src/lib/github-quota/event-record.ts",
+            "scripts/github-event-ceilings.txt",
+            "scripts/lint-ratchet-audit.sh",
+            "tests/unit/scripts/lint-ratchet-audit.test.ts",
+            "src/dashboard/server/services/github-quota-services.ts",
+            "src/lib/github-quota/__tests__/event-ceilings.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/event-ceilings.test.ts tests/unit/scripts/lint-ratchet-audit.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "GITHUB_EVENT_CEILINGS in event.ts for all kinds of the issue, and scripts/github-event-ceilings.txt with a row for each, locked in scripts/lint-ratchet-audit.sh. The first call above a ceiling logs one line. An ended event with a request leaves a line in github-quota/events.jsonl. Every process adds its line with one append; only the server cuts the file to the newest 500. The start values are those of the issue, but close-out 7 and review 14: the most that the special cases of a close-out add up to since PAN-7465, and what was seen for a review minus the 5 requests that PAN-7497 saved."
+        },
+        "items": [
+          {
+            "id": "ceilings.ac1",
+            "title": "Given an event above its ceiling, when it sends two more requests, then both are sent and the log names it once with its subject, count and ceiling",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ceilings.ac2",
+            "title": "Given the list in scripts, when it is compared with GITHUB_EVENT_CEILINGS, then both hold the same kinds and numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ceilings.ac3",
+            "title": "Given a commit that raises a ceiling, when the ratchet audit runs, then it fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ceilings.ac4",
+            "title": "Given 600 ended events, when the server keeps its file, then the newest 500 are left",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "seven-kinds",
+        "title": "The seven most frequent kinds of work open their event",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:16:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7501",
+          "files_scope": [
+            "src/lib/overdeck/issue-close-out.ts",
+            "src/cli/commands/close.ts",
+            "src/lib/cloister/auto-close-out-patrol.ts",
+            "src/lib/review-lifecycle-guard.ts",
+            "src/lib/webhook-handlers.ts",
+            "src/lib/cloister/coderabbit-feedback.ts",
+            "src/lib/cloister/coderabbit-held-release.ts",
+            "src/lib/cloister/ci-failure-feedback.ts",
+            "src/lib/cloister/verification-runner.ts",
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/github-quota/__tests__/github-events-open.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/github-events-open.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "At the places of the table in the issue, at a promise boundary and never around an Effect: close-out, review, review-remarks, red-check, test-result, verification, planning."
+        },
+        "items": [
+          {
+            "id": "seven-kinds.ac1",
+            "title": "Given each entry point of these seven kinds, when it runs over stubbed readers, then a request inside it belongs to the kind and subject of the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seven-kinds.ac2",
+            "title": "Given the patrol of the close-out, when it only lists and looks, then its requests have no event, and from the holds of one issue on they belong to its close-out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seven-kinds.ac3",
+            "title": "Given the check of a verification in its own process, when it asks GitHub, then the event of that process is verification with its issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor",
+        "title": "Doctor holds the list against real use",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:16:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7501",
+          "files_scope": [
+            "src/cli/commands/doctor-github-quota.ts",
+            "src/cli/commands/doctor.ts",
+            "tests/unit/cli/doctor-github-quota.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-github-quota.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/cli/commands/doctor-github-quota.ts: a new row GitHub requests per event of pan doctor is ok, or warns and names up to three events of the last 24 hours above their ceiling. pan doctor github-quota lists the kinds with count, highest and ceiling."
+        },
+        "items": [
+          {
+            "id": "doctor.ac1",
+            "title": "Given a real event above its ceiling in the last 24 hours, when pan doctor runs, then the row warns with event, count and ceiling",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor.ac2",
+            "title": "Given events below their ceilings, when pan doctor github-quota runs, then it lists each kind with its count, its highest and its ceiling",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor.ac3",
+            "title": "Given no file or a broken line, when both run, then neither fails and the other lines count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say what an event is",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T04:16:20Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7501",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "docs/PIPELINE-GATES.md",
+            "CLAUDE.md",
+            "changelog.d/pan-7501.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md, docs/PIPELINE-GATES.md under GitHub quota policy, one line in CLAUDE.md, changelog.d/pan-7501.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for events, then the kinds and the ceilings are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given CLAUDE.md, when an agent adds a request, then one line tells it to name the event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "event",
+        "to": "ceilings",
+        "type": "blocks"
+      },
+      {
+        "from": "ceilings",
+        "to": "seven-kinds",
+        "type": "blocks"
+      },
+      {
+        "from": "seven-kinds",
+        "to": "doctor",
+        "type": "blocks"
+      },
+      {
+        "from": "doctor",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Ten of the 28 files are entry points that change by one line each, and five are docs, the changelog and the list of ceilings. An event without an entry point measures nothing, and the check against real use needs the kinds that happen most. The other 24 files are split off already."
+    }
+  }
+}
