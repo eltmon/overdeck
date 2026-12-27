@@ -1,0 +1,57 @@
+# PAN-7556: Playwright's Chromium from the Actions cache, or from its CDN with
+# three tries. Run it after the dependency install.
+name: Install Chromium
+description: Install the Chromium of the workspace's Playwright version and check that it starts
+inputs:
+  working-directory:
+    description: The folder whose Playwright version counts
+    default: .
+  package:
+    description: The Playwright package that folder can import
+    default: playwright
+runs:
+  using: composite
+  steps:
+    - id: playwright
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        version="$(npx playwright --version | tr -d ' ')"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+    # tests/unit/scripts/workflow-downloads.test.ts runs this script.
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PLAYWRIGHT_PACKAGE: ${{ inputs.package }}
+      run: |
+        # With the browser in the cache, Playwright downloads nothing.
+        for try in 1 2 3; do
+          if timeout 300 npx playwright install chromium; then break; else code=$?; fi
+          if [ "$code" -eq 124 ]; then echo "The Chromium download timed out after 300 s"; fi
+          if [ "$try" -eq 3 ]; then
+            echo "::error title=Chromium download failed::playwright install failed on all 3 tries"
+            exit 1
+          fi
+          echo "::warning title=Chromium download retried::try $try of 3 failed; the next one starts in 10 s"
+          sleep 10
+        done
+
+        check_chromium() {
+          node --input-type=module -e "import { chromium } from '$PLAYWRIGHT_PACKAGE'; const browser = await chromium.launch(); await browser.close();"
+        }
+        if check_chromium; then exit 0; fi
+        # The runner normally has Chrome's libraries, so apt is the last resort: slow
+        # mirrors can use up the job's time before Playwright finishes (PAN-6527).
+        deps=0
+        timeout 300 npx playwright install-deps chromium || deps=$?
+        if check_chromium; then exit 0; fi
+        # Not the network: the libraries are there and Chromium still does not start.
+        if [ "$deps" -eq 0 ]; then echo "SETUP_FAULT=chromium" >> "$GITHUB_ENV"; fi
+        echo "::error title=Chromium does not start::see the output above (install-deps exit $deps)"
+        exit 1

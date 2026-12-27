@@ -424,12 +424,7 @@ jobs:
         run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
-        run: |
-          RG_VERSION=15.1.0
-          curl -fsSL -o /tmp/ripgrep.tar.gz "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          tar -xzf /tmp/ripgrep.tar.gz -C /tmp
-          sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
-          rg --version
+        uses: ./.github/actions/ripgrep
 
       - name: Restore the shared build
         uses: ./.github/actions/restore-build
@@ -482,13 +477,7 @@ jobs:
         run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
-        run: |
-          RG_VERSION=15.1.0
-          curl -fsSL -o /tmp/ripgrep.tar.gz "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          tar -xzf /tmp/ripgrep.tar.gz -C /tmp
-          sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
-
-          rg --version
+        uses: ./.github/actions/ripgrep
 
       - name: Restore the shared build
         uses: ./.github/actions/restore-build
@@ -531,13 +520,7 @@ jobs:
         run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
-        run: |
-          RG_VERSION=15.1.0
-          curl -fsSL -o /tmp/ripgrep.tar.gz "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          tar -xzf /tmp/ripgrep.tar.gz -C /tmp
-          sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
-
-          rg --version
+        uses: ./.github/actions/ripgrep
 
       - name: Restore the shared build
         uses: ./.github/actions/restore-build
@@ -585,41 +568,16 @@ jobs:
         run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
-        run: |
-          RG_VERSION=15.1.0
-          curl -fsSL -o /tmp/ripgrep.tar.gz "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          tar -xzf /tmp/ripgrep.tar.gz -C /tmp
-          sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
-
-          rg --version
+        uses: ./.github/actions/ripgrep
 
       - name: Restore the shared build
         uses: ./.github/actions/restore-build
 
-      - name: Playwright version
-        id: playwright
-        working-directory: src/dashboard/frontend
-        run: echo "version=$(npx playwright --version | tr -d ' ')" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the Playwright browsers
-        uses: actions/cache@v4
+      - name: Install Chromium
+        uses: ./.github/actions/chromium
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-
-      - name: Install Playwright browsers
-        working-directory: src/dashboard/frontend
-        run: |
-          # The runner normally has Chrome's libraries. Slow apt mirrors can exhaust
-          # the 30-minute job budget before Playwright finishes (PAN-6527).
-          npx playwright install chromium
-          check_chromium() {
-            node --input-type=module -e "import { chromium } from '@playwright/test'; const browser = await chromium.launch(); await browser.close();"
-          }
-          if ! check_chromium; then
-            timeout 300 npx playwright install-deps chromium
-            check_chromium
-          fi
+          working-directory: src/dashboard/frontend
+          package: '@playwright/test'
 
       - name: Start dashboard server
         run: |
@@ -670,14 +628,8 @@ jobs:
       - name: Restore the shared build
         uses: ./.github/actions/restore-build
 
-      - name: Install Playwright browsers (root)
-        run: |
-          # The setup the browser specs passed under in test-shard (D9).
-          for i in 1 2; do timeout 300 npx playwright install --with-deps chromium && exit 0; echo "playwright --with-deps attempt $i failed or timed out"; sleep 20; done
-          # PAN-5156: an Ubuntu mirror outage (failing or hanging apt) must not fail CI. The runner image ships
-          # Chrome and its libraries, so the browser alone is enough.
-          echo "::warning::apt dependencies unavailable; installing Chromium without --with-deps"
-          npx playwright install chromium
+      - name: Install Chromium
+        uses: ./.github/actions/chromium
 
       # conversation-supervisor-uat attaches to a real tmux session.
       - name: Install tmux
@@ -928,13 +880,8 @@ jobs:
       - name: Restore the shared build
         uses: ./.github/actions/restore-build
 
-      - name: Install Playwright browsers for quarantined tests
-        run: |
-          for i in 1 2; do timeout 300 npx playwright install --with-deps chromium && exit 0; echo "playwright --with-deps attempt $i failed or timed out"; sleep 20; done
-          # PAN-5156: an Ubuntu mirror outage (failing or hanging apt) must not fail CI. The runner image ships
-          # Chrome and its libraries, so the browser alone is enough.
-          echo "::warning::apt dependencies unavailable; installing Chromium without --with-deps"
-          npx playwright install chromium
+      - name: Install Chromium for the quarantined tests
+        uses: ./.github/actions/chromium
 
       - name: Run quarantined tests (non-blocking)
         # Non-blocking: failures are logged but do not fail the job or block the PR.

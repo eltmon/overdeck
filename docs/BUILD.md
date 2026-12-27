@@ -150,6 +150,61 @@ which Node's `spawn` cannot start without a shell, and no Windows job needs
 `.github/**` workflow calls `bun install`, `bun i`, `bun ci` or `npm ci`
 directly instead of going through the script.
 
+## Downloads and checkouts in CI (PAN-7556)
+
+A tool that a CI step downloads comes from the Actions cache first, is tried
+again with a pause, and is checked before it runs. Two repository actions do
+this. Use them after the checkout; Chromium also needs the dependency install.
+
+- `./.github/actions/ripgrep` installs the pinned ripgrep. The archive comes
+  from the cache or from the GitHub release (5 tries, 10 s apart), and its
+  sha256 is checked in both cases. An archive with another hash is deleted and
+  the step fails.
+- `./.github/actions/chromium` installs the Chromium of the workspace's
+  Playwright version (3 tries, 10 s apart; Playwright skips the download when
+  the cache has it) and starts it once. It asks apt for libraries only when
+  Chromium does not start. `working-directory` and `package` name the folder
+  and the Playwright package that count.
+
+**Raise the ripgrep version.** Change the defaults of `version` and `sha256` in
+`.github/actions/ripgrep/action.yml` in the same commit. The release publishes
+the hash next to the archive:
+
+```bash
+curl -fsSL https://github.com/BurntSushi/ripgrep/releases/download/<version>/ripgrep-<version>-x86_64-unknown-linux-musl.tar.gz.sha256
+```
+
+Both are part of the cache key, so the next run downloads the new archive.
+
+`tests/unit/scripts/workflow-downloads.test.ts` reads the `run:` text of every
+workflow and action, and fails for any other `curl`, `wget`,
+`Invoke-WebRequest`, `gh release download`, `playwright install`, `pip install`,
+`npm install` or `apt-get install`. The message names the file, the job and the
+line. A download that cannot follow the rule needs a row with its reason in the
+test's `EXCEPTIONS`. These are the exceptions:
+
+| Download | Where | Reason |
+| --- | --- | --- |
+| tmux (apt) | `test-browser` in `ci.yml` | apt tries again itself and checks signatures; the runner image normally has tmux |
+| Hermes plugin (pip) | `integrations` in `ci.yml` | pip tries again itself |
+| npm 11 | `npm` in `release.yml` | npm tries again itself and checks the integrity hash |
+| Claude Code (npm) | `windows` in `windows-smoke.yml` | npm tries again itself and checks the integrity hash |
+| curl and xz (apt) | `wsl` in `computer-use-windows.yml` | apt tries again itself and checks signatures |
+| Node | `wsl` in `computer-use-windows.yml` | a fresh WSL home has no cache; tried again and checked against `SHASUMS256.txt` |
+| The packed `@overdeck/core` (npm) | `wsl` in `computer-use-windows.yml` | that install is what the job tests |
+| socat source | `build` in `socat-build.yml` | a tag build; tried again and checked by sha256 |
+
+The test reads `run:` text only. These downloads happen inside a script or a
+vendor's action, and are exceptions too:
+
+| Download | Where | Reason |
+| --- | --- | --- |
+| Node and Claude Code in WSL | `scripts/windows-smoke/probe-wsl.sh` | a fresh WSL home has no cache; Node is tried again and checked against `SHASUMS256.txt` |
+| The pinned okf tag | `scripts/vendor-okf-skill.sh` in `okf-vendor-pin.yml` | runs only when the pin or the vendored skill changes |
+| npm packages and Herdr | `scripts/bare-host-smoke.sh`, `npx-replace-smoke.mjs` | that install is what the smokes test |
+| flyctl, buildx, the WSL image | `build-workspace-image.yml`, the WSL jobs | the vendor's action downloads them |
+| Alpine image | `socat-build.yml` | pinned by digest |
+
 ## Build Tools
 
 ### tsdown (CLI, Server, Contracts, Scripts)

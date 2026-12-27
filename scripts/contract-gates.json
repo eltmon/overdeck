@@ -145,13 +145,14 @@
     },
     {
       "id": "workflow-installs",
-      "description": "No GitHub workflow calls bun install or npm ci directly (tests/unit/scripts/workflow-installs.test.ts)",
+      "description": "No GitHub workflow calls bun install or npm ci directly, or downloads a tool without a cache, a retry and a checksum (tests/unit/scripts/workflow-installs.test.ts and workflow-downloads.test.ts)",
       "paths": [
         ".github/**",
-        "tests/unit/scripts/workflow-installs.test.ts"
+        "tests/unit/scripts/workflow-installs.test.ts",
+        "tests/unit/scripts/workflow-downloads.test.ts"
       ],
-      "command": "npx vitest run tests/unit/scripts/workflow-installs.test.ts",
-      "hint": "Install through node scripts/ci/install-deps.mjs bun (or npm), which retries a transient registry failure, then commit."
+      "command": "npx vitest run tests/unit/scripts/workflow-installs.test.ts tests/unit/scripts/workflow-downloads.test.ts",
+      "hint": "Install through node scripts/ci/install-deps.mjs bun (or npm), which retries a transient registry failure. Take ripgrep and Chromium from ./.github/actions/ripgrep and ./.github/actions/chromium; write an action like them for another tool, or add a row with its reason to EXCEPTIONS in tests/unit/scripts/workflow-downloads.test.ts (docs/BUILD.md, 'Downloads and checkouts in CI'). Then commit."
     },
     {
       "id": "related-tests",

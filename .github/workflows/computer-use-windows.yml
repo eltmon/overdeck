@@ -189,10 +189,19 @@ jobs:
             command -v "$bin" >/dev/null || { apt-get update -qq && apt-get install -y -qq "$pkg"; }
           done
           if [[ ! -x "$HOME/node/bin/node" ]]; then
-            NODE_DIST=https://nodejs.org/dist/latest-v22.x
-            NODE_TAR=$(curl -fsSL "$NODE_DIST/SHASUMS256.txt" | awk '/linux-x64\.tar\.xz$/ { print $2 }')
-            mkdir -p "$HOME/node"
-            curl -fsSL "$NODE_DIST/$NODE_TAR" | tar -xJ -C "$HOME/node" --strip-components=1
+            # A fresh WSL home has no cache; the archive is checked against the release's own list.
+            (
+              set -e
+              NODE_DIST=https://nodejs.org/dist/latest-v22.x
+              fetch() { curl -fsSL --connect-timeout 15 --max-time 120 --retry 4 --retry-delay 10 --retry-all-errors "$@"; }
+              mkdir -p "$HOME/node" "$HOME/node-download"
+              cd "$HOME/node-download"
+              fetch -o SHASUMS256.txt "$NODE_DIST/SHASUMS256.txt"
+              NODE_TAR=$(awk '/linux-x64\.tar\.xz$/ { print $2 }' SHASUMS256.txt)
+              fetch -o "$NODE_TAR" "$NODE_DIST/$NODE_TAR"
+              sha256sum -c --ignore-missing SHASUMS256.txt
+              tar -xJf "$NODE_TAR" -C "$HOME/node" --strip-components=1
+            )
           fi
           export PATH="$HOME/node/bin:$PATH"
           mkdir -p "$HOME/subject"
