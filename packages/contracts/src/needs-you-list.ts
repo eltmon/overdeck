@@ -14,7 +14,7 @@ import { type FeedEntryRow, type FeedFamily, type FeedIssueRow, feedQuestionText
 import type { DerivedIssueState } from './derived-issue-state';
 import { type FlywheelLastTick, needsYouItemKey, parseNeedsYouTarget, splitNeedsYouItems } from './flywheel-derived';
 import { isBlockingDecision, type IssueTitles, type NeedsYouDecision, questionIssueIds } from './needs-you-decisions';
-import { describePendingInput, formatIssueRef, type PendingInputSubject } from './needs-you-input';
+import { describePendingInput, formatIssueRef, needsYouAction, type PendingInputSubject } from './needs-you-input';
 
 // ─── The Flywheel's rows ─────────────────────────────────────────────────────
 
@@ -199,7 +199,7 @@ function subjectsAsk(subjects: readonly PendingInputSubject[], resolution: Needs
 function decisionAsk(decision: NeedsYouDecision): string {
   const { agentRequest: request, agentQuestion: question } = decision;
   if (request) return request.kind === 'secret' ? `Secret requested: ${request.name}` : `Machine link requested: ${request.hint}`;
-  return question ? question.context : decision.permissionSummary ?? decision.pendingQuestionPrompt ?? describePendingInput(decision.kinds);
+  return question ? question.context : decision.permissionSummary ?? decision.pendingQuestionPrompt ?? needsYouAction(decision.kinds) ?? describePendingInput(decision.kinds);
 }
 
 /** The issue a decision stands for, or undefined. A question's issue is only what it is about. */

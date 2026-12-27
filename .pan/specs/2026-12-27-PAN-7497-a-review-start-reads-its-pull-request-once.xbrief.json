@@ -1,0 +1,213 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T01:42:22Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7497: The start of a review asks three times for the same pull request"
+  },
+  "plan": {
+    "id": "pan-7497",
+    "title": "The start of a review asks three times for the same pull request",
+    "status": "running",
+    "uid": "35a8e4b2-993a-4ef3-91a4-32fa5838c235",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T01:42:22Z",
+    "updated": "2026-12-27T01:42:22Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7497",
+        "label": "PAN-7497",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "A start of a review sends about 11 requests, measured twice at the start of 20:30:33 on 2026-12-26. The pull requests of the branch are asked for four times (merged guard, conflict gate, CodeRabbit remarks, replies of the author) and the name of the repository twice.",
+      "Proposal": "spawnReviewRoleForIssueBody reads the pull request of the branch live once, at its beginning, and hands it to the four. The name of the repository comes from the project. The remarks, the reviews and the comments are read as today.",
+      "NonGoals": "- What a review gets to see, and when it is refused, does not change.\n- The read stays live; no kept answer decides.\n- Callers of the four functions outside the start of a review read for themselves, as today.\n- Projects on GitLab and with several repositories read as before.\n- Nothing in src/lib/network, src/lib/github-quota or the gh shim changes.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "one-read",
+        "title": "One live read of the pull request serves the whole start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:42:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7497",
+          "files_scope": [
+            "src/lib/cloister/review-agent.ts",
+            "src/lib/cloister/merge-verification.ts",
+            "src/lib/cloister/conflict-gate.ts",
+            "src/lib/cloister/review-context.ts",
+            "src/lib/cloister/coderabbit-ingestion.ts",
+            "src/lib/cloister/author-replies.ts",
+            "src/lib/cloister/__tests__/review-start-calls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/review-start-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "review-agent.ts reads it once and passes it on. merge-verification.ts (shouldSkipDispatchAsMerged), conflict-gate.ts (resolveConflictGate), review-context.ts, coderabbit-ingestion.ts (fetchCodeRabbitFindings) and author-replies.ts (readAuthorReplies) take it as an optional argument and read for themselves without it."
+        },
+        "items": [
+          {
+            "id": "one-read.ac1",
+            "title": "Given an issue with an open pull request and a verdict of an earlier round, when a review starts, then the pull request of the branch is read once and at most 6 requests are sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-read.ac2",
+            "title": "Given a pull request that merged, when a review starts, then it is refused with the reason of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-read.ac3",
+            "title": "Given a read that fails, when a review starts, then the guard, the gate and the context behave as they do today after a failed read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-read.ac4",
+            "title": "Given a branch without a pull request, when a review starts, then it runs without remarks and replies, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "repository",
+        "title": "The repository is known from the project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:42:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7497",
+          "files_scope": [
+            "src/lib/cloister/coderabbit-ingestion.ts",
+            "src/lib/cloister/__tests__/review-start-calls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/review-start-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "coderabbit-ingestion.ts: resolveOwnerRepo is asked only when the project does not say the repository of the checkout."
+        },
+        "items": [
+          {
+            "id": "repository.ac1",
+            "title": "Given a project with github_repo and one repository, when a review starts, then no request asks for the name of the repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repository.ac2",
+            "title": "Given a member project of an issue with several repositories, when a review starts, then the remarks come from the repository of the checkout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say what a start of a review reads",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:42:22Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7497",
+          "files_scope": [
+            "docs/REVIEW-AGENT-ARCHITECTURE.md",
+            "changelog.d/pan-7497.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/REVIEW-AGENT-ARCHITECTURE.md, the part about the dispatch: what is read when a review starts, once, and who uses it. changelog.d/pan-7497.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/REVIEW-AGENT-ARCHITECTURE.md, when a reader looks for the dispatch, then the one read and who uses it are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-read",
+        "to": "repository",
+        "type": "blocks"
+      },
+      {
+        "from": "repository",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

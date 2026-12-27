@@ -70,8 +70,9 @@ export function systemText(row: FeedSystemRow, now: Date): { title: string; rest
   };
 }
 
-/** The button label for a row's dashboard route. */
+/** The button label for a row's dashboard route, or its page on GitHub. */
 export function linkLabel(link: string): string {
+  if (link.startsWith('https://github.com/')) return 'Open on GitHub';
   if (link.startsWith('/resources')) return 'Open Resources';
   if (link.startsWith('/settings')) return 'Open Settings';
   if (link.startsWith('/conv/')) return 'Open conversation';

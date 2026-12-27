@@ -414,6 +414,47 @@ the text stays. Every send goes through `planHomeSend`
 (`components/home/homeSendPlan.ts`), one pure function for the message kind ×
 route × send mode table (PAN-6034).
 
+*One composer body (PAN-7493).* The conversation (`ComposerFooter`), the start page
+(`HomeComposer`), the project page box (`HomeMessageBox`) and the first message of the
+New conversation dialog all render `components/chat/ComposerBody.tsx`: attachment strip,
+upload notice, prompt editor, toolbar slot, file input and voice panel.
+`useComposerBody` holds their state (attachments, the wait for uploads, voice). Each
+caller keeps its own toolbar and send logic. The `@`, `$` and `/` menus render into
+`document.body`, because a size container would become the containing block of their
+fixed position and a form would be submitted by a click on a row.
+
+*A first message as a draft with files (PAN-7493).* The project page box and the dialog
+use `components/chat/useFirstMessageComposer.ts`. It sends through `planHomeSend` and
+returns a request (`message`, `attachments`, `draftId` or `command`); the host makes the
+conversation and then forgets the draft. The text is the editor's saved draft. The files
+are in `overdeck:draft-files:<draftKey>` (`lib/firstMessageDraft.ts`): the draft's id and
+its finished uploads. One composer-store subscription writes that entry, so an upload
+that ends after the box closed is kept, and it merges by file id, because Home in its own
+window shares the entry but not the store. When the box opens after a reload, each file
+is loaded back from `GET /api/conversations/draft-<draftId>/attachments/<file>`. A file
+that the server no longer has (24 hours, see below) comes back as a failed card. The
+start page and conversations keep their files in memory only (#1592).
+
+Every field in which a person writes to an agent, and what it takes besides text:
+
+| Field | Pictures, files, voice, `@`, `$`, `/` | Reason |
+| --- | --- | --- |
+| Conversation composer, start page | has it | |
+| Phone app, a conversation | has all but voice | It is `ComposerFooter`; the phone has no voice session. |
+| Edit from here | has it | Text and files go back to the composer. |
+| Project page box, No project, Home in its own window | has it | The files never go to an issue. |
+| New conversation dialog, first message | has it | Files only for this machine: the fleet route carries text. |
+| Subagent composer | text only | Codex's child input route takes a string. |
+| Shared conversation, guest | text only | A guest's file would be written to the host's machine. |
+| Message held until the limit resets | has it | The composer carries the files; editing a held one is text only. |
+| Recurring scheduled prompt | text only | It is sent again and again; a draft file would be gone. |
+| Changes to a plan (card and dialog) | text only | The answer is typed into the harness's own plan menu. |
+| Answer to an agent's question | text only | It is the result of a tool call. |
+| Note in design mode | pictures only | Up to 8, by paste. The note goes to a composer as a chip. |
+| Diff note, citation comment | text only | They become chips in a composer, which takes the files. |
+| Tell an agent, Launcher on an issue page | text only | Their routes and the one-line field take a string. |
+| Focus of a handoff or fork, bot task | text only | A steering line; the bot task has its own field for file paths. |
+
 *Composer parity (PAN-6034).* Attachments use the conversation composer's
 `useComposerAttachments` hook under the slice key `home-draft:<draftId>`, which
 `attachmentEndpoint` sends to `POST /api/conversation-drafts/:draftId/upload-image`
@@ -1661,6 +1702,23 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **A new feed** needs a source in `needs-you-state.ts`, a row in `NEEDS_YOU_FEEDS` (`lib/watchedFeedKeys.ts`), its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
 - **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
   - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects`, its text begins with "2 questions", and it counts as two: every number is `countNeedsYou()` of the list, what has to be answered, never the number of entries. The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
+  - **Every entry names something a person can do (PAN-7478).** Work that a machine does, or waits for by itself, belongs in the feed and never here. `NEEDS_YOU_ACTION` in `packages/contracts/src/needs-you-input.ts` gives the action of each kind. A kind whose action is `null` never makes an item (`actionableKinds`), a new kind does not compile without a decision, and a decision item shows its action as its text. An Activity row with `needsYou: true` says in its own message what to do next:
+
+    | Entry | What a person does | In "Needs you" |
+    | --- | --- | --- |
+    | An agent drafts a plan (`enterPlanMode`) | nothing: it asks when the plan is ready | no |
+    | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
+    | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run |
+    | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
+    | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
+    | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
+    | Disk, memory; a machine out of reach; GitHub App incomplete | frees it; checks the machine; adds the permissions | yes |
+    | Sessions that a restart or shutdown stopped | chooses what to resume | only interrupted work of open issues, and not during a run |
+    | A red `main` | starts a repair, or runs the failed jobs again | only when nothing checks it again and nobody repairs it ([MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)) |
+    | A review that Overdeck gave up on or was refused | requests the review again | yes |
+    | An agent start that a dirty workspace or a full disk refused | commits or discards the changes; frees disk space | yes |
+    | Feedback without a live agent; one that was delivered again and again | starts the work agent; tells the agent what to do | yes |
+
   - **The server builds it for one caller.** `services/needs-you-list.ts` takes the feeds above and eight sources of its own: waiting agents, issue states, the Flywheel's requests, the Activity rows that need a person, the disk alert, harness updates, the GitHub App check and plan usage. What the caller may not read on a source's own route is left out before the list is built, so a budget hold that a phone may not see does not hide the issue row it stands for.
   - **A set of its own.** A feed that does not answer sends every page back to polling; the eight sources are a separate watched set, so that none of them can. One that fails keeps its last answer. One that never answered is named, and the list is then not sent.
   - **Only for a visible page.** `GET /api/needs-you/feeds?list=1` adds `list`. The eight sources are checked while a client holds `pan.subscribePageStatus`, which only a visible page does; a change raises the same revision and sends the same `needs_you.changed`. A list ends with its news: `NeedsYouSync` drops it when the stream goes down or the tab is hidden, starts a read that was under way again, and the page builds its own until the next answer. `NeedsYouSync` sends `list=1` only from a tab that is shown, so nothing is built for a hidden one. The Live Activity needs the list all day while a phone is paired; without a visible page it takes answers up to 15 s old, and the Flywheel's requests up to 5 minutes old.
@@ -3138,7 +3196,7 @@ restart stay in `activity.entry`.
 `pipeline.journal`), never from Activity message text.
 `services/activity-feed-projection.ts` folds the stored events (7 days) at boot with
 `createActivityFeedFold`, keeps the last 24 hours of rows (and, for 7 days, issues that
-need the operator and machine conditions that have not cleared), then applies each new event and broadcasts the changed row as
+need the operator, and machine conditions and a red `main` that have not cleared), then applies each new event and broadcasts the changed row as
 `activity.feed_row` (`emitOnly`; `row: null` when a row leaves). Nothing it holds is
 stored. The client loads `GET /api/activity/feed` at bootstrap, patches
 `activityFeedByKey` from the events, and calls `composeFeed` to build the sections,
@@ -3154,6 +3212,18 @@ because groups depend on the time and the selected project:
   stored after that stop never shows. A failed resume leaves when the agent's next resume reports
   under the same id (`agentResumeFailureId`). A new work agent clears only its own failed resume,
   not its reviewer's (PAN-6848, PAN-6854).
+
+  **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
+  of its session says that its turn ended. A `claude` that the agent starts from its own shell
+  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. `pan_resolve_agent_id`
+  (`sync-sources/hooks/pan-hook-lib.sh`) tells the two apart. Each launcher exports a new
+  `OVERDECK_LAUNCH_ID`, and the first session of a launch writes `<launch id> <CLAUDE_PID>` to
+  `agents/<id>/harness-owner`. Another live process of the same launch is a child: its hooks send
+  no event, write no session and finish no plan. They still record its cost, and its tool calls
+  are still refused while `pan shutdown` drains. In any doubt (no `CLAUDE_PID`, another launch id, a
+  recorded process that is dead) the session is the agent's own and takes the file over. A turn
+  that ends while a subagent of its own still runs (`background_tasks` in the Stop input) counts as
+  working. A background shell does not count, because a dev server never ends.
 - **Groups**: three or more issues that enter Planning or Planned within 15 minutes are
   one row. So are issues closed in bulk with no merge behind them.
 - **System rows** take their family from the id prefix (`dashboard-restart:`,
@@ -6515,13 +6585,13 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 
 **Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
 
-**Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again.
+**Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again. The box is a full composer on the shared body (PAN-7493, see "One composer body").
 
-- **Draft.** Every change is stored with `saveDraft('project-home:<deckKey>', text)`, one draft per deck. It survives Escape, **Close**, a project switch and a reload, and the collapsed button then reads **Continue draft**. `finish` deletes it when a conversation was created or the text was used for an issue. An error, or cancelling the Start an issue dialog, keeps it.
-- **Keys.** Enter acts on the highlighted row, or sends the text when no list shows; an empty box starts an empty conversation. Shift+Enter adds a line. Escape collapses the box, also while the list shows. While a conversation is being created, Escape and **Close** do nothing, so an error always has a box to show in.
-- **List rules.** The list shows while the field has focus, the project is registered, and the trimmed text is one line of 2 to 256 characters (`PROJECT_ISSUE_TITLE_MAX_CHARS`). Row 0 is always the conversation, and every change of the text highlights it again. Then come at most five issues, then the create row when `canCreateIssue(tracker)`. A line under the rows counts the matches left out.
-- **Hand-off.** An issue that only opens or needs a plan acts at once, because neither spends money. A planned issue opens the Start an issue dialog with its ID in the field, so one key press never starts an agent; guardrail warnings, Codex sign-in and recovery stay in that dialog. The create row opens the dialog's create step with the text as the title. The dialog's `onFinished` is the box's `finish`.
-- **Detached Home.** The box uses no deck navigation. Creation goes through the `onNewConversation` prop, and the pane window forwards the issue page and the plan dialog to the dashboard.
+- **Draft.** Text and files are one draft under the key `project-home:<deckKey>`, one per deck. It survives Escape, **Close**, a project switch and a reload, and the collapsed button then reads **Continue draft** (`hasFirstMessageDraft`, which also reads the open editor, because the editor saves 300 ms late). A created conversation deletes it. `finishWithIssue` deletes only the text: an issue can't take files, so they stay, and a line under the rows says so. An error, or cancelling the Start an issue dialog, keeps it.
+- **Keys.** Enter acts on the highlighted row, or sends the text when no list shows; an empty box starts an empty conversation. Shift+Enter adds a line. Escape collapses the box, also while the list shows, but not while the picture viewer is open. The keys reach the list in the capture phase, before the editor; what the list leaves goes on to the editor. While a conversation is being created, Escape and **Close** do nothing, so an error always has a box to show in.
+- **List rules.** The list shows while the field has focus, the project is registered, and the trimmed text is one line of 2 to 256 characters (`PROJECT_ISSUE_TITLE_MAX_CHARS`). It gives way to an open `@`, `$` or `/` menu and to text that starts with `/`. Row 0 is always the conversation, and every change of the text highlights it again. Then come at most five issues, then the create row when `canCreateIssue(tracker)`. A line under the rows counts the matches left out.
+- **Hand-off.** An issue that only opens or needs a plan acts at once, because neither spends money. A planned issue opens the Start an issue dialog with its ID in the field, so one key press never starts an agent; guardrail warnings, Codex sign-in and recovery stay in that dialog. The create row opens the dialog's create step with the text as the title. The dialog's `onFinished` is the box's `finishWithIssue`.
+- **Detached Home.** The box uses no deck navigation. Creation goes through the `onNewConversation` prop, with files and a `/pan` command in its `extras`, and the pane window forwards the issue page and the plan dialog to the dashboard.
 
 `tests/pan-6899-home-message-box.spec.ts` proves the keyboard flow and sweeps the open box and its list from 300 to 1300 px.
 

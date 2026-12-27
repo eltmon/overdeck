@@ -1,0 +1,604 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T01:29:43Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7493: The box on a project page takes only text: no screenshots, files, voice, @, $ or / as in every other composer",
+    "updated": "2026-12-27T01:35:06.958Z"
+  },
+  "plan": {
+    "id": "pan-7493",
+    "title": "The box on a project page takes only text: no screenshots, files, voice, @, $ or / as in every other composer",
+    "status": "running",
+    "uid": "a5a24334-7fb9-4fc3-9cad-e1b3ed3ee223",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T01:29:43Z",
+    "updated": "2026-12-27T01:35:06.958Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7493",
+        "label": "PAN-7493",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "composer",
+      "project-home",
+      "attachments",
+      "voice",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "The files are the shared composer body, its two present users, the two boxes that gain it, and their tests and docs. A sibling issue for the body alone would ship code without a new user, and one for a box alone would ship the third copy that the issue forbids.",
+      "canonicalFilename": "2026-12-27-PAN-7493-the-box-on-a-project-page-takes-only-text-no-screenshots-files-voice-or-as-in-every-other-composer.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The project page box and the New conversation dialog take only typed text, while the start page and conversations take pictures, files, voice, @ files, $ skills and / commands.",
+      "Proposal": "Extract one composer body from the conversation and the start page, add a stored first-message draft with files, and use both in the project page box and in the dialog.",
+      "NonGoals": "- No change to how the start page or a conversation behaves, including that their unsent files do not survive a reload (#1592)\n- No server route, no change to POST /api/conversations, and no longer storage of draft files than 24 hours\n- No sending of files to another machine; the dialog says so instead\n- No files in an issue, a plan dialog or an agent start\n- No new abilities for the other fields in the PRD table: subagent composer, shared conversation, recurring schedule, plan comments, question answers, Tell, Launcher, handoff focus, bot task\n- No feature flag and no setting for this behavior\n- No Send mode, terminal, Codex or Talk it through route in the project page box or the dialog\n- The N key still starts an empty conversation at once"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Files survive a reload in the project page box and the dialog only; the issue says other composers do this, but none does",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The conversation composer and the start page move onto the shared body too",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Files stay in the box when an issue is chosen, and the box says so while the list shows, without an extra confirmation",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Files do not go to another machine; the dialog says so and turns Create off, also for Auto",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Enter in the dialog's first message creates the conversation; Shift+Enter adds a line",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The dialog keeps its first message as a draft after Cancel, Escape and a reload",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "From Home in its own window a /pan command waits in the new conversation's composer for Enter",
+        "rationale": "PRD D-9"
+      }
+    ],
+    "items": [
+      {
+        "id": "editor-host",
+        "title": "The prompt editor and its menus work inside any container",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T01:29:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7493",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/TriggerMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/TriggerMenu.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.host.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/TriggerMenu.test.tsx src/components/chat/__tests__/TriggerMenu.chrome.test.tsx src/components/chat/__tests__/ComposerPromptEditor.host.test.tsx src/components/chat/__tests__/ComposerPromptEditor.test.tsx src/components/chat/__tests__/ComposerPromptEditor.files.test.tsx src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx"
+          ],
+          "expected_outputs": [
+            "All six named test files pass; ComposerPromptEditor.test.tsx, .files and .menuChrome are not edited"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7493.md: render the trigger menus into the page body and give the prompt editor ARIA props and a menu-open signal."
+        },
+        "items": [
+          {
+            "id": "editor-host.ac1",
+            "title": "Given an editor inside a form, when an @, $ or / menu opens, then the menu shows as a child of document.body, and a click on a row inserts it and the form receives no submit event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-host.ac2",
+            "title": "Given the aria prop, the editable element renders the given label or labelledBy, aria-controls and aria-activedescendant; without the prop it renders the same attributes as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-host.ac3",
+            "title": "When a menu appears, onMenuOpenChange receives true, and when Escape closes it, onMenuOpenChange receives false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-body",
+        "title": "One composer body for the conversation and the start page",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:29:43Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "refactor",
+          "issueLabel": "pan-7493",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerBody.tsx",
+            "src/dashboard/frontend/src/components/chat/useComposerBody.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerBody.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ComposerBody.test.tsx src/components/chat/__tests__/ComposerFooter.test.tsx src/components/chat/__tests__/ComposerFooter.uploads.test.tsx src/components/chat/__tests__/ComposerFooter.chips.test.tsx src/components/chat/__tests__/ComposerFooter.path-drop.test.tsx src/components/chat/__tests__/ComposerFooter.native.test.tsx src/components/chat/__tests__/ComposerFooter.streaming-render-count.test.tsx src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/HomeComposer.uploads.test.tsx src/components/home/__tests__/HomeComposer.sendMode.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ComposerBody.test.tsx passes",
+            "Every listed ComposerFooter and HomeComposer test file passes with no edit to it",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "first-message-draft",
+            "project-page-box",
+            "new-conversation-dialog"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7493.md: extract ComposerBody and useComposerBody, and move ComposerFooter and HomeComposer onto them without touching their send logic."
+        },
+        "items": [
+          {
+            "id": "shared-body.ac1",
+            "title": "The conversation and the start page render the same shared body: an upload in progress, a failed upload and the voice panel appear in both with the same texts and controls, and the diff deletes the hand-written strip, notice, file input and voice panel from ComposerFooter.tsx and HomeComposer.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-body.ac2",
+            "title": "Given a conversation or the start page, when a person pastes, drops, chooses or removes a file, waits for an upload, or inserts voice text, then the result shows as before: the existing ComposerFooter and HomeComposer test files pass without an edit in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-body.ac3",
+            "title": "Without editorFrame, ComposerBody renders no element between the card and the editor that was not there before; with it, exactly one div wraps the editor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-body.ac4",
+            "title": "ComposerBody renders its slots in this order: above, attachment strip, upload notice, notice, editor, toolbar, voice panel, below",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-message-draft",
+        "title": "The first message is a draft with text and files that survives a reload",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:29:43Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7493",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/firstMessageDraft.ts",
+            "src/dashboard/frontend/src/components/chat/useFirstMessageComposer.ts",
+            "src/dashboard/frontend/src/lib/composerStore.ts",
+            "src/dashboard/frontend/src/components/chat/useComposerRestoreTarget.ts",
+            "src/dashboard/frontend/src/lib/__tests__/firstMessageDraft.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/useFirstMessageComposer.test.tsx",
+            "src/dashboard/server/routes/__tests__/conversation-attachments-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/firstMessageDraft.test.ts src/components/chat/__tests__/useFirstMessageComposer.test.tsx src/components/chat/__tests__/useComposerRestoreTarget.test.tsx src/lib/__tests__/composerStore.test.ts",
+            "npx vitest run src/dashboard/server/routes/__tests__/conversation-attachments-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "All named test files pass, including the new \"serves a draft's file\" case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "project-page-box",
+            "new-conversation-dialog"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7493.md: add the stored draft with files and the hook that plans and submits a first message."
+        },
+        "items": [
+          {
+            "id": "first-message-draft.ac1",
+            "title": "Given a draft with an uploaded file, when the page state is reset as by a reload and the box opens, then restoreDraftFiles shows the same file as uploaded with the same server path; an upload that finished after the box closed survives too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-draft.ac2",
+            "title": "Given a stored file whose fetch fails, when the box opens, then a failed card shows \"the stored copy is gone. Attach the file again.\" and the file is not sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-draft.ac3",
+            "title": "Given a mounted editor with text, when forgetFirstMessageDraft runs and the editor then unmounts, then the saved text, the stored files and the store slice are empty, and the next draftIdFor returns a new id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-draft.ac4",
+            "title": "Given two windows with the same draft key, when each adds a file, then the stored entry contains both, and a removal in one window deletes only that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-message-draft.ac5",
+            "title": "Given only a picture, submit sends attachments and draftId without a message; given a running upload it sends once after the upload ends, through the newest onSubmit; given /pan text it returns a command, and given /handoff text it shows the refusal and sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-page-box",
+        "title": "The project page box takes pictures, files, voice, @, $ and /",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:29:43Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7493",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/homeMessageBox.module.css",
+            "src/dashboard/frontend/src/components/Stage/HomePane/useHomeMessageBox.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/useHomeMessageBox.test.ts",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/postNewConversation.ts",
+            "src/dashboard/frontend/src/components/frame/deck/__tests__/postNewConversation.test.ts",
+            "src/dashboard/frontend/src/components/frame/deck/useCreateConversation.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-7493.md",
+            "src/dashboard/frontend/tests/pan-6899-home-message-box.spec.ts",
+            "src/dashboard/frontend/tests/pan-7143-first-message.spec.ts",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/HomePane/HomeMessageBox.test.tsx src/components/Stage/HomePane/useHomeMessageBox.test.ts src/components/Stage/ProjectHome.test.tsx src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx src/components/frame/deck/__tests__/postNewConversation.test.ts",
+            "npm run lint:docs",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6899-home-message-box.spec.ts tests/pan-7143-first-message.spec.ts"
+          ],
+          "expected_outputs": [
+            "All five named test files pass",
+            "lint:docs exits 0",
+            "Both named browser specs pass against an isolated dashboard"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-7493.md: put the shared body into the project page box, pass files and commands through both hosts, and write the docs."
+        },
+        "items": [
+          {
+            "id": "project-page-box.ac1",
+            "title": "Given text and an uploaded picture, when Enter is pressed in the box of a project, of No project, or of Home in its own window, then POST /api/conversations receives message, attachments and draftId once, and the box closes with an empty draft; with only a picture it receives no message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page-box.ac2",
+            "title": "Given the issue list is open, the arrow keys, Enter, a held Enter, Shift+Enter, Escape, the row texts and the send button do what every existing HomeMessageBox test case states; while an @, $ or / menu is open or the text starts with /, the issue list closes and Enter applies to the menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page-box.ac3",
+            "title": "Given files attached and an issue or create row in the list, the box shows \"An issue can't take files. The attached file stays in this box.\" (plural for more), and after the issue is opened, planned, started or created the text is gone, the files survive and the button shows \"Continue draft\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page-box.ac4",
+            "title": "Given the box closes by Escape right after typing or attaching, the button shows \"Continue draft\" and reopening shows the text and the files; Escape in the picture viewer closes only the viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page-box.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the table of every field in which a person writes to an agent with state and reason, and features/mission-control.mdx shows how to paste, drop, choose and speak in the box and that files stay for 24 hours and never go to an issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "new-conversation-dialog",
+        "title": "The New conversation dialog's first message takes the same",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T01:29:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7493",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/newConversation/NewConversationDialog.tsx",
+            "src/dashboard/frontend/src/components/newConversation/NewConversationDialog.module.css",
+            "src/dashboard/frontend/src/components/newConversation/newConversationApi.ts",
+            "src/dashboard/frontend/src/components/newConversation/__tests__/NewConversationDialog.test.tsx",
+            "src/dashboard/frontend/src/components/newConversation/__tests__/MachineField.test.tsx",
+            "src/dashboard/frontend/tests/pan-5289-work-dock.spec.ts",
+            "features/conversations.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/newConversation/__tests__/NewConversationDialog.test.tsx src/components/newConversation/__tests__/NewConversationDialog.gemini.test.tsx src/components/newConversation/__tests__/MachineField.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All three named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-7493.md: use the shared body and draft for the first message, and say when files cannot go to another machine."
+        },
+        "items": [
+          {
+            "id": "new-conversation-dialog.ac1",
+            "title": "Given a picture and this machine, when Create is clicked or Enter is pressed in the first message, then POST /api/conversations receives attachments and draftId together with the dialog's model, harness, effort and options, and the stored first message contains the moved paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-conversation-dialog.ac2",
+            "title": "Given a file and Auto, a linked machine or Fly chosen, the dialog shows \"Attached files stay on this machine. Remove them, or choose This machine.\", Create is disabled and Enter sends no request; when the file is removed, Create works again and the text goes to that machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-conversation-dialog.ac3",
+            "title": "Given text and a file, when the dialog closes by Cancel or Escape and opens again for the same project, then it shows both; after a create it opens empty; opened with a given first message it shows that message and no kept file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-conversation-dialog.ac4",
+            "title": "When the picture viewer is open over the dialog, Escape closes the viewer and the dialog survives; given a /pan command, the conversation starts without a message and its composer receives the command; given /handoff, the pinned line shows the refusal and no request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-conversation-dialog.ac5",
+            "title": "features/conversations.mdx shows that the first message of the dialog takes files, that Enter creates the conversation, and that files do not go to another machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Both boxes proven in a real browser, in Blueprint light and dark",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T01:29:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7493",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7493-first-message-files.spec.ts",
+            "docs/screenshots/pan-7493/*.png",
+            "docs/screenshots/pan-7493/agent-reads-picture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7493-first-message-files.spec.ts tests/pan-6899-home-message-box.spec.ts tests/pan-7143-first-message.spec.ts tests/pan-5289-work-dock.spec.ts tests/pan-7160-attachment-upload.spec.ts"
+          ],
+          "expected_outputs": [
+            "All five named specs pass against an isolated dashboard",
+            "Four or more PNG files exist in docs/screenshots/pan-7493/"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/pan-7493.md: write the browser tests with real uploads and a fake microphone, take the pictures and check that an agent reads a pasted picture."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "Given an isolated dashboard and its own browser context, in the project page box and in the dialog the spec pastes a picture, drops a file, chooses one, removes one and sends with only a picture, and the uploaded bytes exist in the dashboard home's draft folder under the path the create receives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "With a fake microphone, the spoken text shows in the project page box and in the dialog; after a reload both show the kept text and file; an issue row chosen with a file attached leaves the file in the draft",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "After a create with a picture, the new conversation shows the picture in its first message, and the @ menu opens inside the viewport next to the caret on the project page and in the dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac4",
+            "title": "docs/screenshots/pan-7493/ contains pictures of both boxes with a picture and a file in Blueprint light and Blueprint dark, one of them with the line about issues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac5",
+            "title": "docs/screenshots/pan-7493/agent-reads-picture.md records the answer of a real agent that names the word in a pasted picture, or records that no signed-in harness was available and the check is left to the test role",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-body",
+        "to": "first-message-draft",
+        "type": "blocks"
+      },
+      {
+        "from": "editor-host",
+        "to": "project-page-box",
+        "type": "blocks"
+      },
+      {
+        "from": "first-message-draft",
+        "to": "project-page-box",
+        "type": "blocks"
+      },
+      {
+        "from": "editor-host",
+        "to": "new-conversation-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "first-message-draft",
+        "to": "new-conversation-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "project-page-box",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "new-conversation-dialog",
+        "to": "browser-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

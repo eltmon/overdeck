@@ -27,7 +27,7 @@ export function getSharedIssueService(): IssueDataService {
 export function startSharedIssueService(options?: { skipPolling?: boolean }): Promise<void> {
   if (_startPromise) return _startPromise;
   registerCachedIssueTitleResolver(issueTitleFromService(getSharedIssueService()));
-  setIssueStatesReader((issueIds) => getSharedIssueService().issueStates(issueIds));
+  setIssueStatesReader((issueIds, options) => getSharedIssueService().issueStates(issueIds, options));
   setPipelineMembershipReader(async (issueId) => (await import('./known-pipeline-membership.js'))
     .knownPipelineMembership(issueId, getSharedIssueService().issueStates([issueId], { heldOnly: true }).get(issueId)));
   _startPromise = getSharedIssueService().start(options).catch((err: unknown) => {

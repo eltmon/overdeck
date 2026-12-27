@@ -23,6 +23,7 @@ import { isGitHubAppConfigured } from '../github-app.js';
 import { currentGitHubCaller, withDefaultGitHubCaller } from '../github-quota/caller-context.js';
 import { isWaitingForGitLab } from '../gitlab-quota/gate.js';
 import { appCoversRepo } from '../github-app-installations.js';
+import type { ListBranchPullRequests } from '../github-pr-lookup.js';
 import { listOpenGitLabMergeRequests, type GitLabMergeRequestRow } from '../gitlab-merge-requests.js';
 import { bumpIssuePrTabCacheGeneration } from '../../dashboard/server/services/pr-tab-cache.js';
 import { fetchIssuePullRequest, type IssuePullRequestData } from '../overdeck/pull-requests.js';
@@ -205,6 +206,8 @@ export interface PrFactsOptions {
    * `fetchIssuePullRequest`); the fresh answer still refreshes them.
    */
   fresh?: boolean;
+  /** PAN-7497: the pull requests of a branch, when the caller has just read them. */
+  listPullRequests?: ListBranchPullRequests;
 }
 
 export function emptyPrFacts(issueId: string, error?: string): PrFacts {
@@ -693,7 +696,10 @@ async function readPrFacts(issueId: string, deps: PrFactsDeps, options: PrFactsO
   const fetchGitHubPr = deps.fetchGitHubPr ?? fetchIssuePullRequest;
   if (options.fresh) bumpIssuePrTabCacheGeneration(issueId);
   try {
-    const gh = await fetchGitHubPr(issueId, options.preferBranch ? { preferBranch: options.preferBranch } : {});
+    const gh = await fetchGitHubPr(issueId, {
+      ...(options.preferBranch ? { preferBranch: options.preferBranch } : {}),
+      ...(options.listPullRequests ? { listPullRequests: options.listPullRequests } : {}),
+    });
     if (gh.pr) return gitHubPrFacts(issueId, gh.pr, deps);
     if (gh.error) return emptyPrFacts(issueId, gh.error);
   } catch (cause) {

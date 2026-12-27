@@ -290,7 +290,7 @@ describe('deliverReviewVerdictFeedback', () => {
     expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledOnce();
     expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
       'PAN-2059',
-      'Review feedback for this verdict was already delivered to the agent; the pipeline re-triggered delivery 3+ times — possible stuck loop. Investigate before the agent context burns.',
+      'Review feedback for this verdict was already delivered to the agent; the pipeline re-triggered delivery 3+ times — possible stuck loop. Open the agent and tell it what to do.',
       {
         specialist: 'review-agent',
         feedbackPath: '/tmp/workspace/.pan/feedback/001-review-agent-changes-requested.md',

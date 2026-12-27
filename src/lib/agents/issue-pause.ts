@@ -204,7 +204,7 @@ function roleOf(agentId: string): string | undefined {
  */
 export type ReviewRequestOutcome =
   | { requested: true; message?: string; /** PAN-5762: the route found a run already in flight and started nothing new. */ alreadyRunning?: boolean }
-  | { requested: false; noReviewNeeded?: boolean; /** The route never answered (PAN-5762). */ unreachable?: boolean; reason: string };
+  | { requested: false; noReviewNeeded?: boolean; /** The route never answered (PAN-5762). */ unreachable?: boolean; /** The breaker for automatic requests is open: only the Review button gets through. */ buttonOnly?: boolean; reason: string };
 
 /** The body `POST /api/review/:issueId/request` answers with, as far as the outcome needs it. */
 export interface ReviewRequestRouteBody {
@@ -229,7 +229,7 @@ export function reviewRequestOutcomeFromRoute(ok: boolean, status: number, body:
   // PAN-7298: the author starts the next round of a loop that does not converge; nobody has to retry it.
   if (body.alreadyMerged === true || body.notConverging === true) return { requested: false, noReviewNeeded: true, reason: text };
   if (!ok || body.success === false) {
-    return { requested: false, reason: body.error ?? body.message ?? `the review route answered ${status}` };
+    return { requested: false, ...(status === 429 ? { buttonOnly: true } : {}), reason: body.error ?? body.message ?? `the review route answered ${status}` };
   }
   if (body.alreadyPassed === true || body.requeued === true) return { requested: false, noReviewNeeded: true, reason: text };
   return { requested: true, ...(body.message ? { message: body.message } : {}), ...(body.alreadyRunning === true ? { alreadyRunning: true } : {}) };

@@ -197,11 +197,17 @@ const ADVISOR_PANE_ROLES: ReadonlySet<AgentRole> = new Set(['plan', 'conversatio
  * PAN-7479: only a planner or a `conversation` pane keeps the advisor tool; any other role, a new
  * one too, starts without it, because each advisor call reads the whole session uncached. The two
  * kept roles get no key at all: `0` would overwrite a value the user set.
+ * PAN-7457: an agent pane does not load Claude Code's native memory (`~/.claude/projects/<cwd>/memory`).
+ * It holds the user's own notes, costs about 12 K tokens per session, and agents already get the curated
+ * Overdeck memory index. Conversations keep it.
  */
 export function claudeLaunchEnv(harness: string, role: AgentRole): Record<string, string> {
   if (getHarnessBehavior(normalizeHarnessName(harness)).launchCommandKind !== 'claude-code') return {};
   const env: Record<string, string> = { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' };
-  if (role !== 'conversation') env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+  if (role !== 'conversation') {
+    env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+    env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
+  }
   if (!ADVISOR_PANE_ROLES.has(role)) env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = '1';
   return env;
 }

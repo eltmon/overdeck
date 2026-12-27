@@ -141,6 +141,17 @@ describe('skill settings merge (PAN-5754 WI-6)', () => {
     });
   });
 
+  it("keeps a role's name-only skills and denied MCP servers, with the same sandbox (PAN-7457)", () => {
+    const role = {
+      skillOverrides: { docx: 'name-only', x: 'off' },
+      deniedMcpServers: [{ serverUrl: 'https://mcp.linear.app/*' }],
+    };
+    const withRole = JSON.parse(runLines(JSON.stringify(role)).merged);
+    const withoutRole = JSON.parse(runLines(JSON.stringify({ skillOverrides: { x: 'off' } })).merged);
+    expect(withRole).toEqual({ ...withoutRole, ...role });
+    expect(withRole.sandbox).toEqual({ enabled: true });
+  });
+
   it('keeps the isolation settings alone when the skill JSON cannot merge', () => {
     const { stdout } = runLines('{not json');
     expect(stdout).toContain(`ARG: --settings ${join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json')} --setting-sources user`);
