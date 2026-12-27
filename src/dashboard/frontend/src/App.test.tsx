@@ -670,7 +670,11 @@ describe('App primary routing', () => {
 });
 
 describe('App activity feed column (PAN-6612)', () => {
+  // The feed starts open where the page keeps 480 px beside the 402 px left side (PAN-7480).
+  const windowWidth = window.innerWidth;
+  afterEach(() => { window.innerWidth = windowWidth; });
   beforeEach(() => {
+    window.innerWidth = 1440;
     window.history.replaceState(null, '', '/');
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
