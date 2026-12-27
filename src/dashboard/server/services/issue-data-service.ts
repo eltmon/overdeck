@@ -43,6 +43,7 @@ import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollInterva
 import { KeptPolls, type KeptTracker } from './kept-polls.js';
 import { IssueCursors, mergeIssueChanges, type KnownIssues } from './github-issue-changes.js';
 import { gitHubIssueRow } from './github-issue-row.js';
+import { OLD_POLLS_KEY } from './kept-issue-rows.js';
 import { onOlderPullRequests } from '../../../lib/overdeck/pr-listing-local.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { GitHubIssueSchedule, MIN_REPOSITORY_GAP_MS, type ForceRead } from './github-issue-schedule.js';
@@ -119,7 +120,7 @@ function issuesChanged(newIssues: any[], oldIssues: any[]): boolean {
   return newMax !== oldMax;
 }
 
-const GITHUB_POLLS_KEY = 'issue-polls';
+const GITHUB_POLLS_KEY = 'issue-list-polls';
 const GITHUB_CURSORS_KEY = 'issue-cursors';
 
 const issuePrefixOf = (repo: string, prefix?: string): string => prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
@@ -800,14 +801,14 @@ export class IssueDataService {
     const readAt: Record<string, { polledAt: number; changedAt: null }> = {};
     state.lastFetchedIssues = repos.flatMap(({ owner, repo, prefix }) => {
       const repository = `${owner}/${repo}`;
-      const open = this.cache.getStale('github', `github:open:${repository}`);
-      const closed = this.cache.getStale('github', `github:closed:${repository}`);
+      const open = this.cache.issueRows.list(repository, 'open');
+      const closed = this.cache.issueRows.list(repository, 'closed');
       if (open && closed) readAt[repository] = { polledAt: Math.min(Date.parse(open.lastFetchedAt), Date.parse(closed.lastFetchedAt)), changedAt: null };
       const rows: any[] = open || closed ? [...open?.data ?? [], ...closed?.data ?? []] : combinedRows.filter((row) => row.sourceRepo === repository);
       return withIssuePrefix(rows, issuePrefixOf(repo, prefix));
     });
     this.githubSchedule.restore(readAt);
-    this.githubSchedule.restore(this.cache.getStale('github', GITHUB_POLLS_KEY)?.data);
+    this.githubSchedule.restore((this.cache.getStale('github', OLD_POLLS_KEY) ?? this.cache.getStale('github', GITHUB_POLLS_KEY))?.data);
     this.issueCursors.restore(this.cache.getStale('github', GITHUB_CURSORS_KEY)?.data);
     state.lastFetchedAt = this.gitHubIssuesAsOf() ?? state.lastFetchedAt;
   }
@@ -1188,8 +1189,9 @@ export class IssueDataService {
     this.cache.set('github', GITHUB_POLLS_KEY, this.githubSchedule.save());
     this.cache.set('github', GITHUB_CURSORS_KEY, this.issueCursors.save());
 
+    this.cache.issueRows.dropOldEntries([...repos.keys()]);
+
     if (changed) {
-      this.cache.set('github', 'issues', state.lastFetchedIssues, { ttlSeconds: DEFAULT_TTLS.github });
       console.log(`[IssueDataService] GitHub: ${state.lastFetchedIssues.length} issues (changed)`);
       this.pushUpdated();
       this.pushMeta();
@@ -1206,16 +1208,15 @@ export class IssueDataService {
     fresh = false,
   ): Promise<any[]> {
     const repository = `${owner}/${repo}`;
-    const keys = { open: `github:open:${repository}`, closed: `github:closed:${repository}` };
     const windowDays = this.loadConfig().config.issues.closedWindowDays;
     // Whole days: the ETag belongs to the URL, and a moment would make a new URL of each poll (PAN-7396).
     const windowStart = new Date((Math.floor(Date.now() / DAY_MS) - windowDays) * DAY_MS).toISOString();
     const save = (rows: KnownIssues<any>, etags: { open?: string | undefined; closed?: string | undefined }): any[] => {
-      for (const state of ['open', 'closed'] as const) this.cache.set('github', keys[state], rows[state], { etag: etags[state], ttlSeconds: DEFAULT_TTLS.github });
+      this.cache.issueRows.save(repository, { open: { rows: [...rows.open], etag: etags.open }, closed: { rows: [...rows.closed], etag: etags.closed } });
       return [...rows.open, ...rows.closed];
     };
     const saved = (state: 'open' | 'closed'): any[] | null => {
-      const data = this.cache.getStale('github', keys[state])?.data;
+      const data = this.cache.issueRows.list(repository, state)?.data;
       return data ? withIssuePrefix(data, issuePrefix) : null;
     };
 
@@ -1232,11 +1233,11 @@ export class IssueDataService {
     }
 
     const conditional = !fresh && query.full === true && query.conditional;
-    const etag = (state: 'open' | 'closed') => (conditional ? this.cache.getEtag('github', keys[state]) : undefined);
+    const etag = (state: 'open' | 'closed') => (conditional ? this.cache.issueRows.list(repository, state)?.etag : undefined);
     const startedAt = Date.now();
     const openAnswer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'open' }, etag('open'));
     // Kept at once: a failure of the second read must not cost the first one.
-    if (openAnswer) this.cache.set('github', keys.open, openAnswer.open, { etag: openAnswer.etag, ttlSeconds: DEFAULT_TTLS.github });
+    if (openAnswer) this.cache.issueRows.save(repository, { open: { rows: openAnswer.open, etag: openAnswer.etag } });
     const closedAnswer = await this.fetchGitHubIssuePages(octokit, owner, repo, issuePrefix, { state: 'closed', since: windowStart }, etag('closed'));
     const rows = { open: openAnswer?.open ?? open ?? [], closed: closedAnswer?.closed ?? closed ?? [] };
     // Unchanged lists were not read again, so their rows say how far they reach.

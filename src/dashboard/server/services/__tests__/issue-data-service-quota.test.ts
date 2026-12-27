@@ -36,6 +36,7 @@ vi.mock('../issue-title-fallback.js', () => ({
 }));
 
 import { IssueDataService } from '../issue-data-service.js';
+import { issueRowsInMemory } from './issue-rows-fixture.js';
 import { recordGitHubRefusal } from '../../../../lib/github-quota/pause-gate.js';
 import { flushLedgerWrites, readLedgerWindow } from '../../../../lib/github-quota/ledger.js';
 
@@ -68,6 +69,7 @@ describe('IssueDataService GitHub poll during a quota pause (PAN-4264)', () => {
       getStale: () => null,
       set: vi.fn(),
       updateRateLimit: vi.fn(),
+      issueRows: issueRowsInMemory().rows,
     } as any;
     const svc = new IssueDataService(cache);
     vi.spyOn(svc as any, 'pushUpdated').mockImplementation(() => {});

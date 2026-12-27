@@ -53,6 +53,8 @@ interface LaneContext {
   lane?: NetworkLane;
   /** When the person or agent asked for it, in epoch milliseconds. */
   deliberateSince?: number;
+  /** Somebody waits for an answer that this helps to give. */
+  waitedFor?: boolean;
 }
 
 const laneContext = new AsyncLocalStorage<LaneContext>();
@@ -76,6 +78,20 @@ export function withDeliberateLane<T>(fn: () => T, since: number = Date.now()): 
 /** Somebody asked for this and waits, but no sooner than others: as `withDeliberateLane`, in the lane it has (PAN-7552). */
 export function asAsked<T>(fn: () => T): T {
   return laneContext.run({ ...laneContext.getStore(), deliberateSince: Date.now() }, fn);
+}
+
+/**
+ * Overdeck sends this by itself, but somebody waits for an answer that needs it: the GitHub budget counts it as the look
+ * that it is, and does not refuse it when no place is left (PAN-7570). Around something shared, it takes the mark of the
+ * one who asked first away.
+ */
+export function asWaitedFor<T>(fn: () => T): T {
+  const { lane } = laneContext.getStore() ?? {};
+  return laneContext.run({ ...(lane ? { lane } : {}), waitedFor: true }, fn);
+}
+
+export function isWaitedFor(): boolean {
+  return laneContext.getStore()?.waitedFor === true;
 }
 
 export function currentNetworkLane(): NetworkLane | undefined {

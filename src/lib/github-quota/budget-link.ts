@@ -37,9 +37,9 @@ const fieldsOf = (value: unknown): Record<string, unknown> => (typeof value === 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
 function readCall(value: unknown): BudgetCall | null {
-  const { id, caller, class: kind, from } = fieldsOf(value);
+  const { id, caller, class: kind, from, waitedFor } = fieldsOf(value);
   if (typeof id !== 'string' || !/^\d+-\d+$/.test(id) || !CALLERS.has(caller) || !CLASSES.has(kind) || from !== 'deacon') return null;
-  return { id, caller, class: kind, from } as BudgetCall;
+  return { id, caller, class: kind, from, ...(waitedFor === true ? { waitedFor } : {}) } as BudgetCall;
 }
 
 function readTally(value: unknown): WireTally | null {

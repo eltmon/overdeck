@@ -81,11 +81,11 @@ vi.mock('../../../../src/lib/cloister/feedback-writer.js', () => ({
   clearFeedbackFiles: vi.fn(async () => undefined),
 }));
 
-
 const closed = vi.hoisted(() => ({ answer: null as null | (() => boolean) }));
-vi.mock('../../../../src/lib/cloister/issue-closed.js', () => ({
-  isIssueClosed: async () => closed.answer?.() ?? false,
-}));
+vi.mock('../../../../src/lib/cloister/issue-closed.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../../src/lib/cloister/issue-closed.js')>();
+  return { ...original, isIssueClosed: async () => closed.answer?.() ?? false };
+});
 
 vi.mock('../../../../src/lib/activity-logger.js', () => ({
   emitActivityEntry: (...args: Parameters<typeof mockEmitActivityEntrySync>) => mockEmitActivityEntrySync(...args),

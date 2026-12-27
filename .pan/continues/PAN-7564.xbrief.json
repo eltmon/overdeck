@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "issueId": "PAN-7564",
+  "created": "2026-12-27T10:02:21.413Z",
+  "updated": "2026-12-27T10:04:16.545Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "fallback-poll-limit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7564",
+      "claimedAt": "2026-12-27T10:02:21.413Z",
+      "doneAt": "2026-12-27T10:04:16.545Z"
+    },
+    "fallback-poll-limit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:04:16.545Z"
+    },
+    "fallback-poll-limit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:04:16.545Z"
+    },
+    "fallback-poll-limit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:04:16.545Z"
+    },
+    "fallback-poll-limit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:04:16.545Z"
+    }
+  }
+}

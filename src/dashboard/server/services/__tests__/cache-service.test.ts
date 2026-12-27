@@ -46,6 +46,21 @@ describe('CacheService SQLite storage', () => {
     });
   });
 
+  it('keeps issues as rows over a restart, until the GitHub entries are invalidated (PAN-7559)', async () => {
+    const { CacheService } = await import('../cache-service.js');
+    const row = { id: 'github-o-a-1', identifier: 'A-1', updatedAt: '2026-06-04T09:00:00Z' };
+    const first = new CacheService();
+    first.issueRows.save('o/a', { open: { rows: [row] }, closed: { rows: [] } });
+    first.close();
+    const second = new CacheService();
+    service = second;
+    expect(second.issueRows.list('o/a', 'open')?.data).toEqual([row]);
+    second.invalidate('linear');
+    expect(second.issueRows.all()).toEqual([row]);
+    second.invalidate('github');
+    expect(second.issueRows.all()).toEqual([]);
+  });
+
   it('CacheService sets synchronous=1, cache_size=-16000, temp_store=2 and reuses its prepared statements (PAN-6436)', async () => {
     const { CacheService } = await import('../cache-service.js');
     const cache = new CacheService();

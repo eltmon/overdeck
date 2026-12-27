@@ -19,7 +19,7 @@ import type { GitHubQuotaCaller } from '@overdeck/contracts';
 import { callSite } from '../call-site.js';
 import { noteAnswered } from '../network/breaker.js';
 import { isCertificateFailure, isConnectionFailure } from '../network/failure.js';
-import { currentNetworkLane, defaultNetworkLane, networkCall, NetworkPausedError, type NetworkLane } from '../network/network-call.js';
+import { currentNetworkLane, defaultNetworkLane, isWaitedFor, networkCall, type NetworkLane, NetworkPausedError } from '../network/network-call.js';
 import { countsWire, newWireTally, withWireTally, type WireTally } from '../network/wire-count.js';
 import { classOfGitHubCall, gitHubBudgetDoor, nextBudgetCallId, type BudgetCall, type BudgetDoor } from './budget.js';
 import { currentGitHubCaller } from './caller-context.js';
@@ -131,7 +131,8 @@ export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, ru
   // Taken here: the wait for a turn can be longer than the event.
   const event = currentGitHubEvent();
   const kind = classOfGitHubCall(caller, write, lane, event !== null);
-  if (event === null && kind !== 'deliberate' && (write || lane === 'foreground') && gitHubBudgetDoor() !== null) nameWithoutEvent(write, caller);
+  const waitedFor = isWaitedFor();
+  if (event === null && !waitedFor && kind !== 'deliberate' && (write || lane === 'foreground') && gitHubBudgetDoor() !== null) nameWithoutEvent(write, caller);
   const wait = new AbortController();
   // A write keeps waiting: giving it up would lose a decision that is already taken.
   const maxWaitMs = transport === null || program || lane !== 'foreground' ? undefined : write ? Infinity : LIVE_READ_WAIT_MS;
@@ -158,7 +159,7 @@ export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, ru
       if (callWithPlace.getStore()?.live) return send();
       if (budget === null) return event ? sendCounted(event, send, () => undefined) : send();
       return sendWithinBudget(budget, {
-        id: nextBudgetCallId(), caller: caller ?? 'other', class: kind, from: budget.from,
+        id: nextBudgetCallId(), caller: caller ?? 'other', class: kind, from: budget.from, ...(waitedFor ? { waitedFor } : {}),
       }, event, send);
     });
   } catch (error) {

@@ -1,0 +1,86 @@
+{
+  "version": "1",
+  "issueId": "PAN-7570",
+  "created": "2026-12-27T10:30:35Z",
+  "updated": "2026-12-27T10:34:14.311Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The budget decides, not the reader: only it knows whether a place is free, and so nothing is tried twice.",
+      "recordedAt": "2026-12-27T10:30:35Z"
+    },
+    {
+      "id": "D2",
+      "summary": "All requests of the reader follow this rule, also the first read of a pull request, because the reader sends the same ones without a wait.",
+      "recordedAt": "2026-12-27T10:30:35Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "With the limit on, a wait takes places from other looks.",
+      "mitigation": "It did so before #7558 as well, and it goes out without a place when there is none."
+    }
+  ],
+  "items": {
+    "waited-for": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "waited-for.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "waited-for.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "waited-for.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "waited-for.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "reader": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "lists": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "lists.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "lists.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T10:34:14.311Z"
+    }
+  }
+}
