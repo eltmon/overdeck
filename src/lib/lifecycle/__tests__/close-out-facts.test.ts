@@ -1,7 +1,7 @@
 /** PAN-7465: the one live question of a close-out. What GitHub did not say is an error and never "none". */
 import { describe, expect, it } from 'vitest';
 
-import { MORE_THAN_ONE_PAGE, readCloseOutFacts, type AskGitHub } from '../close-out-facts.js';
+import { MORE_THAN_ONE_PAGE, readCloseOutFacts, readLastLook, type AskGitHub } from '../close-out-facts.js';
 
 const page = <T>(nodes: T[], totalCount = nodes.length) => ({ totalCount, nodes });
 const run = (name: string, conclusion: string | null = 'SUCCESS', status = 'COMPLETED') => ({ __typename: 'CheckRun', name, status, conclusion });
@@ -70,5 +70,43 @@ describe('readCloseOutFacts (PAN-7465)', () => {
     const unread = await read(async () => ({ data: { repository: null }, errors: [{ message: 'Could not resolve to a Repository' }] }));
     expect(unread.issue).toEqual({ error: 'Could not resolve to a Repository' });
     expect((await facts({ issue: null })).issue).toEqual({ error: 'GitHub does not know the issue' });
+  });
+});
+
+describe('readLastLook (PAN-7465)', () => {
+  const branches = ['feature/pan-1', 'strike/pan-1'];
+  const pushed = (heads: Record<string, string>) => page(Object.entries(heads).map(([name, oid]) => ({ name, target: { oid } })));
+  const look = async (now: object, before: object = {}, errors: Array<{ message: string; path?: string[] }> = []) => {
+    const known = await facts({ pushed: pushed({ 'feature/pan-1': 'head-1' }), ...before });
+    return readLastLook({ github: { owner: 'o', repo: 'r', number: 1 }, issueId: 'PAN-1', branches }, known, async () => ({
+      data: { repository: { issue: { state: 'OPEN' }, b0: page([]), b1: page([]), pushed: pushed({ 'feature/pan-1': 'head-1' }), ...now } }, errors,
+    }));
+  };
+  const closed = { issue: { ...repository().issue, state: 'CLOSED' } };
+
+  it('lets the close-out go on when nothing changed, or a branch went away', async () => {
+    expect(await look({})).toBeNull();
+    expect(await look({ pushed: page([]) })).toBeNull();
+    expect(await look({ issue: { state: 'CLOSED' } })).toBeNull();
+    // A fork's pull request on the same branch name is not the issue's.
+    expect(await look({ b0: page([{ number: 9, headRefName: 'feature/pan-1', isCrossRepository: true }]) })).toBeNull();
+  });
+
+  it.each<[string, object, object, string]>([
+    ['the issue was reopened', { issue: { state: 'OPEN' } }, closed, 'PAN-1 was reopened'],
+    ['a pull request is open', { b1: page([{ number: 9, headRefName: 'strike/pan-1', isCrossRepository: false }]) }, {}, 'pull request #9 on strike/pan-1 is open'],
+    ['a branch got new commits', { pushed: pushed({ 'feature/pan-1': 'head-2' }) }, {}, 'the pushed branch feature/pan-1 got new commits'],
+    ['a branch appeared', { pushed: pushed({ 'feature/pan-1': 'head-1', 'feature/pan-1-part-2': 'head-3' }) }, {}, 'the pushed branch feature/pan-1-part-2 appeared'],
+    ['GitHub left something out', { pushed: page([], 51) }, {}, 'GitHub did not say all about PAN-1'],
+    ['the issue is gone', { issue: null }, {}, 'GitHub did not say all about PAN-1'],
+    ['the branches were not known before', {}, { pushed: null }, 'the issue or its pushed branches were not known before: GitHub gave no list'],
+  ])('stops when %s', async (_, now, before, reason) => {
+    expect(await look(now, before)).toBe(reason);
+  });
+
+  it('stops when GitHub does not answer, or not for all of it', async () => {
+    expect(await look({}, {}, [{ message: 'timeout', path: ['repository', 'b0'] }])).toBe('GitHub did not answer for PAN-1: timeout');
+    const known = await facts();
+    expect(await readLastLook({ github: { owner: 'o', repo: 'r', number: 1 }, issueId: 'PAN-1', branches }, known, async () => { throw new Error('connect ETIMEDOUT'); })).toBe('GitHub did not answer for PAN-1: connect ETIMEDOUT');
   });
 });

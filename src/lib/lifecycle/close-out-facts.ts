@@ -176,3 +176,44 @@ export async function readCloseOutFacts(
     closedOutLabel: fact(['closedOut'], raw.closedOut, (label) => ({ value: label?.id ?? null })),
   };
 }
+
+/**
+ * The last look, right before anything is deleted: why the close-out has to stop, or null when the issue is as the
+ * facts say. Everything that GitHub does not answer is a reason to stop.
+ */
+export async function readLastLook(
+  { github, issueId, branches }: { github: NonNullable<LifecycleContext['github']>; issueId: string; branches: readonly string[] },
+  facts: CloseOutFacts,
+  ask: AskGitHub = askGitHubAs('lifecycle'),
+): Promise<string | null> {
+  if ('error' in facts.issue || 'error' in facts.pushed) return `the issue or its pushed branches were not known before: ${'error' in facts.issue ? facts.issue.error : (facts.pushed as { error: string }).error}`;
+  const onBranches = branches.map((branch, index) => `b${index}:pullRequests(headRefName:${JSON.stringify(branch)},first:20,states:OPEN){totalCount nodes{number headRefName isCrossRepository}}`).join(' ');
+  let raw: { issue?: { state: string } | null; pushed?: RawRepository['pushed'] } & Record<string, Page<{ number: number; headRefName: string; isCrossRepository: boolean }> | null | undefined>;
+  try {
+    const { data, errors } = await ask(
+      `query LastLook($owner:String!,$repo:String!,$number:Int!,$id:String!){rateLimit{cost remaining limit resetAt} repository(owner:$owner,name:$repo){issue(number:$number){state} ${onBranches} pushed:refs(refPrefix:"refs/heads/",query:$id,first:50){totalCount nodes{name target{oid}}}}}`,
+      { owner: github.owner, repo: github.repo, number: github.number, id: issueId.toLowerCase() },
+    );
+    const repository = (data as { repository?: typeof raw | null }).repository;
+    if (errors.length > 0 || !repository) return `GitHub did not answer for ${issueId}: ${errors[0]?.message ?? 'no reason given'}`;
+    raw = repository;
+  } catch (error) {
+    return `GitHub did not answer for ${issueId}: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}`;
+  }
+
+  const { issue, pushed } = raw;
+  if (!issue || !pushed || pushed.nodes.length < pushed.totalCount) return `GitHub did not say all about ${issueId}`;
+  if (facts.issue.value.closed && issue.state !== 'CLOSED') return `${issueId} was reopened`;
+  for (const [index] of branches.entries()) {
+    const page = raw[`b${index}`];
+    if (!page || page.nodes.length < page.totalCount) return `GitHub did not say which pull requests of ${issueId} are open`;
+    const open = page.nodes.find((pr) => pr?.isCrossRepository === false);
+    if (open) return `pull request #${open.number} on ${open.headRefName} is open`;
+  }
+  const before = new Map(facts.pushed.value.map(({ name, sha }) => [name, sha]));
+  for (const row of pushed.nodes) {
+    if (!row?.target) return `GitHub did not say the head of a branch of ${issueId}`;
+    if (before.get(row.name) !== row.target.oid) return `the pushed branch ${row.name} ${before.has(row.name) ? 'got new commits' : 'appeared'}`;
+  }
+  return null;
+}
