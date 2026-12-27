@@ -5,7 +5,7 @@
  * `src/dashboard/server/routes/anywhere-integrations.ts` (D-4). Every fetcher returns
  * `{ status, body }` (see anywhereApi.ts) so the panel can show the server's error text.
  */
-import type { IntegrationInstallView, IntegrationUser } from '@overdeck/contracts';
+import type { IntegrationInstallView, IntegrationProvider, IntegrationUser } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 import { apiError, type ApiResult, isOk } from './anywhereApi';
@@ -36,7 +36,8 @@ export interface IntegrationsResponse {
   readonly installsError: { readonly code: string; readonly message: string } | null;
   /** Newest first, at most 100. */
   readonly requests: readonly IntegrationRequestRow[];
-  readonly delegation: { readonly linear: boolean };
+  /** `slack` is absent only in the answer of a server older than PAN-6603. */
+  readonly delegation: { readonly linear: boolean; readonly slack?: boolean };
   /** Whether overdeck.ai offers the Jira sign-in; `unknown` while signed out or not yet checked. */
   readonly jiraSignIn: 'available' | 'unavailable' | 'unknown';
   /** Which sign-in each Jira site uses on this machine; null when the local file cannot be read. */
@@ -72,6 +73,9 @@ export interface IntegrationMembersResponse {
   readonly members: readonly IntegrationMember[];
   readonly truncated: boolean;
 }
+
+/** How each provider is written in the panel. */
+export const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally' };
 
 export const INTEGRATIONS_QUERY_KEY = ['anywhere-integrations'] as const;
 
@@ -120,7 +124,7 @@ export async function loadIntegrations(): Promise<IntegrationsResponse> {
 }
 
 /** Install or reconnect: a single-use URL that opens the provider's approval page. */
-export function startInstall(provider: 'linear' | 'jira'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
+export function startInstall(provider: 'linear' | 'slack' | 'jira'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
   return send('POST', '/api/anywhere/integrations/install', { provider });
 }
 

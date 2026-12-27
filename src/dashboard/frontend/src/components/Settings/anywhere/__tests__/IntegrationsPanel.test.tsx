@@ -201,14 +201,14 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
   it('shows the empty state', async () => {
     answerGet(200, response({ installs: [], requests: [] }));
     renderPanel();
-    expect(await screen.findByText('No Linear workspace has installed Overdeck yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No Linear or Slack workspace has installed Overdeck yet.')).toBeInTheDocument();
     expect(screen.getByText('No recorded requests.')).toBeInTheDocument();
   });
 
   it('shows the signed-out state', async () => {
     answerGet(200, response({ directory: { signedIn: false, state: 'off' }, installs: null, installsError: { code: 'offline', message: 'Sign in with pan account login' } }));
     renderPanel();
-    expect(await screen.findByText('Sign in to overdeck.ai to install the Linear app: run pan account login.')).toBeInTheDocument();
+    expect(await screen.findByText('Sign in to overdeck.ai to install the Linear or Slack app: run pan account login.')).toBeInTheDocument();
   });
 
   it('shows the offline message and still lists the recorded requests', async () => {
@@ -424,5 +424,122 @@ describe('IntegrationsPanel install, reconnect and uninstall (PAN-6528 WI-7b)', 
     await waitFor(() => expect(screen.queryByText('Acme')).toBeNull());
     expect(methodCalls('DELETE')).toHaveLength(1);
     expect(screen.getByText('Beta')).toBeInTheDocument();
+  });
+});
+
+describe('IntegrationsPanel with Slack (PAN-6603 WI-1)', () => {
+  const INSTALL_URL = 'https://overdeck.ai/i/slack/install?state=acct.nonce-secret';
+  const SLACK: IntegrationInstallRow = {
+    ...ACTIVE,
+    provider: 'slack',
+    workspaceId: 'T0123ABCD',
+    workspaceName: 'Acme Chat',
+    installer: { id: 'U0INSTALL', name: 'Iris' },
+    allowlist: [],
+  };
+  let installAnswer: { status: number; body: unknown };
+
+  function show(view: IntegrationsResponse) {
+    fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = input.toString();
+      if (url === '/api/anywhere/integrations' && !init?.method) return Promise.resolve(jsonResponse(200, view));
+      if (url === '/api/anywhere/integrations/install') return Promise.resolve(jsonResponse(installAnswer.status, installAnswer.body));
+      return Promise.resolve(jsonResponse(404, { error: 'not found' }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderPanel();
+  }
+
+  const installBodies = () =>
+    fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/install')).map(([, init]) => JSON.parse(String((init as RequestInit).body)) as unknown);
+  const listReads = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/anywhere/integrations').length;
+
+  beforeEach(() => {
+    toastError.mockReset();
+    installAnswer = { status: 200, body: { url: INSTALL_URL, expiresAt: Date.now() + 900_000 } };
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('names the provider on every row and shows both lines', async () => {
+    show(response({ installs: [ACTIVE, SLACK], delegation: { linear: false, slack: true } }));
+    await screen.findByText('Acme Chat');
+    expect(installRow('ws-acme')).toHaveTextContent('Linear · Events go to this machine');
+    expect(installRow('T0123ABCD')).toHaveTextContent('Slack · Events go to this machine');
+    expect(screen.getByTestId('integrations-delegation')).toBeInTheDocument();
+    expect(screen.getByTestId('integrations-slack-delegation')).toHaveTextContent('Slack requests run on this machine.');
+  });
+
+  it('says how to turn Slack requests on, and hides the Linear line without a Linear install', async () => {
+    show(response({ installs: [SLACK], delegation: { linear: false, slack: false } }));
+    await screen.findByText('Acme Chat');
+    expect(screen.getByTestId('integrations-slack-delegation')).toHaveTextContent(
+      'Slack requests are off on this machine: they are recorded and nothing runs. Install Slack again from this machine, or set integrations.slack.delegation: true in ~/.overdeck/config.yaml.',
+    );
+    expect(screen.queryByTestId('integrations-delegation')).toBeNull();
+  });
+
+  it('shows no Slack line when the events go to another machine', async () => {
+    show(response({ installs: [{ ...SLACK, target: { thisMachine: false, label: 'laptop' } }] }));
+    await screen.findByText('Acme Chat');
+    expect(screen.queryByTestId('integrations-slack-delegation')).toBeNull();
+  });
+
+  it('keeps the Linear rows as they were for an account with only Linear', async () => {
+    show(response());
+    await screen.findByText('Acme');
+    expect(installRow('ws-acme')).not.toHaveTextContent('Linear ·');
+    expect(screen.queryByTestId('integrations-slack-delegation')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Install Linear' })).not.toHaveAttribute('title');
+  });
+
+  it('Install Slack starts a slack install, reads the list again and offers Continue to Slack', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    show(response({ installs: [], delegation: { linear: false, slack: false } }));
+    const button = await screen.findByRole('button', { name: 'Install Slack' });
+    await screen.findByText('No Linear or Slack workspace has installed Overdeck yet.');
+    expect(button).toHaveAttribute('title', 'Also turns on Slack requests on this machine: people on the allowlist can then start agents here.');
+    const before = listReads();
+
+    await userEvent.click(button);
+
+    expect(await screen.findByRole('link', { name: 'Continue to Slack' })).toHaveAttribute('href', INSTALL_URL);
+    expect(installBodies()).toEqual([{ provider: 'slack' }]);
+    await waitFor(() => expect(listReads()).toBe(before + 1));
+  });
+
+  it('shows in a toast that overdeck.ai does not offer Slack yet', async () => {
+    const close = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({ close, location: {} } as unknown as Window);
+    installAnswer = { status: 503, body: { error: 'overdeck.ai does not offer the Slack app yet', code: 'integration_not_configured' } };
+    show(response());
+    await userEvent.click(await screen.findByRole('button', { name: 'Install Slack' }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('overdeck.ai does not offer the Slack app yet'));
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('Reconnect on a Slack row starts a slack install, and Uninstall says what it does in Slack', async () => {
+    const tab = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    show(response({ installs: [ACTIVE, { ...SLACK, status: 'reconnect' }] }));
+    await screen.findByText('Acme Chat');
+    const row = within(installRow('T0123ABCD'));
+    const reconnect = row.getByRole('button', { name: 'Reconnect' });
+    expect(reconnect).toHaveAttribute(
+      'title',
+      "Reconnecting from this machine moves this installation's events to this machine. It also turns on Slack requests on this machine.",
+    );
+
+    await userEvent.click(reconnect);
+    await waitFor(() => expect(tab.location.href).toBe(INSTALL_URL));
+    expect(installBodies()).toEqual([{ provider: 'slack' }]);
+
+    await userEvent.click(row.getByRole('button', { name: 'Uninstall' }));
+    expect(within(await screen.findByRole('alertdialog')).getByText(
+      'Overdeck leaves this Slack workspace and deletes this installation, its allowlist and any held events. People can no longer ask Overdeck for work there.',
+    )).toBeInTheDocument();
   });
 });

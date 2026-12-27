@@ -1,6 +1,6 @@
 /**
  * `/api/anywhere/integrations` (PAN-6528): the management routes behind Settings → Anywhere →
- * Integrations and `pan integrations`.
+ * Integrations and `pan integrations`, for the Linear and Slack apps (PAN-6603) and the Jira sign-in.
  *
  * Admin only (no `route-scopes.ts` row, D-1), and never from a channel: one machine must not edit
  * the account's installs through another machine's dashboard. Every answer, refusals included,
@@ -9,9 +9,11 @@
  * `GET /api/anywhere/integrations` reads the installs cache (D-3; `?fresh=1` sends one
  * `integration-list`, whose answer also refills the cache), the recorded requests of the booted
  * ledger store (D-2, newest first), the directory state, this machine's environment id and the
- * delegation opt-in (D-12). When the installs cannot be read it still answers 200 with
+ * delegation opt-ins of Linear and Slack (D-12). When the installs cannot be read it still answers 200 with
  * `installs: null` and `installsError`. `POST /api/anywhere/integrations/install` answers a
- * single-use install URL (install and reconnect). `GET …/:provider/:workspaceId/members` lists the
+ * single-use install URL (install and reconnect). For Slack it first turns on
+ * `integrations.slack.delegation` in this machine's config (`slack-settings.ts`); if that write fails,
+ * the answer is its error, without the URL. `GET …/:provider/:workspaceId/members` lists the
  * Linear workspace's members, only on the install's target machine (D-6). `POST …/allowlist`
  * sends one `integration-allowlist` frame after the D-9 checks; its answer refills the installs cache,
  * so the intake's next decision uses the new list (FR-4). `DELETE …/:provider/:workspaceId`
@@ -42,6 +44,7 @@ import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { readAccount } from '../../../lib/account/store.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { IntegrationsConfigError, turnOnSlackDelegation } from '../../../lib/integrations/slack-settings.js';
 import { canonicalJiraSite, clearBinding, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
 import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, parseJiraOAuthRequest } from '../../../lib/tracker/jira-request.js';
 import { channelOfRequest } from '../channel-peer.js';
@@ -74,7 +77,8 @@ export interface IntegrationsResponse {
   readonly installsError: { readonly code: string; readonly message: string } | null;
   /** Newest first, at most 100. */
   readonly requests: readonly IntegrationRequestRow[];
-  readonly delegation: { readonly linear: boolean };
+  /** What this machine runs instead of only recording it. */
+  readonly delegation: { readonly linear: boolean; readonly slack: boolean };
   /** PAN-6924 D-1: the last known answer; `unknown` while signed out. */
   readonly jiraSignIn: JiraSignInAvailability;
   /** Which grant each Jira site uses on this machine; null when the local file cannot be read. */
@@ -156,6 +160,9 @@ export function statusOfIntegrationError(code: string): number {
 
 const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally' };
 
+/** PAN-6603 D-3: until overdeck.ai has the Slack app, its own message says what is missing. */
+const SLACK_NOT_OFFERED = 'overdeck.ai does not offer the Slack app yet';
+
 /**
  * D-5: an `IntegrationRequestError` or `LinearApiError` answers its own fixed message; a
  * `ProviderUnauthorizedError` that survived the token client's retry asks for a reconnect (PRD 6.3);
@@ -163,8 +170,10 @@ const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 
  */
 function errorAnswer(error: unknown, route: string, provider: IntegrationProvider = 'linear'): HttpServerResponse.HttpServerResponse {
   if (error instanceof IntegrationRequestError) {
-    return json({ error: error.message, code: error.code }, statusOfIntegrationError(error.code));
+    const message = provider === 'slack' && error.code === 'integration_not_configured' ? SLACK_NOT_OFFERED : error.message;
+    return json({ error: message, code: error.code }, statusOfIntegrationError(error.code));
   }
+  if (error instanceof IntegrationsConfigError) return json({ error: error.message, code: 'config_invalid' }, 422);
   if (error instanceof JiraBindingConflictError) return json({ error: error.message, code: 'binding_changed' }, 409);
   if (error instanceof LinearApiError) return json({ error: error.message, code: `linear_${error.code}` }, 502);
   if (error instanceof ProviderUnauthorizedError) {
@@ -213,11 +222,12 @@ async function recordedRequests(): Promise<readonly IntegrationRequestRow[]> {
   }
 }
 
-async function linearDelegationEnabled(): Promise<boolean> {
+async function delegationOptIns(): Promise<IntegrationsResponse['delegation']> {
   try {
-    return (await loadConfigNoMigration()).config.integrations.linear.delegation === true;
+    const { linear, slack } = (await loadConfigNoMigration()).config.integrations;
+    return { linear: linear.delegation === true, slack: slack.delegation === true };
   } catch {
-    return false;
+    return { linear: false, slack: false };
   }
 }
 
@@ -257,7 +267,7 @@ export async function buildIntegrationsResponse(fresh: boolean): Promise<Integra
     installs,
     installsError,
     requests: await recordedRequests(),
-    delegation: { linear: await linearDelegationEnabled() },
+    delegation: await delegationOptIns(),
     jiraSignIn: jiraSignInAvailability(status?.signedIn ?? false),
     jiraBindings: readableJiraBindings(),
   };
@@ -294,14 +304,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Providers that are connected from here. Slack's button comes with its own issue (PAN-6603). */
-const CONNECTABLE = ['linear', 'jira'] as const;
+/** Providers that are connected from here. */
+const CONNECTABLE = ['linear', 'slack', 'jira'] as const;
 type ConnectableProvider = (typeof CONNECTABLE)[number];
 
 /** D-10: the install body is exactly `{ provider }`, with a provider that can be connected from here. */
 function installProviderOf(body: unknown): ConnectableProvider | null {
   if (!isRecord(body) || Object.keys(body).length !== 1) return null;
   return CONNECTABLE.find((provider) => provider === body['provider']) ?? null;
+}
+
+/**
+ * PAN-6603 D-1: the Slack opt-in is written once the URL has arrived, so an install that overdeck.ai
+ * refused changes nothing here, and it is on before the first Slack event can come.
+ */
+async function installAnswer(provider: ConnectableProvider): Promise<HttpServerResponse.HttpServerResponse> {
+  const { url, expiresAt } = await requestIntegration(currentDirectoryClient(), { type: 'integration-install-start', provider });
+  if (provider === 'slack') await turnOnSlackDelegation();
+  return json({ url, expiresAt } satisfies IntegrationInstallUrlResponse);
 }
 
 /** FR-5: a single-use install URL; the same route reconnects. The URL appears only in this body (NFR-1). */
@@ -314,12 +334,9 @@ const installRoute = HttpRouter.add(
     if (refused) return refused;
     const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
     const provider = installProviderOf(body);
-    if (provider === null) return json({ error: 'The body must be { "provider": "linear" } or { "provider": "jira" }', code: 'bad_request' }, 400);
+    if (provider === null) return json({ error: 'The body must be { "provider": "linear" }, { "provider": "slack" } or { "provider": "jira" }', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
-      requestIntegration(currentDirectoryClient(), { type: 'integration-install-start', provider }).then(
-        (answer) => json({ url: answer.url, expiresAt: answer.expiresAt } satisfies IntegrationInstallUrlResponse),
-        (error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install', provider),
-      ),
+      installAnswer(provider).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install', provider)),
     );
   }),
 );
