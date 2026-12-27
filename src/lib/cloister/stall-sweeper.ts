@@ -148,6 +148,11 @@ function recordEscalation(issueId: string, orbit: ParkedOrbit, state: StallSweep
   });
 }
 
+/** The feed cuts a row at 400 characters; a long reason, such as a pause note, must not push out what releases the issue. */
+function whyAndRelease({ parkReason, unparkCondition }: ParkedRow): string {
+  return `${parkReason.length > 180 ? `${parkReason.slice(0, 179).trimEnd()}…` : `${parkReason}.`} Release: ${unparkCondition}`;
+}
+
 // ─── The patrol ───────────────────────────────────────────────────────────────
 
 export async function runStallSweeperPatrol(deps: StallSweeperDeps): Promise<string[]> {
@@ -188,7 +193,7 @@ export async function runStallSweeperPatrol(deps: StallSweeperDeps): Promise<str
       if (dueForResurface(state, now)) {
         recordEscalation(issueId, orbit, state, now);
         emitEvent('sweep.escalated', { issueId, orbit, reason: row.parkReason });
-        emitActivity({ level: 'warn', audience: 'feed', needsYou: true, issueId, message: `🧹 sweeper re-surface: ${issueId} is still parked (${orbit}) — ${row.parkReason}. Release: ${row.unparkCondition}` });
+        emitActivity({ level: 'warn', audience: 'feed', needsYou: true, issueId, message: `🧹 sweeper re-surface: ${issueId} is still parked (${orbit}) — ${whyAndRelease(row)}` });
         outcome.escalations.push(`${issueId} (${orbit}) re-surfaced to operator`);
       }
       continue;
@@ -199,7 +204,7 @@ export async function runStallSweeperPatrol(deps: StallSweeperDeps): Promise<str
       if (dueForResurface(state, now)) {
         recordEscalation(issueId, orbit, state, now);
         emitEvent('sweep.escalated', { issueId, orbit, reason: `exhausted ${SWEEP_MAX_RECOMMENDATIONS_PER_ROW} sweep recommendations` });
-        emitActivity({ level: 'warn', audience: 'feed', needsYou: true, issueId, message: `🧹 sweeper: ${issueId} (${orbit}) exhausted ${SWEEP_MAX_RECOMMENDATIONS_PER_ROW} recommendations — needs a human. ${row.parkReason}. Release: ${row.unparkCondition}` });
+        emitActivity({ level: 'warn', audience: 'feed', needsYou: true, issueId, message: `🧹 sweeper: ${issueId} (${orbit}) exhausted ${SWEEP_MAX_RECOMMENDATIONS_PER_ROW} recommendations — needs a human. ${whyAndRelease(row)}` });
         outcome.escalations.push(`${issueId} (${orbit}) exhausted → operator`);
       }
       continue;

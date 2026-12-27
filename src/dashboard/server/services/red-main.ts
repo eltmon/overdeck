@@ -574,6 +574,10 @@ async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTi
 async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Promise<void> {
   if (project.role === 'show') {
     quietRed.delete(project.key);
+    seenRed.delete(project.key);
+    // Until a moment ago Overdeck merged here by itself: nobody follows what it said about the red branch any more.
+    if (uncleared.get(project.key)?.size) await clearRedEntries(project, [], '', `${project.key}: Overdeck only shows ${project.branch} now.`, deps);
+    standing.delete(project.key);
     return showProject(project, deps);
   }
   const failedTests = deps.failedTests ?? ((repo, runId, attempt) => readFailedTests(repo, runId, attempt, projectCiGhApi, readLog));

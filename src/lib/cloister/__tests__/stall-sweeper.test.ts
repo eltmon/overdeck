@@ -22,6 +22,7 @@ const HOUR = 60 * 60_000;
 let home: string;
 let savedHome: string | undefined;
 
+import { feedSentence } from '@overdeck/contracts';
 import {
   runStallSweeperPatrol,
   SWEEP_MAX_RECOMMENDATIONS_PER_ROW,
@@ -143,8 +144,10 @@ describe('runStallSweeperPatrol — per-orbit recommendations (observability-onl
 
 describe('runStallSweeperPatrol — gates, exhaustion, escalation', () => {
   it('operator-gate rows are NEVER recommended, only re-surfaced on TTL', async () => {
-    const h = harness([parkedRow({ orbit: 'operator-gate' })]);
+    const h = harness([parkedRow({ orbit: 'operator-gate', parkReason: 'x'.repeat(900) })]);
     await runStallSweeperPatrol(h.deps);
+    // PAN-7478: a long reason does not push the next step out of the feed row.
+    expect(feedSentence(h.calls.activity[0]!.message, 'PAN-1')).toContain('x… Release: test release condition');
     expect(recommendations(h)).toHaveLength(0);
     expect(h.calls.events.some((e) => e.type === 'sweep.escalated')).toBe(true);
   });

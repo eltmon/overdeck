@@ -542,6 +542,17 @@ describe('runRedMainTick (PAN-7272)', () => {
       lost.mockRestore();
     });
 
+    it('takes its entry back when Overdeck stops merging there by itself, and writes it again when it starts', async () => {
+      const f = feed({ tell: vi.fn(async () => false) });
+      expect(await f.look()).toMatchObject({ name: 'again' });
+      f.d.projects = () => [{ ...project, role: 'show' as never }];
+      f.d.clear.mockResolvedValueOnce(false);
+      expect(await f.look()).not.toBeNull();
+      expect(await f.look()).toBeNull();
+      f.d.projects = () => [project];
+      expect(await f.look()).toMatchObject({ name: 'again', needsYou: true });
+    });
+
     it('green again: every entry leaves, from every state', async () => {
       for (const from of [state({ ...red, rechecking: true }), cancelled, failedTwice]) {
         _resetRedMainForTests();
