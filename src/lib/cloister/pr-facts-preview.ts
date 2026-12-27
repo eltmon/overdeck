@@ -132,12 +132,16 @@ function lookOf(id: string, mark: string): Look | undefined {
   return look;
 }
 
+const provesApproval = ({ facts, reviews }: Look): boolean => facts.approvedAtHead === true
+  || (reviews?.reviews?.some((review) => review.state === 'APPROVED' && review.commit?.oid === facts.headSha) ?? false);
+
 /**
  * PAN-7575: a label, a new title or a comment without a verdict moves the time of a pull request and nothing that a look
  * brings. While events prove that this is all, the last look stands. It keeps its mark, so it is confirmed later.
+ * PAN-7576: one without an approval does not stand once the checks are green. Then a lost approval is all that is missing.
  */
 function standing(repository: string, pr: LocalPullRequest, look: Look | undefined): Look | undefined {
-  if (!look || look.unfinished) return undefined;
+  if (!look || look.unfinished || (pr.checks === 'green' && !provesApproval(look))) return undefined;
   const [seen, now] = [JSON.parse(look.mark), JSON.parse(pullRequestMark(pr))] as [unknown[], unknown[]];
   seen[UPDATED_AT] = now[UPDATED_AT];
   return JSON.stringify(seen) === JSON.stringify(now) && verdictStands(repository, pr.key.number, pr.updatedAt, look.askedAt) ? look : undefined;
