@@ -219,7 +219,7 @@ export async function startRequestReviewPipeline(
   // PAN-5932: a metadata-only dir is no workspace; adoption or `pan workspace create` stages it.
   if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
 
-  // PAN-7593: the event of a pull request brings no new commit.
+  // PAN-7593: neither the event of a pull request nor that of its CI (`ci-test-reverify.ts`) brings a new commit.
   if (options.source === 'webhook' && !workspaceInfo.isRemote) {
     const { pr } = await getIssueStateForDecision(canonicalIssueId).catch((): Partial<DerivedIssueState> => ({}));
     const coveredBy = await commitCoveredBy(canonicalIssueId, workspacePath, pr?.reviewState);
@@ -281,9 +281,11 @@ export async function startRequestReviewPipeline(
   };
   /** Whether a reviewer runs now. `early`: verification still runs, so a refusal only means that review starts after it. */
   const dispatchReview = async (early: boolean): Promise<boolean> => {
-    // PAN-7593: nobody has to have run `pan done`. The webhook names a pull request, so it needs no look.
-    if (!workspaceInfo.isRemote && options.source !== 'webhook') await ensureReviewPullRequest(canonicalIssueId, workspacePath, branchName);
-    const { spawnReviewRoleForIssue } = await import('../../../../lib/cloister/review-agent.js');
+    const { resolveReviewMode, spawnReviewRoleForIssue } = await import('../../../../lib/cloister/review-agent.js');
+    // PAN-7593: nobody has to have run `pan done`. The webhook names a pull request, so it needs no look; mode `none` has no reviewer.
+    if (!workspaceInfo.isRemote && options.source !== 'webhook' && resolveReviewMode(issueId) !== 'none') {
+      await ensureReviewPullRequest(canonicalIssueId, workspacePath, branchName);
+    }
     const result = await Effect.runPromise(spawnReviewRoleForIssue({
       issueId,
       workspace: workspacePath,

@@ -19,7 +19,7 @@ vi.mock('../feedback-target.js', () => ({
 }));
 
 const { askingForge, ForgeNoAnswerError, recordReviewDispatchFailure, recordReviewPipelineFailure, thenRequestReview } = await import('../review-dispatch-failure.js');
-const { readPipelineJournal } = await import('../pipeline-journal.js');
+const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
 
 let workspace: string;
 
@@ -109,19 +109,25 @@ describe('a forge that does not answer (PAN-7593)', () => {
     expect(await failing(error)).toBe(error);
   });
 
-  it('is told to a person once, at the third try in a row, with what to do', async () => {
-    const tries = async (n: number) => {
+  it('says when Overdeck tries again, and never asks a person', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-27T13:00:00Z'));
+    const offline = async (n: number) => {
       recordReviewPipelineFailure('pan-7593', workspace, new ForgeNoAnswerError('error connecting to api.github.com'));
-      await eventually(() => expect(readPipelineJournal(workspace)).toHaveLength(n));
+      await eventually(() => expect(readPipelineJournal(workspace)).toHaveLength(n), { advanceFakeTimers: false });
+      return readPipelineJournal(workspace).at(-1)!.data;
     };
-    await tries(1);
-    await tries(2);
-    expect(surfaceIssueFeedbackNeedsYouMock).not.toHaveBeenCalled();
-    await tries(3);
-    await eventually(() => expect(surfaceIssueFeedbackNeedsYouMock).toHaveBeenCalledOnce());
-    expect(surfaceIssueFeedbackNeedsYouMock).toHaveBeenCalledWith('PAN-7593', expect.stringMatching(/Check the internet connection of this computer; to try at once, run pan review request PAN-7593/), expect.anything());
-    await tries(4);
-    await tries(5);
-    expect(surfaceIssueFeedbackNeedsYouMock).toHaveBeenCalledOnce();
+    try {
+      expect(await offline(1)).toMatchObject({ noAnswer: true, nextTryAt: '2026-12-27T13:15:00.000Z' });
+      // Asked again at 13:15; the next one comes an hour later.
+      vi.setSystemTime(new Date('2026-12-27T13:15:00Z'));
+      appendPipelineEntry(workspace, { type: 'review.requested', issueId: 'PAN-7593', source: 'deacon-lite' });
+      vi.setSystemTime(new Date('2026-12-27T13:19:00Z'));
+      expect(await offline(3)).toMatchObject({ nextTryAt: '2026-12-27T14:15:00.000Z' });
+      for (let n = 4; n <= 7; n += 1) await offline(n);
+      expect(surfaceIssueFeedbackNeedsYouMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

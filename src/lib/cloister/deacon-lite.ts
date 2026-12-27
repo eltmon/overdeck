@@ -51,7 +51,7 @@ import { whenGitHubKnown } from '../github-state/local-state.js';
 import { heldAtStart, heldStartPass } from '../network/start-hold.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests } from './stuck-work-nudge.js';
-import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE, thenRequestReview } from './review-dispatch-failure.js';
+import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE, REVIEW_RETRY_MIN_AGE_MS, REVIEW_RETRY_PAUSE_MS, thenRequestReview } from './review-dispatch-failure.js';
 import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
 import { classifyInFlightDeferredRun, escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
 import { watchUndeliveredFeedback } from './undelivered-feedback-patrol.js';
@@ -266,8 +266,8 @@ export const reapClosedIssueAgents = reconcileClosedIssueAgents;
 //     (`verification.deferral-escalated`), and that tail ends it.
 // ============================================================================
 
-const STALLED_REVIEW_MIN_AGE_MS = 15 * 60_000;
-const STALLED_REVIEW_COOLDOWN_MS = 60 * 60_000; // one re-dispatch per issue per hour
+const STALLED_REVIEW_MIN_AGE_MS = REVIEW_RETRY_MIN_AGE_MS;
+const STALLED_REVIEW_COOLDOWN_MS = REVIEW_RETRY_PAUSE_MS; // one re-dispatch per issue per hour
 
 const lastReviewRedispatchAt = new Map<string, number>();
 

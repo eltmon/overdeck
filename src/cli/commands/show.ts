@@ -24,6 +24,7 @@ import { getDerivedIssueState } from '../../lib/overdeck/derived-issue-state.js'
 import { isDeaconGloballyPaused } from '../../lib/overdeck/control-settings.js';
 import { getReviewWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { readPipelineJournal, type PipelineJournalEntry } from '../../lib/cloister/pipeline-journal.js';
+import { reviewWaitsForForge } from '../../lib/flywheel/board.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
 
@@ -234,7 +235,7 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
     case 'review.stall-escalated':
       return `${data.reviewer ?? 'reviewer'} needs you — ${data.reason ?? 'stalled again'} (pane ${data.paneState ?? '?'})`;
     case 'review.dispatch-failed':
-      return `${data.reviewer ?? 'reviewer'} never started — ${data.error ?? 'kickoff failed'}; request review again once fixed`;
+      return reviewWaitsForForge(entry) ?? `${data.reviewer ?? 'reviewer'} never started — ${data.error ?? 'kickoff failed'}; request review again once fixed`;
     case 'review.resume-declined':
       return `${data.reason ?? 'resume declined'}${typeof data.head === 'string' ? ` head=${shortSha(data.head)}` : ''}; deacon-lite re-requests review`;
     case 'review.skipped-merged':

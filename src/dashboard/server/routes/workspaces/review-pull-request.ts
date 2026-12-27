@@ -2,7 +2,8 @@
  * PAN-7593: a review needs an open pull request, or its verdict has nowhere to
  * go. The review door asks here before it starts a reviewer.
  */
-import { askingForge } from '../../../../lib/cloister/review-dispatch-failure.js';
+import { shouldSkipDispatchAsMerged } from '../../../../lib/cloister/merge-verification.js';
+import { askingForge, ForgeNoAnswerError } from '../../../../lib/cloister/review-dispatch-failure.js';
 import { issuePushPolicy } from '../../../../lib/projects/push-policy.js';
 import { refreshIssuePullRequestStateNow } from '../../services/issue-pr-refresh.js';
 import { getIssueStateForDecision } from '../../services/issue-state-for-decision.js';
@@ -24,9 +25,17 @@ export function noPullRequestMessage(issueId: string, branchName: string): strin
  * Open the pull request of the pushed branch when there is none. Throws a
  * sentence that says what to do when there can be none, and a
  * `ForgeNoAnswerError` when the forge did not answer, which is tried again.
+ *
+ * It can have merged while verification ran. Then nothing is opened: its work is
+ * on the target branch already, and `spawnReviewRoleForIssue`, which asks the
+ * same question, records the skip (PAN-5851). As long as that is not known,
+ * nothing is opened either.
  */
 export async function ensureReviewPullRequest(issueId: string, workspacePath: string, branchName: string): Promise<void> {
   if (await knownOpen(issueId)) return;
+  const merged = await shouldSkipDispatchAsMerged(issueId);
+  if (merged.skip || merged.followUpPr !== undefined) return;
+  if (merged.unreadable) throw new ForgeNoAnswerError(`whether ${branchName} is merged is not known: ${merged.reason}`);
   const { artifacts } = await askingForge(async () => {
     const { createReviewArtifactsForIssue } = await import('../../../../lib/review-artifacts.js');
     return createReviewArtifactsForIssue(issueId, workspacePath);

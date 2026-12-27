@@ -52,6 +52,8 @@ const routeMocks = vi.hoisted(() => ({
   issuePushPolicy: vi.fn(),
   settleOperatorPush: vi.fn(),
   deriveReviewRunHead8: vi.fn(),
+  shouldSkipDispatchAsMerged: vi.fn(),
+  resolveReviewMode: vi.fn(),
 }));
 
 // PAN-7128: every issue is ordinary unless a test sets push_policy: operator.
@@ -75,6 +77,7 @@ vi.mock('../../dashboard-auth.js', async (importOriginal) => {
   return { ...actual, resolveRequestCredential: (request: never) => routeMocks.resolveRequestCredential(request) ?? actual.resolveRequestCredential(request) };
 });
 
+vi.mock('../../../../../lib/cloister/merge-verification.js', () => ({ shouldSkipDispatchAsMerged: routeMocks.shouldSkipDispatchAsMerged }));
 vi.mock('../../../../../lib/cloister/review-run-head.js', () => ({ deriveReviewRunHead8: routeMocks.deriveReviewRunHead8 }));
 vi.mock('../../../../../lib/cloister/merged-review-refusal.js', () => ({ refuseMergedReview: routeMocks.refuseMergedReview }));
 
@@ -180,7 +183,7 @@ vi.mock('../../../../../lib/cloister/verification-runner.js', () => ({
 
 vi.mock('../../../../../lib/cloister/review-agent.js', () => ({
   spawnReviewRoleForIssue: routeMocks.spawnReviewRoleForIssue,
-  resolveReviewMode: () => 'quick',
+  resolveReviewMode: routeMocks.resolveReviewMode,
 }));
 
 vi.mock('../../../../../lib/review-artifacts.js', () => ({
@@ -256,6 +259,8 @@ beforeEach(() => {
     vi.mocked(emit).mockClear();
   }
   routeMocks.deriveReviewRunHead8.mockResolvedValue('unknown');
+  routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: false, reason: 'no merged pull request' });
+  routeMocks.resolveReviewMode.mockReturnValue('quick');
   routeMocks.getProjectPath.mockReturnValue('/repo');
   routeMocks.getWorkspaceInfoForIssue.mockReturnValue({
     exists: true,
@@ -1339,6 +1344,41 @@ describe('a review and its pull request (PAN-7593)', () => {
     expect(routeMocks.completePendingOperation).toHaveBeenCalledWith(issueId, expect.stringMatching(sentence));
     await eventually(async () => expect((await journaled()).at(-1)).toMatchObject({ type: 'review.dispatch-failed', source: 'request-review', data: { error: expect.stringMatching(sentence) } }));
     expect((await journaled()).at(-1)!.data).not.toHaveProperty('noAnswer');
+  });
+
+  // The derived state can be behind, so it says nothing or `merged`.
+  it.each([['merged'], ['working']] as const)('opens nothing for a branch that merged while verification ran, and records the skip once: derived %s', async (state) => {
+    routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'skipped', merged: true }));
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({ issueId, state, ...(state === 'merged' ? { pr: PR } : {}) }));
+    routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: true, reason: 'GitHub PR #9 is merged' });
+    routeMocks.spawnReviewRoleForIssue.mockReturnValue(Effect.succeed({ success: false, message: 'Skipping review dispatch: GitHub PR #9 is merged', skippedAsMerged: true }));
+    await start();
+    await settled();
+    expect(routeMocks.createReviewArtifactsForIssue).not.toHaveBeenCalled();
+    expect((await journaled()).map((entry) => entry.type)).toEqual(['review.requested', 'review.skipped-merged']);
+    expect(routeMocks.clearVerificationDispatchOwed).toHaveBeenCalledWith(issueId);
+  });
+
+  it('opens nothing beside an open follow-up, nor while it is not known whether the branch merged', async () => {
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({ issueId, state: 'merged', pr: PR }));
+    routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: false, reason: 'merged, but follow-up PR #10 is open', followUpPr: 10 });
+    await start();
+    await settled();
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce();
+
+    routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: false, reason: 'the listing failed', unreadable: true });
+    await start();
+    await settled();
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce();
+    expect(routeMocks.createReviewArtifactsForIssue).not.toHaveBeenCalled();
+    await eventually(async () => expect((await journaled()).at(-1)).toMatchObject({ type: 'review.dispatch-failed', data: { noAnswer: true } }));
+  });
+
+  it('opens nothing when AI review is off', async () => {
+    routeMocks.resolveReviewMode.mockReturnValue('none');
+    await start();
+    await settled();
+    expect(routeMocks.createReviewArtifactsForIssue).not.toHaveBeenCalled();
   });
 
   it.each([

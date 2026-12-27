@@ -194,7 +194,7 @@ async function runAdoptAndReview(pr: AdoptablePr, options: AdoptAndReviewOptions
       note: `Adopted PR #${pr.number} (${pr.headRef}) into a pipeline workspace — starting verification`,
       source: options.source,
     });
-    if (answer.started) return { kind: 'started', workspacePath };
+    if (answer.started || answer.reason === 'already-covered') return { kind: 'started', workspacePath };
     const detail = 'error' in answer && answer.error ? `${answer.reason}: ${answer.error}` : answer.reason;
     await recordNotStarted(
       'review-not-started',

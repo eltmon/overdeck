@@ -7,7 +7,7 @@
  */
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { passingReason } from './merge-refusal.js';
-import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
+import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 
 /** The Activity feed cuts a row's sentence at 400 characters; the step must not be what is cut off. */
 const MAX_BEFORE_STEP = 290;
@@ -64,8 +64,15 @@ export async function askingForge<T>(step: () => Promise<T>): Promise<T> {
   }
 }
 
-/** After this many tries in a row without an answer a person hears of it, once. The tries go on. */
-const NO_ANSWER_TOLD_AFTER = 3;
+/** When deacon-lite asks again for a review that did not start: at this age, and at most once per pause. */
+export const REVIEW_RETRY_MIN_AGE_MS = 15 * 60_000;
+export const REVIEW_RETRY_PAUSE_MS = 60 * 60_000;
+
+/** About when deacon-lite tries again, for the issue's own line. Nobody has to act, so it is no matter for Needs you. */
+function nextTryAt(entries: readonly PipelineJournalEntry[], now: number): string {
+  const asked = Date.parse(entries.findLast((entry) => entry.type === 'review.requested' && entry.source === 'deacon-lite')?.at ?? '');
+  return new Date(Math.max(now + REVIEW_RETRY_MIN_AGE_MS, Number.isFinite(asked) ? asked + REVIEW_RETRY_PAUSE_MS : 0)).toISOString();
+}
 
 /** PAN-5619: the journal source of a review-request pipeline failure. */
 export const REVIEW_PIPELINE_FAILURE_SOURCE = 'request-review';
@@ -91,18 +98,10 @@ export function recordReviewPipelineFailure(issueId: string, workspacePath: stri
         type: 'review.dispatch-failed' as const,
         issueId: canonicalIssueId,
         source: REVIEW_PIPELINE_FAILURE_SOURCE,
-        data: { reviewer: 'review', error: detail, ...(head ? { head } : {}), ...(error instanceof ForgeNoAnswerError ? { noAnswer: true } : {}) },
+        data: { reviewer: 'review', error: detail, ...(head ? { head } : {}), ...(error instanceof ForgeNoAnswerError ? { noAnswer: true, nextTryAt: nextTryAt(readPipelineJournal(workspacePath), Date.now()) } : {}) },
       };
       const repeated = isRepeatedPipelineFailure(readPipelineJournal(workspacePath), entry);
       appendPipelineEntry(workspacePath, entry);
-      if (entry.data.noAnswer && triesWithoutAnswer(readPipelineJournal(workspacePath)) === NO_ANSWER_TOLD_AFTER) {
-        const { surfaceIssueFeedbackNeedsYou } = await import('./feedback-target.js');
-        await surfaceIssueFeedbackNeedsYou(
-          canonicalIssueId,
-          `the review of ${canonicalIssueId} waits, because the server of its pull request did not answer ${NO_ANSWER_TOLD_AFTER} times. Overdeck tries again about every hour. Check the internet connection of this computer; to try at once, run pan review request ${canonicalIssueId}`,
-          { error: detail },
-        );
-      }
       if (repeated) {
         const { surfaceIssueFeedbackNeedsYou } = await import('./feedback-target.js');
         await surfaceIssueFeedbackNeedsYou(
@@ -143,11 +142,4 @@ export function isRepeatedPipelineFailure(entries: readonly FailureEntry[], fail
   }
   if (!previous) return false;
   return previous.data?.['error'] === failure.data?.['error'] && previous.data?.['head'] === failure.data?.['head'];
-}
-
-/** How many tries in a row ended without an answer from the forge, the newest included. */
-function triesWithoutAnswer(entries: readonly FailureEntry[]): number {
-  const failures = entries.slice(entries.findLastIndex((entry) => entry.type === 'review.verdict' || entry.type === 'review.dispatched') + 1)
-    .filter((entry) => entry.type === 'review.dispatch-failed' && entry.source === REVIEW_PIPELINE_FAILURE_SOURCE);
-  return failures.length - 1 - failures.findLastIndex((entry) => entry.data?.['noAnswer'] !== true);
 }
