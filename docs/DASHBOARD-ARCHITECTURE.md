@@ -5848,8 +5848,10 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   start setting holds on the first reload. It asks the launcher with `--check`
   before the old server stops, and starts the server itself when the build has
   no launcher that runs. After the start there is no second try, because a
-  launcher that failed may have started a server. Older versions call this
-  file: keep accepting `--check` and the fields of `LaunchRequest`.
+  launcher that failed may have started a server. What the launcher writes to
+  stderr, such as the PAN-2804 `systemd-run` warning, `pan reload` writes to
+  its own stderr (PAN-7414). Older versions call this file: keep accepting
+  `--check` and the fields of `LaunchRequest`.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every
