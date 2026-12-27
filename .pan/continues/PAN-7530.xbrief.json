@@ -1,0 +1,74 @@
+{
+  "version": "1",
+  "issueId": "PAN-7530",
+  "created": "2026-12-27T05:14:21Z",
+  "updated": "2026-12-27T05:14:21Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A suite that runs cannot change a verdict that is not red: it only keeps it unfinished.",
+      "recordedAt": "2026-12-27T05:14:21Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Whether the reads at 66 and 186 seconds were for merges is decided by the ledger after this change, not by a guess.",
+      "recordedAt": "2026-12-27T05:14:21Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A finished run could be taken for one that is known, and main would look unfinished too long.",
+      "mitigation": "A finished suite without a link, or with the link of an open run, is always read, and the read once in 5 minutes stays."
+    },
+    {
+      "id": "H2",
+      "summary": "A run of a commit that the last read did not list could be missed.",
+      "mitigation": "A record of another commit than the newest listed run is news, as today."
+    }
+  ],
+  "items": {
+    "patrol": {
+      "status": "pending"
+    },
+    "patrol.ac1": {
+      "status": "pending"
+    },
+    "patrol.ac2": {
+      "status": "pending"
+    },
+    "patrol.ac3": {
+      "status": "pending"
+    },
+    "patrol.ac4": {
+      "status": "pending"
+    },
+    "shared": {
+      "status": "pending"
+    },
+    "shared.ac1": {
+      "status": "pending"
+    },
+    "shared.ac2": {
+      "status": "pending"
+    },
+    "shared.ac3": {
+      "status": "pending"
+    },
+    "shared.ac4": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
