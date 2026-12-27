@@ -318,13 +318,13 @@ describe('MobileNeedsYou', () => {
 
   it('PAN-7324: names a plan home that drifts, and leaves the repair to the desktop', () => {
     decisions = [{
-      id: 'plan-home-drift:demo', source: 'agent', label: 'Demo: 21 commits with planning files not pushed since 2026-12-20', kinds: ['planHomeDrift'],
+      id: 'plan-home-drift:demo', source: 'agent', label: 'Demo: Backlog order and order books are only saved on this computer', kinds: ['planHomeDrift'],
       since: '2026-12-20T00:00:00.000Z', blocking: false,
-      planHomeDrift: { project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', commits: 21, since: '2026-12-20T00:00:00.000Z', reason: null },
+      planHomeDrift: { project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', place: 'GitHub', commits: 21, since: '2026-12-20T12:00:00.000Z', onlyOrder: true, why: null, details: null },
     }] as Decision[];
     render(<MobileNeedsYou subjectId={null} />);
-    expect(screen.getByText(/21 commits with planning files not pushed since 2026-12-20/)).toBeInTheDocument();
-    expect(screen.getByText('Repair it from the desktop dashboard.')).toBeInTheDocument();
+    expect(screen.getByText('Demo: Backlog order and order books are only saved on this computer')).toBeInTheDocument();
+    expect(screen.getByText('Since December 20, 21 changes have not reached GitHub. Repair it from the desktop dashboard.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
   });
 

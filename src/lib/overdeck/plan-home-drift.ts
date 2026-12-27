@@ -14,7 +14,8 @@ import { hostGitEnv } from '../git/folder-git.js';
 import type { ProjectConfig } from '../projects.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { COMBINED_REFS, MAX_UNATTENDED_AGE_MS, MAX_UNATTENDED_COMMITS } from './plan-artifact-commit.js';
-import { readPlanPushStop } from './plan-push-stopped.js';
+import { ORDERS_DIR } from './plan-files-combine.js';
+import { placeOfRemote, readPlanPushStop } from './plan-push-stopped.js';
 import { decideProjectArtifactCommit } from './project-artifact-policy.js';
 
 const GIT_TIMEOUT_MS = 60_000;
@@ -39,7 +40,20 @@ export async function readPlanHomeDrift(planHome: string, project: ProjectConfig
   // Now the dearer look: leave out what the upstream has under another sha, and what a combined push sent already.
   const [local, pushed] = (await git(['log', '-1', '--format=%P', `${COMBINED_REFS}${branch}`, '--']).catch(() => '')).split(' ');
   const sent = local && pushed && (await git(['merge-base', '--is-ancestor', pushed, upstream]).then(() => true, () => false)) ? [`^${local}`] : [];
-  const waiting = await dates(['--cherry-pick', '--right-only', `${upstream}...HEAD`, ...sent]);
+  const range = ['--cherry-pick', '--right-only', `${upstream}...HEAD`, ...sent];
+  const waiting = await dates(range);
   if (!drifts(waiting)) return null;
-  return { branch, upstream, commits: waiting.length, since: new Date(waiting[0]!).toISOString(), reason: await readPlanPushStop(planHome) };
+  const files = (await git(['log', '--no-merges', '--format=', '--name-only', ...range, '--', '.pan/'])).split('\n').filter(Boolean);
+  const url = await git(['config', '--get', `remote.${upstream.split('/')[0]}.url`]).catch(() => '');
+  const stop = await readPlanPushStop(planHome);
+  return {
+    branch,
+    upstream,
+    place: placeOfRemote(url),
+    commits: waiting.length,
+    since: new Date(waiting[0]!).toISOString(),
+    onlyOrder: files.every((file) => file.startsWith('.pan/backlog/') || file.startsWith(ORDERS_DIR)),
+    why: stop?.why ?? null,
+    details: stop?.details ?? null,
+  };
 }

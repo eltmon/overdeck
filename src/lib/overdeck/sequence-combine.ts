@@ -80,9 +80,9 @@ export interface CombinedSequence {
 export async function combineSequence(path: string, versions: PlanFileVersions & { local: string; upstream: string }): Promise<Combined<CombinedSequence>> {
   const [localFile, upstreamFile] = [parseSequenceMd(versions.local), parseSequenceMd(versions.upstream)];
   const baseFile = versions.base === null ? null : parseSequenceMd(versions.base);
-  if (!localFile.ok || !upstreamFile.ok || baseFile?.ok === false) return refused(`${path} was changed on both sides, and one version cannot be read`);
+  if (!localFile.ok || !upstreamFile.ok || baseFile?.ok === false) return refused(`${path} was changed on both sides, and one version cannot be read`, 'the backlog order was changed in two places, and one version cannot be read');
   const [mineAt, theirsAt] = [Date.parse(localFile.doc.generatedAt), Date.parse(upstreamFile.doc.generatedAt)];
-  if (Number.isNaN(mineAt) || Number.isNaN(theirsAt)) return refused(`${path} was changed on both sides, and one version has no date`);
+  if (Number.isNaN(mineAt) || Number.isNaN(theirsAt)) return refused(`${path} was changed on both sides, and one version has no date`, 'the backlog order was changed in two places, and one version has no date');
 
   const localWins = mineAt >= theirsAt;
   const [local, upstream] = [versionOf(localFile.doc), versionOf(upstreamFile.doc)];
@@ -112,7 +112,7 @@ export async function combineSequence(path: string, versions: PlanFileVersions &
       picked = { value: valueIn(winner) };
       overruled.push(setting.name);
     }
-    if (!picked) return refused(`${setting.name} was changed on both sides (${path})`);
+    if (!picked) return refused(`${setting.name} was changed on both sides (${path})`, `${setting.name} was changed differently in two places`);
     if (picked.value === undefined) continue;
     if (speaks(winner)) settings.set(key, { ...setting, value: picked.value });
     else if (!isDeepStrictEqual(picked.value, before)) unranked.push(setting.name);
@@ -129,7 +129,7 @@ export async function combineSequence(path: string, versions: PlanFileVersions &
   try {
     return taken({ text: renderSequenceMd(withSettings(winnerDoc, loserDoc, settings)), ...warning });
   } catch (error) {
-    if (error instanceof SequenceCycleError) return refused(`the dependencies of both sides form a circle: ${error.cycle.join(' → ')} (${path})`);
+    if (error instanceof SequenceCycleError) return refused(`the dependencies of both sides form a circle: ${error.cycle.join(' → ')} (${path})`, `the dependencies set in two places form a circle: ${error.cycle.join(' → ')}`);
     throw error;
   }
 }

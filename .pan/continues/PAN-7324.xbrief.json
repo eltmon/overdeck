@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7324",
   "created": "2026-12-27T00:16:22.000Z",
-  "updated": "2026-12-27T00:38:01.000Z",
+  "updated": "2026-12-27T00:46:12.000Z",
   "gitState": {},
   "decisions": [
     {
@@ -49,6 +49,21 @@
       "id": "D9",
       "summary": "Files beyond the plan's files_scope: both routes are in routes/plan-homes.ts (the plan names routes/plan-home-drift.ts); also plan-push-stopped.ts, plan-artifact-commit.ts, project-artifact-policy.ts, needs-you-input.ts, planHomes.ts, plan-homes-routes.test.ts and docs/BACKLOG-SEQUENCING.md. The plan itself stays as approved.",
       "recordedAt": "2026-12-27T00:38:01.000Z"
+    },
+    {
+      "id": "D10",
+      "summary": "The card uses no git terms, because the operator may not know git: what is wrong, what it means, what the button does. The server gives each refusal a second text for the operator; commits and file names are under Details only.",
+      "recordedAt": "2026-12-27T00:46:12.000Z"
+    },
+    {
+      "id": "D11",
+      "summary": "The card does not say that Repair keeps everything from both sides. For the backlog ranking the newer version counts, and the card says so.",
+      "recordedAt": "2026-12-27T00:46:12.000Z"
+    },
+    {
+      "id": "D12",
+      "summary": "A repair that a person starts always keeps a backup of the local tip, not only when both sides are combined, because the card promises it.",
+      "recordedAt": "2026-12-27T00:46:12.000Z"
     }
   ],
   "hazards": [],

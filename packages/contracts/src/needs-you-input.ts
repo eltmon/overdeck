@@ -75,7 +75,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   diskCritical: 'Disk space critical',
   machineUnreachable: "Can't reach machine",
   harnessUpdateFailed: 'Coding agent update failed',
-  planHomeDrift: 'Planning files are not pushed',
+  planHomeDrift: 'Only saved on this computer',
   githubAppIncomplete: 'GitHub App is missing permissions',
   backendRestart: 'Stopped by a restart or shutdown',
   connectorConnected: 'Bot connected',

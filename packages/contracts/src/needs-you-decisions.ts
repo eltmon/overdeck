@@ -17,7 +17,7 @@ import {
   type PendingPaneChoice,
   type PermissionPromptView,
 } from './needs-you-input';
-import type { PlanHomeDrift, PlanHomeDriftSnapshot } from './plan-home-drift';
+import { type PlanHomeDrift, type PlanHomeDriftSnapshot, planHomeDriftTitle } from './plan-home-drift';
 import type { PlanUsageSnapshot, PlanUsageWindow } from './plan-usage';
 import { nearLimitWindows } from './plan-usage-limits';
 import type { UsageLimitHoldSnapshot } from './usage-limit-hold';
@@ -442,7 +442,7 @@ export function planHomeDriftDecisions(snapshot: PlanHomeDriftSnapshot | null): 
   return snapshot.homes.map((home: PlanHomeDrift) => ({
     id: `plan-home-drift:${home.project}`,
     source: 'agent',
-    label: `${home.name}: ${home.commits} ${home.commits === 1 ? 'commit' : 'commits'} with planning files not pushed since ${home.since.slice(0, 10)}`,
+    label: `${home.name}: ${planHomeDriftTitle(home)}`,
     kinds: ['planHomeDrift'],
     since: home.since,
     blocking: false,

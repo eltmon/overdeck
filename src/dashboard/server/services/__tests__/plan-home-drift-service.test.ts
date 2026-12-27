@@ -117,8 +117,8 @@ describe('the look at the plan homes', () => {
 
     const since = `${oldest.toISOString().slice(0, 19)}.000Z`;
     expect(decisions()).toEqual([expect.objectContaining({
-      id: 'plan-home-drift:demo', blocking: false, since, label: `Demo: 21 commits with planning files not pushed since ${since.slice(0, 10)}`,
-      planHomeDrift: { project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', commits: 21, since, reason: null },
+      id: 'plan-home-drift:demo', blocking: false, since, label: 'Demo: Planning files are only saved on this computer',
+      planHomeDrift: { project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', place: 'the shared repository', commits: 21, since, onlyOrder: false, why: null, details: null },
     })]);
     expect(execs.length).toBeGreaterThan(0);
     expect(programs).toHaveLength(execs.length);
@@ -219,12 +219,12 @@ describe('the repair', () => {
     drift();
     expect(await pushPlanArtifacts(home)).toMatchObject({ pushed: false, held: true });
     await lookAtPlanHomes();
-    expect(decisions()).toMatchObject([{ planHomeDrift: { commits: 1, reason: expect.stringContaining('a person must repair main') } }]);
+    expect(decisions()).toMatchObject([{ label: 'Demo: Backlog order and order books are only saved on this computer', planHomeDrift: { commits: 1, onlyOrder: true, why: 'the same list was changed in two places', details: expect.stringContaining('a person must repair main') } }]);
 
     const [result, same] = await Promise.all([repairPlanHome('demo'), repairPlanHome('demo')]);
 
     const tip = at(join(root, 'origin.git'), 'rev-parse', 'main');
-    expect(result).toEqual({ repaired: true, message: `Pushed to origin/main (${tip.slice(0, 10)})` });
+    expect(result).toEqual({ repaired: true, why: null, details: null });
     expect(same).toBe(result);
     const items = (JSON.parse(at(join(root, 'origin.git'), 'show', `main:${BOOK}`)) as { items: Array<{ issue: string }> }).items;
     expect(items.map(({ issue }) => issue).sort()).toEqual(['PAN-1', 'PAN-2', 'PAN-3']);
@@ -258,15 +258,32 @@ describe('the repair', () => {
 
     const result = await repairPlanHome('demo');
 
-    expect(result).toMatchObject({ repaired: false, message: expect.stringContaining('unpushed commits outside .pan/ (src/app.ts)') });
-    expect(decisions()).toMatchObject([{ planHomeDrift: { reason: result!.message } }]);
+    expect(result).toMatchObject({ repaired: false, why: 'this computer also has other work that the shared repository does not have yet', details: expect.stringContaining('unpushed commits outside .pan/ (src/app.ts)') });
+    expect(decisions()).toMatchObject([{ planHomeDrift: { why: result!.why, details: result!.details } }]);
+  });
+
+  it('names in plain words what was changed differently, and changes nothing', async () => {
+    drift();
+    put(home, BOOK, book('PAN-1', 'PAN-2').replace('"laneAConcurrency": 8', '"laneAConcurrency": 2'));
+    put(other, BOOK, book('PAN-1', 'PAN-3').replace('"laneAConcurrency": 8', '"laneAConcurrency": 4'));
+    at(other, 'push', '-q', 'origin', 'HEAD:main');
+    const [before, head] = [at(join(root, 'origin.git'), 'rev-parse', 'main'), at(home, 'rev-parse', 'HEAD')];
+    expect(await repairPlanHome('demo')).toMatchObject({ repaired: false, why: 'the settings of the order book intake were changed differently in two places' });
+    expect([at(join(root, 'origin.git'), 'rev-parse', 'main'), at(home, 'rev-parse', 'HEAD')]).toEqual([before, head]);
+  });
+
+  it('keeps a backup also when nothing has to be joined', async () => {
+    put(home, '.pan/notes/a.md', 'a\n', new Date(Date.now() - 48 * 60 * 60_000));
+    const head = at(home, 'rev-parse', 'HEAD');
+    expect(await repairPlanHome('demo')).toMatchObject({ repaired: true });
+    expect(at(home, 'for-each-ref', '--format=%(objectname)', 'refs/overdeck/plan-backup/')).toBe(head);
   });
 
   it('finds no drift after a push that the local branch could not follow', async () => {
     drift();
     // An uncommitted change to a file that the move would touch.
     writeFileSync(join(home, BOOK), 'not saved yet\n');
-    expect(await repairPlanHome('demo')).toMatchObject({ repaired: true, message: expect.stringContaining('could not move main') });
+    expect(await repairPlanHome('demo')).toMatchObject({ repaired: true, why: null, details: expect.stringContaining('could not move main') });
     expect(at(home, 'rev-list', '--count', 'origin/main..main')).toBe('1');
     expect(decisions()).toEqual([]);
   });
@@ -276,7 +293,7 @@ describe('the repair', () => {
     drift();
     register({ demo: ['name: Demo', `path: ${home}`, 'commit_project_artifacts: false'] });
     const before = at(join(root, 'origin.git'), 'rev-parse', 'main');
-    expect(await repairPlanHome('demo')).toMatchObject({ repaired: false, message: expect.stringContaining('commit_project_artifacts is false') });
+    expect(await repairPlanHome('demo')).toMatchObject({ repaired: false, why: 'this project keeps its planning files on this computer', details: expect.stringContaining('commit_project_artifacts is false') });
     expect(at(join(root, 'origin.git'), 'rev-parse', 'main')).toBe(before);
   });
 });

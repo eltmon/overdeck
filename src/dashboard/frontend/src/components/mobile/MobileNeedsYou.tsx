@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { harnessUpdateRetryText } from '../../lib/harnessAutoUpdate';
-import { countNeedsYou, blockingFirst, isOnOtherMachine, severalWaiting, subjectDecision, type IssueTitles } from '@overdeck/contracts';
+import { countNeedsYou, blockingFirst, isOnOtherMachine, planHomeDriftFact, severalWaiting, subjectDecision, type IssueTitles } from '@overdeck/contracts';
 import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
@@ -64,8 +64,8 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   if (decision.diskAlert) return <p className="px-4 pb-3 text-xs text-muted-foreground">{diskAlertPhoneText(decision.diskAlert)}</p>;
   // PAN-5108 D16 — a failed harness update retries by itself; the phone shows a read-only line.
   if (decision.harnessUpdate) return <p className="px-4 pb-3 text-xs text-muted-foreground">{`Update failed. ${harnessUpdateRetryText(decision.harnessUpdate)}`}</p>;
-  // PAN-7324 — the label has the numbers; the repair is a button on the desktop card.
-  if (decision.planHomeDrift) return <p className="px-4 pb-3 text-xs text-muted-foreground">Repair it from the desktop dashboard.</p>;
+  // PAN-7324 — the repair is a button on the desktop card.
+  if (decision.planHomeDrift) return <p className="px-4 pb-3 text-xs text-muted-foreground">{`${planHomeDriftFact(decision.planHomeDrift)}. Repair it from the desktop dashboard.`}</p>;
   // PAN-6896 — only the App's owner changes it, on GitHub; the phone shows a read-only line.
   if (decision.githubApp) return <p className="px-4 pb-3 text-xs text-muted-foreground">Update the App's permissions from the desktop dashboard.</p>;
   // PAN-5091: Resume all runs from the desktop dashboard's Needs you card.

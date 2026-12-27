@@ -21,7 +21,7 @@ function setup() {
     flywheel: [{ key: 'decide', text: 'decide', label: 'decide' }, { key: 'see q-0000000a', text: 'see q-0000000a', label: 'see q-0000000a' }],
     diskAlert: { level: 'ok' } as NeedsYouInputs['diskAlert'],
     harnessAutoUpdate: { failures: [{ binary: 'codex', label: 'Codex', failedAt: '' }] } as unknown as NeedsYouInputs['harnessAutoUpdate'],
-    planHomeDrift: { homes: [{ project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', commits: 21, since: '2026-12-20T00:00:00.000Z', reason: null }] },
+    planHomeDrift: { homes: [{ project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', place: 'GitHub', commits: 21, since: '2026-12-20T12:00:00.000Z', onlyOrder: true, why: null, details: null }] },
     githubApp: { check: null, missingSince: null },
     planUsage: { snapshot: null, warnPercent: 80 },
   };

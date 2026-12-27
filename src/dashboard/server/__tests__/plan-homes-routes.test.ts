@@ -16,7 +16,9 @@ const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]))
 const JSON_TYPE = { 'content-type': 'application/json' };
 const SESSION = { ...JSON_TYPE, cookie: `overdeck_session=${SESSION_TOKEN}` };
 const REPAIR = '/api/plan-homes/demo/repair';
-const DRIFT = { homes: [{ project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', commits: 21, since: '2026-12-20T00:00:00.000Z', reason: null }] };
+const DONE = { repaired: true, why: null, details: null };
+const REFUSED = { repaired: false, why: 'the same entry was changed in two places', details: 'x conflicts' };
+const DRIFT = { homes: [{ project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', place: 'GitHub', commits: 21, since: '2026-12-20T12:00:00.000Z', onlyOrder: true, why: null, details: null }] };
 
 async function loadModules() {
   return {
@@ -51,7 +53,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   service.planHomeDriftSnapshot.mockReset().mockReturnValue(DRIFT);
-  service.repairPlanHome.mockReset().mockResolvedValue({ repaired: true, message: 'Pushed to origin/main (abc)' });
+  service.repairPlanHome.mockReset().mockResolvedValue(DONE);
 });
 
 async function call(method: 'GET' | 'POST', path: string, headers: Record<string, string>) {
@@ -77,7 +79,7 @@ describe('GET /api/plan-homes/drift', () => {
 describe('POST /api/plan-homes/:project/repair', () => {
   it('repairs for the operator\'s own session and for a paired device that may approve', async () => {
     expect(m.scopes.requiredScopeFor('POST', REPAIR)).toBe('approve');
-    expect(await call('POST', REPAIR, person())).toEqual({ status: 200, json: { repaired: true, message: 'Pushed to origin/main (abc)' } });
+    expect(await call('POST', REPAIR, person())).toEqual({ status: 200, json: DONE });
     expect(await call('POST', REPAIR, { ...await bearer({ name: 'tablet', scopes: ['approve'], kind: 'device' }), 'x-overdeck-csrf-token': m.auth.dashboardCsrfToken() })).toMatchObject({ status: 200 });
     expect(service.repairPlanHome.mock.calls).toEqual([['demo'], ['demo']]);
   });
@@ -101,8 +103,8 @@ describe('POST /api/plan-homes/:project/repair', () => {
   });
 
   it('passes a refusal on as an answer, and answers 404 for an unknown project', async () => {
-    service.repairPlanHome.mockResolvedValueOnce({ repaired: false, message: 'push main by hand' }).mockResolvedValueOnce(null);
-    expect(await call('POST', REPAIR, person())).toEqual({ status: 200, json: { repaired: false, message: 'push main by hand' } });
+    service.repairPlanHome.mockResolvedValueOnce(REFUSED).mockResolvedValueOnce(null);
+    expect(await call('POST', REPAIR, person())).toEqual({ status: 200, json: REFUSED });
     expect(await call('POST', REPAIR, person())).toEqual({ status: 404, json: { error: 'unknown-project' } });
   });
 });

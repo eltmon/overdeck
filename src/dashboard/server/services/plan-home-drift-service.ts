@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import type { PlanHomeDrift, PlanHomeDriftSnapshot, PlanHomeRepairResult } from '@overdeck/contracts';
 
 import { pushPlanArtifacts } from '../../../lib/overdeck/plan-artifact-commit.js';
-import { describePlanArtifactPush } from '../../../lib/overdeck/plan-artifact-push-report.js';
+import { surfacePlanArtifactPush } from '../../../lib/overdeck/plan-artifact-push-report.js';
 import { readPlanHomeDrift } from '../../../lib/overdeck/plan-home-drift.js';
 import { decideProjectArtifactCommit } from '../../../lib/overdeck/project-artifact-policy.js';
 import { resolvePlanHome } from '../../../lib/pan-dir/paths.js';
@@ -80,16 +80,18 @@ export async function repairPlanHome(project: string): Promise<PlanHomeRepairRes
   return repair;
 }
 
+const NOT_SAVED = 'this project keeps its planning files on this computer';
+
 async function push(path: string, config: ProjectConfig): Promise<PlanHomeRepairResult> {
   const decision = await decideProjectArtifactCommit(path, { project: config });
-  if (!decision.commit) return { repaired: false, message: `Planning files are not pushed here: ${decision.reason}.` };
-  if (!decision.upstream) return { repaired: false, message: `Planning files are not pushed here: ${decision.branch} has no upstream.` };
+  if (!decision.commit) return { repaired: false, why: NOT_SAVED, details: decision.reason };
+  if (!decision.upstream) return { repaired: false, why: NOT_SAVED, details: `${decision.branch} has no upstream` };
   const result = await pushPlanArtifacts(path, { byPerson: true });
   await lookAt(path, planHomes().get(path)!);
-  // The warnings of a push that went through: what a person should look at, and files that were moved aside.
-  const more = result.pushed || result.skipped ? describePlanArtifactPush(result)?.message : undefined;
-  const said = result.pushed ? `Pushed to ${decision.upstream} (${result.sha.slice(0, 10)})` : result.reason;
-  return { repaired: result.pushed || result.skipped, message: [said, more].filter(Boolean).join('. ') };
+  if (!result.pushed && !result.skipped) return { repaired: false, why: result.plain ?? null, details: result.reason };
+  // What a person should still look at. The card goes away soon, so it is also filed in Activity.
+  const more = await surfacePlanArtifactPush(result, { planHome: path, command: 'Repair' });
+  return { repaired: true, why: null, details: more ? [more.message, more.details].filter(Boolean).join('\n') : null };
 }
 
 function schedule(delayMs: number): void {

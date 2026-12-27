@@ -3242,11 +3242,15 @@ committed (`decideProjectArtifactCommit`): first 3 minutes after the start, then
 - **What counts:** commits that touch `.pan/` and whose change the upstream lacks. More than 20, or an oldest one of more
   than 24 hours, is a drift: the limits above which a verb leaves a conflict to a person. A branch that is only behind, or
   whose unpushed commits hold no planning files, is none. Commits that a combined push sent already do not count.
-- **What the operator sees:** one non-blocking Needs-you item per plan home (`planHomeDrift`), with the number, the date and
-  the reason the last push stopped. Every push writes or removes that reason in the checkout's git directory
-  (`overdeck/plan-push-stopped.txt`, `plan-push-stopped.ts`), because most pushes run in a CLI process. Nothing decides by it.
+- **What the operator sees:** one non-blocking Needs-you item per plan home (`planHomeDrift`): what is only saved on this
+  computer, since when, why, and what Repair does. The card uses no git terms. Commits and file names are under **Details**.
+  So each refusal of a push has a second text for the operator (`plain`). Every push writes or removes both texts in the
+  checkout's git directory (`overdeck/plan-push-stopped.json`, `plan-push-stopped.ts`), because most pushes run in a CLI
+  process. Nothing decides by them.
+- **When Repair is not possible:** the card says why and that nothing was changed. **Let an agent look at it** opens the
+  new-conversation dialog with a message; the operator starts it.
 - **Routes:** `GET /api/plan-homes/drift` serves the last look. `POST /api/plan-homes/:project/repair` runs
-  `pushPlanArtifacts` with `byPerson` (`docs/BACKLOG-SEQUENCING.md`, "When both sides changed") and looks again. It takes only
+  `pushPlanArtifacts` with `byPerson` (`docs/BACKLOG-SEQUENCING.md`, "When both sides changed"), which then always keeps a backup of the local tip, and looks again. It takes only
   a person's credential; an agent's token, a CLI token and the internal token get 403. The phone shows the item without the button.
 
 The item comes only with the server's list (`GET /api/needs-you`), so no page polls for it. `plan-artifact-commit.ts`
