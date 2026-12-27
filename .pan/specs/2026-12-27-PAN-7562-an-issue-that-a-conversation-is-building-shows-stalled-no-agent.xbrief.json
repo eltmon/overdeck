@@ -4,17 +4,17 @@
     "created": "2026-12-27T09:44:24.862Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7562: An issue that a conversation is building shows \"Stalled: no agent\"",
-    "updated": "2026-12-27T09:51:30.849Z"
+    "updated": "2026-12-27T09:51:49.033Z"
   },
   "plan": {
     "id": "pan-7562",
     "title": "An issue that a conversation is building shows \"Stalled: no agent\"",
-    "status": "proposed",
+    "status": "running",
     "uid": "6d4325bd-c3e3-42e7-b2d6-5e354bf4d0cb",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T09:44:24.862Z",
-    "updated": "2026-12-27T09:51:30.849Z",
+    "updated": "2026-12-27T09:51:49.033Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7562",
@@ -546,5 +546,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
