@@ -101,20 +101,22 @@ export async function defaultGetIssueLabels(issueId: string): Promise<string[]> 
  * `hold-for-uat` label it never saw. Every caller decides what a failed read means.
  */
 async function readTrackerIssueLabels(issueId: string, tracker: TrackerType): Promise<string[]> {
-  const [{ loadConfigSync }, { createJiraTrackerForIssue, createTrackerFromConfig }] = await Promise.all([
+  const [{ loadConfigSync }, factory] = await Promise.all([
     import('../config.js'),
     import('../tracker/factory.js'),
   ]);
   // PAN-5152: Jira is configured per project, never in the global [trackers] table.
-  if (tracker === 'jira') {
-    const issue = await Effect.runPromise(createJiraTrackerForIssue(issueId).getIssue(issueId));
+  // PAN-6605: Rally needs only its key, so it may have no entry there either.
+  if (tracker === 'jira' || tracker === 'rally') {
+    const own = tracker === 'jira' ? factory.createJiraTrackerForIssue(issueId) : factory.createRallyTrackerForIssue(issueId);
+    const issue = await Effect.runPromise(own.getIssue(issueId));
     return [...(issue.labels ?? [])];
   }
   const trackers = loadConfigSync().trackers;
   if (!trackers?.[tracker]) {
     throw new Error(`the ${tracker} tracker is not configured under [trackers], so ${issueId}'s labels cannot be read`);
   }
-  const issue = await Effect.runPromise(createTrackerFromConfig(trackers, tracker).getIssue(issueId));
+  const issue = await Effect.runPromise(factory.createTrackerFromConfig(trackers, tracker).getIssue(issueId));
   return [...(issue.labels ?? [])];
 }
 

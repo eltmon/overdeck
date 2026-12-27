@@ -198,6 +198,7 @@ async function updateGitHubToInReview(issueId: string, comment?: string): Promis
 async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
   const { resolveGitHubIssue, resolveTrackerType } = await import('../../lib/tracker-utils.js');
   if (resolveTrackerType(issueId) === 'jira') return refuseIfJiraIssueClosed(issueId);
+  if (resolveTrackerType(issueId) === 'rally') return null; // PAN-6605: never ask Linear about a Rally ticket.
   const ghInfo = resolveGitHubIssue(issueId);
   if (ghInfo.isGitHub) {
     try {
@@ -610,10 +611,9 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     // the state write itself (done-gate.ac3).
     spinner.text = 'Updating the tracker...';
     const { resolveTrackerType } = await import('../../lib/tracker-utils.js');
-    const { trackerOwnsStatus } = await import('../../lib/tracker/status-owner.js');
     const { trackerOwnsTicketStatus, trackerOwnsStatusMessage } = await import('../../lib/tracker/ticket-status-owner.js');
     const gathered = trackerOwnsTicketStatus(issueId);
-    const trackerUpdated = gathered
+    const trackerUpdated = gathered || resolveTrackerType(issueId) === 'rally'
       ? false
       : resolveTrackerType(issueId) === 'jira'
       ? await updateJiraToInReview(issueId, opened.flatMap((pr) => (pr.url ? [pr.url] : [])), options.comment)

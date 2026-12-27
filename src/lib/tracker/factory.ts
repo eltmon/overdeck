@@ -13,9 +13,10 @@ import { RallyTracker } from './rally.js';
 import { JiraTracker } from './jira.js';
 import { jiraBindingsSnapshot } from './jira-bindings.js';
 import { jiraCredentialFix, type JiraProjectConfig, selectJiraCredentials } from './jira-config.js';
-import type { TrackersConfig } from '../config.js';
+import { loadConfigSync, type TrackersConfig } from '../config.js';
+import { parseEnvFile, readOverdeckEnvText } from '../env-loader.js';
 import { loadConfigSync as loadYamlConfig } from '../config-yaml.js';
-import { findProjectByTeam, getIssuePrefix, type ProjectConfig } from '../projects.js';
+import { findProjectByTeam, getIssuePrefix, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { extractPrefix } from '../issue-id.js';
 
 // Configuration for a single tracker
@@ -107,6 +108,33 @@ export function createJiraTrackerForIssue(issueId: string): JiraTracker {
   const prefix = extractPrefix(issueId);
   if (!prefix) throw new Error(`Not a Jira issue key: ${issueId}`);
   return createJiraTracker({ type: 'jira', project: prefix });
+}
+
+/**
+ * Build the RallyTracker that owns a ticket such as `US123` (PAN-6605). It works without a
+ * `[trackers.rally]` section: the key comes from Settings, and the server and workspace from that
+ * section. What is missing comes from `RALLY_*` in the environment, then in ~/.overdeck.env, which
+ * the CLI does not load. The project is the ticket's own `rally_project`.
+ */
+export function createRallyTrackerForIssue(issueId: string): RallyTracker {
+  const configured = loadConfigSync().trackers?.rally;
+  const file = parseEnvFile(readOverdeckEnvText() ?? '');
+  const env = (name: string): string | undefined => process.env[name] || file[name] || undefined;
+  const keyName = configured?.api_key_env ?? 'RALLY_API_KEY';
+  const apiKey = getTrackerKeyFromConfig('rally') || env(keyName);
+  if (!apiKey) {
+    throw new TrackerAuthError({
+      tracker: 'rally',
+      message: `API key not found. Configure in Settings or set ${keyName} in ~/.overdeck.env.`,
+    });
+  }
+  const resolved = resolveProjectFromIssueSync(issueId);
+  return new RallyTracker({
+    apiKey,
+    server: configured?.server || env('RALLY_SERVER'),
+    workspace: configured?.workspace || env('RALLY_WORKSPACE'),
+    project: resolved ? getProjectSync(resolved.projectKey)?.rally_project : undefined,
+  });
 }
 
 /**
