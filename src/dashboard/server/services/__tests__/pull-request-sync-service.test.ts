@@ -1050,6 +1050,30 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     expect(notices()[2]).toContain('#97: checks passed');
   });
 
+  it('a last check that is cut off sends no second message (PAN-7624)', async () => {
+    conversation('feature/unrelated');
+    await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
+    prRows = [pr(99, 'some-other-branch')];
+    let answer = async () => {};
+    const deps = { ...watchDeps(), confirmChecks: async (_key: unknown, _row: unknown, snapshot: PullRequestSnapshot) => { await answer(); return snapshot; } };
+    await runPullRequestSyncOnce(T0, async () => null, undefined, deps);
+    expect(deliverToAgent).toHaveBeenCalledTimes(1);
+
+    let asked = () => {};
+    const isAsked = new Promise<void>((resolve) => { asked = resolve; });
+    answer = () => { asked(); return new Promise<void>(() => {}); };
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const cutOff = runPullRequestSyncOnce(T0 + 60_000, async () => null, undefined, deps);
+    await isAsked;
+    await vi.advanceTimersByTimeAsync(WATCH_CONFIRM_BUDGET_MS);
+    vi.useRealTimers();
+    await cutOff;
+
+    answer = async () => {};
+    await runPullRequestSyncOnce(T0 + 120_000, async () => null, undefined, deps);
+    expect(deliverToAgent).toHaveBeenCalledTimes(1);
+  });
+
   it('an empty watch store adds no extra readPullRequest call', async () => {
     conversation('feature/plain');
     prRows = [pr(1, 'feature/plain')];

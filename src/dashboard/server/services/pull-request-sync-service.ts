@@ -478,6 +478,13 @@ const defaultWatchPassDeps: WatchPassDeps = {
   notify: (snapshots) => notifyPullRequestWatches(snapshots),
 };
 
+/** What a watch is compared with. Null while nobody read the checks of an open PR: that they passed, or run again, is no news to send. */
+export function watchedSnapshot(row: GhPrRow, syncedAt: string): PullRequestSnapshot | null {
+  const snapshot = snapshotFromGhRow(row, syncedAt);
+  if (row.statusCheckRollup !== undefined) return snapshot;
+  return snapshot.state === 'open' ? null : { ...snapshot, checks: 'pending' };
+}
+
 /** PAN-4943 C-5: an uncovered watched key gets one `gh pr view`, under the same backoff as `refreshUnlistedLinks`. */
 async function runWatchPass(
   ctx: SweepContext,
@@ -504,18 +511,12 @@ async function runWatchPass(
       continue;
     }
     repoFailures.delete(repo);
-    const snapshot = snapshotFromGhRow(row, ctx.syncedAt);
-    if (row.statusCheckRollup === undefined) {
-      // Nobody read the checks: that they passed, or run again, is no news to send.
-      if (snapshot.state === 'open') {
-        ctx.snapshots.delete(id);
-        continue;
-      }
-      ctx.snapshots.set(id, { ...snapshot, checks: 'pending' });
-      ctx.rows.set(id, row);
+    const snapshot = watchedSnapshot(row, ctx.syncedAt);
+    if (!snapshot) {
+      ctx.snapshots.delete(id);
       continue;
     }
-    lastReadAt.set(id, ctx.now);
+    if (row.statusCheckRollup !== undefined) lastReadAt.set(id, ctx.now);
     ctx.snapshots.set(id, snapshot);
     ctx.rows.set(id, row);
   }
@@ -528,14 +529,18 @@ async function runWatchPass(
  * its own PR. A read the budget cuts off goes on (the confirmer bounds and
  * shares its reads), and the next sweep uses its answer.
  */
-async function confirmWatchedChecks(ctx: SweepContext, keys: ReadonlyArray<PullRequestKey & { told?: boolean }>, confirm: ConfirmChecks): Promise<void> {
+export async function confirmWatchedChecks(
+  ctx: Pick<SweepContext, 'snapshots' | 'rows'>,
+  keys: ReadonlyArray<PullRequestKey & { told?: boolean }>,
+  confirm: ConfirmChecks,
+): Promise<void> {
   const confirmed = Promise.all(keys.map(async (key) => {
     const id = keyString(key);
     const snapshot = ctx.snapshots.get(id);
     const row = ctx.rows.get(id);
     if (!snapshot || !row) return;
-    // Green from the rows alone is not "checks passed".
-    if (snapshot.state === 'open' && snapshot.checks === 'green') ctx.snapshots.set(id, { ...snapshot, checks: 'pending' });
+    // Green from the rows alone is not "checks passed". Whoever was told already would be told again after a pending (PAN-7624).
+    if (!key.told && snapshot.state === 'open' && snapshot.checks === 'green') ctx.snapshots.set(id, { ...snapshot, checks: 'pending' });
     // It asks GitHub only when the visible checks pass: the last check before the message. A conversation asked for that
     // message and waits for it, as `pan pr wait` does, so the budget for looks does not hold it (PAN-7561). Whoever was
     // told already gets no message, and the other reads of a watch are looks.
