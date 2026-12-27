@@ -9,8 +9,8 @@
  * A wrong "closed" is worse than a slow read, so both must hold:
  * - GitHub itself said "closed" for this very number, once. An issue that never
  *   was is always asked about.
- * - The list is proven complete (`open-issue-list.ts`). A list that was cut off
- *   proves nothing, and all are asked.
+ * - The list is proven complete, or rests on one that is with the changes since
+ *   (`restsOnProven`, PAN-7621). A list that was cut off proves nothing, and all are asked.
  * A change the tracker reports drops the number (`forgetClosedIssue`).
  *
  * The same holds for a number that is no issue (PAN-7442): a branch can be named
@@ -28,8 +28,8 @@ export interface KnownClosedStore {
 /** The open issues one gather listed. */
 export interface OpenIssueListing {
   numbers: readonly number[];
-  /** See `open-issue-list.ts`. */
-  provenComplete: boolean;
+  /** See `restsOnProven` in `open-issue-list.ts`. */
+  restsOnProven: boolean;
 }
 
 const CACHE_TRACKER = 'known-closed-issues';
@@ -116,13 +116,13 @@ export function forgetClosedIssue(owner: string, repo: string, number: number): 
 
 /** Those of `numbers` that need no question: named closed before, and missing from a complete list of open issues. */
 export function stillClosedIssues(owner: string, repo: string, numbers: readonly number[], open: OpenIssueListing | undefined): Set<number> {
-  if (!open?.provenComplete) return new Set();
+  if (!open?.restsOnProven) return new Set();
   return missingFrom(open, numbers, closedIn(repoKey(owner, repo)));
 }
 
 /** Those of `numbers` that need no question because they are no issue; under the same condition. */
 export function stillNoIssues(owner: string, repo: string, numbers: readonly number[], open: OpenIssueListing | undefined): Set<number> {
-  if (!open?.provenComplete) return new Set();
+  if (!open?.restsOnProven) return new Set();
   return missingFrom(open, numbers, closedIn(noneKey(repoKey(owner, repo))));
 }
 
