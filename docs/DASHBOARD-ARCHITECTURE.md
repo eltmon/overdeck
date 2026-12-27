@@ -3249,9 +3249,9 @@ committed (`decideProjectArtifactCommit`): first 3 minutes after the start, then
   `pushPlanArtifacts` with `byPerson` (`docs/BACKLOG-SEQUENCING.md`, "When both sides changed") and looks again. It takes only
   a person's credential; an agent's token, a CLI token and the internal token get 403. The phone shows the item without the button.
 
-The item comes only with the server's list (`GET /api/needs-you`), so no page polls for it. A repair of 189 commits takes about
-4 s. `plan-artifact-commit.ts` starts the git that only reads or adds objects through the spawn helper, so 4 programs start
-directly instead of 296, and the server is never blocked for more than about 15 ms at a time.
+The item comes only with the server's list (`GET /api/needs-you`), so no page polls for it. `plan-artifact-commit.ts`
+starts the git that only reads or adds objects through the spawn helper. In a trial with a real drift of 189 commits the
+repair took 4 s and started 4 programs directly instead of 296.
 
 ## Needs-you push (PAN-2354)
 

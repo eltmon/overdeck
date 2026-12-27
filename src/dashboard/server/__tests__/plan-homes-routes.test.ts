@@ -94,6 +94,12 @@ describe('POST /api/plan-homes/:project/repair', () => {
     expect(service.repairPlanHome).not.toHaveBeenCalled();
   });
 
+  it('answers 403 to a paired device that may only read', async () => {
+    const reader = { ...await bearer({ name: 'reader', scopes: ['read:state'], kind: 'device' }), 'x-overdeck-csrf-token': m.auth.dashboardCsrfToken() };
+    expect(await call('POST', REPAIR, reader)).toMatchObject({ status: 403 });
+    expect(service.repairPlanHome).not.toHaveBeenCalled();
+  });
+
   it('passes a refusal on as an answer, and answers 404 for an unknown project', async () => {
     service.repairPlanHome.mockResolvedValueOnce({ repaired: false, message: 'push main by hand' }).mockResolvedValueOnce(null);
     expect(await call('POST', REPAIR, person())).toEqual({ status: 200, json: { repaired: false, message: 'push main by hand' } });

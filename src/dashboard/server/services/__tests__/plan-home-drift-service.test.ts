@@ -1,5 +1,6 @@
 /** PAN-7324: which plan homes drift, and the repair. Real git against a local bare remote, so nothing leaves the machine. */
 import { execFileSync } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -13,7 +14,7 @@ const ctx = vi.hoisted(() => {
   const saved = process.env.OVERDECK_HOME;
   const overdeckHome = makeDir(path(tmp(), 'plan-home-drift-config-'));
   process.env.OVERDECK_HOME = overdeckHome;
-  return { overdeckHome, saved, started: [] as string[][], beforeRead: null as null | (() => Promise<void>) };
+  return { overdeckHome, saved, started: [] as string[][], looks: 0, afterLog: null as null | ((args: readonly string[]) => Promise<void>) };
 });
 vi.mock('../../../../lib/spawn-helper/client.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../lib/spawn-helper/client.js')>();
@@ -22,10 +23,14 @@ vi.mock('../../../../lib/spawn-helper/client.js', async (importOriginal) => {
     execFileRead: async (...call: Parameters<typeof actual.execFileRead>) => {
       ctx.started.push([call[0], ...call[1]]);
       const result = await actual.execFileRead(...call);
-      if (call[1][0] === 'log') await ctx.beforeRead?.();
+      if (call[1][0] === 'log') await ctx.afterLog?.(call[1]);
       return result;
     },
   };
+});
+vi.mock('../../../../lib/projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/projects.js')>();
+  return { ...actual, listProjectsSync: () => { ctx.looks += 1; return actual.listProjectsSync(); } };
 });
 
 import { pushPlanArtifacts } from '../../../../lib/overdeck/plan-artifact-commit.js';
@@ -85,7 +90,7 @@ beforeEach(() => {
   home = clone('home');
   register({ demo: ['name: Demo', `path: ${home}`] });
   ctx.started.length = 0;
-  ctx.beforeRead = null;
+  ctx.afterLog = null;
 });
 afterEach(() => {
   stopPlanHomeDriftService();
@@ -102,15 +107,22 @@ describe('the look at the plan homes', () => {
     const oldest = new Date(Date.now() - 60 * 60_000);
     for (let i = 0; i < 21; i += 1) put(home, '.pan/notes/a.md', `${i}\n`, i === 0 ? oldest : new Date());
 
+    // Every program this process starts, however it is started.
+    const programs: string[][] = [];
+    const seen = (message: unknown): void => { programs.push([...(message as { process: { spawnargs?: string[] } }).process.spawnargs ?? []]); };
+    const execs = ctx.started;
+    subscribe('child_process', seen);
     await lookAtPlanHomes();
+    unsubscribe('child_process', seen);
 
     const since = `${oldest.toISOString().slice(0, 19)}.000Z`;
     expect(decisions()).toEqual([expect.objectContaining({
       id: 'plan-home-drift:demo', blocking: false, since, label: `Demo: 21 commits with planning files not pushed since ${since.slice(0, 10)}`,
       planHomeDrift: { project: 'demo', name: 'Demo', branch: 'main', upstream: 'origin/main', commits: 21, since, reason: null },
     })]);
-    expect(ctx.started.length).toBeGreaterThan(0);
-    for (const [program, command] of ctx.started) {
+    expect(execs.length).toBeGreaterThan(0);
+    expect(programs).toHaveLength(execs.length);
+    for (const [program, command] of execs) {
       expect(program).toBe('git');
       expect(['config', 'log', 'ls-tree', 'merge-base', 'rev-parse', 'symbolic-ref']).toContain(command);
     }
@@ -169,7 +181,7 @@ describe('the look at the plan homes', () => {
     put(home, '.pan/notes/a.md', 'a\n', new Date(Date.now() - 48 * 60 * 60_000));
     await lookAtPlanHomes();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    ctx.beforeRead = () => Promise.reject(new Error('git is busy'));
+    ctx.afterLog = () => Promise.reject(new Error('git is busy'));
     await lookAtPlanHomes();
     expect(decisions()).toHaveLength(1);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('git is busy'));
@@ -178,18 +190,20 @@ describe('the look at the plan homes', () => {
   it('starts 3 minutes after the server, and again 10 minutes after a look ended', async () => {
     vi.useFakeTimers();
     register({});
-    const reads = vi.spyOn(await import('../../../../lib/projects.js'), 'listProjectsSync');
+    ctx.looks = 0;
     startPlanHomeDriftService();
     startPlanHomeDriftService();
     await vi.advanceTimersByTimeAsync(PLAN_HOME_FIRST_LOOK_MS - 1);
-    expect(vi.getTimerCount()).toBe(1);
+    expect(ctx.looks).toBe(0);
     await vi.advanceTimersByTimeAsync(1);
-    expect(vi.getTimerCount()).toBe(1);
-    await vi.advanceTimersByTimeAsync(PLAN_HOME_LOOK_EVERY_MS);
-    expect(vi.getTimerCount()).toBe(1);
+    expect(ctx.looks).toBe(1);
+    await vi.advanceTimersByTimeAsync(PLAN_HOME_LOOK_EVERY_MS - 1);
+    expect(ctx.looks).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ctx.looks).toBe(2);
     stopPlanHomeDriftService();
-    expect(vi.getTimerCount()).toBe(0);
-    reads.mockRestore();
+    await vi.advanceTimersByTimeAsync(PLAN_HOME_LOOK_EVERY_MS * 2);
+    expect(ctx.looks).toBe(2);
   });
 });
 
@@ -223,7 +237,13 @@ describe('the repair', () => {
     let goOn = () => {};
     let reached = () => {};
     const atLog = new Promise<void>((resolve) => { reached = resolve; });
-    ctx.beforeRead = () => { ctx.beforeRead = null; reached(); return new Promise<void>((resolve) => { goOn = resolve; }); };
+    // Its last look at git is done, so it holds the drift that the repair is about to end.
+    ctx.afterLog = (args) => {
+      if (!args.includes('--cherry-pick')) return Promise.resolve();
+      ctx.afterLog = null;
+      reached();
+      return new Promise<void>((resolve) => { goOn = resolve; });
+    };
     const early = lookAtPlanHomes();
     await atLog;
     expect(await repairPlanHome('demo')).toMatchObject({ repaired: true });
