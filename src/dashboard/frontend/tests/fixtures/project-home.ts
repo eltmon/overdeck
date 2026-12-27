@@ -36,6 +36,8 @@ export interface HomeSeed {
   membership?: 'error';
   /** PAN-6977: a saved split of the left column's lists, in percent. */
   listsSplit?: number;
+  /** PAN-7647: the issues have an open date and a present step with a known begin. A row leaves out a time it does not know. */
+  times?: true;
 }
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -46,8 +48,9 @@ const ISSUES = [
   { id: 'PAN-103', title: 'Worktrees: read the source repository from the registered project', state: 'in-review', stateLabel: 'In Review', pr: 6881 },
 ];
 
-function feature({ id, title, stateLabel }: (typeof ISSUES)[number]) {
+function feature({ id, title, stateLabel }: (typeof ISSUES)[number], times: boolean) {
   return {
+    ...(times ? { createdAt: minutesAgo(600) } : {}),
     issueId: id,
     title,
     projectName: PROJECT_KEY,
@@ -63,12 +66,13 @@ function feature({ id, title, stateLabel }: (typeof ISSUES)[number]) {
   };
 }
 
-function snapshot(busy: boolean, ci: 'success' | 'failure', issues: NonNullable<HomeSeed['issues']>, needsYou: boolean, pan101: Pick<HomeSeed, 'plan' | 'agentLive'>) {
+function snapshot(busy: boolean, ci: 'success' | 'failure', issues: NonNullable<HomeSeed['issues']>, needsYou: boolean, pan101: Pick<HomeSeed, 'plan' | 'agentLive'>, times: boolean) {
+  const timesOf = (state: string) => (times ? { times: { spans: [{ step: state === 'in-review' ? 'review' : 'build', from: Date.now() - 40 * 60_000 }] } } : {});
   const derived = [
     // No registered project has this prefix, so these wait outside the project.
     ...['ZZZ-1', 'ZZZ-2', 'ZZZ-3'].map((issueId) => ({ issueId, state: 'working', attention: 'needs-you' })),
-    ...(busy ? ISSUES.map(({ id, state, pr }) => ({ issueId: id, state, ...(needsYou && id === 'PAN-101' ? { attention: 'needs-you' } : {}), ...(id === 'PAN-101' ? pan101 : {}), ...(pr ? { pr: { number: pr, url: `https://github.test/pull/${pr}`, state: 'open', reviewState: 'none', checks: 'pending', mergeable: true } } : {}) })) : []),
-    ...issues.map(({ id, state }) => ({ issueId: id, state })),
+    ...(busy ? ISSUES.map(({ id, state, pr }) => ({ issueId: id, state, ...timesOf(state), ...(needsYou && id === 'PAN-101' ? { attention: 'needs-you' } : {}), ...(id === 'PAN-101' ? pan101 : {}), ...(pr ? { pr: { number: pr, url: `https://github.test/pull/${pr}`, state: 'open', reviewState: 'none', checks: 'pending', mergeable: true } } : {}) })) : []),
+    ...issues.map(({ id, state }) => ({ issueId: id, state, ...timesOf(state) })),
   ];
   return {
     sequence: 1,
@@ -115,11 +119,11 @@ function commits() {
   });
 }
 
-async function routeHome(page: Page, busy: boolean, release: 'success' | 'failure', membership: HomeSeed['membership']): Promise<void> {
+async function routeHome(page: Page, busy: boolean, release: 'success' | 'failure', { membership, times }: HomeSeed): Promise<void> {
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [{
     key: PROJECT_KEY, name: PROJECT_KEY, path: '/home/dev/Projects/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', issuePrefixes: ['PAN'],
   }] }));
-  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: busy ? ISSUES.map(feature) : [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: busy ? ISSUES.map((issue) => feature(issue, times === true)) : [] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route(/\/api\/projects\/[^/]+\/changes\?since=7d$/, (route) =>
     route.fulfill({ json: { projectKey: PROJECT_KEY, branch: 'main', commits: busy ? commits() : [] } }));
@@ -174,13 +178,13 @@ export async function openSeededHome(page: Page, baseUrl: string, seed: HomeSeed
       theme: seed.theme,
       collapsed: String(seed.leftColumn !== 'open'),
       feed: String(seed.activityFeed === 'open'),
-      cache: { data: snapshot(busy, seed.ci ?? 'success', seed.issues ?? [], seed.needsYou === true, { ...(seed.plan ? { plan: seed.plan } : {}), ...(seed.agentLive ? { agentLive: true } : {}) }), timestamp: minutesAgo(0), issuesStripped: false },
+      cache: { data: snapshot(busy, seed.ci ?? 'success', seed.issues ?? [], seed.needsYou === true, { ...(seed.plan ? { plan: seed.plan } : {}), ...(seed.agentLive ? { agentLive: true } : {}) }, seed.times === true), timestamp: minutesAgo(0), issuesStripped: false },
       dock: seed.dock === 'open',
       listsSplit: seed.listsSplit ?? null,
       projectKey: PROJECT_KEY,
     },
   );
-  await routeHome(page, busy, release, seed.membership);
+  await routeHome(page, busy, release, seed);
   await page.goto(`${baseUrl}/command-deck/${seed.noProject ? '__no-project__' : PROJECT_KEY}`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => document.getElementById('pan-recovery-overlay')?.remove());
   const home = page.locator(HOME);
