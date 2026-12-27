@@ -27,6 +27,7 @@ import { addItems, createBook, type NewOrderBookItem } from '../../../lib/orders
 import { resolveProjectPath } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
+import { orderBooksOverview } from '../services/order-books-overview.js';
 import { httpHandler } from './http-handler.js';
 import {
   mutationAuth,
@@ -226,6 +227,7 @@ export async function postOrderFromEpicPayload(
       id: await nextBookId(stateRoot, name, (deps.now ?? (() => new Date()))()),
       name,
     });
+    if (!book) orderBooksOverview.bookCreated(stateRoot);
     try {
       await addItems(stateRoot, target.id, items, actor);
     } catch (error) {

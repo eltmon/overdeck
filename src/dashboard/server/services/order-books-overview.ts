@@ -117,6 +117,8 @@ interface KnownBooks {
 
 interface Slot {
   known?: KnownBooks;
+  /** Read the books again, whatever the index says. */
+  outdated?: boolean;
   running?: Promise<void>;
 }
 
@@ -170,6 +172,8 @@ const liveDeps: OrderBooksOverviewDeps = {
 
 export interface OrderBooksOverview {
   read(scope: OrderReadScope | null): Promise<AllOrdersPayload>;
+  /** Read a project again with the next answer: this server just made a book in it, perhaps its first. */
+  bookCreated(panDir: string): void;
 }
 
 export function createOrderBooksOverview(overrides: Partial<OrderBooksOverviewDeps> = {}): OrderBooksOverview {
@@ -195,6 +199,7 @@ export function createOrderBooksOverview(overrides: Partial<OrderBooksOverviewDe
 
   async function refresh(panDir: string, slot: Slot, full: boolean): Promise<void> {
     const readAt = deps.now();
+    slot.outdated = false;
     let stamp: IndexStamp = null;
     try {
       // Before the read, so a change during it is seen the next time.
@@ -216,7 +221,7 @@ export function createOrderBooksOverview(overrides: Partial<OrderBooksOverviewDe
       const { known } = slot;
       // A project whose index exists and whose books could not be read is tried again each time: a
       // git merge can write the index before the book, and a repaired book does not change the index.
-      const full = !known || deps.now() - known.readAt >= MAX_AGE_MS || (known.error !== undefined && known.stamp !== null);
+      const full = !known || slot.outdated === true || deps.now() - known.readAt >= MAX_AGE_MS || (known.error !== undefined && known.stamp !== null);
       if (!full && known.books.length === 0) return [];
       const current = slot;
       const running = limited(() => refresh(panDir, current, full)).finally(() => { current.running = undefined; });
@@ -309,7 +314,12 @@ export function createOrderBooksOverview(overrides: Partial<OrderBooksOverviewDe
     return validateBookForStart(home.panDir, book, { issueLookup: lookup, storeStarted: true, issueSources: sources, hasPrd, books: known.books, pinnedHomes });
   }
 
-  return { read };
+  function bookCreated(panDir: string): void {
+    const slot = slots.get(panDir);
+    if (slot) slot.outdated = true;
+  }
+
+  return { read, bookCreated };
 }
 
 /** The fields of a live row as `scope` may read them, by the same rule as the read of one project. */

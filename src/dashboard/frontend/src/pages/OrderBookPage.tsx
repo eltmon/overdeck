@@ -5,60 +5,33 @@
  * opens with a click, for one book only (PAN-7687). The page never re-derives
  * a book's phase: the server computes it with the same rule dispatch uses.
  *
- * Every request carries the explicit project scope (`?project=`), and the
- * books query is keyed by it, so a late response for one project can never
- * land under another.
+ * `useOrderBooks` holds what is open and reads it. Every request carries the
+ * explicit project scope (`?project=`), and the books query is keyed by it, so
+ * a late response for one project can never land under another. In All projects
+ * that scope is the project of the open book.
  */
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, BookOpen, Loader2 } from 'lucide-react';
 
+import { ALL_PROJECTS_KEY } from '../components/CommandDeck/projectsData';
 import { AddIssuesPanel } from '../components/orders/AddIssuesPanel';
 import { BookHeader } from '../components/orders/BookHeader';
 import { BookIssueList } from '../components/orders/BookIssueList';
 import { usePrereqReasoner } from '../components/orders/usePrereqReasons';
 import { BookList } from '../components/orders/BookList';
+import { bookKey } from '../components/orders/bookRows';
 import { bookWorkOf, itemStatus, orderBookContext } from '../components/orders/itemStatus';
 import { MoreSettings } from '../components/orders/MoreSettings';
 import { bookPath, errorMessage, orderBookRequest } from '../components/orders/orderBookApi';
-import type { OrderBookFindingView, OrderBookView } from '../components/orders/types';
+import { OrderBookProjectPicker } from '../components/orders/OrderBookProjectPicker';
+import type { BookListRow, OrderBookFindingView, OrderBookView } from '../components/orders/types';
+import { useOrderBooks } from '../components/orders/useOrderBooks';
 import { FLYWHEEL_STATUS_QUERY_KEY, useFlywheelRunning } from '../lib/flywheelApi';
 import { openSettingsSection } from '../lib/settingsSection';
 import { useDashboardStore } from '../lib/store';
 
-interface OrdersPayload {
-  books: OrderBookView[];
-  project?: string;
-}
-
-interface RegisteredProject {
-  key: string;
-  name: string;
-  path: string;
-}
-
-const BOOKS_REFETCH_MS = 15_000;
 const REMOVABLE_FINDINGS = new Set(['issue-not-open', 'issue-abandoned', 'duplicate-membership']);
-
-function urlParam(name: string): string | null {
-  return new URLSearchParams(window.location.search).get(name);
-}
-
-function setUrlParam(name: string, value: string | null) {
-  const params = new URLSearchParams(window.location.search);
-  if (value) params.set(name, value);
-  else params.delete(name);
-  const query = params.toString();
-  window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
-}
-
-/** `?book=` when that book exists; else the active book, the first queued, the first draft. Never archived by default. */
-function defaultBook(books: OrderBookView[]): OrderBookView | null {
-  return books.find((book) => book.phase === 'active')
-    ?? books.filter((book) => book.phase === 'queued').sort((a, b) => (a.queuePosition ?? Number.MAX_SAFE_INTEGER) - (b.queuePosition ?? Number.MAX_SAFE_INTEGER))[0]
-    ?? books.find((book) => book.phase === 'draft')
-    ?? null;
-}
 
 function formatShortDate(iso: string | undefined): string | null {
   if (!iso) return null;
@@ -74,7 +47,7 @@ function plural(count: number, one: string, many: string): string {
 const LIST_ID = 'order-book-list';
 
 /** "4 books, 2 drafts": every book that is not archived, and how many of them wait to be queued. */
-function liveBooksLine(books: OrderBookView[]): string {
+function liveBooksLine(books: BookListRow[]): string {
   const live = books.filter((book) => book.phase !== 'archived');
   const drafts = live.filter((book) => book.phase === 'draft').length;
   return `${plural(live.length, 'book', 'books')}${drafts > 0 ? `, ${plural(drafts, 'draft', 'drafts')}` : ''}`;
@@ -89,109 +62,61 @@ export function OrderBookPage() {
   const queryClient = useQueryClient();
   const flywheelRunning = useFlywheelRunning();
   const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
-  const [projectKey, setProjectKey] = useState<string | null>(() => urlParam('project'));
-  const [selectedId, setSelectedId] = useState<string | null>(() => urlParam('book'));
+  const orders = useOrderBooks();
+  const { all, books, project, selected, applyBook } = orders;
+  const selectedKey = selected ? bookKey(project, selected.id) : null;
   const [creating, setCreating] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ book: string; message: string } | null>(null);
   /** The book Add issues is open for. Choosing a book closes it, so it never hides the list by itself. */
   const [addOpenFor, setAddOpenFor] = useState<string | null>(null);
   const [listUnfolded, setListUnfolded] = useState(false);
-  const booksKey = ['order-books', 'page', projectKey ?? null] as const;
-
-  const { data: registeredProjects = [] } = useQuery<RegisteredProject[]>({
-    queryKey: ['registered-projects'],
-    queryFn: async () => {
-      const response = await fetch('/api/registered-projects');
-      if (!response.ok) throw new Error('Failed to fetch registered projects');
-      return response.json() as Promise<RegisteredProject[]>;
-    },
-    staleTime: 60_000,
-  });
-
-  const booksQuery = useQuery<OrdersPayload>({
-    queryKey: booksKey,
-    queryFn: () => orderBookRequest<OrdersPayload>('/api/orders', projectKey),
-    refetchInterval: BOOKS_REFETCH_MS,
-  });
-  const books = booksQuery.data?.books ?? [];
-  const prereqReasoner = usePrereqReasoner(projectKey);
-  // A request made with an explicit project only ever carries this scope; the envelope's
-  // project names the server-resolved default for an unscoped read.
-  const scope = projectKey ?? booksQuery.data?.project ?? undefined;
-  const shownProject = projectKey ?? booksQuery.data?.project ?? null;
-
-  const explicit = selectedId ? books.find((book) => book.id === selectedId) ?? null : null;
-  const selected = explicit ?? defaultBook(books);
+  const prereqReasoner = usePrereqReasoner(orders.readProject);
   const activeBook = books.find((book) => book.phase === 'active') ?? null;
 
-  const refreshBooks = () => {
-    void queryClient.invalidateQueries({ queryKey: booksKey });
-  };
-
-  const selectBook = (bookId: string | null) => {
-    setSelectedId(bookId);
-    setAddOpenFor(null);
-    setActionError(null);
-    setUrlParam('book', bookId);
-  };
-
-  const openPanelFor = (bookId: string | null) => {
-    setAddOpenFor(bookId);
+  const openPanelFor = (key: string | null) => {
+    setAddOpenFor(key);
     setListUnfolded(false);
   };
 
-  const applyBook = (updated: OrderBookView) => {
-    setActionError(null);
-    const previous = books.find((book) => book.id === updated.id);
-    queryClient.setQueryData<OrdersPayload>(booksKey, (current) => current && {
-      ...current,
-      books: current.books.some((book) => book.id === updated.id)
-        ? current.books.map((book) => (book.id === updated.id ? updated : book))
-        : [...current.books, updated],
-    });
-    // After an archive, move on to whichever book becomes active.
-    if (updated.phase === 'archived' && previous?.phase !== 'archived' && updated.id === selected?.id) selectBook(null);
-    refreshBooks();
-  };
-
-  const selectProject = (key: string) => {
-    setProjectKey(key);
-    setSelectedId(null);
+  const leaveBook = () => {
     setAddOpenFor(null);
     setActionError(null);
-    setUrlParam('book', null);
-    setUrlParam('project', key);
   };
 
-  const pickerOptions = registeredProjects.map((project) => ({ key: project.key, name: project.name }));
-  if (shownProject && !pickerOptions.some((option) => option.key === shownProject)) {
-    pickerOptions.unshift({ key: shownProject, name: shownProject });
-  }
+  const onBookChange = (updated: OrderBookView) => {
+    setActionError(null);
+    const key = bookKey(updated.project ?? project, updated.id);
+    if (updated.phase === 'archived') setAddOpenFor((current) => (current === key ? null : current));
+    applyBook(updated);
+  };
 
-  const createBook = async (name: string) => {
-    const created = await orderBookRequest(`/api/orders`, scope, { method: 'POST', body: { name } });
+  // The error belongs to the book it happened in, also when another one is open by then.
+  const onError = (message: string) => {
+    if (selectedKey) setActionError({ book: selectedKey, message });
+  };
+
+  const createBook = async (name: string, chosenProject?: string) => {
+    const target = chosenProject ?? project;
+    const answer = await orderBookRequest('/api/orders', target, { method: 'POST', body: { name } });
+    const created = { ...answer, project: answer.project ?? target };
+    leaveBook();
     applyBook(created);
-    selectBook(created.id);
+    orders.selectBook(created);
     // Adding issues is the only thing to do in a new book.
-    openPanelFor(created.id);
+    openPanelFor(bookKey(created.project, created.id));
   };
 
   const mutateSelected = async (suffix: string, method: 'PATCH' | 'DELETE', body?: unknown) => {
     if (!selected) return;
     try {
-      applyBook(await orderBookRequest(bookPath(selected.id, suffix), scope, { method, body }));
+      onBookChange(await orderBookRequest(bookPath(selected.id, suffix), project, { method, body }));
     } catch (cause) {
-      setActionError(errorMessage(cause));
+      onError(errorMessage(cause));
     }
   };
 
-  const editorProps = selected ? {
-    book: selected,
-    project: scope,
-    onBookChange: applyBook,
-    onError: setActionError,
-  } : null;
-  const addOpen = selected !== null && selected.phase !== 'archived' && addOpenFor === selected.id;
+  const editorProps = selected ? { book: selected, project, onBookChange, onError } : null;
+  const addOpen = selected !== null && selected.phase !== 'archived' && addOpenFor === selectedKey;
 
   return (
     <main className="flex h-full w-full flex-col overflow-hidden bg-background @container/orders" aria-label="Order books page">
@@ -201,18 +126,20 @@ export function OrderBookPage() {
           <h1 className="text-sm font-medium text-foreground">Order books</h1>
           <p className="text-[12px] text-muted-foreground">A book is a list of issues the Flywheel works through, in the order you set.</p>
         </div>
-        <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
           Project
-          <select
-            aria-label="Order book project"
-            value={shownProject ?? ''}
-            onChange={(event) => selectProject(event.target.value)}
-            className="max-w-[12rem] rounded-md border border-border bg-card px-1.5 py-1 text-[12px] text-foreground"
-          >
-            {!shownProject && <option value="">Loading…</option>}
-            {pickerOptions.map((option) => <option key={option.key} value={option.key}>{option.name}</option>)}
-          </select>
-        </label>
+          <OrderBookProjectPicker
+            label="Order book project"
+            placeholder={orders.loading ? 'Loading…' : 'Choose a project'}
+            allowAll
+            value={all ? ALL_PROJECTS_KEY : project ?? null}
+            onChange={(key) => {
+              leaveBook();
+              orders.selectProject(key === ALL_PROJECTS_KEY ? null : key);
+            }}
+            className="max-w-[12rem]"
+          />
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto">
@@ -233,35 +160,49 @@ export function OrderBookPage() {
                 onClick={() => setListUnfolded((open) => !open)}
                 className={`w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-accent @[1280px]/orders:hidden ${listUnfolded ? 'mb-3' : ''}`}
               >
-                {listUnfolded ? '▾' : '▸'} {liveBooksLine(books)}
+                {listUnfolded ? '▾' : '▸'} {liveBooksLine(orders.rows)}
               </button>
             )}
             {/* Stacked, a long list scrolls in itself, so it never pushes the book off the screen. */}
             <div id={LIST_ID} className={`max-h-[45vh] overflow-y-auto @[900px]/orders:max-h-none @[900px]/orders:overflow-visible ${addOpen && !listUnfolded ? 'hidden @[1280px]/orders:block' : ''}`}>
               <BookList
-                books={books}
-                selectedId={selected?.id ?? null}
-                onSelect={selectBook}
+                books={orders.rows}
+                selectedKey={orders.selectedKey}
+                onSelect={(row) => {
+                  leaveBook();
+                  orders.selectBook(row);
+                }}
+                allProjects={all}
                 onCreate={createBook}
                 creating={creating}
                 onCreatingChange={setCreating}
               />
+              {orders.reading > 0 && (
+                <p role="status" className="mt-4 px-1 text-[11px] text-muted-foreground">
+                  Reading the books of {plural(orders.reading, 'more project', 'more projects')}…
+                </p>
+              )}
+              {orders.failed.map((entry) => (
+                <p key={entry.project} className="mt-2 px-1 text-[11px] text-destructive [overflow-wrap:anywhere]">
+                  The books of {entry.projectName ?? entry.project} could not be read: {entry.message}
+                </p>
+              ))}
             </div>
           </div>
 
           <section className="grid min-w-0 content-start gap-4 @[900px]/orders:col-start-2 @[900px]/orders:row-span-2 @[900px]/orders:row-start-1" aria-label="Selected order book">
-            {booksQuery.isPending && (
+            {orders.loading && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
                 <Loader2 className="h-4 w-4 animate-spin" /> Loading order books…
               </div>
             )}
-            {booksQuery.isError && (
+            {orders.failedRead && (
               <div className="rounded-lg border border-destructive/[0.32] bg-destructive/[0.08] p-3 text-sm text-destructive" role="alert">
-                {errorMessage(booksQuery.error)}
-                <button type="button" onClick={() => void booksQuery.refetch()} className="ml-3 underline">Retry</button>
+                {errorMessage(orders.failedRead.error)}
+                <button type="button" onClick={() => void orders.failedRead?.refetch()} className="ml-3 underline">Retry</button>
               </div>
             )}
-            {booksQuery.isSuccess && books.length === 0 && (
+            {orders.empty && (
               <div className="grid max-w-lg gap-3 rounded-lg border border-dashed border-border p-6 text-sm">
                 <h2 className="text-base font-medium text-foreground">No order books yet</h2>
                 <p className="text-muted-foreground">Use a book when the order of work matters: a migration, a refactor, a release push.</p>
@@ -275,25 +216,29 @@ export function OrderBookPage() {
                 </div>
               </div>
             )}
-            {booksQuery.isSuccess && books.length > 0 && !selected && (
+            {!orders.loading && !orders.failedRead && orders.rows.length > 0 && !selected && (
               <p className="text-sm text-muted-foreground">Select a book on the left, or create one.</p>
             )}
 
             {selected && editorProps && (
               <>
                 <BookHeader
-                  key={selected.id}
+                  key={selectedKey}
                   {...editorProps}
                   activeBookName={activeBook?.name ?? null}
                   flywheelRunning={flywheelRunning}
-                  onAddIssues={() => openPanelFor(addOpen ? null : selected.id)}
+                  onAddIssues={() => {
+                    // Without a chosen book, All projects opens the first row, which changes while projects are still being read.
+                    if (all) orders.selectBook({ id: selected.id, project });
+                    openPanelFor(addOpen ? null : selectedKey);
+                  }}
                   onStarted={() => {
                     setActionError(null);
                     void queryClient.invalidateQueries({ queryKey: FLYWHEEL_STATUS_QUERY_KEY });
-                    refreshBooks();
+                    orders.refresh();
                   }}
                 />
-                {actionError && <p role="alert" className="text-xs text-destructive">{actionError}</p>}
+                {actionError?.book === selectedKey && <p role="alert" className="text-xs text-destructive">{actionError.message}</p>}
 
                 <BookNotices book={selected}
                   onResume={() => void mutateSelected('', 'PATCH', { settings: { posture: 'open', postureReason: 'Operator reopened pickup.' } })}
@@ -305,19 +250,19 @@ export function OrderBookPage() {
                 )}
 
                 <BookIssueList
-                  key={`list-${selected.id}`}
+                  key={`list-${selectedKey}`}
                   {...editorProps}
                   flywheelRunning={flywheelRunning}
                   prereqReasoner={prereqReasoner}
                 />
-                <MoreSettings key={`settings-${selected.id}`} {...editorProps} />
+                <MoreSettings key={`settings-${selectedKey}`} {...editorProps} />
               </>
             )}
           </section>
 
           {selected && editorProps && addOpen && (
             <div
-              key={`add-${selected.id}`}
+              key={`add-${selectedKey}`}
               ref={scrollIntoPlace}
               className="min-w-0 @[900px]/orders:col-start-1 @[900px]/orders:row-start-2 @[1280px]/orders:col-start-3 @[1280px]/orders:row-span-2 @[1280px]/orders:row-start-1"
             >

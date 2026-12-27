@@ -535,7 +535,9 @@ export async function postOrderPayload(
       ? await nextBookId(stateRoot, name, (deps.now ?? (() => new Date()))())
       : requireString(body['id'], 'id');
     const settings = body['settings'] === undefined ? undefined : settingsPatch(body['settings']);
-    return enrichedBook(await createBook(stateRoot, { id, name, settings }), deps, undefined, projectKey);
+    const book = await createBook(stateRoot, { id, name, settings });
+    orderBooksOverview.bookCreated(stateRoot);
+    return enrichedBook(book, deps, undefined, projectKey);
   });
 }
 
@@ -863,7 +865,6 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
     '/api/orders',
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      // PAN-7687: `all=1` lists the books of every project from what the server knows.
       if (wantsAllProjects(request)) return resultResponse(yield* Effect.promise(() => routeResult(() => orderBooksOverview.read(readScope(request, deps)))));
       return resultResponse(yield* Effect.promise(() => getOrdersPayload(deps, projectParam(request), readScope(request, deps))));
     })),

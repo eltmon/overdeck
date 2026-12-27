@@ -158,6 +158,17 @@ describe('order books of all projects', () => {
     expect(deps.readBooks).toHaveBeenCalledTimes(4);
   });
 
+  it('shows the first book of a project at once when this server made it', async () => {
+    const fixture = twoProjects();
+    const { overview } = overviewOf(fixture);
+    await overview.read(null);
+
+    fixture.books.set('/p/three/.pan', [book('first', 'draft', [])]);
+    overview.bookCreated('/p/three/.pan');
+
+    expect((await overview.read(null)).books.map(({ name }) => name)).toContain('first');
+  });
+
   it('answers within the limit while a project is still being read', async () => {
     const fixture = twoProjects();
     let finish: (books: OrderBook[]) => void = () => {};

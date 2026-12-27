@@ -24,7 +24,7 @@ function book(id: string, overrides: Partial<OrderBookView> = {}, issueCount = 2
 }
 
 function renderList(books: OrderBookView[]) {
-  return render(<BookList books={books} selectedId={null} onSelect={vi.fn()} onCreate={vi.fn(async () => {})} creating={false} onCreatingChange={vi.fn()} />);
+  return render(<BookList books={books} selectedKey={null} onSelect={vi.fn()} onCreate={vi.fn(async () => {})} creating={false} onCreatingChange={vi.fn()} />);
 }
 
 describe('BookList', () => {
