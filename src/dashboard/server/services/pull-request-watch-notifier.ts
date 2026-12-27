@@ -99,7 +99,8 @@ function baselineUnchanged(watch: PullRequestWatch, wake: WatchWakeResult): bool
   );
 }
 
-function keyString(watch: Pick<PullRequestWatch, 'host' | 'repository' | 'number'>): string {
+/** How the snapshots given to `notifyPullRequestWatches` are keyed. */
+export function keyString(watch: Pick<PullRequestWatch, 'host' | 'repository' | 'number'>): string {
   return `${watch.host}/${watch.repository}#${watch.number}`;
 }
 
