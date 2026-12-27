@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7457",
+  "created": "2026-12-27T01:59:45.912Z",
+  "updated": "2026-12-27T01:59:45.912Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "native-memory-list": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7457",
+      "claimedAt": "2026-12-27T01:59:45.912Z"
+    }
+  }
+}
