@@ -4,17 +4,17 @@
     "created": "2026-12-27T07:40:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7429: Codex: messages that failed on an expired sign-in are not resumed after signing in again",
-    "updated": "2026-12-27T07:40:43.648Z"
+    "updated": "2026-12-27T07:41:06.497Z"
   },
   "plan": {
     "id": "pan-7429",
     "title": "Codex: messages that failed on an expired sign-in are not resumed after signing in again",
-    "status": "proposed",
+    "status": "running",
     "uid": "1aa9b032-461c-4ddc-abe9-0d3c8442e05c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T07:40:00.000Z",
-    "updated": "2026-12-27T07:40:43.648Z",
+    "updated": "2026-12-27T07:41:06.497Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7429",
@@ -530,5 +530,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
