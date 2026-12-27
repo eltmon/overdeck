@@ -46,6 +46,8 @@ import { resetDataModeForTests, setDataModeState } from '../../../../lib/network
 import { currentNetworkLane, networkCall as throughTheDoor, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { IssueDataService } from '../issue-data-service.js';
+import { KeptIssueRows } from '../kept-issue-rows.js';
+import { issueRowsInMemory, putOldEntry } from './issue-rows-fixture.js';
 
 const START = Date.UTC(2026, 11, 25, 12, 0);
 const MINUTE = 60_000;
@@ -56,8 +58,11 @@ const offline = () => Object.assign(new TypeError('fetch failed'), { cause: { co
 /** `cache.db`, in memory, so a second service is a restart. */
 function memoryCache() {
   const rows = new Map<string, { data: unknown; etag?: string; lastFetchedAt: string }>();
-  return {
+  const { db, rows: issueRows } = issueRowsInMemory();
+  const cache = {
     rows,
+    db,
+    issueRows,
     getBackoffMs: () => 0,
     getSuspensionMs: () => 0,
     getRateLimit: () => null,
@@ -66,8 +71,9 @@ function memoryCache() {
     getEtag: (tracker: string, key: string) => rows.get(`${tracker}|${key}`)?.etag,
     getStale: (tracker: string, key: string) => structuredClone(rows.get(`${tracker}|${key}`)) ?? null,
     set: (tracker: string, key: string, data: unknown, options: { etag?: string } = {}) => { rows.set(`${tracker}|${key}`, { data, etag: options.etag, lastFetchedAt: iso(Date.now()) }); },
-    invalidate: (tracker: string) => { for (const key of rows.keys()) if (key.startsWith(`${tracker}|`)) rows.delete(key); },
+    invalidate: (tracker: string) => { for (const key of rows.keys()) if (key.startsWith(`${tracker}|`)) rows.delete(key); if (tracker === 'github') cache.issueRows.clear(); },
   };
+  return cache;
 }
 
 /** GitHub: the issues of each repository, answered with ETags. */
@@ -110,6 +116,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
 
   const useRepos = (...names: string[]) => mocks.config.mockReturnValue({ token: 't', repos: names.map((repo) => ({ owner: 'o', repo, prefix: repo.toUpperCase() })) });
   const start = async () => {
+    cache.issueRows = new KeptIssueRows(cache.db); // a restart reads them again
     const service = new IssueDataService(cache as never);
     services.push(service);
     const inner = service as unknown as Record<string, () => unknown>;
@@ -255,6 +262,61 @@ describe('IssueDataService polling (PAN-7396)', () => {
       expect(asked().length).toBeGreaterThan(0);
       expect(asked().every(([from]) => from === 'all')).toBe(true);
       expect(statuses(second)).toEqual({ 'A-1': true, 'A-2': false, 'A-3': true, 'A-4': false });
+    });
+
+    it('a changed issue writes its own row and nothing else (PAN-7559)', async () => {
+      useRepos('a');
+      const state = localState(new Map([['o/a', iso(START - HOUR)]]));
+      github.issues.set('a', Array.from({ length: 50 }, (_, i) => ({ number: i + 1, state: i % 2 ? 'closed' as const : 'open' as const, updated_at: iso(START - HOUR) })));
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      cache.db.exec(`CREATE TABLE writes (id TEXT);
+        CREATE TRIGGER put_new AFTER INSERT ON issue_rows BEGIN INSERT INTO writes VALUES (new.id); END;
+        CREATE TRIGGER put_again AFTER UPDATE ON issue_rows BEGIN INSERT INTO writes VALUES (new.id); END;
+        CREATE TRIGGER gone AFTER DELETE ON issue_rows BEGIN INSERT INTO writes VALUES (old.id); END;`);
+      const set = vi.spyOn(cache, 'set');
+      github.issues.get('a')![2] = { number: 3, state: 'open', updated_at: iso(START + MINUTE) };
+      state.tell('o/a', START + MINUTE);
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(cache.db.prepare('SELECT id FROM writes').all()).toEqual([{ id: 'github-o-a-3' }]);
+      expect(new Set(set.mock.calls.filter(([tracker]) => tracker === 'github').map(([, key]) => key))).toEqual(new Set(['issue-polls', 'issue-cursors']));
+    });
+
+    it('shows the issues an older version saved without a request, and asks only for what changed (PAN-7559)', async () => {
+      const state = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      github.issues.get('a')!.push({ number: 5, state: 'closed', updated_at: iso(START - 2 * HOUR) });
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      first.stop();
+      const lists = ['o/a', 'o/b'].flatMap((repository) => (['open', 'closed'] as const).map((from) => ({ key: `github:${from}:${repository}`, list: cache.issueRows.list(repository, from)! })));
+      cache.issueRows.clear();
+      for (const { key, list } of lists) putOldEntry(cache.db, key, list.data, list.etag, list.lastFetchedAt);
+      putOldEntry(cache.db, 'issues', lists.flatMap(({ list }) => list.data));
+
+      github.requests = [];
+      const second = await start();
+      expect(ids(second)).toEqual(['A-1', 'A-5', 'B-2']);
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(github.requests).toEqual([]);
+      for (const repository of ['a', 'b']) {
+        github.issues.get(repository)!.push({ number: 8, state: 'open', updated_at: iso(Date.now()) });
+        state.tell(`o/${repository}`, Date.now());
+      }
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(github.requests.every((request) => request.state === 'all')).toBe(true);
+      expect(cache.db.prepare('SELECT cache_key FROM api_cache').all()).toEqual([]);
+      second.stop();
+      expect(ids(await start())).toEqual(['A-1', 'A-5', 'A-8', 'B-2', 'B-8']);
+    });
+
+    it('keeps no issue over a restart once they were dropped (PAN-7559)', async () => {
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      github.error = offline;
+      await first.invalidateTracker('github', { drop: true });
+      first.stop();
+      expect(ids(await start())).toEqual([]);
     });
 
     it('misses no closed issue when the link drops between the two full reads', async () => {

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { computeTaskCounts, IssueDataService, shouldRefreshPlanningStateForIssue } from '../issue-data-service.js';
+import { issueRowsInMemory } from './issue-rows-fixture.js';
 import { issueStateGaps, resetIssueStatesKnownForTests } from '../issue-states-known.js';
 import type { XBriefDocument } from '../../../../lib/xbrief/types.js';
 import { mergeConfigs } from '../../../../lib/config-yaml.js';
@@ -210,6 +211,7 @@ describe('IssueDataService GitHub closed issue window', () => {
       updateRateLimit: vi.fn(),
       set: vi.fn(),
       getStale: vi.fn(() => null),
+      issueRows: issueRowsInMemory().rows,
     };
   }
 
@@ -298,6 +300,7 @@ describe('IssueDataService sub-issue counts (PAN-6922 WI-2 epic-progress-wire.ac
       updateRateLimit: vi.fn(),
       set: vi.fn(),
       getStale: vi.fn(() => null),
+      issueRows: issueRowsInMemory().rows,
     };
   }
 
@@ -332,7 +335,7 @@ describe('IssueDataService sub-issue counts (PAN-6922 WI-2 epic-progress-wire.ac
 
     await (service as any).readGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'PAN');
 
-    const [, , formatted] = cache.set.mock.calls[0];
+    const formatted = cache.issueRows.list('eltmon/overdeck', 'open')!.data;
     expect(formatted[0]).toMatchObject({ identifier: 'PAN-1', subIssues: { total: 7, completed: 7 } });
     expect(formatted[1]).not.toHaveProperty('subIssues');
   });
