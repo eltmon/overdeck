@@ -3,14 +3,15 @@ import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GitHubStartReport } from '@overdeck/contracts';
+import type { GitHubLooks, GitHubStartReport } from '@overdeck/contracts';
 
 import { START_WINDOW_MS } from '../budget.js';
-import { answerDeaconBudget, finishServerStart, serverGitHubBudget, serverStartReport, startServerGitHubBudget } from '../budget-link.js';
+import { answerDeaconBudget, finishServerStart, serverGitHubBudget, serverHourReport, serverStartReport, startServerGitHubBudget } from '../budget-link.js';
 import { appendLedgerEntry, type LedgerEntryInput } from '../ledger.js';
-import { readLastStart, START_RECORDS_KEPT, startRecordsPath, writeStartRecord } from '../start-record.js';
+import { GAPS_END_MS, hourRecordsPath, readLastHour, readLastStart, START_RECORDS_KEPT, startRecordsPath, writeStartRecord } from '../start-record.js';
 
 const START = Date.parse('2026-12-26T16:10:00Z');
+const MINUTE = 60_000;
 const report = (startedAt: number): GitHubStartReport => ({
   startedAt, endedAt: startedAt + START_WINDOW_MS, limit: 20, enforced: false, automatic: 1, work: 0, writes: 0, deliberate: 0,
   connections: 1, refused: 0, outsideDoor: 0, otherCommands: 0, estimated: false, callers: [],
@@ -66,7 +67,7 @@ describe('the start of the server', () => {
     }
   };
 
-  it('writes one line when it is 5 minutes old, with the gh commands of other processes', async () => {
+  it('writes one line when its 5 minutes and the gaps in them are over, with the gh commands of other processes', async () => {
     const line = (overrides: Partial<LedgerEntryInput>): LedgerEntryInput => ({
       ts: new Date(START + 60_000).toISOString(), kind: 'call', caller: 'agent', pool: 'user', bucket: 'rest', cost: 1, estimated: false, outcome: 'ok', op: 'pr view', ...overrides,
     });
@@ -84,7 +85,7 @@ describe('the start of the server', () => {
 
     vi.advanceTimersByTime(START_WINDOW_MS - 1);
     expect(serverStartReport()).toMatchObject({ endedAt: null, otherCommands: null, automatic: 2, work: 2, writes: 2 });
-    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(1 + GAPS_END_MS);
     await finishServerStart();
     send('1-4', 'write');
     await finishServerStart();
@@ -97,6 +98,10 @@ describe('the start of the server', () => {
         { caller: 'close-out', from: 'deacon', automatic: 2, work: 0, writes: 0, deliberate: 0, connections: 1, refused: 0 },
         { caller: 'close-out', from: 'server', automatic: 0, work: 2, writes: 2, deliberate: 2, connections: 3, refused: 0 },
       ],
+      looks: {
+        startedAt: START, endedAt: START + START_WINDOW_MS, wanted: 2, made: 2, refused: 0, longestGapMs: 0, longestGapCaller: null,
+        callers: [{ caller: 'close-out', from: 'deacon', wanted: 2, refused: 0, longestGapMs: 0 }],
+      },
     }]);
     expect(serverStartReport()).toEqual(written[0]);
   });
@@ -108,6 +113,25 @@ describe('the start of the server', () => {
     vi.advanceTimersByTime(START_WINDOW_MS);
     await finishServerStart();
     expect(await lines()).toEqual([expect.objectContaining({ startedAt: START, endedAt: START + 90_000, automatic: 0, writes: 2 })]);
+  });
+
+  it('leaves a line for each hour, and the last one covers what was left (PAN-7648)', async () => {
+    const hours = async () => (await readFile(hourRecordsPath(), 'utf-8')).trimEnd().split('\n').map((line) => JSON.parse(line) as GitHubLooks);
+    expect(serverHourReport()).toBeNull();
+    vi.advanceTimersByTime(START_WINDOW_MS);
+    send('1-1', 'background');
+    expect(serverHourReport()).toMatchObject({ endedAt: null, wanted: 2 });
+    vi.advanceTimersByTime(65 * MINUTE);
+    send('1-2', 'background');
+    // The last full hour, not the running one.
+    expect(serverHourReport()).toMatchObject({ startedAt: START + START_WINDOW_MS, endedAt: START + 65 * MINUTE, wanted: 2 });
+    vi.advanceTimersByTime(60 * MINUTE);
+    await finishServerStart();
+    expect((await hours()).map(({ startedAt, endedAt, wanted }) => [(startedAt - START) / MINUTE, (endedAt! - START) / MINUTE, wanted])).toEqual([[5, 65, 2], [65, 125, 2], [125, 130, 0]]);
+    expect(await lines()).toHaveLength(1);
+
+    await appendFile(hourRecordsPath(), '{"startedAt": 2}\nbroken');
+    expect(readLastHour()).toMatchObject({ startedAt: START + 125 * MINUTE });
   });
 
   it('does not fail the shutdown when the line cannot be written', async () => {

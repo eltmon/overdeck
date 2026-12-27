@@ -29,13 +29,14 @@ import {
   type GitHubQuotaRefusalRecord,
   type GitHubQuotaSample,
   type GitHubQuotaUnattributed,
+  type GitHubLooks,
   type GitHubStartReport,
 } from '@overdeck/contracts';
 
 import { readGitHubEvents, type GitHubEventRecord } from '../../lib/github-quota/event-record.js';
 import { aggregateLedger, readLedgerWindow } from '../../lib/github-quota/ledger.js';
 import { readActivePause } from '../../lib/github-quota/pause-gate.js';
-import { readLastStart } from '../../lib/github-quota/start-record.js';
+import { readLastHour, readLastStart } from '../../lib/github-quota/start-record.js';
 import { refreshStaleRateLimits } from '../../lib/github-quota/sampler.js';
 import { readAppMissingRepos, type AppMissingRepo } from '../../lib/github-quota/repo-notes.js';
 import { readSkippedProjects, type SkippedProjectRecord } from '../../lib/github-quota/skipped-projects.js';
@@ -55,6 +56,8 @@ import { listInstallsForOperator, resolvePostHogReadConfig, type RemoteInstall }
 export interface GitHubQuotaReport {
   /** PAN-7438: the last start of the dashboard that is over; null when none is recorded. */
   lastStart: GitHubStartReport | null;
+  /** PAN-7648: the looks of the last hour that is over; null when none is recorded. */
+  lastHour: GitHubLooks | null;
   /** PAN-7501: the work of the last 24 hours by kind, the dearest first. */
   events: GitHubEventUsage[];
   callers: GitHubQuotaCallerUsage[];
@@ -97,6 +100,7 @@ export function collectGitHubQuotaReport(nowMs: number = Date.now()): GitHubQuot
   const aggregate = aggregateLedger(entries);
   return {
     lastStart: readLastStart(),
+    lastHour: readLastHour(),
     events: eventUsage(readGitHubEvents(nowMs - EVENTS_SHOWN_MS)),
     callers: callerUsage(aggregate),
     unattributed: unattributedPoints(aggregate, entries),
@@ -168,6 +172,26 @@ function printEvents(events: readonly GitHubEventUsage[]): void {
   console.log('');
 }
 
+/** PAN-7648: the four numbers of a start or of an hour, and by caller where one had to wait. */
+function printLooks({ wanted, made, refused, longestGapMs, longestGapCaller, callers }: GitHubLooks, enforced: boolean): void {
+  const gap = longestGapCaller === null ? 'none' : `${Math.round(longestGapMs / 1_000)} s (${longestGapCaller})`;
+  const line = `  looks: ${wanted} wanted, ${made} made, ${refused} refused, longest gap ${gap}`;
+  console.log(longestGapMs > 60_000 ? chalk.yellow(line) : line);
+  if (refused === 0) return;
+  if (!enforced) console.log(chalk.dim('  the limit only counts: every look went out, and these numbers say what it would have done'));
+  for (const row of callers.filter((one) => one.refused > 0)) {
+    console.log(`  ${row.caller.padEnd(22)}${row.from.padEnd(9)}${String(row.wanted).padStart(6)} wanted${String(row.refused).padStart(6)} refused${String(Math.round(row.longestGapMs / 1_000)).padStart(6)} s`);
+  }
+}
+
+function printLastHour(hour: GitHubLooks | null, enforced: boolean): void {
+  if (hour === null) return;
+  console.log(chalk.bold('Last hour of looks'));
+  console.log(`  ${new Date(hour.startedAt).toLocaleString()} to ${new Date(hour.endedAt ?? hour.startedAt).toLocaleTimeString()}`);
+  printLooks(hour, enforced);
+  console.log('');
+}
+
 function printLastStart(start: GitHubStartReport | null): void {
   console.log(chalk.bold('Last start'));
   if (start === null) {
@@ -176,7 +200,8 @@ function printLastStart(start: GitHubStartReport | null): void {
   }
   console.log(`  ${new Date(start.startedAt).toLocaleString()}, the first ${startLength(start)}: ${startCounts(start)}, ${start.connections} connections`);
   console.log(`  ${start.deliberate} more for what you or an agent did`);
-  if (start.refused > 0) console.log(`  the limit ${start.enforced ? 'refused' : 'only reports: it would have refused'} ${start.refused} looks`);
+  if (start.looks) printLooks(start.looks, start.enforced);
+  else if (start.refused > 0) console.log(`  the limit ${start.enforced ? 'refused' : 'only reports: it would have refused'} ${start.refused} looks`);
   if (start.outsideDoor > 0) console.log(chalk.yellow(`  ${start.outsideDoor} requests did not pass Overdeck's network door`));
   if (start.otherCommands) console.log(chalk.dim(`  other processes (agents, pan) ran ${start.otherCommands} gh commands meanwhile`));
   if (start.estimated) console.log(chalk.dim('  a gh command did not say how many requests it sent; it counts as one'));
@@ -243,6 +268,7 @@ function printReport(report: GitHubQuotaReport): void {
   console.log(chalk.bold('\nGitHub API quota (this machine)\n'));
 
   printLastStart(report.lastStart);
+  printLastHour(report.lastHour, report.lastStart?.enforced === true);
   printEvents(report.events);
 
   console.log(chalk.bold('Callers, last hour'));
