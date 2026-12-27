@@ -1,0 +1,72 @@
+{
+  "version": "1",
+  "issueId": "PAN-7570",
+  "created": "2026-12-27T10:30:35Z",
+  "updated": "2026-12-27T10:30:35Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The budget decides, not the reader: only it knows whether a place is free, and so nothing is tried twice.",
+      "recordedAt": "2026-12-27T10:30:35Z"
+    },
+    {
+      "id": "D2",
+      "summary": "All requests of the reader follow this rule, also the first read of a pull request, because the reader sends the same ones without a wait.",
+      "recordedAt": "2026-12-27T10:30:35Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "With the limit on, a wait takes places from other looks.",
+      "mitigation": "It did so before #7558 as well, and it goes out without a place when there is none."
+    }
+  ],
+  "items": {
+    "waited-for": {
+      "status": "pending"
+    },
+    "waited-for.ac1": {
+      "status": "pending"
+    },
+    "waited-for.ac2": {
+      "status": "pending"
+    },
+    "waited-for.ac3": {
+      "status": "pending"
+    },
+    "waited-for.ac4": {
+      "status": "pending"
+    },
+    "reader": {
+      "status": "pending"
+    },
+    "reader.ac1": {
+      "status": "pending"
+    },
+    "reader.ac2": {
+      "status": "pending"
+    },
+    "lists": {
+      "status": "pending"
+    },
+    "lists.ac1": {
+      "status": "pending"
+    },
+    "lists.ac2": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
