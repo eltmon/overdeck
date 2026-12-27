@@ -28,6 +28,7 @@ import {
   type ShipRowStatus,
   type WorkAgentRecord,
 } from '../../lib/pipeline-state';
+import { mergedWords } from '../../lib/mergedWords';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { useVirtualList } from '../../lib/useVirtualList';
@@ -164,9 +165,9 @@ function MetricIcon({ label }: { label: string }) {
   return <span aria-hidden="true">{label}</span>;
 }
 
-const SHIP_BADGE: Record<ShipRowStatus, 'READY TO MERGE' | 'MERGED · NEEDS CLOSE-OUT' | 'CLOSED'> = {
+const SHIP_BADGE: Record<ShipRowStatus, 'READY TO MERGE' | 'MERGED' | 'CLOSED'> = {
   'ready-to-merge': 'READY TO MERGE',
-  'needs-close-out': 'MERGED · NEEDS CLOSE-OUT',
+  merged: 'MERGED',
   closed: 'CLOSED',
 };
 
@@ -175,7 +176,7 @@ const SHIP_BADGE: Record<ShipRowStatus, 'READY TO MERGE' | 'MERGED · NEEDS CLOS
  * row (`isBlockedFromMerge` / `isOpenMergeRequest`) into the ship group for
  * display, even though `getPipelineIssuePhase` would never put it there.
  * `shipRowStatus` has no way to know the row is unmerged and falls through
- * to its 'needs-close-out' default, asserting a merge that has not happened
+ * to its 'merged' default, asserting a merge that has not happened
  * — so these forced rows get the review verb (or a blocked verb) instead.
  */
 function shipFilterForcedBadge(derived: DerivedIssueState | undefined, reviewerLive: boolean): 'MERGE BLOCKED' | 'CI BLOCKED' | ReviewPhaseVerb {
@@ -184,12 +185,26 @@ function shipFilterForcedBadge(derived: DerivedIssueState | undefined, reviewerL
   return reviewPhaseVerb(derived, reviewerLive);
 }
 
-function verbBadgeForPhase(phase: PipelineIssuePhase, issue: Issue, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts) {
+/** PAN-7452: the badge of a merged issue, and what happens next to it when that is known. */
+function MergedBadge({ closeOut, now }: { closeOut: DerivedIssueState['closeOut']; now: Date }) {
+  const { next, title, needsYou } = mergedWords(closeOut, now.getTime());
+  return (
+    <span className="inline-flex max-w-full items-center gap-[8px]" title={title}>
+      <VerbBadge variant={SHIP_BADGE.merged} />
+      {next && (
+        <span className={`max-w-[260px] truncate text-[11px] leading-[1.35] ${needsYou ? 'text-state-needs-you' : 'text-muted-foreground'}`}>{next}</span>
+      )}
+    </span>
+  );
+}
+
+function verbBadgeForPhase(phase: PipelineIssuePhase, issue: Issue, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts, now: Date) {
   if (phase === 'ship') {
     if (isBlockedFromMerge(derived) || isOpenMergeRequest(derived)) {
       return <VerbBadge variant={shipFilterForcedBadge(derived, reviewerLive)} />;
     }
-    return <VerbBadge variant={SHIP_BADGE[shipRowStatus(derived, issue)]} />;
+    const status = shipRowStatus(derived, issue);
+    return status === 'merged' ? <MergedBadge closeOut={derived?.closeOut} now={now} /> : <VerbBadge variant={SHIP_BADGE[status]} />;
   }
   if (phase === 'review') return <VerbBadge variant={reviewPhaseVerb(derived, reviewerLive)} />;
   if (phase === 'work' || phase === 'plan') return <VerbBadge variant={agentPhaseVerb(phase, agentFacts)} />;
@@ -234,7 +249,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
   const agentFacts: AgentPhaseFacts = { activity, workAgent, planComplete: issue.planningComplete === true, released: hasReleasedLabel(issue) };
   // PAN-1234: override the phase verb with INPUT when the agent has an actual
   // pending operator question (hasActualPendingQuestion covers count/prompt).
-  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, issue, derived, reviewerLive, agentFacts);
+  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, issue, derived, reviewerLive, agentFacts, now);
 
   return (
     <IssueRow

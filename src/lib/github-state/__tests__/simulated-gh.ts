@@ -23,8 +23,7 @@ export class SimulatedGh {
       const call: GhCall = { at: Date.now(), args, repository: args[args.indexOf('--repo') + 1] ?? null, answered: false };
       this.calls.push(call);
       if (this.github.down) throw Object.assign(new Error('Command failed: gh'), { stderr: 'error connecting to api.github.com\ncheck your internet connection' });
-      const answer = this.#answer(args);
-      const stdout = answer === '' ? '' : JSON.stringify(answer);
+      const stdout = this.answer(args);
       call.answered = true;
       return { stdout, stderr: '' };
     })
@@ -55,6 +54,12 @@ export class SimulatedGh {
 
   count(from = 0): number {
     return this.calls.filter((call) => call.at >= from).length;
+  }
+
+  /** What `gh <args>` prints, without the door and uncounted, for a test that has the real door above it (PAN-7438). */
+  answer(args: string[]): string {
+    const answer = this.#answer(args);
+    return answer === '' ? '' : JSON.stringify(answer);
   }
 
   #answer(args: string[]): unknown {

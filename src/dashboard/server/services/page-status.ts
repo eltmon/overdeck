@@ -68,9 +68,9 @@ export function ttsControlChangeKey({ speaking: _, daemon, ...rest }: { speaking
   return { ...rest, daemon: shown };
 }
 
-/** These move with every read of GitHub, and the page shows none of them. */
-export function networkChangeKey({ outages, gitHub, ...rest }: NetworkStatus): unknown {
-  return { ...rest, outages: outages.map(({ host, since }) => ({ host, since })), gitHub: gitHub && { lastPulseAt: gitHub.lastPulseAt, failure: gitHub.failure } };
+/** These move with every read of GitHub. The page shows none of them but the numbers of the start, and those are news when it is over. */
+export function networkChangeKey({ outages, gitHub, gitHubStart, ...rest }: NetworkStatus): unknown {
+  return { ...rest, gitHubStart: gitHubStart && { startedAt: gitHubStart.startedAt, isOver: gitHubStart.endedAt !== null }, outages: outages.map(({ host, since }) => ({ host, since })), gitHub: gitHub && { lastPulseAt: gitHub.lastPulseAt, failure: gitHub.failure } };
 }
 
 /** After an announcement, or a change of the sound control, the daemon is asked every second for this long. */

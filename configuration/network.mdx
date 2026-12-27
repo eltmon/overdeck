@@ -49,6 +49,16 @@ Something Overdeck could not read is shown as not known. It is never shown as cl
 
 A merge, a review verdict and closing an issue always ask GitHub first. Without a connection they do not happen.
 
+## GitHub requests at a start
+
+Overdeck counts what it asks GitHub in the first 5 minutes after it starts. **Settings → Network** shows the last start:
+
+> Last start, 16:00: 452 automatic requests to GitHub in 5 minutes (goal: at most 20), over 178 connections. 12 more were for what you or an agent did.
+
+Open **By part of Overdeck** to see which part sent them. In a terminal, `pan doctor` shows the same number in the row "GitHub requests at start", and `pan doctor github-quota` lists it by part.
+
+The goal is a goal: Overdeck counts, and does not hold back a request because of it.
+
 ## After a restart
 
 A restart does not repeat daily and timed checks. Updates of agent programs, the sync of your memory and the vault, and the polls of Linear, Rally and Jira run when they are due, and until then Overdeck shows what they last found. A check that became due while Overdeck was off runs once, shortly after the start. Programs whose last update failed for a lasting reason are checked again 2 minutes after a start, so a repair followed by a restart is noticed. Changing the key of a tracker makes the next start read it at once.

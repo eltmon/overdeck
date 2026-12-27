@@ -36,6 +36,7 @@ function makeDeps() {
   return {
     readSettings: async () => ({ auto: true, delayMinutes: 60 }),
     listCandidates: async () => [...held, ...fresh].map((issueId) => ({ issueId, labels: ['verifying-on-main'], updatedAt: updatedAt.get(issueId) ?? 'u1' })),
+    noteOutlook: vi.fn(),
     issuePause: () => 'unpaused' as const,
     changeMark: vi.fn((candidate: { issueId: string; updatedAt?: string }) => (marks === 'known' ? { updatedAt: candidate.updatedAt!, pullRequests: naming.get(candidate.issueId) ?? [] } : marks)),
     kept: new KeptAnswers<KeptCloseOut>('close-out', { path: join(dir, 'kept.json'), now: () => now }),
@@ -86,6 +87,30 @@ describe('the close-out after a restart', () => {
     now += AUTO_CLOSE_OUT_RETRY_MS + AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
     await run(deps);
     expect(readIssues(deps)).toEqual([]);
+  });
+
+  it('knows again what holds an issue, without a read (PAN-7452)', async () => {
+    await firstLife();
+    const deps = makeDeps();
+    deps.listCandidates = async () => [{ issueId: 'PAN-100', labels: ['verifying-on-main'], updatedAt: 'u1' }];
+    await run(deps);
+    expect(readIssues(deps)).toEqual([]);
+    expect(deps.noteOutlook.mock.calls).toEqual([['PAN-100', expect.objectContaining({
+      status: 'held', reason: 'no merged pull request finishes it', details: expect.stringContaining('#1 merged without closing it'), needsYou: true,
+    })]]);
+  });
+
+  it('leaves an issue unknown whose kept reason has no outlook yet, and does not read it early (PAN-7452)', async () => {
+    const deps = makeDeps();
+    deps.listCandidates = async () => [{ issueId: 'PAN-100', labels: ['verifying-on-main'], updatedAt: 'u1' }];
+    deps.kept.set('wait:PAN-100', 'u1', { wait: 'waits', pullRequests: ['#1 merged u1'] });
+    await run(deps);
+    expect(readIssues(deps)).toEqual([]);
+    expect(deps.noteOutlook).not.toHaveBeenCalled();
+    now += KEPT_WAIT_MAX_MS;
+    await run(deps);
+    expect(readIssues(deps)).toEqual(['PAN-100']);
+    expect(deps.noteOutlook).toHaveBeenCalledTimes(1);
   });
 
   it('reads only the issue that changed', async () => {

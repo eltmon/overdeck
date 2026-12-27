@@ -24,6 +24,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import type { KnownIssueState } from '../../../lib/cloister/issue-state-index.js';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
+import { addCloseOut } from './close-out-state.js';
 import { beginFullRead, NOT_A_FULL_READ } from './issue-states-known.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
@@ -1014,7 +1015,7 @@ export class IssueDataService {
       const key = keyOf.get(projectPath)!;
       read.started(key);
       try {
-        const states = await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs });
+        const states = await addCloseOut(await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()), readStoredMergedPrs }), issues);
         for (const [issueId, state] of states) {
           if ((this.derivedWrittenRun.get(issueId) ?? 0) > run) continue;
           this.derivedWrittenRun.set(issueId, run);

@@ -232,10 +232,10 @@ test.describe('PAN-6349 ship row words', () => {
     await expect(readyRow).toContainText('Ready to merge');
 
     const mergedRow = page.locator('[data-component="feature-item"][data-issue-id="PAN-99602"]');
-    await expect(mergedRow).toContainText('Merged · needs close-out');
+    await expect(mergedRow).toContainText('Merged');
 
     const limboRow = page.locator('[data-component="feature-item"][data-issue-id="PAN-99603"]');
-    await expect(limboRow).toContainText('Merged · needs close-out');
+    await expect(limboRow).toContainText('Merged');
 
     await page.screenshot({ path: `${SCREENSHOTS_DIR}/project-tree.png`, fullPage: true });
   });

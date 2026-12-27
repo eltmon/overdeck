@@ -483,7 +483,8 @@ before the SPA fallback).
 **Not migrated:**
 
 - `events.payload.projectKey` rows: append-only history; the CI read model
-  they feed is rebuilt from REST at boot.
+  they feed starts empty and is restored from the kept file or read from
+  GitHub, both under the current key.
 - Observation JSONL lines keep their old `projectId`: they are append-only and
   `observation_index.byte_offset` points into them. No reader chooses a memory
   home or a search row's project from a line's `projectId`, so the old value

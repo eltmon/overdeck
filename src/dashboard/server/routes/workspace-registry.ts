@@ -49,7 +49,7 @@ import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js'
 import { cachedIssueTitle } from '../services/cached-issue-title.js';
 import { wakePageStatus } from '../services/page-status-wake.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
-import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { withDeliberateLane } from '../../../lib/network/network-call.js';
 
 /**
  * PAN-3917 FR-6: the pipeline badge is the derived issue state, not five
@@ -661,7 +661,7 @@ const getWorkspaceRegistryGitRoute = HttpRouter.add(
     // `refresh`: the operator asked, so also in low-data mode (PAN-7396). `1`, from an older page, is an ordinary read.
     const asked = new URL(request.url, 'http://localhost').searchParams.get('fetch') === 'refresh';
     const read = () => readGitState(workspace.path, asked);
-    const git = yield* Effect.promise(() => (asked ? withNetworkLane('foreground', read) : read()));
+    const git = yield* Effect.promise(() => (asked ? withDeliberateLane(read) : read()));
     return jsonResponse({ git });
   })),
 );

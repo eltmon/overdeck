@@ -3,21 +3,32 @@
  * (`lib/kept-answers.ts`), and when its timed work last ran (PAN-7440). A peer
  * shares the home and must not write the files.
  */
+import { keepMissingWorkflows } from '../../../lib/ci/project-ci-github.js';
 import { KeptAnswers } from '../../../lib/kept-answers.js';
 import { keepPullRequestAnswers } from '../../../lib/cloister/pr-facts-preview.js';
 import { keepFinishedPullRequests } from '../../../lib/overdeck/pr-listing-local.js';
-import { keepMembershipAnswers } from '../../../lib/pipeline-membership-local.js';
+import { keepMembershipAnswers, type MembershipRepository } from '../../../lib/pipeline-membership-local.js';
+import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
+import { getIssuePrefix, listProjectsSync } from '../../../lib/projects.js';
 import { setKeptStarts } from './kept-starts.js';
 import { keepWatchedCi } from './red-main-watch.js';
 
 let ci: KeptAnswers<unknown> | null = null;
+
+/** The repositories a pipeline gather may ask GitHub about: it refuses a project without an issue prefix. */
+function membershipRepositories(): MembershipRepository[] {
+  return listProjectsSync().flatMap(({ config }) => (config.github_repo && getIssuePrefix(config)
+    ? [{ repository: config.github_repo, issues: tryResolveProjectTrackerType(config) === 'github' }]
+    : []));
+}
 
 /** Before anything reads GitHub. */
 export function startKeptAnswers(options: { isPeerDashboard: boolean }): void {
   if (options.isPeerDashboard) return;
   ci = new KeptAnswers('ci');
   keepWatchedCi(ci);
-  keepMembershipAnswers(new KeptAnswers('membership'));
+  keepMissingWorkflows(ci);
+  keepMembershipAnswers(new KeptAnswers('membership'), membershipRepositories);
   setKeptStarts(new KeptAnswers('starts'));
   const pullRequests = new KeptAnswers<unknown>('pull-requests');
   keepPullRequestAnswers(pullRequests);
