@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { channel, subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { chmodSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { Socket } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { setTimeout as realPause } from 'node:timers/promises';
@@ -27,6 +27,8 @@ import { SimulatedGitHub, type SimulatedPr } from '../../src/lib/github-state/__
 import { answerQuery, type GraphqlObject } from './github-start-graphql.js';
 import { currentProcess, modulesOnTheirWay, separateModules } from './github-start-modules.js';
 
+const realFetch = globalThis.fetch;
+
 type WireCount = typeof import('../../src/lib/network/wire-count.js');
 
 export const MINUTE = 60_000;
@@ -34,6 +36,9 @@ const DAY = 24 * 60 * MINUTE;
 const STUCK_AFTER_MS = 30_000;
 const DASHBOARD = 'http://127.0.0.1:3011';
 const GITHUB = 'https://api.github.com';
+/** The server's local door (PAN-7439), and the header that says here whose call a request is. The server drops it. */
+const LOCAL_DOOR = 'http://overdeck-github';
+const ASKED_BY = 'x-overdeck-simulated';
 const FIRST = 'acme/r1';
 const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
 /** Letters only: an issue id with a digit in its prefix is none. The first repository has `STA-<n>`. */
@@ -58,6 +63,8 @@ export interface ReceivedRequest {
   what: string;
   /** The call it belongs to; null when it passed no door. */
   call: BudgetCall | null;
+  /** The server sent it for another process. */
+  forwarded: boolean;
 }
 
 interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
@@ -71,6 +78,8 @@ const processName = () => (currentProcess()?.name ?? null) as ProcessName | null
 
 /** The requests of `gh` are found by the process that sent them, those of `fetch` by the tally around it. */
 type Sender = { tally: WireTally | null; from: ProcessName | null };
+/** `asker`: who asked the server to send it. */
+type Received = { what: string; sender: Sender; asker?: Sender };
 
 export class StartWorld {
   readonly github = new SimulatedGitHub();
@@ -83,12 +92,15 @@ export class StartWorld {
   readonly home: string;
   readonly repositories: string;
 
-  #received: Array<{ what: string; sender: Sender }> = [];
+  #received: Received[] = [];
   readonly #callOf = new Map<WireTally, BudgetCall>();
   readonly #tally = new AsyncLocalStorage<WireTally>();
   readonly #children = new Map<ChildProcess, Sender>();
   readonly #undo: Array<() => void> = [];
   #fetches = 0;
+  readonly #asked: Sender[] = [];
+  readonly #asker = new AsyncLocalStorage<Sender | undefined>();
+  #atLocalDoor = 0;
   #idleSince = -Infinity;
   #answers = 0;
   #server: Server | null = null;
@@ -108,6 +120,7 @@ export class StartWorld {
     this.#writeHome();
     await this.#installPrograms();
     this.#watchChildren();
+    this.#watchLocalDoor();
     this.#refuseOtherHosts();
     this.#keepContextInTimers();
     this.#undo.push(separateModules());
@@ -141,7 +154,13 @@ export class StartWorld {
 
   /** What GitHub received since the last time this was asked. */
   takeReceived(): ReceivedRequest[] {
-    const received = this.#received.map(({ what, sender }) => ({ what, from: sender.from, call: (sender.tally && this.#callOf.get(sender.tally)) ?? null }));
+    const callOf = ({ tally }: Sender) => (tally && this.#callOf.get(tally)) ?? null;
+    // The server sends its own calls and those of others: without a call of its own it is the asker's.
+    const received = this.#received.map(({ what, sender, asker }) => {
+      const forwarded = asker !== undefined && callOf(sender) === null;
+      const by = forwarded ? asker : sender;
+      return { what, from: by.from, call: callOf(by), forwarded };
+    });
     this.#received = [];
     return received;
   }
@@ -166,9 +185,9 @@ export class StartWorld {
       // A wait that never ends would only show as a timeout, so it says what it waits for.
       if (performance.now() - since > STUCK_AFTER_MS) { // wall-clock-ok: names what hangs; the verdict is the hang
         const children = [...this.#children.keys()].map((child) => child.spawnargs.join(' ').slice(0, 200));
-        throw new Error(`the start does not come to rest: ${this.#fetches} fetches, ${load()} calls in the door, children: ${children.join(' | ') || 'none'}, ${modulesOnTheirWay()} modules, ${pendingFileWork()} file requests`);
+        throw new Error(`the start does not come to rest: ${this.#fetches} fetches, ${this.#atLocalDoor} at the local door, ${load()} calls in the door, children: ${children.join(' | ') || 'none'}, ${modulesOnTheirWay()} modules, ${pendingFileWork()} file requests`);
       }
-      quiet = this.#fetches + this.#children.size + load() + modulesOnTheirWay() + pendingFileWork() === 0 ? quiet + 1 : 0;
+      quiet = this.#fetches + this.#atLocalDoor + this.#children.size + load() + modulesOnTheirWay() + pendingFileWork() === 0 ? quiet + 1 : 0;
     }
   }
 
@@ -352,6 +371,7 @@ export class StartWorld {
   // ─── fetch ────────────────────────────────────────────────────────────────
 
   readonly #fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
+    if (typeof input === 'string' && input.startsWith(`${LOCAL_DOOR}/`)) return this.#askLocalDoor(input, init);
     const request = new Request(input, init);
     const url = new URL(request.url);
     init.signal?.throwIfAborted();
@@ -366,13 +386,35 @@ export class StartWorld {
       const body = request.method === 'GET' ? '' : await request.text();
       this.#publish(url, request.method);
       const what = body.includes('"query"') ? `POST graphql ${body.replace(/\\n|\s+/g, ' ').slice(0, 160)}` : `${request.method} ${url.pathname}${url.search}`;
-      this.#received.push({ what, sender: { tally: this.#tally.getStore() ?? null, from: processName() } });
+      this.#received.push({ what, sender: { tally: this.#tally.getStore() ?? null, from: processName() }, asker: this.#asker.getStore() });
       return this.#answerFetch(request, url, body);
     } finally {
       this.#fetches -= 1;
       this.#idleSince = Date.now();
     }
   };
+
+  /** Over the real socket to the real server. */
+  async #askLocalDoor(url: string, init: RequestInit): Promise<Response> {
+    const headers = new Headers(init.headers);
+    headers.set(ASKED_BY, String(this.#asked.push({ tally: this.#tally.getStore() ?? null, from: processName() }) - 1));
+    this.#atLocalDoor += 1;
+    try {
+      return await realFetch(url, { ...init, headers });
+    } finally {
+      this.#atLocalDoor -= 1;
+    }
+  }
+
+  /** What the server does for a request of its local door knows who asked. */
+  #watchLocalDoor(): void {
+    const onRequest = (message: unknown) => {
+      const { request } = message as { request: IncomingMessage };
+      this.#asker.enterWith(this.#asked[Number(request.headers[ASKED_BY] ?? NaN)]);
+    };
+    subscribe('http.server.request.start', onRequest);
+    this.#undo.push(() => { unsubscribe('http.server.request.start', onRequest); });
+  }
 
   /** As undici does: one message for each request, and one for each connection that is opened. A free one is used again for 4 seconds. */
   #publish(url: URL, method: string): void {
@@ -713,6 +755,10 @@ export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<
     onMessage: (next) => { listener = next; },
   });
   budget.setGitHubBudgetDoor(world.watchDoor(budget.gitHubBudgetDoor()!));
+  const { askServerForLooks, useLocalGitHubDoor } = await import('../../src/lib/github-quota/local-door-client.js');
+  const closeLocalDoor = useLocalGitHubDoor('deacon');
+  (await import('../../src/lib/github-quota/run-gh.js')).answerGhApiReadsInProcess();
+  (await import('../../src/lib/cloister/pr-facts-preview.js')).setPullRequestLooks(askServerForLooks);
   const { startRemoteGitHubLocalState } = await import('../../src/lib/github-state/remote-local-state.js');
   const stopLocalState = startRemoteGitHubLocalState({ dashboardUrl: DASHBOARD, token: 'simulated' });
   const { flushKeptAnswers, KeptAnswers } = await import('../../src/lib/kept-answers.js');
@@ -727,6 +773,7 @@ export async function startDeacon(world: StartWorld, server: Awaited<ReturnType<
       stopLocalState();
       await flushKeptAnswers();
       budget.setGitHubBudgetDoor(null);
+      await closeLocalDoor();
       closeOverdeckDatabase();
     },
   };
