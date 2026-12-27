@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7670",
   "created": "2026-12-27T23:09:13.328Z",
-  "updated": "2026-12-27T23:11:03.615Z",
+  "updated": "2026-12-27T23:11:04.227Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "sender-truth.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T23:11:03.615Z"
+    },
+    "matching-rules": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7670",
+      "claimedAt": "2026-12-27T23:11:04.227Z"
     }
   }
 }
