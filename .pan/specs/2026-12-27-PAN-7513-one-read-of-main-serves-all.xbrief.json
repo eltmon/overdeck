@@ -1,0 +1,237 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T03:43:19Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7513: One read of main's newest CI runs serves the board, the red-main watch and the refill"
+  },
+  "plan": {
+    "id": "pan-7513",
+    "title": "One read of main's newest CI runs serves the board, the red-main watch and the refill",
+    "status": "running",
+    "uid": "2c863144-27c6-4a65-9bd3-20cdf66da4bd",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T03:43:19Z",
+    "updated": "2026-12-27T03:43:19Z",
+    "references": [
+      {
+        "uri": "pan-75137513",
+        "label": "PAN-7513",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75137436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "readBranchRuns, readMainCiState and resolveCiHead read the same list, the newest push runs of ci.yml on the default branch, with 20, 30 and 1 rows. One push or one finished run wakes all three. Measured on 2026-12-26 from 20:31 to 22:50: 116 reads of this list, 52 of them within 30 seconds of another one.",
+      "Proposal": "A new module reads the list once with 30 rows and shares it. A caller gets the last read when it began less than 30 seconds ago, after the last event of the branch, and holds the run of the commit that the event named. Otherwise the caller reads, and its answer serves the next one.",
+      "NonGoals": "- A merge reads the list live, as today, and never takes a shared answer that began before it asked.\n- What each of the three decides from the list does not change, nor when it looks.\n- The read of all runs of one commit (project-ci-fill.ts) and the read of the branch stay as they are.\n- Other branches than the default one are read as before.\n- No new store, setting, flag or environment variable, and no change in src/lib/network or src/lib/github-quota."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "one-list",
+        "title": "One module reads the list and shares it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T03:43:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7513",
+          "files_scope": [
+            "src/lib/ci/main-runs.ts",
+            "src/lib/ci/__tests__/main-runs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/ci/__tests__/main-runs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/ci/main-runs.ts is new. newestPushRuns(repo, branch, options) reads 30 rows and shares the answer by the rule of the proposal. mainRunsMoved(repo, branch, sha) notes an event. It counts events and reads in their order, as src/lib/cloister/reads-after-events.ts of PAN-7509 does, and uses that class. A failed read is not shared."
+        },
+        "items": [
+          {
+            "id": "one-list.ac1",
+            "title": "Given three callers that ask within seconds, when nothing moved, then one request is sent and all get the same rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-list.ac2",
+            "title": "Given an event of the branch after a read began, when somebody asks, then the list is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-list.ac3",
+            "title": "Given an event for a commit whose run the list does not hold yet, when somebody asks again, then the list is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-list.ac4",
+            "title": "Given a caller that asks live, when a read began before it asked, then the list is read for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-list.ac5",
+            "title": "Given a read that failed or is older than 30 seconds, when somebody asks, then the list is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "three-readers",
+        "title": "The three readers take it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T03:43:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7513",
+          "files_scope": [
+            "src/lib/ci/red-main.ts",
+            "src/lib/ci/project-ci-github.ts",
+            "src/dashboard/server/services/github-wait/ci-reader.ts",
+            "src/dashboard/server/services/red-main.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/__tests__/main-runs-shared.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/main-runs-shared.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/ci/red-main.ts (readMainCiState), src/lib/ci/project-ci-github.ts (resolveCiHead) and services/github-wait/ci-reader.ts (readBranchRuns, for the default branch) ask newestPushRuns. The state reader keeps its conditional request and hands its answer on. services/red-main.ts asks live for a merge. The sinks recordSuite and recordPush in services/github-state-service.ts call mainRunsMoved."
+        },
+        "items": [
+          {
+            "id": "three-readers.ac1",
+            "title": "Given a push whose run ends, when the state reader, the red-main watch and the webhook ask for it, then the list is read once and each decides what it decided before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "three-readers.ac2",
+            "title": "Given a merge right after the watch looked, when it asks whether main is red, then the list is read live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "three-readers.ac3",
+            "title": "Given a repository without ci.yml, when the three ask, then each acts on the missing workflow as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "three-readers.ac4",
+            "title": "Given an answer that GitHub says did not change, when the state reader asked conditionally, then the CI record is confirmed as today and nothing empty is shared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs name the one reader",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T03:43:19Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7513",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "scripts/github-start-ceilings.txt",
+            "changelog.d/pan-7513.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md, the part about the CI of the default branch. The row changed/ci-repair in scripts/github-start-ceilings.txt goes down to what is measured. A changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the runs of main, then the one reader and its rule are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-list",
+        "to": "three-readers",
+        "type": "blocks"
+      },
+      {
+        "from": "three-readers",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}
