@@ -1,0 +1,550 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T09:44:24.862Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7562: An issue that a conversation is building shows \"Stalled: no agent\"",
+    "updated": "2026-12-27T09:51:30.849Z"
+  },
+  "plan": {
+    "id": "pan-7562",
+    "title": "An issue that a conversation is building shows \"Stalled: no agent\"",
+    "status": "proposed",
+    "uid": "6d4325bd-c3e3-42e7-b2d6-5e354bf4d0cb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T09:44:24.862Z",
+    "updated": "2026-12-27T09:51:30.849Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7562",
+        "label": "PAN-7562",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "pipeline",
+      "conversations"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks for the same words on Home, Work, the left list and the issue page. One evidence reader and one word resolver feed small edits in many files; sibling issues would ship surfaces that contradict each other.",
+      "canonicalFilename": "2026-12-27-PAN-7562-an-issue-that-a-conversation-is-building-shows-stalled-no-agent.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "An issue that a conversation builds shows \"Stalled: no agent\" at once, because only conversations linked to that issue count and an issue without an agent has no known activity time.",
+      "Proposal": "Conversation rows carry the issues they worked on, and one resolver turns that plus the conversation's live state into \"Building\", \"Waiting\" or \"Stalled ... since\" on every surface.",
+      "NonGoals": "- No change to the texts of issues in review, ready to merge, merged or closed.\n- No change to the 24-hour and 14-day limits of Stalled.\n- No lane row or left-list row for an issue that has none today: until it has a feature branch, a workspace or a linked conversation, it stays a backlog row.\n- No change to who may start, pick up or merge an issue: the Flywheel, the Deacon and the derived issue state do not read the builder.\n- No automatic relinking of a conversation to the issue it builds.\n- No change to the \"who worked on it\" list of the issue page.\n- No transcript read, no request to GitHub, no new poll and no new stored state.\n- No commit evidence for projects with commit_trailers: false; there the pull request and the link count.\n- No guess from the text of a message about who builds an issue."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The evidence travels on the shared conversation rows, not on the issue rows or the derived issue state.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "A message that names an issue is not evidence on its own, although the issue lists it as a source; signed commits, pull requests and the issue link are.",
+        "rationale": "PRD D-5: replayed over live data, 16 of 53 such messages were about work of somebody else, and the issue page itself uses the message only after the commits named the author."
+      },
+      {
+        "summary": "A conversation has moved on when its newest evidence belongs to another issue.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "A live agent of the issue's own wins over a conversation, and review, ready and merged rows keep their texts.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "Stalled keeps its 24-hour and 14-day limits, now counted from the newest commit as well.",
+        "rationale": "PRD D-9. The issue says \"nothing for a while\" and names no new limit."
+      },
+      {
+        "summary": "A backlog issue that an idle conversation is only linked to stays in the backlog.",
+        "rationale": "PRD WI-2: talking about an issue is not work on it."
+      },
+      {
+        "summary": "An issue without a row today gets none before its first feature branch, workspace or link.",
+        "rationale": "All surfaces share this gap and it closes within minutes; the reported fault is a wrong row, not a missing one."
+      },
+      {
+        "summary": "One plan with a size justification instead of sibling issues.",
+        "rationale": "The issue asks for the same words everywhere; surfaces shipped apart would contradict each other."
+      }
+    ],
+    "items": [
+      {
+        "id": "worked-issues",
+        "title": "Conversation rows name the issues they worked on",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:44:24.862Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7562",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/worked-issues.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/lib/overdeck/__tests__/worked-issues.test.ts",
+            "src/lib/overdeck/__tests__/conversation-list-triage.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/worked-issues.test.ts src/lib/overdeck/__tests__/conversation-list-triage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "worked-issues.test.ts and conversation-list-triage.test.ts pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "lanes-builder",
+            "left-list-words",
+            "issue-page-words"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7562.md: read signed commits, pull requests and the issue link per live conversation, and put them on the conversation rows."
+        },
+        "items": [
+          {
+            "id": "worked-issues.ac1",
+            "title": "Given a live conversation linked to PAN-2 that signed a commit on the local, unpushed branch pan-1-next, when the conversation list is read, then its row returns workedIssues with PAN-1 first (by \"commits\", the time of the commit) and PAN-2 after it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worked-issues.ac2",
+            "title": "Given a branch whose tip is an unsigned merge commit, when the list is read, then the row returns the time of the newest signed commit below the merge.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worked-issues.ac3",
+            "title": "Given the Flywheel conversation, a pull request link that only came from a checked-out branch, or a message that names an issue, when the list is read, then none of them returns an entry in workedIssues.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worked-issues.ac4",
+            "title": "Given no branch moved between two reads, when the list is read a second time, then it starts no git process for the evidence, and neither read opens a transcript or sends a request to GitHub for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worked-issues.ac5",
+            "title": "Given a clone that git cannot read, when the list is read, then it still returns every row, with the evidence from pull requests and the issue link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lanes-builder",
+        "title": "Home and Work say which conversation builds an issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:44:24.862Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7562",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueBuilders.ts",
+            "src/dashboard/frontend/src/lib/issueBuilders.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/issueStanding.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/rowStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/list/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/useProjectBacklog.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/rowStatus.test.ts",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogIssuePanel.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/whyNotRunning.ts",
+            "src/dashboard/frontend/src/components/backlog/page/__tests__/whyNotRunning.test.ts",
+            "features/mission-control.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/__tests__/liveShapes.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/issueBuilders.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts src/dashboard/frontend/src/components/backlog/list/__tests__/IssueRow.test.tsx src/dashboard/frontend/src/components/backlog/list/__tests__/rowStatus.test.ts src/dashboard/frontend/src/components/backlog/page/__tests__/whyNotRunning.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the nine named test files pass",
+            "typecheck exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "stalled-since",
+            "left-list-words",
+            "issue-page-words"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7562.md: resolve one builder per issue from the shared conversation list and show it in the lane rows, with a link."
+        },
+        "items": [
+          {
+            "id": "lanes-builder.ac1",
+            "title": "Given a working conversation whose newest evidence is the issue, when Home or Work renders, then the issue shows in the Building lane as \"Building: <title>\" and the title is a link to /conv/<row id> whose click does not open the issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lanes-builder.ac2",
+            "title": "Given the conversation is idle or asks something, or its newest evidence is another issue, when the lanes render, then the row shows \"Waiting: <title>\" in the Building lane without the live dot, never in Stalled, and its hover text names the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lanes-builder.ac3",
+            "title": "Given a live agent of the issue's own beside a live conversation, when the lanes render, then the row preserves today's text with the agent's model and items.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lanes-builder.ac4",
+            "title": "Given the conversation ended, or its machine is offline, when the lanes render, then the row names no conversation and follows the rules for an issue nobody works on.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lanes-builder.ac5",
+            "title": "Given the conversation list or the session trees have not answered yet, when the lanes render, then no row shows \"Stalled\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stalled-since",
+        "title": "Stalled says since when nobody works on the issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T09:44:24.862Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7562",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/feature-branch-cache.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/issueStanding.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "features/mission-control.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts tests/unit/lib/overdeck/derived-issue-state-batch.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pipeline-helpers.test.ts and derived-issue-state-batch.test.ts pass",
+            "typecheck exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7562.md: count the time of the branch's newest commit as activity and show the date in the Stalled row."
+        },
+        "items": [
+          {
+            "id": "stalled-since.ac1",
+            "title": "Given a started issue with no agent, no live conversation and a newest commit from Dec 25, when the lanes render on Dec 27, then the row shows \"Stalled: no agent since Dec 25\"; a commit from another year shows \"Dec 25, 2025\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stalled-since.ac2",
+            "title": "Given the same issue with a newest commit from an hour ago, when the lanes render, then the row shows \"Building: no agent working\", not \"Stalled\", and its age column shows the time since that commit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stalled-since.ac3",
+            "title": "Given a feature branch ahead of main, when the issue's derived state is read, then branch.committedAt returns the commit time of the branch tip from the existing single branch listing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stalled-since.ac4",
+            "title": "Given an issue with an open pull request that a conversation built and no known activity time, when that conversation has ended and the lanes render, then the issue shows in the In review lane with its pull request, not in Stalled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stalled-since.ac5",
+            "title": "Given a reader opens the Lanes and Rows entries of features/mission-control.mdx, then they show the texts \"Building: <conversation>\", \"Waiting: <conversation>\" and \"Stalled: no agent since <date>\" and state when each appears.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "left-list-words",
+        "title": "The left list uses the same words",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T09:44:24.862Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7562",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureMetaWords.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx",
+            "src/dashboard/frontend/src/components/frame/IssuesSection.tsx",
+            "src/dashboard/frontend/src/lib/issueListFacts.ts",
+            "src/dashboard/frontend/src/lib/issueListFacts.test.ts",
+            "features/mission-control.mdx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.linkedConversation.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.firstReads.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.restingReads.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/IssuesSection.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts src/dashboard/frontend/src/lib/issueListFacts.test.ts src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.linkedConversation.test.tsx src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.firstReads.test.tsx src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.restingReads.test.tsx src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx src/dashboard/frontend/src/components/frame/__tests__/IssuesSection.test.tsx",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the nine named test files pass",
+            "typecheck exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7562.md: show the standing on the collapsed row, the state badge, the dot and the Working filter."
+        },
+        "items": [
+          {
+            "id": "left-list-words.ac1",
+            "title": "Given an issue whose lane row shows \"Building: <title>\", \"Waiting: <title>\" or \"Stalled: no agent since <date>\", when the left list renders, then its collapsed row shows the same text in place of the stage word.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-list-words.ac2",
+            "title": "Given a conversation that builds the issue but is linked to another one, when the row is expanded, then it shows a link to that conversation once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-list-words.ac3",
+            "title": "Given a conversation works on the issue now, when the left list renders, then the issue's dot shows working and the Working filter includes the issue; a waiting conversation does neither.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-list-words.ac4",
+            "title": "Given a live agent of its own, when the row renders, then the stage word, the model and the \"Working\" badge stay as they are today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-page-words",
+        "title": "The issue page uses the same words",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T09:44:24.862Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7562",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/useIssueStanding.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-7562.md",
+            "src/dashboard/frontend/src/components/issue-view/IssueTitleRow.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.render.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.test.tsx src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts src/dashboard/frontend/src/components/issue-view/IssueTitleRow.test.tsx src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.render.test.tsx src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7562.md: show the standing in the header badge, with a link, and in the headline."
+        },
+        "items": [
+          {
+            "id": "issue-page-words.ac1",
+            "title": "Given a conversation builds the issue, when the issue page renders, then the state badge shows \"Building: <title>\" with the title as a link to the conversation, and the headline shows the same words.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-words.ac2",
+            "title": "Given the conversation waits or moved on, when the issue page renders, then badge and headline show \"Waiting: <title>\" and the next step names the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-words.ac3",
+            "title": "Given nobody works on the issue and its lane is Stalled, when the issue page renders, then the badge shows \"Stalled: no agent since <date>\" in place of \"Unmerged commits\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-words.ac4",
+            "title": "Given a live agent of its own, or an issue in review, ready or merged, when the issue page renders, then badge and headline preserve today's texts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-words.ac5",
+            "title": "Given a reader opens docs/ISSUE-VIEW.md, then its State badge entry states when the badge shows Building, Waiting or Stalled and that all surfaces take these words from issueStanding.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "worked-issues",
+        "to": "lanes-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "lanes-builder",
+        "to": "stalled-since",
+        "type": "blocks"
+      },
+      {
+        "from": "stalled-since",
+        "to": "left-list-words",
+        "type": "blocks"
+      },
+      {
+        "from": "left-list-words",
+        "to": "issue-page-words",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
