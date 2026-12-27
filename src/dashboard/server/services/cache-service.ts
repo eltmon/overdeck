@@ -16,6 +16,7 @@ import {
   type SqliteDatabase,
   type SqliteStatement,
 } from '../../../lib/database/driver.js';
+import { KeptIssueRows } from './kept-issue-rows.js';
 
 const OVERDECK_HOME = process.env.OVERDECK_HOME || join(homedir(), '.overdeck');
 const CACHE_DB_PATH = join(OVERDECK_HOME, 'cache.db');
@@ -69,6 +70,8 @@ export interface CacheEntry {
 
 export class CacheService {
   private db: SqliteDatabase;
+  /** The GitHub issues, one row each (PAN-7559). */
+  readonly issueRows: KeptIssueRows;
   /** Hot statements, prepared once after the schema exists (PAN-6436). */
   private readonly stmts: Record<'selectEntry' | 'upsertEntry' | 'selectEtag' | 'upsertRateLimit' | 'selectRateLimit', SqliteStatement>;
   private l1: Map<string, L1Entry> = new Map();
@@ -82,6 +85,7 @@ export class CacheService {
     applyConnectionPragmas(this.db, { foreignKeys: false, cacheSizeKiB: 16_000, mmapSizeBytes: 0 });
     console.log(`[boot-timing] cache.db opened (WAL replay) at +${Math.round(performance.now() - t0)}ms`);
     this.createSchema();
+    this.issueRows = new KeptIssueRows(this.db);
     this.stmts = {
       selectEntry: this.db.prepare(`
         SELECT data, etag, last_modified, last_fetched_at, last_updated_at, ttl_seconds
@@ -305,6 +309,7 @@ export class CacheService {
 
     // L2
     this.db.prepare('DELETE FROM api_cache WHERE tracker = ?').run(tracker);
+    if (tracker === 'github') this.issueRows.clear();
   }
 
   /**
