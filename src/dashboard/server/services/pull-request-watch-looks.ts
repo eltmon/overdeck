@@ -4,7 +4,7 @@
  *
  * A look compares all of them at once. It reads only the local state, so it
  * costs no request; the last check before "checks passed" is the one read of
- * GitHub it may cause, and only while somebody was not told yet. That one waits until the visible checks stayed passed for
+ * GitHub it may cause, and only for a commit that not all were told about. That one waits until the visible checks stayed passed for
  * a moment, and is made once a minute at most for each pull request. A watch whose pull request the local state does not hold
  * is left to the minute sweep (`pull-request-sync-service.ts`).
  *
@@ -103,15 +103,18 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
    * Whether the last check of this pull request is made now. If not, its snapshot says what this look can tell about it:
    * nothing while the checks passed only just, because a stored `pending` would hide that they had failed before.
    */
-  const isAskedNow = (id: string, told: boolean, sha: Passed['sha'], snapshots: Map<string, WatchedPullRequestSnapshot>, now: number): boolean => {
+  const isAskedNow = (id: string, toldHead: string | null, sha: Passed['sha'], snapshots: Map<string, WatchedPullRequestSnapshot>, now: number): boolean => {
     const snapshot = snapshots.get(id);
     const last = passed.get(id);
     if (snapshot?.state !== 'open' || snapshot.checks !== 'green') {
       if (last) last.since = null;
       return false;
     }
-    // Nobody waits for a message (PAN-7641). What the checks say next is stored, and then nobody counts as told.
-    if (told) return false;
+    // All were told about this commit (PAN-7641). Unconfirmed, for one who began to watch meanwhile.
+    if (toldHead !== null && toldHead === sha) {
+      snapshots.set(id, { ...snapshot, checks: 'pending', unconfirmed: true });
+      return false;
+    }
     const since = last && last.sha === sha ? last.since ?? now : now;
     const askedAt = last?.askedAt ?? -Infinity;
     passed.set(id, { sha, since, askedAt });
@@ -150,7 +153,7 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
       snapshots.set(keyString(key), snapshot);
       rows.set(keyString(key), row);
     }
-    const asked = keys.filter((key) => isAskedNow(keyString(key), key.told, rows.get(keyString(key))?.headRefOid, snapshots, now));
+    const asked = keys.filter((key) => isAskedNow(keyString(key), key.toldHead, rows.get(keyString(key))?.headRefOid, snapshots, now));
     if (asked.length > 0) {
       const green = new Set<string>();
       const noteAskedAt = (at: number) => asked.forEach((key) => { passed.get(keyString(key))!.askedAt = at; });

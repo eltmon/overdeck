@@ -1002,7 +1002,7 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
   it('asks for the last check before the message as somebody who waits, and never once everybody was told (PAN-7561, PAN-7641)', async () => {
     conversation('feature/unrelated');
     await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
-    prRows = [pr(99, 'some-other-branch')];
+    prRows = [pr(99, 'some-other-branch', { headRefOid: 'sha-a' })];
     const seen: boolean[] = [];
     const readPullRequest = vi.fn(async () => null);
     const deps = { ...watchDeps(), listKeys: listWatchedPullRequestKeys, confirmChecks: async (_key: unknown, _row: unknown, snapshot: never) => { seen.push(isDeliberate()); return { ...snapshot as object, checks: 'green' } as never; } };
@@ -1011,6 +1011,12 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     await runPullRequestSyncOnce(T0 + 60_000, readPullRequest, undefined, deps);
     expect(deliverToAgent).toHaveBeenCalledTimes(1);
     expect(seen).toEqual([true]);
+    // Told holds for one commit (PAN-7643). Nobody waits for the next one, so it is a look, once.
+    prRows = [pr(99, 'some-other-branch', { headRefOid: 'sha-b' })];
+    await runPullRequestSyncOnce(T0 + 120_000, readPullRequest, undefined, deps);
+    await runPullRequestSyncOnce(T0 + 180_000, readPullRequest, undefined, deps);
+    expect(seen).toEqual([true, false]);
+    expect(deliverToAgent).toHaveBeenCalledTimes(1);
   });
 
   it('a slow confirmation of one watched PR does not hold back another PR\'s notice (PAN-6867)', async () => {

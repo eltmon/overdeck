@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "issueId": "PAN-7643",
+  "created": "2026-12-27T18:44:22Z",
+  "updated": "2026-12-27T18:58:51.415Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T18:58Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T18:58:51.415Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The commit is kept in the stored baseline, not in memory: else each start would confirm every told watch again, which is what #7641 repaired.",
+      "recordedAt": "2026-12-27T18:44:22Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The confirmation of a new commit for a told watch is a look and not asked for: nobody waits for a pass he was told already. The start test of #7464 sees it as a cause when it happens in a start.",
+      "recordedAt": "2026-12-27T18:44:22Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A watch is asked about for ever because the commit is never stored.",
+      "mitigation": "A confirmed pass stores it also without a message, and a test starts twice."
+    }
+  ],
+  "items": {
+    "commit": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "commit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "commit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "commit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "commit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "commit.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "joins": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "joins.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "joins.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T18:52:16.003Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T18:58:51Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7643\n\n# Review — PAN-7643\n## Verdict: CHANGES REQUESTED — \"checks failed\" for a run without a job is sent again about once a minute while the repository is active, so AC1 (\"hears once\") is not met\n## Context\n- Run ID: agent-pan-7643-review-195fce87\n- Manifest: `.pan/review/agent-pan-7643-review-195fce87/context.json`\n- Branch / workspace: `feature/pan-7643`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7643` (PR #7645)\n- HEAD reviewed: 195fce87cd32153665448056e5de7324f6332404\n- Base / prior cycle SHA: af6719b826a53ff8ba4164901b9001825218af72 / none\n\n## Blocking Findings\n### [correctness] The failure this change makes audible is told again and again — `src/dashboard/server/services/pull-request-watch-notifier.ts:73`, `src/dashboard/server/services/pull-request-watch-looks.ts:125`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (AC1). The two lines at fault are older than this PR and already do this to a watch that was never told. This PR sends told watches there: on base they hear nothing.\n- Trigger and changed-code connection:\n  1. A watch was told about commit A. Commit B comes with one finished check, and its run ends as `startup_failure`. `toldHead` differs from B, so `isAskedNow` now lets the last check run. It answers `red`, \"checks failed (was green)\" is sent, and `red` is stored.\n  2. Any change in the same repository within the next minute wakes a look, because `subscribeTo` listens per repository. The visible checks still pass, and the last check is less than 60 s old. So `isAskedNow` sets `{ checks: 'pending', unconfirmed: true }`.\n  3. `watchWake` ignores an unconfirmed `pending` only when the stored state is `green`. With `red` stored it saves `pending`.\n  4. The next last check answers `red` again, `last.checks` is `pending`, and the message goes out again. Then it starts over at 2.\n- Expected / observed / impact: AC1 says that the conversation hears once that the checks failed. It hears so about once a minute until somebody pushes, while anything happens in the repository. Each message wakes the agent and costs a turn. The changed pull request need not be the watched one.\n- Evidence: runtime reproduction with the real state service, confirmer, looks and notifier under fake timers (`probe/probe.test.ts`, output `probe/out.txt` and `probe/out-1.txt`):\n  - head, told watch, no later event: 1 message.\n  - head, told watch, one edit of the same PR 20 s after the push: 3 messages.\n  - head, told watch, one edit of ANOTHER PR per minute for 10 minutes: 12 messages, \"checks failed (was green)\" and then 11 times \"checks failed (was pending)\".\n  - base, told watch, same 10 edits: 0 messages. Base, never-told watch: 12 messages.\n  - The new test \"is confirmed once: a run that failed without a job is told\" passes because no event follows the failure.\n  - Limit: not observed on real GitHub. The trigger itself (a run that fails without a job, and no running check seen) is rare, but it is exactly the case this issue is about.\n- Fix: an unconfirmed `pending` must not replace a stored `red` either. The smallest change is in `watchWake`: keep `last.checks` when `seen.unconfirmed` and it is `green` or `red`. \"checks passed (was red)\" then still works, and a check that really runs is not `unconfirmed`, so it still stores `pending`. Two things to settle with it:\n  - \"reaches a second watcher who was not told, and not the first one\" expects `pending` for a watcher stored as `red`, and must change.\n  - If commit C fails the same way right after B, `red` to `red` sends nothing. If that should be told, keep the commit of a told failure too.\n  - Add a test with an event within the minute after the failure, for the watched PR and for another one.\n\n## Non-blocking Findings\n### [requirements] The plan says `toldHead` replaces `told`; the code keeps both\n- Severity: ? No change needed. `told` decides only whether the question is a look or asked for, and the code comment says so.\n\n### [performance] A red answer is asked about again for as long as the visible checks pass\n- Severity: ? Pre-existing. The look retries each minute, and the confirmer's back-off limits it: 7 reads in 15 minutes in the probe. Bounded.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| `pull-request-sync-service.ts` | Reviewed: `runWatchPass`, `confirmWatchedChecks`, the early return, `asAsked` against a look, the budget cut-off. |\n| `pull-request-watch-looks.ts` | Reviewed: `isAskedNow`, `passed`, settle and retry timers, subscriptions. Blocking finding. |\n| `pull-request-watch-notifier.ts` | Reviewed: `watchWake`, `baselineUnchanged`, `listWatchedPullRequestKeys`. Different or missing commits of several watchers give `toldHead: null` in any order. Blocking finding. |\n| `src/lib/overdeck/pull-request-watches.ts` | Reviewed: `headSha` is optional, so an old file still loads. The watch route stores none, so a new watch is confirmed once. |\n| `pull-request-sync-service.test.ts`, `pull-request-watch-looks.test.ts` | Reviewed: both match the default Vitest include. The case above is missing. |\n| `docs/EXTERNAL-EVENT-STREAM.md`, `docs/GITHUB-STATE.md` | Reviewed: both describe the rule for each commit correctly. |\n| `changelog.d/pan-7643.md` | Reviewed: format valid, names the case. |\n| `.pan/specs/…`, `.pan/continues/…` | Read for requirements; no runtime effect. |\n\n- **Correctness:** traced from the store through look or sweep, confirmer and notifier, with restart, old file, cut-off, unread answer, second watcher and new commit.\n- **Security:** no new input, route, credential or dependency. `headSha` comes from GitHub state and is only compared.\n- **Performance:** one more last check for each new commit of a told watch, as a look. An unchanged commit costs nothing.\n- **Requirements:** no setting, flag or environment variable. The merge gate and the waits do not read `headSha`.\n\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1 A run that failed without a job is told once | **unmet** | Told, but repeated after any repository event: blocking finding |\n| 2 A passed new commit: one question, no message, none after a restart | met | \"is confirmed once, as a look and without a message, also over a restart\" |\n| 3 Same commit: not asked after a start or an edit | met | \"is not made: not after a start, …\" |\n| 4 A watch from before: confirmed once, no message | met | \"a watch from before the commit was stored is confirmed once\" |\n| 5 Cut off: asked again after a minute, nothing twice | met | \"is asked about again after a minute when the answer was cut off …\"; that test ends in a pass, and a failure can repeat as in AC1 |\n| 6 A second watcher during a look hears nothing unconfirmed | met | \"one who begins to watch during a look hears nothing that nobody confirmed\" |\n| 7 The first one still counts as told | met | same test: stored `green`, no message |\n| 8 Both docs | met | `docs/EXTERNAL-EVENT-STREAM.md:161`, `docs/GITHUB-STATE.md:312` |\n| 9 Changelog | met | `changelog.d/pan-7643.md` |\n\n## Verification\n- `npx vitest run` on the looks, sync-service and notifier tests: 101 passed.\n- `npm run lint:effect-diagnostics`: passed, 217 known, none new.\n- ESLint on the four changed source files: clean.\n- Probe: 6 cases on head, then 8 on base and head; results above. Its files are in the gitignored `probe/` folder of this review. No tracked file was changed.\n- CI, looked at during the review: `integrations`, `dist` and `overdeck/test` passed; the test shards and browser jobs were still running and are unverified here.\n- Typecheck: not run here; the verification gate runs it.\n- CodeRabbit: no findings in the manifest.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7643/.pan/review/agent-pan-7643-review-195fce87/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7643 -m \"Fixed review issues\"`"
+    }
+  ]
+}

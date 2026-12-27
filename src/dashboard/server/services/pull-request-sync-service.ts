@@ -471,7 +471,7 @@ const readForSweep = (key: PullRequestKey): Promise<PullRequestRead> => readFoll
 
 /** PAN-4943 WI-5: the watch store's keys and notifier, injected so tests can fake both. */
 export interface WatchPassDeps {
-  listKeys: () => Promise<ReadonlyArray<PullRequestKey & { url: string; told?: boolean }>>;
+  listKeys: () => Promise<ReadonlyArray<PullRequestKey & { url: string; told?: boolean; toldHead?: string | null }>>;
   notify: (snapshots: ReadonlyMap<string, WatchedPullRequestSnapshot>) => Promise<unknown>;
   confirmChecks?: ConfirmChecks;
 }
@@ -482,8 +482,8 @@ const defaultWatchPassDeps: WatchPassDeps = {
 };
 
 /** What a watch is compared with. Null while nobody read the checks of an open PR: that they passed, or run again, is no news to send. */
-export function watchedSnapshot(row: GhPrRow, syncedAt: string): PullRequestSnapshot | null {
-  const snapshot = snapshotFromGhRow(row, syncedAt);
+export function watchedSnapshot(row: GhPrRow, syncedAt: string): WatchedPullRequestSnapshot | null {
+  const snapshot = { ...snapshotFromGhRow(row, syncedAt), headSha: row.headRefOid ?? null };
   if (row.statusCheckRollup !== undefined) return snapshot;
   return snapshot.state === 'open' ? null : { ...snapshot, checks: 'pending' };
 }
@@ -541,7 +541,7 @@ async function runWatchPass(
  */
 export async function confirmWatchedChecks(
   ctx: Pick<SweepContext, 'snapshots' | 'rows'>,
-  keys: ReadonlyArray<PullRequestKey & { told?: boolean }>,
+  keys: ReadonlyArray<PullRequestKey & { told?: boolean; toldHead?: string | null }>,
   confirm: ConfirmChecks,
 ): Promise<void> {
   const confirmed = Promise.all(keys.map(async (key) => {
@@ -549,16 +549,19 @@ export async function confirmWatchedChecks(
     const snapshot = ctx.snapshots.get(id);
     const row = ctx.rows.get(id);
     if (!snapshot || !row) return;
-    // Everybody who watches was told, and it still says so: no message can come of a check (PAN-7641).
-    if (key.told && snapshot.state === 'open' && snapshot.checks === 'green') return;
     // Green from the rows alone is not "checks passed".
-    if (snapshot.state === 'open' && snapshot.checks === 'green') ctx.snapshots.set(id, { ...snapshot, checks: 'pending', unconfirmed: true });
+    if (snapshot.state === 'open' && snapshot.checks === 'green') {
+      ctx.snapshots.set(id, { ...snapshot, checks: 'pending', unconfirmed: true });
+      // Everybody who watches was told about this commit (PAN-7641). Another one can fail without a check to see (PAN-7643).
+      if (key.toldHead && key.toldHead === row.headRefOid) return;
+    }
     // It asks GitHub only when the visible checks pass: the last check before the message. A conversation asked for that
     // message and waits for it, as `pan pr wait` does, so the budget for looks does not hold it (PAN-7561).
-    // The other reads of a watch are looks.
+    // When all were told of an earlier commit nobody waits, and it is a look, as the other reads of a watch.
     let unread = false;
-    const answer = await asAsked(() => confirm(key, row, snapshot, () => { unread = true; }));
-    ctx.snapshots.set(id, unread ? { ...answer, unconfirmed: true } : answer);
+    const ask = () => confirm(key, row, snapshot, () => { unread = true; });
+    const answer = await (key.told ? ask() : asAsked(ask));
+    ctx.snapshots.set(id, { ...answer, headSha: row.headRefOid ?? null, ...(unread ? { unconfirmed: true } : {}) });
   }));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const budget = new Promise<void>((resolve) => { timer = setTimeout(resolve, WATCH_CONFIRM_BUDGET_MS); });

@@ -95,18 +95,18 @@ function check(name: string, conclusion: string | null, { lost = false } = {}): 
 /** The pull request itself changes, and its webhook arrives. */
 function edit({ title = 'PR 42', mergeable = true }: { title?: string; mergeable?: boolean }): void {
   Object.assign(pr, { mergeable, updatedAt: iso() });
-  const pull_request = { number: 42, title, state: 'open', mergeable, updated_at: pr.updatedAt, head: { ref: 'feature/pan-42', sha: HEAD, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
+  const pull_request = { number: 42, title, state: 'open', mergeable, updated_at: pr.updatedAt, head: { ref: 'feature/pan-42', sha: pr.sha, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
   noteGitHubWebhook('pull_request', { action: 'edited', repository: { full_name: 'O/R' }, pull_request });
 }
 const conflict = () => edit({ mergeable: false });
-/** A new commit with one running check. */
-function push(sha: string): void {
-  checks = [{ id: 100, name: 'test', status: 'in_progress', conclusion: null }];
+/** A new commit, with one running check unless others are given. */
+function push(sha: string, itsChecks: SimulatedCheck[] = [{ id: 100, name: 'test', status: 'in_progress', conclusion: null }]): void {
+  checks = itsChecks;
   github.repositories.get('o/r')!.checks[sha] = checks;
   Object.assign(pr, { sha, updatedAt: iso() });
   const pull_request = { number: 42, title: 'PR 42', state: 'open', mergeable: true, updated_at: pr.updatedAt, head: { ref: 'feature/pan-42', sha, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
   noteGitHubWebhook('pull_request', { action: 'synchronize', repository: { full_name: 'O/R' }, pull_request });
-  check('test', null);
+  if (checks[0]!.status !== 'completed') check('test', null);
 }
 
 beforeEach(async () => {
@@ -222,7 +222,7 @@ describe('a change of a watched pull request', () => {
 describe('the last check before "checks passed"', () => {
   /** Whether each last check was asked for. */
   let asked: boolean[];
-  let answer: 'green' | 'pending';
+  let answer: 'green' | 'pending' | 'red';
   const confirmChecks: NonNullable<WatchLookDeps['confirmChecks']> = async (_key, _row, snapshot) => {
     asked.push(isDeliberate());
     return { ...snapshot, checks: answer };
@@ -292,7 +292,7 @@ describe('the last check before "checks passed"', () => {
 
   describe('for a watch that was told (PAN-7641)', () => {
     beforeEach(() => {
-      store.watches = [watch({ checks: 'green' })];
+      store.watches = [watch({ checks: 'green', headSha: HEAD })];
       Object.assign(checks[0]!, { status: 'completed', conclusion: 'success' });
     });
 
@@ -320,6 +320,127 @@ describe('the last check before "checks passed"', () => {
       await pass(2 * WATCH_SLOW_LOOK_MS);
       expect(asked).toEqual([true]);
       expect(told()).toHaveLength(2);
+    });
+
+    describe('and a new commit whose visible checks pass at once (PAN-7643)', () => {
+      const last = () => (store.watches as PullRequestWatch[]).map((one) => one.last);
+      /** An app's check that is done when GitHub tells of the commit. */
+      function pushPassed(sha: string): void {
+        checks = [{ id: 100, name: 'app', status: 'completed', conclusion: 'success' }];
+        github.repositories.get('o/r')!.checks[sha] = checks;
+        noteGitHubWebhook('check_run', { action: 'completed', repository: { full_name: 'O/R' }, check_run: { ...checks[0], head_sha: sha, app: { slug: 'some-app' }, check_suite: { id: 2, head_branch: 'feature/pan-42' } } });
+        push(sha, checks);
+      }
+
+      it('is confirmed once: a run that failed without a job is told', async () => {
+        await startAll({ confirmChecks });
+        answer = 'red';
+        pushPassed('sha-43');
+        await pass(2 * WATCH_SLOW_LOOK_MS);
+        expect(told()).toEqual(['checks failed (was green).']);
+      });
+
+      /** Something happens to another pull request of the repository. */
+      function editAnother(): void {
+        const pull_request = { number: 43, title: `at ${iso()}`, state: 'open', mergeable: true, updated_at: iso(), head: { ref: 'feature/pan-43', sha: 'sha-other', repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
+        noteGitHubWebhook('pull_request', { action: 'edited', repository: { full_name: 'O/R' }, pull_request });
+      }
+
+      it.each([['this pull request', () => edit({ title: `at ${iso()}` })], ['another one', editAnother]])('a failure is told once, whatever happens to %s after it', async (_which, happen) => {
+        await startAll({ confirmChecks });
+        answer = 'red';
+        pushPassed('sha-43');
+        await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
+        for (let event = 0; event < 30; event += 1) {
+          await pass(20 * SECOND);
+          happen();
+        }
+        expect(told()).toEqual(['checks failed (was green).']);
+        expect(last()).toMatchObject([{ checks: 'red', headSha: 'sha-43' }]);
+      });
+
+      it('the next commit that fails the same way is told too, and one that passes as well', async () => {
+        await startAll({ confirmChecks });
+        answer = 'red';
+        for (const sha of ['sha-43', 'sha-44']) {
+          pushPassed(sha);
+          await pass(3 * MINUTE);
+        }
+        expect(told()).toEqual(['checks failed (was green).', 'checks failed (was red).']);
+        answer = 'green';
+        pushPassed('sha-45');
+        await pass(3 * MINUTE);
+        expect(told().at(-1)).toBe('checks passed (was red).');
+        expect(told()).toHaveLength(3);
+      });
+
+      it('is confirmed once, as a look and without a message, also over a restart', async () => {
+        await startAll({ confirmChecks });
+        pushPassed('sha-43');
+        await pass(2 * WATCH_SLOW_LOOK_MS);
+        expect(asked).toEqual([false]);
+        expect(last()).toMatchObject([{ checks: 'green', headSha: 'sha-43' }]);
+        for (const stop of stops.splice(0)) stop();
+        await startAll({ confirmChecks });
+        await pass(2 * WATCH_SLOW_LOOK_MS);
+        expect(asked).toHaveLength(1);
+        expect(told()).toEqual([]);
+      });
+
+      it('is asked about again after a minute when the answer was cut off, and nothing is told twice', async () => {
+        const confirm = vi.fn(async (_key: unknown, _row: unknown, snapshot: never) => (confirm.mock.calls.length === 1 ? new Promise<never>(() => undefined) : snapshot));
+        await startAll({ confirmChecks: confirm });
+        pushPassed('sha-43');
+        await pass(3 * MINUTE);
+        expect(confirm).toHaveBeenCalledTimes(2);
+        expect(last()).toMatchObject([{ checks: 'green', headSha: 'sha-43' }]);
+        expect(told()).toEqual([]);
+      });
+
+      it('is asked about again when GitHub did not answer, and only an answer makes it told', async () => {
+        let isAnswered = false;
+        const confirm = vi.fn<NonNullable<WatchLookDeps['confirmChecks']>>(async (_key, _row, snapshot, onUnread) => {
+          if (isAnswered) return { ...snapshot, checks: 'red' };
+          onUnread?.();
+          return { ...snapshot, checks: 'pending' };
+        });
+        await startAll({ confirmChecks: confirm });
+        pushPassed('sha-43');
+        await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(last()).toMatchObject([{ checks: 'green', headSha: HEAD }]);
+        isAnswered = true;
+        await pass(2 * MINUTE);
+        expect(told()).toEqual(['checks failed (was green).']);
+      });
+    });
+
+    it('a watch from before the commit was stored is confirmed once', async () => {
+      store.watches = [watch({ checks: 'green' })];
+      await startAll({ confirmChecks });
+      await pass(2 * WATCH_SLOW_LOOK_MS);
+      expect(asked).toEqual([false]);
+      expect((store.watches as PullRequestWatch[])[0]!.last).toMatchObject({ checks: 'green', headSha: HEAD });
+      expect(told()).toEqual([]);
+    });
+
+    it('one who begins to watch during a look hears nothing that nobody confirmed (PAN-7643)', async () => {
+      await startAll({ confirmChecks });
+      owners.add('agent:agent-pan-2');
+      listActiveOwners.mockImplementationOnce(async () => {
+        store.watches = [...store.watches, { ...watch(), id: 'watch-2', agentId: 'agent-pan-2' }];
+        return owners;
+      });
+      answer = 'pending';
+      lookAtWatchesSoon();
+      await pass(SECOND);
+      expect((store.watches as PullRequestWatch[]).map(({ last }) => last.checks)).toEqual(['green', 'pending']);
+      expect(told()).toEqual([]);
+      answer = 'green';
+      // The route that adds a watch wants a look.
+      lookAtWatchesSoon();
+      await pass(WATCH_GREEN_SETTLE_MS + SECOND);
+      expect(deliver.mock.calls.map(([agentId]) => agentId)).toEqual(['agent-pan-2']);
     });
 
     it('the same commit that turns red and green again gives a message for each', async () => {
@@ -394,7 +515,7 @@ describe('a pending that GitHub did not say', () => {
     store.watches = [...store.watches, { ...watch({ checks: 'red' }), id: 'watch-2', agentId: 'agent-pan-2' }];
     lookAtWatchesSoon();
     await pass(SECOND);
-    expect((store.watches as PullRequestWatch[]).map(({ last }) => last.checks)).toEqual(['green', 'pending']);
+    expect((store.watches as PullRequestWatch[]).map(({ last }) => last.checks)).toEqual(['green', 'red']);
     await pass(3 * MINUTE);
     expect(deliver.mock.calls.map(([agentId]) => agentId)).toEqual(['agent-pan-1', 'agent-pan-2']);
     // Its checks were confirmed for the first one, and did not change since.
