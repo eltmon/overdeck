@@ -847,8 +847,11 @@ and who tells us when it changes; a new input does not compile without its line)
   judged that commit. The reason is "nobody has judged this commit yet".
 - **A look in the next pass** after an approval, also while checks run, so the
   merge waits in the queue when they turn green.
-- **A look as before** once the checks have ended. A lost approval is found
-  with the next pulse, or then, or after 15 minutes.
+- **A look as before** once the checks have ended. An earlier look stands only
+  when it proves an approval of the commit (PAN-7576).
+- **A lost approval** is found with the next pulse. When a later event covers it
+  and GitHub keeps no review decision for the repository, it is found once the
+  checks are green.
 - A main that turns green and a rollout hold that ends need no look: the merge
   waits in the queue, and the executor asks for both every 30 seconds.
 
