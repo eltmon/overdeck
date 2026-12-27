@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6605",
   "created": "2026-12-27T23:22:04.535Z",
-  "updated": "2026-12-27T23:42:33.956Z",
+  "updated": "2026-12-27T23:42:34.692Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -170,6 +170,11 @@
     "whole-way-test.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T23:42:33.955Z"
+    },
+    "rally-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6605",
+      "claimedAt": "2026-12-27T23:42:34.692Z"
     }
   }
 }
