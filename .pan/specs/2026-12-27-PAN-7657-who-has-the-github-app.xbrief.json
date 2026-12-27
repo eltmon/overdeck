@@ -1,0 +1,343 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T20:51:45Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7657: Who has the GitHub App: one question in place of one for each repository"
+  },
+  "plan": {
+    "id": "pan-7657",
+    "title": "Who has the GitHub App: one question in place of one for each repository",
+    "status": "running",
+    "uid": "95cb8141-8352-4c9e-9c5a-a46aff738a79",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T20:51:45Z",
+    "updated": "2026-12-27T20:51:45Z",
+    "references": [
+      {
+        "uri": "pan-76577657",
+        "label": "PAN-7657",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76577436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "A page with the project tree asks who acts on each repository, the GitHub App or the user. For a repository without the app that is one request, GET /repos/{owner}/{repo}/installation, and its 404 holds for 6 hours. With 10 such repositories the first page after that time sends 10 requests at once, also in a start. When the app gets a repository, GitHub sends the events installation and installation_repositories, but Overdeck refuses them, because they name no repository of their own. The start tests never had a daily job due, so they did not show the 37 and the 10 requests of the start of 2026-12-27 15:13.",
+      "Proposal": "The listing of the installations is taken every 6 hours. For an installation with selected repositories it also asks for their list, GET /installation/repositories with the token of that installation. A repository that neither covers is asked about by itself once, because its account may have been renamed, and the answer holds as long as the two lists say the same. The two events forget all of it, so the next question brings the new state. In the first 10 minutes of the server what was known last counts, for the app and for the name of the gh user, which is asked once a day. A start test begins a day after the last life, so that everything that counts by time is due at once.",
+      "NonGoals": "- Who acts on a repository, and with which token, is decided as before.\n- The other daily jobs do not change here. When the new start test shows that they do not fit into a start, that is reported to the lead and becomes a ticket of its own.\n- The limit is not switched on.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "lists",
+        "title": "Two lists say which repositories the app covers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:51:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7657",
+          "files_scope": [
+            "src/lib/github-app-installations.ts",
+            "src/lib/github-quota/installation-cache.ts",
+            "src/lib/github-quota/repo-notes.ts",
+            "tests/unit/lib/github-app-installations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-installations.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-app-installations.ts: listInstallations also reads the repositories of each installation with repository_selection selected, all pages. src/lib/github-quota/installation-cache.ts keeps them under repos, with a mark of what the lists said, for 6 hours. A 404 for a single repository is kept with that mark; while the lists say the same, it is not asked again. The repo note is written until the lists run out, so pan doctor still names the repository. When one of the lists cannot be read, nothing is kept and each repository is asked about as before."
+        },
+        "items": [
+          {
+            "id": "lists.ac1",
+            "title": "Given 10 repositories without the app and one with it, when 6 hours are over, then a page that shows them causes 2 requests and not 10",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lists.ac2",
+            "title": "Given a repository that got the app without an event, when 6 hours are over, or in a start 10 minutes more, then Overdeck uses the app there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lists.ac3",
+            "title": "Given a repository whose account was renamed, when it is asked about for the first time or after the lists changed, then its own question finds the installation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lists.ac4",
+            "title": "Given a list of repositories that GitHub does not answer, when a repository is asked about, then the answer for it alone decides, and nothing is kept as not installed because of the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "told",
+        "title": "GitHub tells when the app gets or loses a repository",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:51:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7657",
+          "files_scope": [
+            "src/dashboard/server/routes/webhooks.ts",
+            "src/lib/github-app-installations.ts",
+            "src/lib/github-quota/repo-notes.ts",
+            "tests/unit/dashboard/routes/webhooks.test.ts",
+            "tests/unit/lib/github-app-installations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/webhooks.test.ts tests/unit/lib/github-app-installations.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/routes/webhooks.ts: the events installation and installation_repositories are taken without a repository, only with a valid signature, through the same guards against old and repeated deliveries. They forget the lists, the single answers and the notes."
+        },
+        "items": [
+          {
+            "id": "told.ac1",
+            "title": "Given a repository without the app, when GitHub sends installation_repositories with a valid signature, then the next question about that repository asks GitHub and finds the app",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "told.ac2",
+            "title": "Given such an event without a configured secret or with a wrong signature, when it arrives, then it is refused and nothing is forgotten",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "told.ac3",
+            "title": "Given any other event that names no repository, when it arrives, then it is refused as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wait",
+        "title": "In a start the last known answers count",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:51:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7657",
+          "files_scope": [
+            "src/lib/github-quota/start-wait.ts",
+            "src/lib/github-app-installations.ts",
+            "src/lib/github-quota/gh-login.ts",
+            "src/lib/github-quota/__tests__/gh-login.test.ts",
+            "tests/unit/lib/github-app-installations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/gh-login.test.ts tests/unit/lib/github-app-installations.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New src/lib/github-quota/start-wait.ts: goodSince(now) is now, or a week earlier in the first 10 minutes of a process with a budget. resolveRepoInstallationId and gh-login.ts use it."
+        },
+        "items": [
+          {
+            "id": "wait.ac1",
+            "title": "Given lists and a name that ran out while the server was off, when it starts, then neither is asked for in the first 10 minutes, and both are after them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait.ac2",
+            "title": "Given a repository or a token that nobody knows yet, when it is asked about in a start, then GitHub is asked at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait.ac3",
+            "title": "Given a command, which has no budget, when an answer ran out, then GitHub is asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start",
+        "title": "A start with everything due at once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:51:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7657",
+          "files_scope": [
+            "tests/integration/github-start-open-tabs.test.ts",
+            "tests/integration/github-start-world.ts",
+            "tests/integration/github-start-causes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "One more life in tests/integration/github-start-open-tabs.test.ts: the clock goes on by 25 hours, one ticket changed meanwhile, then a start with the open tabs. The project tree, which asks who acts on each repository, is one of the tabs in every life. The simulated GitHub gives the App selected repositories. github-start-causes.ts gets the question for the installations."
+        },
+        "items": [
+          {
+            "id": "start.ac1",
+            "title": "Given a server that was off for 25 hours, when it starts with open tabs and no merge comes, then it has at most 19 looks and nothing is missing for more than 60 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start.ac2",
+            "title": "Given the same start with a merge in minute 1, when its looks are counted, then the test names it as the known exception, with at most 21 looks and a gap of at most 105 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start.ac3",
+            "title": "Given either start, when its requests are listed, then none is about the app or the name of the user",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:51:45Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7657",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7657.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: the installations in the table of what survives a restart, and the rule for daily jobs. The headers of the changed modules. changelog.d/pan-7657.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the app installations, then the two lists, the 6 hours and the two events are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7657.md, when npm run lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "lists",
+        "to": "told",
+        "type": "blocks"
+      },
+      {
+        "from": "told",
+        "to": "wait",
+        "type": "blocks"
+      },
+      {
+        "from": "wait",
+        "to": "start",
+        "type": "blocks"
+      },
+      {
+        "from": "start",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

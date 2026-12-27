@@ -1,0 +1,95 @@
+{
+  "version": "1",
+  "issueId": "PAN-7657",
+  "created": "2026-12-27T20:51:45Z",
+  "updated": "2026-12-27T20:51:45Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The single answer has no time limit of its own but holds while the lists say the same. A limit of days would bring the ten questions back together, only less often.",
+      "recordedAt": "2026-12-27T20:51:45Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The events only make Overdeck forget. What they say is not taken over, so a wrong or doubled one costs two or three requests and nothing else.",
+      "recordedAt": "2026-12-27T20:51:45Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Overdeck uses the token of the user on a repository that has the app, or the other way round.",
+      "mitigation": "The rules stay: a stored installation that GitHub no longer knows is forgotten and looked up again, a failure of the lookup counts as covered, and the lists are taken anew after 6 hours."
+    },
+    {
+      "id": "H2",
+      "summary": "The test with everything due has more than 20 looks for reasons outside this ticket.",
+      "mitigation": "Then the numbers go to the lead with the names, and the test asks for what holds now, until the next ticket repairs it."
+    }
+  ],
+  "items": {
+    "lists": {
+      "status": "pending"
+    },
+    "lists.ac1": {
+      "status": "pending"
+    },
+    "lists.ac2": {
+      "status": "pending"
+    },
+    "lists.ac3": {
+      "status": "pending"
+    },
+    "lists.ac4": {
+      "status": "pending"
+    },
+    "told": {
+      "status": "pending"
+    },
+    "told.ac1": {
+      "status": "pending"
+    },
+    "told.ac2": {
+      "status": "pending"
+    },
+    "told.ac3": {
+      "status": "pending"
+    },
+    "wait": {
+      "status": "pending"
+    },
+    "wait.ac1": {
+      "status": "pending"
+    },
+    "wait.ac2": {
+      "status": "pending"
+    },
+    "wait.ac3": {
+      "status": "pending"
+    },
+    "start": {
+      "status": "pending"
+    },
+    "start.ac1": {
+      "status": "pending"
+    },
+    "start.ac2": {
+      "status": "pending"
+    },
+    "start.ac3": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
