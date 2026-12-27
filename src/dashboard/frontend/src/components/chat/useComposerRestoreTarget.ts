@@ -4,7 +4,7 @@
  * editor writes its own draft on unmount, so writing the draft directly would
  * be overwritten. "Empty" means blank text, no pending attachments and no
  * pending citations (D5). PAN-5852 adds getText/focusEnd so Edit from here can
- * append a rewound prompt to an existing draft.
+ * append a rewound prompt to an existing draft, and PAN-7493 adds clear.
  */
 import { useEffect, type RefObject } from 'react';
 import { $createParagraphNode, $createTextNode, $getRoot, type LexicalEditor } from 'lexical';
@@ -49,5 +49,7 @@ export function useComposerRestoreTarget(editorRef: RefObject<LexicalEditor | nu
       editor.update(() => { $getRoot().selectEnd(); });
       editor.focus();
     },
+    // Discrete, so the editor's own draft is empty before it unmounts and saves it again.
+    clear: () => editorRef.current?.update(() => { $getRoot().clear(); }, { discrete: true }),
   }), [conversationName, editorRef]);
 }

@@ -217,16 +217,16 @@ test('the diff view renders an uncommitted and a committed file from the real se
 test('the keys leave typed text alone in a composer', async ({ page }) => {
   // The fixture conversations have ended (they show Resume Session), and the
   // project Home has no composer since PAN-5294, so this uses the New
-  // conversation dialog's First message field, the same kind of textarea.
+  // conversation dialog's First message field, a prompt editor.
   await openDeck(page);
   await page.getByRole('button', { name: 'New conversation options' }).last().click();
   await page.getByRole('menuitem', { name: 'New conversation with options…' }).click();
-  const composer = page.getByPlaceholder('Sent as soon as the conversation starts');
+  const composer = page.getByRole('textbox', { name: 'First message' });
   await composer.click();
   await composer.fill('draft text');
   await page.keyboard.press('Control+Shift+G');
   await expect(dockTab(page, 'Changes')).toHaveAttribute('aria-selected', 'true');
-  await expect(composer).toHaveValue('draft text');
+  await expect(composer).toHaveText('draft text');
 });
 
 for (const theme of ['light', 'dark'] as const) {

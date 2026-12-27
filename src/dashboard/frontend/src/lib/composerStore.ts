@@ -41,6 +41,9 @@ import { cancelUpload, deleteUpload, enqueueUploads, resetUploads, type Attachme
 export type { FailedMessage } from '../components/chat/chat-types';
 export type { PendingAttachment } from './composerUploads';
 
+/** A file that a stored draft brings back (PAN-7493); the store adds the preview and the owner. */
+export type RestoredAttachment = Omit<PendingAttachment, 'conversationName' | 'previewUrl'>;
+
 // ─── Per-conversation slice ────────────────────────────────────────────────────
 
 interface ComposerSlice {
@@ -112,6 +115,8 @@ export interface ComposerRestoreTarget {
   getText(): string;
   /** PAN-5852: focus the editor with the cursor at the end. */
   focusEnd(): void;
+  /** PAN-7493: empty the editor now, without focusing it. */
+  clear(): void;
 }
 
 const restoreTargets = new Map<string, ComposerRestoreTarget>();
@@ -205,6 +210,8 @@ interface ComposerStore {
   enqueueAttachments(conversationName: string, files: File[]): { rejected: File[] };
   /** Patch a single pending attachment (used by the upload pump). */
   updateAttachment(conversationName: string, id: string, patch: Partial<PendingAttachment>): void;
+  /** PAN-7493: add stored files in front of the slice's own, without an upload. Ids it already has are skipped. */
+  restoreAttachments(conversationName: string, attachments: RestoredAttachment[]): void;
   /** Retry on a failed card: upload the same file again. */
   retryAttachment(conversationName: string, id: string): void;
   /** Remove one attachment (the ✕ button): revokes its preview and deletes its server upload. */
@@ -423,6 +430,24 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
         attachments: s.attachments.map((attachment) => (attachment.id === id ? { ...attachment, ...patch } : attachment)),
       })),
     })),
+
+  restoreAttachments: (conversationName, attachments) => {
+    const shown = getConversationAttachments(conversationName);
+    const restored = attachments
+      .filter(({ id }) => !shown.some((attachment) => attachment.id === id))
+      .map((attachment): PendingAttachment => ({
+        ...attachment,
+        conversationName,
+        previewUrl: attachment.kind === 'image' && attachment.serverPath ? URL.createObjectURL(attachment.file) : null,
+      }));
+    if (restored.length === 0) return;
+    set((state) => ({
+      byConversation: mutateSlice(state.byConversation, conversationName, (s) => ({
+        ...s,
+        attachments: [...restored, ...s.attachments],
+      })),
+    }));
+  },
 
   retryAttachment: (conversationName, id) => {
     const attachment = getConversationAttachments(conversationName).find((candidate) => candidate.id === id);

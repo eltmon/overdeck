@@ -115,11 +115,19 @@ import { NewConversationDialogHost } from '../NewConversationDialog';
 import { openNewConversationDialog, useNewConversationDialogStore } from '../newConversationDialogStore';
 import styles from '../NewConversationDialog.module.css';
 import { readFirstMessage, resetFirstMessages } from '../../../lib/firstMessage';
+import { loadDraft } from '../../../lib/composerDraft';
+import { getConversationAttachments, resetComposerStore } from '../../../lib/composerStore';
+import { draftIdFor, resetFirstMessageDrafts } from '../../../lib/firstMessageDraft';
+import { takePendingComposerCommand } from '../../../lib/pendingComposerCommand';
+import { FakeUploadXhr } from '../../../test-utils/fakeUploadXhr';
+import { writeInEditor } from '../../../test-utils/promptEditor';
 
 const PROJECTS = [
   { key: 'overdeck', name: 'Overdeck', path: '/home/me/Projects/overdeck' },
   { key: 'myapp', name: 'Display Name', path: '/home/me/Projects/myapp' },
 ];
+
+const message = () => screen.getByLabelText('First message');
 
 let posts: Array<Record<string, unknown>>;
 let postResponse: { ok: boolean; body: unknown };
@@ -176,7 +184,10 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
   resetFirstMessages();
+  resetFirstMessageDrafts();
+  resetComposerStore();
 });
 
 describe('NewConversationDialog', () => {
@@ -195,7 +206,7 @@ describe('NewConversationDialog', () => {
     const dialog = await screen.findByRole('dialog', { name: 'New conversation' });
     await waitFor(() => expect((within(dialog).getByLabelText('Project') as HTMLSelectElement).value).toBe('myapp'));
     expect((screen.getByLabelText('Working directory') as HTMLInputElement).value).toBe('/home/me/Projects/myapp/workspaces/feature-app-7');
-    expect((screen.getByLabelText('First message') as HTMLTextAreaElement).value).toBe('Read the feedback');
+    expect(message()).toHaveTextContent('Read the feedback');
     expect(dialog).toHaveTextContent('APP-7');
   });
 
@@ -221,7 +232,7 @@ describe('NewConversationDialog', () => {
     act(() => openNewConversationDialog());
     renderHost();
     await screen.findByRole('dialog');
-    expect(screen.getByLabelText('First message')).toHaveAttribute('placeholder', 'Sent as soon as the conversation starts');
+    expect(screen.getByLabelText('First message')).toHaveAttribute('aria-placeholder', 'Sent as soon as the conversation starts');
   });
 
   it('the linked-issue combobox is named by the Linked issue section label', async () => {
@@ -304,7 +315,7 @@ describe('NewConversationDialog', () => {
     const picker = screen.getByRole('combobox', { name: 'Linked issue' });
     fireEvent.change(picker, { target: { value: 'PAN-1' } });
     fireEvent.keyDown(picker, { key: 'Enter' });
-    fireEvent.change(screen.getByLabelText('First message'), { target: { value: '  hello  ' } });
+    writeInEditor(await screen.findByLabelText('First message'), '  hello  ');
     const pushState = vi.spyOn(window.history, 'pushState');
     fireEvent.click(screen.getByRole('button', { name: 'Create conversation' }));
 
@@ -529,7 +540,7 @@ describe('NewConversationDialog', () => {
   it('stores the first message on this machine before the route changes', async () => {
     act(() => openNewConversationDialog());
     renderHost();
-    fireEvent.change(await screen.findByLabelText('First message'), { target: { value: '  line one\nline two  ' } });
+    writeInEditor(await screen.findByLabelText('First message'), '  line one\nline two  ');
     let storedAtNavigation: string | null | undefined;
     const pushState = vi.spyOn(window.history, 'pushState').mockImplementation(() => {
       storedAtNavigation = readFirstMessage('swift-otter')?.body ?? null;
@@ -544,7 +555,7 @@ describe('NewConversationDialog', () => {
     postResponse = { ok: false, body: { error: 'nope' } };
     act(() => openNewConversationDialog());
     renderHost();
-    fireEvent.change(await screen.findByLabelText('First message'), { target: { value: 'hello' } });
+    writeInEditor(await screen.findByLabelText('First message'), 'hello');
     fireEvent.click(screen.getByRole('button', { name: 'Create conversation' }));
     await screen.findByRole('alert');
     expect(Object.keys(localStorage).filter((key) => key.startsWith('overdeck:first-message:'))).toEqual([]);
@@ -638,5 +649,152 @@ describe('NewConversationDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create conversation' })).toBeDisabled());
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(useNewConversationDialogStore.getState().open).toBe(true);
+  });
+});
+
+describe('NewConversationDialog first message (PAN-7493)', () => {
+  const create = () => screen.getByRole('button', { name: 'Create conversation' });
+  const enter = () => act(async () => { fireEvent.keyDown(message(), { key: 'Enter' }); });
+  const machine = (value: string) => fireEvent.change(screen.getByLabelText('Machine'), { target: { value } });
+  const open = async (preset?: Parameters<typeof openNewConversationDialog>[0]) => {
+    act(() => openNewConversationDialog(preset));
+    await screen.findByRole('dialog', { name: 'New conversation' });
+    await waitFor(() => expect(create()).toBeEnabled());
+  };
+  // Escape is proven in tests/pan-7493-first-message-files.spec.ts: happy-dom's <form> is a proxy whose
+  // contains() finds no descendant, so Modal ignores every key there.
+  async function attach(name = 'shot.png'): Promise<void> {
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('new-conversation-attach-input'), { target: { files: [new File(['x'], name, { type: 'image/png' })] } });
+    });
+    await act(async () => FakeUploadXhr.instances.at(-1)!.respond(200, JSON.stringify({ path: `/draft/${name}` })));
+  }
+
+  beforeEach(() => {
+    FakeUploadXhr.instances = [];
+    vi.stubGlobal('XMLHttpRequest', FakeUploadXhr);
+  });
+
+  it.each([
+    ['Create', () => act(async () => { fireEvent.click(create()); })],
+    ['Enter', enter],
+  ])('%s sends the picture with the choices of the dialog, and keeps its moved path', async (_name, send) => {
+    postResponse = { ok: true, body: { id: 77, name: 'swift-otter', attachments: ['/conv/swift-otter/shot.png'] } };
+    renderHost();
+    await open({ projectKey: 'overdeck' });
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'high' })).toBeChecked());
+    fireEvent.click(screen.getByRole('switch', { name: 'No context' }));
+    await attach();
+    const draftId = draftIdFor('new-conversation:overdeck');
+    writeInEditor(message(), 'What is this?');
+    await send();
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({
+      model: 'claude-opus-5-5', harness: 'claude-code', projectKey: 'overdeck', effort: 'high', bareContext: true,
+      message: 'What is this?', attachments: ['/draft/shot.png'], draftId,
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(readFirstMessage('swift-otter')).toMatchObject({ body: 'What is this?', attachments: ['/conv/swift-otter/shot.png'] });
+  });
+
+  it('keeps files on this machine: says so, sends nothing, and takes the text once they are gone', async () => {
+    const fleet: unknown[] = [];
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (url !== '/api/fleet/conversations') return answer(url, init);
+      fleet.push(JSON.parse(String(init!.body)));
+      return Response.json({ conversation: '@env-desk/conv-9', machine: {}, reason: null });
+    });
+    renderHost();
+    await open();
+    await attach();
+    writeInEditor(message(), '/pan status');
+    machine('auto');
+    const line = 'Attached files stay on this machine. Remove them, or choose This machine.';
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(create()).toBeDisabled();
+    await enter();
+    fireEvent.submit(screen.getByRole('dialog'));
+    expect([posts, fleet]).toEqual([[], []]);
+
+    machine('');
+    expect(screen.queryByText(line)).toBeNull();
+    expect(create()).toBeEnabled();
+
+    machine('auto');
+    fireEvent.click(screen.getByTitle('Remove shot.png'));
+    expect(create()).toBeEnabled();
+    await enter();
+    await waitFor(() => expect(fleet).toHaveLength(1));
+    expect(fleet[0]).toMatchObject({ machine: 'auto', message: '/pan status' });
+    expect(posts).toEqual([]);
+  });
+
+  it('keeps text and file when it closes, per project, and opens empty after a create', async () => {
+    renderHost();
+    await open({ projectKey: 'overdeck' });
+    await attach();
+    writeInEditor(message(), 'kept');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await open({ projectKey: 'myapp' });
+    expect(message()).toHaveTextContent('');
+    expect(screen.queryByText('shot.png')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await open({ projectKey: 'overdeck' });
+    expect(message()).toHaveTextContent('kept');
+    expect(screen.getByText('shot.png')).toBeInTheDocument();
+    await enter();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts).toHaveLength(1);
+    expect(loadDraft('new-conversation:overdeck')).toBe('');
+
+    await open({ projectKey: 'overdeck' });
+    expect(message()).toHaveTextContent('');
+    expect(screen.queryByText('shot.png')).toBeNull();
+  });
+
+  it('starts from a given message each time, without a kept file', async () => {
+    renderHost();
+    await open({ message: 'Work on APP-7' });
+    await attach();
+    writeInEditor(message(), 'Something else');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await open({ message: 'Work on APP-8' });
+    expect(message()).toHaveTextContent('Work on APP-8');
+    expect(screen.queryByText('shot.png')).toBeNull();
+  });
+
+  it('hands a /pan command to the new conversation, and refuses /handoff', async () => {
+    renderHost();
+    await open();
+    writeInEditor(message(), '/handoff');
+    await enter();
+    expect(screen.getByRole('alert')).toHaveTextContent('/handoff works only inside a conversation that is already open.');
+    expect(posts).toEqual([]);
+
+    writeInEditor(message(), '/pan status');
+    await enter();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).not.toHaveProperty('message');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(loadDraft('swift-otter')).toBe('/pan status');
+    expect(takePendingComposerCommand('swift-otter')).toBe('/pan status');
+  });
+
+  it('keeps text and file after a failed create', async () => {
+    postResponse = { ok: false, body: { error: 'One or more attached files are unavailable' } };
+    renderHost();
+    await open();
+    await attach();
+    writeInEditor(message(), 'kept');
+    await enter();
+    expect(await screen.findByRole('alert')).toHaveTextContent('One or more attached files are unavailable');
+    expect(message()).toHaveTextContent('kept');
+    expect(getConversationAttachments(`home-draft:${draftIdFor('new-conversation:none')}`)).toHaveLength(1);
+    expect(create()).toBeEnabled();
   });
 });

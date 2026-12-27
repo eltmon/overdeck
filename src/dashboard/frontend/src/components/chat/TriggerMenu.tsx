@@ -3,9 +3,12 @@
  * and one keyboard handler serve the `/` commands, `@` files and `$` skills
  * menus. Callers pass rows that are already filtered and ordered; the menu
  * groups them by category, highlights the filter, closes on a click outside,
- * and keeps the selected row in view.
+ * and keeps the selected row in view. It renders into `document.body` (PAN-7493):
+ * a size container around the composer would become the containing block of its
+ * fixed position, and inside a form a row click would submit it.
  */
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import type { SlashCommand } from './slashCommandTypes';
 
@@ -115,7 +118,7 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
 
   const categories = Object.keys(groupedItems);
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
       className={styles.slashMenu}
@@ -169,7 +172,8 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
         </div>
       ))}
       {footer}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
