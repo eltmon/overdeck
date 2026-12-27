@@ -138,3 +138,11 @@ export function mergeIssueChanges<T extends IssueRow>(known: KnownIssues<T>, cha
     closed: [...closed, ...kept(known.closed)].filter((row) => row.updatedAt === undefined || row.updatedAt >= windowStart),
   };
 }
+
+/** The known rows with the ticket of an event (PAN-7574). Null: it came late or twice, and nothing changes. */
+export function withEventTicket<T extends IssueRow & { subIssues?: unknown }>(known: KnownIssues<T>, row: T, event: { state?: string; [field: string]: unknown }, windowStart: string): { open: T[]; closed: T[] } | null {
+  const before = [...known.open, ...known.closed].find(({ identifier }) => identifier === row.identifier);
+  if (before?.updatedAt !== undefined && before.updatedAt >= (row.updatedAt ?? '')) return null;
+  const ticket = event['sub_issues_summary'] === undefined && before?.subIssues ? { ...row, subIssues: before.subIssues } : row;
+  return mergeIssueChanges(known, event.state === 'closed' ? { open: [], closed: [ticket] } : { open: [ticket], closed: [] }, windowStart);
+}
