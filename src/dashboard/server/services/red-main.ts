@@ -61,7 +61,7 @@ import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { projectStatusOwner } from '../../../lib/tracker/status-owner.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
-import { mainRunsChanged, resetMainRunsForTests } from '../../../lib/ci/main-runs.js';
+import { MAIN_RUNS_STANDING_MS, mainRunsChanged, resetMainRunsForTests } from '../../../lib/ci/main-runs.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { readProjectCi } from './github-wait/project-ci-view.js';
@@ -134,8 +134,24 @@ function askMainCi(project: WatchedProject, live = false): Promise<CiAnswer> {
 
 const mainCiState = async (project: WatchedProject): Promise<MainCiState> => (await askMainCi(project)).state;
 
+/** Nobody knows after a start whether the branch was red, so the first look takes only a list that is this new. */
+const FIRST_LIST_MS = 2 * 60_000;
+const notInTheList = (): Promise<never> => Promise.reject(new Error('the list does not say it'));
+
+/**
+ * PAN-7576: the list that somebody else read answers the patrol while nothing changed. It only ever says that there is
+ * nothing to tell: for a red, the end of a red and anything that needs more than the list, GitHub is read.
+ */
+async function askForLook(project: WatchedProject, last: MainCiState | undefined): Promise<CiAnswer> {
+  if (last?.verdict.kind !== 'red') {
+    const state = await readMainCiState(project.repo, project.branch, notInTheList, Date.now(), { standingMs: last ? MAIN_RUNS_STANDING_MS : FIRST_LIST_MS }).catch(() => null);
+    if (state && state.verdict.kind === 'green') return { state };
+  }
+  return askMainCi(project);
+}
+
 /** The patrol's look: it reads GitHub only after something about the branch moved (PAN-7396). */
-const watchedCiState = (project: WatchedProject): Promise<MainCiState> => watchCi(project, readProjectCi(project.key), () => askMainCi(project));
+const watchedCiState = (project: WatchedProject): Promise<MainCiState> => watchCi(project, readProjectCi(project.key), (last) => askForLook(project, last));
 
 /**
  * The verdict for a merge that would start now: a red that nothing moved since

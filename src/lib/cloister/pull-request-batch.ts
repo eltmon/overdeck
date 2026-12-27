@@ -3,6 +3,7 @@
  * `gh pr view` and the reviews read give, in the same types, so the same
  * functions judge both. A decision never reads through here.
  */
+import { aboutRequest, numbersOf } from '../github-quota/about.js';
 import { CHECK_FIELDS, checkRow } from '../github-quota/gh-json-read.js';
 import { githubGraphqlPartial } from '../github-quota/graphql-partial.js';
 import { fetchPullRequestByNumber, type IssuePullRequestData } from '../overdeck/pull-requests.js';
@@ -68,7 +69,8 @@ async function askOnce(refs: readonly PullRequestRef[]): Promise<Array<PullReque
   });
   let result: Awaited<ReturnType<typeof githubGraphqlPartial<Record<string, { pullRequest: RawPullRequest | null } | null>>>>;
   try {
-    result = await githubGraphqlPartial(`query{${fields.join(' ')} rateLimit{cost remaining limit resetAt}} ${PULL_REQUEST_FRAGMENT}`, {}, { caller: 'pr-facts' });
+    result = await aboutRequest('pull requests', numbersOf(refs),
+      () => githubGraphqlPartial(`query{${fields.join(' ')} rateLimit{cost remaining limit resetAt}} ${PULL_REQUEST_FRAGMENT}`, {}, { caller: 'pr-facts' }));
   } catch (error) {
     return refs.map(() => (error instanceof Error ? error : new Error(String(error))));
   }
