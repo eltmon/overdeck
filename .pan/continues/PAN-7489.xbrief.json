@@ -1,0 +1,56 @@
+{
+  "version": "1",
+  "issueId": "PAN-7489",
+  "created": "2026-12-27T02:38:25.000Z",
+  "updated": "2026-12-27T02:38:25.000Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "What was read is kept in memory for 256 pairs of transcript and issue. After a restart one more whole read is cheap enough.",
+      "recordedAt": "2026-12-27T02:38:25.000Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The last line without a line end is looked at but not counted as read, because it may still be growing.",
+      "recordedAt": "2026-12-27T02:38:25.000Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The order of the list is fixed here too: the live check of PAN-7324 on 2026-12-26 found the reviewer above the conversation that wrote PAN-7311.",
+      "recordedAt": "2026-12-27T02:38:25.000Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "items": {
+    "read-once": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:25.000Z"
+    },
+    "read-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:25.000Z"
+    },
+    "read-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:25.000Z"
+    },
+    "read-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:25.000Z"
+    },
+    "author-first": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:25.000Z"
+    },
+    "author-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:25.000Z"
+    },
+    "author-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:25.000Z"
+    }
+  }
+}

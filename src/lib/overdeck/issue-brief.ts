@@ -113,19 +113,28 @@ function messageText(entry: { message?: { content?: unknown } }): string {
 
 type FoundMessage = { text: string; truncated: boolean; at?: string };
 
-/** A transcript only grows, so its first message about an issue stays the first one. */
-const foundMessages = new Map<string, FoundMessage>();
-const FOUND_MAX = 256;
+/**
+ * For each transcript and issue: the message, or the byte up to which none was found (PAN-7489). A transcript only
+ * grows, so its first message about an issue stays the first one, and a part without one stays without one.
+ */
+const readSoFar = new Map<string, FoundMessage | number>();
+const READ_SO_FAR_MAX = 256;
+
+function remember(key: string, value: FoundMessage | number): void {
+  readSoFar.delete(key);
+  readSoFar.set(key, value);
+  if (readSoFar.size > READ_SO_FAR_MAX) readSoFar.delete(readSoFar.keys().next().value!);
+}
 
 /**
  * The first message in a Claude Code transcript that names the issue. The file
- * is read as a stream and only up to that message. Another harness writes other
+ * is read as a stream, only up to that message, and the next time only from where this read ended. Another harness writes other
  * records, so its transcript gives none.
  */
 async function firstMessageAbout(path: string, issueId: string): Promise<FoundMessage | null> {
   const key = `${path}\0${issueId}`;
-  const known = foundMessages.get(key);
-  if (known) return known;
+  const known = readSoFar.get(key);
+  if (typeof known === 'object') return known;
   const named = namesIssue(issueId);
   const read = (line: string): FoundMessage | null => {
     if (!line.includes('"user"') || !named.test(line)) return null;
@@ -141,20 +150,30 @@ async function firstMessageAbout(path: string, issueId: string): Promise<FoundMe
     };
   };
   try {
-    let rest = '';
+    const { size } = await stat(path);
+    // A shorter file is another one.
+    let start = known !== undefined && known <= size ? known : 0;
+    let rest: Buffer[] = [];
     // Leaving the loop closes the file.
-    for await (const chunk of createReadStream(path, 'utf8')) {
-      const lines = (rest + chunk).split('\n');
-      rest = lines.pop()!;
-      for (const line of lines) {
+    for await (const chunk of createReadStream(path, { start }) as AsyncIterable<Buffer>) {
+      const end = chunk.lastIndexOf(0x0a);
+      if (end === -1) {
+        rest.push(chunk);
+        continue;
+      }
+      const lines = Buffer.concat([...rest, chunk.subarray(0, end)]);
+      rest = [chunk.subarray(end + 1)];
+      for (const line of lines.toString('utf8').split('\n')) {
         const found = read(line);
         if (!found) continue;
-        foundMessages.set(key, found);
-        if (foundMessages.size > FOUND_MAX) foundMessages.delete(foundMessages.keys().next().value!);
+        remember(key, found);
         return found;
       }
+      start += lines.length + 1;
     }
-    return read(rest);
+    remember(key, start);
+    // The last line may still be growing, so it is read again the next time.
+    return read(Buffer.concat(rest).toString('utf8'));
   } catch {
     return null;
   }

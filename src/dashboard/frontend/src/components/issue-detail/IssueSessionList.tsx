@@ -1,6 +1,6 @@
 /**
- * PAN-7324: everyone who worked on the issue, above the open transcript: its
- * agents, then the conversations, each with what it did. One click opens a row,
+ * PAN-7324: everyone who worked on the issue, above the open transcript: who
+ * wrote the work, then the other agents, then the other conversations, each with what it did. One click opens a row,
  * also when the conversation belongs to another issue. A single agent has no
  * list, because the header below already names it.
  */
@@ -11,24 +11,25 @@ import { SESSION_TONE_TEXT, type SessionActivityTone, type SessionActivityWords 
 import { useSessionActivityWords } from '../../lib/useSessionActivityWords';
 import type { ActivitySection } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { toSessionNode } from '../issue-view/useIssueView';
-import { issueConversationName, issueWorkText, type IssueConversation } from './useIssueConversations';
+import { issueConversationName, issueWorkText, wroteIssue, type IssueConversation } from './useIssueConversations';
 
 /** `working` is known here for conversations only; an agent's own section says what it does. */
-interface Row { id: string; name: string; detail: string; live: boolean; working: boolean; startedAt: string | null }
+interface Row { id: string; name: string; detail: string; wrote: boolean; live: boolean; working: boolean; startedAt: string | null }
 
 function rowsOf(agents: readonly SessionAgent[], conversations: readonly IssueConversation[]): Row[] {
   const textOf = (row: IssueConversation | undefined) => row?.issueWork && issueWorkText(row.issueWork);
   const ids = new Set(agents.map((agent) => agent.id));
-  return [
-    ...sortIssueAgents(agents).map((agent) => ({
-      id: agent.id, name: agentDisplayName(agent), detail: textOf(conversations.find((row) => row.tmuxSession === agent.id)) || agent.id,
+  const rows = [
+    ...sortIssueAgents(agents).map((agent) => ({ agent, own: conversations.find((row) => row.tmuxSession === agent.id) })).map(({ agent, own }) => ({
+      id: agent.id, name: agentDisplayName(agent), detail: textOf(own) || agent.id, wrote: own !== undefined && wroteIssue(own),
       live: !isEndedAgent(agent), working: false, startedAt: agent.startedAt ?? null,
     })),
     ...conversations.filter((row) => !ids.has(row.tmuxSession)).map((row) => ({
-      id: row.name, name: issueConversationName(row), detail: textOf(row) || 'Linked to this issue',
+      id: row.name, name: issueConversationName(row), detail: textOf(row) || 'Linked to this issue', wrote: wroteIssue(row),
       live: row.sessionAlive, working: row.sessionAlive && row.isWorking === true, startedAt: row.createdAt,
     })),
   ];
+  return [...rows.filter((row) => row.wrote), ...rows.filter((row) => !row.wrote)];
 }
 
 const DOT_CLASS: Record<SessionActivityTone, string> = {
