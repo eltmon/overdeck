@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7189",
   "created": "2026-12-27T14:16:13.749Z",
-  "updated": "2026-12-27T14:20:50.426Z",
+  "updated": "2026-12-27T14:20:51.057Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "active-callers.ac3": {
       "status": "completed",
       "doneAt": "2026-12-27T14:20:50.426Z"
+    },
+    "measure-and-document": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7189",
+      "claimedAt": "2026-12-27T14:20:51.057Z"
     }
   }
 }
