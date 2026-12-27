@@ -1,0 +1,113 @@
+{
+  "version": "1",
+  "issueId": "PAN-7580",
+  "created": "2026-12-27T12:00:18.514Z",
+  "updated": "2026-12-27T12:00:18.514Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "know-refusal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "know-refusal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "know-refusal": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "check-before": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "try-again": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "ask-agent.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "ask-agent.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "ask-agent.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "ask-agent": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "tell-person": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:00:18.514Z"
+    }
+  }
+}
