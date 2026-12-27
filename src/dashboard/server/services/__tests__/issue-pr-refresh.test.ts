@@ -17,7 +17,10 @@ const mocks = vi.hoisted(() => ({
   scheduleDerivedStateRefreshForIssues: vi.fn(),
   enqueueProjectResourceRefresh: vi.fn(),
   listDerivedStates: vi.fn(),
+  gitHubRepoForListing: vi.fn(),
 }));
+
+vi.mock('../../../../lib/overdeck/github-listing-repos.js', async (original) => ({ ...(await original<object>()), gitHubRepoForListing: mocks.gitHubRepoForListing }));
 
 vi.mock('../../../../lib/overdeck/derived-issue-state.js', () => ({
   invalidateRepoPullRequests: mocks.invalidateRepoPullRequests,
@@ -36,6 +39,7 @@ vi.mock('../project-resource-refresh-queue.js', () => ({
   enqueueProjectResourceRefresh: mocks.enqueueProjectResourceRefresh,
 }));
 
+import { setGitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { _resetDeliveryTimelineRecorderForTests, startDeliveryTimelineRecorder } from '../delivery-timeline-recorder.js';
 import { invalidatePullRequestListingOnApproval, refreshDerivedStateOnJournalEntry, refreshIssuePullRequestStateNow, refreshMergedIssueStates, refreshOnPipelineJournalEntry } from '../issue-pr-refresh.js';
 
@@ -152,6 +156,26 @@ describe('invalidatePullRequestListingOnApproval (PAN-5036)', () => {
     });
 
     expect(() => invalidatePullRequestListingOnApproval({ type: 'review.verdict', issueId: 'PAN-7', data: { verdict: 'APPROVED' } })).not.toThrow();
+  });
+
+  describe('the pulse after an action of ours (PAN-7561)', () => {
+    it.each([
+      ['a merge that a webhook reported', { type: 'merge.completed', data: { sourceBranch: 'feature/pan-7' } }, 'merged', 0],
+      ['a merge that no webhook reported yet', { type: 'merge.completed', data: { sourceBranch: 'feature/pan-7' } }, 'open', 1],
+      ['a merge without a branch', { type: 'merge.completed' }, 'merged', 1],
+      ['an approval', { type: 'review.verdict', data: { verdict: 'APPROVED' } }, 'merged', 1],
+    ])('%s', async (_name, entry, state, times) => {
+      mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'overdeck', projectPath: '/repos/overdeck' });
+      mocks.gitHubRepoForListing.mockResolvedValue('o/r');
+      const refresh = vi.fn(async () => undefined);
+      const pullRequestByHead = vi.fn(() => ({ value: { state }, confirmedAt: 0, restored: false }));
+      const withdraw = setGitHubLocalState({ refresh, pullRequestByHead } as never);
+      invalidatePullRequestListingOnApproval({ ...entry, issueId: 'PAN-7' });
+      await new Promise(setImmediate);
+      withdraw();
+      expect(refresh).toHaveBeenCalledTimes(times);
+      expect(mocks.invalidateRepoPullRequests).toHaveBeenCalledWith('/repos/overdeck');
+    });
   });
 
   describe('merge.completed (PAN-5224)', () => {
