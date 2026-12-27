@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { DialogProvider } from '../../DialogProvider';
 import { FeatureItem } from './FeatureItem';
 import type { ProjectFeature, ProjectFeatureResourceIdentifiers } from './ProjectNode';
 import { useDashboardStore } from '../../../lib/store';
-import type { Issue } from '../../../types';
+import type { DerivedIssueState, Issue } from '../../../types';
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>();
@@ -108,6 +108,7 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     localStorage.clear();
     vi.unstubAllGlobals();
   });
@@ -134,20 +135,36 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     expect(screen.getByText('Ready to merge')).toBeInTheDocument();
   });
 
-  it('a merged issue reads "Merged · needs close-out", not "Ready to merge"', () => {
+  it.each<[string, DerivedIssueState['closeOut'], string, boolean]>([
+    ['Merged', undefined, 'Merged. It is not known yet when the issue closes.', false],
+    ['Merged · live after the next restart', { status: 'not-live' }, 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.', false],
+    ['Merged · closes by itself at 17:44', { status: 'scheduled', closesAt: new Date(2026, 11, 26, 17, 44).toISOString() }, 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false],
+    ['Merged · not closed: no merged pull request finishes it', { status: 'held', reason: 'no merged pull request finishes it', details: 'Full.', needsYou: true }, 'Full. Overdeck looks again by itself.', true],
+    ['Merged · close it yourself', { status: 'manual', details: 'Off.' }, 'Off. Use Close out in the Actions menu.', false],
+  ])('a merged issue reads "%s", with the rest as its hover text (PAN-7452)', (text, closeOut, title, needsYou) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 26, 17, 0));
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
-        'PAN-1': { issueId: 'PAN-1', state: 'merged' },
+        'PAN-1': { issueId: 'PAN-1', state: 'merged', ...(closeOut ? { closeOut } : {}) },
       },
     });
 
     renderFeature(<FeatureItem feature={makeFeature()} isSelected={false} onSelect={() => {}} />);
 
-    expect(screen.getByText('Merged · needs close-out')).toBeInTheDocument();
+    // An expanded row also has the badge of its state.
+    const words = within(screen.getByTestId('feature-meta-words')).getByText(text);
+    expect(words).toHaveAttribute('title', title);
+    expect(words.classList.contains('text-state-needs-you')).toBe(needsYou);
     expect(screen.queryByText('Ready to merge')).toBeNull();
+
+    // An open page does not keep a time that is long over.
+    vi.setSystemTime(new Date(2026, 11, 26, 18, 0));
+    act(() => { vi.advanceTimersByTime(5_000); });
+    expect(screen.getByTestId('feature-meta-words')).toHaveTextContent(closeOut?.status === 'scheduled' ? /^Merged$/ : text);
   });
 
-  it('post_merge_limbo membership with a derived working state reads "Merged · needs close-out"', () => {
+  it('post_merge_limbo membership with a derived working state reads "Merged"', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
         'PAN-1': { issueId: 'PAN-1', state: 'working' },
@@ -168,7 +185,7 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
 
     renderFeature(<FeatureItem feature={makeFeature()} isSelected={false} onSelect={() => {}} />);
 
-    expect(screen.getByText('Merged · needs close-out')).toBeInTheDocument();
+    expect(screen.getByText('Merged')).toBeInTheDocument();
   });
 
   it('offers no decision on a row from before the server\'s start (PAN-7251)', () => {

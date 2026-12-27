@@ -56,6 +56,7 @@ describe('page status (PAN-7177)', () => {
     ['network', (n: number) => ({
       dataMode: { setting: 'auto', low: false, reason: null }, held: null, outages: [{ host: 'api.github.com', since: 1, retryAt: n }],
       gitHub: { lastPulseAt: 1, nextPulseAt: n, failure: null, repositories: { 'o/r': { confirmedAt: n, failure: null } } },
+      gitHubStart: { startedAt: 1, endedAt: null, automatic: n, connections: n, callers: [] },
     })],
   ] as const)('sends no event when only a moving number of %s changes', async (name, answer) => {
     let n = 0;
@@ -76,6 +77,7 @@ describe('page status (PAN-7177)', () => {
     ['strandedSessions', { sessions: [], checkedAt: 'a' }, { sessions: [{ key: 'one' }], checkedAt: 'a' }],
     ['cliproxy', { running: true, checkedAt: 'a' }, { running: false, checkedAt: 'a' }],
     ['deaconPause', { paused: false }, { paused: true }],
+    ['network', { outages: [], gitHub: null, gitHubStart: { startedAt: 1, endedAt: null } }, { outages: [], gitHub: null, gitHubStart: { startedAt: 1, endedAt: 300_001 } }],
   ] as const)('sends one event when a page would show %s differently', async (name, first, second) => {
     let answer: unknown = first;
     const { emit } = watch(name, () => answer);

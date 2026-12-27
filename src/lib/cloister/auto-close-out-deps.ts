@@ -27,6 +27,7 @@ import type { AutoCloseOutDeps, AutoCloseOutMerge, AutoCloseOutWait, CloseOutCha
 import type { AutoCloseOutCandidate } from './closed-by-reference.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { sendCloseOutMembershipRefresh } from './close-out-refresh.js';
+import { noteCloseOutOutlook } from './close-out-outlook.js';
 import { readCloseOutSettings } from './close-out-settings.js';
 import { emitOnceOutcome } from './deferred-verification-patrol.js';
 import { verifyEveryMemberPr } from './merge-completeness.js';
@@ -145,6 +146,7 @@ export function productionAutoCloseOutDeps(
     }),
     changeMark: closeOutChangeMark,
     kept,
+    noteOutlook: noteCloseOutOutlook,
     issuePause: (issueId) => getIssuePause(issueId).status,
     readMerge: (issueId) => withGitHubCaller('close-out', () => readMerge(issueId)),
     resolveContext,

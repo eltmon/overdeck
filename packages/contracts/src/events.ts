@@ -69,9 +69,10 @@ export type BeadsFreshnessChangedEvent = typeof BeadsFreshnessChangedEvent.Type
  * workflow run. The webhook payload does not carry `htmlUrl`.
  *
  * Boot and periodic repair use `project.ci_head_observed`, which replaces the
- * complete projection after pagination. Both events feed
- * `ReadModelState.ciByProjectKey`, a disposable cache rebuilt from REST on every
- * boot — there is no durable CI store.
+ * complete projection. Both events feed `ReadModelState.ciByProjectKey`, a
+ * disposable cache that starts empty: after a start it is restored from the
+ * dashboard's kept file while GitHub still names the same commit and result,
+ * or read from REST (PAN-7437).
  */
 export const ProjectCiSuiteObservedEvent = Schema.Struct({
   type: Schema.Literal("project.ci_suite_observed"),
@@ -95,10 +96,10 @@ export type ProjectCiSuiteObservedEvent = typeof ProjectCiSuiteObservedEvent.Typ
 
 /**
  * Complete GitHub Actions projection for the verified current CI head (the
- * newest push run of the CI workflow, PAN-4618). The REST seed/repair emits
- * one event after paginating every run and verifying the CI head a second
- * time. An empty suites record explicitly clears stale CI when the current
- * commit has no Actions runs.
+ * newest push run of the CI workflow, PAN-4618). The refill emits one event
+ * after paginating every run and checking that nothing moved meanwhile, or
+ * with what it kept over a restart (PAN-7437). An empty suites record
+ * explicitly clears stale CI when the current commit has no Actions runs.
  */
 export const ProjectCiHeadObservedEvent = Schema.Struct({
   type: Schema.Literal("project.ci_head_observed"),

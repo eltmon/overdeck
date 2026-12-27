@@ -2,6 +2,7 @@
  * `pan doctor github-quota` (PAN-4264) — this machine's GitHub API quota use,
  * read from the local ledger under `~/.overdeck/github-quota/`:
  *
+ *   0. what the last start of the dashboard asked GitHub (PAN-7438)
  *   1. callers in the last hour (GraphQL and REST points, calls, requests
  *      that got no answer, estimated?)
  *   2. calls by endpoint family, the top operations, the refusals with what
@@ -27,10 +28,12 @@ import {
   type GitHubQuotaRefusalRecord,
   type GitHubQuotaSample,
   type GitHubQuotaUnattributed,
+  type GitHubStartReport,
 } from '@overdeck/contracts';
 
 import { aggregateLedger, readLedgerWindow } from '../../lib/github-quota/ledger.js';
 import { readActivePause } from '../../lib/github-quota/pause-gate.js';
+import { readLastStart } from '../../lib/github-quota/start-record.js';
 import { refreshStaleRateLimits } from '../../lib/github-quota/sampler.js';
 import { readAppMissingRepos, type AppMissingRepo } from '../../lib/github-quota/repo-notes.js';
 import { readSkippedProjects, type SkippedProjectRecord } from '../../lib/github-quota/skipped-projects.js';
@@ -48,6 +51,8 @@ import { getOperatorHashIfEnabled } from '../../lib/telemetry/operator-hash.js';
 import { listInstallsForOperator, resolvePostHogReadConfig, type RemoteInstall } from '../../lib/telemetry/posthog-read.js';
 
 export interface GitHubQuotaReport {
+  /** PAN-7438: the last start of the dashboard that is over; null when none is recorded. */
+  lastStart: GitHubStartReport | null;
   callers: GitHubQuotaCallerUsage[];
   unattributed: number;
   /** PAN-6698: usage per caller and endpoint family. */
@@ -68,6 +73,7 @@ export function collectGitHubQuotaReport(nowMs: number = Date.now()): GitHubQuot
   const entries = readLedgerWindow(nowMs);
   const aggregate = aggregateLedger(entries);
   return {
+    lastStart: readLastStart(),
     callers: callerUsage(aggregate),
     unattributed: unattributedPoints(aggregate, entries),
     families: familyUsage(entries),
@@ -85,6 +91,45 @@ function localTime(iso: string | undefined): string {
   if (!iso) return '—';
   const date = new Date(iso);
   return Number.isFinite(date.getTime()) ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+}
+
+/** `5 minutes`, or how long a start lasted that was stopped earlier. */
+function startLength({ startedAt, endedAt }: GitHubStartReport): string {
+  const minutes = Math.floor(((endedAt ?? startedAt) - startedAt) / 60_000);
+  return minutes === 0 ? 'less than a minute' : `${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
+/** PAN-7438: the row of `pan doctor`. It is `ok` whatever the number, because the limit only reports and the user cannot change it. */
+export function checkGitHubStart(): Array<{ name: string; status: 'ok'; message: string }> {
+  const start = readLastStart();
+  if (start === null) return [];
+  return [{
+    name: 'GitHub requests at start',
+    status: 'ok',
+    message: `${start.automatic} automatic in ${startLength(start)} (goal: at most ${start.limit}), ${start.connections} connections`,
+  }];
+}
+
+function printLastStart(start: GitHubStartReport | null): void {
+  console.log(chalk.bold('Last start'));
+  if (start === null) {
+    console.log(chalk.dim('  (no start of the dashboard is recorded yet)\n'));
+    return;
+  }
+  console.log(`  ${new Date(start.startedAt).toLocaleString()}, the first ${startLength(start)}: ${start.automatic} automatic requests (goal: at most ${start.limit}), ${start.connections} connections`);
+  console.log(`  of these ${start.decisions} for live decisions and ${start.writes} writes; ${start.deliberate} more for what you or an agent did`);
+  if (start.refused > 0) console.log(`  the limit ${start.enforced ? 'refused' : 'only reports: it would have refused'} ${start.refused} calls`);
+  if (start.outsideDoor > 0) console.log(chalk.yellow(`  ${start.outsideDoor} requests did not pass Overdeck's network door`));
+  if (start.otherCommands) console.log(chalk.dim(`  other processes (agents, pan) ran ${start.otherCommands} gh commands meanwhile`));
+  if (start.estimated) console.log(chalk.dim('  a gh command did not say how many requests it sent; it counts as one'));
+  if (start.callers.length > 0) {
+    console.log(chalk.dim(`  ${'caller'.padEnd(22)}${'process'.padEnd(9)}${['automatic', 'decisions', 'writes', 'you/agent', 'connections'].map((name) => name.padStart(12)).join('')}`));
+  }
+  for (const row of start.callers) {
+    const counts = [row.automatic, row.decisions, row.writes, row.deliberate, row.connections];
+    console.log(`  ${row.caller.padEnd(22)}${row.from.padEnd(9)}${counts.map((count) => String(count).padStart(12)).join('')}`);
+  }
+  console.log('');
 }
 
 const FAMILY_COLUMNS = [...GITHUB_QUOTA_FAMILIES, 'unknown'] as const;
@@ -138,6 +183,8 @@ function printFamilySections(report: GitHubQuotaReport): void {
 
 function printReport(report: GitHubQuotaReport): void {
   console.log(chalk.bold('\nGitHub API quota (this machine)\n'));
+
+  printLastStart(report.lastStart);
 
   console.log(chalk.bold('Callers, last hour'));
   if (report.callers.length === 0) {

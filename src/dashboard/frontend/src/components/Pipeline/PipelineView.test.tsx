@@ -177,8 +177,32 @@ describe('PipelineView', () => {
     const shipPhase = phaseScope(container, 'ship');
     expect(within(shipPhase).getByText('Merged but still open')).toBeTruthy();
     const pan10Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-10"]') as HTMLElement;
-    expect(pan10Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'MERGED · NEEDS CLOSE-OUT');
+    expect(pan10Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'MERGED');
     expect(within(shipPhase).queryByText('READY TO MERGE')).toBeNull();
+  });
+
+  it.each<[string, DerivedIssueState['closeOut'], string | null]>([
+    ['not known', undefined, null],
+    ['not live', { status: 'not-live' }, 'live after the next restart'],
+    ['scheduled', { status: 'scheduled', closesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() }, 'closes by itself at 23:59'],
+    ['held', { status: 'held', reason: 'it is parked', details: 'Full.' }, 'not closed: it is parked'],
+    ['manual', { status: 'manual', details: 'Off.' }, 'close it yourself'],
+  ])('a merged row whose close-out is %s says what happens next beside its badge (PAN-7452)', (_name, closeOut, next) => {
+    useDashboardStore.setState({
+      issuesRaw: [issue({
+        identifier: 'PAN-10', title: 'Merged but still open', state: 'in_review',
+        pipelineMembership: { available: true, inPipeline: true, bucket: 'post_merge_limbo', labelDrift: null },
+      })],
+      derivedIssueStateByIssueId: { 'PAN-10': { issueId: 'PAN-10', state: 'merged', ...(closeOut ? { closeOut } : {}) } },
+      backendPanesById: {},
+      agentsById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    const { container } = renderPipelineView();
+    const badge = container.querySelector('[data-issue-id="PAN-10"] [data-component="verb-badge"]') as HTMLElement;
+    expect(badge).toHaveAttribute('data-variant', 'MERGED');
+    expect(badge.nextElementSibling?.textContent ?? null).toBe(next);
+    expect(badge.parentElement).toHaveAttribute('title', expect.stringMatching(/\.$/));
   });
 
   it('excludes open clean-terminal issues before lane derivation and metric counting', () => {

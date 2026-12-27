@@ -1579,6 +1579,8 @@ marker so the no-loss gate proves that no existing surface disappeared.
 
 PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answered), a branch ahead of main alone no longer derives `working` — a squash merge leaves that forever, so leftover commits prove nothing once the tracker cannot confirm the issue is still open. `DerivedIssueState.agentLive` is present only when a live pane carries the issue's token, so a caller can tell "a live agent" from "unmerged commits, no agent" in the `working` case. When the live PR listing has no row for an issue and the tracker does not say it is open, `readStoredMergedPrs()` (`src/lib/overdeck/stored-merged-prs.ts`) is an opt-in fallback: a `conversation_pull_requests` row the pull-request sync sweep already wrote can still answer `merged`, no extra forge read. It has no default — only `workspace-registry.ts`'s `pipelineBadges`/`pipelineBadgeFor` pass it, so the reclaim and disk-action routes, which delete on `merged`/`closed`, never see a state derived from it.
 
+**When a merged issue closes (PAN-7452):** `DerivedIssueState.closeOut` says what happens next to a merged, open issue: `not-live`, `scheduled` (with `closesAt`), `held` (with `reason`, `details` and `needsYou`) or `manual`. Only the automatic close-out patrol knows this, and it runs in the deacon child. The child sends each changed outlook over IPC (`close-out-outlook`), `deacon-supervisor.ts` notes it in `src/lib/cloister/close-out-outlook.ts`, and a listener in `read-model.ts` schedules the derived refresh of that issue. `IssueDataService.refreshDerivedStates` then calls `addCloseOut` (`services/close-out-state.ts`), which adds the delay from Settings, leaves an issue that is not on GitHub to a person (`manual`, also when `close_out.auto` is off or the delay is not a number), and drops `needsYou` while an agent works on the issue. Without an outlook or the label `verifying-on-main` the field is absent, which means "not known". `PUT /api/cloister/close-out` refreshes every merged issue after `auto` or `auto_delay_minutes` changed. The field exists only in this feed (the snapshot and `issue_state.changed`): the batch doors above, which the board routes use, do not set it. Nothing here reads GitHub, and there is no timer.
+
 **A read that never answers (PAN-7164):** on 2026-12-23 one lost GitLab answer for one project left `GET /api/workspace-registry` and `GET /api/session-trees` open for ever. Both are polled, a browser has six HTTP/1.1 connections per host, and so no message could be sent. Three limits now apply, each a race with a timer that Overdeck owns (`src/lib/time-limit.ts`), because an abort signal alone is not a limit: on Node 22.22.0, an abort that fires as a gzip response finishes can leave `response.json()` pending for ever.
 
 - *One request:* `withRequestLimit` covers the headers and the body. The forge and tracker clients use it (`withGitHubTimeout` is built on it). `npm run lint:fetch-limit` refuses a new server-side `fetch` that pairs a signal with a body read outside it; `scripts/fetch-limit-baseline.txt` lists the older ones.
@@ -3416,10 +3418,14 @@ comes from the derived state alone; `src/lib/agents/liveness.ts` is
 server-only and the frontend never imports it. The Ship lane verb comes from
 `shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
 `getPipelineIssuePhase` actually places in `ship`: post-merge limbo
-membership → needs close-out, derived `ready` → ready to merge, derived
-`closed` → closed, anything else → needs close-out. The project tree's meta
+membership → merged, derived `ready` → ready to merge, derived
+`closed` → closed, anything else → merged. The project tree's meta
 line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
-disagree about a ship-lane row's status. The Pipeline page's Blocked/No PR
+disagree about a ship-lane row's status. What a merged row says after "Merged"
+comes from `mergedWords` (`lib/mergedWords.ts`, PAN-7452), which reads
+`DerivedIssueState.closeOut`; the issue header (`StatusNarrative.tsx`) uses it
+too, and `issueNextSteps` leaves its Close out button away while
+`closesByItself` is true. The Pipeline page's Blocked/No PR
 chips separately force an unmerged open-PR row into the ship group for
 display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
 `verbBadgeForPhase` detects that case before calling `shipRowStatus` and
@@ -6165,7 +6171,9 @@ database worker's `long` lane). A model gap over 10 minutes is no model time.
 **Recorder** (`services/delivery-timeline-recorder.ts`): `refreshOnPipelineJournalEntry` queues each
 `merge.completed` entry, and one merge is built at a time (`services/delivery-timeline-builder.ts`, GitHub
 reads in `services/delivery-timeline-github.ts` as caller `ci-repair`). When the primary dashboard starts,
-the merges of the last 7 days without a row follow, newest first, one start every 20 s. A build that fails
+the merges of the last 7 days without a row follow, newest first. The first build waits 10 minutes, off the
+boot burst of GitHub calls, and then one starts every 5 minutes (PAN-7437). A merge that completes in those
+10 minutes joins that queue; a later one is built at once. A build that fails
 or cannot read GitHub is tried again after 30 min until the merge is 7 days old. A peer dashboard records
 nothing. The GET route only reads rows: never a transcript, GitHub or the gate log.
 

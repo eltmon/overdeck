@@ -4,6 +4,7 @@
  */
 
 import type { SessionNode } from '@overdeck/contracts';
+import type { MergedWords } from '../../../lib/mergedWords';
 import type { PipelineIssuePhase, ShipRowStatus } from '../../../lib/pipeline-state';
 import { shortModel } from '../modelLabels';
 
@@ -16,10 +17,10 @@ export const STAGE_WORDS: Record<PipelineIssuePhase, string> = {
   ship: 'Ready to merge',
 };
 
-/** Ship-lane row words, keyed by shipRowStatus (PAN-6349) — the lane alone can't tell apart a mergeable PR from a merged issue awaiting close-out. */
+/** Ship-lane row words, keyed by shipRowStatus (PAN-6349) — the lane alone can't tell apart a mergeable PR from a merged issue. What a merged one says beyond this comes from `mergedWords` (PAN-7452). */
 export const SHIP_ROW_WORDS: Record<ShipRowStatus, string> = {
   'ready-to-merge': 'Ready to merge',
-  'needs-close-out': 'Merged · needs close-out',
+  merged: 'Merged',
   closed: 'Closed',
 };
 
@@ -27,12 +28,15 @@ export interface FeatureRowMetaInput {
   phase: PipelineIssuePhase;
   needsYou: boolean;
   shipStatus: ShipRowStatus;
+  /** What a merged issue says about its close-out. */
+  merged?: Pick<MergedWords, 'text'>;
   sessions?: readonly Pick<SessionNode, 'presence' | 'model' | 'startedAt'>[];
   taskTotals?: { total: number; closed: number } | null;
 }
 
-export function featureRowMetaParts({ phase, needsYou, shipStatus, sessions, taskTotals }: FeatureRowMetaInput): string[] {
-  const parts = [needsYou ? 'Needs you' : phase === 'ship' ? SHIP_ROW_WORDS[shipStatus] : STAGE_WORDS[phase]];
+export function featureRowMetaParts({ phase, needsYou, shipStatus, merged, sessions, taskTotals }: FeatureRowMetaInput): string[] {
+  const shipWords = shipStatus === 'merged' && merged ? merged.text : SHIP_ROW_WORDS[shipStatus];
+  const parts = [needsYou ? 'Needs you' : phase === 'ship' ? shipWords : STAGE_WORDS[phase]];
   const newestActive = (sessions ?? [])
     .filter((session) => session.presence === 'active' && session.model)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];

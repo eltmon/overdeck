@@ -12,6 +12,11 @@
  * runs the lifecycle again for those issues. The lifecycle is idempotent and
  * skips closed-out issues.
  *
+ * PAN-7463: the merge comes from the local GitHub state, so a start sends no
+ * request for the agents that work. This only picks candidates; the lifecycle
+ * asks GitHub live before it stops anything. While the local state does not
+ * know a repository, its issues are looked at again every minute.
+ *
  * An agent counts as a leftover only when its last launch AND its last work
  * activity both predate the merge. The launch is `startedAt`, `lastResumeAt`
  * and the state file's `lastActivity`, which `markAgentRunning` stamps on a
@@ -28,6 +33,12 @@ import type { LivenessVerdict } from '../agents/liveness.js';
 /** Let the server, the terminal backend and the runtime census settle before reading liveness. */
 export const MERGED_AGENT_RECOVERY_DELAY_MS = 30_000;
 
+/** The local GitHub state has not heard of the repository since the start. It is never "not merged". */
+export const UNKNOWN = Symbol('unknown');
+/** How often, and how many times, an issue is looked at again whose repository is not known. */
+export const UNKNOWN_LOOK_AGAIN_MS = 60_000;
+export const MAX_LOOKS = 15;
+
 type AgentRow = Pick<AgentState, 'id' | 'issueId' | 'role' | 'status' | 'startedAt' | 'lastResumeAt' | 'lastActivity'>;
 
 export interface MergedAgentRecoveryDeps {
@@ -35,9 +46,23 @@ export interface MergedAgentRecoveryDeps {
   isAlive: (agentId: string) => Promise<LivenessVerdict>;
   /** Epoch ms of the agent's last work activity, or null when there is no signal. */
   lastWorkActivityMs: (agentId: string) => Promise<number | null>;
-  readMergedAt: (issueId: string) => Promise<string | undefined>;
+  /** Undefined: not merged, as far as is known. `unknown`: nobody can say yet. */
+  readMergedAt: (issueId: string) => Promise<string | undefined | typeof UNKNOWN>;
   resolveProjectPath: (issueId: string) => Promise<string | null>;
   runLifecycle: (issueId: string, projectPath: string) => Promise<void>;
+}
+
+/** When the issue's PR merged, without asking GitHub about one that is open or not known. */
+async function readMergedAtLocally(issueId: string): Promise<string | undefined | typeof UNKNOWN> {
+  const live = async () => (await import('../lifecycle/dod-post-merge-row.js')).readPullRequestMergedAt(issueId);
+  const located = (await import('./pr-facts-preview.js')).locateIssuePr(issueId);
+  // This process holds no GitHub state, or the issue has no GitHub repository.
+  if (!located) return live();
+  if (located.kind === 'unknown') return UNKNOWN;
+  if (located.kind === 'found') return located.pr.state === 'merged' ? located.pr.mergedAt ?? live() : undefined;
+  // Merged too long ago to be listed: Overdeck may have it stored, without the time.
+  const stored = await (await import('./stored-merge.js')).issuesStoredAsMerged([issueId]);
+  return stored.size > 0 ? live() : undefined;
 }
 
 const defaultDeps: MergedAgentRecoveryDeps = {
@@ -47,7 +72,7 @@ const defaultDeps: MergedAgentRecoveryDeps = {
     const age = (await import('../agents/liveness.js')).idleAgeMs(agentId);
     return age === null ? null : Date.now() - age;
   },
-  readMergedAt: async (issueId) => (await import('../lifecycle/dod-post-merge-row.js')).readPullRequestMergedAt(issueId),
+  readMergedAt: readMergedAtLocally,
   resolveProjectPath: async (issueId) => (await import('../projects.js')).resolveProjectFromIssueSync(issueId)?.projectPath ?? null,
   runLifecycle: async (issueId, projectPath) => (await import('./merge-agent.js')).postMergeLifecycle(issueId, projectPath),
 };
@@ -62,15 +87,18 @@ function latestLaunchMs(agent: AgentRow): number {
 /**
  * Re-run the post-merge lifecycle for every issue whose PR merged while one of
  * its agents kept running. Returns one log line per action taken or skipped.
+ * `only`: look at these issues alone. `unknown` receives those nobody can judge yet.
  */
 export async function recoverInterruptedPostMergeLifecycles(
   deps: MergedAgentRecoveryDeps = defaultDeps,
+  { only, unknown }: { only?: ReadonlySet<string>; unknown?: Set<string> } = {},
 ): Promise<string[]> {
   const actions: string[] = [];
 
   const claimedLive = (await deps.listAgents()).filter((agent) =>
     (agent.role === 'work' || agent.role === 'plan') &&
-    (agent.status === 'starting' || agent.status === 'running'),
+    (agent.status === 'starting' || agent.status === 'running') &&
+    (!only || only.has(agent.issueId.toUpperCase())),
   );
   const byIssue = new Map<string, AgentRow[]>();
   for (const agent of claimedLive) {
@@ -87,6 +115,10 @@ export async function recoverInterruptedPostMergeLifecycles(
   for (const [issueId, agents] of byIssue) {
     try {
       const mergedAt = await deps.readMergedAt(issueId);
+      if (mergedAt === UNKNOWN) {
+        unknown?.add(issueId);
+        continue;
+      }
       const mergedMs = mergedAt ? Date.parse(mergedAt) : Number.NaN;
       if (!Number.isFinite(mergedMs)) continue;
       // An agent launched or working after the merge is new work (a reopened
@@ -111,12 +143,24 @@ export async function recoverInterruptedPostMergeLifecycles(
   return actions;
 }
 
-/** Boot hook for the dashboard: run the recovery once after a delay, without blocking startup. */
-export function scheduleMergedAgentRecovery(delayMs = MERGED_AGENT_RECOVERY_DELAY_MS): void {
-  const handle = setTimeout(() => {
-    recoverInterruptedPostMergeLifecycles()
-      .then((actions) => { for (const action of actions) console.log(`[merged-agent-recovery] ${action}`); })
-      .catch((err) => console.warn(`[merged-agent-recovery] sweep failed: ${err instanceof Error ? err.message : String(err)}`));
-  }, delayMs);
-  handle.unref?.();
+/**
+ * Boot hook for the dashboard: run the recovery once after a delay, without
+ * blocking startup, and again for the issues that were not known then.
+ */
+export function scheduleMergedAgentRecovery(delayMs = MERGED_AGENT_RECOVERY_DELAY_MS, deps: MergedAgentRecoveryDeps = defaultDeps): void {
+  const look = async (count: number, only?: ReadonlySet<string>): Promise<void> => {
+    const unknown = new Set<string>();
+    try {
+      for (const action of await recoverInterruptedPostMergeLifecycles(deps, { unknown, ...(only ? { only } : {}) })) console.log(`[merged-agent-recovery] ${action}`);
+    } catch (err) {
+      console.warn(`[merged-agent-recovery] sweep failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (unknown.size === 0) return;
+    if (count < MAX_LOOKS) later(UNKNOWN_LOOK_AGAIN_MS, count + 1, unknown);
+    else console.warn(`[merged-agent-recovery] ${[...unknown].join(', ')}: GitHub did not say whether the PR merged — their agents were left running`);
+  };
+  const later = (ms: number, count: number, only?: ReadonlySet<string>): void => {
+    setTimeout(() => { void look(count, only); }, ms).unref?.();
+  };
+  later(delayMs, 1);
 }

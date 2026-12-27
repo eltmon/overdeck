@@ -50,7 +50,8 @@ vi.mock('../../../../src/lib/projects.js', () => ({
   resolveProjectFromIssueSync: (...args: unknown[]) => resolveProjectFromIssueSyncMock(...args),
 }));
 
-vi.mock('../../../../src/lib/cloister/config.js', () => ({
+vi.mock('../../../../src/lib/cloister/config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/config.js')>()),
   loadCloisterConfigSync: (...args: unknown[]) => loadCloisterConfigSyncMock(...args),
 }));
 

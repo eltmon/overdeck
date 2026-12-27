@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { serverGitHubBudget, startServerGitHubBudget } from '../../../../lib/github-quota/budget-link.js';
 import { noteUnreachable, OPEN_AFTER, resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { beginStartHold, heldAtStart, resetStartHoldForTests } from '../../../../lib/network/start-hold.js';
@@ -16,7 +17,7 @@ beforeEach(() => {
 
 describe('GET /api/network/status', () => {
   it('says nothing is wrong on a normal link', () => {
-    expect(networkStatus()).toEqual({ dataMode: { setting: 'normal', low: false, reason: null }, outages: [], gitHub: null, held: null });
+    expect(networkStatus()).toEqual({ dataMode: { setting: 'normal', low: false, reason: null }, outages: [], gitHub: null, held: null, gitHubStart: null });
   });
 
   it('names the hosts that do not answer, and why data is spared', () => {
@@ -27,6 +28,20 @@ describe('GET /api/network/status', () => {
       dataMode: { low: true, reason: 'iPhone hotspot' },
       outages: [{ host: 'api.linear.app', since: 1_000, retryAt: 16_000 }],
     });
+  });
+});
+
+describe('the start in GET /api/network/status (PAN-7438)', () => {
+  it('has the numbers so far, and none in a peer dashboard', () => {
+    startServerGitHubBudget({ isPeerDashboard: true });
+    expect(networkStatus().gitHubStart).toBeNull();
+    const stop = startServerGitHubBudget({ isPeerDashboard: false, startedAt: Date.now() });
+    try {
+      serverGitHubBudget()!.enter({ id: '1-1', caller: 'pr-facts', class: 'write', from: 'server' });
+      expect(networkStatus().gitHubStart).toMatchObject({ endedAt: null, automatic: 1, writes: 1, otherCommands: null });
+    } finally {
+      stop();
+    }
   });
 });
 
