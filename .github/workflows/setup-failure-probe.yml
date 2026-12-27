@@ -1,0 +1,44 @@
+# Temporary (PAN-7556, WI-4 checkpoint). Deleted in the next commit.
+name: setup-failure-probe
+on:
+  push:
+    branches: [feature/pan-7556]
+permissions:
+  contents: read
+jobs:
+  timeout:
+    runs-on: ubuntu-latest
+    steps:
+      - timeout-minutes: 1
+        run: sleep 300
+      - &line
+        name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+  fault:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "SETUP_FAULT=probe" >> "$GITHUB_ENV"; exit 1
+      - *line
+  plain:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'echo "curl: (28) Failed to connect to example.invalid port 443"; exit 28'
+      - *line
+  tools-first:
+    runs-on: ubuntu-latest
+    steps: &tools
+      - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: ./.github/actions/ripgrep
+      - *line
+  tools-second:
+    needs: tools-first
+    runs-on: ubuntu-latest
+    steps: *tools
