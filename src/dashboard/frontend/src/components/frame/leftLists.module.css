@@ -79,9 +79,14 @@
     display: none;
   }
 
+  .bar > [role='tablist'] {
+    padding-right: 34px;
+  }
+
   .tab {
-    padding: 0 4px;
-    font-size: 12.5px;
+    gap: 4px;
+    padding: 0 3px;
+    font-size: 12px;
   }
 }
 

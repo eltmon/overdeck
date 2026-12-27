@@ -105,7 +105,7 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
                 aria-pressed={show === value}
                 data-testid={`issues-show-${value}`}
                 onClick={() => setIssueFilters(selectedProject, { filter: value })}
-                className={`whitespace-nowrap rounded-md px-2 py-0.5 text-xs ${show === value ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs ${show === value ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
               >
                 {label}
               </button>

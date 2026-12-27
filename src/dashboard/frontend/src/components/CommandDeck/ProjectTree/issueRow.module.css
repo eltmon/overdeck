@@ -11,8 +11,11 @@
   border: 1.5px solid var(--muted-foreground);
 }
 
-/* The issue ID starts under the title: the dot and its gap. */
-.words {
+/* The issue ID starts under the title: the dot and its gap. Long words wrap beside it.
+   (`span` outranks .featureMetaLine, which the element has too.) */
+span.words {
+  flex-wrap: nowrap;
+  align-items: baseline;
   padding-left: 13px;
 }
 

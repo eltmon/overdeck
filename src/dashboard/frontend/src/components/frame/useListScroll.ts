@@ -3,10 +3,10 @@
  * project, for the browser session (PAN-7480 WI-2).
  *
  * After a project change or a reload the rows arrive later, and the browser
- * clamps the position to the still-short list. So until the saved place is
- * reached, scroll events save nothing, and each time the content grows the place
- * is tried again. The first wheel, key or pointer press in the list ends that,
- * and so do 5 seconds.
+ * clamps the position to the still-short list. A line above the rows that goes
+ * away when the page is ready moves it as well. So for 5 seconds, or until the
+ * first wheel, key or pointer press in the list, scroll events save nothing, and
+ * each change of the content's height sets the saved place again.
  *
  * The scroller's only child must be its content, which is watched for growth.
  * Returns a function that gives up the saved place, for a caller that scrolls
@@ -36,7 +36,8 @@ export function useListScroll(ref: RefObject<HTMLElement | null>, deckKey: strin
     if (!scroller) return;
     const key = `${list}:${deckKey ?? ''}`;
     const saved = readPlaces()[key];
-    let target: number | null = typeof saved === 'number' && saved > 0 ? saved : 0;
+    // Null: the place follows the list.
+    let target: number | null = typeof saved === 'number' && saved > 0 ? saved : null;
     let observer: ResizeObserver | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -46,9 +47,7 @@ export function useListScroll(ref: RefObject<HTMLElement | null>, deckKey: strin
       clearTimeout(timer);
     };
     const restore = () => {
-      if (target === null) return;
-      scroller.scrollTop = target;
-      if (Math.abs(scroller.scrollTop - target) <= 1) settle();
+      if (target !== null) scroller.scrollTop = target;
     };
     const onScroll = () => {
       if (target !== null) return;
@@ -57,7 +56,7 @@ export function useListScroll(ref: RefObject<HTMLElement | null>, deckKey: strin
       } catch { /* storage unavailable */ }
     };
 
-    restore();
+    scroller.scrollTop = target ?? 0;
     if (target !== null) {
       timer = setTimeout(settle, LIST_SCROLL_GIVE_UP_MS);
       if (typeof ResizeObserver !== 'undefined' && scroller.firstElementChild) {

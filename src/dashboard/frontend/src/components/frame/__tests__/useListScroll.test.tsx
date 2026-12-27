@@ -27,7 +27,11 @@ function List({ deck }: { deck: string | null }) {
 }
 
 const top = () => screen.getByTestId('scroller').scrollTop;
-const scrollTo = (place: number) => { screen.getByTestId('scroller').scrollTop = place; };
+/** The person scrolls: a wheel event, then the browser moves the list. */
+const scrollTo = (place: number) => {
+  fireEvent.wheel(screen.getByTestId('scroller'));
+  screen.getByTestId('scroller').scrollTop = place;
+};
 const saved = () => JSON.parse(sessionStorage.getItem(LIST_SCROLL_KEY) ?? '{}') as Record<string, number>;
 
 beforeEach(() => {
@@ -80,9 +84,19 @@ describe('useListScroll', () => {
     expect(saved()).toEqual({ 'issues:alpha': 300 });
     grow(1000);
     expect(top()).toBe(300);
-    // Reached: from here on the place follows the list again.
+    // From the first scroll on the place follows the list again.
     scrollTo(320);
     expect(saved()).toEqual({ 'issues:alpha': 320 });
+  });
+
+  it('stays when a line above the rows goes away after the place was reached', () => {
+    sessionStorage.setItem(LIST_SCROLL_KEY, JSON.stringify({ 'issues:alpha': 300 }));
+    render(<List deck="alpha" />);
+    // The browser keeps the rows where they are, so it moves the place by the line's height.
+    screen.getByTestId('scroller').scrollTop = 276;
+    grow(976);
+    expect(top()).toBe(300);
+    expect(saved()).toEqual({ 'issues:alpha': 300 });
   });
 
   it.each(['wheel', 'keyDown', 'pointerDown'] as const)('a %s in the list ends the wait', (event) => {
