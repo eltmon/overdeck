@@ -146,8 +146,8 @@ describe('a retry that moved the commit and failed', () => {
       .then(() => withReviewLifecycleGuard(ISSUE, async () => { order.push(`starts with ${tmux.live.size} old`); reviewStarts(NEW); }));
     tmux.whileListing = async () => {
       listing();
-      // Long enough for a start that nothing holds back.
-      await new Promise((resolve) => { setTimeout(resolve, 20); });
+      // One turn of the event loop: a start that nothing holds back has run by then.
+      await new Promise((resolve) => { setImmediate(resolve); });
     };
     await Promise.all([stop(), starting]);
     expect(order).toEqual(['starts with 0 old']);
@@ -157,14 +157,18 @@ describe('a retry that moved the commit and failed', () => {
 
   it('waits for a start that is under way, and then sees it', async () => {
     let finish = (): void => undefined;
+    let listed = false;
+    tmux.whileListing = async () => { listed = true; finish(); };
     const starting = withReviewLifecycleGuard(ISSUE, async () => {
       await new Promise<void>((resolve) => { finish = resolve; });
       reviewStarts(NEW);
     });
     const stopping = stop();
-    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    await new Promise((resolve) => { setImmediate(resolve); });
+    // Without the guard, the stop would have found the old run and be at the sessions now.
     finish();
     await Promise.all([starting, stopping]);
+    expect(listed).toBe(false);
     expect(tmux.live.get(REVIEWER)).toBe(NEW);
     expect(getAgentState(REVIEWER)?.status).toBe('running');
   });
