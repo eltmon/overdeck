@@ -38,7 +38,7 @@ import { overdeckClosedOut } from './ticket-close-out.js';
 import { readForgeMergeVerdict, readRepoLandingEvidence } from './dod-forge-merge.js';
 import { appendPipelineEntry, readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { clearAgentOperatorGatesForIssue, getIssuePause } from '../agents/agent-state.js';
-import type { CloseOutFacts } from './close-out-facts.js';
+import { MORE_THAN_ONE_PAGE } from './close-out-facts.js';
 import { completedCloseOut, FACTS_FRESH_MS, gateDepsOf, lastLookOf, oneQuestionAnswers, readFactsOf } from './close-out-gate.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
@@ -180,9 +180,11 @@ export function closeOut(
     // PAN-3025: idempotent short-circuit for already-completed close-out ceremony.
     // Fail closed: on any error, proceed to the gate (null = not-confirmed-complete).
     // PAN-7465: one live question holds all that the ceremony judges by. An issue it does not cover is read as before.
-    const github = !opts.tracker && !abandon && !residue && oneQuestionAnswers(ctx) ? ctx : null;
+    const covered = !opts.tracker && !abandon && !residue && oneQuestionAnswers(ctx) ? ctx : null;
     const given = opts.facts && Date.now() - opts.facts.readAt < FACTS_FRESH_MS ? opts.facts : null;
-    const facts = github ? given ?? (yield* Effect.promise(() => readFactsOf(github))) : null;
+    const read = covered ? given ?? (yield* Effect.promise(() => readFactsOf(covered))) : null;
+    // The last look compares the pushed branches, so it needs all of them.
+    const facts = read && 'error' in read.pushed && read.pushed.error === MORE_THAN_ONE_PAGE ? null : read;
     const closedOutAt = facts ? completedCloseOut(facts) : yield* Effect.promise(() =>
       readCompletedCloseOut(ctx.issueId, ctx.projectPath).catch(() => null)
     );
@@ -353,8 +355,8 @@ export function closeOut(
     }
 
     // PAN-7304: right before anything is deleted, the tracker that holds the ticket must answer for exactly this one.
-    if (github && facts) {
-      const changed = yield* Effect.promise(() => lastLookOf(github, facts));
+    if (covered && facts) {
+      const changed = yield* Effect.promise(() => lastLookOf(covered, facts));
       if (changed !== null) {
         allSteps.push(stepFailed('close-out:last-look', `Stopped before any cleanup: ${changed}`));
         return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);

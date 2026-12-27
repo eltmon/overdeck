@@ -71,7 +71,7 @@ export function graphql(hub: Hub, query: string, variables: Record<string, unkno
         closedByPullRequestsReferences: page(hub.prs.filter(({ closes }) => closes).map(pr)),
       }),
       pullRequests: ({ headRefName, states }) => page(hub.prs.filter((row) => (headRefName === undefined || row.branch === headRefName) && [states].flat().includes(row.state)).map(pr)),
-      refs: () => page(Object.entries(hub.branches).map(([branch, oid]) => ({ name: branch, target: { ...commit(oid), associatedPullRequests: page(hub.prs.filter(({ head }) => head === oid)) } }))),
+      refs: ({ first }) => { const all = Object.entries(hub.branches).map(([branch, oid]) => ({ name: branch, target: { ...commit(oid), associatedPullRequests: page(hub.prs.filter(({ head }) => head === oid)) } })); return { totalCount: all.length, nodes: all.slice(0, Number(first)) }; },
       object: ({ oid }) => commit(String(oid)),
       defaultBranchRef: { branchProtectionRule: hub.required ? { requiredStatusCheckContexts: hub.required } : null },
     }),

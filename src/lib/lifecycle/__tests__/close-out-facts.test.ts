@@ -37,6 +37,12 @@ describe('readCloseOutFacts (PAN-7465)', () => {
     expect(all.closedOutLabel).toEqual({ value: 'L1' });
   });
 
+  it('leaves out the branches of an issue whose number only begins the same', async () => {
+    const row = (name: string, totalCount: number) => ({ name, target: { oid: name, associatedPullRequests: { totalCount, nodes: [] } } });
+    const all = await facts({ pushed: page([row('feature/pan-1', 0), row('feature/pan-12', 11), row('fix/pan-1-more', 0)]) });
+    expect(all.pushed).toMatchObject({ value: [{ name: 'feature/pan-1' }, { name: 'fix/pan-1-more' }] });
+  });
+
   it('leaves out a pull request that a fork has on the same branch name', async () => {
     const all = await facts({ b0: page([pr({ number: 9, isCrossRepository: true, mergeCommit: null }), pr()]), open: page([pr({ number: 10, isCrossRepository: true })]) });
     expect(all.onBranch.get('feature/pan-1')).toMatchObject({ value: [{ number: 7 }] });
@@ -57,9 +63,9 @@ describe('readCloseOutFacts (PAN-7465)', () => {
 
   it.each([
     ['labels', { issue: { ...repository().issue, labels: page([{ id: 'L2', name: 'merged' }], 101) } }, 'issue'],
-    ['closing references', { issue: { ...repository().issue, closing: page([], 51) } }, 'closing'],
+    ['closing references', { issue: { ...repository().issue, closing: page([], 101) } }, 'closing'],
     ['open pull requests', { open: page([], 101) }, 'open'],
-    ['pushed branches', { pushed: page([], 51) }, 'pushed'],
+    ['pushed branches', { pushed: page([], 101) }, 'pushed'],
   ] as const)('does not cut %s short', async (_, over, part) => {
     expect((await facts(over))[part]).toEqual({ error: MORE_THAN_ONE_PAGE });
   });
@@ -88,6 +94,8 @@ describe('readLastLook (PAN-7465)', () => {
     expect(await look({})).toBeNull();
     expect(await look({ pushed: page([]) })).toBeNull();
     expect(await look({ issue: { state: 'CLOSED' } })).toBeNull();
+    // GitHub finds the branches of PAN-12 for PAN-1 as well.
+    expect(await look({ pushed: pushed({ 'feature/pan-1': 'head-1', 'feature/pan-12': 'head-9' }) })).toBeNull();
     // A fork's pull request on the same branch name is not the issue's.
     expect(await look({ b0: page([{ number: 9, headRefName: 'feature/pan-1', isCrossRepository: true }]) })).toBeNull();
   });
@@ -97,7 +105,7 @@ describe('readLastLook (PAN-7465)', () => {
     ['a pull request is open', { b1: page([{ number: 9, headRefName: 'strike/pan-1', isCrossRepository: false }]) }, {}, 'pull request #9 on strike/pan-1 is open'],
     ['a branch got new commits', { pushed: pushed({ 'feature/pan-1': 'head-2' }) }, {}, 'the pushed branch feature/pan-1 got new commits'],
     ['a branch appeared', { pushed: pushed({ 'feature/pan-1': 'head-1', 'feature/pan-1-part-2': 'head-3' }) }, {}, 'the pushed branch feature/pan-1-part-2 appeared'],
-    ['GitHub left something out', { pushed: page([], 51) }, {}, 'GitHub did not say all about PAN-1'],
+    ['GitHub left something out', { pushed: page([], 101) }, {}, 'GitHub did not say all about PAN-1'],
     ['the issue is gone', { issue: null }, {}, 'GitHub did not say all about PAN-1'],
     ['the branches were not known before', {}, { pushed: null }, 'the issue or its pushed branches were not known before: GitHub gave no list'],
   ])('stops when %s', async (_, now, before, reason) => {

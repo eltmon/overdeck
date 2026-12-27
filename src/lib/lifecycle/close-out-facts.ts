@@ -13,6 +13,7 @@ import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { answerOf, isWhole, PULL_REQUEST_FRAGMENT, type RawPullRequest } from '../cloister/pull-request-batch.js';
 import { githubGraphqlPartial, type GitHubGraphqlError } from '../github-quota/graphql-partial.js';
+import { branchNamesIssue } from '../issue-pr-reference.js';
 import type { CommitCheckRuns, IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import type { ClosingPullRequestRef } from './dod-closing-pr.js';
@@ -64,7 +65,7 @@ function closeOutQuery(branches: readonly string[]): string {
       closing:closedByPullRequestsReferences(first:50,includeClosedPrs:true){totalCount nodes{number state mergedAt headRefName repository{nameWithOwner}}}}
     ${onBranches}
     open:pullRequests(states:OPEN,first:100){totalCount nodes{${TEXT}}}
-    pushed:refs(refPrefix:"refs/heads/",query:$id,first:50){totalCount nodes{name target{oid ...on Commit{associatedPullRequests(first:10){totalCount nodes{number state}}}}}}
+    pushed:refs(refPrefix:"refs/heads/",query:$id,first:100){totalCount nodes{name target{oid ...on Commit{associatedPullRequests(first:10){totalCount nodes{number state}}}}}}
     main:defaultBranchRef{branchProtectionRule{requiredStatusCheckContexts}}}} ${PULL_REQUEST_FRAGMENT}`;
 }
 
@@ -166,8 +167,10 @@ export async function readCloseOutFacts(
     onBranch,
     open: fact(['open'], raw.open, (page) => wholePage(page, ownRepositoryRows)),
     pushed: fact(['pushed'], raw.pushed, (page) => {
-      if (page?.nodes.some((row) => (row?.target?.associatedPullRequests?.totalCount ?? 0) > 10)) return { error: MORE_THAN_ONE_PAGE };
-      return wholePage(page, (rows) => rows.flatMap(({ name, target }): PushedBranch[] => (target ? [{
+      // GitHub finds PAN-7465 for PAN-746 as well.
+      const own = (row: { name: string } | null) => row !== null && branchNamesIssue(row.name, issueId);
+      if (page?.nodes.some((row) => own(row) && (row?.target?.associatedPullRequests?.totalCount ?? 0) > 10)) return { error: MORE_THAN_ONE_PAGE };
+      return wholePage(page, (rows) => rows.filter(own).flatMap(({ name, target }): PushedBranch[] => (target ? [{
         name, sha: target.oid, mergedIn: (target.associatedPullRequests?.nodes ?? []).flatMap((pr) => (pr?.state === 'MERGED' ? [pr.number] : [])),
       }] : [])));
     }),
@@ -191,7 +194,7 @@ export async function readLastLook(
   let raw: { issue?: { state: string } | null; pushed?: RawRepository['pushed'] } & Record<string, Page<{ number: number; headRefName: string; isCrossRepository: boolean }> | null | undefined>;
   try {
     const { data, errors } = await ask(
-      `query LastLook($owner:String!,$repo:String!,$number:Int!,$id:String!){rateLimit{cost remaining limit resetAt} repository(owner:$owner,name:$repo){issue(number:$number){state} ${onBranches} pushed:refs(refPrefix:"refs/heads/",query:$id,first:50){totalCount nodes{name target{oid}}}}}`,
+      `query LastLook($owner:String!,$repo:String!,$number:Int!,$id:String!){rateLimit{cost remaining limit resetAt} repository(owner:$owner,name:$repo){issue(number:$number){state} ${onBranches} pushed:refs(refPrefix:"refs/heads/",query:$id,first:100){totalCount nodes{name target{oid}}}}}`,
       { owner: github.owner, repo: github.repo, number: github.number, id: issueId.toLowerCase() },
     );
     const repository = (data as { repository?: typeof raw | null }).repository;
@@ -212,6 +215,7 @@ export async function readLastLook(
   }
   const before = new Map(facts.pushed.value.map(({ name, sha }) => [name, sha]));
   for (const row of pushed.nodes) {
+    if (row && !branchNamesIssue(row.name, issueId)) continue;
     if (!row?.target) return `GitHub did not say the head of a branch of ${issueId}`;
     if (before.get(row.name) !== row.target.oid) return `the pushed branch ${row.name} ${before.has(row.name) ? 'got new commits' : 'appeared'}`;
   }

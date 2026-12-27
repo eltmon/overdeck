@@ -50,7 +50,7 @@ vi.mock('../../src/lib/telemetry/pipeline.js', () => ({ capturePipelineStage: ()
 const { Effect } = await import('effect');
 const { closeOut } = await import('../../src/lib/lifecycle/index.js');
 const { productionAutoCloseOutDeps } = await import('../../src/lib/cloister/auto-close-out-deps.js');
-const { autoCloseOutVerifiedIssues, resetAutoCloseOutForTests } = await import('../../src/lib/cloister/auto-close-out-patrol.js') as typeof import('../../src/lib/cloister/auto-close-out-patrol.js') & { resetAutoCloseOutForTests?: () => void };
+const { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues } = await import('../../src/lib/cloister/auto-close-out-patrol.js');
 
 let root: string;
 let odb: OverdeckTestDb;
@@ -123,5 +123,99 @@ describe('the requests of a close-out (PAN-7465)', () => {
     expect(hub.issue.comments).toHaveLength(1);
     expect(hub.issue.comments[0]).toContain('| 4 |');
     expect(existsSync(worktree(7))).toBe(false);
+  }, 60_000);
+
+  it('are four when the merge commit lacks its check and a later commit has it', async () => {
+    const hub = await addIssue(7);
+    await git(state.path, 'commit', '-q', '--allow-empty', '-m', 'later');
+    await git(state.path, 'push', '-q', 'origin', 'HEAD:main');
+    hub.runs = { [await git(state.path, 'rev-parse', 'HEAD')]: [{ name: 'test', conclusion: 'SUCCESS' }] };
+    expect((await close(7)).success).toBe(true);
+    expect(names()).toHaveLength(4);
+    expect(names().slice(-2)).toEqual(['LastLook', 'CloseOut']);
+  }, 60_000);
+
+  it('of three issues that are due together come one issue after the other', async () => {
+    for (const number of [7, 8, 9]) await addIssue(number);
+    __resetAutoCloseOutPatrolForTests();
+    const production = productionAutoCloseOutDeps(async () => {});
+    const merge = (id: string) => { const pr = hubOf(id.split('-')[1]!).prs[0]!; return { merge: { mergedAt: pr.mergedAt!, mergeCommit: pr.mergeCommit! } }; };
+    const actions = await autoCloseOutVerifiedIssues(Date.now(), {
+      ...production,
+      readSettings: async () => ({ auto: true, delayMinutes: 0 }) as never,
+      listCandidates: async () => [7, 8, 9].map((number) => ({ issueId: `WEB-${number}`, labels: ['verifying-on-main'] })) as never,
+      changeMark: undefined,
+      // The merge was read at an earlier look, before the delay of the close-out began.
+      kept: { get: (key: string) => (key.startsWith('merge:') ? { at: Date.now(), value: merge(key.slice(6)) } : undefined), set: () => {}, delete: () => {}, has: () => true } as never,
+      checkDeploy: async () => ({ id: 'deploy', status: 'pass', observed: 'live' }) as never,
+      noteOutlook: () => {}, notifyClosed: async () => {}, announce: (async () => {}) as never,
+    });
+    expect(actions.filter((line) => line.includes('closed out'))).toHaveLength(3);
+    expect(state.order).toEqual([7, 8, 9].flatMap((number) => ['CloseOut', 'LastLook', 'CloseOut'].map((name) => `${number} ${name}`)));
+  }, 60_000);
+});
+
+describe('a change while the gate reads (PAN-7465)', () => {
+  it.each<[string, (hub: Hub) => void, string]>([
+    ['a pull request is opened', (hub) => { hub.prs.push({ number: 200, branch: 'feature/web-7', state: 'OPEN', head: 'e'.repeat(40) }); }, '#200'],
+    ['the branch gets a new commit', (hub) => { hub.branches['feature/web-7'] = 'e'.repeat(40); }, 'feature/web-7'],
+    ['a new branch is pushed', (hub) => { hub.branches['feature/web-7-more'] = 'e'.repeat(40); }, 'feature/web-7-more'],
+    ['GitHub does not answer the last look', (hub) => { hub.fails.add('LastLook'); }, ''],
+  ])('stops everything when %s', async (_, change, said) => {
+    const hub = await addIssue(7);
+    hub.after.CloseOut = () => change(hub);
+    const result = await close(7);
+    const stop = result.steps.find(({ step }) => step === 'close-out:last-look');
+    expect(result.success).toBe(false);
+    expect(stop?.error).toContain('Stopped before any cleanup');
+    expect(stop?.error).toContain(said);
+    expect(existsSync(worktree(7))).toBe(true);
+    expect(hub.issue).toMatchObject({ state: 'OPEN', comments: [], labels: ['merged', 'verifying-on-main', 'performance'] });
+  }, 60_000);
+
+  it('stops everything when a closed issue is reopened', async () => {
+    const hub = await addIssue(7);
+    Object.assign(hub.issue, { state: 'CLOSED', closedAt: '2026-12-26T12:00:00Z' });
+    hub.after.CloseOut = () => { Object.assign(hub.issue, { state: 'OPEN', closedAt: null }); };
+    const result = await close(7);
+    expect(result.success).toBe(false);
+    expect(result.steps.find(({ step }) => step === 'close-out:last-look')?.error).toContain('WEB-7 was reopened');
+    expect(existsSync(worktree(7))).toBe(true);
+    expect(hub.issue).toMatchObject({ state: 'OPEN', comments: [] });
+  }, 60_000);
+
+  it('keeps a workspace that gets unsaved work after the last look', async () => {
+    const hub = await addIssue(7);
+    hub.after.LastLook = () => writeFileSync(join(worktree(7), 'unsaved.txt'), 'not committed');
+    const result = await close(7);
+    expect(result.steps.find(({ step }) => step === 'teardown:work-kept')?.details?.join()).toContain('Kept');
+    expect(existsSync(join(worktree(7), 'unsaved.txt'))).toBe(true);
+  }, 60_000);
+
+  it('stops before anything is deleted when the first question has no answer', async () => {
+    const hub = await addIssue(7);
+    hub.fails.add('CloseOut');
+    const result = await close(7);
+    expect(result.success).toBe(false);
+    expect(existsSync(worktree(7))).toBe(true);
+    expect(hub.issue).toMatchObject({ state: 'OPEN', comments: [] });
+  }, 60_000);
+});
+
+describe('what one question does not cover is read as before (PAN-7465)', () => {
+  it.each<[string, () => Parameters<typeof closeOut>]>([
+    ['one with more branches than a page holds', () => {
+      hubOf(7).branches = { ...hubOf(7).branches, ...Object.fromEntries(Array.from({ length: 100 }, (_, index) => [`feature/web-70${index}`, 'a'.repeat(40)])) };
+      return [context(7), { dodAcceptedBy: 'x' }];
+    }],
+    ['a tracker that the caller brings', () => [context(7), { dodAcceptedBy: 'x', tracker: { name: 'github' } as never }]],
+    ['an abandoned issue', () => [context(7), { abandonDisposition: { reason: 'dropped', by: 'x' } }]],
+    ['the rest of an old issue', () => [context(7), { residueDisposition: { reason: 'old', by: 'x' } }]],
+  ])('%s', async (_, args) => {
+    await addIssue(7);
+    await Effect.runPromise(closeOut(...args())).catch(() => null);
+    expect(names()).not.toContain('LastLook');
+    expect(names().at(-1)).not.toBe('CloseOut');
+    expect(names().some((name) => name.startsWith('gh '))).toBe(true);
   }, 60_000);
 });
