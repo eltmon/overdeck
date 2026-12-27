@@ -157,6 +157,23 @@ describe('reading in pieces (PAN-7656)', () => {
     const missed = items.find(({ number }) => !named(pieces).has(number))!;
     expect(missed.number).toBe(101);
     expect(ended.isGone(row('R-101', OLD))).toBe(false);
+    // One of another moment is gone all the same (PAN-7666).
+    expect(ended.isGone(row('R-900', NEW))).toBe(true);
+    expect(ended.isGone(row('R-901', '2026-12-09T23:59:50Z'))).toBe(true);
+  });
+
+  it('knows the pages of one moment also after a restart (PAN-7666)', () => {
+    const items = [...tickets(150).map((item) => ({ ...item, at: Date.parse(OLD) })), ...tickets(130, 'open', Date.parse(NEW)).map((item) => ({ ...item, number: item.number + 500 }))];
+    let cursors = begin(true);
+    for (let piece = 0; piece < 4; piece += 1) {
+      const question = cursors.piece('o/r')!;
+      cursors.took('o/r', question, answer(items, question), T);
+    }
+    const after = new IssueCursors();
+    after.restore(JSON.parse(JSON.stringify(cursors.save())));
+    cursors = after;
+    const { ended } = readAll(cursors, items);
+    expect([ended.isGone(row('R-999', OLD)), ended.isGone(row('R-999', NEW))]).toEqual([false, true]);
   });
 
   it('goes on after a restart where it stopped', () => {

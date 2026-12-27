@@ -64,8 +64,8 @@ interface FullRead {
   named: number[];
   /** The rows are shown and right but for a deleted one, so it takes its time. */
   isSlow: boolean;
-  /** It needed pages of one moment. Their border moves when an issue changes, and then one is in neither. */
-  hadPages?: boolean;
+  /** From when to when it needed pages of one moment. Their border moves when an issue changes, and then one is in neither. */
+  paged?: Array<readonly [from: string, to: string]>;
 }
 
 interface Cursor {
@@ -213,7 +213,7 @@ export class IssueCursors {
     reading.newest = newest([reading.newest, ...answer.updated]);
     if (answer.isFull) {
       Object.assign(reading, positionAfter(question, answer));
-      if (reading.page > 1) reading.hadPages = true;
+      if (reading.page > 1) (reading.paged ??= []).push([question.since ?? '', newest(answer.updated) ?? '']);
       return true;
     }
     if (reading.list === 'open') {
@@ -234,9 +234,10 @@ export class IssueCursors {
       this.cursors.set(repository, { since, fullAt: reading.startedAt, coveredAt: reading.startedAt });
     }
     const named = new Set(reading.named);
+    const isPaged = (at: string | undefined) => at !== undefined && (reading.paged ?? []).some(([from, to]) => Date.parse(at) >= Date.parse(from) && Date.parse(at) <= Date.parse(to));
     return {
       // What changed since it began may have moved between the lists behind its back.
-      isGone: (row) => !reading.hadPages && !named.has(numberOf(row)) && (row.updatedAt === undefined || Date.parse(row.updatedAt) < covered),
+      isGone: (row) => !named.has(numberOf(row)) && !isPaged(row.updatedAt) && (row.updatedAt === undefined || Date.parse(row.updatedAt) < covered),
     };
   }
 }
