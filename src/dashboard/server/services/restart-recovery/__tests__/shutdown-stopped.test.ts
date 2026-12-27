@@ -46,4 +46,17 @@ describe('settledConversationNames', () => {
     archiveConversation('root');
     expect([...settledConversationNames(['leaf'])]).toEqual([]);
   });
+
+  it('leaves out what only the idle sweep settled, when asked to (PAN-7512)', () => {
+    create('swept');
+    create('swept-child', 'swept');
+    create('by-hand');
+    create('merged');
+    settleConversation('swept', 'idle');
+    settleConversation('by-hand', 'manual');
+    settleConversation('merged', 'merge');
+    const names = ['swept', 'swept-child', 'by-hand', 'merged'];
+    expect([...settledConversationNames(names)].sort()).toEqual(['by-hand', 'merged', 'swept', 'swept-child']);
+    expect([...settledConversationNames(names, { exceptIdle: true })].sort()).toEqual(['by-hand', 'merged']);
+  });
 });

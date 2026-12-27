@@ -260,11 +260,16 @@ restart of Overdeck itself (step 5):
    ended row's `ended_at`. The list only shrinks after this, so a conversation that dies later is never
    offered as a restart casualty. A second loss starts a new incident: a fresh loss time and fresh
    `ended_at` baselines, carrying over only the names the last offer still held, so a conversation
-   resumed after the first restart is offered again when the second one stops it.
+   resumed after the first restart is offered again when the second one stops it. Answers (step 4)
+   stay with what is only carried over. A conversation or agent that the second loss stops, or that
+   worked again before it, is asked about again (PAN-7512). A shutdown and an unclean restart follow
+   the same rule.
 3. **Offer.** `GET /api/backend-restart-recovery` (`read:conversations`) serves the list as one
    Needs-you row (`BackendRestartCard`). Each read drops conversations that are live again, archived,
-   released to another machine, paused (`pan pause`), holding a `--hold` kickoff, or stopped on
-   purpose. Stopped on purpose is either a deliberate stop recorded since a minute before the loss
+   released to another machine, paused (`pan pause`), holding a `--hold` kickoff, settled, or stopped
+   on purpose. An interrupted conversation counts as settled when a person or a merge settled it, not
+   when only the idle sweep did (PAN-7512): that sweep settles what nobody touched for days, and the
+   offer must not vanish unseen. An idle conversation leaves on any settle. Stopped on purpose is either a deliberate stop recorded since a minute before the loss
    (`handleConversationStop`, lane stop and lane reap write `conversations.stopped_on_purpose_at`
    through `conversation-stop-marks.ts`, from any process, including `pan flywheel pause` in a CLI
    process; a dashboard restart keeps it) or a row ended again after the offer first saw it ended.
@@ -286,7 +291,12 @@ restart of Overdeck itself (step 5):
    resume cause `system` (`operator` after a shutdown).
    An optional JSON body `{ "conversations"?: string[], "agents"?: string[] }` resumes only the
    offered items it names; the rest stay offered, and a malformed body answers 400
-   `invalid-selection`. `POST /api/backend-restart-recovery/stop` (`operate`, PAN-5803) stops a
+   `invalid-selection`. `POST /api/backend-restart-recovery/later` (`operate`, PAN-7512) records that
+   a person answered for the interrupted sessions the body names (all of them without a body) and
+   keeps the offer; 200 `{ "answered": boolean }`, false when there is no offer. A started run records
+   an answer for every interrupted session offered at that moment, also the unselected ones; a refused
+   one records nothing. The snapshot has `answered: true` while every interrupted session in it is
+   answered, so no browser asks again. `POST /api/backend-restart-recovery/stop` (`operate`, PAN-5803) stops a
    running Resume all before its next item and keeps the offer (200, or 409 `not-running`). `POST
    /api/backend-restart-recovery/dismiss` drops the offer and stops a running Resume all before its
    next item; the one in flight finishes.
@@ -334,7 +344,8 @@ restart of Overdeck itself (step 5):
 
 The offer (never the run) is saved to `<OVERDECK_HOME>/restart-recovery-offer.json` on every change
 and loaded at primary boot, so a dashboard restart such as the Flywheel's `pan reload` keeps it. A
-restart ends a run in progress; its unstarted items stay offered. Dismiss deletes the file. tmux hosts
+restart ends a run in progress; its unstarted items stay offered. The file also holds the answered
+sessions (`answered`), so an answer survives the restart. Dismiss deletes the file. tmux hosts
 never fire the edges, because the tmux adapter has no event stream, but the unclean-restart offer
 works on every backend.
 
