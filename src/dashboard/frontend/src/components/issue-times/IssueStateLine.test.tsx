@@ -23,11 +23,12 @@ describe('IssueStateLine (PAN-7616)', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('says the state, the time in it and how long the issue is open; only the words can be cut', () => {
+  it('says the state, the time in it and how long the issue is open; a time is never cut', () => {
     seed(inTests(12));
     render(<IssueStateLine issueId="PAN-1" extra={['opus-5-5']} />);
     const words = screen.getByTestId('issue-state-words');
-    expect(words).toHaveTextContent('Approved, 2 tests left · opus-5-5');
+    expect(words).toHaveTextContent(/^Approved, 2 tests left$/);
+    expect(screen.getByTestId('issue-state-extra')).toHaveTextContent(/^· opus-5-5$/);
     expect(words).toHaveClass('truncate', 'min-w-0');
     expect(time()).toHaveTextContent(/^12m$/);
     expect(screen.getByTestId('issue-open-time')).toHaveTextContent(/^open 1d 4h$/);

@@ -25,7 +25,7 @@ import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedC
 import { useDerivedIssueState } from '../../../lib/store';
 import { usePageStatusPolling, usePageStatusPush } from '../../../lib/pageStatusPush';
 import { Money } from '../../shared/Money';
-import { badgeLabelParts, resolveFeatureStateBadge } from './featureStateBadge';
+import { resolveFeatureStateBadge } from './featureStateBadge';
 import { StatusDot } from '../StatusDot';
 import { PIPE_ORDER, PIPE_CLASS, PIPE_STEP_LABELS, derivePipeline, describePipeline, describePipeSegment } from './pipelineStrip';
 import { ResourceCluster } from './ResourceCluster';
@@ -43,9 +43,10 @@ import { useDashboardStore } from '../../../lib/store';
 import { computeDominantStatus, sessionsNeedAttention } from './sessionAggregates';
 import { DeftDriftBadges } from '../../deft/DeftBadges';
 import { getPipelineIssuePhase, shipRowStatus } from '../../../lib/pipeline-state';
-import { isInReviewAgain } from '../../../lib/issueTimes';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { FeatureMetaWords } from './FeatureMetaWords';
+import { FeatureStateLabel } from './FeatureStateLabel';
+import { listedState } from './featureRowMeta';
 import { bucketFeaturePhase, issueStanding } from '../pipeline-helpers';
 import { useIssueBuilder } from '../../../lib/issueBuilders';
 import { IssueRowDot } from './IssueRowDot';
@@ -649,7 +650,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const activitySummary = buildActivitySummary(aggregateSessions);
   const aggregateBadges = getAggregateBadges(aggregateSessions);
   const stateBadge = resolveFeatureStateBadge({
-    storeState: isInReviewAgain(storeDerived) ? 'in-review' : storeDerived?.state,
+    storeState: storeDerived?.state,
     restState: feature.state,
     sessions: feature.sessions,
     pipelineBucket: feature.pipelineBucket,
@@ -776,7 +777,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
             )}
           </span>
           <FeatureMetaWords
-            issueId={feature.issueId} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
+            issueId={feature.issueId} state={listedState(feature)} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
             lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
           />
         </button>
@@ -834,14 +835,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               )}
             </span>
           ) : stateBadge ? (
-            <span
-              className={`${styles.featureStateBadge} ${styles[`featureStateBadge_${stateBadge.tone}` as keyof typeof styles]}`}
-              data-testid="feature-state"
-              data-state={stateBadge.key}
-              title={stateBadge.key === 'working' && aggregateSessions.length > 0 ? `${stateBadge.title} ${buildActivitySummary(aggregateSessions)}.` : stateBadge.title}
-            >
-              {badgeLabelParts(stateBadge).join('')}
-            </span>
+            <FeatureStateLabel issueId={feature.issueId} badge={stateBadge} standing={standing} needsYou={needsYou} />
           ) : null}
           {isReady && (
             <span data-section="MergeButton"><MergeButton

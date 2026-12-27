@@ -132,7 +132,10 @@ test('the row, the hover card and the page say the same of every state', async (
   for (const { id, words, time } of ROWS) {
     await expect(listRow(page, id).getByTestId('issue-state-words')).toHaveText(words, { timeout: 30_000 });
     await expect(listRow(page, id).getByTestId('issue-state-time')).toHaveText(time);
-    if (words === 'In review again') await expect(listRow(page, id).getByTestId('feature-state')).toHaveText('In review');
+    // The unfolded row says it once; the dots stay, and Merge where it applies.
+    await expect(listRow(page, id).getByTestId('feature-state')).toHaveCount(0);
+    await expect(listRow(page, id).getByTestId('feature-pipe')).toBeVisible();
+    if (words.endsWith('waits for the merge')) await expect(listRow(page, id).getByTitle('Merge', { exact: true })).toBeVisible();
     await pointAt(page, id);
     await expect(card(page).getByTestId('issue-peek-state')).toHaveText(words);
     await expect(card(page).getByTestId('issue-times-bar')).toBeVisible();
@@ -141,6 +144,15 @@ test('the row, the hover card and the page say the same of every state', async (
     await expect(page.getByTestId('status-narrative').first()).toHaveText(words);
     await expect(page.getByTestId('drawer-state-badge').first()).toHaveText(`${words} ${time}`);
   }
+});
+
+test('the list at its default width cuts only words that need more than a line', async ({ page }) => {
+  await open(page, `/command-deck/${PROJECT}`);
+  await expect(listRow(page, ROWS.at(-1)!.id)).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => document.fonts.ready);
+  const cut = await page.locator('[data-component="feature-item"] [data-testid="issue-state-words"]').evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+  expect(cut).toEqual([ROWS.at(-1)!.words]);
+  expect(await page.evaluate(timeProblems, '[data-component="feature-item"] [data-component="issue-state-line"]')).toEqual([]);
 });
 
 /** What is wrong with the times under `selector`: cut, broken over two lines, or outside their row. */

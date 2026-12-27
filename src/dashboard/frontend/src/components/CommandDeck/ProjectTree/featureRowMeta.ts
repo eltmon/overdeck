@@ -4,8 +4,9 @@
  * `issueStateWords`.
  */
 
-import type { SessionNode } from '@overdeck/contracts';
+import type { IssueState, SessionNode } from '@overdeck/contracts';
 import { shortModel } from '../modelLabels';
+import type { ProjectFeature } from './feature-types';
 
 export interface FeatureRowMetaInput {
   sessions?: readonly Pick<SessionNode, 'presence' | 'model' | 'startedAt'>[];
@@ -20,4 +21,11 @@ export function featureRowMetaParts({ sessions, taskTotals }: FeatureRowMetaInpu
   if (newestActive) parts.push(shortModel(newestActive.model));
   if (taskTotals && taskTotals.total > 0) parts.push(`${taskTotals.closed} of ${taskTotals.total} items`);
   return parts;
+}
+
+/** What the project list says of an issue; the row takes it while the store has no state of the issue. */
+export function listedState({ state, pipelineBucket, rawTrackerState = '' }: Pick<ProjectFeature, 'state' | 'pipelineBucket' | 'rawTrackerState'>): IssueState | undefined {
+  if (state) return state;
+  if (pipelineBucket === 'post_merge_limbo') return 'merged';
+  return /closed|done|canceled/i.test(rawTrackerState) ? 'closed' : undefined;
 }

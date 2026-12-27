@@ -656,7 +656,7 @@ describe('FeatureItem', () => {
     expect(screen.getByText('✕ review')).toHaveAttribute('title', 'Review pipeline has 1 failing session. Affected roles: security.');
   });
 
-  it('renders the derived state badge and never the raw Allocated stateLabel', () => {
+  it('says the derived state and never the raw Allocated stateLabel', () => {
     // PAN-5293 F-D16: the state badge lives in the expanded body.
     localStorage.setItem('mc-feature-expanded:PAN-821', 'true');
     renderFeature(
@@ -667,11 +667,11 @@ describe('FeatureItem', () => {
         onSelect={() => {}}
       />,
     );
-    expect(screen.getByText('Working')).toBeInTheDocument();
+    expect(screen.getByTestId('issue-state-words')).toHaveTextContent(/^Building$/);
     expect(screen.queryByText('Allocated')).not.toBeInTheDocument();
   });
 
-  it('renders the Ready state badge, the merge button, and no separate feature-ready badge', () => {
+  it('says once that the issue waits for the merge, with the merge button', () => {
     markReady();
     renderFeature(
       <FeatureItem
@@ -680,9 +680,8 @@ describe('FeatureItem', () => {
         onSelect={() => {}}
       />,
     );
-    const badge = screen.getByTestId('feature-state');
-    expect(badge).toHaveAttribute('data-state', 'ready');
-    expect(badge).toHaveTextContent('Ready');
+    expect(screen.getAllByText('Approved, waits for the merge')).toHaveLength(1);
+    expect(screen.queryByTestId('feature-state')).toBeNull();
     expect(screen.getByTitle('Merge')).toBeInTheDocument();
     expect(screen.queryByTestId('feature-ready')).toBeNull();
   });
@@ -695,7 +694,7 @@ describe('FeatureItem', () => {
         onSelect={() => {}}
       />,
     );
-    expect(screen.getByTestId('feature-state')).toHaveTextContent('Merged');
+    expect(screen.getByTestId('issue-state-words')).toHaveTextContent(/^Merged$/);
   });
 
   it('adds richer progress tooltip text for rally progress pills', () => {
@@ -1695,7 +1694,8 @@ describe('FeatureItem compact collapsed row (PAN-5293 F-D16)', () => {
         onSelect={() => {}}
       />,
     );
-    expect(screen.getByTestId('issue-state-words')).toHaveTextContent('Building · opus-5-5 · 3 of 8 items');
+    expect(screen.getByTestId('issue-state-words')).toHaveTextContent(/^Building$/);
+    expect(screen.getByTestId('issue-state-extra')).toHaveTextContent('opus-5-5 · 3 of 8 items');
   });
 
   it('has the dot, the title and the cost on its first line, and the issue ID before the words on its second (PAN-7480)', () => {
