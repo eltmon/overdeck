@@ -12,6 +12,7 @@ import type { InterestSet } from '../../../../lib/github-state/interest.js';
 import type { GitHubStateReader } from '../../../../lib/github-state/reader.js';
 import type { GitHubStateStore } from '../../../../lib/github-state/store.js';
 import type { PrRecord } from '../../../../lib/github-state/types.js';
+import { isDeliberate } from '../../../../lib/network/network-call.js';
 import { confirmChecks, type ConfirmChecks } from '../pr-checks-confirm.js';
 import { type GitHubStateSource, GitHubStateUnavailable } from './sources.js';
 
@@ -24,7 +25,7 @@ export function prViewOf(store: GitHubStateStore, record: PrRecord): PrStateView
 const PR_KEY = /^pr:github\.com\/([^#]+)#(\d+)$/;
 const CI_KEY = /^ci:([^@]+)@/;
 
-export type StoreReader = Pick<GitHubStateReader, 'tracks' | 'refresh' | 'view' | 'wantChecks' | 'wantCi' | 'hold'>;
+export type StoreReader = Pick<GitHubStateReader, 'tracks' | 'refresh' | 'view' | 'wantChecks' | 'wantCi' | 'hold' | 'holdAsked'>;
 
 export function storeSource(
   store: GitHubStateStore,
@@ -63,10 +64,17 @@ export function storeSource(
       return () => stops.forEach((stop) => stop());
     },
     holdInterest(key) {
+      // Before the other holds, because they wake the reader. A watch or the Deacon asks for nothing (PAN-7557).
+      const asked = isDeliberate();
       const match = PR_KEY.exec(key);
-      if (match) return interest.hold(match[1]!, Number(match[2]));
+      if (match) {
+        const number = Number(match[2]);
+        const holds = [...(asked ? [reader.holdAsked(match[1]!, `checks #${number}`)] : []), interest.hold(match[1]!, number)];
+        return () => holds.forEach((release) => release());
+      }
       const repository = CI_KEY.exec(key)?.[1];
-      const releases = [existing.holdInterest(key), ...(repository && reader.tracks(repository) ? [reader.hold(repository)] : [])];
+      const tracked = repository && reader.tracks(repository) ? repository : null;
+      const releases = [existing.holdInterest(key), ...(tracked && asked ? [reader.holdAsked(tracked, 'ci')] : []), ...(tracked ? [reader.hold(tracked)] : [])];
       return () => releases.forEach((release) => release());
     },
   };

@@ -1,6 +1,7 @@
 /** What the reader of the GitHub state (`reader.ts`) needs, and what it keeps of each repository between two pulses. */
 import type { GitHubQuotaPool } from '@overdeck/contracts';
 
+import type { CheckRow } from '../ci/checks-rule.js';
 import type { ListPage, ReaderRequest } from './detail-reads.js';
 import type { LocalAnswer, LocalDefaultBranch } from './local-state.js';
 import type { RepositoryView } from './local-view.js';
@@ -96,3 +97,8 @@ export interface RepoState {
   ciWantedAt: number | null;
   view: RepositoryView | null;
 }
+
+const MINUTE = 60_000;
+/** 5, 10, 20, 40, then 60 minutes: what is read without a sign of change is read ever more rarely. Less half a minute, because no pulse is exactly on time. */
+export const quietWait = (quiet: number): number => Math.min(5 * MINUTE * 2 ** quiet, 60 * MINUTE) - MINUTE / 2;
+export const isRunning = (row: CheckRow): boolean => (row.status ? row.status !== 'completed' : ['pending', 'expected'].includes((row.state ?? '').toLowerCase()));
