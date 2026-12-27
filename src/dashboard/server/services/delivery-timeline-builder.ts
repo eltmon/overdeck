@@ -37,7 +37,7 @@ import type { TranscriptCandidate } from '../../../lib/session-history.js';
 import { workspacePathForIssue } from '../../../lib/workspace/stack-idle-config.js';
 import { getEventStore } from '../event-store.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
-import { findMergedPullRequest, readCiIntervals, type MergedPullRequest } from './delivery-timeline-github.js';
+import { findMergedPullRequest, forgetKeptRuns, keptRunsOf, readCiIntervals, whenRoom, type MergedPullRequest } from './delivery-timeline-github.js';
 import { mergeRefOf, startDeliveryTimelineRecorder, type BuildOutcome, type MergeRef } from './delivery-timeline-recorder.js';
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -56,8 +56,11 @@ export interface DeliveryTimelineDeps {
   now(): number;
   projectOfIssue(issueId: string): { key: string; config: ProjectConfig } | null;
   hasTimeline(issueId: string, journaledAt: number): boolean;
-  findPullRequest(repo: string, branch: string, journaledAt: number): Promise<MergedPullRequest | null>;
-  readCi(repo: string, branch: string, startMs: number, mergedMs: number): Promise<{ running: Interval[]; queued: Interval[] }>;
+  /** `isNew`: the merge has just happened. The reads of a past one wait for room (PAN-7573). */
+  findPullRequest(repo: string, branch: string, journaledAt: number, isNew: boolean): Promise<MergedPullRequest | null>;
+  readCi(repo: string, branch: string, startMs: number, mergedMs: number, merge: string, isNew: boolean): Promise<{ running: Interval[]; queued: Interval[] }>;
+  /** The merge needs its CI times no more. */
+  forgetCi(merge: string): void;
   listJournalEvents(issueId: string, sinceMs: number): JournalEntry[];
   /** Null when the workspace journal is missing or unreadable. */
   readWorkspaceJournal(issueId: string): JournalEntry[] | null;
@@ -96,8 +99,9 @@ const defaultDeps: DeliveryTimelineDeps = {
     return key && config ? { key, config } : null;
   },
   hasTimeline: (issueId, journaledAt) => hasDeliveryTimeline(issueId, journaledAt),
-  findPullRequest: (repo, branch, journaledAt) => findMergedPullRequest(repo, branch, journaledAt),
-  readCi: (repo, branch, startMs, mergedMs) => readCiIntervals(repo, branch, startMs, mergedMs),
+  findPullRequest: (repo, branch, journaledAt, isNew) => findMergedPullRequest(repo, branch, journaledAt, isNew ? undefined : whenRoom()),
+  readCi: (repo, branch, startMs, mergedMs, merge, isNew) => readCiIntervals(repo, branch, startMs, mergedMs, isNew ? undefined : whenRoom(), keptRunsOf(merge)),
+  forgetCi: forgetKeptRuns,
   listJournalEvents,
   readWorkspaceJournal: (issueId) => {
     const workspace = workspacePathForIssue(issueId);
@@ -148,7 +152,7 @@ function isInFolder(path: string, root: string): boolean {
 
 const gateSpan = (gate: GateLogEntry): Interval => [gate.releasedAt - gate.ranMs - gate.waitedMs, gate.releasedAt];
 
-export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<DeliveryTimelineDeps> = {}): Promise<BuildOutcome> {
+export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<DeliveryTimelineDeps> = {}, isNew = true): Promise<BuildOutcome> {
   const deps: DeliveryTimelineDeps = { ...defaultDeps, ...overrides };
   const project = deps.projectOfIssue(merge.issueId);
   const repository = project?.config.github_repo;
@@ -158,7 +162,7 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
   const branch = merge.branch ?? `feature/${merge.issueId.toLowerCase()}`;
   let pull: MergedPullRequest | null;
   try {
-    pull = await deps.findPullRequest(repository, branch, merge.at);
+    pull = await deps.findPullRequest(repository, branch, merge.at, isNew);
   } catch {
     return 'retry';
   }
@@ -249,9 +253,10 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
   const ranQueuedGate = authors.some((session) => session.activities.some((activity) => activity.queuedGate));
   const gatesKnown = gateLog.since !== null && gateLog.since <= windowStart && !(ranQueuedGate && ownGates.length === 0);
 
+  const ciKey = `${merge.issueId}:${merge.at}`;
   let ci: StepSources['ci'] = null;
   try {
-    ci = await deps.readCi(repository, branch, windowStart, mergedAt);
+    ci = await deps.readCi(repository, branch, windowStart, mergedAt, ciKey, isNew);
   } catch {
     if (deps.now() - mergedAt <= GIVE_UP_CI_MS) return 'retry';
   }
@@ -284,6 +289,7 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
     gateMs,
     steps,
   });
+  deps.forgetCi(ciKey);
   return recorded ? 'recorded' : 'skipped';
 }
 
@@ -304,5 +310,5 @@ function listPastMerges(): MergeRef[] {
 export async function startDeliveryTimelines(isPeer: boolean = isPeerDashboardProcess()): Promise<void> {
   if (isPeer) return;
   await pruneGateLog(gateLogRoot(), Date.now());
-  startDeliveryTimelineRecorder({ build: (merge) => buildDeliveryTimeline(merge), pastMerges: listPastMerges });
+  startDeliveryTimelineRecorder({ build: (merge, isNew) => buildDeliveryTimeline(merge, {}, isNew), pastMerges: listPastMerges });
 }

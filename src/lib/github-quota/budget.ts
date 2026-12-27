@@ -154,6 +154,13 @@ export class GitHubBudget implements BudgetDoor {
     this.#estimated ||= sent.estimated;
   }
 
+  /** Places that a background look would find now. */
+  freePlaces(now: number = Date.now()): number {
+    if (now < this.#startEnds) return Math.max(0, START_PLACES - START_PLACES_FOR_PULSE - this.#used);
+    this.#refill(now);
+    return Math.max(0, Math.floor(this.#credit / PLACE_RETURNS_MS) - PLACES_FOR_PULSE);
+  }
+
   /** Requests and connections that did not pass the door. */
   outside(sent: WireTally, now: number = Date.now()): void {
     if (now >= this.#startEnds) return;
