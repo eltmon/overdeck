@@ -121,7 +121,7 @@ describe('the epic item pass', () => {
   });
 
   it('takes a listing row, also for a closed pull request that is not due, but reads an open row without checks', async () => {
-    createConversation({ name: 'lead', tmuxSession: 'conv-lead', cwd: '/code/web', title: 'Lead' });
+    createConversation({ name: 'lead', tmuxSession: 'conv-lead', cwd: tmpdir(), title: 'Lead' });
     const reopened = follow('ABC-1', { kind: 'pull-request', subject: pr(8) }, snapshot({ state: 'closed' }));
     const unobserved = follow('ABC-1', { kind: 'pull-request', subject: pr(9) });
     listing.rows = [row(8), row(9, { statusCheckRollup: undefined, title: 'From the listing' })];

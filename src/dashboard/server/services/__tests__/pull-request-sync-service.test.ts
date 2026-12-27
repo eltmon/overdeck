@@ -28,10 +28,15 @@ vi.mock('../dashboard-poll-snapshots.js', () => ({
 }));
 
 const branchByCwd = new Map<string, string | null>();
+/** Folders whose branch was read. */
+const gitReads: string[] = [];
 /** Cwds that are the primary checkout; every other cwd is a linked worktree. */
 const primaryCheckoutCwds = new Set<string>();
 vi.mock('../git-info.js', () => ({
-  resolveConversationGitInfo: vi.fn(async (cwd: string) => ({ branch: branchByCwd.get(cwd) ?? null, isWorktree: !primaryCheckoutCwds.has(cwd) })),
+  resolveConversationGitInfo: vi.fn(async (cwd: string) => {
+    gitReads.push(cwd);
+    return { branch: branchByCwd.get(cwd) ?? null, isWorktree: !primaryCheckoutCwds.has(cwd) };
+  }),
 }));
 
 type Row = Record<string, unknown>;
@@ -112,10 +117,11 @@ function pr(number: number, headRefName: string, extra: Row = {}): Row {
 }
 
 let seq = 0;
-function conversation(branch: string | null, opts: { name?: string; issueId?: string; primaryCheckout?: boolean } = {}): string {
+function conversation(branch: string | null, opts: { name?: string; issueId?: string; primaryCheckout?: boolean; folderGone?: boolean } = {}): string {
   seq += 1;
   const name = opts.name ?? `pr-sync-conv-${seq}`;
   const cwd = opts.primaryCheckout ? REPO_PATH : join(REPO_PATH, `wt-${seq}`);
+  if (!opts.folderGone) mkdirSync(cwd, { recursive: true });
   branchByCwd.set(cwd, branch);
   if (opts.primaryCheckout) primaryCheckoutCwds.add(cwd);
   createConversation({ name, tmuxSession: `conv-${name}`, cwd, issueId: opts.issueId, title: name });
@@ -147,6 +153,7 @@ beforeEach(() => {
   closeOverdeckDatabase();
   getOverdeckDatabase().exec('DELETE FROM conversation_pull_requests; DELETE FROM conversations;');
   branchByCwd.clear();
+  gitReads.length = 0;
   primaryCheckoutCwds.clear();
   prRows = [];
   listRepoPullRequestsMock.mockClear();
@@ -275,6 +282,7 @@ describe('runPullRequestSyncOnce — branch detection', () => {
   // default branch, and even the workspace directory being removed.
   it('keeps a merged branch link after the checkout returns to the default branch', async () => {
     const cwd = join(REPO_PATH, 'wt-fr6-merged');
+    mkdirSync(cwd, { recursive: true });
     branchByCwd.set(cwd, 'feature/pan-12');
     createConversation({ name: 'fr6-merged', tmuxSession: 'conv-fr6-merged', cwd, title: 'fr6-merged' });
     prRows = [pr(12, 'feature/pan-12', { state: 'MERGED', mergedAt: '2026-09-20T00:00:00Z' })];
@@ -290,6 +298,7 @@ describe('runPullRequestSyncOnce — branch detection', () => {
     expect(afterReturn[0]?.dismissedAt).toBeNull();
     expect(afterReturn[0]?.snapshot?.state).toBe('merged');
 
+    mkdirSync(cwd, { recursive: true });
     branchByCwd.set(cwd, null);
     await runPullRequestSyncOnce();
     const afterWorkspaceRemoved = listConversationPullRequests('fr6-merged');
@@ -298,11 +307,48 @@ describe('runPullRequestSyncOnce — branch detection', () => {
   });
 });
 
+describe('runPullRequestSyncOnce — folders that are gone (PAN-7548)', () => {
+  it('reads the branch only of folders that exist, and still links an agent by its issue', async () => {
+    const here = conversation('feature/here');
+    conversation('feature/old', { folderGone: true });
+    const agent = conversation(null, { name: 'agent-pan-77', issueId: 'PAN-77', folderGone: true });
+    prRows = [pr(1, 'feature/here'), pr(2, 'feature/old'), pr(3, 'feature/pan-77')];
+
+    await runPullRequestSyncOnce();
+
+    expect(gitReads).toHaveLength(1);
+    expect(listConversationPullRequests(here).map((link) => link.number)).toEqual([1]);
+    expect(listConversationPullRequests(agent).map((link) => link.number)).toEqual([3]);
+  });
+
+  it('reads the branch of a folder that was gone as soon as its pane is live', async () => {
+    const back = conversation('feature/back', { folderGone: true });
+    prRows = [pr(4, 'feature/back')];
+
+    await runPullRequestSyncOnce(Date.now(), undefined, async () => new Set([`conv-${back}`]));
+
+    expect(listConversationPullRequests(back).map((link) => link.number)).toEqual([4]);
+  });
+
+  it('still notices the merge of a pull request whose folder is gone, and settles the conversation', async () => {
+    const name = conversation(null, { folderGone: true });
+    linkConversationPullRequest(name, { host: 'github.com', repository: 'eltmon/overdeck', number: 5, url: 'https://github.com/eltmon/overdeck/pull/5' }, 'explicit');
+    prRows = [pr(5, 'feature/x')];
+    await runPullRequestSyncOnce();
+    prRows = [pr(5, 'feature/x', { state: 'MERGED', mergedAt: '2026-09-21T00:00:00Z' })];
+    await runPullRequestSyncOnce();
+
+    expect(listConversationPullRequests(name)[0]?.snapshot?.state).toBe('merged');
+    expect(getConversationTriage(name)?.settleReason).toBe('merge');
+  });
+});
+
 describe('runPullRequestSyncOnce — polyrepo project (PAN-5791)', () => {
   function polyrepoConversation(branch: string, member = 'web'): string {
     seq += 1;
     const name = `pr-sync-poly-${seq}`;
     const cwd = join(POLY_PATH, 'workspaces', `feature-bot-${seq}`, member);
+    mkdirSync(cwd, { recursive: true });
     branchByCwd.set(cwd, branch);
     createConversation({ name, tmuxSession: `conv-${name}`, cwd, title: name });
     return name;
