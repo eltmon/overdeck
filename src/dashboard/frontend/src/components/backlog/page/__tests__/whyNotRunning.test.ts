@@ -31,6 +31,7 @@ describe('whyNotRunning', () => {
     expect(why(held('A-2'), [], {}, { 'A-2': 'being built now' })).toEqual(['A-2 is working in Area map. This one can start when A-2 lands.']);
     expect(why(held('A-2'), [], {}, { 'A-2': 'next in line' })).toEqual(['A-2 is ahead of it in Area map. Only one issue works in a code area at a time.']);
     expect(why(held('A-2'), [], {}, { 'A-2': 'stalled' })).toEqual(['A-2 is stalled but still holds Area map. This one can start when A-2 lands.']);
+    expect(why(held('A-2'), [], {}, { 'A-2': 'started, its conversation is waiting' })).toEqual(['A-2 is waiting but still holds Area map. This one can start when A-2 lands.']);
     const both = [node('A-1', { blockers: ['A-2'], heldZones: [{ zone: 'map', holder: 'A-2' }] }), node('A-2')];
     expect(why(both, [needs('A-2', 'A-1')], {})).toEqual(['A-2 must land first.']);
   });
@@ -59,6 +60,8 @@ describe('whyNotRunning', () => {
   it('speaks of the lane for an issue in flight', () => {
     expect(why([node('A-1')], [], { group: null, lane: 'unchecked' })).toEqual(['It was in progress before the server started. The server has not checked yet whether it still is.']);
     expect(why([node('A-1')], [], { group: null, lane: 'unattended' })).toEqual(['It was started, but no agent is working on it. It still holds its code area.']);
+    expect(why([node('A-1')], [], { group: null, lane: 'conversation' })).toEqual(['It is running. A conversation is building it.']);
+    expect(why([node('A-1')], [], { group: null, lane: 'waiting' })).toEqual(['It was started. Its conversation waits or works on something else. It still holds its code area.']);
     expect(why([node('A-1')], [], { group: null, lane: 'stalled' })).toEqual(['It was started, but no agent is working on it. It still holds its code area.']);
   });
 });

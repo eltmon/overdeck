@@ -57,7 +57,8 @@ export function _resetIssueConversationsForTests(): void {
   mergedCache.clear();
 }
 
-async function git(repo: string, args: readonly string[]): Promise<string> {
+/** One git read in a clone; also for `worked-issues.ts`. */
+export async function git(repo: string, args: readonly string[]): Promise<string> {
   const { stdout } = await execFileRead('git', ['-c', 'log.showSignature=false', ...args], {
     cwd: repo,
     encoding: 'utf-8',

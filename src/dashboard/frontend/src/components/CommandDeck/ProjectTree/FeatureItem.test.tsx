@@ -1631,6 +1631,7 @@ describe('FeatureItem needs-attention shading', () => {
       if (url === '/api/settings/available-models') return Response.json({ models: [] });
       if (url === '/api/merge-train/generations?view=members') return Response.json([]);
       if (url === '/api/orders') return Response.json({ books: [] });
+      if (url === '/api/conversations') return Response.json([]);
       if (url === '/api/workspaces/PAN-821') return Response.json({});
       if (url.startsWith('/api/review/PAN-821/') || url.startsWith('/api/issues/PAN-821/')) {
         return Response.json({});

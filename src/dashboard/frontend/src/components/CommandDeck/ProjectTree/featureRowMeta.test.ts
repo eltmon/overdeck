@@ -27,6 +27,12 @@ describe('featureRowMetaParts (PAN-6349 ship wording)', () => {
     expect(featureRowMetaParts({ phase: 'work', needsYou: false, shipStatus: 'closed' })[0]).toBe('Building');
   });
 
+  it.each(['Building: Fix login', 'Waiting: Fix login', 'Stalled: no agent since Dec 25'])('says "%s" in place of the stage word, unless it needs you (PAN-7562)', (standing) => {
+    const row = { phase: 'work', shipStatus: 'closed', standing, taskTotals: { total: 7, closed: 3 } } as const;
+    expect(featureRowMetaParts({ ...row, needsYou: false })).toEqual([standing, '3 of 7 items']);
+    expect(featureRowMetaParts({ ...row, needsYou: true })).toEqual(['Needs you', '3 of 7 items']);
+  });
+
   it('model and task-total parts still follow the stage word', () => {
     const parts = featureRowMetaParts({
       phase: 'ship',

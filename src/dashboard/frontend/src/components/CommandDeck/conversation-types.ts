@@ -3,7 +3,7 @@
  * list, its rows and their mutations. ConversationList re-exports it for its
  * existing importers.
  */
-import type { ConversationChangeTotals, LinkedConversationFields, PullRequestLink } from '@overdeck/contracts';
+import type { ConversationChangeTotals, LinkedConversationFields, PullRequestLink, WorkedIssue } from '@overdeck/contracts';
 import type { ContextUsage } from '../chat/chat-types';
 
 /** PAN-4650 D-4650-3: the fields a linked row (owned by another machine) carries. */
@@ -23,6 +23,8 @@ export interface Conversation extends LinkedRowFields {
   status: 'active' | 'ended';
   cwd: string;
   issueId: string | null;
+  /** PAN-7562: the issues it worked on, newest evidence first. Absent when there is none, and from an older machine. */
+  workedIssues?: readonly WorkedIssue[];
   createdAt: string;
   endedAt: string | null;
   lastAttachedAt: string | null;

@@ -1,6 +1,7 @@
 /**
  * featureRowMeta — the words on a collapsed issue row's second line
- * (PAN-5293 F-D16): stage word (or "Needs you") · agent model · progress.
+ * (PAN-5293 F-D16): stage word (or "Needs you", or who builds the issue) · agent
+ * model · progress.
  */
 
 import type { SessionNode } from '@overdeck/contracts';
@@ -30,13 +31,15 @@ export interface FeatureRowMetaInput {
   shipStatus: ShipRowStatus;
   /** What a merged issue says about its close-out. */
   merged?: Pick<MergedWords, 'text'>;
+  /** PAN-7562: "Building: Fix login", in place of the stage word. */
+  standing?: string;
   sessions?: readonly Pick<SessionNode, 'presence' | 'model' | 'startedAt'>[];
   taskTotals?: { total: number; closed: number } | null;
 }
 
-export function featureRowMetaParts({ phase, needsYou, shipStatus, merged, sessions, taskTotals }: FeatureRowMetaInput): string[] {
+export function featureRowMetaParts({ phase, needsYou, shipStatus, merged, standing, sessions, taskTotals }: FeatureRowMetaInput): string[] {
   const shipWords = shipStatus === 'merged' && merged ? merged.text : SHIP_ROW_WORDS[shipStatus];
-  const parts = [needsYou ? 'Needs you' : phase === 'ship' ? shipWords : STAGE_WORDS[phase]];
+  const parts = [needsYou ? 'Needs you' : standing ?? (phase === 'ship' ? shipWords : STAGE_WORDS[phase])];
   const newestActive = (sessions ?? [])
     .filter((session) => session.presence === 'active' && session.model)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];

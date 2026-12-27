@@ -588,10 +588,11 @@ describe('ProjectHome', () => {
     expect(document.querySelector('[data-phase-group="stalled"]')).toBeNull()
   })
 
-  it('without agentDataPending the same issue sits in the Stalled lane', () => {
+  it('without agentDataPending the same issue sits in the Stalled lane, once the conversation list has answered or failed (PAN-7562)', async () => {
     const stalled = feature('PAN-1', { resourceDetails: { branchAheadOfMain: true } as ProjectFeature['resourceDetails'] })
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[stalled]} onSelectFeature={vi.fn()} api={api()} />)
-    expect(document.querySelector('[data-phase-group="stalled"]')).not.toBeNull()
+    expect(document.querySelector('[data-phase-group="stalled"]')).toBeNull()
+    await waitFor(() => expect(document.querySelector('[data-phase-group="stalled"]')).not.toBeNull())
   })
 
   it("tags a feature's pipeline row needs-you from a Flywheel item's issueId (PAN-5684)", () => {

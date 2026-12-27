@@ -9,6 +9,7 @@
 import type { KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import type { RowAction, RowStatus } from './rowStatus';
+import { RowStatusRest } from './RowStatusRest';
 import styles from './issueTable.module.css';
 
 export interface IssueRowProps {
@@ -99,7 +100,7 @@ export function IssueRow({
       <span className={styles.title} data-cell="title">{highlightMatch(title, filter)}</span>
       <span className={styles.status} data-tone={status.tone} data-cell="status" title={sentence}>
         <span aria-hidden className={styles.dot} />
-        <span className={styles.statusText}><b>{status.headline}</b>{status.rest}</span>
+        <span className={styles.statusText}><b>{status.headline}</b><RowStatusRest status={status} /></span>
         {action && (
           <button
             type="button"

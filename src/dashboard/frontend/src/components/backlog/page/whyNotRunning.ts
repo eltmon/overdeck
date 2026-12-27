@@ -4,7 +4,7 @@
  * them. Pure.
  */
 import type { BacklogGroupKey } from '../list/rowStatus';
-import { NEXT_IN_LINE, STALLED, UNATTENDED, UNCHECKED } from '../list/rowStatus';
+import { NEXT_IN_LINE, STALLED, UNATTENDED, UNCHECKED, WAITING } from '../list/rowStatus';
 import type { BacklogIndex } from './backlogIndex';
 
 export interface WhyInput {
@@ -23,6 +23,8 @@ export interface WhyInput {
 
 const LANE_SENTENCE: Record<string, string> = {
   building: 'It is running. An agent is building it.',
+  conversation: 'It is running. A conversation is building it.',
+  waiting: 'It was started. Its conversation waits or works on something else. It still holds its code area.',
   review: 'It is running. The review is not finished.',
   ready: 'It is built and approved. It waits to be merged.',
   stalled: 'It was started, but no agent is working on it. It still holds its code area.',
@@ -62,6 +64,7 @@ export function whyNotRunning(input: WhyInput): string[] {
     waits.push(words === NEXT_IN_LINE
       ? `${holder} is ahead of it in ${title}. Only one issue works in a code area at a time.`
       : `${holder} is ${words === STALLED ? `stalled but still holds ${title}` : words === UNATTENDED ? `without an agent but still holds ${title}`
+        : words === WAITING ? `waiting but still holds ${title}`
         : words === UNCHECKED ? `not checked since the restart, and held ${title} before it` : `working in ${title}`}. This one can start when ${holder} lands.`);
   }
 

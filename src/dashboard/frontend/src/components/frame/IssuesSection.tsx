@@ -77,7 +77,7 @@ function NewIssueButton({ projectKey }: { projectKey: string }) {
 export function IssuesSection(workspaces: WorkspacesSectionProps) {
   const { selectedProject } = workspaces;
   const { filter: show, agents } = useProjectLists(selectedProject).issues;
-  const { projectsWithSessions, isLoading } = useDeckProjects();
+  const { projectsWithSessions, isLoading, sessionTreesLoaded } = useDeckProjects();
   const { selectedProjectData, visibleFeatures, selectedRegisteredProject, membership } = useProjectScope(selectedProject);
   const actions = useIssueSessionActions(selectedProject);
   const oneProject = selectedProject !== null && selectedProject !== ALL_PROJECTS_KEY;
@@ -163,6 +163,7 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
                   onCleanupOrphanedResources={actions.handleCleanupOrphanedResources}
                   onOpenPlanDialog={actions.handleOpenPlanDialog}
                   containerStats={containerStats}
+                  agentsPending={!sessionTreesLoaded}
                 >
                   {workspacesGroup}
                 </ProjectNode>

@@ -78,6 +78,8 @@ export const DerivedBranchState = Schema.Struct({
   name: Schema.String,
   aheadOfMain: Schema.Number,
   pushed: Schema.Boolean,
+  /** PAN-7562: ISO commit time of the local tip. Absent from a git older than 2.41. */
+  committedAt: Schema.optional(Schema.String),
 })
 export type DerivedBranchState = typeof DerivedBranchState.Type
 
@@ -221,6 +223,16 @@ export const DerivedIssueState = Schema.Struct({
   plan: Schema.optional(Schema.Literals(["missing", "unrecorded", "planning"])),
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
+
+/**
+ * PAN-7562: an issue that a conversation worked on. `at` is the ISO time of the
+ * newest evidence, `by` its strongest kind, in the order of the union.
+ */
+export interface WorkedIssue {
+  issueId: string
+  at: string
+  by: "commits" | "pull-request" | "issue"
+}
 
 export const ISSUE_STATES: readonly IssueState[] = [
   "backlog",

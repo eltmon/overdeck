@@ -107,8 +107,12 @@ import { localPlanDir, localPlanSpecPath } from '../../../../src/lib/xbrief/loca
 
 const sha = (ch: string) => ch.repeat(40);
 
-const EXACT_FORMAT = '--format=%(objectname) %(refname:short) %(ahead-behind:origin/main)';
+const EXACT_FORMAT = '--format=%(objectname) %(refname:short) %(ahead-behind:origin/main) %(committerdate:unix)';
 const LEGACY_FORMAT = '--format=%(objectname) %(refname:short)';
+
+/** The commit time of every branch in `gitListings`: seconds in the listing, ISO in the state (PAN-7562). */
+const COMMITTED_SECONDS = 1_798_000_000;
+const committedAt = new Date(COMMITTED_SECONDS * 1000).toISOString();
 
 const isExactListing = (args: string[]) => args[0] === 'for-each-ref' && args.includes(EXACT_FORMAT);
 const isLegacyListing = (args: string[]) => args[0] === 'for-each-ref' && !args.includes(EXACT_FORMAT);
@@ -137,8 +141,8 @@ function gitListings(scenario: Record<string, { local?: string; remote?: string;
     const exact = args.includes(EXACT_FORMAT);
     const lines: string[] = [];
     for (const [branch, v] of Object.entries(scenario)) {
-      if (v.local) lines.push(exact ? `${v.local} ${branch} ${aheadCount(v.ahead)} 4` : `${v.local} ${branch}`);
-      if (v.remote) lines.push(exact ? `${v.remote} origin/${branch} 0 4` : `${v.remote} origin/${branch}`);
+      if (v.local) lines.push(exact ? `${v.local} ${branch} ${aheadCount(v.ahead)} 4 ${COMMITTED_SECONDS}` : `${v.local} ${branch}`);
+      if (v.remote) lines.push(exact ? `${v.remote} origin/${branch} 0 4 ${COMMITTED_SECONDS}` : `${v.remote} origin/${branch}`);
     }
     return lines.join('\n') + '\n';
   };
@@ -182,10 +186,10 @@ describe('the batched branch read', () => {
     expect(git.calls.every((args) => args[0] === 'for-each-ref' || args[0] === '--version')).toBe(true);
 
     expect(states.get('PAN-1')?.branch).toBeUndefined();
-    expect(states.get('PAN-2')?.branch).toEqual({ name: 'feature/pan-2', aheadOfMain: 1, pushed: false });
-    expect(states.get('PAN-3')?.branch).toEqual({ name: 'feature/pan-3', aheadOfMain: 1, pushed: true });
-    expect(states.get('PAN-4')?.branch).toEqual({ name: 'feature/pan-4', aheadOfMain: 1, pushed: false });
-    expect(states.get('PAN-5')?.branch).toEqual({ name: 'feature/pan-5', aheadOfMain: 0, pushed: false });
+    expect(states.get('PAN-2')?.branch).toEqual({ name: 'feature/pan-2', aheadOfMain: 1, pushed: false, committedAt });
+    expect(states.get('PAN-3')?.branch).toEqual({ name: 'feature/pan-3', aheadOfMain: 1, pushed: true, committedAt });
+    expect(states.get('PAN-4')?.branch).toEqual({ name: 'feature/pan-4', aheadOfMain: 1, pushed: false, committedAt });
+    expect(states.get('PAN-5')?.branch).toEqual({ name: 'feature/pan-5', aheadOfMain: 0, pushed: false, committedAt });
 
     // aheadOfMain > 0 with no PR and no panes is `working`; a merged or absent
     // branch falls through to `backlog` (no spec, no labels here).
@@ -252,12 +256,12 @@ describe('the cached feature-branch map', () => {
     issues: openIssues([id]),
   });
 
-  it('carries the exact ahead count from the ahead-behind listing (ac1)', async () => {
+  it('carries the exact ahead count and the commit time from the ahead-behind listing (ac1, PAN-7562)', async () => {
     git.handler = gitListings({ 'feature/pan-1': { local: sha('a'), remote: sha('a'), ahead: 3 } });
 
     const states = await loadOne('PAN-1');
 
-    expect(states.get('PAN-1')?.branch).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+    expect(states.get('PAN-1')?.branch).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true, committedAt });
     expect(git.calls.filter(isExactListing)).toHaveLength(1);
     expect(git.calls.filter(isLegacyListing)).toHaveLength(0);
   });
@@ -292,7 +296,7 @@ describe('the cached feature-branch map', () => {
 
     clock += FEATURE_BRANCH_CACHE_TTL_MS;
     const second = await readFeatureBranchesCached(projectPath, now);
-    expect(second.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+    expect(second.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true, committedAt });
     expect(git.calls.filter(isExactListing)).toHaveLength(2);
     expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
     // The version was read once and remembered.
@@ -320,8 +324,8 @@ describe('the cached feature-branch map', () => {
     });
 
     const exact = await readFeatureBranchesCached(projectPath);
-    expect(exact.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 2, pushed: true });
-    expect(exact.get('feature/pan-2')).toEqual({ name: 'feature/pan-2', aheadOfMain: 2, pushed: false });
+    expect(exact.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 2, pushed: true, committedAt });
+    expect(exact.get('feature/pan-2')).toEqual({ name: 'feature/pan-2', aheadOfMain: 2, pushed: false, committedAt });
 
     _resetFeatureBranchCacheForTests();
     git.version = 'git version 2.34.1\n';
@@ -407,13 +411,13 @@ describe('the cached feature-branch map', () => {
     const now = () => clock;
 
     const good = await readFeatureBranchesCached(projectPath, now);
-    expect(good.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+    expect(good.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true, committedAt });
 
     clock += FEATURE_BRANCH_CACHE_TTL_MS;
     git.handler = (args) => (isExactListing(args) ? { fail: 'transient' } : scenario(args));
     git.calls.length = 0;
     const failed = await readFeatureBranchesCached(projectPath, now);
-    expect(failed.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+    expect(failed.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true, committedAt });
     expect(git.calls.filter(isExactListing)).toHaveLength(1);
 
     const settledAt = clock;
