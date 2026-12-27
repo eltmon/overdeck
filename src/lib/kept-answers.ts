@@ -22,7 +22,7 @@ const SAVE_DELAY_MS = 5_000;
 interface Entry<T> { mark: string; value: T; at: number }
 
 /** The deacon writes the three of the close-out, `reaped-issues` and its own of the pull requests; the dashboard the others. */
-export type KeptName = 'close-out' | 'close-out-listings' | 'close-out-searches' | 'reaped-issues' | 'pull-requests' | 'pull-requests-deacon' | 'membership' | 'ci' | 'starts' | 'issues' | 'timeline-jobs';
+export type KeptName = 'close-out' | 'close-out-listings' | 'close-out-searches' | 'reaped-issues' | 'pull-requests' | 'pull-requests-deacon' | 'membership' | 'ci' | 'starts' | 'issues' | 'timeline-jobs' | 'pages';
 
 /** Those with answers that are not on disk yet. */
 const unsaved = new Set<{ flush: () => Promise<void> }>();

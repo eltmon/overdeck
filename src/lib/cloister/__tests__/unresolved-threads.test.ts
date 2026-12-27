@@ -1,34 +1,129 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { listUnresolvedThreadCounts } from '../unresolved-threads.js';
+const ask = vi.hoisted(() => vi.fn());
+vi.mock('../../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: ask }));
 
-const answer = JSON.stringify({
-  data: { repository: { pullRequests: { nodes: [
-    { number: 10, reviewThreads: { nodes: [{ isResolved: false }, { isResolved: true }, { isResolved: false }] } },
-    { number: 11, reviewThreads: { nodes: [{ isResolved: true }] } },
-    { number: 12, reviewThreads: { nodes: [] } },
-  ] } } },
+import { setGitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../../github-state/local-state.js';
+import { NetworkPausedError } from '../../network/network-call.js';
+import {
+  keepThreadCounts, listUnresolvedThreadCounts, noteReviewThreadEvent, resetUnresolvedThreadsForTests,
+  UNRESOLVED_THREADS_MAX_AGE_MS, UNRESOLVED_THREADS_TTL_MS,
+} from '../unresolved-threads.js';
+
+const repository = (...prs: Array<[number, boolean[]]>) => ({
+  pullRequests: { nodes: prs.map(([number, resolved]) => ({ number, reviewThreads: { nodes: resolved.map((isResolved) => ({ isResolved })) } })) },
 });
+const answer = (...repositories: unknown[]) => ({ data: Object.fromEntries(repositories.map((value, index) => [`r${index}`, value])), errors: [] });
+const lost = () => new NetworkPausedError('api.github.com', 'offline', Date.now());
+
+/** Asks, and lets the short time pass in which the projects of a board gather. */
+async function read(repo = 'o/a'): Promise<Array<[number, number]>> {
+  const counts = listUnresolvedThreadCounts(repo);
+  await vi.advanceTimersByTimeAsync(200);
+  return [...await counts];
+}
+
+beforeEach(() => { vi.useFakeTimers(); ask.mockReset(); resetUnresolvedThreadsForTests(); keepThreadCounts(null); });
+afterEach(() => { keepThreadCounts(null); vi.useRealTimers(); });
 
 describe('listUnresolvedThreadCounts (PAN-4753 WI-7)', () => {
   it('counts unresolved threads per PR and omits PRs with none', async () => {
-    const calls: string[][] = [];
-    const counts = await listUnresolvedThreadCounts('eltmon/overdeck', '/repo', {
-      gh: async (args) => { calls.push(args); return answer; },
-    });
-    expect([...counts]).toEqual([[10, 2]]);
-    expect(calls[0]).toEqual(expect.arrayContaining(['api', 'graphql', '-f', 'owner=eltmon', '-f', 'name=overdeck']));
+    ask.mockResolvedValue(answer(repository([10, [false, true, false]], [11, [true]], [12, []])));
+    expect(await read()).toEqual([[10, 2]]);
   });
 
-  it('returns an empty map when the read fails', async () => {
-    const counts = await listUnresolvedThreadCounts('eltmon/overdeck', '/repo', {
-      gh: async () => { throw new Error('API rate limit exceeded'); },
-    });
-    expect(counts.size).toBe(0);
+  it('is empty for a malformed slug, and asks nothing', async () => {
+    expect((await listUnresolvedThreadCounts('nope')).size).toBe(0);
+    expect(ask).not.toHaveBeenCalled();
   });
 
-  it('returns an empty map for a malformed slug or answer', async () => {
-    expect((await listUnresolvedThreadCounts('nope', '/repo', { gh: async () => answer })).size).toBe(0);
-    expect((await listUnresolvedThreadCounts('o/r', '/repo', { gh: async () => 'not json' })).size).toBe(0);
+  it('is empty when the read fails, and tries again after 2 minutes, not at every look at the board', async () => {
+    ask.mockRejectedValue(lost());
+    for (let look = 0; look < 6; look += 1) expect(await read()).toEqual([]);
+    expect(ask).toHaveBeenCalledTimes(1);
+    ask.mockResolvedValue(answer(repository([10, [false]])));
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    await read();
+    expect(await read()).toEqual([[10, 1]]);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks one question for all projects of a board, and one without an answer does not hide the others (PAN-7600)', async () => {
+    ask.mockResolvedValue(answer(repository([1, [false]]), null, repository([3, [false, false]])));
+    const counts = await Promise.all([read('o/a'), read('o/b'), read('o/c')]);
+    expect(counts).toEqual([[[1, 1]], [], [[3, 2]]]);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('with the local GitHub state (PAN-7600)', () => {
+  let updatedAt: string;
+  let withdraw: () => void;
+  const saved = new Map<string, { mark: string; value: unknown; at: number }>();
+  const store = {
+    get: (key: string, mark: string) => { const entry = saved.get(key); return entry?.mark === mark ? entry : null; },
+    set: (key: string, mark: string, value: unknown) => { saved.set(key, { mark, value: JSON.parse(JSON.stringify(value)), at: Date.now() }); },
+  } as unknown as Parameters<typeof keepThreadCounts>[0];
+
+  beforeEach(() => {
+    saved.clear();
+    updatedAt = '2026-12-25T00:00:00Z';
+    keepThreadCounts(store);
+    withdraw = setGitHubLocalState({
+      openPullRequests: () => ({ value: [{ key: { number: 1 }, updatedAt }] as unknown as LocalPullRequest[], confirmedAt: 0, restored: false }),
+      refresh: async () => undefined,
+    } as unknown as GitHubLocalState);
+  });
+  afterEach(() => withdraw());
+
+  it('a restart gives the last counts at once and asks nothing while no pull request changed', async () => {
+    ask.mockResolvedValue(answer(repository([1, [false, false]])));
+    expect(await read()).toEqual([[1, 2]]);
+    resetUnresolvedThreadsForTests();
+    expect([...await listUnresolvedThreadCounts('o/a')]).toEqual([[1, 2]]);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pull request that changed during the restart is read, and so is everything after half an hour', async () => {
+    ask.mockResolvedValue(answer(repository([1, [false, false]])));
+    await read();
+    resetUnresolvedThreadsForTests();
+    updatedAt = '2026-12-25T01:00:00Z';
+    ask.mockResolvedValue(answer(repository([1, [false]])));
+    expect(await read()).toEqual([[1, 1]]);
+    expect(ask).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_MAX_AGE_MS);
+    ask.mockResolvedValue(answer(repository([1, [true]])));
+    expect(await read()).toEqual([[1, 1]]); // The board does not wait.
+    expect(await read()).toEqual([]);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it('a repository without an answer keeps its counts, and the others get their new ones', async () => {
+    ask.mockResolvedValue(answer(repository([1, [false]]), repository([1, [false]])));
+    await Promise.all([read('o/a'), read('o/b')]);
+    updatedAt = '2026-12-25T01:00:00Z';
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    ask.mockResolvedValue(answer(null, repository([1, [false, false]])));
+    await Promise.all([read('o/a'), read('o/b')]);
+    expect(await Promise.all([read('o/a'), read('o/b')])).toEqual([[[1, 1]], [[1, 2]]]);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('a lost answer keeps the counts, saves nothing, and is not taken for a fresh one', async () => {
+    ask.mockResolvedValue(answer(repository([1, [false]])));
+    await read();
+    const before = JSON.stringify([...saved]);
+    ask.mockRejectedValue(lost());
+    noteReviewThreadEvent('O/A');
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    for (let look = 0; look < 4; look += 1) expect(await read()).toEqual([[1, 1]]);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify([...saved])).toBe(before);
+    ask.mockResolvedValue(answer(repository([1, [true]])));
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    await read();
+    expect(await read()).toEqual([]);
   });
 });
