@@ -1,0 +1,77 @@
+{
+  "version": "1",
+  "issueId": "PAN-7625",
+  "created": "2026-12-27T17:14:22.601Z",
+  "updated": "2026-12-27T17:14:22.601Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "door": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "door.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "writes": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "writes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "writes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "merge": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "merge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "merge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "merge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "pages": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    },
+    "pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T17:14:22.601Z"
+    }
+  }
+}
