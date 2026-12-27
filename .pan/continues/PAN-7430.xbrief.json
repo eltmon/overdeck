@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7430",
   "created": "2026-12-27T07:41:16.531Z",
-  "updated": "2026-12-27T07:41:16.531Z",
+  "updated": "2026-12-27T07:47:46.345Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "touch-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7430",
-      "claimedAt": "2026-12-27T07:41:16.531Z"
+      "claimedAt": "2026-12-27T07:41:16.531Z",
+      "doneAt": "2026-12-27T07:47:46.345Z"
+    },
+    "touch-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:47:46.345Z"
+    },
+    "touch-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:47:46.345Z"
+    },
+    "touch-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:47:46.345Z"
+    },
+    "touch-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:47:46.345Z"
     }
   }
 }
