@@ -2,7 +2,7 @@ import type { OrderBookItem } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { DerivedIssueState } from '../../../types';
-import { itemStatus, orderBookContext } from '../itemStatus';
+import { bookWorkOf, isLanded, itemStatus, orderBookContext } from '../itemStatus';
 import type { OrderBookProgressItemView, OrderBookView } from '../types';
 
 const at = '2026-11-22T12:00:00.000Z';
@@ -44,6 +44,21 @@ describe('itemStatus', () => {
     const value = book([item('PAN-1')], {}, [{ issue: 'PAN-1', closed: true, parked: false, terminal: true }]);
     expect(statusOf(value, 'PAN-1')).toEqual({ kind: 'landed', label: 'Landed', tone: 'success' });
     expect(statusOf(book([item('PAN-2')]), 'PAN-2', [['PAN-2', 'merged']])).toMatchObject({ label: 'Landed', tone: 'success' });
+  });
+
+  it('Closed, not done (PAN-7627)', () => {
+    const value = book([item('PAN-1'), item('PAN-2')], {}, [
+      { issue: 'PAN-1', closed: true, parked: false, terminal: true, abandoned: true },
+      { issue: 'PAN-2', closed: true, parked: false, terminal: true },
+    ]);
+    const states: Array<[string, DerivedIssueState['state']]> = [['PAN-1', 'closed'], ['PAN-2', 'closed']];
+    expect(statusOf(value, 'PAN-1', states)).toEqual({ kind: 'abandoned', label: 'Closed, not done', tone: 'warning' });
+    expect(isLanded(orderBookContext(value, derived(states), true), value.items[0]!)).toBe(false);
+    expect(bookWorkOf(value, derived(states))).toEqual({ total: 2, landed: 1, parked: 0, abandoned: 1, remaining: 0 });
+  });
+
+  it('counts a merged, still open issue as landed in the book\'s work', () => {
+    expect(bookWorkOf(book([item('PAN-1'), item('PAN-2')]), derived([['PAN-1', 'merged']]))).toMatchObject({ landed: 1, remaining: 1 });
   });
 
   it('Parked', () => {
