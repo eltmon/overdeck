@@ -3,6 +3,7 @@
  * Each event's payload already carries the new state. Pure apart from the
  * writes on `sink`.
  */
+import { noteIssueEvent, type EventIssue } from './issue-events.js';
 import { checkRunFromRest, factsFromRest, type RestCheckRun, type RestPullRequest } from './types.js';
 import type { GitHubStateStore } from './store.js';
 
@@ -53,7 +54,7 @@ export interface GitHubStatePayload {
   check_suite?: SuitePayload;
   workflow_run?: SuitePayload & { name?: string; path?: string; event?: string; check_suite_id?: number; html_url?: string };
   /** `issues` and `issue_comment` events. */
-  issue?: { number?: number; updated_at?: string; pull_request?: unknown };
+  issue?: { number?: number; updated_at?: string; pull_request?: unknown; [field: string]: unknown };
   /** `status` event. */
   sha?: string;
   state?: string;
@@ -65,6 +66,9 @@ export interface GitHubStatePayload {
   after?: string;
   deleted?: boolean;
 }
+
+/** Of an `issue_comment` event, `deleted` is about the comment. */
+export const isIssueGone = (event: string, action: string | undefined): boolean => event === 'issues' && (action === 'deleted' || action === 'transferred');
 
 /** After these a `mergeable: null` means GitHub is computing it; on any other action it says nothing. */
 const MERGEABILITY_ACTIONS = new Set(['opened', 'reopened', 'synchronize', 'edited', 'ready_for_review']);
@@ -154,7 +158,11 @@ export function reduceGitHubWebhook(event: string, payload: GitHubStatePayload, 
     case 'issues':
     case 'issue_comment':
       // A comment on a pull request comes as an issue comment too.
-      if (payload.issue?.updated_at && payload.issue.pull_request === undefined) sink.issuesChanged(repository, payload.issue.updated_at);
+      if (payload.issue?.updated_at && payload.issue.pull_request === undefined) {
+        // Before the change is announced: whoever hears of it asks what the event said (PAN-7574).
+        if (payload.issue.number !== undefined) noteIssueEvent(repository, payload.issue as unknown as EventIssue, isIssueGone(event, payload.action), now);
+        sink.issuesChanged(repository, payload.issue.updated_at);
+      }
       return;
 
     case 'push':

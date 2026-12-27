@@ -41,9 +41,10 @@ vi.mock('../../../../src/lib/webhook-handlers.js', () => ({
   isTrackedRepository: vi.fn(() => true),
 }));
 
-const { resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
+const { takeIssueEvent, resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
   delegateGitHub: vi.fn(async () => ({ kind: 'done', reason: '' })),
   resetPollCadence: vi.fn(),
+  takeIssueEvent: vi.fn(() => false),
   handleDeploymentStatus: vi.fn(async () => null),
 }));
 
@@ -51,7 +52,7 @@ vi.mock('../../../../src/dashboard/server/services/factory-github.js', () => ({ 
 vi.mock('../../../../src/dashboard/server/services/factory-release.js', () => ({ handleDeploymentStatus }));
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ resetPollCadence }),
+  getSharedIssueService: () => ({ resetPollCadence, takeIssueEvent }),
 }));
 
 const mockExistsSync = existsSync as unknown as ReturnType<typeof vi.fn>;
@@ -412,8 +413,8 @@ describe('runWebhookHandler', () => {
   });
 
   describe('poll cadence reset (PAN-4507)', () => {
-    async function send(event: string) {
-      const body = JSON.stringify({ repository: { full_name: 'test-owner/test-repo' }, action: 'edited' });
+    async function send(event: string, more: object = {}) {
+      const body = JSON.stringify({ repository: { full_name: 'test-owner/test-repo' }, action: 'edited', ...more });
       const { createHmac } = await import('node:crypto');
       const signature = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
       const response = await Effect.runPromise(runWebhookHandler(body, {
@@ -430,6 +431,22 @@ describe('runWebhookHandler', () => {
       expect(response.status).toBe(200);
       expect(resetPollCadence).toHaveBeenCalledTimes(1);
       expect(resetPollCadence).toHaveBeenCalledWith('github', 'test-owner/test-repo');
+    });
+
+    it.each([
+      ['a ticket that is taken over', 'issues', { issue: { number: 1 } }, true, 1, 0],
+      ['a comment on a ticket', 'issue_comment', { issue: { number: 1 } }, true, 1, 0],
+      ['one that cannot be taken over', 'issues', { issue: { number: 1 } }, false, 1, 1],
+      ['a deleted ticket', 'issues', { action: 'deleted', issue: { number: 1 } }, true, 0, 1],
+      ['a comment on a pull request', 'issue_comment', { issue: { number: 1, pull_request: {} } }, true, 0, 0],
+    ])('reads the list again only for what it cannot take over: %s (PAN-7574)', async (_name, event, more, takes, taken, resets) => {
+      takeIssueEvent.mockReset().mockReturnValue(takes);
+      resetPollCadence.mockClear();
+      expect((await send(event, more)).status).toBe(200);
+      expect(takeIssueEvent).toHaveBeenCalledTimes(taken);
+      if (taken) expect(takeIssueEvent).toHaveBeenCalledWith('test-owner/test-repo', more.issue);
+      expect(resetPollCadence).toHaveBeenCalledTimes(resets);
+      takeIssueEvent.mockReset().mockReturnValue(false);
     });
 
     it('does not reset the cadence for a check_run event', async () => {

@@ -7,6 +7,7 @@
  * it is compared by anyway, so a start asks only about what changed meanwhile.
  */
 import { githubGraphqlPartial } from './github-quota/graphql-partial.js';
+import { issuesSaidSince } from './github-state/issue-events.js';
 import { gitHubLocalState, type GitHubLocalState } from './github-state/local-state.js';
 import { changedSince, keepIssueChanges, noteIssueChanges, withChanges } from './issue-changes.js';
 import type { KeptAnswers } from './kept-answers.js';
@@ -134,6 +135,9 @@ const STATES = 'by-change';
 /** The known states under the mark the repository has now, or none when nobody knows what changed (PAN-7496). */
 function statesAt(repository: string, stamp: string, known: KnownStates | undefined): KnownStates {
   if (known?.stamp === stamp) return known;
+  const said = known && issuesSaidSince(repository, stamp, known.at);
+  // The stamp stays the old one: these are not confirmed, so the next question for the changes covers them too (PAN-7574).
+  if (known && said) return { ...known, states: new Map([...known.states, ...said.map(({ number, state }) => [number, state === 'closed' ? 'closed' : 'open'] as const)]) };
   const none = { stamp, at: Date.now(), states: new Map() };
   const changes = known && changedSince(repository, known.at);
   // The answers must have reached the change that moved the mark.
@@ -157,7 +161,7 @@ export function issueStatesPerChange(
     }
     const known = statesAt(key, stamp, last);
     const { states } = known;
-    const save = () => kept?.set(`states:${key}`, STATES, { stamp, at: known.at, states: [...states].flatMap(([number, state]) => (state === null ? [] : [[number, state]])) } satisfies SavedStates);
+    const save = () => kept?.set(`states:${key}`, STATES, { stamp: known.stamp, at: known.at, states: [...states].flatMap(([number, state]) => (state === null ? [] : [[number, state]])) } satisfies SavedStates);
     keptStates.set(key, known);
     if (known !== last && states.size > 0) save();
     const missing = numbers.filter((number) => !states.has(number));
