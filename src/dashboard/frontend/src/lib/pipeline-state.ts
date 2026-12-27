@@ -1,6 +1,7 @@
 import { isActiveReviewerPane, presenceForPaneState } from '@overdeck/contracts';
 
 import type { Agent, BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../types';
+import { isInReviewAgain } from './issueTimes';
 
 /**
  * Pipeline lanes. PAN-3917: every lane is now fed by one derived issue state —
@@ -198,7 +199,7 @@ export type ReviewPhaseVerb = 'REVIEW RUNNING' | 'CHANGES REQUESTED' | 'DRAFT PR
 /** PAN-5934: what a review-lane row truthfully says (FR-3 steps 2-6). Null: the pull request is approved, so nobody awaits a review. */
 export function reviewPhaseVerb(derived: DerivedIssueState | undefined, reviewerLive: boolean): ReviewPhaseVerb | null {
   if (reviewerLive) return 'REVIEW RUNNING';
-  if (derived?.state === 'changes-requested') return 'CHANGES REQUESTED';
+  if (derived?.state === 'changes-requested' && !isInReviewAgain(derived)) return 'CHANGES REQUESTED';
   if (derived?.pr?.isDraft === true) return 'DRAFT PR';
   if (derived?.prOutsidePipeline) return 'PR OUTSIDE PIPELINE';
   return derived?.pr?.approvedAtHead ? null : 'AWAITING REVIEW';

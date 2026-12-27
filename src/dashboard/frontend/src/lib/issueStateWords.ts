@@ -5,7 +5,7 @@
  */
 import type { DerivedIssueState, DerivedOperatorPush } from '@overdeck/contracts';
 import type { Issue } from '../types';
-import { presentSpan } from './issueTimes';
+import { isInReviewAgain, presentSpan } from './issueTimes';
 import { mergedWords } from './mergedWords';
 import { getPipelineIssuePhase, isClosedIssue, shipRowStatus } from './pipeline-state';
 
@@ -39,7 +39,7 @@ function reviewWords(derived: DerivedIssueState): IssueStateWords {
     return { text: prOutsidePipeline.workingConversation ? 'Built in a conversation' : 'Review never started', title: prOutsidePipeline.fix };
   }
   if (step === 'build') return { text: 'Changes requested' };
-  if (derived.state === 'changes-requested') return { text: step === 'review' ? 'In review again' : 'Changes requested' };
+  if (derived.state === 'changes-requested') return { text: isInReviewAgain(derived) ? 'In review again' : 'Changes requested' };
   if (pr?.approvedAtHead) {
     if (pr.checks === 'red') return { text: 'Approved, a test failed' };
     if (pr.mergeable === false) return { text: 'Approved, conflicts with main' };

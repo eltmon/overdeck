@@ -139,6 +139,8 @@ function leftSideProblems(): string[] {
       if (!seen(el)) continue;
       const own = el.getBoundingClientRect();
       if (own.width === 0 || el.matches('[data-testid="left-column-resize"]')) continue;
+      // The words of a row are cut at its line (PAN-7616); the line itself is checked.
+      if (el.parentElement?.closest('[data-testid="issue-state-words"]')) continue;
       if (own.right > box.right + 1 || own.left < box.left - 1) found.push(`${nameOf(el)} leaves ${nameOf(part)}`);
       // A scroller moves up and down only.
       if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollWidth > el.clientWidth + 1) found.push(`${nameOf(el)} scrolls sideways by ${el.scrollWidth - el.clientWidth} px`);
@@ -563,8 +565,8 @@ test('the issues: open ones first, one line for merged ones, one for workspaces,
   await expect.poll(listed).toEqual(['ALP-1', 'ALP-2', 'ALP-3', 'ALP-6']);
   await expect(page.getByTestId('issues-merged')).toHaveAccessibleName('Merged, nothing to do, 2');
   await page.getByTestId('issues-merged').click();
-  await expect(issueRow(page, 'ALP-4').getByTestId('feature-meta-words')).toHaveText(/^Merged · closes by itself at \d\d:\d\d$/);
-  await expect(issueRow(page, 'ALP-5').getByTestId('feature-meta-words')).toHaveText('Merged · live after the next restart');
+  await expect(issueRow(page, 'ALP-4').getByTestId('issue-state-words')).toHaveText(/^Merged, closes by itself in \d+ min$/);
+  await expect(issueRow(page, 'ALP-5').getByTestId('issue-state-words')).toHaveText('Merged, waits for a restart');
   await expect(page.getByTestId('project-facts')).toHaveCount(0);
 
   await page.getByTestId('sidebar-workspaces-toggle').click();

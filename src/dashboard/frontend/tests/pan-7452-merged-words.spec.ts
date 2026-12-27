@@ -25,10 +25,10 @@ const HELD = {
 };
 const ROWS = [
   { id: 'PAN-99701', title: 'Show the newest release first', closeOut: undefined, words: 'Merged' },
-  { id: 'PAN-99702', title: 'Keep the draft when a send fails', closeOut: { status: 'not-live' }, words: 'Merged · live after the next restart' },
-  { id: 'PAN-99703', title: 'Sort the backlog by rank', closeOut: { status: 'scheduled', closesAt: '2026-12-26T17:44:00.000Z' }, words: 'Merged · closes by itself at 17:44' },
-  { id: 'PAN-99704', title: 'Read the settings only once', closeOut: HELD, words: 'Merged · not closed: a branch still has unmerged commits' },
-  { id: 'PAN-99705', title: 'Name the machine in the title', closeOut: { status: 'manual', details: 'Automatic close-out works only for GitHub issues.' }, words: 'Merged · close it yourself' },
+  { id: 'PAN-99702', title: 'Keep the draft when a send fails', closeOut: { status: 'not-live' }, words: 'Merged, waits for a restart' },
+  { id: 'PAN-99703', title: 'Sort the backlog by rank', closeOut: { status: 'scheduled', closesAt: '2026-12-26T17:44:00.000Z' }, words: 'Merged, closes by itself in 44 min' },
+  { id: 'PAN-99704', title: 'Read the settings only once', closeOut: HELD, words: 'Merged, not closed: a branch still has unmerged commits' },
+  { id: 'PAN-99705', title: 'Name the machine in the title', closeOut: { status: 'manual', details: 'Automatic close-out works only for GitHub issues.' }, words: 'Merged, close it yourself' },
 ];
 
 test.setTimeout(120_000);
@@ -78,15 +78,15 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the project tree says what happens next to each merged issue (${theme})`, async ({ page }) => {
     await open(page, theme, `/command-deck/${PROJECT}`);
     for (const { id, words, closeOut } of ROWS) {
-      const line = page.locator(`[data-component="feature-item"][data-issue-id="${id}"]`).getByTestId('feature-meta-words');
+      const line = page.locator(`[data-component="feature-item"][data-issue-id="${id}"]`).getByTestId('issue-state-words');
       await expect(line).toHaveText(words, { timeout: 30_000 });
       const part = line.locator('span').first();
       if (closeOut === HELD) await expect(part).toHaveClass(/text-state-needs-you/);
       else await expect(part).not.toHaveClass(/text-state-needs-you/);
-      // The whole text is inside the left column and nothing cuts it off.
-      expect(await part.evaluate((el) => {
+      // Long words may be cut (PAN-7616); the whole text is the hover text or follows from it, and nothing lies over the line.
+      await expect(part).toHaveAttribute('title', /./);
+      expect(await line.evaluate((el) => {
         const box = el.getBoundingClientRect();
-        // Nor does anything lie over it.
         for (const y of [box.top + 4, box.bottom - 4]) {
           if (!el.contains(document.elementFromPoint(box.left + 8, y)) || !el.contains(document.elementFromPoint(box.right - 8, y))) return false;
         }
@@ -94,7 +94,7 @@ for (const theme of ['light', 'dark'] as const) {
           const outer = up.getBoundingClientRect();
           if (getComputedStyle(up).overflowX !== 'visible' && (box.left < outer.left - 1 || box.right > outer.right + 1)) return false;
         }
-        return el.scrollWidth <= el.clientWidth || getComputedStyle(el).overflowX === 'visible';
+        return true;
       })).toBe(true);
     }
     await page.evaluate(() => document.fonts.ready);
@@ -104,7 +104,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the issue page says what holds the issue (${theme})`, async ({ page }) => {
     await open(page, theme, `/command-deck/${PROJECT}/PAN-99704?tab=overview`);
     const headline = page.getByTestId('status-narrative').first();
-    await expect(headline).toHaveText('Merged · not closed: a branch still has unmerged commits', { timeout: 30_000 });
+    await expect(headline).toHaveText('Merged, not closed: a branch still has unmerged commits', { timeout: 30_000 });
     await expect(headline).toHaveClass(/text-state-needs-you/);
     await expect(headline).toHaveAttribute('title', `${HELD.details} Overdeck looks again by itself.`);
     await expect(page.getByTestId('status-narrative-next').first()).toHaveText(`${HELD.details} Overdeck looks again by itself.`);

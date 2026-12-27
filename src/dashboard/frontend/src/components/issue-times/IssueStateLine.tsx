@@ -2,7 +2,7 @@
  * IssueStateLine — an issue row's line of words and times (PAN-7616): what the
  * issue waits for, how long it is in this state, and how long it is open. When
  * room is short the words are cut, never a time; in a very narrow list the two
- * times go to a second line together.
+ * times go to a second line, and each to its own when they do not fit together.
  *
  * It reads the clock itself, so that a tick renders this line and not the row.
  */
@@ -35,7 +35,7 @@ export function IssueStateLine({ issueId, standing, needsYou = false, extra = []
         </span>
         {extra.map((part) => <span key={part}><span aria-hidden> · </span>{part}</span>)}
       </span>
-      <span className="flex shrink-0 gap-x-1.5 whitespace-nowrap tabular-nums">
+      <span className="flex max-w-full shrink-0 flex-wrap gap-x-1.5 whitespace-nowrap tabular-nums">
         {time && <StateTimeText time={time} />}
         <span data-testid="issue-open-time">{open}</span>
       </span>

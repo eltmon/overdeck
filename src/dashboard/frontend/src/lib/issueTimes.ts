@@ -29,6 +29,11 @@ export function presentSpan(times: DerivedIssueTimes | undefined): IssueStepSpan
   return last && last.to === undefined ? last : undefined;
 }
 
+/** The agent answered the review and the next one is on its way. GitHub keeps "changes requested" until its verdict. */
+export function isInReviewAgain(derived: DerivedIssueState | undefined): boolean {
+  return derived?.state === 'changes-requested' && presentSpan(derived.times)?.step === 'review';
+}
+
 /** More than twice the usual time. Without a usual time nothing is slow. */
 export function isSlow(ms: number | null, usualMs: number | undefined): boolean {
   return ms !== null && usualMs !== undefined && ms > 2 * usualMs;

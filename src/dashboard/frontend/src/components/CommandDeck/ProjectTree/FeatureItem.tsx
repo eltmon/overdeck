@@ -43,6 +43,7 @@ import { useDashboardStore } from '../../../lib/store';
 import { computeDominantStatus, sessionsNeedAttention } from './sessionAggregates';
 import { DeftDriftBadges } from '../../deft/DeftBadges';
 import { getPipelineIssuePhase, shipRowStatus } from '../../../lib/pipeline-state';
+import { isInReviewAgain } from '../../../lib/issueTimes';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { FeatureMetaWords } from './FeatureMetaWords';
 import { bucketFeaturePhase, issueStanding } from '../pipeline-helpers';
@@ -648,7 +649,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const activitySummary = buildActivitySummary(aggregateSessions);
   const aggregateBadges = getAggregateBadges(aggregateSessions);
   const stateBadge = resolveFeatureStateBadge({
-    storeState: storeDerived?.state,
+    storeState: isInReviewAgain(storeDerived) ? 'in-review' : storeDerived?.state,
     restState: feature.state,
     sessions: feature.sessions,
     pipelineBucket: feature.pipelineBucket,
