@@ -25,7 +25,7 @@
 
 
 import { getPrFacts, type PrFacts } from './pr-facts.js';
-import { locateIssuePr } from './pr-facts-preview.js';
+import { hasGitLabCode, locateIssuePr } from './pr-facts-preview.js';
 
 import {
   clearYieldForResume,
@@ -147,7 +147,8 @@ export async function resumeYieldedAgents(maxToResume: number): Promise<string[]
  * idleness semantics.
  *
  * PAN-7484: the check runs every minute, so it asks the local GitHub state. What
- * that does not know yet is no reason to poke; the next check decides.
+ * that does not know yet is no reason to poke; the next check decides. Code on
+ * GitLab is read as before.
  */
 export async function shouldSkipIdlePokeForAgent(
   agent: Pick<AgentState, 'id' | 'issueId' | 'role'> | null,
@@ -161,7 +162,8 @@ export async function shouldSkipIdlePokeForAgent(
   const located = locateIssuePr(issueId);
   if (located?.kind === 'unknown') return true;
   if (located?.kind === 'found') return located.pr.state !== 'merged';
-  if (located) return located.closed !== undefined;
+  if (located?.closed) return true;
+  if (located && !hasGitLabCode(issueId)) return false;
   const facts = await readFacts(issueId).catch(() => null);
   return facts?.exists === true && !facts.merged;
 }

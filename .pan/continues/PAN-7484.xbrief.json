@@ -16,6 +16,11 @@
       "id": "D2",
       "summary": "A pull request that was closed so long ago that the local state no longer lists it counts as none. Today the agent would never be poked then, although nothing moves its issue.",
       "recordedAt": "2026-12-27T01:37:06Z"
+    },
+    {
+      "id": "D3",
+      "summary": "An issue on GitHub with its code on GitLab is read as before: no pull request on GitHub says nothing about its merge request. Found by the review of ceda77b2.",
+      "recordedAt": "2026-12-27T01:50:00Z"
     }
   ],
   "hazards": [

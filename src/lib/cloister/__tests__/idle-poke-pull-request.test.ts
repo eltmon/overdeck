@@ -1,9 +1,11 @@
 /** PAN-7484: the health check asks every minute whether an idle agent waits for its pull request, and GitHub is not asked. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn(), repo: { owner: 'acme', repo: 'r1' } as { owner: string; repo: string } | null }));
+const mocks = vi.hoisted(() => ({ runGh: vi.fn(), repo: { owner: 'acme', repo: 'r1' } as { owner: string; repo: string } | null, repos: null as object[] | null }));
 vi.mock('../../github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
 vi.mock('../../tracker-utils.js', async (original) => ({ ...(await original<object>()), resolveGitHubPullRequestRepo: () => mocks.repo }));
+
+vi.mock('../../project-repos.js', async (original) => ({ ...(await original<object>()), resolveProjectReposForIssue: () => mocks.repos }));
 
 import { SimulatedGitHub, type SimulatedPr } from '../../github-state/__tests__/simulated-github.js';
 import { startLocalReader } from '../../github-state/__tests__/local-reader-world.js';
@@ -23,6 +25,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-27T01:00:00Z') });
   github = new SimulatedGitHub();
   mocks.repo = { owner: 'acme', repo: 'r1' };
+  mocks.repos = null;
   live.mockClear();
 });
 afterEach(() => {
@@ -67,6 +70,16 @@ describe('shouldSkipIdlePokeForAgent (PAN-7484)', () => {
     expect(await shouldSkipIdlePokeForAgent(agent, live)).toBe(true);
     expect(live).toHaveBeenCalledTimes(2);
     live.mockRejectedValueOnce(new Error('no answer'));
+    expect(await shouldSkipIdlePokeForAgent(agent, live)).toBe(false);
+  });
+
+  it('reads as before when the issue is on GitHub and its code on GitLab', async () => {
+    mocks.repos = [{ repoKey: 'fe', repoPath: '/repos/fe', forge: 'gitlab', sourceBranch: 'feature/pan-7', targetBranch: 'main', required: true }];
+    start([]);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await shouldSkipIdlePokeForAgent(agent, live)).toBe(true);
+    expect(live).toHaveBeenCalledTimes(1);
+    live.mockResolvedValueOnce({ exists: false, merged: false } as never);
     expect(await shouldSkipIdlePokeForAgent(agent, live)).toBe(false);
   });
 
