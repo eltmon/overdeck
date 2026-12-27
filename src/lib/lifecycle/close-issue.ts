@@ -100,8 +100,8 @@ async function createClosedOutLabel({ owner, repo }: NonNullable<LifecycleContex
 }
 
 /**
- * The same three steps as below, in one request. No pull request of the issue is open: the last look of the close-out
- * stopped for one. An issue that is closed already gets no comment, as `gh issue close` gives none.
+ * The same three steps as below, in one request. No pull request is open on `feature/<issue>`: the last look of the
+ * close-out stopped for one. An issue that is closed already gets no comment, as `gh issue close` gives none.
  */
 async function closeInOneWrite(
   ctx: LifecycleContext, github: NonNullable<LifecycleContext['github']>,

@@ -309,7 +309,7 @@ export function closeOut(
           acceptedRows: opts.dodAcceptedRows,
           acceptedBy: opts.dodAcceptedBy,
           ...(facts ? {} : { verifyMerged: verifyBranchMergedImpl }),
-        }, facts ? gateDepsOf(facts) : undefined));
+        }, ...(facts ? [gateDepsOf(facts)] : [])));
 
     for (const row of dodGate.rows) {
       const details = [`expected: ${row.expected}`, `observed: ${row.observed}`];

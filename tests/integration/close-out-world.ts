@@ -94,6 +94,11 @@ export function gh(hub: Hub, args: readonly string[]): string {
     author: { login: 'octo' }, createdAt: at(9), updatedAt: at(12), reviewDecision: pr.decision ?? '', mergedAt: pr.mergedAt ?? null, mergeCommit: pr.mergeCommit ? { oid: pr.mergeCommit } : null, isCrossRepository: pr.fork === true,
     body: pr.body ?? '', comments: [], commits: [{ oid: pr.head, committedDate: at(10), authoredDate: at(10) }], statusCheckRollup: checks(pr.checks), reviewRequests: [], labels: [], files: [], additions: 0, deletions: 0, changedFiles: 0, mergeable: 'MERGEABLE',
   });
+  const lost = (['issue', 'b0', 'main', 'open'] as const).find((part) => hub.fails.has(part) && {
+    issue: line.startsWith('issue view') || line.includes('timelineItems') || line.includes('closedByPullRequestsReferences'),
+    b0: line.startsWith('pr list') && line.includes('--head feature/'), main: line.includes('/protection/'), open: line.startsWith('pr list') && !args.includes('--head') && !args.includes('--search') && line.includes('--state open'),
+  }[part]);
+  if (lost) throw new Error(`no answer for ${lost}`);
   const answer = ((): unknown => {
     if (line.startsWith('issue view')) return args.includes('--jq') ? (line.includes('--json labels') ? issue.labels : issue.state) : { state: issue.state, closedAt: issue.closedAt, title: 'x', labels: issue.labels.map((name) => ({ name })) };
     if (line.startsWith('issue close')) { Object.assign(issue, { state: 'CLOSED', closedAt: at(13) }); issue.comments.push(flag('--comment')); return ''; }

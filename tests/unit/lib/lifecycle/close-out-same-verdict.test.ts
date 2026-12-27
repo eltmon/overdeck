@@ -93,4 +93,29 @@ describe('the verdict of both ways (PAN-7465)', () => {
     expect({ misses: [...now.gate.misses].sort(), holds: now.holds.map(({ kind }) => kind) }).toEqual(expected);
     expect(asked.length).toBeLessThan(state.hub.requests.length);
   });
+
+  it('passes an issue that the patrol closes by the merged pull request of another issue', async () => {
+    state.hub.runs[MERGE] = green;
+    own({ branch: 'feature/web-6' });
+    sequence += 1;
+    const ctx = { ...context(), auto: true, finishingMerge: { mergedAt: at(11), mergeCommit: MERGE }, closedBy: 2 };
+    const now = await evaluateDodGate(ctx, {}, gateDepsOf(await readFactsOf(ctx as never, ask), ask));
+    const before = await evaluateDodGate(ctx, { verifyMerged: verifyBranchMergedImpl });
+    expect(now.rows).toEqual(before.rows);
+    expect(now.rows.find(({ id }) => id === 'merged')?.status).toBe('pass');
+  }, 20_000);
+
+  it.each(['issue', 'b0', 'main', 'open'])('is no better when GitHub does not answer for %s', async (part) => {
+    state.hub.fails.add(part);
+    sequence += 1;
+    const ctx = context();
+    own({ branch: `feature/web-${sequence}` });
+    state.hub.runs[MERGE] = green;
+    const facts = await readFactsOf(ctx as never, ask);
+    const contentIsMerged = async () => false;
+    const now = { gate: await evaluateDodGate(ctx, {}, gateDepsOf(facts, ask)), holds: await readCloseOutHolds(ctx, { ...holdDepsOf(facts, ctx), contentIsMerged }) };
+    const before = { gate: await evaluateDodGate(ctx, { verifyMerged: verifyBranchMergedImpl }), holds: await readCloseOutHolds(ctx, { listRemoteBranches: async () => '', contentIsMerged }) };
+    const kinds = (verdict: typeof now) => ({ rows: verdict.gate.rows.map(({ id, status }) => `${id} ${status}`), holds: verdict.holds.map(({ kind }) => kind) });
+    expect(kinds(now)).toEqual(kinds(before));
+  }, 20_000);
 });

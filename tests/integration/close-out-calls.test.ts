@@ -125,6 +125,23 @@ describe('the requests of a close-out (PAN-7465)', () => {
     expect(existsSync(worktree(7))).toBe(false);
   }, 60_000);
 
+  it('is one when the issue was closed out before', async () => {
+    const hub = await addIssue(7);
+    await close(7);
+    state.order = [];
+    expect((await close(7)).steps.map(({ step }) => step)).toContain('close-out:idempotent');
+    expect(names()).toEqual(['CloseOut']);
+    expect(hub.issue.comments).toHaveLength(1);
+  }, 60_000);
+
+  it('are four when the repository has no label closed-out yet', async () => {
+    const hub = await addIssue(7);
+    hub.repositoryLabels = hub.repositoryLabels.filter((label) => label !== 'closed-out');
+    expect((await close(7)).success).toBe(true);
+    expect(names()).toEqual(['CloseOut', 'LastLook', 'gh api --method', 'CloseOut']);
+    expect(hub.issue).toMatchObject({ state: 'CLOSED', labels: ['performance', 'closed-out'] });
+  }, 60_000);
+
   it('are four when the merge commit lacks its check and a later commit has it', async () => {
     const hub = await addIssue(7);
     await git(state.path, 'commit', '-q', '--allow-empty', '-m', 'later');
