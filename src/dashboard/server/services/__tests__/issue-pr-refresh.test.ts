@@ -236,6 +236,14 @@ describe('refreshDerivedStateOnJournalEntry (PAN-5762)', () => {
     expect(mocks.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith([{ identifier: 'MIN-1163' }]);
   });
 
+  it.each([
+    'merge.failed', 'merge.refusal-escalated', 'merge.attempted', 'merge.completed', 'review.requested', 'review.verdict',
+    'operator.decision-requested', 'operator.decision-withdrawn',
+  ])('schedules one for %s, so a stuck merge shows and leaves at once (PAN-7580)', (type) => {
+    refreshDerivedStateOnJournalEntry({ type, issueId: 'min-1163' });
+    expect(mocks.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith([{ identifier: 'MIN-1163' }]);
+  });
+
   it('ignores entries that cannot change deferral attention', () => {
     refreshDerivedStateOnJournalEntry({ type: 'review.dispatched', issueId: 'MIN-1163' });
     refreshDerivedStateOnJournalEntry({ type: 'stack.reclaimed', issueId: 'MIN-1163' });

@@ -24,6 +24,7 @@
  *
  * Log lines carry ids and outcome codes only (NFR-3): `[linear-mirror] <sessionId> <op> <outcome>`.
  */
+import { handledWithoutPerson } from '../../../lib/cloister/merge-refusal.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
@@ -80,6 +81,7 @@ const ERROR_ENTRY_TYPES: ReadonlySet<string> = new Set<MirrorErrorKind>([
   'merge.failed',
   'review.stall-escalated',
   'conflict.repair-escalated',
+  'merge.refusal-escalated',
   'verification.deferral-escalated',
 ]);
 const ACTIVITIES: ReadonlySet<string> = new Set(['working', 'thinking', 'waiting', 'idle', 'stopped']);
@@ -189,7 +191,7 @@ export function startLinearMirror(deps: LinearMirrorDeps): LinearMirror {
         const entry = payload['entry'];
         if (issueId === null || !isRecord(entry) || typeof entry['type'] !== 'string' || typeof entry['at'] !== 'string') return;
         if (entry['type'] === 'merge.completed') mergeCompleted.add(issueId);
-        else if (ERROR_ENTRY_TYPES.has(entry['type'])) {
+        else if (ERROR_ENTRY_TYPES.has(entry['type']) && !handledWithoutPerson(entry['type'], entry['data'] as Record<string, unknown> | undefined)) {
           addError(issueId, {
             key: `edge:${entry['type']}:${entry['at']}`,
             at: entry['at'],

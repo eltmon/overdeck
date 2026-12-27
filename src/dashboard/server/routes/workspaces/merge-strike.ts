@@ -16,8 +16,6 @@ import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle
 import { evaluateIssueMergeGate } from '../../../../lib/cloister/merge-gate.js';
 import { raiseDeftDriftDecision } from '../../../../lib/deft/merge-guard.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
-import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
-import { CI_PENDING_REASON, type MergeReadiness, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { VerificationRunnerOptions } from '../../../../lib/cloister/verification-types.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { rebaseFeatureBranch } from '../../../../lib/cloister/merge-rebase.js';
@@ -28,6 +26,13 @@ import { paceByRepositories } from '../../../../lib/github-state/repository-watc
 import { POLYREPO_READY_POLL_MS } from './polyrepo-merge-readiness.js';
 import { sameKnownCommit, WORKSPACE_REMEDY, type GitRun } from './merge-target.js';
 import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
+import { passingReason } from '../../../../lib/cloister/merge-refusal.js';
+import type { QueueDropFacts } from './merge-queue-drop.js';
+
+import { checksStillRunning, failedGateRead, forgeWaitLimit, type MergeGateVerdict, QUEUED_CHECKS_TIMEOUT_MS, type QueuedWait, withoutSilence } from './merge-queue-wait.js';
+
+export { journalQueueDrop } from './merge-queue-drop.js';
+export { checksStillRunning, type MergeGateVerdict, QUEUED_CHECKS_TIMEOUT_MS, QUEUED_FORGE_TIMEOUT_MS } from './merge-queue-wait.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -156,6 +161,8 @@ export interface TriggerMergeResult {
    * passes), never as a `failed` merge.
    */
   refused?: boolean;
+  /** PAN-7580: how long a deferred automatic merge waits for its next try, when that is not the usual minute. */
+  retryAfterMs?: number;
   /** PAN-7238: the head the server pushed for an automatic merge that waits for its checks. */
   rebasedHead?: string;
   message?: string;
@@ -185,8 +192,8 @@ export interface MergeQueueAdvanceDeps {
   listQueued: (projectKey: string) => readonly string[];
   /** PAN-7238: a merge holds the project's slot now. */
   slotBusy?: (projectKey: string) => boolean;
-  /** PAN-7238: the entry keeps its place and waits; `verdict` says for what. */
-  waiting?: (issueId: string, verdict: MergeGateVerdict) => void;
+  /** PAN-7238: the entry keeps its place and waits; `verdict` says for what. PAN-7580: `unanswered` is why nobody can say it now. */
+  waiting?: (issueId: string, verdict: MergeGateVerdict, unanswered?: string) => void;
   /** PAN-7272: why a ready entry must wait although nothing is wrong with it, or null. It then waits without a limit. */
   hold?: (issueId: string, verdict: MergeGateVerdict) => Promise<string | null>;
   /** PAN-7272: the entry is held now, for this reason. */
@@ -204,18 +211,9 @@ export interface MergeQueueAdvanceDeps {
    * PAN-5774: an entry was dropped from the queue; end any run waiting on it.
    * PAN-5876: `reason` is why, and `merged` says the issue is already merged.
    */
-  dropped?: (issueId: string, reason: string, merged: boolean) => void;
+  dropped?: (issueId: string, reason: string, merged: boolean, wait?: QueueDropFacts) => void;
   log: (message: string) => void;
   warn: (message: string) => void;
-}
-
-/** What `evaluateIssueMergeGate` answers, narrowed to what the merge doors read. */
-export interface MergeGateVerdict extends MergeReadiness {
-  facts?: { headBranch: string | null } & Partial<Pick<PrFacts, 'headSha' | 'url' | 'number' | 'open' | 'draft' | 'changesRequested' | 'approvedAtHead' | 'mergeable' | 'checks' | 'pendingChecks' | 'merged' | 'error'>>;
-  /** PAN-4820: Deft-hidden files edited outside any commit. */
-  deftDrift?: string[];
-  /** PAN-6514: the acceptance evidence decision, when the project's mode is not `disabled`. */
-  acceptance?: { mode: string };
 }
 
 /**
@@ -260,18 +258,6 @@ export async function advanceMergeQueue(
 /** PAN-5916: projects whose merge queue is being walked, the pauses between its passes included. */
 const walkingQueues = new Set<string>();
 
-/** How long a queued entry may wait in all: a CI run takes 25 minutes at the median, 38 at most (PAN-7238). */
-export const QUEUED_CHECKS_TIMEOUT_MS = 60 * 60_000;
-/** Checks that never start, or mergeability the forge never computes, end sooner. */
-export const QUEUED_FORGE_TIMEOUT_MS = 10 * 60_000;
-
-/**
- * The waits of queued entries, by project and issue. `since` is when the entry
- * began to wait at this head, `reasonSince` when it began to wait for this
- * reason: the limit of a reason never counts the time spent on another one.
- * In memory: after a restart the wait starts again.
- */
-interface QueuedWait { head: string | null; since: number; limit: number; reasonSince: number; verdict: MergeGateVerdict }
 const queuedWaits = new Map<string, QueuedWait>();
 
 /**
@@ -322,7 +308,15 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string, w
 
     const ineligible = normalMergeEligibility(await deps.getDerivedState(issueId));
     let verdict = ineligible ? null : await checkMergeGate(issueId, { fresh: true });
-    const wait = queuedWaits.get(waitKey(issueId));
+    let wait = queuedWaits.get(waitKey(issueId));
+    // PAN-7580: without an answer nobody knows whether it may merge, so it waits for as long as that lasts. Judged by the
+    // read just made: the last real answer, which stands in for it below, knows nothing of the outage.
+    const gateError = verdict ? failedGateRead(verdict) : null;
+    const unanswered = gateError !== null && passingReason(gateError) ? gateError : null;
+    if (wait?.silentSince !== undefined && unanswered === null) {
+      wait = withoutSilence(wait, Date.now());
+      queuedWaits.set(waitKey(issueId), wait);
+    }
     // PAN-5915: a failed forge read is no answer, so a wait goes on with the last real one.
     const readError = verdict && wait ? failedGateRead(verdict) : null;
     if (readError !== null && wait) verdict = wait.verdict;
@@ -336,6 +330,19 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string, w
     };
     if (leftQueue()) continue;
 
+    if (unanswered !== null && verdict) {
+      const now = Date.now();
+      if (wait?.silentSince === undefined) {
+        deps.log(`[merge] ${issueId}: the forge gives no answer (${unanswered}); it keeps its place in the queue until it does`);
+        queuedWaits.set(waitKey(issueId), { ...(wait ?? { head: null, since: now, limit: 0, reasonSince: now, verdict }), silentSince: now });
+      }
+      deps.waiting?.(issueId, verdict, unanswered);
+      waiting += 1;
+      waitingUrls.push(verdict.facts?.url);
+      continue;
+    }
+
+    let waitedFor: Pick<QueueDropFacts, 'passing' | 'since'> = {};
     let unstartable = ineligible ?? (verdict ? mergeGateRefusal(verdict) : null);
     const limit = verdict ? forgeWaitLimit(verdict) : null;
     if (verdict && limit !== null) {
@@ -352,6 +359,7 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string, w
         waitingUrls.push(verdict.facts?.url);
         continue;
       }
+      waitedFor = { passing: checksStillRunning(verdict) || verdict.facts?.checks === 'none' ? 'checks' : 'not-yet', since: overall ? since : reasonSince };
       // PAN-5876: a wait that ran out names its bound, so the journal says why it stopped.
       const suffix = readError === null ? '' : ` (the last forge read failed: ${readError})`;
       unstartable = { success: false, statusCode: 400, error: `Cannot merge: after ${(overall ? QUEUED_CHECKS_TIMEOUT_MS : limit) / 60_000} minutes, ${verdict.reason}${suffix}` };
@@ -375,7 +383,8 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string, w
     }
     queuedWaits.delete(waitKey(issueId));
     deps.warn(`[merge] Dropped ${issueId} from the ${projectKey} merge queue: ${unstartable.error}`);
-    deps.dropped?.(issueId, unstartable.error, ineligible?.state === 'merged' || verdict?.facts?.merged === true);
+    deps.dropped?.(issueId, unstartable.error, ineligible?.state === 'merged' || verdict?.facts?.merged === true,
+      { head: verdict?.facts?.headSha ?? null, prUrl: verdict?.facts?.url ?? null, ...waitedFor });
     deps.dequeue(projectKey, issueId);
   }
 }
@@ -390,6 +399,11 @@ async function startQueuedMerge(deps: MergeQueueAdvanceDeps, projectKey: string,
     const result = await deps.triggerMerge(issueId);
     if (result.success || result.deferred || !deps.listQueued(projectKey).includes(issueId)) return;
     const reason = result.error ?? 'the merge was refused';
+    if (passingReason(reason)) {
+      // PAN-7580: it could not read what it needs before it began. The next tick of the queue tries again.
+      deps.waiting?.(issueId, { ready: false }, reason);
+      return;
+    }
     deps.warn(`[merge] Dropped ${issueId} from the ${projectKey} merge queue: ${reason}`);
     deps.dropped?.(issueId, reason, result.state === 'merged');
     deps.dequeue(projectKey, issueId);
@@ -401,55 +415,6 @@ async function startQueuedMerge(deps: MergeQueueAdvanceDeps, projectKey: string,
 /** Test seam: forget every wait. */
 export function _resetQueuedWaitsForTests(): void {
   queuedWaits.clear();
-}
-
-/** The gate refuses only because CI on the head is still running (PAN-5876). */
-export function checksStillRunning(verdict: MergeGateVerdict): boolean {
-  return !verdict.ready && verdict.facts?.checks === 'pending' && (verdict.reason ?? '').startsWith(CI_PENDING_REASON);
-}
-
-/**
- * How long the entry may wait for the forge to answer, or null when the refusal
- * is final. A head the merge door just pushed has no checks yet, GitHub computes
- * mergeability again after every merge, and a read can fail: none of these
- * means "not ready".
- */
-function forgeWaitLimit(verdict: MergeGateVerdict): number | null {
-  if (checksStillRunning(verdict)) return QUEUED_CHECKS_TIMEOUT_MS;
-  const facts = verdict.facts;
-  if (verdict.ready || !facts) return null;
-  if (facts.error) return QUEUED_FORGE_TIMEOUT_MS;
-  if (facts.open !== true || facts.draft || facts.changesRequested) return null;
-  if (facts.checks === 'none') return QUEUED_FORGE_TIMEOUT_MS;
-  return facts.checks === 'green' && facts.mergeable === null ? QUEUED_FORGE_TIMEOUT_MS : null;
-}
-
-/** PAN-5915: why the gate could not read the forge, or null when it read it. */
-function failedGateRead(verdict: MergeGateVerdict): string | null {
-  if (verdict.ready || (verdict.facts && !verdict.facts.error)) return null;
-  return verdict.facts?.error ?? verdict.reason ?? 'no PR facts';
-}
-
-/**
- * PAN-5876: a dropped queue entry ends that merge request, so the journal says
- * so; a run the dashboard restart killed is closed here too. An issue already
- * merged gets nothing: its `merge.completed` is the post-merge lifecycle's.
- */
-export function journalQueueDrop(
-  issueId: string,
-  reason: string,
-  merged: boolean,
-  workspacePathFor: (issueId: string) => string | null | undefined = getIssueWorkspacePath,
-): void {
-  if (merged) return;
-  const workspacePath = workspacePathFor(issueId);
-  if (!workspacePath) return;
-  appendPipelineEntry(workspacePath, {
-    type: 'merge.failed',
-    issueId: issueId.toUpperCase(),
-    source: 'merge-queue',
-    data: { reason },
-  });
 }
 
 /**

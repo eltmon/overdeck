@@ -99,7 +99,7 @@ export interface NeedsYouListItem {
   since?: string;
   /** The upper-case issue this item is about (PAN-5684); read this, never the key prefix. */
   issueId?: string;
-  /** A Flywheel row's `<https://…>` target (PAN-5684). */
+  /** A Flywheel row's `<https://…>` target (PAN-5684), or the pull request of a refused merge (PAN-7580). */
   target?: string;
   /** `pending-input`: everyone who waits here, longest first. One issue can have several. */
   subjects?: PendingInputSubject[];
@@ -120,7 +120,7 @@ export interface NeedsYouListSources {
   /** Already beside the usage-limit hold (`subjectsBesideHold`). */
   readonly subjects: readonly PendingInputSubject[];
   readonly decisions: readonly NeedsYouDecision[];
-  readonly derived: Readonly<Record<string, Pick<DerivedIssueState, 'attention'> | undefined>>;
+  readonly derived: Readonly<Record<string, Pick<DerivedIssueState, 'attention' | 'mergeRefusal'> | undefined>>;
   readonly flywheelRows: readonly FlywheelNeedsYouRow[];
   /** The Activity rows that need a person. */
   readonly feedRows?: readonly FeedRow[];
@@ -253,9 +253,11 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
     if (row.kind === 'issue') issueRows.set(row.issueId.toUpperCase(), row);
     else entries.push(row);
   }
+  const refusals = new Map(Object.entries(sources.derived).flatMap(([id, state]) => (state?.mergeRefusal ? [[id.toUpperCase(), state.mergeRefusal] as const] : [])));
   const needy = Object.entries(sources.derived).flatMap(([id, state]) => (state?.attention === 'needs-you' ? [id.toUpperCase()] : []));
   for (const id of new Set([...needy, ...issueRows.keys()])) {
     const row = issueRows.get(id);
+    const refusal = refusals.get(id);
     const key = `issue:${id}`;
     const standing = items.get(key);
     if (standing) {
@@ -265,8 +267,10 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
         key,
         kind: 'issue',
         title: titleOf(id, row?.title),
-        ask: row?.summary ?? DEFAULT_ISSUE_ASK,
+        // A refused merge says what to do; the Activity row only that it failed (PAN-7580).
+        ask: refusal?.text ?? row?.summary ?? DEFAULT_ISSUE_ASK,
         ...(row ? { row, since: row.at } : {}),
+        ...(refusal && isParsableNeedsYouTarget(refusal.url) ? { target: refusal.url } : {}),
         issueId: id,
         ...inProject(projectOf.issue(id) ?? row?.projectKey ?? undefined),
       });

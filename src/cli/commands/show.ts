@@ -268,6 +268,12 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
     case 'merge.completed':
     case 'merge.failed':
       return typeof data.reason === 'string' ? data.reason : '';
+    case 'merge.retrying':
+      return `tried again since ${data.since ?? 'now'}: ${data.reason ?? 'no reason recorded'}`;
+    case 'merge.repair-requested':
+      return `head=${shortSha(data.head)} asked ${data.agentId ?? 'the work agent'} to merge main`;
+    case 'merge.refusal-escalated':
+      return `head=${shortSha(data.head)} needs you — ${data.reason ?? 'unknown'}`;
     case 'conflict.repair-requested':
       return `head=${shortSha(data.head)} sync-main repair to ${data.agentId ?? 'the work agent'}`;
     case 'conflict.repair-escalated':

@@ -309,8 +309,9 @@ describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
     expect(queue).toEqual(['MIN-1201']);
   });
 
-  it('drops with the last real reason and the read error when the forge stays unreadable until the deadline', async () => {
-    const { deps, drops } = pendingHarness([pending, failedRead]);
+  it('drops with the last real reason and the read error when the forge refuses the read for good until the deadline', async () => {
+    const gone = 'HTTP 404: Not Found';
+    const { deps, drops } = pendingHarness([pending, { ...failedRead, facts: { ...failedFacts, error: gone } }]);
 
     const walk = advanceMergeQueue(deps, 'min');
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000 - 10_000);
@@ -320,7 +321,7 @@ describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
 
     expect(drops).toEqual([[
       'MIN-1201',
-      `Cannot merge: after 60 minutes, CI checks still pending on PR HEAD ${head} (the last forge read failed: ${lookupError})`,
+      `Cannot merge: after 60 minutes, CI checks still pending on PR HEAD ${head} (the last forge read failed: ${gone})`,
       false,
     ]]);
   });
@@ -329,7 +330,7 @@ describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
     const { deps, drops } = pendingHarness([pending, failedRead, pending]);
 
     const walk = advanceMergeQueue(deps, 'min');
-    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000 + 10_000); // the read without an answer does not count (PAN-7580)
     await walk;
 
     expect(drops).toEqual([['MIN-1201', `Cannot merge: after 60 minutes, CI checks still pending on PR HEAD ${head}`, false]]);
@@ -354,7 +355,7 @@ describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
       const { deps } = pendingHarness([pending]);
       const walk = advanceMergeQueue({
         ...deps,
-        dropped: (issueId, reason, merged) => journalQueueDrop(issueId, reason, merged, () => workspace),
+        dropped: (issueId, reason, merged, wait) => journalQueueDrop(issueId, reason, merged, () => workspace, wait),
       }, 'min');
       await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
       await walk;
@@ -362,7 +363,8 @@ describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
       expect(readPipelineJournal(workspace)).toEqual([expect.objectContaining({
         type: 'merge.failed',
         issueId: 'MIN-1201',
-        data: { reason: `Cannot merge: after 60 minutes, CI checks still pending on PR HEAD ${head}` },
+        // PAN-7580: which head it was about, and since when it had waited for what.
+        data: { reason: `Cannot merge: after 60 minutes, CI checks still pending on PR HEAD ${head}`, head: head.slice(0, 8), passing: 'checks', since: expect.any(String) },
       })]);
     } finally {
       rmSync(workspace, { recursive: true, force: true });
@@ -475,7 +477,7 @@ describe('advanceMergeQueue: a waiting head does not hold the queue (PAN-7238)',
   it.each([
     ['a head whose checks have not started', { checks: 'none' as const, mergeable: true }],
     ['mergeability the forge still computes after another merge', { checks: 'green' as const, mergeable: null }],
-    ['a failed forge read', { error: 'GitHub API GET failed: 502' }],
+    ['a forge read that failed for good', { error: 'HTTP 404: Not Found' }],
   ])('waits up to 10 minutes for %s', async (_name, facts) => {
     const verdict: MergeGateVerdict = { ready: false, reason: 'not known yet', facts: { headBranch: 'feature/pan-7176', headSha: head, open: true, ...facts } };
     const { deps, drops } = waitingHarness(() => verdict, ['PAN-7176']);
@@ -487,6 +489,57 @@ describe('advanceMergeQueue: a waiting head does not hold the queue (PAN-7238)',
     await walk;
 
     expect(drops[0]?.[1]).toContain('Cannot merge: after 10 minutes, not known yet');
+  });
+
+  it.each(['GitHub API GET failed: 502', 'fetch failed', 'GitHub core calls paused until 5:00 PM (rate limit)'])('waits as long as GitHub gives no answer, and merges with the first one (PAN-7580): %s', async (error) => {
+    let verdict: MergeGateVerdict = { ready: false, reason: 'not known yet', facts: { headBranch: 'feature/pan-7176', headSha: head, open: true, error } };
+    const { deps, drops, triggered } = waitingHarness(() => verdict, ['PAN-7176']);
+    const walk = advanceMergeQueue(deps, 'pan');
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(drops).toEqual([]);
+    verdict = { ready: true, facts: { headBranch: 'feature/pan-7176', headSha: head, open: true } };
+    await vi.advanceTimersByTimeAsync(60_000);
+    await walk;
+    expect(drops).toEqual([]);
+    expect(triggered).toEqual([['PAN-7176', undefined]]);
+  });
+
+  // Review of #7584: the usual state after the server pushed a new head is one answer, and then the outage.
+  it.each<[string, MergeGateVerdict, number]>([
+    ['checks that have not started', { ready: false, reason: 'no checks yet', facts: { headBranch: 'b', headSha: head, open: true, checks: 'none', mergeable: true } }, 10],
+    ['mergeability that is not known yet', { ready: false, reason: 'not known yet', facts: { headBranch: 'b', headSha: head, open: true, checks: 'green', mergeable: null } }, 10],
+    ['checks that still run', pending, 60],
+  ])('keeps an entry when GitHub goes silent after one answer: %s', async (_, answered, limit) => {
+    const silent: MergeGateVerdict = { ready: false, reason: 'could not read the pull request', facts: { headBranch: null, headSha: null, error: 'fetch failed' } };
+    let verdict = answered;
+    const { deps, drops, triggered } = waitingHarness(() => verdict, ['PAN-7176']);
+    const unanswered: Array<string | undefined> = [];
+    const walk = advanceMergeQueue({ ...deps, waiting: (_issueId, _verdict, error) => { unanswered.push(error); } }, 'pan');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(new Set(unanswered)).toEqual(new Set([undefined]));
+    verdict = silent;
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(drops).toEqual([]);
+    expect(unanswered.at(-1)).toBe('fetch failed');
+    // The time without an answer does not count against the limit of what it waited for before.
+    verdict = answered;
+    await vi.advanceTimersByTimeAsync((limit - 2) * 60_000);
+    expect(drops).toEqual([]);
+    expect(unanswered.at(-1)).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    await walk;
+    expect(drops).toHaveLength(1);
+    expect(triggered).toEqual([]);
+  });
+
+  it('keeps an entry whose merge could not read what it needs before it began', async () => {
+    const { deps, queue, drops } = waitingHarness(() => ({ ready: true }), ['PAN-7176']);
+    const waiting = vi.fn();
+    await advanceMergeQueue({ ...deps, waiting, triggerMerge: async () => ({ success: false, error: 'Cannot merge: fetch failed' }) }, 'pan');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(drops).toEqual([]);
+    expect(queue).toEqual(['PAN-7176']);
+    expect(waiting).toHaveBeenLastCalledWith('PAN-7176', { ready: false }, 'Cannot merge: fetch failed');
   });
 
   // Review of #7271: another merge moves main during the CI run, so mergeability is unknown just as CI turns green.

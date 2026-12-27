@@ -383,6 +383,58 @@ describe('auto-merge executor', () => {
     );
   });
 
+  it('ends the row when GitHub would refuse a workflow file, so the same head is not tried again (PAN-7580)', async () => {
+    let row = pendingEntry();
+    const markFailed = vi.fn(() => { row = { ...row, status: 'failed' }; return true; });
+    const markRefused = vi.fn();
+    const requeueToPending = vi.fn();
+    const mergeIssue = vi.fn(async () => ({ success: false, statusCode: 409, error: 'GitHub does not let Overdeck merge PR #1, because main and the pull request both changed ci.yml.' }));
+    for (let ticks = 0; ticks < 3; ticks += 1) await tickAutoMergeExecutor({
+      now: () => NOW,
+      listEntries: () => [row],
+      mergeGate: async () => gate(),
+      hasPendingDeploy: async () => false,
+      isEligible: async () => ({ eligible: true }),
+      transition: () => true,
+      mergeIssue, markFailed, markRefused, requeueToPending,
+      announceFailure: vi.fn(),
+      log: vi.fn(),
+    });
+    expect(mergeIssue).toHaveBeenCalledOnce();
+    // The scheduler arms a failed row again only at a new head.
+    expect(markFailed).toHaveBeenCalledWith(1, expect.stringContaining('both changed ci.yml'));
+    expect(markRefused).not.toHaveBeenCalled();
+    expect(requeueToPending).not.toHaveBeenCalled();
+  });
+
+  it('keeps a due row while GitHub gives no answer about it, and says so each time with the head (PAN-7580)', async () => {
+    const outcomes = { markFailed: vi.fn(), markBlocked: vi.fn(), markRefused: vi.fn(), requeueToPending: vi.fn(() => true) };
+    const noteRetry = vi.fn();
+    const noteAnswered = vi.fn();
+    const mergeIssue = vi.fn();
+    const tick = (over: Parameters<typeof tickAutoMergeExecutor>[0] = {}) => tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry()], mergeGate: async () => gate(), hasPendingDeploy: async () => false,
+      isEligible: async () => ({ eligible: true }), transition: () => true, mergeIssue, announceFailure: vi.fn(), noteHold: vi.fn(), log: vi.fn(),
+      noteRetry, noteAnswered, ...outcomes, ...over,
+    });
+    const offline = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+    for (let minutes = 0; minutes <= 45; minutes += 5) await tick({ mergeGate: async () => { throw offline; } });
+    expect(noteRetry).toHaveBeenCalledTimes(10);
+    expect(noteRetry).toHaveBeenLastCalledWith(pendingEntry().issueId, { passing: 'no-answer', reason: 'GitHub does not answer', head: pendingEntry().headSha, where: 'gate' }, NOW.getTime());
+    expect(mergeIssue).not.toHaveBeenCalled();
+    expect(noteAnswered).not.toHaveBeenCalled();
+
+    // The merge itself could not read what it needs: by an error, or by its own gate.
+    mergeIssue.mockRejectedValueOnce(offline);
+    await tick();
+    mergeIssue.mockResolvedValueOnce({ success: false, statusCode: 400, refused: true, error: 'Cannot merge: GitHub API GET /repos/o/r/pulls/1 failed: 503 ' });
+    await tick();
+    expect(outcomes.requeueToPending).toHaveBeenCalledTimes(2);
+    expect(outcomes.requeueToPending).toHaveBeenLastCalledWith(1, new Date(NOW.getTime() + 5 * 60_000).toISOString());
+    expect(noteAnswered).toHaveBeenCalledWith(pendingEntry().issueId, 'gate');
+    for (const ended of [outcomes.markFailed, outcomes.markBlocked, outcomes.markRefused]) expect(ended).not.toHaveBeenCalled();
+  });
+
   it('requeues deferred merges without consuming retry budget', async () => {
     const markFailed = vi.fn();
     const announceFailure = vi.fn();
@@ -1002,6 +1054,7 @@ describe('auto-merge executor ends merge runs it left queued (PAN-5771)', () => 
     expect(endQueuedRun).toHaveBeenCalledOnce();
     expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', {
       failed: `PAN-1486 PR head moved from aaaaaaaaaaaa to ${NEW_HEAD.slice(0, 12)} since the auto-merge was scheduled`,
+      rearmed: true, // PAN-7580: the scheduler arms it again, so nobody has to act
     });
   });
 
@@ -1099,6 +1152,7 @@ describe('auto-merge executor ends merge runs a deferral left queued (PAN-5774)'
     expect(endQueuedRun).toHaveBeenCalledOnce();
     expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', {
       failed: `PAN-1486 PR head moved from aaaaaaaaaaaa to ${NEW_HEAD.slice(0, 12)} since the auto-merge was scheduled`,
+      rearmed: true, // PAN-7580: the scheduler arms it again, so nobody has to act
     });
   });
 

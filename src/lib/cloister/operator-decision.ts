@@ -10,7 +10,10 @@
  * Clearing rule: the most recent `operator.decision-requested` entry is open
  * until a later `operator.decision-answered` or `operator.decision-withdrawn`
  * entry carries the same `questionId`, or a later `verification.started`
- * entry shows `pan done` ran. A newer request supersedes an older one.
+ * entry shows `pan done` ran. A newer request supersedes an older one. A
+ * question asked while the merge was refused is about that merge, so
+ * `merge.completed` ends it too (PAN-7580); any other question stays, because
+ * an epic can merge a part of it while a question about the rest is open.
  *
  * Every read and write here follows the journal contract: a failure logs and
  * returns `null` or `false`, and never throws into the caller.
@@ -70,11 +73,23 @@ export function deriveOpenOperatorDecision(
   entries: readonly PipelineJournalEntry[],
 ): OperatorDecision | null {
   let open: OperatorDecision | null = null;
+  let refused = false;
+  let aboutMerge = false;
   for (const entry of entries) {
     switch (entry.type) {
+      case 'merge.failed':
+        refused = true;
+        break;
+      case 'merge.completed':
+        if (aboutMerge) open = null;
+        refused = false;
+        break;
       case 'operator.decision-requested': {
         const decision = decisionFromRequest(entry);
-        if (decision) open = decision;
+        if (decision) {
+          open = decision;
+          aboutMerge = refused;
+        }
         break;
       }
       case 'operator.decision-answered':
@@ -85,6 +100,7 @@ export function deriveOpenOperatorDecision(
         break;
       case 'verification.started':
         open = null;
+        refused = false;
         break;
       default:
         break;

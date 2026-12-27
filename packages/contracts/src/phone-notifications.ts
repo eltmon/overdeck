@@ -100,6 +100,7 @@ export type PhoneIssueEvent =
   | "merge.failed"
   | "review.stall-escalated"
   | "conflict.repair-escalated"
+  | "merge.refusal-escalated"
   | "verification.deferral-escalated"
 
 export const PHONE_ISSUE_EVENT_LABELS: Readonly<Record<PhoneIssueEvent, string>> = {
@@ -109,6 +110,7 @@ export const PHONE_ISSUE_EVENT_LABELS: Readonly<Record<PhoneIssueEvent, string>>
   "merge.failed": "Merge failed",
   "review.stall-escalated": "Review stalled and needs you",
   "conflict.repair-escalated": "Conflict repair needs you",
+  "merge.refusal-escalated": "A merge is stuck and needs you",
   "verification.deferral-escalated": "Checks could not run and need you",
 }
 

@@ -10,6 +10,7 @@
  * default body never carries question text. URLs follow D-7 and are always
  * same-origin paths; issue edges open the phone issue sheet (PAN-5219).
  */
+import { handledWithoutPerson } from '../cloister/merge-refusal.js';
 import { issueRefWithTitle, phoneIssueSheetPath, type PhoneIssueEvent } from '@overdeck/contracts';
 import type { NeedsYouNotification } from './types.js';
 
@@ -81,6 +82,7 @@ const JOURNAL_EDGE_TABLE = {
   'merge.failed': { kind: 'failed', body: 'Merge failed.' },
   'review.stall-escalated': { kind: 'failed', body: 'A review stalled and needs you.' },
   'conflict.repair-escalated': { kind: 'failed', body: 'A conflict repair needs you.' },
+  'merge.refusal-escalated': { kind: 'failed', body: 'A merge is stuck and needs you.' },
   'verification.deferral-escalated': { kind: 'failed', body: 'Checks could not run (the stack is down) and need you.' },
 } as const satisfies Record<Exclude<PhoneIssueEvent, 'stopped'>, JournalEdge>;
 /** `pipeline.journal` entry types that notify (D-5), with their kind and body. */
@@ -245,6 +247,7 @@ export function edgeNotificationFromEvent(
     const entryType = nonEmpty(entry?.['type']);
     const edge = entryType ? JOURNAL_EDGES[entryType] : undefined;
     if (!entry || !entryType || !edge) return null;
+    if (handledWithoutPerson(entryType, record(entry['data']))) return null; // PAN-7580
     const issueId = nonEmpty(payload['issueId']) ?? nonEmpty(entry['issueId']);
     if (!issueId) return null;
     const stamp = nonEmpty(entry['at']) ?? nonEmpty(record(entry['data'])?.['head']) ?? event.timestamp;

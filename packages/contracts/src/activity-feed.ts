@@ -488,6 +488,8 @@ function applyJournal(state: IssueState, entry: JournalEntry): boolean {
     case "operator.decision-answered":
     case "operator.decision-withdrawn":
       return state.questions.delete(str(data.questionId) ?? "")
+    // `merge.refusal-escalated` is left out on purpose: the state of the issue makes its entry in "Needs you" and ends it.
+    // An entry made here would stay after a cancel or a new attempt (PAN-7580).
     case "review.stall-escalated":
     case "conflict.repair-escalated":
     case "verification.deferral-escalated":
@@ -928,6 +930,7 @@ const JOURNAL_TEXT: Readonly<Record<string, string>> = {
   "feedback.followup_filed": "A follow-up issue was filed for the remaining review comments.",
   "feedback.followup_settled": "All review comments were settled before the merge.",
   "conflict.repair-requested": "Overdeck asked the work agent to fix a merge conflict.",
+  "merge.repair-requested": "Overdeck asked the work agent to merge main, because GitHub refused the merge.",
   "blocked.woken": "The blocker finished.",
   "merge.attempted": "Merge started.",
   "operator.decision-answered": "The question was answered.",

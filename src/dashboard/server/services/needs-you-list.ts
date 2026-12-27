@@ -61,7 +61,7 @@ import { createWatchedReads, type WatchedSource } from './watched-reads.js';
 export interface NeedsYouInputs {
   waiting: { subjects: PendingInputSubject[]; permissions: Array<{ requestId: string; agentId: string }> };
   /** Only the issues that need the operator. */
-  issues: Record<string, Pick<DerivedIssueState, 'attention' | 'operatorPush'>>;
+  issues: Record<string, Pick<DerivedIssueState, 'attention' | 'mergeRefusal' | 'operatorPush'>>;
   activity: FeedRow[];
   flywheel: FlywheelNeedsYouRow[];
   diskAlert: DiskAlertSnapshot;
@@ -100,8 +100,8 @@ const inputSources: Record<NeedsYouInputName, WatchedSource> = {
   issues: {
     read: async (): Promise<NeedsYouInputs['issues']> => {
       const { getSharedIssueService } = await import('./issue-service-singleton.js');
-      return Object.fromEntries(getSharedIssueService().listDerivedStates().flatMap(({ issueId, attention, operatorPush }) =>
-        (attention === 'needs-you' || operatorPush ? [[issueId, { attention, operatorPush }]] : [])));
+      return Object.fromEntries(getSharedIssueService().listDerivedStates().flatMap(({ issueId, attention, mergeRefusal, operatorPush }) =>
+        (attention === 'needs-you' || operatorPush ? [[issueId, { attention, operatorPush, ...(mergeRefusal ? { mergeRefusal } : {}) }]] : [])));
     },
   },
   activity: {

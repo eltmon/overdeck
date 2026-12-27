@@ -6,6 +6,7 @@
  * review-door and merge actions invalidate the membership open-PR snapshot and enqueue a
  * resource refresh here too — never just the repo PR listing.
  */
+import { REFUSAL_ENTRY_TYPES } from '../../../lib/cloister/merge-refusal.js';
 import { recordReviewVerdictFact } from '../../../lib/cloister/delivery-facts.js';
 import { invalidateRepoPullRequests } from '../../../lib/overdeck/derived-issue-state.js';
 import { refreshLocalListing } from '../../../lib/overdeck/pr-listing-local.js';
@@ -112,7 +113,8 @@ const DEFERRAL_ATTENTION_ENTRY_TYPES: ReadonlySet<string> = new Set([
 
 /** Schedule a derived-state refresh for an entry that can change deferral attention. Never throws. */
 export function refreshDerivedStateOnJournalEntry(entry: { type: string; issueId: string }): void {
-  if (!DEFERRAL_ATTENTION_ENTRY_TYPES.has(entry.type) || !entry.issueId) return;
+  // PAN-7580: a refused merge that needs a person, and everything that ends it; a question of the agent stands for it.
+  if ((!DEFERRAL_ATTENTION_ENTRY_TYPES.has(entry.type) && !REFUSAL_ENTRY_TYPES.has(entry.type)) || !entry.issueId) return;
   try {
     getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier: entry.issueId.toUpperCase() }]);
   } catch (error) {

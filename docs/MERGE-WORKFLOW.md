@@ -764,6 +764,59 @@ both the PR-facts cache and the PR tab cache under `fetchIssuePullRequest`. A st
 computed mergeability yet", never as a missing approval: the reviews that
 prove approval at the head are read only for a green, mergeable PR.
 
+## When GitHub refuses a merge (PAN-7580)
+
+A merge that passed the gate can still fail. What happens next depends on the
+reason (`src/lib/cloister/merge-refusal.ts`). "Needs you" shows only what a
+person can act on, as one entry per stuck merge that says what to do and where.
+
+**A workflow file.** GitHub lets an App without the permission `workflows` merge
+a pull request that changes a file in `.github/workflows`, as long as the merged
+file is the one of the branch. When `main` changed the same file meanwhile, the
+merge writes a new version of it, and GitHub refuses that. The door foresees it
+with local git (`workflow-merge-check.ts`): only when the merge writes a new
+version does it ask GitHub, once, for the App's permissions of today. A pull
+request that changes no workflow file costs no request and no fetch.
+
+The issue's agent is then asked once per head to merge `main`, push and request
+a review; the new head passes review and checks as usual, and it is asked again
+when that head is refused too. If GitHub refuses the agent's push as well, it
+asks the operator with `pan ask`. A person is told when no agent can be reached,
+while agents may not be messaged (Deacon frozen), and when nothing moved for 45
+minutes. The person can press Merge on GitHub's page. The App permission
+`workflows` (write) prevents it.
+
+**A reason that passes by itself.** The merge is tried again and nobody is told.
+After 45 minutes of the same reason a person hears of it, and the tries go on.
+
+| Reason | Who tries again |
+| --- | --- |
+| GitHub does not answer: no network, a timeout, a 5xx | the door, every 5 minutes |
+| GitHub's rate limit, or Overdeck's own pause for it | the same |
+| GitHub still works out whether it can merge, or `main` moved | the same |
+| The same, in the reads before a merge starts | the queue, and the row of an automatic merge |
+| Checks still run or have not started | the queue and the row, within their limits (see "Waiting for CI") |
+| `main` is red or untested | the hold, for as long as it lasts; the red `main` has its own entry |
+| A dashboard restart in between | the row and the queue entry survive it |
+
+An automatic merge goes back to its row and spends none of its three retries. A
+manual merge keeps its place in the queue, others go on, and the operator's own
+click tries at once. The journal gets one `merge.retrying` per wait, with its
+first moment, so a restart does not start the 45 minutes again. Strikes and
+polyrepo merges end `failed`, and so does a manual merge whose branch the server
+could not bring up to date, because each new try would ask the agent again.
+
+**Anything else** shows at once, with the reason. A conflict, failed checks and a
+review that asks for changes do not: they go to the agent.
+
+`merge-refusal-repair.ts` does the asking and the telling. It runs in the tick of
+the merge queue, which no freeze of the Deacon stops, and reads only the journals
+of issues with an open refusal. The derived state (`derived-merge-refusal.ts`)
+makes the entry from the journal and the pull request, so it ends by itself with
+a new head, a new attempt, a merge, by hand too, or the end of the issue. While a
+`pan ask` of the issue is open, that question is the entry; one that was asked
+about a refused merge ends when the merge is done.
+
 ## The per-project merge queue
 
 Merges are serialized per project. A Merge clicked while another merge holds
@@ -843,7 +896,9 @@ the project's slot.
 4. **The wait ends** with a failing check (the entry is dropped, the row
    blocked) or after 60 minutes at one head. A queue entry also ends after 10
    minutes in which the checks do not start, the forge does not compute
-   mergeability, or no read succeeds. Each reason has its own clock, so the CI
+   mergeability, or it refuses the read for good. While the forge gives no answer
+   at all, the entry stays, and that time counts against no limit (PAN-7580, see
+   "When GitHub refuses a merge"). Each reason has its own clock, so the CI
    run does not count against those 10 minutes. The reason names the bound. The
    wait is counted across walks. A restart starts it again.
 5. **`pan merge`, `GET /api/merge-queue` and the board** say what it waits for,

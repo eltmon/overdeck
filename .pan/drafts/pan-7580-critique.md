@@ -1,0 +1,17 @@
+plan-digest: cdf0e817cd97e3d9b91bf0ed0e3e8966fd60ee4ebfa2a1566f3420c5576f6b42
+
+## blocks-the-design: Gate refusals bypass the retry plan
+
+The PRD puts passing-reason handling in the merge door (lines 73–78), but `runMerge` returns a gate refusal before starting or journaling a run (`src/dashboard/server/routes/workspaces/merge-ops.ts`, lines 277–291). The automatic executor can also stop on an unreadable eligibility or gate answer before it calls `triggerMerge` (`src/dashboard/server/services/auto-merge-executor.ts`, lines 469–480 and 503–528); its `result.refused` path blocks the row (`lines 576–585`). Thus a no-answer or rate-limit refusal there has no `merge.retrying` record, no persistent 45-minute start, and no eventual `merge.failed`. Handle these pre-door outcomes in the retry design, or narrow FR-6 explicitly and provide another bounded escalation for them. Add a test for a due automatic row whose gate cannot answer for 45 minutes.
+
+## blocks-the-design: Queue failures lack the facts the entry requires
+
+The PRD says every failed merge gains `head` and `prUrl` through `setStatus` (step 1) and that dropped queue entries receive the same operator treatment (D-5, line 123). The queue writes `merge.failed` separately through `journalQueueDrop`, with only `{ reason }` (`src/dashboard/server/routes/workspaces/merge-strike.ts`, lines 438–452); `passMergeQueue` calls it after a wait expires (`lines 338–378`). The planned open-refusal and Needs you derivation cannot match that entry to the current head or link the PR, so it can be missed or misattributed. Carry the gate's head and URL into `journalQueueDrop`, or define and test a safe lookup for legacy and queue-originated failures. Cover a dropped approved PR in the derived-state test.
+
+## blocks-the-design: Retry events would notify as failures
+
+The PRD directs all three new events, including `merge.retrying`, into every list that contains `conflict.repair-escalated` (lines 126–130). Those lists have different meanings: `PhoneIssueEvent` contains only notifying events (`packages/contracts/src/phone-notifications.ts`, lines 95–113), `JOURNAL_EDGE_TABLE` turns each into a phone push (`src/lib/push/classify.ts`, lines 77–87), and `MirrorErrorKind`/`ERROR_ENTRY_TYPES` turn them into Linear errors (`src/dashboard/server/services/factory-linearUpdates.ts`, lines 48–53; `linear-mirror-service.ts`, lines 79–84). Registering `merge.retrying` and `merge.repair-requested` there would tell a person about a reason FR-6 says to keep in retry, and label ordinary repair as an error. Specify per-consumer routing: neutral progress events stay out of notification/error lists; only the escalation event belongs in those lists.
+
+## blocks-the-design: A frozen patrol can leave a workflow refusal silent
+
+The only planned route from a workflow-file `merge.failed` to `merge.refusal-escalated` is the conflict-repair patrol (PRD lines 79–86). That patrol returns before running its tick while the Deacon is frozen and does not start when `OVERDECK_DISABLE_CONFLICT_REPAIR=1` (`src/dashboard/server/services/conflict-repair-patrol.ts`, lines 27–35 and 44–53). The planned Needs you derivation requires an escalation for workflow refusals (PRD lines 87–89), so such a refusal could remain invisible indefinitely. Run refusal escalation through an existing process path that remains active during those conditions, or make the journal-derived Needs you entry cover an unavailable patrol. Test a frozen patrol with an open workflow refusal.

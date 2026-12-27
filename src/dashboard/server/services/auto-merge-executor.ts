@@ -1,4 +1,6 @@
 import { emitActivityTts } from '../../../lib/activity-logger.js';
+import { passingReason } from '../../../lib/cloister/merge-refusal.js';
+import { MERGE_RETRY_MS, noteMergeRetry, noteMergeSettled } from '../../../lib/cloister/merge-retry.js';
 import { BATCH_ROUTE_REASON } from '../../../lib/cloister/merge-route.js';
 import {
   getActionableAutoMerge,
@@ -90,6 +92,8 @@ interface MergeResult {
   deferred?: boolean;
   /** PAN-4540: the merge gate inside `triggerMerge` refused; no merge ran. */
   refused?: boolean;
+  /** PAN-7580: the pause before the next try, when it is not the usual minute. */
+  retryAfterMs?: number;
   /** PAN-7238: the head the server pushed; the row waits for its checks there. */
   rebasedHead?: string;
 }
@@ -98,6 +102,9 @@ interface MergeResult {
 type GateFacts = Pick<PrFacts, 'headSha'> & Partial<Pick<PrFacts, 'number' | 'approvedAtHead' | 'approvedAt' | 'open' | 'draft' | 'changesRequested' | 'checks' | 'pendingChecks' | 'mergeable' | 'error'>>;
 
 export interface AutoMergeExecutorDeps {
+  /** PAN-7580: the row waits for an answer of GitHub, and got one. */
+  noteRetry?: typeof noteMergeRetry;
+  noteAnswered?: typeof noteMergeSettled;
   now?: () => Date;
   /** PAN-5342: true while `pan shutdown` drains; the tick then does nothing. */
   isDraining?: () => boolean;
@@ -147,7 +154,7 @@ export interface AutoMergeExecutorDeps {
   /** PAN-5771: the issue's newest auto-merge row, any status (the end-of-tick sweep). */
   latestEntry?: (issueId: string) => PendingAutoMerge | null;
   /** PAN-5771: end a merge run this executor left `queued` once its row ended. */
-  endQueuedRun?: (issueId: string, end: { failed: string } | { cleared: true }) => Promise<boolean> | boolean;
+  endQueuedRun?: (issueId: string, end: { failed: string; rearmed?: boolean } | { cleared: true }) => Promise<boolean> | boolean;
   log?: (message: string) => void;
 }
 
@@ -244,7 +251,7 @@ function dueOrder(a: PendingAutoMerge, b: PendingAutoMerge): number {
     || a.scheduledMergeAt.localeCompare(b.scheduledMergeAt) || a.id - b.id;
 }
 
-async function defaultEndQueuedRun(issueId: string, end: { failed: string } | { cleared: true }): Promise<boolean> {
+async function defaultEndQueuedRun(issueId: string, end: { failed: string; rearmed?: boolean } | { cleared: true }): Promise<boolean> {
   const { endQueuedMergeRun } = await import('../routes/workspaces/merge-ops.js');
   return endQueuedMergeRun(issueId, end);
 }
@@ -276,7 +283,8 @@ async function settleEndedRuns(deps: AutoMergeExecutorDeps): Promise<void> {
       mergeRetryCounts.delete(key);
       deferredMerges.delete(key);
       const end = latest && (latest.status === 'blocked' || latest.status === 'failed')
-        ? { failed: latest.failureReason ?? `Auto-merge for ${issueId} ${latest.status}` }
+        // A blocked row is armed again once the gate passes, so nobody has to act on it (PAN-7580).
+        ? { failed: latest.failureReason ?? `Auto-merge for ${issueId} ${latest.status}`, ...(latest.status === 'blocked' ? { rearmed: true } : {}) }
         : { cleared: true as const };
       if (await (deps.endQueuedRun ?? defaultEndQueuedRun)(issueId, end)) {
         log(`[auto-merge] ended the queued merge run for ${issueId}: its auto-merge row is ${latest?.status ?? 'gone'}`);
@@ -338,9 +346,21 @@ function lookGate(deps: AutoMergeExecutorDeps): NonNullable<AutoMergeExecutorDep
 const waitingMergeSets = createLookAgain(2 * 60_000);
 
 /** PAN-7396: GitHub gave no answer about a due row. That is no refusal: the row keeps its place, and says why it waits. */
-function waitForAnswer(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge): void {
+function waitForAnswer(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge, now: () => Date): void {
   deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
   (deps.noteHold ?? defaultNoteHold)(entry.issueId, 'waits because GitHub does not answer');
+  // PAN-7580: a person hears of it after 45 minutes.
+  (deps.noteRetry ?? noteMergeRetry)(entry.issueId, { passing: 'no-answer', reason: 'GitHub does not answer', head: entry.headSha, where: 'gate' }, now().getTime());
+}
+
+/** PAN-7580: a reason that passes by itself does not end the row. Returns whether it is one. */
+function tryAgainLater(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge, reason: string, nowDate: Date): boolean {
+  const passing = passingReason(reason);
+  if (!passing) return false;
+  deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
+  (deps.requeueToPending ?? requeueToPending)(entry.id, new Date(nowDate.getTime() + MERGE_RETRY_MS).toISOString());
+  (deps.noteRetry ?? noteMergeRetry)(entry.issueId, { passing, reason, head: entry.headSha, where: 'gate' }, nowDate.getTime());
+  return true;
 }
 
 /**
@@ -468,7 +488,7 @@ async function processDueEntry(
   const options = gateOptions(entry);
   const eligibility = await decisionAnswer(mergeOf(entry), () => (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, options), (answer) => !answer.eligible);
   if (!eligibility) {
-    waitForAnswer(deps, entry);
+    waitForAnswer(deps, entry, now);
     return;
   }
   if (!eligibility.eligible) {
@@ -502,9 +522,10 @@ async function processDueEntry(
   // scheduling and the cooldown expiring must stop the merge.
   const gate = await decisionAnswer(mergeOf(entry), () => askGate(deps, entry, options), (answer) => !answer.ready);
   if (!gate) {
-    waitForAnswer(deps, entry);
+    waitForAnswer(deps, entry, now);
     return;
   }
+  (deps.noteAnswered ?? noteMergeSettled)(entry.issueId, 'gate');
   const gateFacts: GateFacts = gate.facts;
   // The current time: an earlier merge of this tick can take minutes, and an approval given meanwhile is not in the future.
   const restart = windowRestart(entry, gateFacts, now());
@@ -574,6 +595,8 @@ async function processDueEntry(
     }
 
     const reason = failureReason(result);
+    // PAN-7580: the gate inside the merge got no answer. That is no refusal.
+    if (result.refused && tryAgainLater(deps, entry, reason, nowDate)) return;
     // PAN-4540: `failed` means a merge command ran and failed, and a failed
     // row is never re-armed at the same head. A gate refusal inside
     // triggerMerge ran nothing, so it is `blocked`, which the scheduler
@@ -586,7 +609,7 @@ async function processDueEntry(
     }
     if (result.deferred) {
       deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
-      const retryAt = new Date(nowDate.getTime() + REQUEUE_BACKOFF_MS).toISOString();
+      const retryAt = new Date(nowDate.getTime() + (result.retryAfterMs ?? REQUEUE_BACKOFF_MS)).toISOString();
       const requeued = result.rebasedHead
         ? (deps.requeueAtHead ?? requeueAtHead)(entry.id, retryAt, result.rebasedHead)
         : (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
@@ -622,6 +645,7 @@ async function processDueEntry(
     (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, reason);
   } catch (error) {
     const reason = errorMessage(error);
+    if (tryAgainLater(deps, entry, reason, nowDate)) return;
     (deps.markFailed ?? markFailed)(entry.id, reason);
     (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, reason);
   }
