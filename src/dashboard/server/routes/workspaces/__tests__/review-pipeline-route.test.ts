@@ -212,6 +212,7 @@ import { EventStoreService, mapDomainEventToDetailed } from '../../../services/d
 import * as activityLogger from '../../../../../lib/activity-logger.js';
 import { _resetAutoRequeueCountsForTests, autoRequeueCount, MAX_AUTO_REQUEUE, setAutoRequeueCount } from '../../../../../lib/cloister/review-request-breaker.js';
 import { reviewPipelineRouteLayer, requestReviewGuarded, startRequestReviewPipeline } from '../review-pipeline.js';
+import { guardedReviewResponse } from '../review-guarded-response.js';
 import { getRequestReviewStarter, requestReviewPipeline } from '../../../../../lib/cloister/request-review-pipeline.js';
 
 function derived(overrides: Partial<DerivedIssueState> = {}): DerivedIssueState {
@@ -1362,6 +1363,9 @@ describe('a review and its pull request (PAN-7593)', () => {
     expect(await journaled()).toEqual(before);
     expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
     expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+    const overHttp = await requestReviewGuarded(issueId, { source: 'webhook', approvalStandsAtHead: async () => false });
+    expect(guardedReviewResponse(issueId, overHttp)).toMatchObject({ status: 200 });
+    expect(overHttp).toEqual({ kind: 'already-covered' });
 
     // Whoever asks gets a review, and so does a new commit.
     expect(await start()).toEqual({ started: true });

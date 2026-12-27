@@ -147,6 +147,7 @@ export type GuardedReviewRequestOutcome =
   | { kind: 'awaiting-push'; error: string }
   /** PAN-7298: an automatic round of a loop that does not converge. */
   | { kind: 'not-converging'; error: string }
+  | { kind: 'already-covered' }
   | { kind: 'no-project'; autoRequeueCount: number }
   | { kind: 'already-running' }
   /** PAN-4820: the issue runs on Deft's pipeline; Overdeck review is off. */
