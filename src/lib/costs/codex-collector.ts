@@ -9,6 +9,7 @@ import { codexAgentSessionsDir } from '../runtimes/storage/codex.js';
 import { readLaunchEfforts } from '../session-history.js';
 import type { EffortLevel } from '@overdeck/contracts';
 import type { AccountKey } from './account-key.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export type SkipVerdictEntry = FileReconcileStateInput;
 
@@ -48,12 +49,12 @@ function walkJsonl(dir: string): string[] {
 }
 
 function issueIdFromAgentName(name: string): IssueId | null {
-  const match = name.match(/(?:agent|planning)-((?:[a-z]+-)?\d+)/i);
+  const match = name.match(new RegExp(`(?:agent|planning)-(${RALLY_ID}|(?:[a-z]+-)?\\d+)`, 'i'));
   return match?.[1] ? match[1].toUpperCase() as IssueId : null;
 }
 
 function inferIssueFromPath(path: string | undefined): IssueId | null {
-  const match = path?.match(/(?:feature[-/]|workspaces\/feature-)([a-z]+-\d+)/i);
+  const match = path?.match(new RegExp(`(?:feature[-/]|workspaces/feature-)(${RALLY_ID}|[a-z]+-\\d+)`, 'i'));
   return match?.[1] ? match[1].toUpperCase() as IssueId : null;
 }
 

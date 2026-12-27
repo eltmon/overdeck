@@ -22,7 +22,8 @@ import type { OrderBook } from '@overdeck/contracts';
 
 import { listBooks } from '../orders/resolver.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
-import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { extractPrefix } from '../issue-id.js';
+import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { readWorkflowPin } from '../xbrief/factory-recipes.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import type { XBriefDocument } from '../xbrief/types.js';
@@ -136,6 +137,13 @@ function readPlan(input: PreflightInput): XBriefDocument | null {
   return input.planDoc !== undefined ? input.planDoc : readWorkspacePlanSync(input.workspace);
 }
 
+/** The prefixes whose spend counts toward the project's budget: `issue_prefix`, else every one of `issue_prefixes`. */
+function budgetPrefixes(project: ProjectConfig, issue: string): readonly string[] {
+  const prefix = getIssuePrefix(project);
+  if (prefix) return [prefix];
+  return project.issue_prefixes?.length ? project.issue_prefixes : [extractPrefix(issue) ?? issue.split('-')[0]!];
+}
+
 function gather(issueId: string, agentId: string, planDoc: XBriefDocument | null, model: string | null, now: number): Gathered {
   const issue = issueId.toUpperCase();
   const reserve = loadCloisterConfigSync().budgets?.reserve_usd ?? 0;
@@ -156,7 +164,7 @@ function gather(issueId: string, agentId: string, planDoc: XBriefDocument | null
         kind: 'project',
         key: projectScopeKey(resolved.projectKey, period, now),
         limits: parsed.ok ? { ok: true, limits: parsed.limits } : { ok: false, field: fieldPath('budget', parsed.field) },
-        spend: { kind: 'prefix', prefix: getIssuePrefix(project) ?? issue.split('-')[0]! },
+        spend: { kind: 'prefixes', prefixes: budgetPrefixes(project, issue) },
         periodStart: periodStart(period, now),
       });
     }

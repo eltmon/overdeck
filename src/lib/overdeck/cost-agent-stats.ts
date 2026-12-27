@@ -1,6 +1,7 @@
 /** Canonical resource-cost read: aggregate in SQLite; never materialize ledger events. */
 import { ensureCostAgentRollup } from './cost-agent-rollup.js';
 import { getOverdeckDatabase } from './infra.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export interface AgentCostStats {
   burnUsdPerHour: number;
@@ -101,7 +102,7 @@ export function agentCostStatsSql(count: number): string {
 }
 
 /** Ids that name an issue's agent: `agent-pan-1`, `planning-pan-1`, `strike-pan-1`, with any suffix. */
-const ISSUE_AGENT_ID = /^(?:agent|planning|strike)-([a-z]+-\d+)(?:-|$)/i;
+const ISSUE_AGENT_ID = new RegExp(`^(?:agent|planning|strike)-(${RALLY_ID}|[a-z]+-\\d+)(?:-|$)`, 'i');
 
 /**
  * PAN-7320: lifetime billable USD of each agent, by upper-case issue id. Reads

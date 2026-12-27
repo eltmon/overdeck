@@ -36,6 +36,7 @@ import {
   type HistoryRange,
   type ResourceHistorySample,
 } from './history-store.js';
+import { RALLY_ID } from '../../../../lib/issue-id-pattern.js';
 
 export type { HistoryRange, ResourceHistorySample } from './history-store.js';
 export type ResourceHistoryPoint = HistoryPoint;
@@ -195,7 +196,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 const AGENT_ID_RE = /^(?:conv|agent|planning|review|test|uat)-[a-z0-9][a-z0-9-]*$/i;
 const ISSUE_ID_RE = /^[A-Z][A-Z0-9]*-\d+$/;
-const ISSUE_FROM_AGENT_RE = /^(?:agent|planning|review|test|uat)-([a-z][a-z0-9]*-\d+)(?:-|$)/i;
+const ISSUE_FROM_AGENT_RE = new RegExp(`^(?:agent|planning|review|test|uat)-(${RALLY_ID}|[a-z][a-z0-9]*-\\d+)(?:-|$)`, 'i');
 
 function defaultConversationNameFor(agentId: string): string | null {
   try {

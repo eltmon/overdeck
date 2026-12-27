@@ -49,6 +49,7 @@ import {
   type ScopeInput,
   type ScopeLimits,
 } from './factory-limits.js';
+import { isRallyId } from '../issue-id-pattern.js';
 
 /** An open attempt younger than this is never settled for another run: its agent may not have written state yet. */
 export const LAUNCH_GRACE_MS = 5 * 60_000;
@@ -56,7 +57,7 @@ export const LAUNCH_GRACE_MS = 5 * 60_000;
 /** Which `cost_events` rows count toward a scope's settled spend. */
 export type SpendSelector =
   | { kind: 'issue'; issueId: string }
-  | { kind: 'prefix'; prefix: string }
+  | { kind: 'prefixes'; prefixes: readonly string[] }
   | { kind: 'issues'; issueIds: readonly string[] };
 
 /** A scope of one launch, with what the store needs beyond the pure contract. */
@@ -166,9 +167,18 @@ function costSince(db: SqliteDatabase, selector: SpendSelector, since: number): 
       .get(selector.issueId, since) as { total: number } | undefined;
     return row?.total ?? 0;
   }
-  if (selector.kind === 'prefix') {
-    const row = db.prepare('SELECT COALESCE(SUM(cost), 0) AS total FROM cost_events WHERE UPPER(issue_id) LIKE ? AND ts >= ?')
-      .get(`${selector.prefix.toUpperCase()}-%`, since) as { total: number } | undefined;
+  if (selector.kind === 'prefixes') {
+    const params = selector.prefixes.flatMap((prefix) => {
+      const upper = prefix.toUpperCase();
+      // A Rally id is the type and digits only (`US100`), so `US-%` never finds it (PAN-6605).
+      return isRallyId(`${upper}1`) ? [`${upper}-%`, `${upper}[0-9]*`, `${upper}*[^0-9]*`] : [`${upper}-%`];
+    });
+    const match = selector.prefixes.map((prefix) => (isRallyId(`${prefix}1`)
+      ? '(UPPER(issue_id) LIKE ? OR (UPPER(issue_id) GLOB ? AND UPPER(issue_id) NOT GLOB ?))'
+      : 'UPPER(issue_id) LIKE ?')).join(' OR ');
+    if (!match) return 0;
+    const row = db.prepare(`SELECT COALESCE(SUM(cost), 0) AS total FROM cost_events WHERE (${match}) AND ts >= ?`)
+      .get(...params, since) as { total: number } | undefined;
     return row?.total ?? 0;
   }
   if (selector.issueIds.length === 0) return 0;

@@ -99,6 +99,16 @@ describe('factory-limits-store', () => {
     ]);
   });
 
+  it('counts the Rally spend of every prefix of the project, and no other project\'s (PAN-6605)', () => {
+    const project: LaunchScope = {
+      kind: 'project', key: 'project:shop:2026-12-14', limits: { ok: true, limits: { max_usd: 10 } }, spend: { kind: 'prefixes', prefixes: ['US', 'DE'] },
+    };
+    for (const [id, usd] of [['US100', 4], ['DE100', 5], ['TA100', 100], ['USX-1', 100], ['PAN-1', 100]] as const) cost(id, usd);
+    // settled 4 + 5, estimate 2 = 11 > 10
+    expect(reserveRun([runScope('US101'), project], attempt('US101'), 2, Date.now()))
+      .toMatchObject({ status: 'paused', reasons: ['spend-exhausted'], holds: [{ detail: { settled: 9, limit: 10 } }] });
+  });
+
   it('keeps another run\'s young attempt in flight even when its agent says stopped, and settles it after the grace', () => {
     const readAgentStatus = () => 'stopped';
     const limits = { max_usd: 10 };
