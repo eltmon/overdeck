@@ -194,6 +194,8 @@ jobs:
       - name: Set up WSL2
         id: wsl2
         continue-on-error: true
+        # PAN-7597: it takes about a minute, and hung for 30 once.
+        timeout-minutes: 8
         uses: Vampire/setup-wsl@v7
         with:
           distribution: Ubuntu-24.04
@@ -202,6 +204,7 @@ jobs:
       # CP-3: when WSL2 does not start, record why and prove the flow on WSL1.
       - name: Set up WSL1 (fallback)
         if: steps.wsl2.outcome == 'failure'
+        timeout-minutes: 8
         uses: Vampire/setup-wsl@v7
         with:
           distribution: Ubuntu-24.04
@@ -214,6 +217,7 @@ jobs:
           WSL_UTF8: '1'
         run: |
           $f = "$env:RUNNER_TEMP\wsl-status.txt"
+          if ('${{ steps.wsl2.outcome }}' -ne 'success') { Write-Output '::warning title=WSL2 not covered::WSL2 did not start; this job tested WSL1 only.' }
           "setup-wsl wsl-version 2 outcome: ${{ steps.wsl2.outcome }}" | Out-File -FilePath $f -Encoding utf8NoBOM
           wsl --status *>&1 | Out-File -FilePath $f -Append -Encoding utf8NoBOM
           wsl -l -v *>&1 | Out-File -FilePath $f -Append -Encoding utf8NoBOM

@@ -176,6 +176,8 @@ jobs:
       - name: Set up WSL2
         id: wsl2
         continue-on-error: true
+        # PAN-7597: it takes about a minute, and hung for 30 once.
+        timeout-minutes: 8
         uses: Vampire/setup-wsl@v7
         with:
           distribution: Ubuntu-24.04
@@ -260,6 +262,11 @@ jobs:
         run: |
           $file = Join-Path $env:RUNNER_TEMP 'wsl-summary.md'
           $lines = @()
+          if ('${{ steps.wsl2.outcome }}' -ne 'success' -or '${{ steps.wsl.outcome }}' -ne 'success') {
+            # First, so that nobody reads this green job as tested.
+            $lines += '# WSL not covered', ''
+            Write-Output '::warning title=WSL not covered::WSL2 setup: ${{ steps.wsl2.outcome }}; WSL step: ${{ steps.wsl.outcome }}. This job tested nothing in WSL.'
+          }
           if (Test-Path $file) { $lines += Get-Content -Raw $file }
           if ('${{ steps.wsl2.outcome }}' -ne 'success' -or '${{ steps.wsl.outcome }}' -ne 'success') {
             $lines += '', "WSL2 setup: ${{ steps.wsl2.outcome }}; WSL step: ${{ steps.wsl.outcome }}.", 'The WSL end-to-end check did not complete, so the WSL bridge is covered by unit tests only. Run it once by hand on a Windows PC with WSL2.'
