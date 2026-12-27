@@ -194,7 +194,9 @@ describe('GET /api/github/local-state (PAN-7396)', () => {
     expect(await handleLocalState(request({}, 'since=3'), { ...deps, localState })).toEqual({ status: 200, body: { mode: 'serve', unchanged: true } });
     await handleLocalState(request({}, 'refresh=o/r&hold=o/r,o/s'), { ...deps, localState });
     await handleLocalState(request({}, 'refresh=1'), { ...deps, localState });
-    expect(localState.mock.calls.slice(2)).toEqual([[{ hold: ['o/r', 'o/s'], refresh: 'o/r' }], [{ hold: [], refresh: true }]]);
+    expect(localState.mock.calls.slice(2)).toEqual([[{ hold: ['o/r', 'o/s'], refresh: 'o/r', changed: false }], [{ hold: [], refresh: true, changed: false }]]);
+    await handleLocalState(request({}, 'refresh=o/r&changed=1'), { ...deps, localState });
+    expect(localState.mock.calls.at(-1)).toEqual([{ hold: [], refresh: 'o/r', changed: true }]);
   });
 
   it('PAN-7441: asks to wait for the first answer, and says `waiting` also when nothing changed', async () => {

@@ -52,7 +52,7 @@ export function startRemoteGitHubLocalState(options: RemoteLocalStateOptions): (
   const fresh = () => Date.now() - answeredAt <= REMOTE_MAX_AGE_MS;
   const local = localStateFrom((repository) => (fresh() ? copy[repository] ?? null : null), {
     current: () => !waiting && fresh(),
-    refresh: (about) => read(about?.repository ?? true),
+    refresh: (about) => read(about?.repository ?? true, about?.changed),
     hold: (repository) => {
       const name = repository.toLowerCase();
       holds.set(name, (holds.get(name) ?? 0) + 1);
@@ -98,7 +98,7 @@ export function startRemoteGitHubLocalState(options: RemoteLocalStateOptions): (
   let sequence = 0;
   let applied = 0;
   /** Never rejects: a dashboard that does not answer leaves the copy to age. */
-  async function read(refresh?: string | true): Promise<void> {
+  async function read(refresh?: string | true, changed = false): Promise<void> {
     if (stopped) return;
     const mine = ++sequence;
     const query = new URLSearchParams();
@@ -106,6 +106,7 @@ export function startRemoteGitHubLocalState(options: RemoteLocalStateOptions): (
     if (version !== null) query.set('since', version);
     if (holds.size > 0) query.set('hold', [...holds.keys()].join(','));
     if (refresh !== undefined) query.set('refresh', refresh === true ? '1' : refresh);
+    if (changed) query.set('changed', '1');
     const abort = new AbortController();
     inFlight.add(abort);
     const timeout = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);

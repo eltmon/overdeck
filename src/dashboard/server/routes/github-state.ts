@@ -234,7 +234,8 @@ export async function handleCiWait(request: GitHubStateRequest, deps: GitHubStat
 }
 
 /**
- * `?since=<version>` answers `unchanged`; `?refresh=1|<owner/repo>` asks GitHub first; `?hold=<owner/repo>,…` holds until
+ * `?since=<version>` answers `unchanged`; `?refresh=1|<owner/repo>` asks GitHub first, unless it
+ * confirmed that within the last minute; `&changed=1` always asks (PAN-7615); `?hold=<owner/repo>,…` holds until
  * the next request. `?first=1` waits for the first pulse after a start, for at most 10 seconds; until it was answered,
  * every answer says `waiting` (PAN-7441).
  */
@@ -247,7 +248,7 @@ export async function handleLocalState(request: GitHubStateRequest, deps: GitHub
   const hold = (request.query.get('hold') ?? '').split(',').filter(Boolean);
   const names = [...hold, ...(refresh !== null && refresh !== '1' ? [refresh] : [])];
   if (names.some((name) => !isRepositoryName(name))) return bad('hold and refresh must name repositories as owner/repo');
-  const state = await (deps.localState ?? gitHubLocalStateSnapshot)({ hold, ...(request.query.get('first') === '1' ? { first: true } : {}), ...(refresh === null ? {} : { refresh: refresh === '1' ? true : refresh }) });
+  const state = await (deps.localState ?? gitHubLocalStateSnapshot)({ hold, ...(request.query.get('first') === '1' ? { first: true } : {}), ...(refresh === null ? {} : { refresh: refresh === '1' ? true : refresh, changed: request.query.get('changed') === '1' }) });
   if (state === null) return PEER;
   if (state === 'off') return { status: 200, body: { mode: 'off' } };
   if (state.version !== request.query.get('since')) return { status: 200, body: { mode: 'serve', ...state } };
