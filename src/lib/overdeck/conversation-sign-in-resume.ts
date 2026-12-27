@@ -49,9 +49,9 @@ function refuse(status: number, code: string, error: string): JsonResponse {
   return jsonResponse({ error, code }, { status });
 }
 
+/** A session on the shared Codex sign-in; its transcript is a Codex rollout. */
 function hasCodexRollout(conv: Conversation): boolean {
-  const behavior = getHarnessBehavior(conv.harness);
-  return behavior.usesCodexHome && behavior.transcriptKind === 'codex-rollout-jsonl';
+  return getHarnessBehavior(conv.harness).usesCodexHome;
 }
 
 async function failedRun(conv: Conversation): Promise<CodexSignInRun | null> {
