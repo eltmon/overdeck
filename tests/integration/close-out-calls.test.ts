@@ -134,6 +134,22 @@ describe('the requests of a close-out (PAN-7465)', () => {
     expect(hub.issue.comments).toHaveLength(1);
   }, 60_000);
 
+  it('are five for an issue that the merged pull request of another issue closes: that one and its checks are read apart', async () => {
+    const hub = await addIssue(7);
+    await git(state.path, 'worktree', 'remove', '--force', worktree(7));
+    await git(state.path, 'branch', '-D', 'feature/web-7');
+    await git(state.path, 'push', '-q', 'origin', '--delete', 'feature/web-7');
+    const pr = hub.prs[0]!;
+    pr.branch = 'feature/web-6';
+    hub.branches = {};
+    const result = await Effect.runPromise(closeOut(
+      { ...context(7), finishingMerge: { mergedAt: pr.mergedAt!, mergeCommit: pr.mergeCommit! }, closedBy: pr.number }, { dodAcceptedBy: 'deacon-lite:auto-close-out' },
+    ));
+    expect(result.steps.filter((step) => !step.success && !step.skipped)).toEqual([]);
+    expect(hub.issue).toMatchObject({ state: 'CLOSED', labels: ['performance', 'closed-out'] });
+    expect(names()).toEqual(['CloseOut', 'gh pr view', expect.stringContaining('/check-runs'), 'LastLook', 'CloseOut']);
+  }, 60_000);
+
   it('are four when the repository has no label closed-out yet', async () => {
     const hub = await addIssue(7);
     hub.repositoryLabels = hub.repositoryLabels.filter((label) => label !== 'closed-out');

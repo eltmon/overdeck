@@ -1627,7 +1627,9 @@ this order:
 
 A fourth request reads the checks of later commits when the merge commit lacks a
 required check. A fifth looks for the origin of a later commit that is not on
-the direct line of `main`. The patrol asks the first question for its holds and
+the direct line of `main`. For an issue that the pull request of another issue
+closes, that pull request and its checks are read apart, in two more requests.
+The patrol asks the first question for its holds and
 hands the answer on when it is younger than 30 seconds. It finishes one issue
 before it starts the next.
 

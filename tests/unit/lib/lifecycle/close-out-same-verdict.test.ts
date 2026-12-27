@@ -94,17 +94,6 @@ describe('the verdict of both ways (PAN-7465)', () => {
     expect(asked.length).toBeLessThan(state.hub.requests.length);
   });
 
-  it('passes an issue that the patrol closes by the merged pull request of another issue', async () => {
-    state.hub.runs[MERGE] = green;
-    own({ branch: 'feature/web-6' });
-    sequence += 1;
-    const ctx = { ...context(), auto: true, finishingMerge: { mergedAt: at(11), mergeCommit: MERGE }, closedBy: 2 };
-    const now = await evaluateDodGate(ctx, {}, gateDepsOf(await readFactsOf(ctx as never, ask), ask));
-    const before = await evaluateDodGate(ctx, { verifyMerged: verifyBranchMergedImpl });
-    expect(now.rows).toEqual(before.rows);
-    expect(now.rows.find(({ id }) => id === 'merged')?.status).toBe('pass');
-  }, 20_000);
-
   it.each(['issue', 'b0', 'main', 'open'])('is no better when GitHub does not answer for %s', async (part) => {
     state.hub.fails.add(part);
     sequence += 1;
