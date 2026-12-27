@@ -179,7 +179,7 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
     { name: "triggers", aliases: [], args: "", hasOptions: false, description: "Manage webhook triggers that message or start conversations, or run Jira issues (see configuration/triggers.mdx)" },
   ],
   integrations: [
-    { name: "integrations", aliases: [], args: "", hasOptions: false, description: "Manage the Linear app installs and who may delegate (see configuration/linear-agent.mdx)" },
+    { name: "integrations", aliases: [], args: "", hasOptions: false, description: "Manage the Linear and Slack app installs and who may ask for work (see configuration/linear-agent.mdx and configuration/slack.mdx)" },
   ],
   github: [
     { name: "github", aliases: [], args: "", hasOptions: false, description: "Connect your own GitHub App and see what it lacks" },
