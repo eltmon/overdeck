@@ -137,7 +137,7 @@ export async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
     const options = { preferBranch: `feature/${ref.id.toLowerCase()}` };
     const seen = (await previewPrFacts(ref.id, options)).merged;
     if (!gitHubLocalState()) return seen;
-    const live = () => decisionRead(() => getPrFacts(ref.id, {}, { ...options, fresh: true }));
+    const live = () => decisionRead({ kind: 'blocker', subject: ref.id.toUpperCase() }, () => getPrFacts(ref.id, {}, { ...options, fresh: true }));
     if (seen) return (await live()).merged === true;
     // Neither open nor lately merged (PAN-7420). A later merge would be listed, so one live answer is enough.
     if (locateIssuePr(ref.id, options.preferBranch)?.kind !== 'not-listed') return false;
@@ -166,7 +166,7 @@ export async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
   // A repository Overdeck does not track never becomes known: it is asked, but rarely.
   if (known?.state !== 'merged' && Date.now() < (askAgainAt.get(key) ?? 0)) return false;
   askAgainAt.set(key, Date.now() + UNTRACKED_REREAD_MS);
-  return await decisionRead(state) === 'MERGED';
+  return await decisionRead({ kind: 'blocker', subject: key }, state) === 'MERGED';
 }
 
 interface Resolved {

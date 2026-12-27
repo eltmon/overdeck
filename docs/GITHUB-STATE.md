@@ -77,19 +77,27 @@ The door sorts each call; the first match wins:
 | Class | When | Refused over the budget? | Takes a place? |
 |---|---|---|---|
 | `deliberate` | an operator's action or opened page (`withDeliberateLane`, for 10 minutes), or the caller is `agent` or `cli` | never | no, counted beside the others |
-| `write` | it changes something | never: the decision is already taken | yes |
-| `decision` | lane `foreground` | when no place is left | yes |
-| `pulse` | lane `pulse` | when the places for reads are used | yes |
-| `background` | everything else | one place earlier than `pulse` | yes |
+| `write` | it changes something | never: the decision is already taken | no |
+| `work` | it is a read of a piece of work, see [Work and its ceilings](#work-and-its-ceilings) | never | no |
+| `pulse` | lane `pulse` | when no place is left | yes |
+| `background` | everything else, also a live read that names no work | when only the places of the pulse are left | yes |
 
-- **The start**, the first 5 minutes of the server's process: 20 places, at most 10 of them for reads.
-- **Afterwards**: places come back at 12 a minute, at most 12 are held, and none is there at 5:00. Reads leave 6 of them for decisions and writes, background reads 7.
+The last two are **looks**: nobody asked for them, and no piece of work needs them. Only they are limited, because Overdeck chooses how often it looks, and not how much work there is (PAN-7520).
 
-A call takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, also while the budget only reports. When it is enforced, a refused read gets `NetworkPausedError` with reason `budget`.
+- **The start**, the first 5 minutes of the server's process: 20 places, 5 of them for the pulse alone.
+- **Afterwards**: places come back at 12 a minute, at most 12 are held, and none is there at 5:00. One of them is for the pulse alone.
 
-The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, it waits up to 5 seconds, then refuses a read and lets a write or a deliberate call go. An agent's read that the server sends counts as `deliberate`. A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
+A look takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, also while the budget only reports. When it is enforced, a refused read gets `NetworkPausedError` with reason `budget`.
 
-The log gets one line for the first refusal of each caller, then one line a minute: `[github-budget] minute 2: would have refused close-out 83 (80 reads, 3 decisions)`.
+The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, a look waits up to 5 seconds for it and is refused without one. Everything else goes without waiting. An agent's read that the server sends counts as `deliberate`. A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
+
+The log gets one line for the first refusal of each caller, then one line a minute: `[github-budget] minute 2: would have refused close-out 83, pr-facts 12`.
+
+A live read (lane `foreground`) or a write that names no work is named once for each place in the code: `[github-budget] a live read without an event: …`. The budget would take that read for a look. PAN-7499 starts only when a start names no live read, and when a quiet and a busy start both stay under 20 looks.
+
+Work can join a read that a look started (`getPrFacts`). When the budget refuses the look, work asks once more itself.
+
+In the report of a start, `automatic` are the looks, and `work` and `writes` stand beside them. A record without `work` is from before PAN-7520 and has all three in `automatic`, so nothing compares it with 20.
 
 Each start leaves one line in `~/.overdeck/github-quota/starts.jsonl`, the newest 50 (`start-record.ts`): at minute 5, or at the shutdown when that comes earlier. `pan doctor`, `pan doctor github-quota` and **Settings → Network** show the last one. `otherCommands` in it is the number of `gh` commands that other processes ran meanwhile, from the ledger.
 
@@ -101,6 +109,11 @@ Each start leaves one line in `~/.overdeck/github-quota/starts.jsonl`, the newes
 for example `close-out PAN-1` (PAN-7501). Everything that `run` sends belongs to it, in every process.
 
 - The outer event wins: a review that a merge starts is part of the merge.
+- One exception: the step after a merge (`after-merge`) is always its own event. It runs inside the merge, so both would
+  count as one of about 45 requests, above the ceiling at every merge, and neither number would say anything.
+- What nobody waits for goes on as its own event when the outer one ends. What an event only starts, such as the next
+  merge of a queue, runs in `outsideGitHubEvent`.
+- A live read of a patrol names its work: `decisionRead({ kind, subject }, read)`. Without it the code does not compile.
 - An event ends with its function. What a timer started inside does later has no event.
 - Open it around a promise, never around an Effect. The context goes through `Effect.runPromise`, but not through a
   fiber of the HTTP server.
@@ -113,8 +126,12 @@ for example `close-out PAN-1` (PAN-7501). Everything that `run` sends belongs to
 | `red-check`, `test-result` | `relayCiFailureFeedback`, `recordCiTestGatePass` |
 | `verification` | the verification worker |
 | `planning` | the route `complete-planning` |
-
-The other kinds are named in `event.ts` and open nowhere yet (PAN-7520).
+| `merge` | `triggerMerge`, each issue that the merge queue looks at, a due row of the automatic merge (`processDueEntry`), and the door that schedules one |
+| `after-merge` | `postMergeLifecycle`, and the sweep that finds merges made elsewhere |
+| `promote` | `postUatGenerationPromotePayload`, and the check of a batch before it |
+| `clean-up` | each closed issue in `closed-issue-reaper.ts`, `askTracker`, `confirmClosedForRemoval`, and the clean-ups of Docker stacks and agent folders |
+| `conflict`, `blocker`, `operator-push`, `strike`, `advisory` | the live read of the patrol of that name |
+| `issue-write` | closing and reopening the pull request of an issue, and the reset or cancel of an issue |
 
 Each kind has a ceiling, in `GITHUB_EVENT_CEILINGS` and in `scripts/github-event-ceilings.txt`. **It refuses nothing.**
 The first request above it is named in the log, `[github-budget] close-out PAN-1 sent 8 requests, and its ceiling is 7`.

@@ -179,7 +179,7 @@ describe('an hour of the consumers', () => {
     await pass(HOUR, async () => {
       await look();
       // Four patrols that hold a candidate and must ask GitHub before they act.
-      for (const issueId of ISSUES.slice(0, 4)) await quiet(decisionRead(() => evaluateIssueMergeGate(issueId, {}, { fresh: true })));
+      for (const issueId of ISSUES.slice(0, 4)) await quiet(decisionRead({ kind: 'merge', subject: issueId }, () => evaluateIssueMergeGate(issueId, {}, { fresh: true })));
     });
     expect(attempts(from)).toBeGreaterThan(0);
     expect(attempts(from)).toBeLessThan(OFFLINE_LIMIT);

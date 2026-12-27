@@ -16,6 +16,7 @@ import { ticketTracker } from '../tracker/ticket-status-owner.js';
 import { LinearTracker } from '../tracker/linear.js';
 import type { IssueTracker } from '../tracker/interface.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { readIssueStates } from './issue-state-index.js';
@@ -111,7 +112,7 @@ export async function readLiveTrackerIssueState(issueId: string): Promise<LiveTr
  */
 export async function confirmClosedForRemoval(issueId: string): Promise<string | null> {
   try {
-    const state = await withNetworkLane('foreground', () => readLiveTrackerIssueState(issueId));
+    const state = await withGitHubEvent('clean-up', issueId.toUpperCase(), () => withNetworkLane('foreground', () => readLiveTrackerIssueState(issueId)));
     return state === 'closed' ? null : `the tracker says that ${issueId} is ${state}`;
   } catch (error) {
     return `the tracker gave no clear answer about ${issueId}: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}`;

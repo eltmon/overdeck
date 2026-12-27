@@ -42,6 +42,7 @@ import { EventStoreService } from '../../services/domain-services.js';
 import { clearManualQueueRun, clearMergeRun, getMergeRun, listMergeRuns, mergeRunInFlight, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
 import { checksWaitNote, settledPullRequestState } from '../../services/merge-check-wait.js';
 import { redMainHold } from '../../services/red-main.js';
+import { outsideGitHubEvent, withGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { withNetworkLane } from '../../../../lib/network/network-call.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { getIssueStateBeforeMerge, getIssueStateForDecision, pullRequestUnknownMessage } from '../../services/issue-state-for-decision.js';
@@ -204,20 +205,21 @@ const postWorkspaceSyncMainRoute = HttpRouter.add(
 
 /** Dequeue the next merge after current completes (success or failure). */
 function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWaiters = true): void {
-  void advanceMergeQueue({
+  // The next merge is work of its own, also when this one starts it (PAN-7520).
+  void outsideGitHubEvent(() => advanceMergeQueue({
     dequeue: dequeueMerge,
     listQueued: (key) => getAllActiveQueues().find((queue) => queue.projectKey === key)?.queue ?? [],
     slotBusy: (key) => getCurrentMerge(key) !== null,
-    hold: async (issueId, verdict) => (operatorMerges.has(issueId) ? null : redMainHold(issueId, verdict.facts?.number)),
+    hold: async (issueId, verdict) => (operatorMerges.has(issueId) ? null : withGitHubEvent('merge', issueId.toUpperCase(), () => redMainHold(issueId, verdict.facts?.number))),
     held: (issueId, reason) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: reason }); },
     waiting: (issueId, verdict) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: checksWaitNote(verdict.facts?.number, verdict.facts) }); },
-    getDerivedState: (issueId) => getIssueStateBeforeMerge(issueId),
+    getDerivedState: (issueId) => withGitHubEvent('merge', issueId.toUpperCase(), () => getIssueStateBeforeMerge(issueId)),
     // The walk has asked for the hold itself.
     triggerMerge: (issueId) => triggerMerge(issueId, { kind: 'normal', ...(operatorMerges.has(issueId) ? {} : { byAgent: true }) }),
     dropped: (issueId, reason, merged) => { clearManualQueueRun(issueId); journalQueueDrop(issueId, reason, merged); },
     log: (message) => console.log(message),
     warn: (message) => console.warn(message),
-  }, projectKey, completedIssueId).catch((err: unknown) =>
+  }, projectKey, completedIssueId)).catch((err: unknown) =>
     console.warn(`[merge] Queue advance failed for ${projectKey}: ${err instanceof Error ? err.message : String(err)}`),
   );
   // PAN-6944: a spanning issue blocked on this slot waits in its home project's queue.
@@ -245,7 +247,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
   }
   mergesInFlight.add(key);
   try {
-    return await withNetworkLane('foreground', () => runMerge(issueId, request));
+    return await withGitHubEvent('merge', key, () => withNetworkLane('foreground', () => runMerge(issueId, request)));
   } finally {
     mergesInFlight.delete(key);
   }

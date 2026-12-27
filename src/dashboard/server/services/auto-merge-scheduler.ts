@@ -406,7 +406,7 @@ export { latestAutoMergeAllowsSchedule };
 async function defaultMergeGate(issueId: string, options?: { preferBranch?: string; whileChecksRun?: boolean }): Promise<GateAnswer> {
   const [{ automaticMergeGate, evaluateMergeSetGate }, { previewIssueMergeGate }] = await Promise.all([import('./merge-set-gate.js'), import('../../../lib/cloister/preview-gate.js')]);
   // PAN-7396: picks the candidate; the schedule door asks the forge itself.
-  return automaticMergeGate(issueId, options, { singlePrGate: previewIssueMergeGate, mergeSetGate: (id) => decisionRead(() => evaluateMergeSetGate(id)) });
+  return automaticMergeGate(issueId, options, { singlePrGate: previewIssueMergeGate, mergeSetGate: (id) => decisionRead({ kind: 'merge', subject: id.toUpperCase() }, () => evaluateMergeSetGate(id)) });
 }
 
 async function defaultMergeSetPr(issueId: string): Promise<Pick<PrFacts, 'url'> | null> {
@@ -653,7 +653,7 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           if (!allowed) refusedInInsert = fresh;
           return allowed;
         };
-        const result = await decisionAnswer(() => (strike ? schedule(issueId, canSchedule, 'strike') : schedule(issueId, canSchedule)), (answer) => answer.status !== 200);
+        const result = await decisionAnswer({ kind: 'merge', subject: issueId.toUpperCase() }, () => (strike ? schedule(issueId, canSchedule, 'strike') : schedule(issueId, canSchedule)), (answer) => answer.status !== 200);
         if (!result) {
           skip('GitHub does not answer now'); // No refusal, so the next pass asks again.
           continue;

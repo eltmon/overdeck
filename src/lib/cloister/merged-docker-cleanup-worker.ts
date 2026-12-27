@@ -57,7 +57,7 @@ async function drainQueue(): Promise<void> {
     // PAN-3917: the forge says whether the PR merged. A lookup failure holds
     // the entry for retry rather than cancelling the cleanup.
     const { issueId } = entry;
-    const facts = await decisionRead(() => getPrFacts(issueId, {}, { fresh: true }))
+    const facts = await decisionRead({ kind: 'clean-up', subject: issueId.toUpperCase() }, () => getPrFacts(issueId, {}, { fresh: true }))
       .catch((error: unknown) => emptyPrFacts(issueId, error instanceof Error ? error.message : String(error)));
     if (facts.merged) {
       entry.mergeVerified = false;

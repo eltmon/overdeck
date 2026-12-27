@@ -198,6 +198,7 @@ import { hasEpicLabel } from '../backlog/pickup.js';
 import { cleanupStaleLocks } from '../git-utils.js';
 import { recordFeatureRegistryLifecycle } from '../registry/feature-registry-population.js';
 import { verifyMergedBeforeLifecycle, type PostMergeLifecycleOptions } from './merge-verification.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { releaseMergedIssueAgents } from './post-merge-agent-release.js';
 
 /**
@@ -267,7 +268,7 @@ export async function postMergeLifecycle(
   }
 
   let mergeVerified = false;
-  const run = (async () => {
+  const run = withGitHubEvent('after-merge', issueId.toUpperCase(), async () => {
     // Guard 2: closed-out is TERMINAL. Close-out flips the spec to completed/cancelled,
     // clears review status, and closes the tracker issue.
     // Re-running the handoff after that resurrects the review row and REOPENS
@@ -447,7 +448,7 @@ export async function postMergeLifecycle(
     console.log(`[merge-agent] Post-merge handoff completed for ${issueId}. Awaiting close-out (verify on main).`);
     announceMerge('completed', issueId);
     logActivity('merge_complete', `Merged ${issueId}. Awaiting close-out (verify on main).`, issueId);
-  })().finally(() => {
+  }).finally(() => {
     _postMergeInFlight.delete(issueId);
     if (mergeVerified) startMergeTrainReconcile(issueId);
   });

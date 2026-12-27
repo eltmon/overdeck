@@ -12,7 +12,7 @@ import { readLastStart, START_RECORDS_KEPT, startRecordsPath, writeStartRecord }
 
 const START = Date.parse('2026-12-26T16:10:00Z');
 const report = (startedAt: number): GitHubStartReport => ({
-  startedAt, endedAt: startedAt + START_WINDOW_MS, limit: 20, enforced: false, automatic: 1, decisions: 0, writes: 0, deliberate: 0,
+  startedAt, endedAt: startedAt + START_WINDOW_MS, limit: 20, enforced: false, automatic: 1, work: 0, writes: 0, deliberate: 0,
   connections: 1, refused: 0, outsideDoor: 0, otherCommands: 0, estimated: false, callers: [],
 });
 const lines = async () => (await readFile(startRecordsPath(), 'utf-8')).trimEnd().split('\n').map((line) => JSON.parse(line) as GitHubStartReport);
@@ -54,7 +54,7 @@ describe('the start of the server', () => {
   });
   afterEach(() => { stop(); });
 
-  const send = (id: string, kind: 'decision' | 'write' | 'deliberate' | 'background', from: 'server' | 'deacon' = 'server') => {
+  const send = (id: string, kind: 'work' | 'write' | 'deliberate' | 'background', from: 'server' | 'deacon' = 'server') => {
     const call = { id, caller: 'close-out' as const, class: kind, from };
     const sent = { requests: 2, connections: 1, estimated: false };
     if (from === 'server') {
@@ -70,7 +70,7 @@ describe('the start of the server', () => {
     const line = (overrides: Partial<LedgerEntryInput>): LedgerEntryInput => ({
       ts: new Date(START + 60_000).toISOString(), kind: 'call', caller: 'agent', pool: 'user', bucket: 'rest', cost: 1, estimated: false, outcome: 'ok', op: 'pr view', ...overrides,
     });
-    send('1-1', 'decision');
+    send('1-1', 'work');
     send('1-2', 'write');
     send('1-3', 'deliberate');
     send('4242-1', 'background', 'deacon');
@@ -83,7 +83,7 @@ describe('the start of the server', () => {
     await appendLedgerEntry(line({ pid: process.pid }));
 
     vi.advanceTimersByTime(START_WINDOW_MS - 1);
-    expect(serverStartReport()).toMatchObject({ endedAt: null, otherCommands: null, automatic: 6 });
+    expect(serverStartReport()).toMatchObject({ endedAt: null, otherCommands: null, automatic: 2, work: 2, writes: 2 });
     vi.advanceTimersByTime(1);
     await finishServerStart();
     send('1-4', 'write');
@@ -91,11 +91,11 @@ describe('the start of the server', () => {
 
     const written = await lines();
     expect(written).toEqual([{
-      startedAt: START, endedAt: START + START_WINDOW_MS, limit: 20, enforced: false, automatic: 6, decisions: 2, writes: 2, deliberate: 2,
+      startedAt: START, endedAt: START + START_WINDOW_MS, limit: 20, enforced: false, automatic: 2, work: 2, writes: 2, deliberate: 2,
       connections: 4, refused: 0, outsideDoor: 0, otherCommands: 2, estimated: false,
       callers: [
-        { caller: 'close-out', from: 'server', automatic: 4, decisions: 2, writes: 2, deliberate: 2, connections: 3, refused: 0 },
-        { caller: 'close-out', from: 'deacon', automatic: 2, decisions: 0, writes: 0, deliberate: 0, connections: 1, refused: 0 },
+        { caller: 'close-out', from: 'deacon', automatic: 2, work: 0, writes: 0, deliberate: 0, connections: 1, refused: 0 },
+        { caller: 'close-out', from: 'server', automatic: 0, work: 2, writes: 2, deliberate: 2, connections: 3, refused: 0 },
       ],
     }]);
     expect(serverStartReport()).toEqual(written[0]);
@@ -107,7 +107,7 @@ describe('the start of the server', () => {
     await finishServerStart();
     vi.advanceTimersByTime(START_WINDOW_MS);
     await finishServerStart();
-    expect(await lines()).toEqual([expect.objectContaining({ startedAt: START, endedAt: START + 90_000, automatic: 2 })]);
+    expect(await lines()).toEqual([expect.objectContaining({ startedAt: START, endedAt: START + 90_000, automatic: 0, writes: 2 })]);
   });
 
   it('does not fail the shutdown when the line cannot be written', async () => {

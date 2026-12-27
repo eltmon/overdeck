@@ -26,6 +26,7 @@ import { checksWaitNote } from './merge-check-wait.js';
 import { getMergeRun, setMergeRun } from './merge-queue-service.js';
 import { knownRedMainHold, redMainHold, redMainRepairUnknown } from './red-main.js';
 import { previewIssueMergeGate } from '../../../lib/cloister/preview-gate.js';
+import { withGitHubEvent, type GitHubWork } from '../../../lib/github-quota/event.js';
 import { decisionAnswer, decisionRead } from '../../../lib/github-state/decision-read.js';
 import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
@@ -388,6 +389,8 @@ function windowRestart(entry: PendingAutoMerge, facts: GateFacts, now: Date): st
   return null;
 }
 
+const mergeOf = (entry: PendingAutoMerge): GitHubWork => ({ kind: 'merge', subject: entry.issueId.toUpperCase() });
+
 /**
  * PAN-7368: a row inside its window is checked too, so that the dashboard shows
  * at once when it will not merge. Only what the forge clearly says ends it: a
@@ -408,7 +411,7 @@ async function endBrokenWindows(deps: AutoMergeExecutorDeps, entries: readonly P
       const look = lookGate(deps);
       let ended = judge(await (look ? look(entry.issueId, options) : askGate(deps, entry, options)));
       // PAN-7396: the local state finds it, the forge itself ends it.
-      if (ended && look) ended = judge(await decisionRead(() => askGate(deps, entry, { ...options, fresh: true })));
+      if (ended && look) ended = judge(await decisionRead(mergeOf(entry), () => askGate(deps, entry, { ...options, fresh: true })));
       if (ended) (deps.markBlocked ?? markBlocked)(entry.id, ended);
     } catch (error) {
       log(`[auto-merge] could not check ${entry.issueId} inside its window: ${error instanceof Error ? error.message : String(error)}`);
@@ -441,181 +444,186 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     return;
   }
 
-  for (const entry of entries) {
-    // #4066 review: an automatic merge is bound to the head it was scheduled
-    // for. A row without one (written before heads were recorded) cannot be
-    // pinned, so it never merges; the operator re-schedules it.
-    if (!entry.headSha) {
-      if (!(deps.markBlocked ?? markBlocked)(entry.id, `${entry.issueId} auto-merge has no scheduled PR head to pin; re-schedule it`)) {
-        log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
-      }
-      continue;
-    }
+  // PAN-7520: a due row is one piece of work, from its first live read to the end of its merge.
+  for (const entry of entries) await withGitHubEvent('merge', entry.issueId.toUpperCase(), () => processDueEntry(deps, entry, now, nowDate, log));
+}
 
-    if (await stillWaits(deps, entry, now)) continue;
+async function processDueEntry(
+  deps: AutoMergeExecutorDeps, entry: PendingAutoMerge, now: () => Date, nowDate: Date, log: (message: string) => void,
+): Promise<void> {
+  // #4066 review: an automatic merge is bound to the head it was scheduled
+  // for. A row without one (written before heads were recorded) cannot be
+  // pinned, so it never merges; the operator re-schedules it.
+  if (!entry.headSha) {
+    if (!(deps.markBlocked ?? markBlocked)(entry.id, `${entry.issueId} auto-merge has no scheduled PR head to pin; re-schedule it`)) {
+      log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
+    }
+    return;
+  }
 
-    // PAN-4753 WI-6: a strike row is read, gated and judged on its own branch.
-    // PAN-7368: `whileChecksRun`, or a row that waits for its checks is refused here before it can wait below.
-    const options = gateOptions(entry);
-    const eligibility = await decisionAnswer(() => (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, options), (answer) => !answer.eligible);
-    if (!eligibility) {
-      waitForAnswer(deps, entry);
-      continue;
-    }
-    if (!eligibility.eligible) {
-      // PAN-7272: right after a start nobody knows yet whether it repairs a red main, and a blocked row waits a second cooldown.
-      if (eligibility.reason === BATCH_ROUTE_REASON && (deps.redMainRepairUnknown ?? redMainRepairUnknown)(entry.issueId)) continue;
-      if (!(deps.markBlocked ?? markBlocked)(entry.id, eligibility.reason)) {
-        log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
-      }
-      continue;
-    }
+  if (await stillWaits(deps, entry, now)) return;
 
-    // PAN-4820: a Deft issue whose policy requires a human merge is never merged automatically.
-    const hold = await (deps.deftHold ?? deftAutoMergeHold)(entry.issueId);
-    if (hold) {
-      if (!(deps.markBlocked ?? markBlocked)(entry.id, hold)) {
-        log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
-      }
-      continue;
+  // PAN-4753 WI-6: a strike row is read, gated and judged on its own branch.
+  // PAN-7368: `whileChecksRun`, or a row that waits for its checks is refused here before it can wait below.
+  const options = gateOptions(entry);
+  const eligibility = await decisionAnswer(mergeOf(entry), () => (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, options), (answer) => !answer.eligible);
+  if (!eligibility) {
+    waitForAnswer(deps, entry);
+    return;
+  }
+  if (!eligibility.eligible) {
+    // PAN-7272: right after a start nobody knows yet whether it repairs a red main, and a blocked row waits a second cooldown.
+    if (eligibility.reason === BATCH_ROUTE_REASON && (deps.redMainRepairUnknown ?? redMainRepairUnknown)(entry.issueId)) return;
+    if (!(deps.markBlocked ?? markBlocked)(entry.id, eligibility.reason)) {
+      log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
     }
+    return;
+  }
 
-    // PAN-6518: a failed release holds automatic promotion; the row stays pending and retries next tick.
-    const releaseHold = await (deps.releaseHold ?? releaseAutoMergeHold)(entry.issueId);
-    if (releaseHold) {
-      log(`[auto-merge] ${entry.issueId} waits: ${releaseHold}`);
-      continue;
+  // PAN-4820: a Deft issue whose policy requires a human merge is never merged automatically.
+  const hold = await (deps.deftHold ?? deftAutoMergeHold)(entry.issueId);
+  if (hold) {
+    if (!(deps.markBlocked ?? markBlocked)(entry.id, hold)) {
+      log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
     }
+    return;
+  }
 
-    // FR-9/D3: the merge gate is the forge — approvals (a forge review or a
-    // trusted verdict marker), green checks, and mergeability (#4040, #3983).
-    // Re-read on every tick, because a push or a failing check between
-    // scheduling and the cooldown expiring must stop the merge.
-    const gate = await decisionAnswer(() => askGate(deps, entry, options), (answer) => !answer.ready);
-    if (!gate) {
-      waitForAnswer(deps, entry);
-      continue;
-    }
-    const gateFacts: GateFacts = gate.facts;
-    // The current time: an earlier merge of this tick can take minutes, and an approval given meanwhile is not in the future.
-    const restart = windowRestart(entry, gateFacts, now());
-    let waitedOut = false;
-    if (!gate.ready && !restart && gateFacts.approvedAtHead !== false && forgeUnfinished(gateFacts)) {
-      const wait = checkWaits.get(entry.id);
-      const since = wait?.headSha === entry.headSha ? wait.since : nowDate.getTime();
-      if (nowDate.getTime() - since < CHECKS_WAIT_LIMIT_MS) {
-        checkWaits.set(entry.id, { headSha: entry.headSha, since });
-        (deps.noteWait ?? defaultNoteWait)(entry.issueId, checksWaitNote(gateFacts.number, gateFacts));
-        continue;
-      }
-      waitedOut = true;
-    }
-    checkWaits.delete(entry.id);
-    if (!gate.ready || restart) {
-      const reason = restart ?? `${entry.issueId} ${waitedOut ? CHECKS_WAIT_OVER : 'is not ready to merge'}: ${gate.reason ?? 'the merge gate refused it'}`;
-      if (!(deps.markBlocked ?? markBlocked)(entry.id, reason)) {
-        log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
-      }
-      continue;
-    }
+  // PAN-6518: a failed release holds automatic promotion; the row stays pending and retries next tick.
+  const releaseHold = await (deps.releaseHold ?? releaseAutoMergeHold)(entry.issueId);
+  if (releaseHold) {
+    log(`[auto-merge] ${entry.issueId} waits: ${releaseHold}`);
+    return;
+  }
 
-    // PAN-7272: the row keeps its place and its head, and merges once main is green.
-    const redHold = await (deps.redMainHold ?? redMainHold)(entry.issueId, gateFacts.number);
-    if (redHold) {
-      deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
-      (deps.noteHold ?? defaultNoteHold)(entry.issueId, redHold);
-      continue;
+  // FR-9/D3: the merge gate is the forge — approvals (a forge review or a
+  // trusted verdict marker), green checks, and mergeability (#4040, #3983).
+  // Re-read on every tick, because a push or a failing check between
+  // scheduling and the cooldown expiring must stop the merge.
+  const gate = await decisionAnswer(mergeOf(entry), () => askGate(deps, entry, options), (answer) => !answer.ready);
+  if (!gate) {
+    waitForAnswer(deps, entry);
+    return;
+  }
+  const gateFacts: GateFacts = gate.facts;
+  // The current time: an earlier merge of this tick can take minutes, and an approval given meanwhile is not in the future.
+  const restart = windowRestart(entry, gateFacts, now());
+  let waitedOut = false;
+  if (!gate.ready && !restart && gateFacts.approvedAtHead !== false && forgeUnfinished(gateFacts)) {
+    const wait = checkWaits.get(entry.id);
+    const since = wait?.headSha === entry.headSha ? wait.since : nowDate.getTime();
+    if (nowDate.getTime() - since < CHECKS_WAIT_LIMIT_MS) {
+      checkWaits.set(entry.id, { headSha: entry.headSha, since });
+      (deps.noteWait ?? defaultNoteWait)(entry.issueId, checksWaitNote(gateFacts.number, gateFacts));
+      return;
     }
-
-    // #3983: the merge gate never reads the tracker. A closed issue is not
-    // merged: ask the tracker itself, falling back to the cached row.
-    if (await trackerIssueClosed(entry.issueId, deps, log)) {
-      if (!(deps.markBlocked ?? markBlocked)(entry.id, `${entry.issueId} is closed in the tracker`)) {
-        log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
-      }
-      continue;
+    waitedOut = true;
+  }
+  checkWaits.delete(entry.id);
+  if (!gate.ready || restart) {
+    const reason = restart ?? `${entry.issueId} ${waitedOut ? CHECKS_WAIT_OVER : 'is not ready to merge'}: ${gate.reason ?? 'the merge gate refused it'}`;
+    if (!(deps.markBlocked ?? markBlocked)(entry.id, reason)) {
+      log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
     }
+    return;
+  }
 
-    if (!(deps.transition ?? transitionToMerging)(entry.id)) {
-      log(`[auto-merge] lost transition race for ${entry.issueId} (#${entry.id}), skipping`);
-      continue;
+  // PAN-7272: the row keeps its place and its head, and merges once main is green.
+  const redHold = await (deps.redMainHold ?? redMainHold)(entry.issueId, gateFacts.number);
+  if (redHold) {
+    deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
+    (deps.noteHold ?? defaultNoteHold)(entry.issueId, redHold);
+    return;
+  }
+
+  // #3983: the merge gate never reads the tracker. A closed issue is not
+  // merged: ask the tracker itself, falling back to the cached row.
+  if (await trackerIssueClosed(entry.issueId, deps, log)) {
+    if (!(deps.markBlocked ?? markBlocked)(entry.id, `${entry.issueId} is closed in the tracker`)) {
+      log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
     }
+    return;
+  }
 
-    try {
-      const result = await (deps.mergeIssue ?? defaultMergeIssue)(entry.issueId, entry.headSha, entry.kind);
-      if (result.success) {
-        if (result.outcome === 'merged') {
-          (deps.markMerged ?? markMerged)(entry.id);
-          (deps.setMergeRetryCount ?? writeMergeRetryCount)(entry.issueId, 0, entry.headSha);
-        } else {
-          // Reviewer P1: triggerMerge() returns success=true with outcome='queued'
-          // when another merge is already in progress. The row was just transitioned
-          // to 'merging'; without recovery it stays there forever (cancel breaks, no
-          // completion record). Revert to 'pending' with a short backoff so the next
-          // tick re-evaluates eligibility and retries.
-          const retryAt = new Date(nowDate.getTime() + REQUEUE_BACKOFF_MS).toISOString();
-          const requeued = (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
-          if (requeued) {
-            log(`[auto-merge] merge for ${entry.issueId} accepted as ${result.outcome ?? 'queued'}; requeued for ${retryAt}`);
-          } else {
-            log(`[auto-merge] failed to requeue ${entry.issueId} (#${entry.id}) after non-terminal status ${result.outcome ?? 'queued'}`);
-          }
-        }
-        continue;
-      }
+  if (!(deps.transition ?? transitionToMerging)(entry.id)) {
+    log(`[auto-merge] lost transition race for ${entry.issueId} (#${entry.id}), skipping`);
+    return;
+  }
 
-      const reason = failureReason(result);
-      // PAN-4540: `failed` means a merge command ran and failed, and a failed
-      // row is never re-armed at the same head. A gate refusal inside
-      // triggerMerge ran nothing, so it is `blocked`, which the scheduler
-      // re-arms once the gate passes again.
-      if (result.refused) {
-        if (!(deps.markRefused ?? markMergeRefused)(entry.id, `${entry.issueId} is not ready to merge: ${reason}`)) {
-          log(`[auto-merge] lost block race for refused merge of ${entry.issueId} (#${entry.id}), skipping`);
-        }
-        continue;
-      }
-      if (result.deferred) {
-        deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
+  try {
+    const result = await (deps.mergeIssue ?? defaultMergeIssue)(entry.issueId, entry.headSha, entry.kind);
+    if (result.success) {
+      if (result.outcome === 'merged') {
+        (deps.markMerged ?? markMerged)(entry.id);
+        (deps.setMergeRetryCount ?? writeMergeRetryCount)(entry.issueId, 0, entry.headSha);
+      } else {
+        // Reviewer P1: triggerMerge() returns success=true with outcome='queued'
+        // when another merge is already in progress. The row was just transitioned
+        // to 'merging'; without recovery it stays there forever (cancel breaks, no
+        // completion record). Revert to 'pending' with a short backoff so the next
+        // tick re-evaluates eligibility and retries.
         const retryAt = new Date(nowDate.getTime() + REQUEUE_BACKOFF_MS).toISOString();
-        const requeued = result.rebasedHead
-          ? (deps.requeueAtHead ?? requeueAtHead)(entry.id, retryAt, result.rebasedHead)
-          : (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
-        // The facts from before the push name the old head, and the eligibility would refuse it.
-        if (result.rebasedHead) (deps.forgetFacts ?? forgetPrFacts)(entry.issueId);
-        log(requeued
-          ? `[auto-merge] merge deferred for ${entry.issueId}; requeued without consuming retry budget for ${retryAt}`
-          : `[auto-merge] failed to requeue deferred merge for ${entry.issueId} (#${entry.id})`);
-        continue;
-      }
-      if (result.retryable) {
-        const retryCount = (deps.getMergeRetryCount ?? readMergeRetryCount)(entry.issueId, entry.headSha);
-        if (retryCount >= FAILED_MERGE_MAX_RETRIES) {
-          const blockedReason = `Auto-merge for ${entry.issueId} blocked: ${reason} (retried ${retryCount} times — fix the underlying cause and re-schedule)`;
-          const blocked = (deps.markMergeRetriesExhausted ?? markMergeRetriesExhausted)(entry.id, blockedReason);
-          if (blocked) {
-            (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, blockedReason);
-          } else {
-            log(`[auto-merge] lost circuit-breaker block race for ${entry.issueId} (#${entry.id}), skipping announcement`);
-          }
+        const requeued = (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
+        if (requeued) {
+          log(`[auto-merge] merge for ${entry.issueId} accepted as ${result.outcome ?? 'queued'}; requeued for ${retryAt}`);
         } else {
-          const nextRetryCount = retryCount + 1;
-          (deps.setMergeRetryCount ?? writeMergeRetryCount)(entry.issueId, nextRetryCount, entry.headSha);
-          const retryAt = new Date(nowDate.getTime() + REQUEUE_BACKOFF_MS).toISOString();
-          const requeued = (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
-          log(requeued
-            ? `[auto-merge] retryable merge failure for ${entry.issueId}; requeued attempt ${nextRetryCount}/${FAILED_MERGE_MAX_RETRIES} for ${retryAt}`
-            : `[auto-merge] failed to requeue retryable merge for ${entry.issueId} (#${entry.id})`);
+          log(`[auto-merge] failed to requeue ${entry.issueId} (#${entry.id}) after non-terminal status ${result.outcome ?? 'queued'}`);
         }
-        continue;
       }
-      (deps.markFailed ?? markFailed)(entry.id, reason);
-      (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, reason);
-    } catch (error) {
-      const reason = errorMessage(error);
-      (deps.markFailed ?? markFailed)(entry.id, reason);
-      (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, reason);
+      return;
     }
+
+    const reason = failureReason(result);
+    // PAN-4540: `failed` means a merge command ran and failed, and a failed
+    // row is never re-armed at the same head. A gate refusal inside
+    // triggerMerge ran nothing, so it is `blocked`, which the scheduler
+    // re-arms once the gate passes again.
+    if (result.refused) {
+      if (!(deps.markRefused ?? markMergeRefused)(entry.id, `${entry.issueId} is not ready to merge: ${reason}`)) {
+        log(`[auto-merge] lost block race for refused merge of ${entry.issueId} (#${entry.id}), skipping`);
+      }
+      return;
+    }
+    if (result.deferred) {
+      deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
+      const retryAt = new Date(nowDate.getTime() + REQUEUE_BACKOFF_MS).toISOString();
+      const requeued = result.rebasedHead
+        ? (deps.requeueAtHead ?? requeueAtHead)(entry.id, retryAt, result.rebasedHead)
+        : (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
+      // The facts from before the push name the old head, and the eligibility would refuse it.
+      if (result.rebasedHead) (deps.forgetFacts ?? forgetPrFacts)(entry.issueId);
+      log(requeued
+        ? `[auto-merge] merge deferred for ${entry.issueId}; requeued without consuming retry budget for ${retryAt}`
+        : `[auto-merge] failed to requeue deferred merge for ${entry.issueId} (#${entry.id})`);
+      return;
+    }
+    if (result.retryable) {
+      const retryCount = (deps.getMergeRetryCount ?? readMergeRetryCount)(entry.issueId, entry.headSha);
+      if (retryCount >= FAILED_MERGE_MAX_RETRIES) {
+        const blockedReason = `Auto-merge for ${entry.issueId} blocked: ${reason} (retried ${retryCount} times — fix the underlying cause and re-schedule)`;
+        const blocked = (deps.markMergeRetriesExhausted ?? markMergeRetriesExhausted)(entry.id, blockedReason);
+        if (blocked) {
+          (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, blockedReason);
+        } else {
+          log(`[auto-merge] lost circuit-breaker block race for ${entry.issueId} (#${entry.id}), skipping announcement`);
+        }
+      } else {
+        const nextRetryCount = retryCount + 1;
+        (deps.setMergeRetryCount ?? writeMergeRetryCount)(entry.issueId, nextRetryCount, entry.headSha);
+        const retryAt = new Date(nowDate.getTime() + REQUEUE_BACKOFF_MS).toISOString();
+        const requeued = (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
+        log(requeued
+          ? `[auto-merge] retryable merge failure for ${entry.issueId}; requeued attempt ${nextRetryCount}/${FAILED_MERGE_MAX_RETRIES} for ${retryAt}`
+          : `[auto-merge] failed to requeue retryable merge for ${entry.issueId} (#${entry.id})`);
+      }
+      return;
+    }
+    (deps.markFailed ?? markFailed)(entry.id, reason);
+    (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, reason);
+  } catch (error) {
+    const reason = errorMessage(error);
+    (deps.markFailed ?? markFailed)(entry.id, reason);
+    (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, reason);
   }
 }
 

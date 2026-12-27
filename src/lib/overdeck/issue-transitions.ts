@@ -13,6 +13,7 @@ import { getGitHubConfig, getRallyConfig } from '../../dashboard/server/services
 import { saveAgentStateAndEmitEvent, saveAgentStateAndEmitEventProgram } from '../../dashboard/server/services/agent-projection.js';
 import { extractTeamPrefix, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue, resolveGitHubPullRequestRepo, resolveTrackerType } from '../tracker-utils.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { getAgentState } from '../agents.js';
 import { extractPrefix } from '../issue-id.js';
@@ -67,7 +68,11 @@ function getIssueDataService() {
   return getSharedIssueService();
 }
 
-export async function closeIssuePullRequest(issueId: string, reason = 'Canceled via Overdeck'): Promise<string[]> {
+export function closeIssuePullRequest(issueId: string, reason = 'Canceled via Overdeck'): Promise<string[]> {
+  return withGitHubEvent('issue-write', issueId.toUpperCase(), () => closePullRequest(issueId, reason));
+}
+
+async function closePullRequest(issueId: string, reason: string): Promise<string[]> {
   // PAN-7293: the repository of the pull requests, also when the tickets are in Jira, Linear or Rally.
   const prRepo = resolveGitHubPullRequestRepo(issueId);
   if (!prRepo) {
@@ -110,7 +115,11 @@ export async function closeIssuePullRequest(issueId: string, reason = 'Canceled 
 }
 
 /** Reopen the closed, unmerged PR of the feature branch, if there is one. */
-export async function reopenIssuePullRequest(id: string): Promise<void> {
+export function reopenIssuePullRequest(id: string): Promise<void> {
+  return withGitHubEvent('issue-write', id.toUpperCase(), () => reopenPullRequest(id));
+}
+
+async function reopenPullRequest(id: string): Promise<void> {
   // PAN-5153: name the issue's own repository, never the cwd's.
   const prRepo = resolveGitHubPullRequestRepo(id);
   if (!prRepo) return;
@@ -381,7 +390,7 @@ export function abortIssueTransition(options: {
     const planningAgentId = `planning-${id.toLowerCase()}`;
     const workAgentStateBeforeAbort = getAgentState(workAgentId);
 
-    const result = yield* Effect.promise(() => runDestructiveIssueLifecycle(id, 'reset', { deleteWorkspace: true }));
+    const result = yield* Effect.promise(() => withGitHubEvent('issue-write', id.toUpperCase(), () => runDestructiveIssueLifecycle(id, 'reset', { deleteWorkspace: true })));
 
     if (result.success) {
       // PAN-1908: write-through projection for the real work agent.
@@ -519,7 +528,7 @@ export function cancelIssueTransition(options: {
   return Effect.gen(function* () {
     const { id, body, eventStore } = options;
     const { wipeWorkspace = true } = body as any;
-    const result = yield* Effect.promise(() => runDestructiveIssueLifecycle(id, 'cancel', { deleteWorkspace: wipeWorkspace }));
+    const result = yield* Effect.promise(() => withGitHubEvent('issue-write', id.toUpperCase(), () => runDestructiveIssueLifecycle(id, 'cancel', { deleteWorkspace: wipeWorkspace })));
 
     if (result.success) {
       yield* eventStore.append({

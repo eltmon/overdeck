@@ -858,6 +858,19 @@ describe('postUatGenerationPromotePayload', () => {
     expect(eligibility?.('PAN-2')).toEqual({ eligible: false, reason: 'is not ready to merge: CI checks pending' });
   });
 
+  it('is one event of the promotion (PAN-7520)', async () => {
+    const { currentGitHubEvent } = await import('../../../../lib/github-quota/event.js');
+    const seen: string[] = [];
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }] });
+    mocks.evaluateIssueMergeGate.mockImplementation(async () => { seen.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`); return { ready: true }; });
+    mocks.promoteUatGeneration.mockImplementation(async () => {
+      seen.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`);
+      return { success: false, reason: 'member-not-ready', message: 'x' };
+    });
+    await postUatGenerationPromotePayload('uat/pan-cobalt-0703', vi.fn());
+    expect(seen).toEqual(['promote uat/pan-cobalt-0703', 'promote uat/pan-cobalt-0703']);
+  });
+
   it('a gate read that throws makes the member ineligible with the error as the reason', async () => {
     mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }] });
     mocks.evaluateIssueMergeGate.mockRejectedValue(new Error('glab: HTTP 429'));

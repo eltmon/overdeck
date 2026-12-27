@@ -1,13 +1,15 @@
 /**
- * PAN-7438: how many automatic requests the dashboard server and its Deacon may send to GitHub.
+ * PAN-7438: how often the dashboard server and its Deacon may look at GitHub on their own.
  *
- * - The first 5 minutes have 20 places, 10 of them kept for live decisions. Background reads leave the last
- *   place for reads to the pulse, because without the pulse everything is unknown.
+ * - The first 5 minutes have 20 places. Background reads leave 5 of them to the pulse, because without the pulse
+ *   everything is unknown.
  * - Afterwards places come back at 12 a minute, at most 12 are held, and none is there at 5:00. So nothing
  *   bursts in minute six, however the start went.
  *
- * Deliberate calls and writes always go. A write takes places, a deliberate call takes none. A refused call
- * takes none either, also while the budget only reports: the log then says what enforcing would do.
+ * Only looks take places and can be refused (PAN-7520). What a person or an agent asked for, a write, and the reads of
+ * a piece of work (`event.ts`) always go and take none: how much work there is, nobody can choose. A live read without
+ * an event is a look. A refused look takes no place either, also while the budget only reports: the log then says
+ * what enforcing would do.
  *
  * The budget lives in the server, which outlives its Deacon; the Deacon asks it over IPC (`budget-link.ts`).
  * A process that sets no door (a `pan` command, a peer dashboard) has no budget.
@@ -22,18 +24,19 @@ export const GITHUB_BUDGET_ENFORCED = false;
 
 export const START_WINDOW_MS = 5 * 60_000;
 export const START_PLACES = 20;
-export const START_PLACES_FOR_READS = 10;
+/** So many of them background reads leave to the pulse. */
+export const START_PLACES_FOR_PULSE = 5;
 /** After the start one place comes back in this time: 12 a minute. */
 export const PLACE_RETURNS_MS = 5_000;
 export const HELD_PLACES_MAX = 12;
-/** After the start, reads leave this many places for decisions and writes. */
-export const PLACES_READS_LEAVE = 6;
+/** After the start, background reads leave this many places to the pulse. */
+export const PLACES_FOR_PULSE = 1;
 
 /** How long the verdict of a call is kept for its `settle`. */
 const VERDICT_KEPT_MS = 5 * 60_000;
 const MINUTE_MS = 60_000;
 
-export type CallClass = 'deliberate' | 'write' | 'decision' | 'pulse' | 'background';
+export type CallClass = 'deliberate' | 'write' | 'work' | 'pulse' | 'background';
 export type BudgetProcess = 'server' | 'deacon';
 
 /** `id` is `<pid>-<number>`: `settle` finds the verdict of `enter` by it. */
@@ -68,17 +71,18 @@ export function nextBudgetCallId(): string {
   return `${process.pid}-${lastCallId}`;
 }
 
-/** The class of a call; the first match wins. `foreground` without the mark is a read that guards an action. */
-export function classOfGitHubCall(caller: GitHubQuotaCaller | undefined, write: boolean, lane: NetworkLane): CallClass {
+/** The class of a call; the first match wins. A live read that names no work is a look like any other. */
+export function classOfGitHubCall(caller: GitHubQuotaCaller | undefined, write: boolean, lane: NetworkLane, isWork: boolean): CallClass {
   if (isDeliberate() || caller === 'agent' || caller === 'cli') return 'deliberate';
   if (write) return 'write';
-  return lane === 'foreground' ? 'decision' : lane;
+  if (isWork) return 'work';
+  return lane === 'pulse' ? 'pulse' : 'background';
 }
 
 /** What `enter` did with a call. */
 interface Entered { at: number; inStart: boolean; hasPlace: boolean; counted: number }
 
-const isRead = (kind: CallClass): boolean => kind === 'pulse' || kind === 'background';
+const isLook = (kind: CallClass): boolean => kind === 'pulse' || kind === 'background';
 
 export class GitHubBudget implements BudgetDoor {
   readonly from = 'server';
@@ -92,7 +96,6 @@ export class GitHubBudget implements BudgetDoor {
 
   /** Places taken in the start. */
   #used = 0;
-  #usedByReads = 0;
   /** Places after the start, as the milliseconds they took to come back. Below zero after a call with many pages. */
   #credit = 0;
   #creditAt: number;
@@ -103,7 +106,7 @@ export class GitHubBudget implements BudgetDoor {
   #estimated = false;
 
   readonly #refusedBefore = new Set<GitHubQuotaCaller>();
-  readonly #refusedThisMinute = new Map<GitHubQuotaCaller, { reads: number; decisions: number }>();
+  readonly #refusedThisMinute = new Map<GitHubQuotaCaller, number>();
 
   constructor(options: { startedAt: number; enforced?: boolean; log?: (line: string) => void }) {
     this.#startedAt = options.startedAt;
@@ -113,18 +116,18 @@ export class GitHubBudget implements BudgetDoor {
     this.#log = options.log ?? ((line) => console.log(line));
   }
 
-  /** Null: send it. Else the time (ms) before which asking again is pointless. Takes one place when it returns null, except for a deliberate call. */
+  /** Null: send it. Else the time (ms) before which asking again is pointless. A look takes one place when it returns null. */
   enter(call: BudgetCall, now: number = Date.now()): number | null {
     this.processIds.add(Number.parseInt(call.id, 10));
     this.#refill(now);
     this.#forgetOld(now);
     const inStart = now < this.#startEnds;
     const until = this.#refusedUntil(call.class, inStart, now);
-    const hasPlace = until === null && call.class !== 'deliberate';
+    const hasPlace = until === null && isLook(call.class);
     const isSent = until === null || !this.enforced;
     this.#entered.set(call.id, { at: now, inStart, hasPlace, counted: isSent ? 1 : 0 });
     if (until !== null) this.#noteRefusal(call, inStart, now);
-    if (hasPlace) this.#take(call.class, 1, inStart);
+    if (hasPlace) this.#take(1, inStart);
     if (isSent && inStart) this.#count(call, 1);
     return until;
   }
@@ -138,7 +141,7 @@ export class GitHubBudget implements BudgetDoor {
     const { inStart } = entered;
     const more = sent.requests - entered.counted;
     // A place of the start does not come back as one of the time after it.
-    if (entered.hasPlace) this.#take(call.class, more, more < 0 ? inStart : now < this.#startEnds);
+    if (entered.hasPlace) this.#take(more, more < 0 ? inStart : now < this.#startEnds);
     if (!inStart) return;
     this.#count(call, more);
     this.#row(call).connections += sent.connections;
@@ -156,14 +159,14 @@ export class GitHubBudget implements BudgetDoor {
   report(now: number = Date.now()): GitHubStartReport {
     const callers = [...this.#callers.values()].map((row) => ({ ...row }))
       .sort((a, b) => b.automatic - a.automatic || b.deliberate - a.deliberate || a.caller.localeCompare(b.caller));
-    const sum = (field: 'automatic' | 'decisions' | 'writes' | 'deliberate' | 'refused') => callers.reduce((total, row) => total + row[field], 0);
+    const sum = (field: 'automatic' | 'work' | 'writes' | 'deliberate' | 'refused') => callers.reduce((total, row) => total + (row[field] ?? 0), 0);
     return {
       startedAt: this.#startedAt,
       endedAt: now >= this.#startEnds ? this.#startEnds : null,
       limit: START_PLACES,
       enforced: this.enforced,
       automatic: sum('automatic'),
-      decisions: sum('decisions'),
+      work: sum('work'),
       writes: sum('writes'),
       deliberate: sum('deliberate'),
       connections: this.#connections,
@@ -182,22 +185,17 @@ export class GitHubBudget implements BudgetDoor {
   }
 
   #refusedUntil(kind: CallClass, inStart: boolean, now: number): number | null {
-    if (kind === 'deliberate' || kind === 'write') return null;
-    const spare = kind === 'background' ? 1 : 0;
-    if (inStart) {
-      const free = START_PLACES - this.#used;
-      if ((isRead(kind) ? Math.min(free, START_PLACES_FOR_READS - this.#usedByReads) : free) > spare) return null;
-    }
-    const needed = ((isRead(kind) ? PLACES_READS_LEAVE + spare : 0) + 1) * PLACE_RETURNS_MS;
+    if (!isLook(kind)) return null;
+    if (inStart && START_PLACES - this.#used > (kind === 'background' ? START_PLACES_FOR_PULSE : 0)) return null;
+    const needed = ((kind === 'background' ? PLACES_FOR_PULSE : 0) + 1) * PLACE_RETURNS_MS;
     if (inStart) return this.#startEnds + needed - this.#credit;
     return this.#credit >= needed ? null : now + needed - this.#credit;
   }
 
   /** Takes places, or gives them back when `count` is negative. */
-  #take(kind: CallClass, count: number, inStart: boolean): void {
+  #take(count: number, inStart: boolean): void {
     if (inStart) {
       this.#used += count;
-      if (isRead(kind)) this.#usedByReads += count;
       return;
     }
     this.#credit = Math.min(HELD_PLACES_MAX * PLACE_RETURNS_MS, this.#credit - count * PLACE_RETURNS_MS);
@@ -207,7 +205,7 @@ export class GitHubBudget implements BudgetDoor {
     const key = `${from} ${caller}`;
     let row = this.#callers.get(key);
     if (!row) {
-      row = { caller, from, automatic: 0, decisions: 0, writes: 0, deliberate: 0, connections: 0, refused: 0 };
+      row = { caller, from, automatic: 0, work: 0, writes: 0, deliberate: 0, connections: 0, refused: 0 };
       this.#callers.set(key, row);
     }
     return row;
@@ -215,13 +213,10 @@ export class GitHubBudget implements BudgetDoor {
 
   #count(call: BudgetCall, requests: number): void {
     const row = this.#row(call);
-    if (call.class === 'deliberate') {
-      row.deliberate += requests;
-      return;
-    }
-    row.automatic += requests;
-    if (call.class === 'decision') row.decisions += requests;
-    if (call.class === 'write') row.writes += requests;
+    if (call.class === 'deliberate') row.deliberate += requests;
+    else if (call.class === 'write') row.writes += requests;
+    else if (call.class === 'work') row.work = (row.work ?? 0) + requests;
+    else row.automatic += requests;
   }
 
   #forgetOld(now: number): void {
@@ -240,16 +235,13 @@ export class GitHubBudget implements BudgetDoor {
       this.#log(`[github-budget] ${sinceStart(now - this.#startedAt)} after the start: ${call.caller} ${this.enforced ? 'was' : 'would be'} refused (${this.#whyFull(call.class, inStart)})`);
     }
     if (this.#refusedThisMinute.size === 0) this.#logAtEndOfMinute(now);
-    const counts = this.#refusedThisMinute.get(call.caller) ?? { reads: 0, decisions: 0 };
-    counts[isRead(call.class) ? 'reads' : 'decisions'] += 1;
-    this.#refusedThisMinute.set(call.caller, counts);
+    this.#refusedThisMinute.set(call.caller, (this.#refusedThisMinute.get(call.caller) ?? 0) + 1);
   }
 
   #whyFull(kind: CallClass, inStart: boolean): string {
-    if (inStart && isRead(kind) && this.#used < START_PLACES - 1) return `${this.#usedByReads} of ${START_PLACES_FOR_READS} places for reads are used`;
-    if (inStart) return `${this.#used} of ${START_PLACES} places are used`;
-    const free = Math.max(0, Math.floor(this.#credit / PLACE_RETURNS_MS));
-    return `${free} of ${HELD_PLACES_MAX} places are free${isRead(kind) ? `, and reads leave ${PLACES_READS_LEAVE}` : ''}`;
+    const left = kind === 'background' ? `, and background reads leave ${inStart ? START_PLACES_FOR_PULSE : PLACES_FOR_PULSE} to the pulse` : '';
+    if (inStart) return `${this.#used} of ${START_PLACES} places are used${left}`;
+    return `${Math.max(0, Math.floor(this.#credit / PLACE_RETURNS_MS))} of ${HELD_PLACES_MAX} places are free${left}`;
   }
 
   #logAtEndOfMinute(now: number): void {
@@ -257,17 +249,12 @@ export class GitHubBudget implements BudgetDoor {
     const minute = Math.floor(elapsed / MINUTE_MS) + 1;
     setTimeout(() => {
       const callers = [...this.#refusedThisMinute]
-        .map(([caller, { reads, decisions }]) => ({ caller, total: reads + decisions, parts: [part(reads, 'read'), part(decisions, 'decision')].filter(Boolean).join(', ') }))
-        .sort((a, b) => b.total - a.total)
-        .map(({ caller, total, parts }) => `${caller} ${total} (${parts})`);
+        .sort(([, a], [, b]) => b - a)
+        .map(([caller, count]) => `${caller} ${count}`);
       this.#refusedThisMinute.clear();
       this.#log(`[github-budget] minute ${minute}: ${this.enforced ? 'refused' : 'would have refused'} ${callers.join(', ')}`);
     }, minute * MINUTE_MS - elapsed).unref?.();
   }
-}
-
-function part(count: number, name: string): string {
-  return count === 0 ? '' : `${count} ${name}${count === 1 ? '' : 's'}`;
 }
 
 function sinceStart(ms: number): string {

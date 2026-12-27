@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { currentGitHubEvent } from '../../github-quota/event.js';
 import { Effect } from 'effect';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -243,6 +244,19 @@ describe('reconcileClosedIssueAgents', () => {
     await reconcileClosedIssueAgents();
     expect(mocks.stopAgent).not.toHaveBeenCalled();
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about each closed issue in an event of its own, also when the webhook says it is closed (PAN-7520)', async () => {
+    const seen: string[] = [];
+    // A pass asks about one issue.
+    for (const issueId of ['PAN-1613', 'PAN-1614']) mocks.listRunningAgents.mockReturnValueOnce(Effect.succeed([{ id: `agent-${issueId.toLowerCase()}`, issueId, role: 'work', status: 'running' }]));
+    mocks.isIssueClosed.mockImplementation(async () => { seen.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`); return true; });
+    await reconcileClosedIssueAgents();
+    await reconcileClosedIssueAgents();
+    expect(new Set(seen)).toEqual(new Set(['clean-up PAN-1613', 'clean-up PAN-1614']));
+    seen.length = 0;
+    await handleIssueStatusChangedClosed('pan-1613');
+    expect(new Set(seen)).toEqual(new Set(['clean-up PAN-1613']));
   });
 
   it('stops running agents whose parent issue is closed', async () => {

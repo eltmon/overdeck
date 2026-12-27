@@ -6,7 +6,7 @@ vi.mock('../event-record.js', () => ({ recordGitHubEvent: async (record: { kind:
 
 const { Effect } = await import('effect');
 const { gitHubNetworkCall } = await import('../github-door.js');
-const { currentGitHubEvent, GITHUB_EVENT_CEILINGS, withGitHubEvent } = await import('../event.js');
+const { currentGitHubEvent, GITHUB_EVENT_CEILINGS, outsideGitHubEvent, withGitHubEvent } = await import('../event.js');
 const { addToWireTally, startWireCount } = await import('../../network/wire-count.js');
 const { resetNetworkForTests } = await import('../../network/network-call.js') as { resetNetworkForTests?: () => void };
 
@@ -50,6 +50,40 @@ describe('withGitHubEvent (PAN-7501)', () => {
       expect(await withGitHubEvent('review', 'PAN-2', () => send())).toBe('PAN-1');
     });
     expect(records).toEqual([expect.objectContaining({ kind: 'merge', subject: 'PAN-1', requests: 2 })]);
+  });
+
+  it('keeps the step after a merge apart from the merge around it (PAN-7520)', async () => {
+    await withGitHubEvent('merge', 'PAN-1', async () => {
+      await send();
+      expect(await withGitHubEvent('after-merge', 'PAN-1', async () => { await send(2); return currentGitHubEvent()?.kind; })).toBe('after-merge');
+      expect(currentGitHubEvent()?.kind).toBe('merge');
+      await send();
+    });
+    expect(records.map(({ kind, requests }) => [kind, requests])).toEqual([['after-merge', 2], ['merge', 2]]);
+  });
+
+  it('lets work that nobody waited for go on as its own event when the outer one ended (PAN-7520)', async () => {
+    let goOn = (): void => undefined;
+    const ended = new Promise<void>((resolve) => { goOn = resolve; });
+    let advisory: Promise<string | null> | undefined;
+    await withGitHubEvent('after-merge', 'PAN-1', async () => {
+      advisory = withGitHubEvent('advisory', 'PAN-2', async () => { await send(); await ended; return send(3); });
+      await send();
+    });
+    goOn();
+    expect(await advisory).toBe('PAN-2');
+    expect(records.map(({ kind, requests }) => [kind, requests])).toEqual([['after-merge', 2], ['advisory', 3]]);
+  });
+
+  it('starts the next merge outside the one that ended (PAN-7520)', async () => {
+    await withGitHubEvent('merge', 'PAN-1', async () => {
+      await outsideGitHubEvent(async () => {
+        expect(currentGitHubEvent()).toBeNull();
+        expect(await withGitHubEvent('merge', 'PAN-2', () => send())).toBe('PAN-2');
+      });
+      expect(currentGitHubEvent()?.subject).toBe('PAN-1');
+    });
+    expect(records.map(({ subject }) => subject)).toEqual(['PAN-2']);
   });
 
   it('gives a timer that fires after the end no event', async () => {

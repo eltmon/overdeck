@@ -108,7 +108,7 @@ async function defaultFindPullRequest(issueId: string, workspacePath: string): P
         .catch(() => null);
       return { url: artifact.url, readiness };
     };
-    const found = forge === 'github' ? await decisionRead(read) : await read();
+    const found = forge === 'github' ? await decisionRead({ kind: 'operator-push', subject: issueId.toUpperCase() }, read) : await read();
     if (!found) continue;
     const { url, readiness } = found;
     const draft = readiness !== null && 'reason' in readiness && readiness.reason === 'is a draft';
