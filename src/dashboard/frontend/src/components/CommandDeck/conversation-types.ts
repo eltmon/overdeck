@@ -120,6 +120,8 @@ export interface Conversation extends LinkedRowFields {
   /** PAN-7006: the first message was delivered but no turn started (no transcript
    *  after the grace period); the text may sit unsent in the composer. */
   firstMessageUnsent?: boolean;
+  /** The error that ended the newest turn. PAN-7429: `signInRun` = Codex messages that wait since an expired sign-in, once a newer one exists. */
+  providerError?: { message: string; at: string; signInRun?: { messageCount: number | null; workMayHaveBegun: boolean } } | null;
   /** PAN-7135: something new since the operator last looked, or marked unread by hand. */
   unread?: boolean;
   /** PAN-7135: the operator chose **Mark as unread**; opening the conversation clears it. */

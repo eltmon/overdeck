@@ -2,7 +2,7 @@
  * PAN-5633 WI-3: a live Codex conversation whose newest turn failed carries a
  * providerError built from the rollout's task_complete.error.
  */
-import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
@@ -62,7 +62,7 @@ describe('codexProviderErrorFromFailure (PAN-5633)', () => {
   it('auth, recovered: auth.json was rewritten after the failure', () => {
     const error = codexProviderErrorFromFailure(failure('auth', 'unauthorized', AUTH_ERROR), failedMs + 60_000);
     expect(error.authRecovered).toBe(true);
-    expect(error.message).toMatch(/^Codex sign-in is fixed\. Send a message to resume\./);
+    expect(error.message).toBe('Codex sign-in works again. Open the conversation and press Continue.');
   });
 
   it('context-window: says the context is full and to hand off', () => {
@@ -125,5 +125,34 @@ describe('conversation list providerError for Codex rows (PAN-5633)', () => {
 
     expect(row.sessionAlive).toBe(true);
     expect(row.providerError).toBeNull();
+  });
+
+  describe('signInRun (PAN-7429)', () => {
+    const failed = { last_agent_message: null, error: { message: AUTH_ERROR, codex_error_info: 'unauthorized' } };
+    const providerError = async () => {
+      invalidateConversationListEnrichmentCache();
+      const [row] = (await getEnrichedConversationList(500, 0)) as Array<Record<string, unknown>>;
+      return row.providerError as Record<string, unknown>;
+    };
+
+    it('is present once a newer sign-in exists', async () => {
+      await writeRollout(failed);
+      expect(await providerError()).not.toHaveProperty('signInRun');
+
+      const signedIn = new Date(Date.parse(FAILED_AT) + 60_000);
+      await utimes(fixture.authPath, signedIn, signedIn);
+      expect(await providerError()).toMatchObject({ authRecovered: true, signInRun: { messageCount: 0, workMayHaveBegun: false } });
+    });
+
+    it('follows the rollout when it changes', async () => {
+      const signedIn = new Date(Date.parse(FAILED_AT) + 60_000);
+      await utimes(fixture.authPath, signedIn, signedIn);
+      await writeRollout(failed);
+      expect(await providerError()).toMatchObject({ signInRun: { workMayHaveBegun: false } });
+      const text = await readFile(fixture.rollout, 'utf8');
+      const toolCall = JSON.stringify({ type: 'response_item', payload: { type: 'custom_tool_call' } });
+      await writeFile(fixture.rollout, text.replace('\n', `\n${toolCall}\n`));
+      expect(await providerError()).toMatchObject({ signInRun: { workMayHaveBegun: true } });
+    });
   });
 });

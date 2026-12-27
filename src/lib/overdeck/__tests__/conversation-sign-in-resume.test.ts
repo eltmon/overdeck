@@ -9,12 +9,19 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const liveness = vi.hoisted(() => ({ alive: true }));
+vi.mock('../conversation-liveness.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../conversation-liveness.js')>(),
+  conversationHarnessAlive: async () => liveness.alive,
+}));
+
 import type { HostOpOutcome } from '../../codex/app-server-client.js';
 import { CodexAppServerHost } from '../../codex/app-server-host.js';
 import { CodexAppServerManager } from '../../codex/app-server-manager.js';
 import { createFakeAppServer, type FakeAppServer } from '../../codex/__tests__/fake-app-server.js';
 import { tryLockRewind, unlockRewind } from '../../conversations/rewind-lock.js';
 import { createConversation, getConversationByName, markConversationActive, markConversationEnded } from '../conversations.js';
+import { handleConversationResume } from '../conversation-runtime.js';
 import { closeOverdeckDatabase } from '../infra.js';
 import { decodeDoorResponse } from '../scheduled-message-delivery.js';
 import {
@@ -328,5 +335,20 @@ describe('resumeAfterSignIn answers', () => {
     markConversationEnded('codex-a');
     expect((await press(deps)).status).toBe(422);
     expect(deps.postHostOp).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST resume with afterSignIn', () => {
+  const resume = async (body: Record<string, unknown>) =>
+    decodeDoorResponse(await handleConversationResume('codex-a', body, { resolveSessionFile: async () => null }));
+
+  it('answers with the sign-in door for a live session', async () => {
+    expect(await resume({ afterSignIn: true })).toMatchObject({ status: 409, body: { code: 'nothing-to-continue' } });
+    await writeFile(rollout, failedTurn('t1', Date.now(), { text: 'hello' }));
+    expect(await resume({ afterSignIn: true })).toMatchObject({ status: 409, body: { code: 'sign-in-needed' } });
+  });
+
+  it('answers as before without the flag', async () => {
+    expect(await resume({})).toMatchObject({ status: 200, body: { name: 'codex-a', reattached: true } });
   });
 });

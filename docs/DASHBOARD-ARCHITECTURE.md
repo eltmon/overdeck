@@ -3120,11 +3120,15 @@ above fires on it exactly like an issue agent's `api-error` attention, with the 
 message and timestamp. Codex conversations set it from the rollout's newest `task_complete.error`
 (`readCodexConversationProviderError`, `src/lib/overdeck/codex-provider-error.ts`, PAN-5633). A
 Codex `providerError` adds `kind` (`auth` | `context-window` | `other`) and, for `auth`,
-`authRecovered` (true once `~/.codex/auth.json` was rewritten after the failure). Its `message`
-is an operator sentence followed by `Last error: <message>`:
+`authRecovered` (true once `~/.codex/auth.json` was rewritten after the failure). With
+`authRecovered: true` it also carries `signInRun` (`{ messageCount, workMayHaveBegun }`, PAN-7429):
+the messages that still wait, read by `readCodexSignInRun` and cached until the rollout changes.
+`SignInResumeNotice` shows them above the composer with a **Continue** button. The pop-out window
+reads `GET /api/conversations/:id`, which has no `providerError`, so it shows no notice. The `message`
+is an operator sentence, followed by `Last error: <message>` in the first and third case:
 
 - `auth`, not recovered: `Codex sign-in failed. Re-authenticate from the Codex banner.`
-- `auth`, recovered: `Codex sign-in is fixed. Send a message to resume.`
+- `auth`, recovered: `Codex sign-in works again. Open the conversation and press Continue.`
 - `context-window`: `The context window is full and compaction failed. Hand this conversation off to a new one.`
 - `other`: the error message alone.
 

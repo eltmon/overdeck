@@ -1163,6 +1163,7 @@ export async function handleConversationResume(
     const model = typeof body['model'] === 'string' && body['model'].trim() ? body['model'].trim() : (conv.model ?? undefined);
     const claudeAlive = await conversationHarnessAlive(conv.tmuxSession);
     if (claudeAlive) {
+      if (body['afterSignIn'] === true) return await (await import('./conversation-sign-in-resume.js')).resumeAfterSignIn(conv, { confirmed: true }); // PAN-7429
       updateLastAttached(name);
       markConversationActive(name);
       clearConversationStop(name); // PAN-5673: resumed, so no longer stopped on purpose
