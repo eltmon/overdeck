@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetBreakersForTests } from '../../network/breaker.js';
 import { resetDataModeForTests } from '../../network/data-mode.js';
-import { DELIBERATE_FOR_MS, isDeliberate, resetNetworkCallsForTests, withDeliberateLane, withNetworkLane } from '../../network/network-call.js';
+import { asAsked, currentNetworkLane, DELIBERATE_FOR_MS, isDeliberate, resetNetworkCallsForTests, withDeliberateLane, withNetworkLane } from '../../network/network-call.js';
 import { addToWireTally } from '../../network/wire-count.js';
 import { GITHUB_BUDGET_ENFORCED, GitHubBudget, setGitHubBudgetDoor, type BudgetCall, type CallClass } from '../budget.js';
 import { getPrFacts, resetPrFactsCache } from '../../cloister/pr-facts.js';
@@ -240,6 +240,16 @@ describe('the door', () => {
     expect(budget.report()).toMatchObject({ automatic: 20, work: 41, writes: 1, deliberate: 2, refused: 3 });
   });
 
+  it('sends what an agent asked for with every place used, in the lane it has (PAN-7552)', async () => {
+    const budget = now(true);
+    for (let i = 0; i < 15; i += 1) await send('close-out');
+    await expect(send('review')).rejects.toMatchObject({ reason: 'budget' });
+    expect(await asAsked(() => send('review'))).toBe('answer');
+    expect(await withNetworkLane('pulse', () => asAsked(async () => currentNetworkLane()))).toBe('pulse');
+    expect(asAsked(() => currentNetworkLane())).toBeUndefined();
+    expect(budget.report()).toMatchObject({ automatic: 15, deliberate: 1, refused: 1 });
+  });
+
   it('takes a live read without an event for a look, and names it and a write without one once for each place (PAN-7520)', async () => {
     now(true);
     const said = vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -252,7 +262,7 @@ describe('the door', () => {
     await withDeliberateLane(() => somePatrolLooksLive());
     const lines = said.mock.calls.map(([line]) => String(line));
     expect(lines).toEqual([
-      expect.stringMatching(/^\[github-budget\] a live read without an event: .*somePatrolLooksLive/),
+      expect.stringMatching(/^\[github-budget\] a live read without an event: (?!nameWithoutEvent|withGitHubEvent).*somePatrolLooksLive/),
       expect.stringMatching(/^\[github-budget\] a write without an event: .*somePatrolWrites/),
     ]);
     said.mockRestore();

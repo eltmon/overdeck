@@ -12,6 +12,9 @@ export class ReadPostponed extends Error {
 /** Put off only because Overdeck just started. */
 export class SpreadOut extends ReadPostponed {}
 
+/** Refused by Overdeck's own budget for looks, not by GitHub. */
+export const isOverBudget = (error: unknown): boolean => (error as { reason?: unknown } | null)?.reason === 'budget';
+
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 export const untilOf = (error: unknown): number | null => {
   const until = Date.parse((error as { until?: string } | null)?.until ?? '');
