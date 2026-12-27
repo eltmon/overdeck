@@ -1,0 +1,17 @@
+plan-digest: 5ed7a2531709ec8d5cbaf7c060f7c977c8c8155ca6435222656dbebe89bef57a
+
+## blocks-the-design: Late cancellation can hide an unrun local test
+
+The PRD exempts any non-CI check cancelled or stale after the merge ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/.pan/drafts/pan-7597.md), lines 32–33 and 59–60), while also saying its identity as a test is unknown. The current rule in [dod-checks-outcome.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/src/lib/lifecycle/dod-checks-outcome.ts), lines 77–87, therefore passes `lint: SUCCESS` plus `unit: CANCELLED` after merge. Row 3 can pass with no verification artifact on green main CI ([dod-gate.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/src/lib/lifecycle/dod-gate.ts), lines 591–598), so it need not prove that the cancelled local test ever ran. Remove the broad FR-2 exemption, or require positive evidence that the cancelled check was not the project's test. Add a case with a green non-test check and a cancelled test check after merge.
+
+## blocks-the-design: A skipped test shard can pass row 2
+
+The PRD says a skipped test job misses row 2 ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/.pan/drafts/pan-7597.md), lines 29–31), but its proposed merge-rule helpers treat `SKIPPED` as green and require only *one* successful test check ([pr-facts.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/src/lib/cloister/pr-facts.ts), lines 245–265 and 282–292). Thus `test-shard (1/2): SUCCESS` plus `test-shard (2/2): SKIPPED` passes row 2 even though half the suite did not run. Overdeck's own aggregate `test` job guards its dependencies ([ci.yml](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/.github/workflows/ci.yml), lines 887–909), but CI mode only requires a recognizable test job, not such an aggregate ([verification-tests-mode.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/src/lib/cloister/verification-tests-mode.ts), lines 90–99 and 295–316). Specify and enforce how mixed success/skipped test checks are judged, and add that fixture to AC2.
+
+## blocks-the-design: The named-check requirement lacks coverage
+
+FR-3 requires *each* non-green check that does not decide row 2 to be named ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/.pan/drafts/pan-7597.md), lines 36–40 and 61), but xBRIEF AC1 checks only `wsl`. The current implementation omits advisory failures entirely and replaces every check after the fourth with `and N more` even in the full row detail ([dod-checks-outcome.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/src/lib/lifecycle/dod-checks-outcome.ts), lines 49–60). Add an acceptance case with an advisory check and five other non-green checks, requiring every name and verdict in the full row detail. Keep any activity-feed truncation separate from that detail.
+
+## sharpens-framing: Documentation target differs
+
+The PRD names [PIPELINE-GATES.md](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/docs/PIPELINE-GATES.md) for the Definition-of-Done update ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/.pan/drafts/pan-7597.md), line 77), while the xBRIEF file scope names [MERGE-WORKFLOW.md](/home/eltmon/Projects/overdeck/workspaces/feature-pan-7597/docs/MERGE-WORKFLOW.md). Align the xBRIEF scope and acceptance criterion with the chosen documentation file.

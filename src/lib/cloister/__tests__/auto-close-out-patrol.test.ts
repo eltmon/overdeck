@@ -305,7 +305,7 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     const actions = await pass(deps);
     expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
     expect(deps.notifyClosed).not.toHaveBeenCalled();
-    expect(actions).toEqual([`auto-close-out: ${ISSUE} stays open, DoD missed main-verify`]);
+    expect(actions).toEqual([`auto-close-out: ${ISSUE} stays open, DoD missed main-verify (main CI red on the merge commit)`]);
 
     // Backed off: the next scan does not re-run the gate.
     vi.advanceTimersByTime(AUTO_CLOSE_OUT_SCAN_INTERVAL_MS);
@@ -320,7 +320,7 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect([...posted.entries()]).toEqual([[
       `auto-close-out-miss:${ISSUE}:main-verify`,
       {
-        message: `Automatic close-out held ${ISSUE}: Definition-of-Done row main-verify missed`,
+        message: `Automatic close-out held ${ISSUE}: Definition-of-Done row missed: main-verify (main CI red on the merge commit)`,
         details: 'Row 6 (main-verify) row main-verify: main CI red on the merge commit',
       },
     ]]);
@@ -373,7 +373,7 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect(posted.size).toBe(0);
 
     at(61);
-    expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} stays open, DoD missed deploy`]);
+    expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} stays open, DoD missed deploy (build commit 11111111 does not contain merge abc1234d)`]);
     vi.advanceTimersByTime(AUTO_CLOSE_OUT_SCAN_INTERVAL_MS);
     expect(await pass(deps)).toEqual([]);
     expect(deps.runCloseOut).not.toHaveBeenCalled();

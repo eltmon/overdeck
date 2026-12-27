@@ -69,6 +69,8 @@ export interface IssuePullRequestData {
     status?: string;
     detailsUrl?: string;
     workflowName?: string;
+    startedAt?: string;
+    completedAt?: string;
     __typename?: string;
   }>;
   additions: number;
