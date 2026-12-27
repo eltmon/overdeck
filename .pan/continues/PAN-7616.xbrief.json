@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7616",
   "created": "2026-12-27T16:41:41.302Z",
-  "updated": "2026-12-27T16:59:32.243Z",
+  "updated": "2026-12-27T17:08:19.284Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -117,6 +117,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7616",
       "claimedAt": "2026-12-27T16:59:32.243Z"
+    },
+    "phone": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7616",
+      "claimedAt": "2026-12-27T17:08:19.284Z"
     }
   }
 }
