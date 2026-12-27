@@ -38,7 +38,7 @@ export function gitHubLane(caller: GitHubQuotaCaller | undefined, write: boolean
 export interface GitHubTransport {
   send: typeof fetch;
   /** Runs one call with a connection of its own. `onlyFirst`: nobody waits for it, so it never uses the second one. */
-  around?: <T>(run: () => Promise<T>, options: { onlyFirst: boolean }) => Promise<T>;
+  around?: <T>(run: () => Promise<T>, options: { onlyFirst: boolean; lane: NetworkLane }) => Promise<T>;
 }
 
 let transport: GitHubTransport | null = null;
@@ -114,7 +114,7 @@ export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, ru
   let sent = false;
   const send = () => {
     sent = true;
-    return around ? around(run, { onlyFirst: lane !== 'foreground' }) : run();
+    return around ? around(run, { onlyFirst: lane !== 'foreground', lane }) : run();
   };
   try {
     return await networkCall({

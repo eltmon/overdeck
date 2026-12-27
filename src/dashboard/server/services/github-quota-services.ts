@@ -5,12 +5,13 @@
  * Keeps PR webhook freshness, publishes the quota snapshot to the read model every 30 s when it
  * changes, and records the hourly github_quota_sample and throttled github_rate_limited
  * telemetry. From here on the server sends plain `gh api` reads itself (PAN-5972). It also runs the GitHub state store (PAN-6698) and
- * keeps the connections to GitHub (PAN-7439). A peer dashboard starts only the webhook freshness (its own peer guard) and
+ * keeps the connections to GitHub, which the Deacon and the verification workers use too (PAN-7439). A peer dashboard starts only the webhook freshness (its own peer guard) and
  * the rate-limited telemetry, as before.
  */
 import { startGitHubConnection } from '../../../lib/github-quota/connection.js';
 import { answerGhApiReadsInProcess } from '../../../lib/github-quota/run-gh.js';
 import { registerGitHubRateLimitedTelemetry, startGitHubQuotaTelemetry } from '../../../lib/telemetry/github-quota-telemetry.js';
+import { startGitHubSocket } from '../github-socket.js';
 import { startGitHubQuotaPublisher } from './github-quota.js';
 import { startGitHubStateService } from './github-state-service.js';
 import { startPrStateFreshness } from './pr-state-freshness.js';
@@ -21,6 +22,10 @@ export function startGitHubQuotaServices(options: { readonly isPeerDashboard: bo
   const { isPeerDashboard } = options;
   answerGhApiReadsInProcess(); // PAN-5972
   const stopConnection = isPeerDashboard ? null : startGitHubConnection();
+  const socket = isPeerDashboard ? null : startGitHubSocket().catch((error: unknown) => {
+    console.warn(`[github-socket] could not bind it: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  });
   const stops = [
     startPrWebhookFreshness({ isPeerDashboard }),
     isPeerDashboard ? () => undefined : startGitHubQuotaPublisher(),
@@ -31,6 +36,7 @@ export function startGitHubQuotaServices(options: { readonly isPeerDashboard: bo
   ];
   return () => {
     for (const stop of stops) stop();
+    void socket?.then((stopSocket) => stopSocket?.());
     void stopConnection?.();
   };
 }
