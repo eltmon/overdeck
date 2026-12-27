@@ -1,0 +1,404 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T14:18:42Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7186: Phones and linked machines download whole lists uncompressed",
+    "updated": "2026-12-27T14:24:10.148Z"
+  },
+  "plan": {
+    "id": "pan-7186",
+    "title": "Phones and linked machines download whole lists uncompressed",
+    "status": "proposed",
+    "uid": "651c916a-9a23-41fe-b438-6592f9ca8e6c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T14:18:42Z",
+    "updated": "2026-12-27T14:24:10.148Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7186",
+        "label": "PAN-7186",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "anywhere",
+      "phone",
+      "performance",
+      "network"
+    ],
+    "metadata": {
+      "sizeJustification": "The code is in three places (dashboard server, link client, channel package). The surface count is higher only because each documentation file, the changelog entry, the CI file and bun.lock count as separate subsystems. Both ends of the compression and the measurement that proves it belong in one change.",
+      "canonicalFilename": "2026-12-27-PAN-7186-phones-and-linked-machines-download-whole-lists-uncompressed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "An idle phone downloads about 1 MB per minute for its conversation list and an idle machine link about 390 KB, because answers over the secure channel are uncompressed and every linked row is resent for each heartbeat.",
+      "Proposal": "Compress HTTP answers for secure-channel callers only, stop resending linked rows whose only change is the last-seen time, and add a repeatable measurement of both paths.",
+      "NonGoals": "- Compressing answers for local callers, browsers on the LAN or Tailscale, or anything that uses Node fetch.\n- Compressing /ws/rpc or other WebSockets. The first page snapshot of a phone (pan.getSnapshot) stays uncompressed.\n- Compressing the secure channel stream or changing its protocol version.\n- A delta for GET /api/machines/conversations, needs-you or projects between machines.\n- Changing poll intervals or the heartbeat.\n- Compressing request bodies.\n- A setting, flag or environment variable for compression.\n- Measuring on a physical phone or in the iOS Simulator."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Compress with HTTP Content-Encoding for link-mode channel callers, not inside the channel stream",
+        "rationale": "PRD D-1, D-2: old peers do not ask for gzip, so no protocol version is needed, and tokens and data do not share a compression context."
+      },
+      {
+        "summary": "Only 200 answers of 1 KB or more with JSON or text are compressed",
+        "rationale": "PRD D-3: small bodies gain nothing, and a buffered heartbeat stream would stop the link."
+      },
+      {
+        "summary": "A new machineLastSeenAt alone no longer sends a linked row, which reverses one PAN-7355 test",
+        "rationale": "PRD D-4: pages show the time only for an offline machine, and going offline sends the row."
+      },
+      {
+        "summary": "The shared conversation list between machines stays a whole list",
+        "rationale": "PRD D-5: gzip takes it to about 65 KB/min on real rows, well below the limit, without new state on both sides."
+      },
+      {
+        "summary": "The phone unpacks with fflate instead of DecompressionStream",
+        "rationale": "PRD D-6: the app supports iOS 15, and DecompressionStream needs iOS 16.4."
+      },
+      {
+        "summary": "/ws/rpc stays uncompressed",
+        "rationale": "PRD D-7: it carries little while a page is idle (under 1 KB in 30 s on a quiet server), and compression there is the largest and most fragile part of the idea."
+      },
+      {
+        "summary": "The phone is measured by replaying its Conversations-tab reads through the real phone channel client",
+        "rationale": "PRD D-8: the page of the phone stand-in runs only in the iOS Simulator on a Mac. The event stream is left out of the number and the docs say so."
+      }
+    ],
+    "items": [
+      {
+        "id": "measure-idle-bytes",
+        "title": "Measure the idle bytes of a link and of a phone channel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:18:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7186",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/integration/anywhere/idle-link-bytes.slow.test.ts",
+            ".github/workflows/ci.yml",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run tests/integration/anywhere/idle-link-bytes.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "tests/integration/anywhere/idle-link-bytes.slow.test.ts passes and prints one link and one phone number in KB/min"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7186.md: add the two-dashboard measurement and record the numbers from before the change."
+        },
+        "items": [
+          {
+            "id": "measure-idle-bytes.ac1",
+            "title": "The test emits `link <n> KB/min` and `phone <n> KB/min` for a 30 s window, after it links two dashboards with 206 rows and pairs a phone channel with one of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-idle-bytes.ac2",
+            "title": "The test produces its phone number from reads through createChannelPool, each answered 200: the list every 15 s with the mark of the previous answer, and /api/needs-you/feeds once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-idle-bytes.ac3",
+            "title": "docs/TESTING.md preserves the command, both \"before\" numbers with the measured commit, the date and what the phone number covers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-idle-bytes.ac4",
+            "title": "The test-browser CI job produces a result for the new file in the same Vitest command as two-machine-ac1.slow.test.ts, with --no-file-parallelism",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "quiet-linked-row-delta",
+        "title": "Do not resend linked rows for a heartbeat",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:18:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7186",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/list-delta.ts",
+            "src/dashboard/server/services/conversation-list-mark.ts",
+            "src/dashboard/server/services/__tests__/list-delta.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-list-mark.test.ts",
+            "tests/integration/anywhere/idle-link-bytes.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/list-delta.test.ts src/dashboard/server/services/__tests__/conversation-list-mark.test.ts"
+          ],
+          "expected_outputs": [
+            "Both test files pass, with the new quiet-field and heartbeat cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7186.md: a change of only machineLastSeenAt is no change in the list delta."
+        },
+        "items": [
+          {
+            "id": "quiet-linked-row-delta.ac1",
+            "title": "conversationListSince returns an empty `changed` list when only machineLastSeenAt of a linked row differs from the held list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-linked-row-delta.ac2",
+            "title": "conversationListSince returns the linked row with its latest machineLastSeenAt when machineState becomes offline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-linked-row-delta.ac3",
+            "title": "The cost list, which passes no quiet field, still returns every row in which any field changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-linked-row-delta.ac4",
+            "title": "The idle measurement rejects a phone number of 200 KB/min or more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compress-channel-answers",
+        "title": "Compress answers for link-mode channel callers and read them on a link",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:18:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7186",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "phone-reads-gzip"
+          ],
+          "files_scope": [
+            "src/dashboard/server/channel-compression-layer.ts",
+            "src/dashboard/server/__tests__/channel-compression-layer.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/static-file.ts",
+            "src/lib/anywhere/link-client.ts",
+            "src/lib/anywhere/__tests__/link-client.test.ts",
+            "tests/integration/anywhere/idle-link-bytes.slow.test.ts",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/channel-compression-layer.test.ts src/lib/anywhere/__tests__/link-client.test.ts src/dashboard/server/__tests__/linked-conversation-proxy.test.ts"
+          ],
+          "expected_outputs": [
+            "The three test files pass, with the plain-local-caller and size-limit cases"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7186.md: add the server compression layer and make linkFetch and linkForward ask for gzip and unpack it."
+        },
+        "items": [
+          {
+            "id": "compress-channel-answers.ac1",
+            "title": "The server returns a gzip body to a link-mode channel caller that accepts gzip, also when linkedConversationProxyLayer gives the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compress-channel-answers.ac2",
+            "title": "The server returns plain bytes without Content-Encoding to a caller outside a channel that sends `Accept-Encoding: gzip`, and to a pairing-mode channel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compress-channel-answers.ac3",
+            "title": "The server returns streams, images, bodies under 1 KB, HEAD answers, answers other than 200 and already encoded answers unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compress-channel-answers.ac4",
+            "title": "The link client returns the plain body from linkFetch and linkForward for gzip and for plain answers, and rejects with LinkForwardTooLargeError an answer that unpacks to more than 32 MiB",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compress-channel-answers.ac5",
+            "title": "The idle measurement rejects a link number of 200 KB/min or more, and docs/ANYWHERE-ARCHITECTURE.md states which callers get gzip and why local callers do not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-reads-gzip",
+        "title": "The phone channel client asks for gzip and unpacks it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:18:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7186",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/anywhere-channel/src/http1.ts",
+            "packages/anywhere-channel/src/http-client.ts",
+            "packages/anywhere-channel/src/__tests__/http1.test.ts",
+            "packages/anywhere-channel/src/__tests__/http-client.test.ts",
+            "packages/anywhere-channel/package.json",
+            "bun.lock",
+            "packages/anywhere-channel/README.md",
+            "changelog.d/pan-7186.md",
+            "tests/integration/anywhere/idle-link-bytes.slow.test.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/http1.test.ts packages/anywhere-channel/src/__tests__/http-client.test.ts packages/anywhere-channel/src/__tests__/shims.test.ts tests/integration/anywhere/phone-channel.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run tests/integration/anywhere/idle-link-bytes.slow.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four fast test files pass",
+            "tests/integration/anywhere/idle-link-bytes.slow.test.ts passes with both numbers under 200 KB/min",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7186.md: send Accept-Encoding: gzip from the phone, unpack in requestOnChannel, and record the numbers from after the change."
+        },
+        "items": [
+          {
+            "id": "phone-reads-gzip.ac1",
+            "title": "requestOnChannel returns the plain body without content-encoding and content-length for a gzip answer, and the pool uses that channel again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-reads-gzip.ac2",
+            "title": "requestOnChannel returns a plain answer from an older machine unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-reads-gzip.ac3",
+            "title": "requestOnChannel rejects a gzip body that names more than 32 MiB with body-too-large, rejects a broken one with bad-encoding, and destroys the channel in both cases",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-reads-gzip.ac4",
+            "title": "The idle measurement rejects a first whole list that costs the phone 64 KB or more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-reads-gzip.ac5",
+            "title": "docs/TESTING.md preserves the \"after\" numbers beside the \"before\" numbers, both under 200 KB/min, and `npm run lint:docs` accepts changelog.d/pan-7186.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "measure-idle-bytes",
+        "to": "quiet-linked-row-delta",
+        "type": "blocks"
+      },
+      {
+        "from": "quiet-linked-row-delta",
+        "to": "compress-channel-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "compress-channel-answers",
+        "to": "phone-reads-gzip",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
