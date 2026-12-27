@@ -71,7 +71,7 @@ export function deriveNarrative(args: {
   const progress = plan && plan.total > 0 ? `${plan.done} of ${plan.total} tasks done` : undefined
 
   // Nobody works on it, so "Nothing needs you yet" would be wrong: somebody has to answer it or go on with it.
-  const waitsFor = workRunning || !standing || standing.kind === 'building' ? null
+  const waitsFor = workRunning || !standing || standing.kind === 'building' || standing.kind === 'planning' ? null
     : standing.kind === 'waiting' ? standing.title : 'Start an agent or a conversation to go on.'
   const waitingModel = (words: string, reason: string): NarrativeModel =>
     ({ headline: words, next: asked ? `${reason} A question is waiting for you.` : reason, needsYou: asked })
@@ -146,6 +146,9 @@ export function deriveNarrative(args: {
     headline = `Automated checks are failing (${summary!.passed}/${summary!.total} passing)`
     if (waitsFor) return waitingModel(headline, waitsFor)
     next = CREW_FIXES
+  } else if (standing?.kind === 'planning' && !workRunning) {
+    headline = standing.text
+    next = 'A plan gets written before any code.'
   } else if (standing && !workRunning) {
     headline = standing.text
     if (waitsFor) return waitingModel(headline, waitsFor)

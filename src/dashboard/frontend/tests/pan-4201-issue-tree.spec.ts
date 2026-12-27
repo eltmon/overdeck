@@ -111,7 +111,7 @@ const MOCK_ISSUES: MockIssue[] = [
 ];
 
 const EXPECTED_STATE_LABEL: Record<string, string> = {
-  'PAN-99001': 'Not started',
+  'PAN-99001': 'Planning',
   'PAN-99002': 'Building',
   'PAN-99003': 'In review',
   'PAN-99004': 'Changes requested',

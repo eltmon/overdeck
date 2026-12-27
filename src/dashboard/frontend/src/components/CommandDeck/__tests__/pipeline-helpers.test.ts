@@ -515,6 +515,15 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(issueStanding(started(48), { agentsPending: true })).toBeNull();
     });
 
+    it('says that a planner works on an issue whose state does not say so yet (PAN-7616)', () => {
+      const planner = (presence: string) => ({ sessions: [{ type: 'planning', sessionId: 'p', model: 'claude-sonnet-5', presence }] as unknown as ProjectFeature['sessions'] });
+      const entry = (state: 'planned' | 'backlog' | 'in-review', presence: string) => ({ ...started(1, planner(presence)), derived: derivedState(state) });
+      for (const state of ['planned', 'backlog'] as const) expect(issueStanding(entry(state, 'active'))).toMatchObject({ kind: 'planning', text: 'Planning' });
+      expect(homeWhoFor(entry('planned', 'idle'))).toBe(homeWhoFor({ ...entry('planned', 'idle'), derived: derivedState('working', { plan: 'planning' }) }));
+      expect(issueStanding(entry('planned', 'ended'))?.kind).not.toBe('planning');
+      expect(issueStanding(entry('in-review', 'active'))).toBeNull();
+    });
+
     it('leaves a backlog issue in the backlog while a conversation that is only linked to it waits', () => {
       const backlog = { ...started(48), derived: derivedState('backlog'), phase: 'todo' as const };
       expect(laneOf({ ...backlog, ...fixLogin({ kind: 'waiting', onlyLinked: true }) })).toBeUndefined();

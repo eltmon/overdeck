@@ -6,6 +6,7 @@
  * PAN-5279 · the Details narrative for an open epic between slices. An epic
  * lands in slices, so one merged slice is progress, never "Shipped".
  */
+import { PLANNING_STANDING } from '../../CommandDeck/issueStanding'
 import { describe, expect, it } from 'vitest'
 import { builderStanding, stalledStanding } from '../../CommandDeck/issueStanding'
 import { deriveNarrative, planCountsOf } from './StatusNarrative'
@@ -87,6 +88,7 @@ describe('deriveNarrative names who builds the issue (PAN-7562)', () => {
   it('keeps its texts for an agent of its own, failing checks, a review, an approval and a merge', () => {
     const failing = { summary: { total: 3, passed: 2, failed: 1, running: 0, skipped: 0, pending: 0, cancelled: 0 } } as never
     expect(deriveNarrative({ ...base, workRunning: true, standing: building }).headline).toBe('The crew is writing code — 3 of 7 tasks done')
+    expect(deriveNarrative({ ...base, standing: PLANNING_STANDING })).toMatchObject({ headline: 'Planning', next: 'A plan gets written before any code. Nothing needs you yet.' })
     expect(deriveNarrative({ ...base, ci: failing, standing: building }).headline).toBe('Automated checks are failing (2/3 passing)')
     for (const state of ['in-review', 'changes-requested', 'ready', 'merged', 'closed'] as const) {
       const issue = { ...working, state }

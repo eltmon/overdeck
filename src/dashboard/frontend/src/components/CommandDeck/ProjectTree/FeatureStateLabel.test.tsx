@@ -35,12 +35,12 @@ const STATES: ReadonlyArray<[words: string, state: State]> = [
   ['Merged, close it yourself', { state: 'merged', closeOut: { status: 'manual' } }],
 ];
 
-function show(state: State): void {
+function show(state: State, sessions: unknown[] = []): void {
   useDashboardStore.setState({
     derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', ...state } }, agentsById: {}, backendPanesById: {}, bootstrapComplete: true,
     issuesRaw: [{ id: '1', identifier: 'PAN-1', title: 'T', status: 'In Review', state: 'in_review', priority: 0, labels: [], url: '', createdAt: new Date(NOW - 60 * MIN).toISOString(), updatedAt: new Date(NOW).toISOString() }],
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
-  const feature = { issueId: 'PAN-1', title: 'T', projectName: 'o', branch: 'b', status: 'idle', stateLabel: 'In Review', agentStatus: null, hasPlanning: false, hasPrd: false, hasState: false, isShadow: false, sessions: [] } as ProjectFeature;
+  const feature = { issueId: 'PAN-1', title: 'T', projectName: 'o', branch: 'b', status: 'idle', stateLabel: 'In Review', agentStatus: null, hasPlanning: false, hasPrd: false, hasState: false, isShadow: false, sessions } as unknown as ProjectFeature;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(['conversations'], []);
   render(
@@ -75,6 +75,13 @@ describe('the state in an unfolded row (PAN-7616)', () => {
     show({ ...state, attention: 'needs-you' });
     expect(screen.getByTestId('issue-state-words')).toHaveTextContent(/^Needs you$/);
     expect(screen.getByTestId('feature-state').textContent).toBe(words);
+  });
+
+  it.each(['planned', 'backlog'] as const)('says "Planning" while a planner works on an issue that is still "%s"', (name) => {
+    show({ state: name }, [{ type: 'planning', sessionId: 'p', model: 'claude-sonnet-5', startedAt: new Date(NOW - MIN).toISOString(), presence: 'active', status: 'running', duration: 60 }]);
+    const line = screen.getByTestId('issue-state-words');
+    expect(line.textContent).toBe('Planning');
+    expect(screen.queryByTestId('feature-state')).toBeNull();
   });
 
   it('keeps the label for what the row does not say', () => {

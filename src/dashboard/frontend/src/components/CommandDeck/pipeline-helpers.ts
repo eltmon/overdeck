@@ -6,7 +6,7 @@ import { compactModelName } from '../../lib/model-names';
 import type { IssueBuilder } from '../../lib/issueBuilders';
 import type { ProjectFeature } from './ProjectTree/feature-types';
 import type { RowStatus, RowTone } from '../backlog/list/rowStatus';
-import { builderStanding, stalledStanding, type IssueStanding } from './issueStanding';
+import { builderStanding, hasActivePlanningSession, PLANNING_STANDING, stalledStanding, type IssueStanding } from './issueStanding';
 
 export type PipelineBucketPhase = PipelineIssuePhase | 'needs-you' | 'stalled' | 'parent';
 
@@ -517,6 +517,8 @@ export function laneByIssue(groups: readonly PipelineGroup[], options: LaneOptio
 export function issueStanding(entry: BucketedFeature, options: LaneOptions = {}): IssueStanding | null {
   if (options.agentsPending) return null;
   if (homeLaneFor(entry) === 'stalled') return stalledStanding(lastActivityAt(entry), Date.now());
+  const state = entry.derived?.state ?? entry.feature.state ?? 'planned';
+  if ((state === 'planned' || state === 'backlog') && hasActivePlanningSession(entry.feature.sessions)) return PLANNING_STANDING;
   const builder = laneBuilder(entry, options);
   return builder ? builderStanding(builder) : null;
 }
@@ -605,7 +607,7 @@ export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): s
   if (!options.agentsPending && (lane === 'building' || lane === 'stalled') && !hasLiveAgent(feature)) {
     if (isUnchecked(entry)) return 'not checked yet';
     const standing = issueStanding(entry);
-    if (standing) return standing.text.slice(standing.text.indexOf(': ') + 2);
+    if (standing && standing.kind !== 'planning') return standing.text.slice(standing.text.indexOf(': ') + 2);
     if (!isAttended(entry)) return 'no agent working';
   }
 
