@@ -48,6 +48,8 @@ async function council(reports: Record<string, string[]>, kind: CouncilFacts['ki
     }),
     getAgentState: (id: string) => ({ harness: 'codex', model: 'm', status: stopped.has(id) ? 'stopped' : 'running' }) as ReturnType<NonNullable<RoundDeps['getAgentState']>>,
     isAlive: async (id: string) => (stopped.has(id) ? { alive: false as const, reason: 'no-session' as const } : { alive: true as const, paneAlive: true as const }),
+    idleAgeMs: () => null,
+    lastMessage: async () => null,
     treeExists: async () => true,
     moveTree: vi.fn(async () => 'def456'),
     messageAgent: vi.fn(async (_id: string, _text: string) => ({ delivered: true, queuedToMail: false })),

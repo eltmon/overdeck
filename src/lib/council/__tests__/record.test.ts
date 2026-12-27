@@ -51,6 +51,8 @@ function fakes(council: CouncilFacts) {
     listWorkerReports: async (id: string) => reports[id]!,
     getAgentState: () => ({ harness: 'codex', model: 'm', status: 'running' }) as ReturnType<NonNullable<RecordDeps['getAgentState']>>,
     isAlive: async (id: string) => (alive.has(id) ? { alive: true as const, paneAlive: true as const } : { alive: false as const, reason: 'no-session' as const }),
+    idleAgeMs: () => null,
+    lastMessage: async () => null,
     stopWorker: vi.fn(async (id: string) => { alive.delete(id); }),
     removeTree: vi.fn(async () => null),
     reconcile: vi.fn(async (_source: string, _agentIds: string[]) => {}),

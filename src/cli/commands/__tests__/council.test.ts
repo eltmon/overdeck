@@ -68,6 +68,8 @@ function makeDeps(env: NodeJS.ProcessEnv = {}) {
       },
       isAlive: async (id) => (workers.get(id)!.alive ? { alive: true, paneAlive: true } : { alive: false, reason: 'no-session' }),
       stopWorker: async (id) => { workers.get(id)!.alive = false; },
+      idleAgeMs: () => null,
+      lastMessage: async () => null,
       waitForWorkerReport: async () => ({ kind: 'timeout' }),
       reconcile: async () => {},
       costSplit: () => new Map([['agent-pan-9-worker-1', { billedUsd: 0.42, coveredUsd: 0, tokens: 1 }]]),

@@ -1,5 +1,5 @@
 /** PAN-7669 WI-3: starting, waiting for and stopping a council, with fake workers. */
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import type { StartWorkerDeps, StartWorkerOptions } from '../../agents/worker/st
 import { waitForWorkerReport } from '../../agents/worker/wait.js';
 import type { ProjectConfig } from '../../projects.js';
 import { councilDir, readBrief, writeRound, type CouncilMember } from '../home.js';
-import { buildPrompt, readMembers, startCouncil, stopCouncil, waitForCouncil, type RunDeps, type StartCouncilInput } from '../run.js';
+import { buildPrompt, defaultIdleAge, readMembers, startCouncil, stopCouncil, waitForCouncil, type RunDeps, type StartCouncilInput } from '../run.js';
 
 const ROSTER: CouncilMember[] = [
   { letter: 'A', model: 'claude-x', maker: 'Anthropic', harness: 'claude-code', reason: 'r' },
@@ -78,6 +78,8 @@ function fakes(launch: Record<string, 'refused' | 'fails' | { harness: string; m
       ({ id, facts: { name: worker.options.name }, latestReport: worker.reports.at(-1) ?? null }) as WorkerListing),
     getAgentState: (id: string) => (workers.get(id) ?? null) as unknown as ReturnType<NonNullable<RunDeps['getAgentState']>>,
     isAlive: async (id: string) => (workers.get(id)?.alive ? { alive: true as const, paneAlive: true as const } : { alive: false as const, reason: 'no-session' as const }),
+    idleAgeMs: (_id: string): number | null => null,
+    lastMessage: async (_id: string): Promise<string | null> => 'last words',
     stopWorker: vi.fn(async (id: string) => { Object.assign(workers.get(id)!, { alive: false, status: 'stopped' }); }),
     waitForWorkerReport: vi.fn((id: string, options: Parameters<typeof waitForWorkerReport>[1]) => waitForWorkerReport(id, options, {
       listReports: async () => workers.get(id)!.reports,
@@ -199,6 +201,34 @@ describe('waitForCouncil', () => {
     expect((await readMembers(facts, deps)).map(({ state }) => state)).toEqual(['working', 'working']);
     vi.setSystemTime(Date.now() + 61_000);
     expect((await readMembers(facts, deps)).map(({ reason }) => reason)).toEqual(['exited without a report', 'exited without a report']);
+  });
+
+  it('says what an idle member said last, but does not count idle time from before a round', async () => {
+    vi.useFakeTimers();
+    const { deps, report } = fakes();
+    const { facts } = await startCouncil(input(ROSTER.slice(0, 2)), deps);
+    const idle = { ...deps, idleAgeMs: () => 11 * 60_000, lastMessage: async () => 'API Error: 403' };
+    expect((await readMembers(facts, idle))[0]!.state).toBe('working');
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    expect((await readMembers(facts, idle))[0]).toMatchObject({ state: 'no-answer', reason: 'is idle without a report', text: 'API Error: 403' });
+    expect((await readMembers(facts, { ...idle, lastMessage: async () => { throw new Error('dashboard is down'); } }))[0]).toMatchObject({ state: 'no-answer', text: null });
+
+    report('A', 'first');
+    await writeRound(facts.id, { n: 2, at: new Date().toISOString(), after: { A: 1 } });
+    expect((await readMembers(facts, idle))[0]!.state).toBe('working');
+  });
+
+  it('reads the real idle age from the transcript, without the dashboard process', async () => {
+    const id = 'agent-council_demo-worker-1';
+    const dir = join(home, 'agents', id);
+    const transcript = join(home, 'session-1.jsonl');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'state.json'), JSON.stringify({ id, issueId: 'COUNCIL_DEMO', role: 'worker', harness: 'claude-code', model: 'claude-x', workspace: home, status: 'running', startedAt: '2026-12-27T10:00:00.000Z' }));
+    writeFileSync(join(dir, 'sessions.json'), `${JSON.stringify({ sessionId: 'session-1', at: '2026-12-27T10:00:00.000Z', harness: 'claude-code', path: transcript })}\n`);
+    writeFileSync(transcript, '{}\n');
+    const old = Date.now() / 1000 - 1_200;
+    utimesSync(transcript, old, old);
+    expect(Math.round((await defaultIdleAge(id))! / 60_000)).toBe(20);
   });
 
   it('after a round, takes only newer reports, and marks the answer of a member the round left out', async () => {

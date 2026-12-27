@@ -16,7 +16,14 @@ import { isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { listWorkers as listAllWorkers, type WorkerListing } from '../agents/worker/list.js';
 import type { WorkerReport } from '../agents/worker/report.js';
 import { startWorker as startRegisteredWorker } from '../agents/worker/start.js';
-import { WAIT_STARTUP_GRACE_MS, waitForWorkerReport as waitForReport, type WaitOptions, type WaitOutcome } from '../agents/worker/wait.js';
+import {
+  WAIT_IDLE_GRACE_MS,
+  WAIT_STARTUP_GRACE_MS,
+  fetchLastAssistantMessageFromDashboard,
+  waitForWorkerReport as waitForReport,
+  type WaitOptions,
+  type WaitOutcome,
+} from '../agents/worker/wait.js';
 import { packageRoot } from '../paths.js';
 import { buildTrackerTextEnvelope } from '../tracker/untrusted-text.js';
 import {
@@ -41,6 +48,8 @@ export interface RunDeps {
   waitForWorkerReport?: (id: string, options: WaitOptions) => Promise<WaitOutcome>;
   listWorkers?: (filter: { issueId: string }) => Promise<WorkerListing[]>;
   isAlive?: (id: string) => Promise<LivenessVerdict>;
+  idleAgeMs?: (id: string) => number | null | Promise<number | null>;
+  lastMessage?: (id: string) => Promise<string | null>;
   getAgentState?: (id: string) => Pick<AgentState, 'harness' | 'model' | 'status'> | null;
   stopWorker?: (id: string) => Promise<void>;
   readRoleText?: () => Promise<string>;
@@ -51,6 +60,12 @@ export interface RunDeps {
 export async function defaultIsAlive(id: string): Promise<LivenessVerdict> {
   const { isAlive } = await import('../agents/liveness.js');
   return isAlive(id);
+}
+
+/** Loading the runtime registry is what lets a CLI process see an agent's activity (PAN-4595): without it every member looks busy. */
+export async function defaultIdleAge(id: string): Promise<number | null> {
+  const [{ idleAgeMs }] = await Promise.all([import('../agents/liveness.js'), import('../runtimes/index.js')]);
+  return idleAgeMs(id);
 }
 
 async function defaultStopWorker(id: string): Promise<void> {
@@ -238,16 +253,22 @@ export async function readMembers(
     const outcome = outcomes.get(letter);
     if (outcome?.kind === 'exited-without-report') return none('exited without a report', outcome.lastAssistantMessage);
     if (outcome?.kind === 'idle-without-report') return none('is idle without a report', outcome.lastAssistantMessage);
+    const lastMessage = () => (deps.lastMessage ?? fetchLastAssistantMessageFromDashboard)(worker.id).catch(() => null);
     // Right after the launch the harness may not be in its pane yet.
     const started = Date.now() - Date.parse(facts.createdAt) >= WAIT_STARTUP_GRACE_MS;
-    if (started && isConfirmedDead(await (deps.isAlive ?? defaultIsAlive)(worker.id))) return none('exited without a report');
+    if (started && isConfirmedDead(await (deps.isAlive ?? defaultIsAlive)(worker.id))) return none('exited without a report', await lastMessage());
+    // The same limit as the wait's, so that show, round and save do not wait for a member that has given up.
+    // Idle time from before the last question does not count.
+    const asked = Date.parse(round && after !== undefined ? round.at : facts.createdAt);
+    const idle = await (deps.idleAgeMs ?? defaultIdleAge)(worker.id);
+    if (idle !== null && Math.min(idle, Date.now() - asked) > WAIT_IDLE_GRACE_MS) return none('is idle without a report', await lastMessage());
     return { ...base, state: 'working' };
   }));
 }
 
 /** Waits until every member has answered, is known not to, or the time is over. */
 export async function waitForCouncil(facts: CouncilFacts, options: { timeoutMs: number | null }, deps: RunDeps = {}): Promise<MemberState[]> {
-  const wait = deps.waitForWorkerReport ?? ((id: string, waitOptions: WaitOptions) => waitForReport(id, waitOptions));
+  const wait = deps.waitForWorkerReport ?? ((id: string, waitOptions: WaitOptions) => waitForReport(id, waitOptions, { idleAgeMs: deps.idleAgeMs ?? defaultIdleAge }));
   const round = (await readRounds(facts.id)).at(-1);
   const working = (await readMembers(facts, deps)).filter((member) => member.state === 'working');
   const outcomes = await Promise.all(working.map(async ({ letter, workerId }) =>
