@@ -4,7 +4,8 @@
  *
  * A look compares all of them at once. It reads only the local state, so it
  * costs no request; the last check before "checks passed" is the one read of
- * GitHub it may cause. A watch whose pull request the local state does not hold
+ * GitHub it may cause. That one waits until the visible checks stayed passed for
+ * a moment, and is made once a minute at most for each pull request. A watch whose pull request the local state does not hold
  * is left to the minute sweep (`pull-request-sync-service.ts`).
  *
  * One timer keeps the earliest wanted look: a second after a change, a minute
@@ -28,11 +29,22 @@ export const WATCH_SETTLE_MS = 1_000;
 /** To the next look at what no event will end. */
 export const WATCH_RETRY_MS = 60_000;
 export const WATCH_SLOW_LOOK_MS = 5 * 60_000;
+/** GitHub creates a job when the jobs it needs end, so for a moment every visible check has passed. */
+export const WATCH_GREEN_SETTLE_MS = 5_000;
 
 export interface WatchLookDeps {
   notify?: WatchPassDeps['notify'];
   confirmChecks?: ConfirmChecks;
   source?: () => GitHubStateSource;
+}
+
+/** What the looks saw of a pull request whose visible checks passed. */
+interface Passed {
+  sha: string | null | undefined;
+  /** Since when they are passed on this head; null while they are not. */
+  since: number | null;
+  /** When the last check was made. */
+  askedAt: number;
 }
 
 let lookNow: (() => void) | null = null;
@@ -55,6 +67,7 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
   let stopped = false;
   let source: GitHubStateSource | null = null;
   const subscriptions = new Map<string, () => void>();
+  const passed = new Map<string, Passed>();
 
   const arm = (): void => {
     if (timer) clearTimeout(timer);
@@ -87,9 +100,38 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
     }
   };
 
+  /**
+   * Whether the last check of this pull request is made now. If not, its snapshot says what this look can tell about it:
+   * nothing while the checks passed only just, because a stored `pending` would hide that they had failed before.
+   */
+  const isAskedNow = (id: string, told: boolean, sha: Passed['sha'], snapshots: Map<string, PullRequestSnapshot>, now: number): boolean => {
+    const snapshot = snapshots.get(id);
+    const last = passed.get(id);
+    if (snapshot?.state !== 'open' || snapshot.checks !== 'green') {
+      if (last) last.since = null;
+      return false;
+    }
+    const since = last?.sha === sha ? last.since ?? now : now;
+    const askedAt = last?.askedAt ?? -Infinity;
+    passed.set(id, { sha, since, askedAt });
+    if (now - since < WATCH_GREEN_SETTLE_MS) {
+      snapshots.delete(id);
+      lookBy(since + WATCH_GREEN_SETTLE_MS);
+      return false;
+    }
+    if (now - askedAt >= WATCH_RETRY_MS) return true;
+    if (!told) {
+      snapshots.set(id, { ...snapshot, checks: 'pending' });
+      lookBy(askedAt + WATCH_RETRY_MS);
+    }
+    return false;
+  };
+
   const look = async (): Promise<void> => {
     const keys = (await listWatchedPullRequestKeys()).filter((key) => key.host === 'github.com');
     if (stopped) return;
+    const watched = new Set(keys.map(keyString));
+    for (const id of passed.keys()) if (!watched.has(id)) passed.delete(id);
     subscribeTo(new Set(keys.map((key) => key.repository.toLowerCase())));
     const local = gitHubLocalState();
     if (!local || keys.length === 0) return;
@@ -109,7 +151,22 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
       snapshots.set(keyString(key), snapshot);
       rows.set(keyString(key), row);
     }
-    await confirmWatchedChecks({ snapshots, rows }, keys, confirm);
+    const asked = keys.filter((key) => isAskedNow(keyString(key), key.told, rows.get(keyString(key))?.headRefOid, snapshots, now));
+    if (asked.length > 0) {
+      const green = new Set<string>();
+      const noteAskedAt = (at: number) => asked.forEach((key) => { passed.get(keyString(key))!.askedAt = at; });
+      noteAskedAt(now);
+      await confirmWatchedChecks({ snapshots, rows }, asked, async (key, row, snapshot) => {
+        const answer = await confirm(key, row, snapshot);
+        if (answer.checks === 'green') green.add(keyString(key));
+        return answer;
+      });
+      // From the end: a minute after its start, the confirmer still answers with a read that failed.
+      const askedAt = Date.now();
+      noteAskedAt(askedAt);
+      // Pending or cut off, and no event may come that ends it.
+      if (asked.some((key) => !green.has(keyString(key)))) lookBy(askedAt + WATCH_RETRY_MS);
+    }
     // Also without a snapshot: it removes the watches whose agent is gone.
     if (!stopped) await notify(snapshots);
   };

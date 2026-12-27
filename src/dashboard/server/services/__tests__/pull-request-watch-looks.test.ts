@@ -33,10 +33,10 @@ import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { FIRST_ANSWER_WAIT_MS, holdForFirstAnswer } from '../../../../lib/network/first-answer.js';
-import { resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { asAsked, isDeliberate, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
 import { githubStateSource } from '../github-wait/sources.js';
-import { startPullRequestWatchLooks, WATCH_RETRY_MS, WATCH_SETTLE_MS, WATCH_SLOW_LOOK_MS, type WatchLookDeps } from '../pull-request-watch-looks.js';
+import { startPullRequestWatchLooks, WATCH_GREEN_SETTLE_MS, WATCH_RETRY_MS, WATCH_SETTLE_MS, WATCH_SLOW_LOOK_MS, type WatchLookDeps } from '../pull-request-watch-looks.js';
 import { notifyPullRequestWatches } from '../pull-request-watch-notifier.js';
 
 const SECOND = 1_000;
@@ -90,11 +90,13 @@ function check(name: string, conclusion: string | null, { lost = false } = {}): 
   const check_run = { ...next, head_sha: HEAD, app: { slug: 'github-actions' }, check_suite: { id: 1, head_branch: 'feature/pan-42' } };
   if (!lost) noteGitHubWebhook('check_run', { action: 'completed', repository: { full_name: 'O/R' }, check_run });
 }
-function conflict(): void {
-  Object.assign(pr, { mergeable: false, updatedAt: iso() });
-  const pull_request = { number: 42, title: 'PR 42', state: 'open', mergeable: false, updated_at: pr.updatedAt, head: { ref: 'feature/pan-42', sha: HEAD, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
+/** The pull request itself changes, and its webhook arrives. */
+function edit({ title = 'PR 42', mergeable = true }: { title?: string; mergeable?: boolean }): void {
+  Object.assign(pr, { mergeable, updatedAt: iso() });
+  const pull_request = { number: 42, title, state: 'open', mergeable, updated_at: pr.updatedAt, head: { ref: 'feature/pan-42', sha: HEAD, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
   noteGitHubWebhook('pull_request', { action: 'edited', repository: { full_name: 'O/R' }, pull_request });
 }
+const conflict = () => edit({ mergeable: false });
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'watch-looks-'));
@@ -203,6 +205,102 @@ describe('a change of a watched pull request', () => {
     await pass(WATCH_SETTLE_MS);
     expect(store.watches).toEqual([]);
     expect(told()).toEqual([]);
+  });
+});
+
+describe('the last check before "checks passed"', () => {
+  /** Whether each last check was asked for. */
+  let asked: boolean[];
+  let answer: 'green' | 'pending';
+  const confirmChecks: NonNullable<WatchLookDeps['confirmChecks']> = async (_key, _row, snapshot) => {
+    asked.push(isDeliberate());
+    return { ...snapshot, checks: answer };
+  };
+  beforeEach(() => {
+    asked = [];
+    answer = 'green';
+  });
+
+  it('checks that pass for two seconds between two jobs are not asked about', async () => {
+    await startAll({ confirmChecks });
+    check('test', 'success');
+    await pass(2 * SECOND);
+    check('build', null);
+    await pass(MINUTE);
+    expect(asked).toEqual([]);
+    // The wait starts again when they all pass again.
+    check('build', 'success');
+    await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS - 1);
+    expect(asked).toEqual([]);
+    await pass(1);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('passed checks are asked about once after five seconds, as asked for, and told', async () => {
+    await startAll({ confirmChecks });
+    check('test', 'success');
+    await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS - 1);
+    expect(asked).toEqual([]);
+    await pass(1);
+    expect(told()).toEqual(['checks passed (was pending).']);
+    check('lint', 'success');
+    await pass(2 * MINUTE);
+    expect(asked).toEqual([true]);
+    expect(told()).toHaveLength(1);
+  });
+
+  it('a last check that says pending is made again after a minute without an event, not earlier when other events come', async () => {
+    answer = 'pending';
+    await startAll({ confirmChecks });
+    check('test', 'success');
+    await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
+    expect(asked).toHaveLength(1);
+    answer = 'green';
+    for (const title of ['one', 'two', 'three']) {
+      await pass(10 * SECOND);
+      edit({ title });
+    }
+    await pass(30 * SECOND - 1);
+    expect(asked).toHaveLength(1);
+    expect(told()).toEqual([]);
+    await pass(1);
+    expect(asked).toHaveLength(2);
+    expect(told()).toEqual(['checks passed (was pending).']);
+  });
+
+  it('a last check that is cut off is made again after a minute, also for whoever was told', async () => {
+    store.watches = [watch({ checks: 'green' })];
+    checks[0] = { ...checks[0]!, status: 'completed', conclusion: 'success' };
+    const confirm = vi.fn(async (_key: unknown, _row: unknown, snapshot: never) => (confirm.mock.calls.length === 1 ? new Promise<never>(() => undefined) : snapshot));
+    startState();
+    startLooks({ confirmChecks: confirm });
+    for (let waited = 0; confirm.mock.calls.length === 0 && waited < MINUTE; waited += SECOND) await pass(SECOND);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await pass(WATCH_RETRY_MS + 6 * SECOND);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(told()).toEqual([]);
+  });
+
+  it('a look that an asked-for webhook started is not asked for itself', async () => {
+    await startAll({ confirmChecks });
+    check('test', 'success');
+    await pass(2 * MINUTE);
+    expect(asked).toEqual([true]);
+    // Fake timers run in the context of whoever moves the clock.
+    await asAsked(async () => {
+      edit({ title: 'another title' });
+      await pass(WATCH_SETTLE_MS);
+    });
+    expect(asked).toEqual([true, false]);
+  });
+
+  it('a red check that passes says (was red)', async () => {
+    await startAll({ confirmChecks });
+    check('test', 'failure');
+    await pass(WATCH_SETTLE_MS);
+    check('test', 'success');
+    await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
+    expect(told()).toEqual(['checks failed (was pending).', 'checks passed (was red).']);
   });
 });
 
