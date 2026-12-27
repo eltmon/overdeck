@@ -129,7 +129,7 @@ for example `close-out PAN-1` (PAN-7501). Everything that `run` sends belongs to
 | `verification` | the verification worker |
 | `planning` | the route `complete-planning` |
 | `merge` | `triggerMerge`, each issue that the merge queue looks at, a due row of the automatic merge (`processDueEntry`), and the door that schedules one |
-| `after-merge` | `postMergeLifecycle`, the sweep that finds merges made elsewhere, and the delivery timeline of a new merge, as an event of its own (`PAN-1 timeline`). The timeline of a past merge is a look |
+| `after-merge` | `postMergeLifecycle`, the sweep that finds merges made elsewhere, and the delivery timeline of a new merge, as an event of its own (`PAN-1 timeline`). The timeline of a past merge is a look. The labels of a GitHub ticket are one question and one write over the shared connection (PAN-7541), before 12 to 16 writes with 5 or 6 connections of their own |
 | `promote` | `postUatGenerationPromotePayload`, and the check of a batch before it |
 | `clean-up` | each closed issue in `closed-issue-reaper.ts`, `askTracker`, `confirmClosedForRemoval`, the clean-ups of Docker stacks and agent folders, and the question whether an issue is closed after an event changed its state (`onIssueStateChange`) |
 | `conflict`, `blocker`, `operator-push`, `strike`, `advisory` | the live read of the patrol of that name; `advisory` also files the follow-up issues after a merge |
