@@ -537,9 +537,14 @@ Stored conversations with `harness: pi` read as pi. They all predate the
 - When a Codex turn fails because the shared sign-in is dead (a used or
   revoked refresh token), the dashboard shows the Codex authentication banner
   within about a minute. Click **Re-authenticate** or run `codex login`;
-  running sessions pick up the new sign-in without a restart. Send a message
-  to resume each affected conversation. A conversation whose context is full
-  and cannot compact shows that error and needs a handoff.
+  running sessions pick up the new sign-in without a restart. Within a few
+  seconds Overdeck continues each open conversation whose messages failed on
+  the old sign-in. One new turn answers all of them, and no message is sent
+  twice. Overdeck does not continue by itself when the stopped turn may
+  have done some work, or when it failed more than 24 hours ago. Such a
+  conversation shows a notice above the message box with a **Continue**
+  button. A conversation whose context is full and cannot compact shows that
+  error and needs a handoff.
 - Work agents use a persistent `codex app-server` child by default. Overdeck
   talks newline-delimited JSON-RPC over stdio, so message delivery, approvals,
   readiness, and interruption are structured protocol events rather than TUI
