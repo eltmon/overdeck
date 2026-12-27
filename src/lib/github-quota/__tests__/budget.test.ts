@@ -185,6 +185,21 @@ describe('the mark of what a person or an agent asked for', () => {
   });
 });
 
+describe('the places that are free (PAN-7573)', () => {
+  it('are those that a background look would find, in the start and after it', () => {
+    const budget = new GitHubBudget({ startedAt: START, enforced: true, log: () => undefined });
+    const look = (now: number) => budget.enter({ id: '1-1', caller: 'close-out', class: 'background', from: 'server' }, now);
+    expect(budget.freePlaces(START)).toBe(15);
+    look(START);
+    expect(budget.freePlaces(START)).toBe(14);
+    const after = START + 5 * MINUTE;
+    expect(budget.freePlaces(after)).toBe(0);
+    expect(budget.freePlaces(after + 5 * MINUTE)).toBe(11);
+    look(after + 5 * MINUTE);
+    expect(budget.freePlaces(after + 5 * MINUTE)).toBe(10);
+  });
+});
+
 describe('the door', () => {
   let home: string;
   beforeEach(async () => {
