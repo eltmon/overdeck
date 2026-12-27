@@ -822,6 +822,31 @@ describe('createEpicReader: the key search', () => {
     expect(epicOf(await reader.read('ABC-1')).prSearch).toMatchObject({ state: 'done', done: 5, total: 5, errors: [] });
   });
 
+  it('searches a repository first when an epic project is one of the other projects that name it', async () => {
+    const reader = setup();
+    const started: string[] = [];
+    // ABC is the prefix of `web`; `shared` is kept under `other`, which named it first.
+    reader.deps.buildSources.mockResolvedValue([
+      { name: 'a', projectKey: 'other' },
+      { name: 'b', projectKey: 'other' },
+      { name: 'shared', projectKey: 'other', sharedProjectKeys: ['web'] },
+    ].map(({ name, ...owners }) => ({
+      ...source(name), ...owners,
+      remoteBranches: async () => [],
+      pullRequestsForBranches: async () => new Map(),
+      candidatePullRequests: () => {
+        if (!started.includes(name)) started.push(name);
+        return new Promise<never>(() => {});
+      },
+    })));
+    reader.deps.findWork.mockImplementation((keys, searchDeps) => findTicketWorkForKeys(keys, searchDeps));
+
+    await reader.read('ABC-1');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(started).toEqual(['shared', 'a']);
+  });
+
   it('searches 30 keys in rounds of 24 and 6, and counts a repository when every round finished it', async () => {
     const reader = setup();
     reader.getChildIssues.mockReturnValue(Effect.succeed(Array.from({ length: 30 }, (_, i) => issue(`ABC-${i + 2}`))));

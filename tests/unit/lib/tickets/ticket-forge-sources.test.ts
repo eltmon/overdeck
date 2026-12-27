@@ -81,6 +81,20 @@ describe('buildTicketWorkSources', () => {
 
     expect(sources).toHaveLength(1);
     expect(sources[0]!.projectKey).toBe('first');
+    expect(sources[0]!.sharedProjectKeys).toEqual(['second']);
+  });
+
+  it('records every project that names one GitLab repository on its one source', async () => {
+    const config: ProjectConfig = { name: 'web', path: '/repos/web', gitlab_repo: 'group/web' };
+
+    const sources = await buildTicketWorkSources({
+      projects: async () => [{ key: 'first', config }, { key: 'second', config }, { key: 'third', config }],
+    });
+
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.forge).toBe('gitlab');
+    expect(sources[0]!.projectKey).toBe('first');
+    expect(sources[0]!.sharedProjectKeys).toEqual(['second', 'third']);
   });
 
   it('builds a failed GitHub source when a GitHub member slug resolves to null, naming the repo path', async () => {

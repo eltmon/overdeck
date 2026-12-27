@@ -1,0 +1,79 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T11:55:45Z",
+    "updated": "2026-12-27T11:55:46.380Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-7415"
+  },
+  "plan": {
+    "id": "pan-7415",
+    "title": "Keep the search priority of a repository that two projects name",
+    "status": "running",
+    "uid": "de374f0b-1814-4c5a-a1aa-d1e47e1a9720",
+    "created": "2026-12-27T11:55:45Z",
+    "updated": "2026-12-27T11:55:46.380Z",
+    "narratives": {
+      "Problem": "buildTicketWorkSources keeps one source per repository with only the first project's key, so runSearch in epic-read.ts does not search a shared repository first when a child ticket belongs to the second project.",
+      "Proposal": "Keep one source per repository and record the other projects that name it in an optional TicketWorkSource.sharedProjectKeys. runSearch ranks a source as own when any of these keys is an own project. projectKey stays the first project, so ticket work results and other readers do not change. Risk: low; only the search order changes.",
+      "NonGoals": "The dedupe rule, which checkout a shared repository is read from, and the existing doc text, which already says own projects first."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "shared-repo-priority",
+        "title": "Search a shared repository first for every project that names it",
+        "status": "pending",
+        "narrative": {
+          "Action": "In ticket-forge-sources.ts add each later project of a deduplicated repository to the kept source's sharedProjectKeys (declared in ticket-work-search.ts). In epic-read.ts runSearch count a source as own when projectKey or a shared key is in ownProjects. Add changelog.d/pan-7415.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7415",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/tickets/ticket-work-search.ts",
+            "src/lib/tickets/ticket-forge-sources.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "tests/unit/lib/tickets/ticket-forge-sources.test.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "changelog.d/pan-7415.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-forge-sources.test.ts src/dashboard/server/services/__tests__/epic-read.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files report no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "shared-repo-priority.ac1",
+            "title": "Given two projects that name one repository, buildTicketWorkSources returns one source that records both project keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-repo-priority.ac2",
+            "title": "Given a child ticket of the second project, the epic search starts the shared repository before repositories of other projects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7415-keep-the-search-priority-of-a-repository-that-two-projects-name.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
