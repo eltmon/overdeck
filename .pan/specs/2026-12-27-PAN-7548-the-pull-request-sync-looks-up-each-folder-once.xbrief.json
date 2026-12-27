@@ -1,0 +1,132 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T07:08:11Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7548: the pull request sync looks up each folder once",
+    "updated": "2026-12-27T07:11:38.736Z"
+  },
+  "plan": {
+    "id": "pan-7548",
+    "title": "The pull request sync looks up each folder once",
+    "status": "proposed",
+    "uid": "f56e047f-76ef-4cfe-a328-f8f7d5afb4d8",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T07:08:11Z",
+    "updated": "2026-12-27T07:11:38.736Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7548",
+        "label": "PAN-7548",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7176",
+        "label": "PAN-7176",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "Once a minute the pull request sync finds the project of every conversation's folder again, in one go: 1,888 folders, 1,841 of them gone. It is part of the longest blocks of an idle dashboard.",
+      "Proposal": "Keep the project of each folder until projects.yaml changes, skip the branch read of gone folders, and give way after every 50 folders that need file reads.",
+      "NonGoals": "- No change to how often the sync runs or what it asks GitHub\n- No conversation leaves the sync: linked pull requests of gone folders stay fresh\n- No new timer, file, feature flag or setting"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "sync-folders",
+        "title": "Look up each folder once and skip folders that are gone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:08:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7548",
+          "files_scope": [
+            "src/dashboard/server/services/pr-sync-folders.ts",
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/lib/overdeck/conversation-branch.ts",
+            "src/dashboard/server/services/__tests__/pr-sync-folders.test.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-epic-items.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7548.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pr-sync-folders.test.ts src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts src/dashboard/server/services/__tests__/pull-request-sync-epic-items.test.ts"
+          ],
+          "expected_outputs": [
+            "the three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Add pr-sync-folders.ts, which keeps the project of each folder per projects object, checks every 15 minutes whether a folder exists, and yields after every 50 folders read. Use it in runPullRequestSyncOnce and syncProject. Split branchWithoutFolder out of resolveConversationBranch."
+        },
+        "items": [
+          {
+            "id": "sync-folders.ac1",
+            "title": "Given 300 folders, when two sweeps run and then one folder is added and then projects.yaml changes, then a test shows 300, 0, 1 and 301 project lookups",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-folders.ac2",
+            "title": "Given conversations with existing and gone folders, when a sweep runs, then tests show the branch read only of folders that exist or have a live pane, an agent still linked by its issue, and a gone folder checked again after 15 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-folders.ac3",
+            "title": "Given a linked open pull request of a conversation whose folder is gone, when it merges, then a test shows the merged state and the settled conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-folders.ac4",
+            "title": "Given 220 new folders, when they are looked up, then a test shows at most 50 lookups before other work gets a turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-folders.ac5",
+            "title": "Given the real list of conversations, read-only, when the lookups of one minute are counted before and after, then the pull request shows both counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7548-the-pull-request-sync-looks-up-each-folder-once.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

@@ -35,10 +35,17 @@ export async function resolveConversationBranch(
   const isAgent = isAgentConversationName(conversation.name);
   const info = await resolveConversationGitInfo(conversation.cwd);
   const branchCounts = info.isWorktree || isAgent || conversation.live === true;
-  let branch = info.branch && info.branch !== 'HEAD' && branchCounts ? info.branch : null;
-  if (!branch && conversation.issueId && isAgent) {
-    branch = `feature/${conversation.issueId.toLowerCase()}`;
-  }
-  if (!branch || branch === defaultBranch) return null;
-  return branch;
+  const branch = info.branch && info.branch !== 'HEAD' && branchCounts ? info.branch : null;
+  if (!branch) return branchWithoutFolder(conversation, defaultBranch);
+  return branch === defaultBranch ? null : branch;
+}
+
+/** `resolveConversationBranch` for a conversation whose folder is gone; reads nothing (PAN-7548). */
+export function branchWithoutFolder(
+  conversation: Pick<ConversationBranchInput, 'name' | 'issueId'>,
+  defaultBranch: string,
+): string | null {
+  if (!conversation.issueId || !isAgentConversationName(conversation.name)) return null;
+  const branch = `feature/${conversation.issueId.toLowerCase()}`;
+  return branch === defaultBranch ? null : branch;
 }
