@@ -111,12 +111,11 @@ export function createJiraTrackerForIssue(issueId: string): JiraTracker {
 }
 
 /**
- * Build the RallyTracker that owns a ticket such as `US123` (PAN-6605). It works without a
- * `[trackers.rally]` section: the key comes from Settings, and the server and workspace from that
- * section. What is missing comes from `RALLY_*` in the environment, then in ~/.overdeck.env, which
- * the CLI does not load. The project is the ticket's own `rally_project`.
+ * Build the RallyTracker for a `rally_project` (PAN-6605). It works without a `[trackers.rally]` section:
+ * the key comes from Settings, and the server and workspace from that section. What is missing comes
+ * from `RALLY_*` in the environment, then in ~/.overdeck.env, which the CLI does not load.
  */
-export function createRallyTrackerForIssue(issueId: string): RallyTracker {
+export function createRallyTracker(project: string | undefined): RallyTracker {
   const configured = loadConfigSync().trackers?.rally;
   const file = parseEnvFile(readOverdeckEnvText() ?? '');
   const env = (name: string): string | undefined => process.env[name] || file[name] || undefined;
@@ -128,13 +127,18 @@ export function createRallyTrackerForIssue(issueId: string): RallyTracker {
       message: `API key not found. Configure in Settings or set ${keyName} in ~/.overdeck.env.`,
     });
   }
-  const resolved = resolveProjectFromIssueSync(issueId);
   return new RallyTracker({
     apiKey,
     server: configured?.server || env('RALLY_SERVER'),
     workspace: configured?.workspace || env('RALLY_WORKSPACE'),
-    project: resolved ? getProjectSync(resolved.projectKey)?.rally_project : undefined,
+    project,
   });
+}
+
+/** Build the RallyTracker that owns a ticket such as `US123`, scoped to its own project. */
+export function createRallyTrackerForIssue(issueId: string): RallyTracker {
+  const resolved = resolveProjectFromIssueSync(issueId);
+  return createRallyTracker(resolved ? getProjectSync(resolved.projectKey)?.rally_project : undefined);
 }
 
 /**

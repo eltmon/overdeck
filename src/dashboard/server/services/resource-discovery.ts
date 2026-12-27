@@ -42,6 +42,7 @@ import {
   readPipelineMembershipSnapshotsForProjects,
   refreshMembershipSnapshotsForProjects,
 } from './pipeline-membership.js';
+import { extractPrefix } from '../../../lib/issue-id.js';
 import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
 const RECENT_ACTIVITY_WINDOW_MS = 5_000;
@@ -380,8 +381,7 @@ async function computeResourceAllocatedIssues(
       const project = projectRefFromResolved(resolvedProject);
       if (project) return project;
     }
-    const prefix = issueId.toUpperCase().match(/^([A-Z]+)-\d+$/)?.[1] ?? '';
-    return projectByPrefix.get(prefix) ?? null;
+    return projectByPrefix.get(extractPrefix(issueId) ?? '') ?? null;
   };
 
   const ensureIssue = (issueId: string, preferredProject?: ProjectRef): MutableResourceIssue | null => {

@@ -29,7 +29,7 @@ import { getPrFacts } from '../../../../lib/cloister/pr-facts.js';
 import { waitForGitLab } from '../../../../lib/gitlab-quota/gate.js';
 import { evaluateRepoMergeGuards } from '../../../../lib/cloister/repo-merge-guards.js';
 import { acceptanceMergeRefusal } from '../../../../lib/cloister/factory-proof-load.js';
-import { findProjectByTeam } from '../../../../lib/projects.js';
+import { findProjectByTeam, getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { isOverdeckOwnedOnlyStatus } from '../../../../lib/state-plane.js';
 import { isIntegrationPermissionError, verifyAppCanMerge, type GitHubPullRequestState } from '../../../../lib/github-app.js';
 import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
@@ -220,6 +220,13 @@ const postWorkspaceSyncMainRoute = HttpRouter.add(
 // Per-project merge queue backed by SQLite (PAN-632).
 // Replaces the in-memory _mergeQueues Map — survives server restarts.
 
+/** The queue a merge waits in: the id's prefix. Rally's types share their project's queue, under the key `spanningMergeSlotKeys` uses for it (PAN-6605). */
+function mergeQueueKey(issueId: string): string {
+  const shared = isRallyId(issueId) ? resolveProjectFromIssueSync(issueId)?.projectKey : undefined;
+  const config = shared ? getProjectSync(shared) : null;
+  return ((config && getIssuePrefix(config)) ?? shared ?? extractPrefix(issueId) ?? issueId.split('-')[0]).toLowerCase();
+}
+
 /** Dequeue the next merge after current completes (success or failure). */
 function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWaiters = true): void {
   // The next merge is work of its own, also when this one starts it (PAN-7520).
@@ -308,7 +315,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   const derived = await getIssueStateBeforeMerge(issueId);
   const run = getMergeRun(issueId);
   if (request.kind === 'strike') {
-    if (activeStrikeMerge(getCurrentMerge((extractPrefix(issueId) ?? issueId.split('-')[0]).toLowerCase()) === issueId.toUpperCase() ? issueId.toUpperCase() : null, getPendingOperation(issueId))) return { success: true, statusCode: 200, message: 'Strike merge already in progress', outcome: 'merging' };
+    if (activeStrikeMerge(getCurrentMerge(mergeQueueKey(issueId)) === issueId.toUpperCase() ? issueId.toUpperCase() : null, getPendingOperation(issueId))) return { success: true, statusCode: 200, message: 'Strike merge already in progress', outcome: 'merging' };
     const projectPath = getProjectPath(undefined, extractPrefix(issueId) ?? issueId.split('-')[0]);
     const strikeError = await validateStrikeMergeRequest(issueId, request, { projectPath, git: gitIn });
     if (strikeError) {
@@ -357,7 +364,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
 
   // Serialize merges per project via persistent SQLite queue (PAN-632).
   // Survives server restarts — no more lost queues.
-  const projectKey = issuePrefix.toLowerCase();
+  const projectKey = mergeQueueKey(issueId);
   const normalizedId = issueId.toUpperCase();
   // PAN-7272: the operator can always merge; a merge that an agent asks for waits in the queue while main is red.
   if (request.kind === 'normal' && !approvedHead) {

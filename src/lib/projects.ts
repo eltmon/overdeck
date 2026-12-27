@@ -857,19 +857,15 @@ export function extractTeamPrefix(issueId: string): string | null {
 }
 
 /**
- * Find project by Linear team prefix
+ * Find project by issue prefix. An `issue_prefix` always wins over the same entry in another project's `issue_prefixes`.
  */
 export function findProjectByTeam(teamPrefix: string): ProjectConfig | null {
   if (!teamPrefix) return null;
-  const config = loadProjectsConfigSync();
-
-  for (const [, projectConfig] of Object.entries(config.projects)) {
-    if (getIssuePrefix(projectConfig)?.toUpperCase() === teamPrefix.toUpperCase()) {
-      return projectConfig;
-    }
-  }
-
-  return null;
+  const wanted = teamPrefix.toUpperCase();
+  const projects = Object.values(loadProjectsConfigSync().projects);
+  return projects.find((project) => getIssuePrefix(project)?.toUpperCase() === wanted)
+    ?? projects.find((project) => project.issue_prefixes?.some((prefix) => prefix.toUpperCase() === wanted))
+    ?? null;
 }
 
 /**

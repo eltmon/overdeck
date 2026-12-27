@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   forgeMergeGate: vi.fn(),
   getCurrentMerge: vi.fn((_key: string): string | null => null),
   enqueueMerge: vi.fn((_key: string, _issueId: string) => 1),
+  issuePrefix: undefined as string | undefined,
 }));
 
 vi.mock('../../../../../lib/agents.js', () => ({ getAgentState: vi.fn(), messageAgent: vi.fn(), spawnAgent: vi.fn() }));
@@ -19,6 +20,11 @@ vi.mock('../../../../../lib/overdeck/merge.js', () => ({
   getAllActiveQueues: vi.fn(() => []),
   getCurrentMerge: mocks.getCurrentMerge,
   markMergeProcessing: vi.fn(),
+}));
+vi.mock('../../../../../lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/projects.js')>()),
+  resolveProjectFromIssueSync: () => ({ projectKey: 'Shop', projectName: 'Shop', projectPath: '/project' }),
+  getProjectSync: () => ({ name: 'Shop', path: '/project', issue_prefix: mocks.issuePrefix }),
 }));
 vi.mock('../../../services/derived-issue-state.js', () => ({
   getDerivedIssueState: vi.fn(async (issueId: string) => ({ issueId, state: 'ready', pr: { url: 'https://github.com/acme/shop/pull/1', number: 1 } })),
@@ -73,6 +79,7 @@ async function post(issueId: string, door: string): Promise<{ status: number; bo
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getCurrentMerge.mockReturnValue(null);
+  mocks.issuePrefix = undefined;
   mocks.forgeMergeGate.mockResolvedValue({ refusal: { success: false, statusCode: 409, error: 'not approved' } });
 });
 
@@ -80,6 +87,16 @@ describe('the merge doors and a Rally id (PAN-6605)', () => {
   it('lets US100 through to the merge gate', async () => {
     await expect(post('US100', 'merge')).resolves.toMatchObject({ status: 409, body: { error: 'not approved' } });
     expect(mocks.forgeMergeGate).toHaveBeenCalledWith('US100', expect.objectContaining({ kind: 'normal' }));
+  });
+
+  // The second key is what `spanningMergeSlotKeys` uses for a project that has an issue_prefix.
+  it.each([[undefined, 'shop'], ['US', 'us']])('queues DE100 behind US100 of the same project (issue_prefix %s)', async (issuePrefix, key) => {
+    mocks.issuePrefix = issuePrefix;
+    mocks.forgeMergeGate.mockResolvedValue({ refusal: null, facts: { headSha: 'a'.repeat(40), url: null } });
+    mocks.getCurrentMerge.mockImplementation((slot) => (slot === key ? 'US100' : null));
+
+    await expect(post('DE100', 'merge')).resolves.toMatchObject({ status: 200, body: { outcome: 'queued' } });
+    expect(mocks.enqueueMerge).toHaveBeenCalledWith(key, 'DE100');
   });
 
   it.each(['forge-approve', 'forge-merge'])('lets US100 through %s', async (door) => {
