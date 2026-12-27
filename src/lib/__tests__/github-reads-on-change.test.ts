@@ -1,9 +1,8 @@
-/** PAN-7396: webhook facts, review threads and previews read GitHub on a change, not again and again. */
+/** PAN-7396: webhook facts and previews read GitHub on a change, not again and again. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn(), resolveCiHead: vi.fn(), getPrFacts: vi.fn(), batch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ resolveCiHead: vi.fn(), getPrFacts: vi.fn(), batch: vi.fn() }));
 vi.mock('../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: mocks.batch }));
-vi.mock('../github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
 vi.mock('../ci/main-runs.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../ci/main-runs.js')>()), resolveCiHead: mocks.resolveCiHead,
 }));
@@ -15,9 +14,7 @@ vi.mock('../tracker-utils.js', async (importOriginal) => ({
 }));
 
 import { PREVIEW_RETRY_MS, previewPrFacts, resetPrFactsPreviewForTests } from '../cloister/pr-facts-preview.js';
-import { listUnresolvedThreadCounts, noteReviewThreadEvent, resetUnresolvedThreadsForTests, UNRESOLVED_THREADS_MAX_AGE_MS } from '../cloister/unresolved-threads.js';
 import { setGitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
-import { NetworkPausedError } from '../network/network-call.js';
 import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun, resetWebhookKnownFactsForTests } from '../webhook-known-facts.js';
 
 const SHA = 'a'.repeat(40);
@@ -28,8 +25,8 @@ let withdraw: () => void;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  for (const mock of [mocks.runGh, mocks.resolveCiHead, mocks.getPrFacts, mocks.batch, refresh, readChecks]) mock.mockReset();
-  for (const reset of [resetPrFactsPreviewForTests, resetUnresolvedThreadsForTests, resetWebhookKnownFactsForTests]) reset();
+  for (const mock of [mocks.resolveCiHead, mocks.getPrFacts, mocks.batch, refresh, readChecks]) mock.mockReset();
+  for (const reset of [resetPrFactsPreviewForTests, resetWebhookKnownFactsForTests]) reset();
   pr = {
     key: { host: 'github.com', repository: 'O/Repo', number: 7 }, state: 'open', isDraft: false, title: 'PR', headBranch: 'feature/pan-7', fromFork: false,
     headSha: SHA, baseBranch: 'main', mergeable: true, reviewDecision: null, checks: 'pending', checksRead: true, checkRows: [], updatedAt: '2026-12-25T00:00:00Z',
@@ -93,26 +90,6 @@ describe('webhook facts', () => {
     readChecks.mockClear();
     expect(await otherTestChecksRun('O/Repo', 7, 'b'.repeat(40))).toBe(false);
     expect(readChecks).not.toHaveBeenCalled();
-  });
-});
-
-describe('unresolved threads', () => {
-  const threads = (...open: boolean[]) => ({ stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [{ number: 7, reviewThreads: { nodes: open.map((isOpen) => ({ isResolved: !isOpen })) } }] } } } }) });
-  const read = () => listUnresolvedThreadCounts('O/Repo', '/w');
-
-  it('are read again after a review event, and a lost answer keeps the last counts', async () => {
-    mocks.runGh.mockResolvedValue(threads(true, true));
-    for (let look = 0; look < 80; look += 1) {
-      expect((await read()).get(7)).toBe(2);
-      await vi.advanceTimersByTimeAsync(15_000);
-    }
-    expect(mocks.runGh).toHaveBeenCalledTimes(1);
-    noteReviewThreadEvent('o/repo');
-    mocks.runGh.mockResolvedValue(threads(true));
-    expect((await read()).get(7)).toBe(1);
-    mocks.runGh.mockRejectedValue(new NetworkPausedError('api.github.com', 'offline', Date.now()));
-    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_MAX_AGE_MS);
-    expect((await read()).get(7)).toBe(1);
   });
 });
 

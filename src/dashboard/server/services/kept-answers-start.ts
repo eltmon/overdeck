@@ -5,6 +5,8 @@
  */
 import { keepMissingWorkflows } from '../../../lib/ci/project-ci-github.js';
 import { KeptAnswers } from '../../../lib/kept-answers.js';
+import { keepThreadCounts } from '../../../lib/cloister/unresolved-threads.js';
+import { keepSubstrateIssues } from '../../../lib/flywheel/substrate-issues.js';
 import { keepPullRequestAnswers } from '../../../lib/cloister/pr-facts-preview.js';
 import { keepFinishedPullRequests } from '../../../lib/overdeck/pr-listing-local.js';
 import { keepMembershipAnswers, type MembershipRepository } from '../../../lib/pipeline-membership-local.js';
@@ -35,6 +37,9 @@ export function startKeptAnswers(options: { isPeerDashboard: boolean }): void {
   const pullRequests = new KeptAnswers<unknown>('pull-requests');
   keepPullRequestAnswers(pullRequests);
   keepFinishedPullRequests(pullRequests);
+  const pages = new KeptAnswers<unknown>('pages');
+  keepThreadCounts(pages);
+  keepSubstrateIssues(pages);
 }
 
 /** For the CI refill, which is told when it starts. */

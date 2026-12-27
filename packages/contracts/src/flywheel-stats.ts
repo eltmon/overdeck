@@ -61,6 +61,8 @@ export type FlywheelSubstrateBugRow = typeof FlywheelSubstrateBugRow.Type
 export const FlywheelStats = Schema.Struct({
   window: FlywheelStatsWindow,
   generatedAt: Schema.String,
+  /** When GitHub last said which tickets there are (PAN-7600). */
+  issuesAt: Schema.optional(Schema.String),
   criteria: Schema.Struct({
     c1_bugRate: FlywheelBugRateCriterion,
     c2_p0Bugs: FlywheelP0Criterion,
