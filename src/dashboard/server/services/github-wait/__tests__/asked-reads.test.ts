@@ -15,7 +15,7 @@ import { SimulatedGitHub } from '../../../../../lib/github-state/__tests__/simul
 import { InterestSet } from '../../../../../lib/github-state/interest.js';
 import { TRIGGER_SPACING_MS, type GitHubStateReaderDeps } from '../../../../../lib/github-state/reader.js';
 import { resetBreakersForTests } from '../../../../../lib/network/breaker.js';
-import { isDeliberate, resetNetworkCallsForTests, withNetworkLane } from '../../../../../lib/network/network-call.js';
+import { asAsked, isDeliberate, resetNetworkCallsForTests, withNetworkLane } from '../../../../../lib/network/network-call.js';
 import { addToWireTally } from '../../../../../lib/network/wire-count.js';
 import { makeGitHubStateRouteLayer } from '../../../routes/github-state.js';
 import type { GitHubStateSource } from '../sources.js';
@@ -141,6 +141,27 @@ describe('what an agent asks for, with every place of the budget used (PAN-7552)
     expect(world.store.checksFreshness('o/r', 'sha-7')?.complete).toBe(true);
     expect(marks.length).toBeGreaterThan(1);
     expect(marks).not.toContain(true);
+  });
+
+  it('a start has the same looks with and without a waiting agent (PAN-7570)', async () => {
+    const lookedAt: Array<[number, number, string[]]> = [];
+    for (const waits of [false, true]) {
+      sent = [];
+      budget = new GitHubBudget({ startedAt: Date.now(), enforced: true, log: () => undefined });
+      setGitHubBudgetDoor(budget);
+      start({ interest: async () => new Set([7, 8]) });
+      const release = waits ? asAsked(() => source.holdInterest('pr:github.com/o/r#7')) : () => undefined;
+      await pass(SECOND);
+      void world.reader.refresh('o/r');
+      await pass(TRIGGER_SPACING_MS);
+      release();
+      const { automatic, deliberate } = budget.report();
+      lookedAt.push([automatic, deliberate, sent]);
+      world.stop();
+    }
+    expect(lookedAt[0]![2]).toEqual(['pulse', 'checks', 'pulse']);
+    expect(lookedAt[0]).toEqual([3, 0, lookedAt[0]![2]]);
+    expect(lookedAt[1]).toEqual(lookedAt[0]);
   });
 
   it('what a wait needs after its first read, until the wait ends (PAN-7557)', async () => {
