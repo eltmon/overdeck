@@ -5,7 +5,8 @@
  * every `dashboard` effect itself, and records `run` effects too when no handler is registered, so an
  * event is never nacked for lack of a handler (D-9). A handler's optional `install(view)` supplies the
  * per-installation capabilities and project; without one every command is a `dashboard` command
- * (D-8). PAN-6147 registers the Linear handler here before boot starts the intake.
+ * (D-8). An optional `recorded` hears about each `dashboard` effect the intake stored (PAN-6601 D-4).
+ * PAN-6147 registers the Linear handler here before boot starts the intake.
  */
 import type { DelegationCapabilities, DelegationEffect, DelegationProvider, IntegrationInstallView } from '@overdeck/contracts';
 import type { IntegrationTokens } from './integration-tokens.js';
@@ -35,6 +36,12 @@ export interface IntegrationHandler {
   readonly provider: DelegationProvider;
   /** Per-installation opt-ins and project (D-8). May be async (PAN-6147 D-16). Absent → { capabilities: {}, project: null }. */
   install?(view: IntegrationInstallView): IntegrationInstallOptions | Promise<IntegrationInstallOptions>;
+  /**
+   * Called once after the intake recorded a `dashboard` effect of this provider (PAN-6601 D-4), so a
+   * provider can say that nothing ran. It must not wait for anything: the intake takes one event at
+   * a time, and it acks whatever happens here.
+   */
+  recorded?(effect: Extract<DelegationEffect, { kind: 'dashboard' }>, context: IntegrationHandlerContext): void;
   /** Called only for `run` effects (D-9). The intake records `dashboard` effects itself. */
   handle(effect: Extract<DelegationEffect, { kind: 'run' }>, context: IntegrationHandlerContext): Promise<IntegrationHandlerOutcome>;
 }

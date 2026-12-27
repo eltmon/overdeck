@@ -69,19 +69,32 @@ describe('AppearanceSection', () => {
       const specimen = within(card).getByTestId(`theme-specimen-${id}`);
       expect(specimen).toHaveAttribute('data-theme', id);
       expect(within(specimen).getByTestId(`theme-specimen-header-${id}`)).toHaveClass('bg-chrome', 'border-chrome-border');
+      expect(specimen).toHaveAttribute('aria-hidden', 'true');
+      expect(within(specimen).getByText('New')).toHaveClass('bg-primary', 'text-primary-foreground');
       expect(within(specimen).getByText('Selected')).toHaveClass('selected-row');
     }
   });
 
-  it.each(DESIGN_LANGUAGE_IDS)('saves and applies %s without a reload', async (id) => {
-    const user = userEvent.setup();
-    renderSection(DEFAULT_UI_PREFERENCES);
-    await user.click(screen.getByTestId(`theme-card-${id}`));
+  describe.each(['light', 'dark'] as const)('in %s mode', (mode) => {
+    beforeEach(() => {
+      const wasDark = document.documentElement.classList.contains('dark');
+      document.documentElement.classList.toggle('dark', mode === 'dark');
+      return () => { document.documentElement.classList.toggle('dark', wasDark); };
+    });
 
-    await waitFor(() => expect(document.documentElement.dataset.theme).toBe(id));
-    const puts = fetchControl.fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'PUT');
-    expect(puts.map(([url, init]) => [url, JSON.parse(String((init as RequestInit).body))])).toEqual([['/api/settings/design-language', { theme: id }]]);
-    expect(screen.getByTestId(`theme-card-${id}`)).toHaveAttribute('aria-pressed', 'true');
+    it.each(DESIGN_LANGUAGE_IDS)('saves and applies the %s preview without changing mode', async (id) => {
+      const user = userEvent.setup();
+      renderSection(DEFAULT_UI_PREFERENCES);
+      const card = screen.getByTestId(`theme-card-${id}`);
+      await user.click(within(card).getByTestId(`theme-specimen-${id}`));
+
+      await waitFor(() => expect(localStorage.getItem('overdeck.ui.designLanguage')).toBe(id));
+      expect(document.documentElement.dataset.theme).toBe(id);
+      expect(document.documentElement.classList.contains('dark')).toBe(mode === 'dark');
+      const puts = fetchControl.fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'PUT');
+      expect(puts.map(([url, init]) => [url, JSON.parse(String((init as RequestInit).body))])).toEqual([['/api/settings/design-language', { theme: id }]]);
+      expect(card).toHaveAttribute('aria-pressed', 'true');
+    });
   });
 
   it('shows an error and keeps the previous theme when the save fails', async () => {
@@ -122,9 +135,9 @@ describe('AppearanceSection', () => {
     useDesignLanguage.setState({ designLanguage: 'broadsheet' });
     renderSection(DEFAULT_UI_PREFERENCES);
 
-    expect(screen.getByTestId('theme-card-broadsheet').className).toContain('border-foreground/40');
+    expect(screen.getByTestId('theme-card-broadsheet').className).toContain('border-primary');
     expect(screen.getByTestId('theme-card-broadsheet').className).toContain('bg-muted');
-    expect(screen.getByTestId('theme-card-ledger').className).not.toContain('border-foreground/40');
+    expect(screen.getByTestId('theme-card-ledger').className).not.toContain('border-primary');
   });
 
   it('renders and toggles the Ready to Merge shimmer switch unchanged', async () => {

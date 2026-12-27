@@ -1,0 +1,154 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7678: With more than about 150 projects some never get their regular refresh",
+    "updated": "2026-12-27T23:07:19.811Z"
+  },
+  "plan": {
+    "id": "pan-7678",
+    "title": "With more than about 150 projects some never get their regular refresh",
+    "status": "running",
+    "uid": "2651ce2e-34f8-4655-8167-82da67761208",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T23:20:00Z",
+    "updated": "2026-12-27T23:07:19.811Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7678",
+        "label": "PAN-7678",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7677",
+        "label": "PAN-7677, the parent",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "performance",
+      "many-projects"
+    ],
+    "narratives": {
+      "Problem": "The periodic refresh starts again at the head of the project list every 5 minutes and cancels what is left, so from about the 150th project on, projects never get a turn this way.",
+      "Proposal": "One rotation without rounds: each step, at least 2 seconds after the last, gives the project that has waited longest its turn, goes on where it stopped after a restart, and lets events go first.",
+      "NonGoals": "- No priorities or kinds of projects (open, starred, quiet): that is PAN-7680.\n- No gather is skipped because a project is quiet: that is PAN-7681.\n- The warm-up after a start (resource-warm-up.ts) keeps its order and its content.\n- The upper limit of one periodic gather per 2 seconds is not raised, and no periodic gather runs in the first 5 minutes after a start.\n- MEMBERSHIP_REFRESH_REASONS and membershipRefreshForProject do not change.\n- No setting, no flag, no new stored file or table, no change on a page."
+    },
+    "autoDecisions": [
+      {
+        "summary": "\"A restart\" in the issue means a restart of the dashboard process; the order goes on from the kept time of each project's last good scan.",
+        "rationale": "PRD D-4. The parent's advice says no reset on restart, and that time is already stored."
+      },
+      {
+        "summary": "With more than 150 projects a round takes longer than 5 minutes (N x 2 s, about 17 minutes for 500).",
+        "rationale": "PRD D-2. The issue asks for today's upper limit for the load."
+      },
+      {
+        "summary": "An event refresh does not count as the project's regular turn.",
+        "rationale": "PRD D-5. Otherwise a busy project would never get the periodic read of its pipeline data."
+      },
+      {
+        "summary": "One item for code, tests and docs.",
+        "rationale": "Under 300 changed lines, and the parts cannot be reverted separately."
+      }
+    ],
+    "items": [
+      {
+        "id": "rotation",
+        "title": "One rotation gives every project its regular refresh, the longest waiting first",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T23:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7678",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "tests/unit/dashboard/project-resource-refresh-queue-stagger.test.ts",
+            "tests/unit/dashboard/project-resource-convergence.test.ts",
+            "tests/unit/dashboard/project-resource-refresh-queue.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7678.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/project-resource-convergence.test.ts tests/unit/dashboard/project-resource-refresh-queue.test.ts tests/unit/dashboard/server/services/resource-warm-up.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "project-resource-convergence.test.ts, project-resource-refresh-queue.test.ts and resource-warm-up.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "acJustification": "One item, because its parts cannot be reverted separately; the six criteria are the six separate behaviors of the rotation."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7678.md: replace the cancelled rounds in project-resource-refresh-queue.ts with one rotation, and change its tests and the two docs with it."
+        },
+        "items": [
+          {
+            "id": "rotation.ac1",
+            "title": "Given 500 registered projects and a simulated clock, when the periodic refresh runs for one round (500 steps), then each project gets exactly one turn before any project gets a second, and two turns are never less than 2 seconds apart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rotation.ac2",
+            "title": "Given 10 registered projects, when the dashboard has started, then no periodic turn is given in the first 5 minutes, and after that each project receives one turn per 5 minutes, spread over that time and not in a burst",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rotation.ac3",
+            "title": "Given 500 projects, when one more is registered in the middle of a round, then it receives the next turn, without a restart, and after that waits for a whole round",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rotation.ac4",
+            "title": "Given 500 projects of which 100 had their turn, when the process restarts with the kept times of the last scans, then the next 400 turns go to the other 400 projects; the default source of those times is the kept issue list (resource-kept-list.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rotation.ac5",
+            "title": "Given gathers that take longer than the step, when an event for a project arrives, then that project is refreshed before the waiting periodic project, no batch contains more than one project that is there only for the periodic refresh, and the event does not use up the project's regular turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rotation.ac6",
+            "title": "Given projects.yaml cannot be read at one step, when that step runs, then it logs one warning, nothing is thrown out of the timer, and the rotation gives turns again 5 minutes later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7678-with-more-than-about-150-projects-some-never-get-their-regular-refresh.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

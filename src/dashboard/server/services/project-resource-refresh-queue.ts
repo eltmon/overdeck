@@ -4,6 +4,7 @@ import { membershipFallbackMs } from '../../../lib/overdeck/pr-freshness.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
 import { membershipSnapshotAgeMs } from './pipeline-membership.js';
 import { refreshResourceAllocatedProjects } from './resource-discovery.js';
+import { keptProjectList } from './resource-kept-list.js';
 
 export const PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS = 1_000;
 export const PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS = 5 * 60_000;
@@ -27,24 +28,11 @@ export interface ProjectResourceRefreshQueueDeps {
   now?: () => number;
 }
 
-/** A staggered enqueue in flight (PAN-4264). */
-export interface ProjectResourceRefreshStagger {
-  /** Resolves once every project was enqueued, or the stagger was cancelled. */
-  done: Promise<void>;
-  /** Drop the projects not yet enqueued. */
-  cancel(): void;
-}
-
 export interface ProjectResourceRefreshQueue {
   enqueueProject(project: ProjectConfig, reason: string): void;
   enqueueProjects(projects: ProjectConfig[], reason: string): void;
-  /**
-   * PAN-4264: enqueue project `i` at `i * spacing`, spacing =
-   * max(debounce + 1 s, floor(windowMs / projects.length)). The spacing stays
-   * above the debounce, so staggered projects refresh as separate batches
-   * instead of one burst of GitHub calls.
-   */
-  enqueueProjectsStaggered(projects: ProjectConfig[], reason: string, windowMs: number): ProjectResourceRefreshStagger;
+  /** True while a project that waits for its batch carries `reason`. */
+  hasPending(reason: string): boolean;
   whenIdle(): Promise<void>;
   getState(): ProjectResourceRefreshQueueState;
   stop(): void;
@@ -68,6 +56,12 @@ export function createProjectResourceRefreshQueue(
 
   const isIdle = () => !running && timer === null && pending.size === 0;
 
+  /** An event waits for no periodic refresh of another project (PAN-7678). */
+  const onlyPeriodic = (project: ProjectConfig): number => {
+    const projectReasons = reasons.get(project.path);
+    return projectReasons?.size === 1 && projectReasons.has('periodic-convergence') ? 1 : 0;
+  };
+
   const resolveIdleWaiters = () => {
     if (!isIdle()) return;
     for (const resolve of idleWaiters) resolve();
@@ -80,7 +74,7 @@ export function createProjectResourceRefreshQueue(
     running = true;
     try {
       while (!stopped && pending.size > 0) {
-        const projects = [...pending.values()];
+        const projects = [...pending.values()].sort((a, b) => onlyPeriodic(a) - onlyPeriodic(b));
         const reasonsByProjectPath = new Map<string, ReadonlySet<string>>();
         for (const project of projects) {
           reasonsByProjectPath.set(project.path, new Set(reasons.get(project.path) ?? []));
@@ -121,53 +115,14 @@ export function createProjectResourceRefreshQueue(
     schedule();
   };
 
-  const staggers = new Set<ProjectResourceRefreshStagger>();
-
-  const enqueueProjectsStaggered = (
-    projects: ProjectConfig[],
-    reason: string,
-    windowMs: number,
-  ): ProjectResourceRefreshStagger => {
-    const spacing = Math.max(debounceMs + 1_000, Math.floor(windowMs / Math.max(projects.length, 1)));
-    const timers = new Set<ReturnType<typeof setTimeout>>();
-    let resolveDone: () => void = () => undefined;
-    const done = new Promise<void>((resolve) => {
-      resolveDone = resolve;
-    });
-    let remaining = projects.length;
-    const stagger: ProjectResourceRefreshStagger = {
-      done,
-      cancel() {
-        for (const timer of timers) clearTimeout(timer);
-        timers.clear();
-        staggers.delete(stagger);
-        resolveDone();
-      },
-    };
-    if (stopped || remaining === 0) {
-      resolveDone();
-      return stagger;
-    }
-    staggers.add(stagger);
-    projects.forEach((project, index) => {
-      const timer = setTimeout(() => {
-        timers.delete(timer);
-        enqueueProject(project, reason);
-        remaining -= 1;
-        if (remaining === 0) stagger.cancel();
-      }, index * spacing);
-      timer.unref?.();
-      timers.add(timer);
-    });
-    return stagger;
-  };
-
   return {
     enqueueProject,
     enqueueProjects(projects, reason) {
       for (const project of projects) enqueueProject(project, reason);
     },
-    enqueueProjectsStaggered,
+    hasPending(reason) {
+      return [...reasons.values()].some((projectReasons) => projectReasons.has(reason));
+    },
     whenIdle() {
       if (isIdle()) return Promise.resolve();
       return new Promise<void>((resolve) => idleWaiters.add(resolve));
@@ -184,7 +139,6 @@ export function createProjectResourceRefreshQueue(
     },
     stop() {
       stopped = true;
-      for (const stagger of [...staggers]) stagger.cancel();
       if (timer) clearTimeout(timer);
       timer = null;
       pending.clear();
@@ -260,31 +214,65 @@ export function stopProjectResourceRefreshQueue(): void {
   projectResourceRefreshQueue.stop();
 }
 
-/** PAN-4264: each convergence tick spreads its projects over this window. */
-export const PROJECT_RESOURCE_CONVERGENCE_STAGGER_WINDOW_MS = 4 * 60_000;
-
 /**
- * Every 5 minutes, enqueue every project for a periodic convergence refresh,
- * staggered over 4 minutes (PAN-4264). A new tick cancels the previous tick's
- * pending enqueues: with the spacing floor, a large project list can
- * outlast the interval.
+ * PAN-7678: one rotation gives every project its periodic refresh. Each step reads the project list
+ * anew and gives one project its turn: first those without a turn in this process, the oldest or no
+ * last good scan first, then the one whose turn is longest ago. A step is 5 minutes / projects, at
+ * least the debounce + 1 s, so with many projects a round gets longer. An event refresh is not a
+ * turn. At most one periodic turn waits in the queue. The first turn comes 5 minutes after the start.
  */
 export function startProjectResourceConvergence(
-  queue: Pick<ProjectResourceRefreshQueue, 'enqueueProjectsStaggered'> = projectResourceRefreshQueue,
+  queue: Pick<ProjectResourceRefreshQueue, 'enqueueProject' | 'hasPending'> = projectResourceRefreshQueue,
   listProjects: () => ProjectConfig[] = () => listProjectsSync().map((entry) => entry.config),
+  lastScanAt: (projectPath: string) => string | null = (path) => keptProjectList(path)?.at ?? null,
 ): () => void {
-  let stagger: ProjectResourceRefreshStagger | null = null;
-  const timer = setInterval(() => {
-    stagger?.cancel();
-    stagger = queue.enqueueProjectsStaggered(
-      listProjects(),
-      'periodic-convergence',
-      PROJECT_RESOURCE_CONVERGENCE_STAGGER_WINDOW_MS,
-    );
-  }, PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS);
-  timer.unref?.();
-  return () => {
-    clearInterval(timer);
-    stagger?.cancel();
+  const shortestStepMs = PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS + 1_000;
+  /** In the order of the last turns, not by clock times: the clock can be set back. */
+  const turns = new Set<string>();
+  let timer: ReturnType<typeof setTimeout>;
+
+  const longestWaiting = (projects: ProjectConfig[]): ProjectConfig => {
+    const waiting = projects.filter((project) => !turns.has(project.path));
+    if (waiting.length > 0) {
+      // ISO times sort as text; no time sorts first; equal times keep the list order.
+      return waiting
+        .map((project) => ({ project, at: lastScanAt(project.path) ?? '' }))
+        .reduce((oldest, next) => (next.at < oldest.at ? next : oldest))
+        .project;
+    }
+    const byPath = new Map(projects.map((project) => [project.path, project]));
+    for (const path of turns) {
+      const project = byPath.get(path);
+      if (project) return project;
+    }
+    return projects[0]!;
   };
+
+  /** Gives at most one turn and returns the time until the next step. */
+  const step = (): number => {
+    let projects: ProjectConfig[];
+    try {
+      projects = listProjects();
+    } catch (error) {
+      console.warn(
+        '[project-resource-refresh] could not read the project list:',
+        error instanceof Error ? error.message : String(error),
+      );
+      return PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS;
+    }
+    if (projects.length === 0) return PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS;
+    if (queue.hasPending('periodic-convergence')) return shortestStepMs;
+    const project = longestWaiting(projects);
+    turns.delete(project.path);
+    turns.add(project.path);
+    queue.enqueueProject(project, 'periodic-convergence');
+    return Math.max(shortestStepMs, Math.ceil(PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS / projects.length));
+  };
+
+  const schedule = (delayMs: number): void => {
+    timer = setTimeout(() => schedule(step()), delayMs);
+    timer.unref?.();
+  };
+  schedule(PROJECT_RESOURCE_CONVERGENCE_INTERVAL_MS);
+  return () => clearTimeout(timer);
 }

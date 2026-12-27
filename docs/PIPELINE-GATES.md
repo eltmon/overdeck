@@ -4144,7 +4144,7 @@ failures, and the closed-issue reaper treats the issue as not closed.
 
 - A project with no resolvable tracker (no `tracker`, `rally_project`, `github_repo`, `issue_prefix` or `gitlab_repo`) is skipped by every membership refresh, logged once per `projects.yaml` mtime, and listed by `pan doctor` as a warn row.
 - A minted App installation token is reused until 5 minutes before it expires.
-- After a start the gathers wait for the first pulse, at most 10 seconds; then the projects with live agents are gathered together and the others one at a time (PAN-7442). Periodic convergence is staggered over 4 minutes, one project per refresh batch; the first CI refill runs at boot + 2 minutes.
+- After a start the gathers wait for the first pulse, at most 10 seconds; then the projects with live agents are gathered together and the others one at a time (PAN-7442). Periodic convergence is one rotation (PAN-7678): one project per step, the longest waiting first (after a start, the one with the oldest last good scan). The step is 5 minutes divided by the number of projects and at least 2 seconds, so a round takes 5 minutes up to 150 projects and about 17 minutes with 500; an event goes first; the first CI refill runs at boot + 2 minutes.
 - The close-out merged-PR lookup (`isSquashMergedViaPr`) runs through `runGh` instead of a raw unmetered exec, and a "not merged" answer for a `(project, branch, tip SHA)` is cached for one hour so the deacon's 60-second closed-issue reaper does not re-ask GitHub every tick for a still-unmerged branch (PAN-4291).
 - The closed-issue reaper's passive scans (workspace dirs, `agent-<issue>` state dirs, leaked `_devnet` networks) skip an issue whose residue the same deacon process reaped in the last 6 hours (`REAPED_RESIDUE_RECHECK_MS`). Reaping keeps the `agent-<issue>` directory, so without this every closed issue was re-checked against GitHub forever; 400+ of them spent the whole App REST quota. The running-agent loops still check every tick (PAN-5001).
 - The `agent-<issue>` scan first checks for local residue (sessions, workspace folder, Docker objects, feature branches, prunable agent-state entries) from one per-pass snapshot. It skips an issue with none without a tracker read or merge check. In the patrol, Docker teardown runs only when the snapshot shows the stack (or volumes of a proven-merged issue), and a reap that did nothing logs nothing (PAN-6066).
@@ -5777,10 +5777,10 @@ otherwise be (D-14): synthetic data never supports an effectiveness claim.
 
 **Limitations.** The pilot runs on synthetic fixtures only; it draws no
 conclusion from real trial data and starts no real 20-issue trial (that is
-future work, outside this harness). Slack has only the connect Worker intake
-and the shared `decodeDelegation`/`readSlackEvent` contract on this head — no
-machine-side handler exists yet, so the `channels` slice's
-`slack-machine-handler` check is reported `pending`, never claimed passed.
+future work, outside this harness). The `channels` slice covers the shared
+`decodeDelegation`/`readSlackEvent` contract and does not run the machine-side
+Slack handler (PAN-6601, `factory-slack.ts`), so its `slack-machine-handler`
+check is reported `pending`, never claimed passed.
 Rally's shared delegation contract accepts only a dashless `FormattedID`
 (for example `US100`); the `rally` slice asks the real `rallyPipelineReady`,
 and its `dashless-ids` check passes since

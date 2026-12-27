@@ -174,7 +174,8 @@ export function currentGitHubMirror(): GitHubMirrorPort | null {
   return mirror;
 }
 
-const defaultProjects: GitHubProjectLookups = {
+/** The lookups over projects.yaml and GITHUB_REPOS; the Slack handler maps issue links with them too. */
+export const githubProjectLookups: GitHubProjectLookups = {
   repos: parseGitHubRepos,
   trackerOf: resolveTrackerType,
   repoOf: (issueId) => {
@@ -197,7 +198,7 @@ function defaultDeps(): GitHubDelegationDeps {
     permissionOf: repoPermission,
     ledger: currentIntegrationLedger,
     store: currentGitHubDelegations,
-    projects: defaultProjects,
+    projects: githubProjectLookups,
     runningAgent: runningAgentOf,
     pendingQuestions: pendingQuestionsOf,
     answerQuestion: answerQuestionAsOperator,
