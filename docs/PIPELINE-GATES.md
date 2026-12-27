@@ -5131,7 +5131,8 @@ running is skipped and logged, never stacked.
       names the pull request.
     - **Requests.** For an issue with one repository on GitHub, one live
       question serves the holds, the merge and the labels read again, and the
-      gate. A last look comes right before the clean-up; when it finds a
+      gate. A last look comes right before the clean-up and reads the labels
+      live, so an issue parked meanwhile is left alone; when it finds a
       change, the pass logs it and looks again 30 minutes later. One write
       closes the issue (PAN-7465; "What a close-out asks GitHub" in
       [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)).

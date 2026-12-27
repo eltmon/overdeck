@@ -107,16 +107,21 @@ async function closeInOneWrite(
   ctx: LifecycleContext, github: NonNullable<LifecycleContext['github']>,
   { value: issue }: Known<CloseOutFacts['issue']>, { value: label }: Known<CloseOutFacts['closedOutLabel']>, comment?: string,
 ): Promise<StepResult[]> {
-  const addLabel = label ?? await createClosedOutLabel(github);
-  const { closeError, labelError } = await writeCloseOut({
+  // A label that is there already is not written, so a refused close does not take it away.
+  const labelled = issue.labels.some(({ name }) => name.toLowerCase() === CLOSED_OUT_LABEL);
+  const addLabel = labelled ? undefined : label ?? await createClosedOutLabel(github);
+  const { closeError, labelError, commentError } = await writeCloseOut({
     issueNodeId: issue.nodeId, ...(issue.closed ? { closed: true } : comment ? { comment } : {}), ...(addLabel === undefined ? {} : { addLabel }),
     removeLabels: issue.labels.filter(({ name }) => CLOSE_OUT_LABELS_TO_REMOVE.includes(name)).map(({ id }) => id),
   });
   if (closeError !== null) return [stepFailed('close-issue:transition', `GitHub issue close failed: ${closeError}`)];
   await markWorkAgentStoppedForIssue(ctx.issueId);
-  const refused = labelError ?? (addLabel === undefined ? `the label '${CLOSED_OUT_LABEL}' could not be created` : null);
+  const refused = labelError ?? (addLabel === undefined && !labelled ? `the label '${CLOSED_OUT_LABEL}' could not be created` : null);
   return [
-    stepOk('close-issue:transition', [`Closed GitHub issue #${github.number} on ${github.owner}/${github.repo}`]),
+    stepOk('close-issue:transition', [
+      `Closed GitHub issue #${github.number} on ${github.owner}/${github.repo}`,
+      ...(commentError === null ? [] : [`GitHub refused the comment with the Definition of Done: ${commentError}`]),
+    ]),
     stepSkipped('close-issue:close-pr', ['No open PR found for branch']),
     refused === null ? stepOk('close-issue:label', [`Applied '${CLOSED_OUT_LABEL}' label on GitHub`]) : stepSkipped('close-issue:label', [`Label management failed (non-fatal): ${refused}`]),
   ];

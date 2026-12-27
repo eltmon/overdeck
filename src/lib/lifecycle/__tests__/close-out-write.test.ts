@@ -48,10 +48,28 @@ const now = () => ({ ...issue, labels: [...issue.labels].sort(), comments: issue
 
 describe('writeCloseOut (PAN-7465)', () => {
   it('comments, closes and sets the labels in one request, in this order', async () => {
-    expect(await writeCloseOut(WRITE, deps)).toEqual({ closeError: null, labelError: null });
+    expect(await writeCloseOut(WRITE, deps)).toEqual({ closeError: null, labelError: null, commentError: null });
     expect(sent).toEqual([['comment', 'close', 'add', 'remove']]);
     expect(now()).toEqual(done);
     expect(asked).toBe(0);
+  });
+
+  it('tries a refused comment once more, and says so when the closed issue stays without it', async () => {
+    refuses = { comment: 'Something went wrong' };
+    expect(await writeCloseOut(WRITE, deps)).toEqual({ closeError: null, labelError: null, commentError: 'Something went wrong' });
+    expect(sent).toEqual([['comment', 'close', 'add', 'remove'], ['comment']]);
+    expect(now()).toEqual({ ...done, comments: 1 });
+  });
+
+  it('writes a comment that was refused only the first time', async () => {
+    refuses = { comment: 'Something went wrong' };
+    const send: CloseOutWriteDeps['send'] = async (mutation, variables) => {
+      const answer = await deps.send(mutation, variables);
+      refuses = {};
+      return answer;
+    };
+    expect(await writeCloseOut(WRITE, { ...deps, send })).toEqual({ closeError: null, labelError: null, commentError: null });
+    expect(now()).toEqual(done);
   });
 
   it('leaves out what there is nothing of', async () => {
@@ -62,7 +80,7 @@ describe('writeCloseOut (PAN-7465)', () => {
 
   it('a refused close fails, and the issue gets its labels back, so the patrol finds it again', async () => {
     refuses = { close: 'Resource not accessible' };
-    expect(await writeCloseOut(WRITE, deps)).toEqual({ closeError: 'Resource not accessible', labelError: null });
+    expect(await writeCloseOut(WRITE, deps)).toEqual({ closeError: 'Resource not accessible', labelError: null, commentError: null });
     expect(now()).toMatchObject({ state: 'OPEN', labels: ['L-bug', 'L-merged', 'L-verify'] });
     expect(sent).toHaveLength(2);
   });
@@ -75,7 +93,7 @@ describe('writeCloseOut (PAN-7465)', () => {
 
   it.each(['add', 'remove'])('a label that is refused (%s) leaves the issue closed, and is named', async (part) => {
     refuses = { [part]: 'Label does not exist' };
-    expect(await writeCloseOut(WRITE, deps)).toEqual({ closeError: null, labelError: 'Label does not exist' });
+    expect(await writeCloseOut(WRITE, deps)).toEqual({ closeError: null, labelError: 'Label does not exist', commentError: null });
     expect(issue.state).toBe('CLOSED');
     expect(sent).toHaveLength(1);
   });
@@ -86,7 +104,7 @@ describe('writeCloseOut (PAN-7465)', () => {
     ['only the comment and the close arrived', 2, [['comment', 'close', 'add', 'remove'], ['add', 'remove']]],
   ])('after a lost connection where %s, there is one comment and the issue is closed', async (_, after, requests) => {
     lost = { at: 1, after };
-    expect(await writeCloseOut(WRITE, deps)).toEqual({ closeError: null, labelError: null });
+    expect(await writeCloseOut(WRITE, deps)).toEqual({ closeError: null, labelError: null, commentError: null });
     expect(sent).toEqual(requests);
     expect(asked).toBe(1);
     expect(now()).toEqual(done);

@@ -134,6 +134,14 @@ describe('the requests of a close-out (PAN-7465)', () => {
     expect(hub.issue).toMatchObject({ closedAt: '2026-12-26T12:00:00Z', comments: [], labels: ['performance', 'closed-out'] });
   }, 60_000);
 
+  it('leave a label closed-out alone that an open issue has already', async () => {
+    const hub = await addIssue(7);
+    hub.issue.labels.push('closed-out');
+    expect((await close(7)).success).toBe(true);
+    // The made-up GitHub would hold a label twice that is added again.
+    expect(hub.issue).toMatchObject({ state: 'CLOSED', labels: ['performance', 'closed-out'] });
+  }, 60_000);
+
   it('is one when the issue was closed out before', async () => {
     const hub = await addIssue(7);
     await close(7);
@@ -201,6 +209,8 @@ describe('a change while the gate reads (PAN-7465)', () => {
   it.each<[string, (hub: Hub) => void, string]>([
     ['a pull request is opened', (hub) => { hub.prs.push({ number: 200, branch: 'feature/web-7', state: 'OPEN', head: 'e'.repeat(40) }); }, '#200'],
     ['the branch gets a new commit', (hub) => { hub.branches['feature/web-7'] = 'e'.repeat(40); }, 'feature/web-7'],
+    ['the issue is parked', (hub) => { hub.issue.labels.push('parked'); }, 'WEB-7 was parked'],
+    ['the issue goes back to work', (hub) => { hub.issue.labels = hub.issue.labels.filter((label) => label !== 'verifying-on-main'); }, 'lost the label verifying-on-main'],
     ['a new branch is pushed', (hub) => { hub.branches['feature/web-7-more'] = 'e'.repeat(40); }, 'feature/web-7-more'],
     ['GitHub does not answer the last look', (hub) => { hub.fails.add('LastLook'); }, ''],
   ])('stops everything when %s', async (_, change, said) => {
@@ -212,7 +222,8 @@ describe('a change while the gate reads (PAN-7465)', () => {
     expect(stop?.error).toContain('Stopped before any cleanup');
     expect(stop?.error).toContain(said);
     expect(existsSync(worktree(7))).toBe(true);
-    expect(hub.issue).toMatchObject({ state: 'OPEN', comments: [], labels: ['merged', 'verifying-on-main', 'performance'] });
+    expect(hub.issue).toMatchObject({ state: 'OPEN', comments: [] });
+    expect(hub.issue.labels).not.toContain('closed-out');
   }, 60_000);
 
   it('stops everything when a closed issue is reopened', async () => {
@@ -246,7 +257,7 @@ describe('a change while the gate reads (PAN-7465)', () => {
     expect(existsSync(join(worktree(7), 'late.txt'))).toBe(true);
   }, 60_000);
 
-  it.each(['issue', 'b0', 'pushed'])('deletes nothing when GitHub does not answer for %s', async (part) => {
+  it.each(['issue', 'b0', 'pushed', 'closedOut'])('deletes nothing when GitHub does not answer for %s', async (part) => {
     const hub = await addIssue(7);
     hub.fails.add(part);
     const result = await close(7);

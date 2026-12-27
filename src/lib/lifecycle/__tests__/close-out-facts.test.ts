@@ -26,6 +26,8 @@ describe('readCloseOutFacts (PAN-7465)', () => {
     const all = await read(async (query, variables) => {
       asked += 1;
       expect(query).not.toMatch(/mutation/);
+      // The gate judges by the protection of main, whatever the default branch is.
+      expect(query).toContain('main:ref(qualifiedName:"refs/heads/main"){branchProtectionRule');
       expect(variables).toEqual({ owner: 'o', repo: 'r', number: 1, id: 'pan-1' });
       return { data: { repository: repository({ pushed: page([{ name: 'feature/pan-1', target: { oid: 'head-1', associatedPullRequests: page([{ number: 7, state: 'MERGED' }, { number: 8, state: 'OPEN' }]) } }]) }) }, errors: [] };
     });
@@ -85,7 +87,7 @@ describe('readLastLook (PAN-7465)', () => {
   const look = async (now: object, before: object = {}, errors: Array<{ message: string; path?: string[] }> = []) => {
     const known = await facts({ pushed: pushed({ 'feature/pan-1': 'head-1' }), ...before });
     return readLastLook({ github: { owner: 'o', repo: 'r', number: 1 }, issueId: 'PAN-1', branches }, known, async () => ({
-      data: { repository: { issue: { state: 'OPEN' }, b0: page([]), b1: page([]), pushed: pushed({ 'feature/pan-1': 'head-1' }), ...now } }, errors,
+      data: { repository: { issue: { state: 'OPEN', labels: page([{ name: 'merged' }]) }, b0: page([]), b1: page([]), pushed: pushed({ 'feature/pan-1': 'head-1' }), ...now } }, errors,
     }));
   };
   const closed = { issue: { ...repository().issue, state: 'CLOSED' } };
@@ -93,7 +95,7 @@ describe('readLastLook (PAN-7465)', () => {
   it('lets the close-out go on when nothing changed, or a branch went away', async () => {
     expect(await look({})).toBeNull();
     expect(await look({ pushed: page([]) })).toBeNull();
-    expect(await look({ issue: { state: 'CLOSED' } })).toBeNull();
+    expect(await look({ issue: { state: 'CLOSED', labels: page([]) } })).toBeNull();
     // GitHub finds the branches of PAN-12 for PAN-1 as well.
     expect(await look({ pushed: pushed({ 'feature/pan-1': 'head-1', 'feature/pan-12': 'head-9' }) })).toBeNull();
     // One on another branch that was open from the start was judged before.
@@ -106,7 +108,7 @@ describe('readLastLook (PAN-7465)', () => {
   });
 
   it.each<[string, object, object, string]>([
-    ['the issue was reopened', { issue: { state: 'OPEN' } }, closed, 'PAN-1 was reopened'],
+    ['the issue was reopened', { issue: { state: 'OPEN', labels: page([]) } }, closed, 'PAN-1 was reopened'],
     ['a pull request is open', { b1: page([{ number: 9, headRefName: 'strike/pan-1', isCrossRepository: false }]) }, {}, 'pull request #9 on strike/pan-1 is open'],
     ['a branch got new commits', { pushed: pushed({ 'feature/pan-1': 'head-2' }) }, {}, 'the pushed branch feature/pan-1 got new commits'],
     ['a branch appeared', { pushed: pushed({ 'feature/pan-1': 'head-1', 'feature/pan-1-part-2': 'head-3' }) }, {}, 'the pushed branch feature/pan-1-part-2 appeared'],

@@ -38,7 +38,7 @@ export interface CloseOutFacts {
   open: Fact<OpenPullRequestText[]>;
   /** The branches whose name holds the issue id. */
   pushed: Fact<PushedBranch[]>;
-  /** Null: the default branch has no protection that names checks. */
+  /** Null: `main` has no protection that names checks. */
   requiredChecks: Fact<string[] | null>;
   /** The check runs of the merge commits, by commit. */
   checks: ReadonlyMap<string, Fact<CommitCheckRuns>>;
@@ -66,7 +66,7 @@ function closeOutQuery(branches: readonly string[]): string {
     ${onBranches}
     open:pullRequests(states:OPEN,first:100){totalCount nodes{${TEXT}}}
     pushed:refs(refPrefix:"refs/heads/",query:$id,first:100){totalCount nodes{name target{oid ...on Commit{associatedPullRequests(first:10){totalCount nodes{number state}}}}}}
-    main:defaultBranchRef{branchProtectionRule{requiredStatusCheckContexts}}}} ${PULL_REQUEST_FRAGMENT}`;
+    main:ref(qualifiedName:"refs/heads/main"){branchProtectionRule{requiredStatusCheckContexts}}}} ${PULL_REQUEST_FRAGMENT}`;
 }
 
 interface Page<T> { totalCount: number; nodes: Array<T | null> }
@@ -190,11 +190,12 @@ export async function readLastLook(
   ask: AskGitHub = askGitHubAs('lifecycle'),
 ): Promise<string | null> {
   if ('error' in facts.issue || 'error' in facts.pushed) return `the issue or its pushed branches were not known before: ${'error' in facts.issue ? facts.issue.error : (facts.pushed as { error: string }).error}`;
+  if ('error' in facts.closedOutLabel) return `the label closed-out was not known before: ${facts.closedOutLabel.error}`;
   const onBranches = branches.map((branch, index) => `b${index}:pullRequests(headRefName:${JSON.stringify(branch)},first:20,states:OPEN){totalCount nodes{number headRefName isCrossRepository}}`).join(' ');
-  let raw: { issue?: { state: string } | null; pushed?: RawRepository['pushed'] } & Record<string, Page<{ number: number; headRefName: string; isCrossRepository: boolean }> | null | undefined>;
+  let raw: { issue?: { state: string; labels: Page<{ name: string }> } | null; pushed?: RawRepository['pushed'] } & Record<string, Page<{ number: number; headRefName: string; isCrossRepository: boolean }> | null | undefined>;
   try {
     const { data, errors } = await ask(
-      `query LastLook($owner:String!,$repo:String!,$number:Int!,$id:String!){rateLimit{cost remaining limit resetAt} repository(owner:$owner,name:$repo){issue(number:$number){state} ${onBranches} pushed:refs(refPrefix:"refs/heads/",query:$id,first:100){totalCount nodes{name target{oid}}}}}`,
+      `query LastLook($owner:String!,$repo:String!,$number:Int!,$id:String!){rateLimit{cost remaining limit resetAt} repository(owner:$owner,name:$repo){issue(number:$number){state labels(first:100){totalCount nodes{name}}} ${onBranches} pushed:refs(refPrefix:"refs/heads/",query:$id,first:100){totalCount nodes{name target{oid}}}}}`,
       { owner: github.owner, repo: github.repo, number: github.number, id: issueId.toLowerCase() },
     );
     const repository = (data as { repository?: typeof raw | null }).repository;
@@ -205,8 +206,14 @@ export async function readLastLook(
   }
 
   const { issue, pushed } = raw;
-  if (!issue || !pushed || pushed.nodes.length < pushed.totalCount) return `GitHub did not say all about ${issueId}`;
+  if (!issue || issue.labels.nodes.length < issue.labels.totalCount || !pushed || pushed.nodes.length < pushed.totalCount) return `GitHub did not say all about ${issueId}`;
   if (facts.issue.value.closed && issue.state !== 'CLOSED') return `${issueId} was reopened`;
+  // Someone holds the issue, or took it back to work, after the gate read its labels.
+  const before = facts.issue.value.labels;
+  const had = (name: string) => before.some((label) => label.name.toLowerCase() === name);
+  const has = (name: string) => issue.labels.nodes.some((label) => label?.name.toLowerCase() === name);
+  if (has('parked') && !had('parked')) return `${issueId} was parked`;
+  if (had('verifying-on-main') && !has('verifying-on-main')) return `${issueId} lost the label verifying-on-main`;
   for (const [index, branch] of branches.entries()) {
     const page = raw[`b${index}`];
     if (!page || page.nodes.length < page.totalCount) return `GitHub did not say which pull requests of ${issueId} are open`;
@@ -216,11 +223,11 @@ export async function readLastLook(
     const open = page.nodes.find((pr) => pr?.isCrossRepository === false && !judged.includes(pr.number));
     if (open) return `pull request #${open.number} on ${open.headRefName} is open`;
   }
-  const before = new Map(facts.pushed.value.map(({ name, sha }) => [name, sha]));
+  const heads = new Map(facts.pushed.value.map(({ name, sha }) => [name, sha]));
   for (const row of pushed.nodes) {
     if (row && !branchNamesIssue(row.name, issueId)) continue;
     if (!row?.target) return `GitHub did not say the head of a branch of ${issueId}`;
-    if (before.get(row.name) !== row.target.oid) return `the pushed branch ${row.name} ${before.has(row.name) ? 'got new commits' : 'appeared'}`;
+    if (heads.get(row.name) !== row.target.oid) return `the pushed branch ${row.name} ${heads.has(row.name) ? 'got new commits' : 'appeared'}`;
   }
   return null;
 }

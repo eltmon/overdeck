@@ -1634,8 +1634,9 @@ this order:
    part that GitHub did not answer is "not known", and its row misses.
 2. **The last look** (`readLastLook`), right before anything is deleted. The
    close-out stops, with the step `close-out:last-look`, when the issue was
-   reopened, when a pull request was opened, when a pushed branch of the issue
-   moved or appeared, and when GitHub does not answer. A pull request that is
+   reopened or got the label `parked`, when a pull request was opened on one of
+   its branches (the review, feature and strike branch), when a pushed branch of
+   the issue moved or appeared, and when GitHub does not answer. A pull request that is
    still open on `feature/<issue>` also stops it. The patrol looks again
    30 minutes later. The check for unsaved work comes after the last look.
 3. **The write** (`close-out-write.ts`). One mutation leaves the comment, closes

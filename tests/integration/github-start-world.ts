@@ -304,7 +304,8 @@ export class StartWorld {
     const listed = (value: unknown): string[] | null => (value === undefined || value === null ? null : [value].flat().map(String));
     return {
       nameWithOwner: repository,
-      defaultBranchRef: { name: 'main', target: { oid: head.sha }, branchProtectionRule: null },
+      defaultBranchRef: { name: 'main', target: { oid: head.sha } },
+      ref: { branchProtectionRule: null },
       label: ({ name }) => ({ id: `label-${String(name)}` }),
       refs: ({ query, first }) => connection(prs.filter((pr) => (pr.state ?? 'open') === 'open' && pr.branch.includes(String(query)))
         .map((pr) => ({ name: pr.branch, target: { __typename: 'Commit', oid: pr.sha, associatedPullRequests: { totalCount: 1, nodes: [this.#graphqlPullRequest(repository, pr)] } } })), first),

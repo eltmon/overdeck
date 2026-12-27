@@ -30,6 +30,8 @@ export interface CloseOutWritten {
   closeError: string | null;
   /** Why the labels are not as they should be; null when they are. */
   labelError: string | null;
+  /** Why the closed issue has no comment, after a second try; null when it has one or needs none. */
+  commentError: string | null;
 }
 
 type Part = 'comment' | 'close' | 'add' | 'remove';
@@ -73,7 +75,7 @@ async function sendParts(write: PartsOf, parts: readonly Part[], send: Send): Pr
 
 /** What of the write has not arrived. */
 async function missingParts(write: CloseOutWrite, parts: readonly Part[], ask: AskGitHub): Promise<Part[]> {
-  const { data } = await ask('query($id:ID!){node(id:$id){...on Issue{state labels(first:100){nodes{id}} comments(last:10){nodes{body}}}}}', { id: write.issueNodeId });
+  const { data } = await ask('query($id:ID!){node(id:$id){...on Issue{state labels(first:100){nodes{id}} comments(last:100){nodes{body}}}}}', { id: write.issueNodeId });
   const issue = (data as { node?: { state: string; labels: { nodes: Array<{ id: string }> }; comments: { nodes: Array<{ body: string }> } } | null }).node;
   if (!issue) throw new Error('GitHub did not answer for the issue');
   const labels = new Set(issue.labels.nodes.map(({ id }) => id));
@@ -99,16 +101,20 @@ export async function writeCloseOut(write: CloseOutWrite, overrides: Partial<Clo
       return sendParts(all, await missingParts(write, wanted, ask), send);
     });
   } catch (error) {
-    return { closeError: messageOf(error), labelError: messageOf(error) };
+    return { closeError: messageOf(error), labelError: messageOf(error), commentError: null };
   }
   const closeError = refused.get('close') ?? null;
   const labelError = refused.get('add') ?? refused.get('remove') ?? null;
-  if (closeError === null) return { closeError, labelError };
+  if (closeError === null) {
+    // The comment holds the record of the Definition of Done, and a later close-out of a closed issue writes none.
+    const commentError = refused.has('comment') ? await sendParts(all, ['comment'], send).then((failed) => failed.get('comment') ?? null, messageOf) : null;
+    return { closeError, labelError, commentError };
+  }
 
   // Still open: it has to look as before, or nobody finds it again.
   const undo: Part[] = [...(refused.has('add') || added.length === 0 ? [] : ['remove' as const]), ...(refused.has('remove') || write.removeLabels.length === 0 ? [] : ['add' as const])];
-  if (undo.length === 0) return { closeError, labelError };
+  if (undo.length === 0) return { closeError, labelError, commentError: null };
   const before = { issueNodeId: write.issueNodeId, addLabels: write.removeLabels, removeLabels: added };
   const restored = await sendParts(before, undo, send).then((failed) => [...failed.values()][0] ?? null, messageOf);
-  return { closeError: restored === null ? closeError : `${closeError}; its labels could not be put back: ${restored}`, labelError };
+  return { closeError: restored === null ? closeError : `${closeError}; its labels could not be put back: ${restored}`, labelError, commentError: null };
 }
