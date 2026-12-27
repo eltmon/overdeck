@@ -25,6 +25,7 @@
 
 
 import { getPrFacts, type PrFacts } from './pr-facts.js';
+import { hasGitLabCode, locateIssuePr } from './pr-facts-preview.js';
 
 import {
   clearYieldForResume,
@@ -144,6 +145,10 @@ export async function resumeYieldedAgents(maxToResume: number): Promise<string[]
  * whose issue has a PR at all is inside the pipeline, and the pipeline, not a
  * poke, is what moves it. Roles outside work/review/test keep their ordinary
  * idleness semantics.
+ *
+ * PAN-7484: the check runs every minute, so it asks the local GitHub state. What
+ * that does not know yet is no reason to poke; the next check decides. Code on
+ * GitLab is read as before.
  */
 export async function shouldSkipIdlePokeForAgent(
   agent: Pick<AgentState, 'id' | 'issueId' | 'role'> | null,
@@ -154,6 +159,11 @@ export async function shouldSkipIdlePokeForAgent(
   const issueId = (agent.issueId
     || agent.id.replace(/^agent-/, '').replace(/-(review|test|ship)(-.*)?$/, '').replace(/-slot-\d+$/, '')
   ).toUpperCase();
+  const located = locateIssuePr(issueId);
+  if (located?.kind === 'unknown') return true;
+  if (located?.kind === 'found') return located.pr.state !== 'merged';
+  if (located?.closed) return true;
+  if (located && !hasGitLabCode(issueId)) return false;
   const facts = await readFacts(issueId).catch(() => null);
   return facts?.exists === true && !facts.merged;
 }

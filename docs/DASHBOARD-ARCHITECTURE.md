@@ -5632,8 +5632,9 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   - A merge, push, fetch, commit on a branch, message or any other write uses
     `execFile`.
   - `backgroundExecFile`, `runGh` for known reads (`isGhRead`), the tmux
-    queries, `ps`, the Docker polls, the git guard's own reads and the reads
-    of a checkpoint use `execFileRead`. An option it does not take starts directly. A
+    queries, `ps`, the Docker polls, the git guard's own reads, the reads
+    of a checkpoint and what a conversation stop looks up (PAN-7490) use
+    `execFileRead`. An option it does not take starts directly. A
     wrapper that also writes picks by the exact command (`DOCKER_READS`,
     `PR_HEAD_READS`), never by a guess.
   - `input` in its options is text for the program's standard input, for

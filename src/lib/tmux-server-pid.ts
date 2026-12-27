@@ -4,11 +4,8 @@
  * blocks the dashboard's event loop; conversation stop used it on every stop. This module asks
  * systemd asynchronously and otherwise reads the process table the caller already has.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { execFileRead } from './spawn-helper/client.js';
 import { getManagedTmuxSocketName, MANAGED_TMUX_SERVER_UNIT } from './tmux.js';
-
-const execFileAsync = promisify(execFile);
 
 /** What `pgrep -f "tmux -L <socket>"` would return first: the lowest matching PID. */
 export function findManagedServerPidFromRows(
@@ -30,7 +27,7 @@ export async function findManagedServerPidAsync(
 ): Promise<number | undefined> {
   if (process.platform === 'linux') {
     try {
-      const { stdout } = await execFileAsync(
+      const { stdout } = await execFileRead(
         'systemctl',
         ['--user', 'show', '--property=MainPID', '--value', MANAGED_TMUX_SERVER_UNIT],
         { encoding: 'utf-8', timeout: 2_000 },
