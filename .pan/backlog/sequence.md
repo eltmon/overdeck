@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-26T23:56:08.000Z · model: claude-opus-5-6 · open: 826_
+_Last sequenced: 2026-12-27T00:04:12.000Z · model: claude-opus-5-6 · open: 826_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -26,7 +26,7 @@ _Last sequenced: 2026-12-26T23:56:08.000Z · model: claude-opus-5-6 · open: 826
 | 19 | PAN-7463 | S | medium | ok |  |  | agent-liveness (0.50), github-api (0.50), post-merge-closeout (0.40) | Part of PAN-7436: 30 s after a start, every running agent costs a live pull request lookup (18 calls). Read the merge from local state. |
 | 20 | PAN-7420 | M | medium | ok |  |  | github-api (0.90), pipeline-state (0.50) | Each finished check makes Overdeck read the whole PR again, about 4 calls. Take checks from local state. PAN-7419 is on main: unblocked. |
 | 21 | PAN-7465 | M | high | ok |  | PAN-7441 | github-api (0.70), post-merge-closeout (0.90) | Part of PAN-7436: a close-out asks GitHub about 25 times; one read and one write are enough. Built after PAN-7441 (#7447) is on main. |
-| 22 | PAN-7464 | M | medium | ok |  | PAN-7462, PAN-7463 | github-api (0.60) | Part of PAN-7436: the start test shows 6-16 calls, a real busy start 400. Add a busy case with close-outs, a red test and a review. |
+| 22 | PAN-7464 | M | medium | ok |  | PAN-7462 | github-api (0.60) | Part of PAN-7436: the start test shows 6-16 calls, a real busy start 400. Add a busy case with close-outs, a red test and a review. |
 | 23 | PAN-7439 | L | high | ok |  | PAN-7441, PAN-7464 | github-api (0.90) | Part 5 of PAN-7436: one reader and one GitHub connection for all; then enforce the limit. Waits for PAN-7441 and the counts of PAN-7464. |
 | 24 | PAN-7453 | S | high | ok |  |  | post-merge-closeout (0.60) | evidence/* picture branches and leftover branches keep merged issues open; since #7421 a hold is looked at again only after 6 hours. |
 | 25 | PAN-7357 | XS | medium | ok |  |  | verification-gates (0.50) | Count npm run build as a local gate in the timelines. Rows are never rewritten, so merge before the first reload that has #7350. |
@@ -888,7 +888,7 @@ New substrate-improvement issue, placed with the critical blockers: on 2026-12-2
 
 ### PAN-7436 (rank 14)
 
-Rank kept directly after the critical quota and host-load issues and scored by its parts. The body now separates looking, which gets the hard limit of 20, from work such as a close-out or a merge, which is never refused but gets a ceiling per event. A real start on 2026-12-26 still made 400 calls, 227 of them for work, so four parts were added: PAN-7462, PAN-7463, PAN-7464 and PAN-7465. The code of PAN-7437, PAN-7438, PAN-7442 and PAN-7445 is on main.
+Rank kept directly after the critical quota and host-load issues and scored by its parts. The body now separates looking, which gets the hard limit of 20, from work such as a close-out or a merge, which is never refused but gets a ceiling per event. A real start on 2026-12-26 still made 400 calls, 227 of them for work, so four parts were added: PAN-7462, PAN-7463, PAN-7464 and PAN-7465. The code of PAN-7437, PAN-7438, PAN-7442, PAN-7445 and PAN-7463 is on main.
 
 ### PAN-7441 (rank 15)
 
@@ -920,7 +920,7 @@ New issue, planned and in the pipeline, placed behind PAN-7441 because its body 
 
 ### PAN-7464 (rank 22)
 
-New issue, placed directly before PAN-7439, because the ceilings that PAN-7439 switches on begin at what this test measures. Its body starts it after #7455, which is on main, and after PAN-7462 and PAN-7463, which are still in review. Without it a careless new caller shows up only on a real machine.
+New issue, placed directly before PAN-7439, because the ceilings that PAN-7439 switches on begin at what this test measures. Its body starts it after #7455, which is on main, and after PAN-7462 and PAN-7463. PAN-7463 is on main since #7466, so only PAN-7462, still in review, holds it back. Without it a careless new caller shows up only on a real machine.
 
 ### PAN-7439 (rank 23)
 
@@ -1161,7 +1161,7 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-26T23:56:08.000Z",
+  "generatedAt": "2026-12-27T00:04:12.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 826,
@@ -2021,7 +2021,7 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
       "dependsOn": [],
       "zones": [],
       "why": "Epic: at most 20 automatic GitHub calls for looking in the first 5 minutes after a start. PAN-7437 to 7442, 7445 and 7462 to 7465.",
-      "rationale": "Rank kept directly after the critical quota and host-load issues and scored by its parts. The body now separates looking, which gets the hard limit of 20, from work such as a close-out or a merge, which is never refused but gets a ceiling per event. A real start on 2026-12-26 still made 400 calls, 227 of them for work, so four parts were added: PAN-7462, PAN-7463, PAN-7464 and PAN-7465. The code of PAN-7437, PAN-7438, PAN-7442 and PAN-7445 is on main.",
+      "rationale": "Rank kept directly after the critical quota and host-load issues and scored by its parts. The body now separates looking, which gets the hard limit of 20, from work such as a close-out or a merge, which is never refused but gets a ceiling per event. A real start on 2026-12-26 still made 400 calls, 227 of them for work, so four parts were added: PAN-7462, PAN-7463, PAN-7464 and PAN-7465. The code of PAN-7437, PAN-7438, PAN-7442, PAN-7445 and PAN-7463 is on main.",
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
@@ -2216,8 +2216,7 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
       "score": 62,
       "condition": "ok",
       "dependsOn": [
-        "PAN-7462",
-        "PAN-7463"
+        "PAN-7462"
       ],
       "zones": [
         {
@@ -2227,7 +2226,7 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
         }
       ],
       "why": "Part of PAN-7436: the start test shows 6-16 calls, a real busy start 400. Add a busy case with close-outs, a red test and a review.",
-      "rationale": "New issue, placed directly before PAN-7439, because the ceilings that PAN-7439 switches on begin at what this test measures. Its body starts it after #7455, which is on main, and after PAN-7462 and PAN-7463, which are still in review. Without it a careless new caller shows up only on a real machine.",
+      "rationale": "New issue, placed directly before PAN-7439, because the ceilings that PAN-7439 switches on begin at what this test measures. Its body starts it after #7455, which is on main, and after PAN-7462 and PAN-7463. PAN-7463 is on main since #7466, so only PAN-7462, still in review, holds it back. Without it a careless new caller shows up only on a real machine.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -18811,13 +18810,6 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
     },
     {
       "from": "PAN-7462",
-      "to": "PAN-7464",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-7463",
       "to": "PAN-7464",
       "type": "unblocks",
       "source": "ai-inferred",
