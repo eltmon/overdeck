@@ -6,7 +6,18 @@
     "laneAConcurrency": 1,
     "posture": "open"
   },
-  "items": [],
+  "items": [
+    {
+      "issue": "PAN-7678",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-27T22:49:35.216Z",
+      "addedBy": "conv-flywheel"
+    }
+  ],
   "createdAt": "2026-12-27T22:49:30.231Z",
-  "updatedAt": "2026-12-27T22:49:30.231Z"
+  "updatedAt": "2026-12-27T22:49:35.216Z"
 }
