@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 // The path helpers read OVERDECK_HOME and HOME when they load.
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-7135-route-'));
@@ -102,7 +103,7 @@ describe('POST /api/conversations/:name/read-state', () => {
       expect((await report({ action: 'seen', answers: ['a1'] })).status).toBe(200);
       expect(await fresh()).toEqual(['a2']);
       const row = { name: 'a b', origin: 'local' };
-      await vi.waitFor(() => expect(stampNewAnswerCounts([row])[0]!.newAnswerCount).toBe(1));
+      await eventually(() => expect(stampNewAnswerCounts([row])[0]!.newAnswerCount).toBe(1));
 
       expect((await report({ action: 'read', answers: 'all' })).status).toBe(200);
       expect(stampNewAnswerCounts([row])[0]!.newAnswerCount).toBe(0);

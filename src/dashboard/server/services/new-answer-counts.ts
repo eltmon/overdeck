@@ -4,7 +4,7 @@
  * The list never waits for a count: `stampNewAnswerCounts` adds what is in memory and starts a round in the
  * background for the conversations with activity after their last count. A restart counts them again.
  */
-import { countQuestions } from '@overdeck/contracts';
+import { countQuestions, type HarnessTranscriptKind } from '@overdeck/contracts';
 import { getHarnessBehavior } from '../../../lib/runtimes/behavior.js';
 import { answersBaseline } from '../../../lib/overdeck/conversation-seen-answers.js';
 import { canBeUnread } from '../../../lib/overdeck/conversation-read-state.js';
@@ -80,9 +80,19 @@ async function countRound(names: readonly string[]): Promise<void> {
 
 const activityOf = (row: CountedRow): number => (typeof row.lastActivityAt === 'string' ? Date.parse(row.lastActivityAt) : Number.NaN);
 
-/** Only a Claude transcript is read from where the last read ended. The others are counted when their turn is over. */
+/** Which transcripts are read on from where the last read ended. The others are counted when their turn is over (PAN-4562 table, not a harness branch). */
+const COUNTED_WHILE_WORKING: Record<HarnessTranscriptKind, boolean> = {
+  'claude-jsonl': true,
+  'ohmypi-jsonl': false,
+  'codex-rollout-jsonl': false,
+  'acp-jsonl': false,
+  'kimi-wire-jsonl': false,
+  'muse-jsonl': false,
+  'prime-agent-jsonl': false,
+};
+
 const waitsForTurnEnd = (row: CountedRow): boolean =>
-  row.isWorking === true && getHarnessBehavior(row.harness as Parameters<typeof getHarnessBehavior>[0]).transcriptKind !== 'claude-jsonl';
+  row.isWorking === true && !COUNTED_WHILE_WORKING[getHarnessBehavior(row.harness as Parameters<typeof getHarnessBehavior>[0]).transcriptKind];
 
 function startRound(rows: readonly CountedRow[]): void {
   if (roundRunning) return;
