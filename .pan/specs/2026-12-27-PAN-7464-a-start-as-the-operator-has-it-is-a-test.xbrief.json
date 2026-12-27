@@ -1,7 +1,7 @@
 {
   "xBRIEFInfo": {
     "version": "0.8",
-    "created": "2026-12-27T18:35:37Z",
+    "created": "2026-12-27T18:22:40Z",
     "author": "overdeck/0.101.0",
     "description": "Plan for PAN-7464: A start as the operator has it is a test, with every look by name and 20 as the ceiling"
   },
@@ -9,11 +9,11 @@
     "id": "pan-7464",
     "title": "A start as the operator has it is a test, with every look by name and 20 as the ceiling",
     "status": "running",
-    "uid": "6ab0d427-cfb7-441c-ad7d-79465fdc6f8e",
+    "uid": "042ce8dd-5046-4acf-8f3e-41e9c880d948",
     "author": "agent:claude-opus-5-6",
     "sequence": 1,
-    "created": "2026-12-27T18:35:37Z",
-    "updated": "2026-12-27T18:35:37Z",
+    "created": "2026-12-27T18:22:40Z",
+    "updated": "2026-12-27T18:22:40Z",
     "references": [
       {
         "uri": "pan-74647464",
@@ -33,7 +33,7 @@
     "narratives": {
       "Problem": "On 2026-12-27 each restart showed a new cause of looks on the running dashboard: closed tickets, statistics, rows of the project tree. github-start-open-tabs.test.ts (PAN-7637) has 7 looks where the real start of 12:42 would still have about 15. The made-up GitHub sends no messages, and only two pages are open. A world that lacks something passes for that reason alone.",
       "Proposal": "The world gets the messages that GitHub sends in the first 5 minutes, through the real receiver, with a merge in minute 1. The merge train board and a watched pull request are open too. The looks are counted by the names that the real log uses, at most 20. The causes of the 8 logged starts of that day stand in a list, and the test fails when one of them is neither seen nor named with a reason.",
-      "NonGoals": "- No repair of what the test finds: beyond the one that was decided on 2026-12-27: when it has more than 20 looks, the causes are reported first, and there is no pull request before a decision. The watch that asked again was #7641.\n- The kept ticket states that one question discards are a ticket of their own.\n- No live count. The limit stays off (#7499).\n- The quiet and the changed start of github-start-budget.test.ts and their ceilings stay as they are.\n- No setting, flag or environment variable."
+      "NonGoals": "- No repair of what the test finds: when it has more than 20 looks, the causes are reported first, and there is no pull request before a decision.\n- The kept ticket states that one question discards are a ticket of their own.\n- No live count. The limit stays off (#7499).\n- The quiet and the changed start of github-start-budget.test.ts and their ceilings stay as they are.\n- No setting, flag or environment variable."
     },
     "autoDecisions": [],
     "items": [
@@ -42,7 +42,7 @@
         "title": "GitHub sends its messages, and one pull request is merged in minute 1",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-27T18:35:37Z",
+        "created": "2026-12-27T18:22:40Z",
         "metadata": {
           "difficulty": "complex",
           "kind": "test",
@@ -97,7 +97,7 @@
         "title": "The merge train board and a watched pull request are open",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-27T18:35:37Z",
+        "created": "2026-12-27T18:22:40Z",
         "metadata": {
           "difficulty": "medium",
           "kind": "test",
@@ -143,7 +143,7 @@
         "title": "Every wanted look is counted by name, and there are at most 20",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-27T18:35:37Z",
+        "created": "2026-12-27T18:22:40Z",
         "metadata": {
           "difficulty": "medium",
           "kind": "test",
@@ -196,7 +196,7 @@
         "title": "A cause of a real start is seen in the test, or named with a reason",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-27T18:35:37Z",
+        "created": "2026-12-27T18:22:40Z",
         "metadata": {
           "difficulty": "medium",
           "kind": "test",
@@ -246,73 +246,17 @@
         ]
       },
       {
-        "id": "old-merge",
-        "title": "The merged pull request of an old ticket is asked for once a week, not after each start",
-        "status": "pending",
-        "priority": "high",
-        "created": "2026-12-27T18:35:37Z",
-        "metadata": {
-          "difficulty": "simple",
-          "kind": "backend",
-          "issueLabel": "pan-7464",
-          "files_scope": [
-            "src/lib/overdeck/pr-listing.ts",
-            "src/dashboard/server/services/kept-answers-start.ts",
-            "tests/unit/lib/overdeck/pr-listing-merged-branch.test.ts"
-          ],
-          "files_scope_confidence": "high",
-          "verify_commands": [
-            "npx vitest run tests/unit/lib/overdeck/pr-listing-merged-branch.test.ts"
-          ],
-          "expected_outputs": [
-            "all tests pass"
-          ],
-          "readiness": "sequential",
-          "requiresInspection": false
-        },
-        "narrative": {
-          "Action": "Decided by the Flywheel after the test was red with 22 looks. src/lib/overdeck/pr-listing.ts: readMergedPullRequestForBranch keeps its answer over a restart (kept-answers.ts, 7 days at most), a failed read never. Only the list of states for display reads it."
-        },
-        "items": [
-          {
-            "id": "old-merge.ac1",
-            "title": "Given an answer from before a restart, a pull request or none, when the state of the ticket is shown again, then nothing is asked",
-            "status": "pending",
-            "metadata": {
-              "kind": "acceptance_criterion"
-            }
-          },
-          {
-            "id": "old-merge.ac2",
-            "title": "Given a read that failed, when a restart follows, then GitHub is asked",
-            "status": "pending",
-            "metadata": {
-              "kind": "acceptance_criterion"
-            }
-          },
-          {
-            "id": "old-merge.ac3",
-            "title": "Given an answer that is older than 7 days, when it is wanted, then GitHub is asked",
-            "status": "pending",
-            "metadata": {
-              "kind": "acceptance_criterion"
-            }
-          }
-        ]
-      },
-      {
         "id": "words",
         "title": "The docs say it",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-27T18:35:37Z",
+        "created": "2026-12-27T18:22:40Z",
         "metadata": {
           "difficulty": "trivial",
           "kind": "docs",
           "issueLabel": "pan-7464",
           "files_scope": [
-            "docs/GITHUB-STATE.md",
-            "changelog.d/pan-7464.md"
+            "docs/GITHUB-STATE.md"
           ],
           "files_scope_confidence": "high",
           "verify_commands": [
@@ -325,7 +269,7 @@
           "requiresInspection": false
         },
         "narrative": {
-          "Action": "docs/GITHUB-STATE.md at the test of a start: what this one shows, and what to do when it finds a cause that is not in the list. changelog.d/pan-7464.md for the kept answer."
+          "Action": "docs/GITHUB-STATE.md at the test of a start: what this one shows, and what to do when it finds a cause that is not in the list. Nothing changes for a user, so there is no changelog entry."
         },
         "items": [
           {
@@ -365,11 +309,6 @@
       },
       {
         "from": "causes",
-        "to": "old-merge",
-        "type": "blocks"
-      },
-      {
-        "from": "old-merge",
         "to": "words",
         "type": "blocks"
       }
