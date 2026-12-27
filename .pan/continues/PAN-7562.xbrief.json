@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7562",
   "created": "2026-12-27T09:51:54.252Z",
-  "updated": "2026-12-27T10:05:21.310Z",
+  "updated": "2026-12-27T10:28:39.115Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T10:28Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-27T10:28:39.114Z"
+    }
+  ],
   "items": {
     "worked-issues": {
       "status": "completed",
@@ -135,5 +141,14 @@
       "status": "completed",
       "doneAt": "2026-12-27T10:05:21.310Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-27T10:28:39Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7562\n\nPull request: https://github.com/eltmon/overdeck/pull/7569 (head `67b2af34`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161078286242/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52093498758/job/161078286242  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/ci-workflow.test.ts\u001b[2m > \u001b[22mjobs that a pull request can skip\u001b[2m > \u001b[22m`mobile` covers every file that the phone app imports, also through the dashboard\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/ci-workflow.test.ts\u001b[2m > \u001b[22mjobs that a pull request can skip\u001b[2m > \u001b[22m`mobile` covers every file that the phone app imports, also through the dashboard\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'src/lib/backlog/types.ts' ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"src/lib/backlog/types.ts\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/ci-workflow.test.ts:\u001b[2m126:67\u001b[22m\u001b[39m\n    \u001b[90m124|\u001b[39m     tracked.filter((file) => /^apps\\/mobile\\/.*\\.(m?[jt]sx?|css)$/.tes…\n    \u001b[90m125|\u001b[39m     expect(files.size).toBeGreaterThan(300); // The walk works: the ap…\n    \u001b[90m126|\u001b[39m     expect([...files].filter((file) => !covered('mobile', file))).toEq…\n    \u001b[90m   |\u001b[39m                                                                   \u001b[31m^\u001b[39m\n    \u001b[90m127|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m128|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1168 passed\u001b[39m\u001b[22m\u001b[90m (1169)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
