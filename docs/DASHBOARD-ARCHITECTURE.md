@@ -1128,7 +1128,9 @@ door that does not exist; a real record read door would be a separate change.
   mergedAt/state guess (`snapshotFromGhRow`'s `previous` parameter). A
   due GitHub link no listing covered gets one `gh pr view` (the fallback), and 3
   consecutive failed reads skip that repository for 15 min. The last-read times
-  and failure counts are in memory only. A change emits the in-memory
+  and failure counts are in memory only. The watches of `watch_pull_request` are compared
+  when the local GitHub state changes (`services/pull-request-watch-looks.ts`, PAN-7624);
+  the sweep compares only those whose PR that state does not hold. A change of a link emits the in-memory
   `conversation.pull_requests_changed` event, which bumps `conversationsListRevision`.
   `GET /api/conversations` rows carry `pullRequest` (the effective link from
   `resolveEffectivePullRequest`) and `pullRequestCount`, read with one SQL query per

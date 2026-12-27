@@ -23,7 +23,8 @@ export const CONFIRM_MAX_SPACING_MS = 5 * 60_000;
 /** PRs confirmed at once; the others queue. */
 export const CONFIRM_CONCURRENCY = 8;
 
-export type ConfirmChecks = (key: PullRequestKey, row: GhPrRow, snapshot: PullRequestSnapshot) => Promise<PullRequestSnapshot>;
+/** `onUnread`: the `pending` of this answer says nothing, because GitHub was not asked, or did not answer (PAN-7624). */
+export type ConfirmChecks = (key: PullRequestKey, row: GhPrRow, snapshot: PullRequestSnapshot, onUnread?: () => void) => Promise<PullRequestSnapshot>;
 
 interface Confirmation {
   /** The head and its rows; anything else is another question. */
@@ -49,12 +50,15 @@ function ghApiOn(host: string): HeadChecksGhApi {
 export function createChecksConfirmer(ghApiFor: (host: string) => HeadChecksGhApi = ghApiOn): ConfirmChecks {
   const confirmations = new Map<string, Confirmation>();
   const limit = createPromiseConcurrencyLimiter(CONFIRM_CONCURRENCY);
-  return async (key, row, snapshot) => {
+  return async (key, row, snapshot, onUnread) => {
     const rows = row.statusCheckRollup;
     // A merged or closed PR's checks no longer change, and its listing row carries none.
     if (snapshot.state !== 'open' || rows === undefined || !rowsWouldPass(rows)) return snapshot;
 
-    const answer = (state: ChecksState | 'unread') => ({ ...snapshot, checks: state === 'unread' ? 'pending' as const : state });
+    const answer = (state: ChecksState | 'unread') => {
+      if (state === 'unread') onUnread?.();
+      return { ...snapshot, checks: state === 'unread' ? 'pending' as const : state };
+    };
 
     const id = `${key.host}/${key.repository}#${key.number}`.toLowerCase();
     const of = JSON.stringify([row.headRefOid, snapshot.mergeable, rows]);
@@ -65,7 +69,7 @@ export function createChecksConfirmer(ghApiFor: (host: string) => HeadChecksGhAp
         && Date.now() - last.at >= (last.state === 'unread' ? CONFIRM_RETRY_MS
           : same ? Math.min(CONFIRM_SPACING_MS * 2 ** last.repeats, CONFIRM_MAX_SPACING_MS) : CONFIRM_SPACING_MS);
       // PAN-6867: other rows are another question, so they get no old answer, but they do not buy an earlier read either.
-      if (!mayReadAgain) return answer(same ? await last.result : 'pending');
+      if (!mayReadAgain) return answer(same ? await last.result : 'unread');
     }
 
     const head = { repository: key.repository, number: key.number, sha: row.headRefOid, mergeable: snapshot.mergeable };

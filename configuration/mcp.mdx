@@ -238,9 +238,13 @@ still refuse a listed tool, for example a linked machine's ceiling, with
 ### Pull requests
 
 `watch_pull_request` gets an agent a message when a GitHub pull request it
-cares about changes, without needing a conversation of its own. Overdeck
-checks watched pull requests about once a minute, through the existing PR
-sync sweep on this machine's primary dashboard, never a separate poller.
+cares about changes, without needing a conversation of its own. The message
+comes within a few seconds after this machine's primary dashboard learns of the
+change. "Checks passed" usually comes about 6 seconds after the last check, and
+up to a minute later when GitHub was asked about the same pull request just
+before or its answer is not final yet. Overdeck checks
+about once a minute instead when `github_reader.mode` is `off`, and for a pull
+request on another host than github.com.
 GitHub pull requests only; GitLab merge requests are refused.
 
 A watch delivers one message per change, naming every event the change

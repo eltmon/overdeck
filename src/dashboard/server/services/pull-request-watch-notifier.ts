@@ -1,8 +1,9 @@
 /**
  * PR watch notifier (PAN-4943 W-PR1, WI-4): compares each watched PR's fresh
  * snapshot with its watch's own baseline, persists the result, then delivers
- * one message per wake. Called once per sweep pass, at the end of
- * `runPullRequestSyncOnce` (WI-5); never its own timer.
+ * one message per wake. Called by the looks that follow a change of the local
+ * GitHub state (`pull-request-watch-looks.ts`, PAN-7624), and by the minute
+ * sweep (`runPullRequestSyncOnce`) for the PRs which that state does not hold.
  *
  * D-6: the new store state is written under the watch store's file lock
  * first; delivery happens afterwards, outside the lock, so a crash between
@@ -34,6 +35,9 @@ export type WatchEvent = 'merged' | 'closed' | 'checks-failed' | 'checks-passed'
 /** D-5: the 11th consecutive review-only wake ends the watch. */
 const MAX_QUIET_WAKES = 10;
 
+/** `unconfirmed`: its `pending` only says that the last check has no answer from GitHub yet (PAN-7624). */
+export type WatchedPullRequestSnapshot = PullRequestSnapshot & { unconfirmed?: true };
+
 export interface WatchWakeResult {
   events: WatchEvent[];
   last: PullRequestWatchBaseline;
@@ -60,8 +64,10 @@ function phrase(event: WatchEvent, last: PullRequestWatchBaseline, snapshot: Pul
 }
 
 /** PAN-4943 D-3 to D-5: pure comparison of one watch's baseline with a fresh snapshot. */
-export function watchWake(watch: PullRequestWatch, snapshot: PullRequestSnapshot): WatchWakeResult {
+export function watchWake(watch: PullRequestWatch, seen: WatchedPullRequestSnapshot): WatchWakeResult {
   const last = watch.last;
+  // Whoever was told that the checks passed would else be told again.
+  const snapshot = seen.unconfirmed && last.checks === 'green' ? { ...seen, checks: last.checks } : seen;
   const events: WatchEvent[] = [];
   if (last.state === 'open' && snapshot.state === 'merged') events.push('merged');
   if (last.state === 'open' && snapshot.state === 'closed') events.push('closed');
@@ -99,7 +105,8 @@ function baselineUnchanged(watch: PullRequestWatch, wake: WatchWakeResult): bool
   );
 }
 
-function keyString(watch: Pick<PullRequestWatch, 'host' | 'repository' | 'number'>): string {
+/** How the snapshots given to `notifyPullRequestWatches` are keyed. */
+export function keyString(watch: Pick<PullRequestWatch, 'host' | 'repository' | 'number'>): string {
   return `${watch.host}/${watch.repository}#${watch.number}`;
 }
 
@@ -108,7 +115,7 @@ function ownerKey(owner: PullRequestWatchOwner): string {
 }
 
 /**
- * Distinct PR keys across every stored watch, for the sweep's uncovered-key pass (WI-5).
+ * Distinct PR keys across every stored watch, for the looks and the minute sweep.
  * `told`: whoever watches it was already told that its checks passed.
  */
 export async function listWatchedPullRequestKeys(): Promise<Array<{ host: string; repository: string; number: number; url: string; told: boolean }>> {
@@ -177,9 +184,9 @@ interface PendingDelivery {
   dedupKey: string;
 }
 
-/** One notifier pass: compare, persist, then deliver (D-6). Keyed by the sweep's `host/repository#number` string. */
+/** One notifier pass: compare, persist, then deliver (D-6). Keyed by `keyString`. */
 export async function notifyPullRequestWatches(
-  snapshots: ReadonlyMap<string, PullRequestSnapshot>,
+  snapshots: ReadonlyMap<string, WatchedPullRequestSnapshot>,
   deps: WatchNotifierDeps = defaultDeps,
 ): Promise<NotifyPullRequestWatchesResult> {
   if ((await listPullRequestWatches()).length === 0) return { delivered: 0, ended: 0, dropped: 0 };

@@ -178,6 +178,21 @@ describe('POST /api/self/pull-request-watches', () => {
     expect((second.body as { watch: { id: string } }).watch.id).toBe((first.body as { watch: { id: string } }).watch.id);
   });
 
+  it('a new watch asks for a look, a duplicate does not (PAN-7624)', async () => {
+    let looks = 0;
+    let stored: ReturnType<typeof listPullRequestWatches> | undefined;
+    const deps = {
+      caller: callerDeps,
+      readSnapshot: async () => snapshot(),
+      watchAdded: () => { looks += 1; stored = listPullRequestWatches(); },
+    };
+    expect((await handlePullRequestWatchCreate(agentCredential('agent-pan-1'), JSON.stringify({ url: PR_URL }), deps)).status).toBe(201);
+    expect(looks).toBe(1);
+    expect((await handlePullRequestWatchCreate(agentCredential('agent-pan-1'), JSON.stringify({ url: PR_URL }), deps)).status).toBe(200);
+    expect(looks).toBe(1);
+    expect(await stored).toHaveLength(1);
+  });
+
   it('a non-string url gets 400 invalid-url', async () => {
     const result = await handlePullRequestWatchCreate(agentCredential('agent-pan-1'), JSON.stringify({}), { caller: callerDeps });
     expect(result.status).toBe(400);

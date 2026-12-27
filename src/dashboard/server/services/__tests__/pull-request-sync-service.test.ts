@@ -1050,6 +1050,54 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     expect(notices()[2]).toContain('#97: checks passed');
   });
 
+  it('a last check that is cut off sends no second message (PAN-7624)', async () => {
+    conversation('feature/unrelated');
+    await watch(99, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
+    prRows = [pr(99, 'some-other-branch')];
+    let answer = async () => {};
+    const deps = { ...watchDeps(), confirmChecks: async (_key: unknown, _row: unknown, snapshot: PullRequestSnapshot) => { await answer(); return snapshot; } };
+    await runPullRequestSyncOnce(T0, async () => null, undefined, deps);
+    expect(deliverToAgent).toHaveBeenCalledTimes(1);
+
+    let asked = () => {};
+    const isAsked = new Promise<void>((resolve) => { asked = resolve; });
+    answer = () => { asked(); return new Promise<void>(() => {}); };
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const cutOff = runPullRequestSyncOnce(T0 + 60_000, async () => null, undefined, deps);
+    await isAsked;
+    await vi.advanceTimersByTimeAsync(WATCH_CONFIRM_BUDGET_MS);
+    vi.useRealTimers();
+    await cutOff;
+
+    answer = async () => {};
+    await runPullRequestSyncOnce(T0 + 120_000, async () => null, undefined, deps);
+    expect(deliverToAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('the sweep leaves a watched PR that the local state holds alone, and hands on only the others (PAN-7624)', async () => {
+    conversation('feature/unrelated');
+    for (const number of [97, 98, 99]) await watch(number, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
+    prRows = [97, 98, 99].map((number) => pr(number, `branch-${number}`));
+    const held = new Set([97]);
+    const withdraw = setGitHubLocalState({
+      openPullRequests: () => null,
+      pullRequest: (_: string, number: number) => (held.has(number) ? { value: { key: { host: 'github.com', repository: 'eltmon/overdeck', number }, state: 'open' }, confirmedAt: 0, restored: false } : null),
+    } as unknown as GitHubLocalState);
+    try {
+      const confirmed: number[] = [];
+      const deps = {
+        ...capturingWatchDeps(),
+        // The state gets to know #98 while its last check runs.
+        confirmChecks: async (key: { number: number }, _row: unknown, snapshot: PullRequestSnapshot) => { confirmed.push(key.number); held.add(98); return snapshot; },
+      };
+      await runPullRequestSyncOnce(T0, async () => null, undefined, deps);
+      expect(confirmed).toEqual([98, 99]);
+      expect([...deps.seen[0]!]).toEqual([['github.com/eltmon/overdeck#99', expect.objectContaining({ checks: 'green', syncedAt: new Date(T0).toISOString() })]]);
+    } finally {
+      withdraw();
+    }
+  });
+
   it('an empty watch store adds no extra readPullRequest call', async () => {
     conversation('feature/plain');
     prRows = [pr(1, 'feature/plain')];
