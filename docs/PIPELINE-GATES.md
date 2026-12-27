@@ -446,10 +446,12 @@ the PR head is the test gate**:
   - **Runs again**, when the check suite of a setup failure has finished and
     its run is on attempt 1: `rerun-failed-jobs`, with up to three tries. It
     reads `run_attempt` from GitHub before each request, so a second event or a
-    lost answer starts no second rerun. Nobody is told.
+    lost answer starts no second rerun. Nobody is told. The relay remembers
+    every failed job of that suite, also `test` and `lint`, and ignores a late
+    event about one, or one that GitHub still lists.
   - **Reports**, when a job is on attempt 2 or later, or GitHub refused the
-    rerun three times. The work agent gets one message that no test ran and that
-    its code is not at fault. It is not a failure of the test gate and uses no
+    rerun three times. The work agent gets one message for each run, not for
+    each job, that no test ran and that its code is not at fault. It is not a failure of the test gate and uses no
     attempt.
 
   Any other failure on the head, a failed setup step without a network error

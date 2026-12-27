@@ -1362,12 +1362,58 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
       const body = mockWriteFeedbackFile.mock.calls[0]![0].markdownBody as string;
       expect(body).toContain('```\nsetup failed: network\n');
       expect(body).toContain('Your code is not at fault');
-      expect(body).toContain('Overdeck already ran them again once. Run them again with `gh run rerun 900 --failed --repo test-owner/test-repo`.');
+      expect(body).toContain('This was not the first attempt. Run them again with `gh run rerun 900 --failed --repo test-owner/test-repo`.');
       expect(body).not.toContain('Fix the failing checks');
       expect(body).not.toContain('is the verification test gate');
       expect(mockDeliverVerificationFeedback).not.toHaveBeenCalled();
       expect(failedEntries()).toEqual([]);
       expect(runArtifacts()).toEqual([]);
+    });
+
+    it('sends one message when more jobs of the run turn red after it', async () => {
+      const [shard, collector] = run.jobs;
+      const secondShard: FakeJob = { ...setupJob(), id: 14, name: 'test-shard (3/4)' };
+      run.attempt = 2;
+      run.jobs = [shard!];
+      await checkRun();
+      for (const job of [collector!, secondShard]) {
+        run.jobs = [...run.jobs, job];
+        expect(await checkRun(job)).toEqual({ agentMessageSent: false });
+      }
+      await suiteEnd();
+      expect(mockMessageAgent).toHaveBeenCalledTimes(1);
+      expect(mockWriteFeedbackFile).toHaveBeenCalledTimes(1);
+
+      run.jobs = [...run.jobs, redTest];
+      expect(await checkRun(redTest)).toMatchObject({ testGateFailed: true });
+      expect(mockDeliverVerificationFeedback).toHaveBeenCalledTimes(1);
+    });
+
+    describe('after the rerun, with the aggregate job `test` beside its shard', () => {
+      const aggregate: FakeJob = { id: 15, name: 'test', steps: [['The jobs it needs passed', 'failure', 'test-shard: failure']] };
+      beforeEach(() => { run.jobs = [setupJob(), aggregate]; });
+
+      it('stays silent for a late event of `test`', async () => {
+        expect(await suiteEnd()).toEqual({ agentMessageSent: false, setup: 'rerun' });
+        expect(await checkRun(aggregate)).toEqual({ agentMessageSent: false });
+        expectSilence();
+      });
+
+      it('stays silent while GitHub still lists the red jobs of the first attempt', async () => {
+        const listed = run.jobs;
+        await suiteEnd();
+        run.jobs = [listed[1]!];
+        expect(await checkRun(aggregate)).toEqual({ agentMessageSent: false });
+        expect(await relayCiFailureFeedback({ ...relayOpts, source: 'polling_reconciliation' }, { readPrFacts })).toEqual({ agentMessageSent: false });
+        expectSilence();
+      });
+
+      it('still reports a real failure of the second attempt', async () => {
+        await suiteEnd();
+        run.jobs = [redTest];
+        expect(await checkRun(redTest)).toMatchObject({ testGateFailed: true, cycleCount: 1 });
+        expect(mockDeliverVerificationFeedback).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('reports a rerun that GitHub refused three times, with the reason', async () => {

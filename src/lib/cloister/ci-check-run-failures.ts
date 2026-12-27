@@ -222,5 +222,6 @@ export async function collectCheckRunFailures(owner: string, repo: string, headS
       ...(run.check_suite?.id ? { suiteId: run.check_suite.id } : {}),
     });
   }
-  return (await withSetupVerdicts(owner, repo, withoutAggregateChecks(failing), checkRuns)).map(({ log: _log, suiteId: _suiteId, ...failure }) => failure);
+  return (await withSetupVerdicts(owner, repo, withoutAggregateChecks(failing), checkRuns)).map(({ log: _log, suiteId, ...failure }) => (
+    failure.setup ? { ...failure, setup: { ...failure.setup, jobIds: failing.flatMap((job) => (job.suiteId === suiteId && job.jobId !== undefined ? [job.jobId] : [])) } } : failure));
 }

@@ -178,7 +178,8 @@ env:
 A connection to GitHub can die without a word, and Linux then waits about 15
 minutes. With the two git variables, git ends a fetch that stays under 1000
 bytes per second for 60 s (`Operation too slow`), and the action tries it again,
-at most 3 times in all. The time limit stops a connection that never opens. The
+at most 3 times in all. Git's limit starts when the connection is set up: a TLS handshake without an
+answer ends only at the time limit of the step. The
 variables stand on the step, so git calls inside tests do not change. In a
 workflow with several plain checkouts the first one is `&checkout` and the
 others are `*checkout`. If a checkout of the full history reports `Operation too

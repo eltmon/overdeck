@@ -14,7 +14,7 @@ import { parse } from 'yaml';
 
 const root = join(import.meta.dirname, '..', '..', '..');
 interface Step { id?: string; name?: string; uses?: string; run?: string; env?: Record<string, unknown>; 'timeout-minutes'?: number; with?: Record<string, unknown> }
-interface Doc { on?: Record<string, { paths?: string[] } | null>; jobs?: Record<string, { steps?: Step[] }>; runs?: { steps?: Step[] } }
+interface Doc { on?: Record<string, { paths?: string[] } | null>; jobs?: Record<string, { 'timeout-minutes'?: number | string; steps?: Step[] }>; runs?: { steps?: Step[] } }
 interface Download { file: string; job: string; line: string }
 
 const DOWNLOAD = new RegExp([
@@ -137,10 +137,13 @@ describe('Bun is pinned in .bun-version, so setup-bun takes it from its cache', 
 /** Every checkout step that a silent or a dead connection can hold for longer than 6 minutes. */
 export function checkoutOffenses(doc: Doc, file: string): string[] {
   const wanted = { 'timeout-minutes': 6, GIT_HTTP_LOW_SPEED_LIMIT: 1000, GIT_HTTP_LOW_SPEED_TIME: 60 };
-  return Object.entries(doc.jobs ?? {}).flatMap(([job, { steps }]) => (steps ?? []).filter(({ uses }) => uses?.startsWith('actions/checkout@')).flatMap((entry) => {
+  return Object.entries(doc.jobs ?? {}).flatMap(([job, { steps, 'timeout-minutes': jobLimit }]) => (steps ?? []).filter(({ uses }) => uses?.startsWith('actions/checkout@')).flatMap((entry) => {
     const values: Record<string, unknown> = { ...entry.env, 'timeout-minutes': entry['timeout-minutes'] };
     const missing = Object.entries(wanted).filter(([key, value]) => values[key] !== value).map(([key, value]) => `${key}: ${value}`);
-    return missing.length ? [`${file}: job "${job}": the checkout step lacks ${missing.join(', ')}`] : [];
+    return [
+      ...(missing.length ? [`${file}: job "${job}": the checkout step lacks ${missing.join(', ')}`] : []),
+      ...(typeof jobLimit === 'number' && jobLimit <= 6 ? [`${file}: job "${job}": its own limit of ${jobLimit} minutes ends it before the checkout step's`] : []),
+    ];
   }));
 }
 
@@ -153,6 +156,12 @@ describe('a checkout without data is stopped and tried again', () => {
     const steps = [{ uses: 'actions/checkout@v4', 'timeout-minutes': 6, env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000 } }];
     expect(checkoutOffenses({ jobs: { build: { steps } } }, 'new.yml')).toEqual(['new.yml: job "build": the checkout step lacks GIT_HTTP_LOW_SPEED_TIME: 60']);
     expect(checkoutOffenses({ jobs: { build: { steps: [{ uses: 'actions/checkout@v4' }] } } }, 'new.yml')[0]).toContain('timeout-minutes: 6, GIT_HTTP_LOW_SPEED_LIMIT: 1000');
+  });
+
+  it('names a job that ends before its checkout step can', () => {
+    const steps = [{ uses: 'actions/checkout@v4', 'timeout-minutes': 6, env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000, GIT_HTTP_LOW_SPEED_TIME: 60 } }];
+    expect(checkoutOffenses({ jobs: { a: { steps, 'timeout-minutes': 5 }, b: { steps, 'timeout-minutes': 10 } } }, 'new.yml'))
+      .toEqual(['new.yml: job "a": its own limit of 5 minutes ends it before the checkout step\'s']);
   });
 
   it('keeps the history of the jobs that read it', () => {

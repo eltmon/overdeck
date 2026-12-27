@@ -54,7 +54,7 @@ import {
 import { buildFinalFailureInstructions } from './verification-feedback.js';
 import { readDefaultBranchFailingTestChecks } from './ci-default-branch-tests.js';
 import { collectCheckRunFailures, FAILED_CHECK_RUN_CONCLUSIONS, isSemgrepCheckName, listFailingCheckRunNames } from './ci-check-run-failures.js';
-import { decideSetupFailure, isSetupFailure, rerunSetupFailures, setupFailureAction, setupFailureMessage, wasRunAgain, type SetupVerdict } from './ci-setup-failure.js';
+import { decideSetupFailure, forgetRerunsForTests, isSetupFailure, isSetupFailureReported, rerunSetupFailures, setupFailureAction, setupFailureMessage, wasRunAgain, type SetupVerdict } from './ci-setup-failure.js';
 import { isDaggerCloudUrl, resolveVerificationTestsMode, TEST_GATE_NAME } from './verification-tests-mode.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
@@ -176,6 +176,7 @@ export function resetCiFailureFeedbackStateForTests(): void {
   issueQueues.clear();
   factReads.clear();
   failureReads.clear();
+  forgetRerunsForTests();
 }
 
 /** Review of #3993: only `feature/<issue>` is the work agent's branch; strike and bypass PRs are not its gate. */
@@ -835,8 +836,10 @@ async function relayCiFailureFeedbackInQueue(
 
   // Collect the concrete failures for this PR head.
   const read = await failureReads.read(issueId, opts.headSha, events.failures, () => collectFailures(owner, repo, opts.headRef, opts.headSha, mainFailingNames));
-  const failures = [...read.failures];
-  if (failures.length === 0 && opts.trigger && !wasRunAgain(opts.trigger.jobId) && FAILED_CHECK_RUN_CONCLUSIONS.has(opts.trigger.conclusion.toLowerCase())) {
+  // PAN-7556: a job that Overdeck ran again is no failure of this head any more.
+  const failures = read.failures.filter(({ jobId }) => !wasRunAgain(jobId));
+  if (failures.length === 0 && (opts.trigger ? wasRunAgain(opts.trigger.jobId) : read.failures.length > 0)) return { agentMessageSent: false };
+  if (failures.length === 0 && opts.trigger && FAILED_CHECK_RUN_CONCLUSIONS.has(opts.trigger.conclusion.toLowerCase())) {
     const { name, url, jobId } = opts.trigger;
     failures.push({ name, ...(url ? { url } : {}), ...(jobId !== undefined ? { jobId } : {}), excerpt: '', inheritedFromMain: mainFailingNames.has(name) });
   }
@@ -853,6 +856,10 @@ async function relayCiFailureFeedbackInQueue(
     // Not a verdict on the code, so not a failure of the test gate.
     [counted, testGateFailed, testGateFlag] = [undefined, false, {}];
     if (agentState?.role !== 'work') return { agentMessageSent: false };
+    if (delivered && isSetupFailureReported(failures, delivered)) {
+      for (const { name } of failures) delivered.add(name);
+      return { agentMessageSent: false };
+    }
     setupAction = setupFailureAction(opts.repo, failures, refused ?? undefined);
   }
 

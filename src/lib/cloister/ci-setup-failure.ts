@@ -13,7 +13,14 @@ export const SETUP_FAILED_STEP = 'setup failed: network';
 /** The step that only collects the results of other jobs. */
 export const COLLECTOR_STEP = 'The jobs it needs passed';
 
-export interface SetupVerdict { kind: 'setup' | 'collector'; runId: number; attempt: number; suiteId?: number }
+export interface SetupVerdict {
+  kind: 'setup' | 'collector';
+  runId: number;
+  attempt: number;
+  suiteId?: number;
+  /** Every failed job of the suite, also `test` and `lint`, which the list of failures leaves out. */
+  jobIds?: number[];
+}
 /** `hold`: say nothing yet. `rerun`: the check suite has finished, so its failed jobs can run again. */
 export type SetupDecision = 'report' | 'hold' | 'rerun';
 
@@ -109,26 +116,35 @@ export async function rerunFailedJobsOnce(repo: string, runId: number): Promise<
   return last && last.attempt > 1 ? null : reason;
 }
 
-/** The jobs that this process ran again. An event about one of them can still arrive afterwards. */
+/** The failed jobs that this process ran again. An event about one can still arrive afterwards, and GitHub may still list one. */
 const ranAgain = new Set<number>();
 export const wasRunAgain = (jobId: number | undefined): boolean => jobId !== undefined && ranAgain.has(jobId);
 
+export const forgetRerunsForTests = (): void => ranAgain.clear();
+
 /** Runs the failed jobs of the finished suite again. Null when they run, else why they do not. */
-export async function rerunSetupFailures(repo: string, failures: readonly { jobId?: number; setup?: SetupVerdict }[], finishedSuiteId: number): Promise<string | null> {
+export async function rerunSetupFailures(repo: string, failures: readonly { setup?: SetupVerdict }[], finishedSuiteId: number): Promise<string | null> {
   const runs = new Set(failures.flatMap(({ setup }) => (setup?.suiteId === finishedSuiteId ? [setup.runId] : [])));
   for (const runId of runs) {
     const refused = await rerunFailedJobsOnce(repo, runId);
     if (refused) return refused;
   }
-  for (const { jobId, setup } of failures) if (jobId !== undefined && setup?.suiteId === finishedSuiteId) ranAgain.add(jobId);
+  for (const { setup } of failures) if (setup?.suiteId === finishedSuiteId) for (const jobId of setup.jobIds ?? []) ranAgain.add(jobId);
   return null;
+}
+
+/** Whether the agent already has the message about every run whose setup failed. One message covers all jobs of a run. */
+export function isSetupFailureReported(failures: readonly { name: string; setup?: SetupVerdict }[], delivered: ReadonlySet<string>): boolean {
+  const setups = failures.filter(({ setup }) => setup?.kind === 'setup');
+  const reported = new Set(setups.filter(({ name }) => delivered.has(name)).map(({ setup }) => setup!.runId));
+  return setups.every(({ setup }) => reported.has(setup!.runId));
 }
 
 /** The "Required action" of a feedback file about setup failures only. `refused`: why Overdeck could not run them again. */
 export function setupFailureAction(repo: string, failures: readonly { setup?: SetupVerdict }[], refused?: string): string {
   const runs = [...new Set(failures.flatMap(({ setup }) => (setup?.kind === 'setup' ? [setup.runId] : [])))];
   return 'Your code is not at fault: change nothing for these jobs, unless this branch changes .github or .bun-version. '
-    + `${refused ? `Overdeck could not run them again: ${refused}.` : 'Overdeck already ran them again once.'} `
+    + `${refused ? `Overdeck could not run them again: ${refused}.` : 'This was not the first attempt.'} `
     + `Run them again with ${runs.map((run) => `\`gh run rerun ${run} --failed --repo ${repo}\``).join(' and ')}. `
     + 'If they fail the same way, raise it with `pan ask`.\n';
 }
