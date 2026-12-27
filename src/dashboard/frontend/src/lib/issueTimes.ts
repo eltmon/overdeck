@@ -10,6 +10,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/** The step times travel for a day after the issue closed. */
+export const TIMES_NOT_KEPT = 'The step times of this issue are no longer kept.';
 /** What a surface says of a time that nobody knows. */
 export const NOT_KNOWN = 'not known';
 
@@ -70,6 +72,13 @@ export function openWords(issue: Pick<Issue, 'createdAt' | 'completedAt'> | unde
 
 const STEPS: readonly IssueStep[] = ['plan', 'start', 'build', 'review', 'tests', 'merge', 'restart', 'closing'];
 
+export const STEP_NAMES: Record<IssueStep, string> = {
+  plan: 'Planned', start: 'Waited for a start', build: 'Built', review: 'Reviewed',
+  tests: 'Waited for tests', merge: 'Waited for the merge', restart: 'Waited for a restart', closing: 'Waited to close',
+};
+/** In the other steps the issue waits. */
+export const WORK_STEPS: ReadonlySet<IssueStep> = new Set(['plan', 'build', 'review']);
+
 export interface StepRow {
   step: IssueStep;
   /** `time`: `ms` holds it. `none`: the issue went past this step without a stay in it. */
@@ -111,6 +120,17 @@ export function stepRows(times: DerivedIssueTimes, closed: boolean, now: number)
 /** The step that took longest; undefined when no time is known. */
 export function longestStep(rows: readonly StepRow[]): StepRow | undefined {
   return rows.filter((row) => row.kind === 'time').reduce<StepRow | undefined>((best, row) => (best && best.ms >= row.ms ? best : row), undefined);
+}
+
+/** "61% of it waiting. Longest: ...": what the known times say together; null when no time is known. */
+export function stepsSentence(rows: readonly StepRow[]): string | null {
+  const longest = longestStep(rows);
+  const total = rows.reduce((sum, row) => sum + row.ms, 0);
+  if (!longest || total <= 0) return null;
+  const waiting = rows.reduce((sum, row) => sum + (WORK_STEPS.has(row.step) ? 0 : row.ms), 0);
+  const name = STEP_NAMES[longest.step];
+  return `Worked on for ${formatSpan(total)}, ${Math.round((waiting / total) * 100)}% of it waiting. `
+    + `Longest: ${name.charAt(0).toLowerCase()}${name.slice(1)}, ${formatSpan(longest.ms)}.`;
 }
 
 /** `state`: longest in its state first. `open`: open the longest first. `newest`: newest issue first. */

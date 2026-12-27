@@ -72,7 +72,7 @@ describe('StatusNarrative parts', () => {
   it('shows the headline for an issue id typed in lower case (PAN-7434)', () => {
     useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'ready' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     renderNarrative({ issueId: 'pan-1', workRunning: false });
-    expect(screen.getByTestId('status-narrative')).toHaveTextContent('Ready to ship');
+    expect(screen.getByTestId('status-narrative')).toHaveTextContent('Approved, waits for the merge');
   });
 
   it('part="next" says that it is checking while the state is unknown (PAN-7434)', () => {

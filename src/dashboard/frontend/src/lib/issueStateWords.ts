@@ -17,7 +17,7 @@ export interface IssueStateWords {
   needsYou?: boolean;
 }
 
-export const OPERATOR_PUSH_WORDS: Record<DerivedOperatorPush['status'], string> = {
+const OPERATOR_PUSH_WORDS: Record<DerivedOperatorPush['status'], string> = {
   push: 'Ready, waiting for your push',
   'pull-request': 'Pushed, waiting for the pull request',
   'nothing-to-push': 'Finished, nothing to push',

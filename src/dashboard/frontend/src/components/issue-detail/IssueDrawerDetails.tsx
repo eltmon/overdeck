@@ -38,6 +38,8 @@ import { DeftGatesPanel } from '../deft/DeftGatesPanel';
 import { DeftReviewCyclePanel } from '../deft/DeftReviewCyclePanel';
 import { DeftDeliveryChip } from '../deft/DeftBadges';
 import { deriveShip } from '../issue-view/derivations';
+import { IssueTimes } from '../issue-times/IssueTimes';
+import { useIssueTimes } from '../issue-times/useIssueTimes';
 import { ShipProgress } from '../issue-view/ShipProgress';
 import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
@@ -177,6 +179,17 @@ function PipelineStepRow({ phase, state, skippedReason, agent, pane, now, cost, 
   );
 }
 
+/** A component of its own, so that the clock renders this section alone. */
+function TimeSection({ issueId }: { issueId: string }) {
+  const model = useIssueTimes(issueId);
+  return (
+    <section data-section="IssueTimes" data-testid="drawer-details-time">
+      <h3 className={HEADING_CLASS}>Time</h3>
+      <IssueTimes model={model} table />
+    </section>
+  );
+}
+
 export function IssueDrawerDetails({
   issueId,
   agents,
@@ -235,6 +248,8 @@ export function IssueDrawerDetails({
           {/* PAN-6327: the headline is in the header on every tab; Status says what comes next. */}
           <StatusNarrative issueId={issueId} hasPlan={hasPlan} workRunning={workRunning} part="next" />
         </section>
+
+        <TimeSection issueId={issueId} />
 
         <section data-section="CrewStage" data-testid="drawer-details-pipeline">
           <h3 className={HEADING_CLASS}>Pipeline</h3>

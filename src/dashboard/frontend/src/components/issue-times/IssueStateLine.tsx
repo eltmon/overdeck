@@ -5,18 +5,11 @@
  * times go to a second line together.
  *
  * It reads the clock itself, so that a tick renders this line and not the row.
- * It uses the 5 s tick that the app shell keeps running anyway.
  */
 import type { ReactNode } from 'react';
-import { issueStateWords, type IssueStateWordsInput } from '../../lib/issueStateWords';
-import { formatSpan, NOT_KNOWN, openWords, stateTime } from '../../lib/issueTimes';
-import { isClosedIssue } from '../../lib/pipeline-state';
-import { issueByIdentifier } from '../../lib/selectors/issueIndex';
-import { useDashboardStore, useDerivedIssueState } from '../../lib/store';
-import { useSharedTick } from '../../lib/useSharedTick';
-
-/** FR-4: a time far above the usual one. The Ledger theme has one weight, so there the text color alone shows it. */
-export const SLOW_TIME = 'text-foreground [font-weight:var(--thread-strong-weight,500)]';
+import type { IssueStateWordsInput } from '../../lib/issueStateWords';
+import { StateTimeText } from './StateTimeText';
+import { useIssueTimes } from './useIssueTimes';
 
 export interface IssueStateLineProps {
   issueId: string;
@@ -31,14 +24,8 @@ export interface IssueStateLineProps {
 }
 
 export function IssueStateLine({ issueId, standing, needsYou = false, extra = [], lead, className = '' }: IssueStateLineProps) {
-  const now = useSharedTick().getTime();
-  const derived = useDerivedIssueState(issueId);
-  const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, issueId));
-  const words = issueStateWords({ derived, issue, standing, now });
-  const closed = derived?.state === 'closed' || (issue !== undefined && isClosedIssue(issue));
-  const time = closed ? undefined : stateTime(derived, now);
+  const { words, time, open } = useIssueTimes(issueId, standing);
   const amber = needsYou || words.needsYou === true;
-
   return (
     <span data-component="issue-state-line" className={`flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-muted-foreground ${className}`}>
       {lead}
@@ -49,12 +36,8 @@ export function IssueStateLine({ issueId, standing, needsYou = false, extra = []
         {extra.map((part) => <span key={part}><span aria-hidden> · </span>{part}</span>)}
       </span>
       <span className="flex shrink-0 gap-x-1.5 whitespace-nowrap tabular-nums">
-        {time && (
-          <span data-testid="issue-state-time" className={time.slow ? SLOW_TIME : undefined} title={time.slow ? 'Time in this state. More than twice the usual time.' : 'Time in this state'}>
-            {time.ms === null ? NOT_KNOWN : formatSpan(time.ms)}
-          </span>
-        )}
-        <span data-testid="issue-open-time">{openWords(issue, closed, now)}</span>
+        {time && <StateTimeText time={time} />}
+        <span data-testid="issue-open-time">{open}</span>
       </span>
     </span>
   );

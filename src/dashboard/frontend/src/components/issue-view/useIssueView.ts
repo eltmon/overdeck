@@ -14,6 +14,7 @@ import {
   type WorkspaceData,
 } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { deriveShip, isAgentRunning, isReadyToMerge, isShipped, sortOperatorNeeds, stuckReason } from './derivations';
+import { issueStateWords } from '../../lib/issueStateWords';
 import { ticketStatusText } from '../../lib/ticketStatus';
 import type {
   AgentRowModel,
@@ -293,18 +294,16 @@ function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: Age
     case 'merged':
       return derived.ticket?.closedOut
         ? `Merged and closed out. Ticket: ${ticketStatusText(derived.ticket)}`
-        : 'Merged — ready to close out';
+        : issueStateWords({ derived, now: Date.now() }).text;
     case 'closed':
       return isShipped(derived) ? 'Merged and closed out'
         : derived.pr ? `Closed, but pull request #${derived.pr.number} is still open`
         : 'Closed';
-    case 'ready': return 'Approved and green — ready to merge';
+    case 'ready':
     case 'changes-requested':
-      return activeAgent?.type === 'work'
-        ? 'Changes requested — work agent is fixing it'
-        : 'Changes requested — awaiting the work agent';
-    case 'in-review': return 'In review';
-    case 'parked': return 'Parked';
+    case 'in-review':
+    case 'parked':
+      return issueStateWords({ derived, now: Date.now() }).text;
     default:
       if (activeAgent) return `${activeAgent.label} agent is working`;
       return 'Idle — awaiting the pipeline';
