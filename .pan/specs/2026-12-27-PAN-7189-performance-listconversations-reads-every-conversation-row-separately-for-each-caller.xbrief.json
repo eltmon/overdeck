@@ -1,0 +1,295 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T14:12:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7189: Performance: listConversations reads every conversation row, separately for each caller",
+    "updated": "2026-12-27T14:15:49.946Z"
+  },
+  "plan": {
+    "id": "pan-7189",
+    "title": "Performance: listConversations reads every conversation row, separately for each caller",
+    "status": "proposed",
+    "uid": "7ae008c1-ad43-4ed8-8638-918e911a921e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T14:12:00Z",
+    "updated": "2026-12-27T14:15:49.946Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7189",
+        "label": "PAN-7189",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard",
+      "conversations",
+      "sqlite"
+    ],
+    "narratives": {
+      "Problem": "About 20 callers in the dashboard server each run the full conversation list query, which costs about 7.5 ms per call and 240 to 291 ms per 20 to 30 s on a quiet server.",
+      "Proposal": "Keep one result per database connection and drop it when a trigger-maintained token says that a conversation table was written; callers that need only active rows ask for those.",
+      "NonGoals": "- No separate SQL query for active rows or for a few columns: it scans the same table, and the shared rows already hold them (PRD D-3).\n- No time limit on the kept rows: only a write to conversations or conversation_files drops them.\n- No feature flag, setting or environment variable for the shared read.\n- No change to listArchivedConversations, listIssueConversations, listVaultBrowseConversations or the lookups of one conversation.\n- No change to the per-row work after the read (PAN-5970), to the list's own 2 s and 60 s snapshots, or to any timer interval.\n- No new index on conversations and no change to 0000_overdeck_init.sql or OVERDECK_TABLE_COUNT.\n- No changelog entry: users see no difference (PRD D-6)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Drop the shared rows with database triggers and a random token.",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "Serve active rows and single columns from the shared rows instead of from narrower queries.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Prove the 20 ms target with a script on a filled temporary database, not with a profile of the live server.",
+        "rationale": "Branch code reaches the live dashboard only after the merge, so a work agent cannot profile it there (PRD WI-3)."
+      },
+      {
+        "summary": "Leave listArchivedConversations alone.",
+        "rationale": "The issue is about listConversations; the archived list is read by cost pages only and did not appear in its profiles."
+      }
+    ],
+    "items": [
+      {
+        "id": "shared-rows",
+        "title": "Read the conversation rows once and share them until a write",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T14:12:00Z",
+        "metadata": {
+          "issueLabel": "pan-7189",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "active-callers",
+            "measure-and-document"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/conversation-shared-rows.ts",
+            "src/lib/overdeck/conversations.ts",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/__tests__/conversation-shared-rows.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-shared-rows.test.ts src/lib/overdeck/__tests__/schema-topups.test.ts tests/lib/overdeck/overdeck-indexes.test.ts",
+            "npm run lint:circular",
+            "npm run lint:file-size",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:circular reports no new cycle",
+            "lint:file-size accepts conversations.ts and infra.ts",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "acJustification": "Each criterion covers one separate way in which shared rows could be wrong: sharing, a missed write, a rollback, a broken install, the returned page, and a needless drop."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7189.md: add the write token with its triggers, and let listConversations and listActiveConversations answer from one shared result."
+        },
+        "items": [
+          {
+            "id": "shared-rows.ac1",
+            "title": "Given 5,500 conversation rows and no write, when listConversations() and listActiveConversations() are called 40 times in total, then the list query runs exactly once and every call returns the same rows as a direct query.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-rows.ac2",
+            "title": "Given a kept result, when a row of conversations or conversation_files is inserted, updated or deleted, by this connection or by a second one, then the next call returns the new rows; a write to another table keeps the result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-rows.ac3",
+            "title": "Given a list read inside a transaction that is rolled back, when another write follows, then the next call returns the committed rows and never the rolled-back ones.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-rows.ac4",
+            "title": "Given a database without the token table, listConversations() returns the current rows from a new query each time; given a database that lacks one of the six triggers, opening it creates the full set again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-rows.ac5",
+            "title": "listConversations({ limit, offset }) returns the same page as the former SQL LIMIT and OFFSET, each call returns its own array, and an assignment to a returned row throws a TypeError.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-rows.ac6",
+            "title": "Given a kept result, when updateConversationCost() writes the stored values again, then the next call runs no list query, and changed values are stored and returned; closing and opening the database again keeps the same token.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "active-callers",
+        "title": "Ask for active rows where only active rows are used",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T14:12:00Z",
+        "metadata": {
+          "issueLabel": "pan-7189",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "refactor",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/codex/auth-failure-scan.ts",
+            "src/lib/overdeck/conversation-sign-in-resume.ts",
+            "src/lib/overdeck/running-skill-conversations.ts",
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/plan-usage-affected.ts",
+            "src/dashboard/server/services/vault-settle-poller.ts",
+            "src/dashboard/server/routes/plan-usage-accounts.ts",
+            "src/cli/commands/resources.ts",
+            "src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts src/dashboard/server/services/__tests__/plan-usage-service.test.ts src/dashboard/server/services/__tests__/plan-usage-affected.test.ts src/lib/codex/__tests__/auth-failure-scan.test.ts src/lib/overdeck/__tests__/conversation-sign-in-resume.test.ts src/lib/overdeck/__tests__/running-skill-conversations.test.ts tests/unit/dashboard/server/services/vault-settle-poller.test.ts"
+          ],
+          "expected_outputs": [
+            "The seven named test files pass"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7189.md: move the eight named callers to listActiveConversations()."
+        },
+        "items": [
+          {
+            "id": "active-callers.ac1",
+            "title": "Given one active and one ended conversation, listLiveCodexSessionIds, tickSignInResume, hasActiveWork, the vault poll subjects, the plan-usage restart route and categorizeProcesses receive only the active row, because each calls listActiveConversations(), which returns no ended rows; plan-usage-affected.ts and running-skill-conversations.ts use it as the default of their listConversations dependency.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "active-callers.ac2",
+            "title": "Given an ended conversation whose terminal session is live, POST restart in plan-usage-accounts.ts returns its name under gone, as before the change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "active-callers.ac3",
+            "title": "Given an ended row, listConversations() still returns it to the lifecycle poll, the pending-input feed, the usage-limit hold and restart recovery, so the poll revives a row marked ended whose session is alive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "measure-and-document",
+        "title": "Show the read time before and after, and document the rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T14:12:00Z",
+        "metadata": {
+          "issueLabel": "pan-7189",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "scripts/measure-conversation-reads.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "npx tsx scripts/measure-conversation-reads.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The script prints the before and after sums and exits 0 with after under 20 ms",
+            "lint:docs reports no error"
+          ],
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7189.md: add the measuring script, run it, and document how the rows are shared."
+        },
+        "items": [
+          {
+            "id": "measure-and-document.ac1",
+            "title": "npx tsx scripts/measure-conversation-reads.ts prints the summed read time before and after for 40 reads over 5,500 rows with 40 commits by another connection and one conversation write, and exits 1 when the after sum is 20 ms or more. On this branch it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac2",
+            "title": "The script creates its database in a new temporary folder and removes that folder at the end; it never opens the database of the user's own OVERDECK_HOME.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md has a section 'How conversation rows are shared (PAN-7189)' that names both functions, says that any write to the two tables drops the kept rows, says that code which recreates one of the tables must call ensureConversationRowsToken, and shows the measured before and after.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-rows",
+        "to": "active-callers",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-rows",
+        "to": "measure-and-document",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7189-performance-listconversations-reads-every-conversation-row-separately-for-each-caller.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
