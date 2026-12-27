@@ -45,6 +45,8 @@ export const readAttachmentUploadRequest = Effect.gen(function* () {
       maxTotalSize: MAX_UPLOAD_BYTES,
       maxParts: 3,
       maxFieldSize: 1024,
+      // The default takes an application/json part for a field, also one with a filename: a .json file got lost.
+      fieldMimeTypes: [],
     }),
   );
   const file = (multipart['file'] as Multipart.PersistedFile[] | undefined)?.[0];
