@@ -41,6 +41,27 @@ describe('project resource refresh queue', () => {
     queue.stop();
   });
 
+  it('gathers a project that is only there for the periodic refresh after the events (PAN-7678)', async () => {
+    const refreshProjects = vi.fn().mockResolvedValue(undefined);
+    const queue = createProjectResourceRefreshQueue({ refreshProjects });
+    const periodic = project('periodic');
+    const both = project('both');
+    const event = project('event');
+
+    queue.enqueueProject(periodic, 'periodic-convergence');
+    queue.enqueueProject(both, 'periodic-convergence');
+    queue.enqueueProject(event, 'agent.created');
+    queue.enqueueProject(both, 'agent.started');
+    expect(queue.hasPending('periodic-convergence')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    await queue.whenIdle();
+
+    expect(refreshProjects.mock.calls[0]?.[0]).toEqual([both, event, periodic]);
+    expect(queue.hasPending('periodic-convergence')).toBe(false);
+    queue.stop();
+  });
+
   it('re-gathers membership for close-out status changes but not agent-only refreshes', () => {
     const closeOutContext = {
       reasonsByProjectPath: new Map([['/alpha', new Set(['issue.statusChanged:closed-out'])]]),
