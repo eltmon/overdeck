@@ -68,6 +68,28 @@ describe('refused merges that nobody was told about yet (PAN-7580)', () => {
     expect(deliver.mock.calls[1]![2]).toBe('merge-refusal:pan-1:bbbbbbbb');
   });
 
+  // What happened to #7569: it merged main and was green, but meanwhile another merge had changed the file again.
+  it('asks again when the new head is refused too, because main changed the file once more', async () => {
+    refused('aaaaaaaa');
+    await tick();
+    later(20);
+    journal('review.requested');
+    journal('verification.started');
+    journal('review.verdict', { verdict: 'APPROVED' });
+    later(20);
+    journal('merge.attempted');
+    refused('bbbbbbbb');
+    noteMergeRefusal('PAN-1', PATH);
+    await tick();
+    expect(deliver.mock.calls.map(([, , key]) => key)).toEqual(['merge-refusal:pan-1:aaaaaaaa', 'merge-refusal:pan-1:bbbbbbbb']);
+    later(44); // counted from the second question
+    await tick();
+    expect(written().map(([type]) => type)).toEqual(['merge.repair-requested', 'merge.repair-requested']);
+    later(1);
+    await tick();
+    expect(written().at(-1)).toEqual(['merge.refusal-escalated', { reason: 'the agent was asked, and there is no new head', head: 'bbbbbbbb' }]);
+  });
+
   it.each([
     ['no agent can be reached', () => { resolveTarget.mockResolvedValue({ needsYou: true, reason: 'gone' }); }],
     ['no agent can be reached', () => { deliver.mockResolvedValue({ delivered: false, queuedToMail: false, reason: 'dead pane' }); }],

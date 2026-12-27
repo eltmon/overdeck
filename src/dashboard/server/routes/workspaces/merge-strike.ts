@@ -16,7 +16,6 @@ import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle
 import { evaluateIssueMergeGate } from '../../../../lib/cloister/merge-gate.js';
 import { raiseDeftDriftDecision } from '../../../../lib/deft/merge-guard.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
-import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { CI_PENDING_REASON, type MergeReadiness, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { VerificationRunnerOptions } from '../../../../lib/cloister/verification-types.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
@@ -28,7 +27,10 @@ import { paceByRepositories } from '../../../../lib/github-state/repository-watc
 import { POLYREPO_READY_POLL_MS } from './polyrepo-merge-readiness.js';
 import { sameKnownCommit, WORKSPACE_REMEDY, type GitRun } from './merge-target.js';
 import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
-import { type PassingReason, passingReason, refusalData } from '../../../../lib/cloister/merge-refusal.js';
+import { passingReason } from '../../../../lib/cloister/merge-refusal.js';
+import type { QueueDropFacts } from './merge-queue-drop.js';
+
+export { journalQueueDrop } from './merge-queue-drop.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -180,9 +182,6 @@ export function activeStrikeMerge(currentMerge: string | null, pendingOperation?
 export interface MergeEligibilityResult {
   success: false; statusCode: number; error: string; state?: DerivedIssueState['state']; outcome?: MergeRunPhase;
 }
-
-/** PAN-7580: which pull request a dropped entry was about, and for what it had waited since when. */
-export interface QueueDropFacts { head?: string | null; prUrl?: string | null; passing?: PassingReason; since?: number }
 
 export interface MergeQueueAdvanceDeps {
   /** Removes `completedIssueId` from the queue, when given. */
@@ -439,32 +438,6 @@ function forgeWaitLimit(verdict: MergeGateVerdict): number | null {
 function failedGateRead(verdict: MergeGateVerdict): string | null {
   if (verdict.ready || (verdict.facts && !verdict.facts.error)) return null;
   return verdict.facts?.error ?? verdict.reason ?? 'no PR facts';
-}
-
-/**
- * PAN-5876: a dropped queue entry ends that merge request, so the journal says
- * so; a run the dashboard restart killed is closed here too. An issue already
- * merged gets nothing: its `merge.completed` is the post-merge lifecycle's.
- */
-export function journalQueueDrop(
-  issueId: string,
-  reason: string,
-  merged: boolean,
-  workspacePathFor: (issueId: string) => string | null | undefined = getIssueWorkspacePath,
-  wait: QueueDropFacts = {},
-): void {
-  if (merged) return;
-  const workspacePath = workspacePathFor(issueId);
-  if (!workspacePath) return;
-  appendPipelineEntry(workspacePath, {
-    type: 'merge.failed',
-    issueId: issueId.toUpperCase(),
-    source: 'merge-queue',
-    data: {
-      ...refusalData(reason, wait),
-      ...(wait.passing ? { passing: wait.passing, since: new Date(wait.since ?? Date.now()).toISOString() } : {}),
-    },
-  });
 }
 
 /**

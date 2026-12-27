@@ -96,6 +96,8 @@ const CLOSES_REFUSAL: ReadonlySet<string> = new Set(['merge.completed', 'review.
 /** Every entry that opens a refusal, moves it on or ends it: the derived state is worked out again after each. */
 export const REFUSAL_ENTRY_TYPES: ReadonlySet<string> = new Set([
   ...CLOSES_REFUSAL, 'merge.attempted', 'merge.failed', 'merge.retrying', 'merge.repair-requested', 'merge.refusal-escalated',
+  // An open question of the agent stands for the refusal.
+  'operator.decision-requested', 'operator.decision-answered', 'operator.decision-withdrawn',
 ]);
 
 export interface MergeRefusal {
@@ -106,6 +108,8 @@ export interface MergeRefusal {
   readonly prUrl: string | null;
   readonly workflowFiles: { readonly refusedTo: WorkflowFileRefusedTo; readonly files: readonly string[] } | null;
   readonly passing: { readonly reason: PassingReason; readonly since: string } | null;
+  /** The merge gate had proven the approval of this head: only then does a merge begin. A dropped queue entry may lack it. */
+  readonly approved: boolean;
   /** Where a merge that is tried again got stuck: before it began, or at GitHub. Null when nobody tries it again. */
   readonly retried: 'gate' | 'merge' | null;
   /** When the agent was asked about this refusal. */
@@ -122,7 +126,7 @@ export function openMergeRefusal(entries: readonly PipelineJournalEntry[]): Merg
   let escalated: string | null = null;
   let attempted = false;
   for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const { type, at, data } = entries[index]!;
+    const { type, at, data, source } = entries[index]!;
     if (CLOSES_REFUSAL.has(type)) return null;
     if (type === 'merge.attempted') attempted = true;
     else if (type === 'merge.repair-requested') askedAt ??= at;
@@ -139,6 +143,7 @@ export function openMergeRefusal(entries: readonly PipelineJournalEntry[]): Merg
       prUrl: text(data?.['prUrl']),
       workflowFiles: refusedTo ? { refusedTo, files: Array.isArray(data?.['files']) ? data['files'].filter((file) => typeof file === 'string') : workflowFilesIn(reason) } : null,
       passing: passing ? { reason: passing, since: text(data?.['since']) ?? at } : null,
+      approved: source !== 'merge-queue' || passing !== null,
       retried: type === 'merge.retrying' ? (data?.['where'] === 'gate' ? 'gate' : 'merge') : null,
       askedAt,
       escalated,
