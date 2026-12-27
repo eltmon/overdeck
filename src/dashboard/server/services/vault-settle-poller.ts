@@ -18,7 +18,7 @@
  * poller settles serialize with the sync cycle and eviction operations
  * (FR-6); this module has no dependency on `vault-service.ts`.
  */
-import { listConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { listActiveConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { readVaultConfig as readVaultConfigDefault } from '../../../lib/vault/config.js';
 import { openVaultContext as openVaultContextDefault } from '../../../lib/vault/open.js';
@@ -68,7 +68,7 @@ async function defaultSettle(path: string, harness: string, wip: WipMode): Promi
 }
 
 function conversationSubjects(): LegacyConversation[] {
-  return listConversations().filter((conv) => conv.status === 'active' && (conv.harness === 'claude-code' || conv.harness === 'codex'));
+  return listActiveConversations().filter((conv) => conv.harness === 'claude-code' || conv.harness === 'codex');
 }
 
 async function defaultListActive(): Promise<VaultPollSubject[]> {

@@ -27,7 +27,7 @@ import { getHarnessBehavior } from '@overdeck/contracts';
 import { isSessionAtTurnBoundary } from '../../../lib/agents/liveness.js';
 import { sessionOwners } from '../../../lib/overdeck/conversation-clear-chain.js';
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
-import { listConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { listActiveConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { getProviderForModel } from '../../../lib/providers.js';
 
 export interface AffectedConversation {
@@ -47,7 +47,7 @@ export interface AffectedConversationsDeps {
 }
 
 const defaultDeps: AffectedConversationsDeps = {
-  listConversations: () => listConversations(),
+  listConversations: () => listActiveConversations(),
   listLiveSessions: () => listLiveConversationSessions(),
   isAtTurnBoundary: isSessionAtTurnBoundary,
 };

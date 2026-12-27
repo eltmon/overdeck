@@ -24,10 +24,14 @@ vi.mock('../../../lib/cliproxy-routing.js', () => routing);
 const affected = vi.hoisted(() => ({ affectedConversations: vi.fn(async () => [{ name: 'conv-a', title: 'A', busy: false }]) }));
 vi.mock('../services/plan-usage-affected.js', () => affected);
 // PAN-6058 WI-10: conversation modules behind the restart route.
-const convs = vi.hoisted(() => ({
-  listConversations: vi.fn(() => [] as Array<Record<string, unknown>>),
-  getConversationById: vi.fn(() => null),
-}));
+const convs = vi.hoisted(() => {
+  const rows = vi.fn(() => [] as Array<Record<string, unknown>>);
+  return {
+    rows,
+    listActiveConversations: vi.fn(() => rows().filter((row) => row.status === 'active')),
+    getConversationById: vi.fn(() => null),
+  };
+});
 vi.mock('../../../lib/overdeck/conversations.js', () => convs);
 const liveSessions = vi.hoisted(() => ({ listLiveConversationSessions: vi.fn(async () => new Set<string>() as ReadonlySet<string> | null) }));
 vi.mock('../../../lib/overdeck/conversation-liveness.js', () => liveSessions);
@@ -246,7 +250,7 @@ describe('POST /api/plan-usage/accounts/restart-sessions', () => {
   }
 
   beforeEach(() => {
-    convs.listConversations.mockReturnValue([conv('conv-idle'), conv('conv-busy'), conv('conv-dead'), conv('conv-old', { tmuxSession: 'conv-idle', clearedToConvId: 9 })]);
+    convs.rows.mockReturnValue([conv('conv-idle'), conv('conv-busy'), conv('conv-dead'), conv('conv-old', { tmuxSession: 'conv-idle', clearedToConvId: 9 })]);
     liveSessions.listLiveConversationSessions.mockResolvedValue(new Set(['conv-idle', 'conv-busy']));
     turn.isSessionAtTurnBoundary.mockImplementation((session: string) => session !== 'conv-busy');
   });
@@ -257,6 +261,13 @@ describe('POST /api/plan-usage/accounts/restart-sessions', () => {
     expect(body).toEqual({ restarted: ['conv-idle'], busy: ['conv-busy'], gone: ['conv-dead', 'conv-old', 'conv-nope'], failed: [] });
     expect(restarter.restartConversationSession).toHaveBeenCalledOnce();
     expect(restarter.restartConversationSession).toHaveBeenCalledWith(expect.objectContaining({ name: 'conv-idle' }), { resolveSessionFile: reads.resolveSessionFile });
+  });
+
+  it('reports an ended conversation with a live terminal as gone', async () => {
+    convs.rows.mockReturnValue([conv('conv-idle', { status: 'ended' })]);
+    const { body } = await post('/api/plan-usage/accounts/restart-sessions', { names: ['conv-idle'] });
+    expect(body).toEqual({ restarted: [], busy: [], gone: ['conv-idle'], failed: [] });
+    expect(restarter.restartConversationSession).not.toHaveBeenCalled();
   });
 
   it('reports a failed restart', async () => {

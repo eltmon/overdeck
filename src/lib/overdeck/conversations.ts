@@ -22,6 +22,7 @@ import type {
   ConversationPullRequests, PullRequestKey, PullRequestLink, PullRequestLinkedConversation, PullRequestLinkSource,
 } from '@overdeck/contracts';
 import { getOverdeckDatabase } from './infra.js';
+import { sharedConversationRows } from './conversation-shared-rows.js';
 import { parseSkillOverridesColumn } from './conversation-launch-context.js';
 import { retireConversationName, vacateConversationName } from './conversation-replace.js';
 import { resolveWorkspaceForCwd } from '../workspaces/resolver.js';
@@ -464,25 +465,29 @@ function getConversationUuidByName(name: string): string | null {
 
 export { getConversationLedgerCosts } from './conversation-ledger-costs.js';
 
-export function listConversations(options?: { limit?: number; offset?: number }): LegacyConversation[] {
-  let sql = `${LEGACY_CONVERSATION_SELECT}
-    WHERE c.archived_at IS NULL
-      AND c.name NOT LIKE 'agent-%'
-      AND c.name NOT LIKE 'planning-%'
-      AND c.name NOT LIKE 'specialist-%'
-      AND c.origin <> 'vault'
-    ORDER BY c.created_at DESC`;
-  const params: number[] = [];
-  if (options?.limit !== undefined) {
-    sql += ' LIMIT ?';
-    params.push(options.limit);
-  }
-  if (options?.offset !== undefined) {
-    sql += ' OFFSET ?';
-    params.push(options.offset);
-  }
-  const rows = overdeckDb().prepare(sql).all(...params) as LegacyConversationRow[];
-  return rows.map(rowToLegacyConversation);
+const NOT_AGENT_ROW_SQL = `c.name NOT LIKE 'agent-%' AND c.name NOT LIKE 'planning-%' AND c.name NOT LIKE 'specialist-%'`;
+
+/**
+ * PAN-7189: the listed rows, read once and shared until a write to `conversations` or
+ * `conversation_files`. They may depend on those two tables only: `resolveLiveSessionId` reads
+ * files for agent, planning and specialist rows, so a query that lets those in must not share them.
+ */
+function sharedListedConversations(): readonly Readonly<LegacyConversation>[] {
+  const db = overdeckDb();
+  return sharedConversationRows(db, () => (db.prepare(`${LEGACY_CONVERSATION_SELECT}
+    WHERE c.archived_at IS NULL AND ${NOT_AGENT_ROW_SQL} AND c.origin <> 'vault'
+    ORDER BY c.created_at DESC`).all() as LegacyConversationRow[]).map(rowToLegacyConversation));
+}
+
+/** The unarchived operator-side conversations, newest first. The array is the caller's; the rows are frozen. */
+export function listConversations(options?: { limit?: number; offset?: number }): Readonly<LegacyConversation>[] {
+  const [start, limit] = [Math.max(options?.offset ?? 0, 0), options?.limit ?? -1]; // as in SQL, a negative limit is no limit
+  return sharedListedConversations().slice(start, limit < 0 ? undefined : start + limit);
+}
+
+/** The active rows of `listConversations()`, from the same shared read. */
+export function listActiveConversations(): Readonly<LegacyConversation>[] {
+  return sharedListedConversations().filter((conv) => conv.status === 'active');
 }
 
 /**
@@ -495,12 +500,7 @@ export function listIssueConversations(issueId: string): LegacyConversation[] {
   const rows = overdeckDb()
     .prepare(`${LEGACY_CONVERSATION_SELECT}
       WHERE c.issue_id IN (SELECT issue_id FROM conversations WHERE UPPER(issue_id) = ?) -- PAN-7176: both sides use the index
-        AND c.archived_at IS NULL
-        AND c.name NOT LIKE 'agent-%'
-        AND c.name NOT LIKE 'planning-%'
-        AND c.name NOT LIKE 'specialist-%'
-        AND c.lane_role IS NULL
-        AND c.origin <> 'vault'
+        AND c.archived_at IS NULL AND ${NOT_AGENT_ROW_SQL} AND c.lane_role IS NULL AND c.origin <> 'vault'
       ORDER BY c.created_at DESC`)
     .all(issueId.toUpperCase()) as LegacyConversationRow[];
   return rows.map(rowToLegacyConversation);
@@ -866,9 +866,9 @@ export function unarchiveConversation(name: string): void {
 }
 
 export function updateConversationCost(name: string, totalCost: number, totalTokens?: number): void {
-  overdeckDb()
-    .prepare(`UPDATE conversations SET total_cost = ?, total_tokens = COALESCE(?, total_tokens) WHERE name = ?`)
-    .run(totalCost, totalTokens ?? null, name);
+  overdeckDb().prepare(`UPDATE conversations SET total_cost = ?, total_tokens = COALESCE(?, total_tokens) WHERE name = ?
+      AND (total_cost IS NOT ? OR total_tokens IS NOT COALESCE(?, total_tokens)) -- PAN-7189: an equal write keeps the shared rows`)
+    .run(totalCost, totalTokens ?? null, name, totalCost, totalTokens ?? null);
 }
 
 export function setConversationModel(name: string, model: string): void {

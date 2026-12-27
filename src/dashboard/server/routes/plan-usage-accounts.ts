@@ -40,7 +40,7 @@ import { sessionOwners } from '../../../lib/overdeck/conversation-clear-chain.js
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { restartConversationSession } from '../../../lib/overdeck/conversation-restart-all.js';
-import { listConversations } from '../../../lib/overdeck/conversations.js';
+import { listActiveConversations } from '../../../lib/overdeck/conversations.js';
 import { savePreferredAccount } from '../../../lib/plan-usage/preferred-accounts.js';
 import { jsonResponse } from '../http-helpers.js';
 import { affectedConversations } from '../services/plan-usage-affected.js';
@@ -308,8 +308,8 @@ const restartSessionsRoute = HttpRouter.add(
     if (live === null) return jsonResponse({ error: 'Terminal backend did not answer; no conversation restarted' }, { status: 503 });
     const wanted = new Set(names);
     // One restart per live session, through its owner (PAN-4485); a superseded or dead row is gone.
-    const owners = sessionOwners(listConversations().filter((conv) =>
-      conv.status === 'active' && !conv.archivedAt && live.has(conv.tmuxSession)));
+    const owners = sessionOwners(listActiveConversations().filter((conv) =>
+      !conv.archivedAt && live.has(conv.tmuxSession)));
     const byName = new Map(owners.filter((conv) => wanted.has(conv.name)).map((conv) => [conv.name, conv] as const));
     const result = { restarted: [] as string[], busy: [] as string[], gone: [] as string[], failed: [] as string[] };
     for (const name of new Set(names)) {

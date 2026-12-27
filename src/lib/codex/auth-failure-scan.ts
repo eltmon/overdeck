@@ -21,7 +21,7 @@
 import { listAgentStatesAsync } from '../agents/agent-state-read.js';
 import { resolveCodexRolloutPath } from '../agents/transcript-resolver.js';
 import { readCodexLastTurn, type CodexAuthFailure, type CodexLastTurn } from '../conversations/codex-thread-status.js';
-import { listConversations } from '../overdeck/conversations.js';
+import { listActiveConversations } from '../overdeck/conversations.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 
 export const CODEX_AUTH_SCAN_CACHE_MS = 15_000;
@@ -37,8 +37,8 @@ export interface CodexAuthFailureScanDeps {
 /** Live Codex sessions: active codex conversations (tmuxSession) + running codex agents (id). */
 export async function listLiveCodexSessionIds(): Promise<string[]> {
   const usesCodexHome = (harness: Parameters<typeof getHarnessBehavior>[0]) => getHarnessBehavior(harness).usesCodexHome;
-  const conversations = listConversations()
-    .filter((conv) => conv.status === 'active' && usesCodexHome(conv.harness))
+  const conversations = listActiveConversations()
+    .filter((conv) => usesCodexHome(conv.harness))
     .map((conv) => conv.tmuxSession);
   const agents = (await listAgentStatesAsync({ skip: (name) => name.startsWith('conv-') || name.startsWith('ext-') }))
     .filter((state) => state.status === 'running' && usesCodexHome(state.harness))

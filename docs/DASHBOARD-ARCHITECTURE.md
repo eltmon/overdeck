@@ -2187,6 +2187,36 @@ They do not ask the disk about every state file each time.
 - **Code that starts, stops, resumes or deletes one agent reads that agent's own file** (`getAgentState`), never a list: a list
   can be behind by one full look.
 
+### How conversation rows are shared (PAN-7189)
+
+About 20 parts of the dashboard server ask for the conversation list, many of them on a timer. They share one result
+instead of running the list query each time.
+
+- **What to call:** `listConversations()` for all listed rows, `listActiveConversations()` for those whose status is
+  `active` (`src/lib/overdeck/conversations.ts`). For a single column, take it from these rows: a second query scans the whole
+  table again and costs more.
+- **How long a result is kept:** until any process writes to `conversations` or `conversation_files`. Six triggers put a new
+  random token in the table `conversation_rows_token`, and each call compares it first
+  (`src/lib/overdeck/conversation-shared-rows.ts`). Without that table, every call runs the query.
+- **New write statements need nothing.** The triggers see them, also from the CLI, a worker thread or raw SQL. An update drops
+  the kept rows even when it stores equal values, so a writer that often does that should skip it, as `updateConversationCost`
+  does.
+- **Code that drops and recreates one of the two tables must call `ensureConversationRowsToken` afterwards.** The triggers go
+  with the table, and without them the old rows would be served for ever.
+- **Rows are frozen.** An assignment to one throws a `TypeError`; copy the row first. The array is the caller's own.
+- **The shared rows depend on those two tables only.** Agent, planning and specialist rows also need session files, so the
+  shared query leaves them out.
+
+`npx tsx scripts/measure-conversation-reads.ts` shows the difference on a temporary database. It stands for 30 s on a quiet
+server: 40 reads over 5,500 rows, with other commits in between and one conversation write. Five runs on 2026-12-27:
+
+| | 40 reads together | Each |
+| --- | --- | --- |
+| Before: the query for each caller | 135–204 ms | 3.4–5.1 ms |
+| After: shared rows | 12–17 ms | 0.3–0.4 ms |
+
+The script exits 1 when the shared reads take 20 ms or more.
+
 ### Supervisor watchdog restart policy (PAN-5974)
 
 The watchdog (`src/supervisor/watchdog.ts`) polls `/api/health` every 10 s
