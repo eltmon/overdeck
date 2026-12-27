@@ -1,0 +1,199 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T12:53:28.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7589: An open conversation menu can disappear right after a page reload: the unread-mark browser test fails now and then",
+    "updated": "2026-12-27T12:53:51.068Z"
+  },
+  "plan": {
+    "id": "pan-7589",
+    "title": "An open conversation menu can disappear right after a page reload: the unread-mark browser test fails now and then",
+    "status": "proposed",
+    "uid": "ecdae0e8-9874-495f-8b58-ecabc755dd3c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T12:53:28.000Z",
+    "updated": "2026-12-27T12:53:51.068Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7589",
+        "label": "PAN-7589",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "conversation-list",
+      "flaky-test",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "An open conversation menu closes by itself when any other part of the page scrolls, which happens in the first moments after a reload and makes the unread-mark browser test fail now and then.",
+      "Proposal": "The conversation and tab menus close only when the page itself scrolls, and CI keeps Playwright's page description of a failed browser spec.",
+      "NonGoals": "- No change to src/dashboard/frontend/tests/pan-7135-unread-mark.spec.ts: no longer time limit, no second click, no retry, no added wait.\n- No change to what scrolls after a load: PaneBar still brings its active tab into view, and the list and the chat still restore their places.\n- The menu does not follow its row when the list moves; it stays where it was opened.\n- A row that the list no longer draws (archived, filtered out, or sorted far outside the visible part) still takes its open menu with it. The open state stays in the row; no reload loop lost a menu this way.\n- No change to the pane bar's own + and tab-list menus or to the details card. They have no overlay, so the operator can scroll the page under them and their scroll rule has a purpose.\n- The waits in tests/pan-6611-successors.spec.ts stay as they are.\n- CI uploads no traces, videos or homes of the test servers, and the Playwright configuration does not change."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only a scroll whose target is the document closes the menus.",
+        "rationale": "PRD D-1 and D-2: it is the rule that was measured, and it also covers a list that scrolls itself."
+      },
+      {
+        "summary": "The conversation tab menu and the other tab menu get the same rule in the same item.",
+        "rationale": "PRD D-3: same listener, same helper, same overlay, same fault."
+      },
+      {
+        "summary": "The optional CI proposal of the issue is included, limited to error-context.md.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The proof is unit tests that are red today; the browser spec is not extended.",
+        "rationale": "The issue wants the spec to stay as it is, and the unit tests show the rule without depending on time."
+      }
+    ],
+    "items": [
+      {
+        "id": "menu-page-scroll",
+        "title": "Only a scroll of the page itself closes a conversation or tab menu",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T12:53:28.000Z",
+        "metadata": {
+          "issueLabel": "pan-7589",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/ContextMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationActionMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/PaneTabMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationActionMenu.scroll.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/PaneTabMenu.scroll.test.tsx",
+            "changelog.d/pan-7589.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ConversationRow.test.tsx src/components/CommandDeck/__tests__/ConversationActionMenu.scroll.test.tsx src/components/Stage/__tests__/PaneTabMenu.scroll.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Vitest reports 3 test files passed, with the tests of the block 'ConversationRow menu and scrolls (PAN-7589)' among them",
+            "lint:docs exits 0 and accepts changelog.d/pan-7589.md"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7589.md: replace isScrollInsideMenu with isPageScroll and use it in the three menus that listen for scrolls on the window."
+        },
+        "items": [
+          {
+            "id": "menu-page-scroll.ac1",
+            "title": "Given the menu of a conversation row is open, when an element outside the row scrolls (such as the tab strip or the chat), then the menu stays open with the same entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-page-scroll.ac2",
+            "title": "Given the menu of a conversation row is open, when an element that contains the row scrolls (the conversation list itself), then the menu stays open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-page-scroll.ac3",
+            "title": "Given one of the three menus (conversation row, conversation tab, other tab) is open, when the page itself scrolls (the event's target is document), then the menu closes; Escape and a window resize still close the row's menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-page-scroll.ac4",
+            "title": "Given the menu of a conversation tab or of another tab is open, when an element outside the menu scrolls, then the menu does not call onClose",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-page-scroll.ac5",
+            "title": "The branch keeps the unread-mark browser test as strict as it is: `git diff origin/main -- src/dashboard/frontend/tests/pan-7135-unread-mark.spec.ts` prints nothing, and changelog.d/pan-7589.md states under Fixed that these menus no longer close by themselves when another part of the page scrolls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-keeps-error-context",
+        "title": "CI keeps the page description of a failed browser spec",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T12:53:28.000Z",
+        "metadata": {
+          "issueLabel": "pan-7589",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "infra",
+          "files_scope": [
+            ".github/workflows/ci.yml",
+            "docs/TESTING.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-uploads.test.ts tests/unit/ci-workflow.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Vitest reports 2 test files passed",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7589.md: add one upload step to the job test-e2e-shard and describe the artifact in docs/TESTING.md."
+        },
+        "items": [
+          {
+            "id": "ci-keeps-error-context.ac1",
+            "title": "Given a step of the job test-e2e-shard failed and Playwright wrote an error-context.md, then the job's last step uploads src/dashboard/frontend/test-results/*/error-context.md as an artifact whose name has the shard and the run attempt; no other file of test-results is uploaded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-keeps-error-context.ac2",
+            "title": "Given the upload step fails or finds no file, then the job preserves its own result (`continue-on-error: true`, `if-no-files-found: ignore`); given a green job, then the step is skipped and creates no artifact (`if: failure()`)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-keeps-error-context.ac3",
+            "title": "The section 'Frontend Playwright specs in CI (PAN-6567)' of docs/TESTING.md names the artifact, says that it is kept for 7 days, and shows the `gh run download` command that fetches it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7589-an-open-conversation-menu-can-disappear-right-after-a-page-reload-the-unread-mark-browser-test-fails-now-and-then.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
