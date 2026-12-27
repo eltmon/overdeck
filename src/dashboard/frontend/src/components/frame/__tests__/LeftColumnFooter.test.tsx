@@ -1,23 +1,26 @@
 /**
- * PAN-5293 WI-15: the left column footer.
+ * PAN-5293 WI-15, PAN-7480: the bottom part of the left menu, and its Help menu.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tab } from '../../Header';
+import { TooltipProvider } from '../../shared/Tooltip';
 import { LeftColumnFooter } from '../LeftColumnFooter';
 
 vi.mock('../../FreshnessIndicator', () => ({ FreshnessIndicator: () => <span data-testid="freshness-indicator" /> }));
 
 let props: { onTabChange: ReturnType<typeof vi.fn>; onOpenUpdater: ReturnType<typeof vi.fn>; onOpenShortcuts: ReturnType<typeof vi.fn> };
 
-function renderFooter(version: { version: string; isDev?: boolean }, view: { activeTab?: Tab; collapsed?: boolean } = {}) {
+function renderFooter(version: { version: string; isDev?: boolean }, view: { activeTab?: Tab; open?: boolean; links?: unknown[] } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['backend-health'], version);
-  client.setQueryData(['anywhere-machines'], { links: [] });
+  client.setQueryData(['anywhere-machines'], { links: view.links ?? [] });
   return render(
     <QueryClientProvider client={client}>
-      <LeftColumnFooter activeTab={view.activeTab ?? 'home'} collapsed={view.collapsed ?? false} {...props} />
+      <TooltipProvider>
+        <LeftColumnFooter activeTab={view.activeTab ?? 'home'} open={view.open ?? false} {...props} />
+      </TooltipProvider>
     </QueryClientProvider>,
   );
 }
@@ -33,17 +36,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const openHelp = () => fireEvent.click(screen.getByTestId('left-menu-help'));
+
 describe('LeftColumnFooter (PAN-5293 F-D19)', () => {
-  it('Settings changes tab and ? opens the shortcuts sheet', () => {
-    renderFooter({ version: '0.90.0' });
-    fireEvent.click(screen.getByTestId('sidebar-settings-pinned'));
-    expect(props.onTabChange).toHaveBeenCalledWith('settings');
-    fireEvent.click(screen.getByTestId('left-column-shortcuts'));
-    expect(props.onOpenShortcuts).toHaveBeenCalledTimes(1);
+  it('holds Machines, Bots, Settings and Help, in that order (PAN-7480)', () => {
+    renderFooter({ version: '0.90.0' }, { open: true });
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Machines', 'Bots', 'Settings', 'Help']);
   });
 
-  it('names a source checkout on the version button and offers Rebuild there', () => {
+  it('Settings changes tab and is the current page there', () => {
+    renderFooter({ version: '0.90.0' }, { activeTab: 'settings' });
+    const settings = screen.getByTestId('sidebar-settings-pinned');
+    expect(settings).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(settings);
+    expect(props.onTabChange).toHaveBeenCalledWith('settings');
+  });
+
+  it('Help opens the shortcuts sheet and closes itself', () => {
+    renderFooter({ version: '0.90.0' });
+    openHelp();
+    const shortcuts = screen.getByTestId('left-column-shortcuts');
+    expect(shortcuts).toHaveTextContent('Keyboard shortcuts?');
+    fireEvent.click(shortcuts);
+    expect(props.onOpenShortcuts).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('left-menu-help-menu')).not.toBeInTheDocument();
+  });
+
+  it('names a source checkout on the version entry and offers Rebuild there', () => {
     renderFooter({ version: '0.90.0', isDev: true });
+    openHelp();
     const version = screen.getByTestId('left-column-version');
     expect(version).toHaveTextContent('v0.90.0');
     expect(version.getAttribute('title')).toContain('Running from a source checkout');
@@ -52,22 +73,43 @@ describe('LeftColumnFooter (PAN-5293 F-D19)', () => {
 
   it('offers no Rebuild outside a source checkout', () => {
     renderFooter({ version: '0.90.0', isDev: false });
+    openHelp();
     expect(screen.getByTestId('left-column-version')).toHaveAttribute('title', 'Click to check for updates');
     expect(screen.queryByTestId('sidebar-rebuild')).not.toBeInTheDocument();
   });
 
   it('reads the version of the health poll and sends no GET /api/version of its own (PAN-7369)', () => {
     renderFooter({ version: '0.90.0' });
+    openHelp();
     expect(screen.getByTestId('left-column-version')).toHaveTextContent('v0.90.0');
     expect(fetch).not.toHaveBeenCalledWith('/api/version');
   });
 
-  it('the version button opens the updater; Machines and freshness render', () => {
+  it('the version entry opens the updater; the age of the data shows in Help', () => {
     renderFooter({ version: '0.90.0' });
+    openHelp();
+    expect(screen.getByTestId('freshness-indicator')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('left-column-version'));
     expect(props.onOpenUpdater).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('sidebar-machines')).toBeInTheDocument();
-    expect(screen.getByTestId('freshness-indicator')).toBeInTheDocument();
+  });
+
+  it('keeps a rebuild and its failure on the entry while Help is closed (PAN-7480)', async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })));
+    renderFooter({ version: '0.90.0', isDev: true });
+    openHelp();
+    fireEvent.click(screen.getByTestId('sidebar-rebuild'));
+    await waitFor(() => expect(screen.getByTestId('sidebar-rebuild')).toHaveTextContent('Building…'));
+    fireEvent.keyDown(screen.getByTestId('left-menu-help-menu'), { key: 'Escape' });
+    const help = screen.getByTestId('left-menu-help');
+    expect(help).toHaveAccessibleName('Help, rebuilding');
+    expect(screen.getByTestId('left-menu-help-dot')).toHaveClass('bg-activity');
+
+    await act(async () => { answer(Response.json({ error: 'tsc failed' }, { status: 500 })); });
+    await waitFor(() => expect(help).toHaveAccessibleName('Help, rebuild failed'));
+    expect(screen.getByTestId('left-menu-help-dot')).toHaveClass('bg-destructive');
+    openHelp();
+    expect(screen.getByTestId('sidebar-rebuild')).toHaveTextContent('Build failed: tsc failed · try again');
   });
 });
 
@@ -76,7 +118,7 @@ describe('Bots footer icon (PAN-6218 FR-1, D-17)', () => {
 
   it('opens the Bots page and marks the hint seen', () => {
     renderFooter({ version: '0.90.0' });
-    expect(screen.getByTestId('sidebar-bots')).toHaveAttribute('aria-label', 'Bots');
+    expect(screen.getByTestId('sidebar-bots')).toHaveAccessibleName('Bots');
     expect(screen.getByRole('note')).toHaveTextContent(HINT);
     fireEvent.click(screen.getByTestId('sidebar-bots'));
     expect(props.onTabChange).toHaveBeenCalledWith('bots');
@@ -93,11 +135,14 @@ describe('Bots footer icon (PAN-6218 FR-1, D-17)', () => {
     expect(screen.getByTestId('sidebar-bots')).not.toHaveAttribute('aria-current');
   });
 
-  it('shows the hint only until the page has been opened, and only the ring when collapsed', () => {
-    renderFooter({ version: '0.90.0' }, { collapsed: true });
-    expect(screen.getByTestId('sidebar-bots-ring')).toBeInTheDocument();
-    expect(screen.queryByRole('note')).toBeNull();
-    cleanup();
+  it('shows the hint beside the narrow and the open menu, only until the page has been opened (PAN-7480)', () => {
+    for (const open of [false, true]) {
+      renderFooter({ version: '0.90.0' }, { open });
+      expect(screen.getByTestId('sidebar-bots-ring')).toBeInTheDocument();
+      // The menu clips, so the hint is not inside it.
+      expect(screen.getByTestId('left-column-footer')).not.toContainElement(screen.getByRole('note'));
+      cleanup();
+    }
 
     window.localStorage.setItem('overdeck:bots-hint-seen', '1');
     renderFooter({ version: '0.90.0' });

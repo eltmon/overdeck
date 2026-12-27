@@ -1,16 +1,15 @@
 /**
- * LeftColumn — the one left column that replaces the Sidebar and the Command
- * Deck's own column (PAN-5293 F-D3, F-D18). Top to bottom: project switcher
- * (always visible), a nav block (LeftNav, New conversation) that scrolls
- * inside itself and is drag-resizable by its top divider (PAN-6600 WI-1),
- * the Workspaces block with its own divider when it has rows (PAN-7144),
- * then two independently scrolling panes — Conversations, then Issues —
- * divided by a split divider (PAN-6600 WI-2), then the footer.
- * It shows the selected project's lists on every route.
+ * LeftColumn — the left side of every route (PAN-5293 F-D3, F-D18; PAN-7480).
+ * From left to right: LeftMenu (52 px of icons, or 204 px with names), then the
+ * list column: the project line (switcher, New), the Workspaces block with its
+ * own divider when it has rows (PAN-7144), then two independently scrolling
+ * panes — Conversations, then Issues — divided by a split divider (PAN-6600
+ * WI-2). It shows the selected project's lists on every route.
  *
- * Width 264 px by default, drag-resizable 240–640 px on its right edge,
- * collapsible to 48 px with `[`, all persisted per viewer. Below 900 px it is
- * a drawer: hidden until "Open navigation", closed by its overlay or by any
+ * The list column is 350 px wide by default, drag-resizable 200–480 px on its
+ * right edge, and `[` folds it away; the menu stays, and then starts with the
+ * project mark and New. All persisted per viewer. Below 900 px the whole is a
+ * drawer: hidden until "Open navigation", closed by its overlay or by any
  * navigation. It also mounts DeckDataHost (the session-tree subscription)
  * and DeckDialogsHost (fork modal, Plan dialog).
  */
@@ -22,13 +21,12 @@ import type { Tab } from '../Header';
 import { useShortcut, type ShortcutDef } from '../../lib/shortcuts/registry';
 import { useCommandDeckSelection } from '../../lib/commandDeckSelection';
 import { ProjectSwitcher } from './ProjectSwitcher';
-import { LeftNav } from './LeftNav';
-import { NewConversationButton } from './NewConversationButton';
+import { LeftMenu } from './LeftMenu';
+import { NewConversationButton, NewConversationTarget } from './NewConversationButton';
 import { ConversationsSection } from './ConversationsSection';
 import { IssuesSection } from './IssuesSection';
 import { WorkspacesBlock, useWorkspacesHeight } from './WorkspacesBlock';
-import { LeftColumnFooter } from './LeftColumnFooter';
-import { PlanUsageWidget } from '../plan-usage/PlanUsageWidget';
+import { TooltipProvider } from '../shared/Tooltip';
 import { useUsageLimitToasts } from '../plan-usage/useUsageLimitToasts';
 import { useDeckNavigation } from './deck/deckNavigation';
 import { DeckDataHost } from './deck/DeckDataHost';
@@ -38,7 +36,7 @@ import { ColumnDivider, useColumnDividers } from './columnDividers';
 import { useOverlayPanel } from './useOverlayPanel';
 
 import {
-  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_COLLAPSED_WIDTH, LEFT_COLUMN_WIDTH_KEY, PAGE_MIN_WIDTH,
+  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, PAGE_MIN_WIDTH,
   clampLeftColumnWidth as clampWidth, readLeftColumnCollapsed as readCollapsed, readLeftColumnWidth as readWidth,
 } from './sidePanelFit';
 
@@ -51,11 +49,10 @@ export const OPEN_LEFT_COLUMN_EVENT = 'overdeck:open-left-column';
 
 /**
  * PAN-7144: who gives way when the column is short — Workspaces, then the
- * lists (Issues first: the conversation pane has its own minimum), then
- * navigation. Each weight is large enough that the next block only shrinks
- * once the one before it is at its minimum.
+ * lists (Issues first: the conversation pane has its own minimum). The weight
+ * is large enough that the lists only shrink once Workspaces is at its minimum.
  */
-const COLUMN_SHRINK = { workspaces: 1_000_000, lists: 1_000, navigation: 1 };
+const COLUMN_SHRINK = { workspaces: 1_000, lists: 1 };
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
@@ -127,7 +124,7 @@ export function LeftColumn({
   widthRef.current = width;
   const handleResizeStart = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     event.preventDefault();
-    // PAN-6977: start from the rendered width, which the page's 480 px may hold below the saved one.
+    // The handle's parent is the list column. PAN-6977: start from the rendered width, which the page's 480 px may hold below the saved one.
     const startWidth = event.currentTarget.parentElement?.getBoundingClientRect().width || widthRef.current;
     dragRef.current = { startX: event.clientX, startWidth };
     const onMove = (move: MouseEvent) => {
@@ -146,19 +143,14 @@ export function LeftColumn({
     document.body.style.cursor = 'col-resize';
   }, []);
 
-  const shownWidth = collapsed ? LEFT_COLUMN_COLLAPSED_WIDTH : width;
   const hidden = isDrawer && !drawerOpen;
   const panelRef = useRef<HTMLElement | null>(null);
   useOverlayPanel({ panelRef, active: isDrawer && drawerOpen, level: 1, onClose: () => setDrawerOpen(false) });
 
-  // Shown for Project, No project deck and All projects deck; hidden for no project
-  // selected, the drawer and the collapsed rail (PAN-6600 FR-6).
-  const topDividerShown = !collapsed && !isDrawer && selectedProject !== null;
   // Issues and Workspaces belong to one project, so the All projects deck has no lower pane.
   const hasLower = selectedProject !== null && selectedProject !== ALL_PROJECTS_KEY;
   const splitShown = !collapsed && !isDrawer && hasLower;
   const {
-    topRef, topContentRef, topHeight, topDivider, topValueNow, topValueMin, topValueMax,
     listsRef, convRef, lowerContentRef, split, splitDivider, splitValueNow, splitValueMin, splitValueMax, lowerNatural,
   } = useColumnDividers(collapsed, hasLower);
   const [workspacesHeight, setWorkspacesHeight] = useWorkspacesHeight();
@@ -169,8 +161,18 @@ export function LeftColumn({
       ? { flex: `0 1 ${split}%`, minHeight: 'min(160px, 85%)' }
       : { flex: '0 1 auto', maxHeight: lowerNatural === null ? '60%' : `max(60%, min(200px, 85%), calc(100% - ${lowerNatural}px))` };
 
+  const switcher = (markOnly: boolean) => (
+    <ProjectSwitcher
+      selectedProject={selectedProject}
+      onSelectProject={(name) => selectProject(name)}
+      onNewProject={onNewProject}
+      onNewWorkspace={onNewWorkspace}
+      collapsed={markOnly}
+    />
+  );
+
   return (
-    <>
+    <TooltipProvider delayDuration={300}>
       <DeckDataHost />
       <DeckDialogsHost selectedProject={selectedProject} />
       {isDrawer && drawerOpen && (
@@ -184,136 +186,99 @@ export function LeftColumn({
         aria-hidden={hidden || undefined}
         tabIndex={isDrawer ? -1 : undefined}
         // PAN-6977: the page keeps 480 px; the drawer keeps a strip of scrim to tap. shrink-0 holds the width.
-        style={{ width: shownWidth, maxWidth: collapsed ? undefined : isDrawer ? 'calc(100vw - 48px)' : `calc(100vw - ${PAGE_MIN_WIDTH}px)` }}
+        style={{ maxWidth: isDrawer ? 'calc(100vw - 48px)' : `calc(100vw - ${PAGE_MIN_WIDTH}px)` }}
         // A display class, not the hidden attribute: Tailwind's `flex` would override [hidden].
-        className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 flex-col border-r border-border bg-card outline-none [--card:var(--nav)] ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
+        className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 bg-card outline-none [--card:var(--nav)] ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
       >
-        <div className={collapsed ? 'flex flex-col items-center px-1 pt-2' : 'shrink-0 px-2 pt-2'}>
-          <ProjectSwitcher
-            selectedProject={selectedProject}
-            onSelectProject={(name) => selectProject(name)}
-            onNewProject={onNewProject}
-            onNewWorkspace={onNewWorkspace}
-            collapsed={collapsed}
-          />
-        </div>
-        {collapsed ? (
-          <div className="flex shrink-0 flex-col items-center gap-1 px-1 pt-1 pb-2">
-            <LeftNav
-              activeTab={activeTab}
-              selectedProject={selectedProject}
-              onTabChange={onTabChange}
-              onOpenProjectHome={() => selectProject(selectedProject)}
-              onOpenProjectDeck={() => { if (selectedProject) openInDeck({ projectKey: selectedProject }); }}
-              collapsed={collapsed}
-            />
-            <NewConversationButton selectedProject={selectedProject} collapsed={collapsed} />
-          </div>
-        ) : (
-          <>
-            <div
-              ref={topRef}
-              data-testid="left-column-top"
-              className="min-h-16 overflow-y-auto"
-              style={{ flex: `0 ${COLUMN_SHRINK.navigation} auto`, maxHeight: topDividerShown ? topHeight ?? undefined : undefined }}
-            >
-              <div ref={topContentRef} data-testid="left-column-top-content" className="flex flex-col gap-1 px-2 pt-1 pb-2">
-                <LeftNav
-                  activeTab={activeTab}
-                  selectedProject={selectedProject}
-                  onTabChange={onTabChange}
-                  onOpenProjectHome={() => selectProject(selectedProject)}
-                  onOpenProjectDeck={() => { if (selectedProject) openInDeck({ projectKey: selectedProject }); }}
-                  collapsed={collapsed}
-                />
-                {/* PAN-7144: pinned to the block's bottom edge, so a short nav block scrolls under it and never covers it. */}
-                <div className="sticky bottom-0 z-[1] -mb-2 bg-card pb-2">
-                  <NewConversationButton selectedProject={selectedProject} collapsed={collapsed} />
-                </div>
-              </div>
-            </div>
-            {topDividerShown && (
-              <ColumnDivider
-                label="Resize navigation height"
-                testId="left-column-top-divider"
-                line={topHeight !== null}
-                valueNow={topValueNow}
-                valueMin={topValueMin}
-                valueMax={topValueMax}
-                {...topDivider}
-              />
-            )}
-          </>
-        )}
-        {!collapsed && (
-          <WorkspacesBlock
-            height={workspacesHeight}
-            onHeightChange={setWorkspacesHeight}
-            shrink={COLUMN_SHRINK.workspaces}
-            selectedProject={selectedProject}
-            selectedWorkspaceId={selectedWorkspaceId}
-            selectedEpicKey={selectedEpicKey}
-            onSelectWorkspace={onSelectWorkspace}
-            onNewWorkspace={onNewWorkspace}
-            onOpenAllWorkspaces={() => onTabChange('workspaces')}
-          />
-        )}
-        {!collapsed && (
-          <div
-            ref={listsRef}
-            data-testid="left-column-lists"
-            className={`flex flex-col ${hasLower ? 'min-h-[min(240px,45%)] has-[[data-membership-alert]]:min-h-[min(390px,65%)]' : 'min-h-[min(200px,45%)]'}`}
-            // The default share keeps conversations taller than Workspaces; a dragged Workspaces height may take all but the minimum.
-            style={{ flex: `1 ${COLUMN_SHRINK.lists} ${selectedProject !== null && workspacesHeight === null ? 'max(42%, 320px)' : '0px'}` }}
-          >
-            <div ref={convRef} className="min-h-0 overflow-y-auto" data-testid="left-column-conversations" style={convStyle}>
-              {selectedProject === null ? (
-                <p className="px-3 py-2 text-xs text-muted-foreground">Pick a project to see its conversations and issues</p>
-              ) : (
-                <ConversationsSection selectedProject={selectedProject} />
-              )}
-            </div>
-            {splitShown && (
-              <ColumnDivider
-                label="Resize conversation list"
-                testId="left-column-split-divider"
-                line
-                valueNow={splitValueNow}
-                valueMin={splitValueMin}
-                valueMax={splitValueMax}
-                {...splitDivider}
-              />
-            )}
-            {/* PAN-5343 H-D4: issues belong to one project, so the All projects deck has no lower pane. */}
-            {hasLower && (
-              <div className="min-h-0 overflow-y-auto has-[[data-membership-alert]]:min-h-[min(190px,65%)]" data-testid="left-column-lower" style={{ flex: '1 1 0' }}>
-                <div ref={lowerContentRef}>
-                  <IssuesSection selectedProject={selectedProject} />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-        {collapsed && <div className="flex-1" />}
-        <PlanUsageWidget collapsed={collapsed} drawer={isDrawer} />
-        <LeftColumnFooter
+        <LeftMenu
           activeTab={activeTab}
+          selectedProject={selectedProject}
           onTabChange={onTabChange}
+          onOpenProjectHome={() => selectProject(selectedProject)}
+          onOpenProjectDeck={() => { if (selectedProject) openInDeck({ projectKey: selectedProject }); }}
           onOpenUpdater={onOpenUpdater}
           onOpenShortcuts={onOpenShortcuts}
-          collapsed={collapsed}
+          drawer={isDrawer}
+          drawerOpen={drawerOpen}
+          head={collapsed ? (menuOpen) => (
+            <>
+              <div className="flex shrink-0">{switcher(!menuOpen)}</div>
+              <NewConversationButton selectedProject={selectedProject} menuOpen={menuOpen} />
+            </>
+          ) : undefined}
         />
-        {!collapsed && !isDrawer && (
+        {!collapsed && (
           <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize navigation"
-            data-testid="left-column-resize"
-            onMouseDown={handleResizeStart}
-            className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize"
-          />
+            data-testid="left-column-lists"
+            className="relative flex min-w-0 flex-col border-r border-border"
+            // PAN-7480: the saved width is this column's own; it gives way so that the page keeps its room.
+            style={{ width, flex: '0 1 auto' }}
+          >
+            <div className="shrink-0 [container:project-line/inline-size]">
+              <div className="flex items-start gap-1.5 px-2 pt-2 pb-1.5">
+                {switcher(false)}
+                <NewConversationButton selectedProject={selectedProject} />
+              </div>
+              <NewConversationTarget selectedProject={selectedProject} />
+            </div>
+            <WorkspacesBlock
+              height={workspacesHeight}
+              onHeightChange={setWorkspacesHeight}
+              shrink={COLUMN_SHRINK.workspaces}
+              selectedProject={selectedProject}
+              selectedWorkspaceId={selectedWorkspaceId}
+              selectedEpicKey={selectedEpicKey}
+              onSelectWorkspace={onSelectWorkspace}
+              onNewWorkspace={onNewWorkspace}
+              onOpenAllWorkspaces={() => onTabChange('workspaces')}
+            />
+            <div
+              ref={listsRef}
+              data-testid="left-column-panes"
+              className={`flex flex-col ${hasLower ? 'min-h-[min(240px,45%)] has-[[data-membership-alert]]:min-h-[min(390px,65%)]' : 'min-h-[min(200px,45%)]'}`}
+              // The default share keeps conversations taller than Workspaces; a dragged Workspaces height may take all but the minimum.
+              style={{ flex: `1 ${COLUMN_SHRINK.lists} ${selectedProject !== null && workspacesHeight === null ? 'max(42%, 320px)' : '0px'}` }}
+            >
+              <div ref={convRef} className="min-h-0 overflow-y-auto" data-testid="left-column-conversations" style={convStyle}>
+                {selectedProject === null ? (
+                  <p className="px-3 py-2 text-xs text-muted-foreground">Pick a project to see its conversations and issues</p>
+                ) : (
+                  <ConversationsSection selectedProject={selectedProject} />
+                )}
+              </div>
+              {splitShown && (
+                <ColumnDivider
+                  label="Resize conversation list"
+                  testId="left-column-split-divider"
+                  line
+                  valueNow={splitValueNow}
+                  valueMin={splitValueMin}
+                  valueMax={splitValueMax}
+                  {...splitDivider}
+                />
+              )}
+              {/* PAN-5343 H-D4: issues belong to one project, so the All projects deck has no lower pane. */}
+              {hasLower && (
+                <div className="min-h-0 overflow-y-auto has-[[data-membership-alert]]:min-h-[min(190px,65%)]" data-testid="left-column-lower" style={{ flex: '1 1 0' }}>
+                  <div ref={lowerContentRef}>
+                    <IssuesSection selectedProject={selectedProject} />
+                  </div>
+                </div>
+              )}
+            </div>
+            {!isDrawer && (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize lists"
+                data-testid="left-column-resize"
+                onMouseDown={handleResizeStart}
+                className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize"
+              />
+            )}
+          </div>
         )}
       </aside>
-    </>
+    </TooltipProvider>
   );
 }

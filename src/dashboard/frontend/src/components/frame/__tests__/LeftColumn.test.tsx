@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, LeftColumn, OPEN_LEFT_COLUMN_EVENT,
 } from '../LeftColumn';
-import { LEFT_COLUMN_LISTS_SPLIT_KEY, LEFT_COLUMN_TOP_HEIGHT_KEY } from '../columnDividers';
+import { LEFT_COLUMN_LISTS_SPLIT_KEY } from '../columnDividers';
+import { LEFT_MENU_OPEN_KEY } from '../sidePanelFit';
 import { LEFT_COLUMN_WORKSPACES_HEIGHT_KEY } from '../WorkspacesBlock';
 import { DeckDialogsHost } from '../deck/DeckDialogsHost';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/deckNavigation';
@@ -36,7 +37,10 @@ vi.mock('../LeftNav', () => ({
     </nav>
   ),
 }));
-vi.mock('../NewConversationButton', () => ({ NewConversationButton: () => <button data-testid="stub-new-conversation">New conversation</button> }));
+vi.mock('../NewConversationButton', () => ({
+  NewConversationButton: () => <button data-testid="stub-new-conversation">New conversation</button>,
+  NewConversationTarget: () => null,
+}));
 vi.mock('../deck/DeckDataHost', () => ({ DeckDataHost: () => null }));
 vi.mock('../../CommandDeck/ForkModal', () => ({
   ForkModal: ({ conversation }: { conversation: { name: string } }) => <div data-testid="fork-modal">{conversation.name}</div>,
@@ -107,21 +111,12 @@ afterEach(() => {
   useWorkDockStore.setState({ byDeck: {} });
 });
 
-/**
- * happy-dom reports zero for every rect, so stub it by testid: the content
- * div always reports the natural height, and the scroller reports the
- * smaller of natural and its own `max-height` style, mirroring the real
- * CSS clamp (PAN-6600 Decision 1).
- */
-function stubColumnRects(natural = 275) {
+/** happy-dom reports zero for every rect, so give the two panes heights by test id. */
+function stubColumnRects() {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const testId = this.getAttribute('data-testid');
     let height = 0;
-    if (testId === 'left-column-top-content') height = natural;
-    else if (testId === 'left-column-top') {
-      const maxHeight = parseFloat(this.style.maxHeight) || natural;
-      height = Math.min(natural, maxHeight);
-    } else if (testId === 'left-column-lists') height = 500;
+    if (testId === 'left-column-panes') height = 500;
     else if (testId === 'left-column-conversations') {
       height = 5 * (parseFloat(this.style.flexBasis) || 60);
     }
@@ -130,39 +125,66 @@ function stubColumnRects(natural = 275) {
 }
 
 describe('LeftColumn (PAN-5293 F-D18)', () => {
-  it('starts 264 px wide and its drag handle clamps to 640 and persists', () => {
+  it('starts with a 52 px menu and a 350 px list column; the drag handle clamps to 200-480 and persists (PAN-7480 D-2)', () => {
     renderShell();
-    const column = screen.getByTestId('left-column');
-    expect(column.style.width).toBe('264px');
+    const lists = screen.getByTestId('left-column-lists');
+    expect(screen.getByTestId('left-menu').style.width).toBe('52px');
+    expect(lists.style.width).toBe('350px');
+    // The page beside it keeps 480 px, whatever the two parts ask for.
+    expect(screen.getByTestId('left-column').style.maxWidth).toBe('calc(100vw - 480px)');
 
-    fireEvent.mouseDown(screen.getByTestId('left-column-resize'), { clientX: 264 });
-    fireEvent.mouseMove(window, { clientX: 500 });
-    fireEvent.mouseUp(window);
-    expect(column.style.width).toBe('500px');
-
-    fireEvent.mouseDown(screen.getByTestId('left-column-resize'), { clientX: 500 });
-    fireEvent.mouseMove(window, { clientX: 900 });
-    fireEvent.mouseUp(window);
-    expect(column.style.width).toBe('640px');
-    expect(localStorage.getItem(LEFT_COLUMN_WIDTH_KEY)).toBe('640');
-
-    fireEvent.mouseDown(screen.getByTestId('left-column-resize'), { clientX: 640 });
-    fireEvent.mouseMove(window, { clientX: 100 });
-    fireEvent.mouseUp(window);
-    expect(column.style.width).toBe('240px');
+    const drag = (from: number, to: number) => {
+      fireEvent.mouseDown(screen.getByTestId('left-column-resize'), { clientX: from });
+      fireEvent.mouseMove(window, { clientX: to });
+      fireEvent.mouseUp(window);
+    };
+    drag(350, 400);
+    expect(lists.style.width).toBe('400px');
+    drag(400, 900);
+    expect(lists.style.width).toBe('480px');
+    expect(localStorage.getItem(LEFT_COLUMN_WIDTH_KEY)).toBe('480');
+    drag(480, 10);
+    expect(lists.style.width).toBe('200px');
   });
 
-  it('[ collapses it to 48 px, hides the lists and persists', () => {
+  it('a drag starts from the rendered width of the list column, not of the whole left side (PAN-7480 D-2)', () => {
+    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '480');
     renderShell();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = { 'left-column-lists': 300, 'left-column': 504 }[this.getAttribute('data-testid') ?? ''] ?? 0;
+      return { top: 0, bottom: 0, left: 0, right: 0, width, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    fireEvent.mouseDown(screen.getByTestId('left-column-resize'), { clientX: 300 });
+    fireEvent.mouseMove(window, { clientX: 310 });
+    fireEvent.mouseUp(window);
+    expect(screen.getByTestId('left-column-lists').style.width).toBe('310px');
+  });
+
+  it('[ folds the list column away and persists; the menu stays, with the project mark and New (PAN-7480 D-3)', () => {
+    renderShell();
+    const menu = screen.getByTestId('left-menu');
     expect(screen.getByTestId('stub-conversations')).toBeInTheDocument();
+    expect(menu).not.toContainElement(screen.getByTestId('project-switcher'));
     act(() => {
       fireEvent.keyDown(document.body, { key: '[' });
     });
-    expect(screen.getByTestId('left-column').style.width).toBe('48px');
+    expect(screen.queryByTestId('left-column-lists')).not.toBeInTheDocument();
     expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
     expect(screen.queryByTestId('stub-conversations')).not.toBeInTheDocument();
     expect(screen.queryByTestId('stub-issues')).not.toBeInTheDocument();
     expect(localStorage.getItem(LEFT_COLUMN_COLLAPSED_KEY)).toBe('true');
+
+    expect(screen.getByTestId('left-menu')).toBe(menu);
+    expect(menu.style.width).toBe('52px');
+    expect(menu).toContainElement(screen.getByTestId('project-switcher'));
+    expect(screen.getByTestId('project-switcher')).toHaveAccessibleName('alpha');
+    expect(screen.getAllByTestId('stub-new-conversation')).toHaveLength(1);
+    expect(menu).toContainElement(screen.getByTestId('stub-new-conversation'));
+
+    act(() => {
+      fireEvent.keyDown(document.body, { key: '[' });
+    });
+    expect(screen.getByTestId('left-column-lists')).toContainElement(screen.getByTestId('project-switcher'));
   });
 
   it('with no project shows "Choose a project", the hint, the Workspaces section and no other list sections (PAN-6979)', () => {
@@ -180,14 +202,13 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     localStorage.setItem(LEFT_COLUMN_LISTS_SPLIT_KEY, '40');
     renderShell('__all-projects__', undefined, [SPANNING]);
     expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
-    expect(screen.getByTestId('left-column-top-divider')).toBeInTheDocument();
     expect(screen.getByTestId('left-column-conversations').style.flex).toMatch(/^1 1 0(px)?$/);
     expect(screen.getByTestId('stub-conversations')).toBeInTheDocument();
     expect(screen.queryByTestId('stub-issues')).not.toBeInTheDocument();
     // Its own block above the lists, so the conversation pane keeps its size.
     const block = screen.getByTestId('left-column-workspaces');
     expect(block).toContainElement(screen.getByTestId('stub-workspaces'));
-    expect(block.compareDocumentPosition(screen.getByTestId('left-column-lists')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.compareDocumentPosition(screen.getByTestId('left-column-panes')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('below 900 px is a drawer hidden until the open-navigation event, closed by its overlay', () => {
@@ -262,117 +283,39 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     opener.remove();
   });
 
+  it('below 900 px the names lie over the list, are not remembered, and close on Escape before the drawer does (PAN-7480 D-12)', () => {
+    localStorage.setItem(LEFT_MENU_OPEN_KEY, 'true');
+    narrow = true;
+    stubMatchMedia();
+    renderShell();
+    const open = () => act(() => { window.dispatchEvent(new Event(OPEN_LEFT_COLUMN_EVENT)); });
+    open();
+    const menu = screen.getByTestId('left-menu');
+    expect(menu.style.width).toBe('52px');
+    fireEvent.click(screen.getByRole('button', { name: 'Show names' }));
+    expect(menu.style.width).toBe('204px');
+    // The menu's place in the row does not grow, so the list is covered, not pushed.
+    expect(menu.parentElement!.style.width).toBe('52px');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(menu.style.width).toBe('52px');
+    expect(screen.getByTestId('left-column')).not.toHaveClass('hidden');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('left-column')).toHaveClass('hidden');
+    expect(localStorage.getItem(LEFT_MENU_OPEN_KEY)).toBe('true');
+
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Show names' }));
+    fireEvent.click(screen.getByTestId('left-nav-files'));
+    expect(menu.style.width).toBe('52px');
+  });
+
   it('the Files item opens the selected deck through openInDeck (PAN-5448)', () => {
     const calls: DeckNavigationCall[] = [];
     renderShell('alpha', calls);
     fireEvent.click(screen.getByTestId('left-nav-files'));
     expect(calls).toContainEqual({ method: 'openInDeck', target: { projectKey: 'alpha' } });
     expect(useWorkDockStore.getState().byDeck.alpha).toMatchObject({ open: true, tab: 'files' });
-  });
-});
-
-describe('top divider (PAN-6600 WI-1)', () => {
-  it('drags up to shrink and persist, floors at 40, and dragging past natural height removes the key (AC1)', () => {
-    renderShell();
-    stubColumnRects();
-    const divider = screen.getByTestId('left-column-top-divider');
-    const top = screen.getByTestId('left-column-top');
-
-    fireEvent.pointerDown(divider, { button: 0, clientY: 300, pointerId: 1 });
-    fireEvent.pointerMove(divider, { clientY: 200, pointerId: 1 });
-    fireEvent.pointerUp(divider, { clientY: 200, pointerId: 1 });
-    expect(top.style.maxHeight).toBe('175px');
-    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('175');
-
-    // Drag beyond the top of the whole block.
-    fireEvent.pointerDown(divider, { button: 0, clientY: 200, pointerId: 1 });
-    fireEvent.pointerMove(divider, { clientY: 0, pointerId: 1 });
-    fireEvent.pointerUp(divider, { clientY: 0, pointerId: 1 });
-    expect(top.style.maxHeight).toBe('64px');
-    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('64');
-
-    // From 40, drag down past the 275 natural height: the key is removed.
-    fireEvent.pointerDown(divider, { button: 0, clientY: 100, pointerId: 1 });
-    fireEvent.pointerMove(divider, { clientY: 400, pointerId: 1 });
-    fireEvent.pointerUp(divider, { clientY: 400, pointerId: 1 });
-    expect(top.style.maxHeight).toBe('');
-    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBeNull();
-  });
-
-  it('does not persist when the pointer never moved', () => {
-    renderShell();
-    stubColumnRects();
-    const divider = screen.getByTestId('left-column-top-divider');
-    fireEvent.pointerDown(divider, { button: 0, clientY: 200, pointerId: 1 });
-    fireEvent.pointerUp(divider, { clientY: 200, pointerId: 1 });
-    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBeNull();
-  });
-
-  it('restores a saved 120 on mount; garbage and 9999 leave the divider present at natural height (AC2)', () => {
-    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '120');
-    renderShell();
-    expect(screen.getByTestId('left-column-top').style.maxHeight).toBe('120px');
-    expect(screen.getByTestId('left-column-top-divider')).toBeInTheDocument();
-    cleanup();
-
-    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, 'garbage');
-    renderShell();
-    expect(screen.getByTestId('left-column-top').style.maxHeight).toBe('');
-    expect(screen.getByTestId('left-column-top-divider')).toBeInTheDocument();
-    cleanup();
-
-    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '9999');
-    renderShell();
-    stubColumnRects();
-    expect(screen.getByTestId('left-column-top-divider')).toBeInTheDocument();
-    expect(screen.getByTestId('left-column-top').getBoundingClientRect().height).toBe(275);
-  });
-
-  it('double-click removes the key and restores natural height; arrow keys step 16px from rendered height and persist (AC3)', () => {
-    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '150');
-    renderShell();
-    const divider = screen.getByTestId('left-column-top-divider');
-    const top = screen.getByTestId('left-column-top');
-    fireEvent.doubleClick(divider);
-    expect(top.style.maxHeight).toBe('');
-    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBeNull();
-    cleanup();
-
-    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '100');
-    renderShell();
-    stubColumnRects();
-    const divider2 = screen.getByTestId('left-column-top-divider');
-    const top2 = screen.getByTestId('left-column-top');
-    fireEvent.keyDown(divider2, { key: 'ArrowDown' });
-    expect(top2.style.maxHeight).toBe('116px');
-    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('116');
-    fireEvent.keyDown(divider2, { key: 'ArrowUp' });
-    expect(top2.style.maxHeight).toBe('100px');
-    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('100');
-  });
-
-  it('renders no top divider and ignores a saved height when collapsed, in the drawer, or with no project (AC4)', () => {
-    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '120');
-    renderShell();
-    act(() => { fireEvent.keyDown(document.body, { key: '[' }); });
-    expect(screen.queryByTestId('left-column-top-divider')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('left-column-top')).not.toBeInTheDocument();
-    cleanup();
-    localStorage.clear();
-
-    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '120');
-    narrow = true;
-    stubMatchMedia();
-    renderShell();
-    expect(screen.queryByTestId('left-column-top-divider')).not.toBeInTheDocument();
-    expect(screen.getByTestId('left-column-top').style.maxHeight).toBe('');
-    narrow = false;
-    cleanup();
-
-    localStorage.setItem(LEFT_COLUMN_TOP_HEIGHT_KEY, '120');
-    renderShell(null);
-    expect(screen.queryByTestId('left-column-top-divider')).not.toBeInTheDocument();
-    expect(screen.getByTestId('left-column-top').style.maxHeight).toBe('');
   });
 });
 
@@ -457,7 +400,7 @@ describe('Workspaces divider (PAN-7144)', () => {
     expect(block.style.maxHeight).toBe('25%');
   });
 
-  it('restores the saved height, steps with the arrow keys, and gives way before the lists and navigation', () => {
+  it('restores the saved height, steps with the arrow keys, and gives way before the lists', () => {
     localStorage.setItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY, '200');
     renderShell('alpha', undefined, [SPANNING]);
     stubBlockRect();
@@ -466,8 +409,7 @@ describe('Workspaces divider (PAN-7144)', () => {
     fireEvent.keyDown(screen.getByTestId('left-column-workspaces-divider'), { key: 'ArrowDown' });
     expect(localStorage.getItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY)).toBe('216');
     const shrink = (id: string) => Number(screen.getByTestId(id).style.flexShrink);
-    expect(shrink('left-column-workspaces')).toBeGreaterThan(shrink('left-column-lists') * 100);
-    expect(shrink('left-column-lists')).toBeGreaterThan(shrink('left-column-top') * 100);
+    expect(shrink('left-column-workspaces')).toBeGreaterThan(shrink('left-column-panes') * 100);
   });
 });
 
@@ -490,8 +432,9 @@ describe('DeckDialogsHost (PAN-5293 §6.1)', () => {
     useDashboardStore.setState({ planUsage: mixedSnapshot() });
     try {
       renderShell();
-      const widget = screen.getByTestId('plan-usage-widget');
-      expect(widget.nextElementSibling).toBe(screen.getByTestId('stub-footer'));
+      expect(screen.getByTestId('plan-usage-widget-rail').nextElementSibling).toBe(screen.getByTestId('stub-footer'));
+      fireEvent.click(screen.getByRole('button', { name: 'Show names' }));
+      expect(screen.getByTestId('plan-usage-widget').nextElementSibling).toBe(screen.getByTestId('stub-footer'));
     } finally {
       useDashboardStore.setState({ planUsage: null });
     }

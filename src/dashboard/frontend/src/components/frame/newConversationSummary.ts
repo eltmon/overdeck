@@ -1,7 +1,7 @@
 /**
- * newConversationSummary — the New conversation button's second line
+ * newConversationSummary — what the New conversation button spawns with
  * (PAN-5335 WI-8/D-7): the default model, harness (when not Claude Code) and
- * effort it will spawn with, e.g. "Opus 5.5 · High" or "GPT-5.5 · Codex · High".
+ * effort, e.g. "Opus 5.5 · High" or "GPT-5.5 · Codex · High".
  */
 
 import { getProviderForPickerModel, pickerEffortLevels, type Harness, type ModelGroup } from '../shared/ModelPicker';
@@ -9,7 +9,6 @@ import { MODEL_EFFORT_SUPPORT } from '../chat/ModelPicker';
 import { SHORT_LABELS, type EffortLevel } from '../chat/EffortPicker';
 import { nonDefaultHarnessLabel } from '../CommandDeck/conversationMeta';
 import { compactModelName, shortModelLabel } from '../../lib/model-names';
-import { NO_PROJECT_LABEL } from '../CommandDeck/projectsData';
 
 export interface NewConversationSummary {
   provider: string | undefined;
@@ -43,8 +42,8 @@ export function newConversationSummary(input: {
   return { provider, providerLabel, fullLabel, shortName, harnessLabel, effortLabel };
 }
 
-/** PAN-6825: `unscoped` names No project right after "New conversation" when the button would create one. */
-export function newConversationTitle(summary: NewConversationSummary, unscoped = false): string {
+/** `target` names where the conversation starts, when that is not the project on screen (PAN-6825, PAN-7480). */
+export function newConversationTitle(summary: NewConversationSummary, target?: string): string {
   const parts = [summary.fullLabel, summary.harnessLabel, summary.effortLabel].filter(Boolean);
-  return `New conversation${unscoped ? ` in ${NO_PROJECT_LABEL}` : ''} with ${parts.join(' · ')} (N)`;
+  return `New conversation${target ? ` in ${target}` : ''} with ${parts.join(' · ')} (N)`;
 }

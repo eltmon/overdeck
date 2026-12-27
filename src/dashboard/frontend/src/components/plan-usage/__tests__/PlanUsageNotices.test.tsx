@@ -7,7 +7,7 @@ vi.mock('../../../lib/settingsSection', () => settings);
 import { useDashboardStore } from '../../../lib/store';
 import { PlanUsageWidget } from '../PlanUsageWidget';
 import { PLAN_USAGE_PREFS_KEY } from '../usePlanUsagePrefs';
-import { NOW, copilotConsentProvider, kimiProvider, mixedSnapshot, snapshot } from './fixtures';
+import { NOW, copilotConsentProvider, kimiProvider, mixedSnapshot, snapshot, withQueryClient } from './fixtures';
 
 // PAN-6055 WI-21: the two one-time notices (D-10).
 
@@ -27,9 +27,9 @@ afterEach(() => {
   useDashboardStore.setState({ planUsage: null });
 });
 
-function show(planUsage: ReturnType<typeof snapshot>) {
+function show(planUsage: ReturnType<typeof snapshot>, collapsed = false) {
   useDashboardStore.setState({ planUsage });
-  return render(<PlanUsageWidget collapsed={false} />);
+  return render(withQueryClient(<PlanUsageWidget collapsed={collapsed} />));
 }
 
 function storedDismissed(): unknown {
@@ -85,5 +85,14 @@ describe('PlanUsageNotices', () => {
     show(mixedSnapshot());
     act(() => { vi.advanceTimersByTime(5000); });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows beside the narrow menu too, outside its clipping box (PAN-7480)', () => {
+    show(snapshot([kimiProvider(), copilotConsentProvider()]), true);
+    act(() => { vi.advanceTimersByTime(1800); });
+    const notice = screen.getByTestId('plan-usage-notice-consent');
+    expect(screen.getByTestId('plan-usage-widget-rail')).not.toContainElement(notice);
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(storedDismissed()).toEqual(['consent']);
   });
 });

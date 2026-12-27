@@ -1,7 +1,8 @@
 /**
  * PlanUsageWidget — the lower-left plan-usage widget (PAN-6054 FR-6).
  *
- * Mounted in LeftColumn directly above the footer. Renders from the read
+ * Mounted in LeftMenu directly above the footer: one ring per provider while the
+ * menu is narrow, chips or rows when it shows names (PAN-7480). Renders from the read
  * model only (`selectPlanUsage`); the one request it makes is
  * `POST /api/plan-usage/refresh` on mount and from the refresh button (NFR-6). Compact mode shows one chip per visible
  * provider with its headline window; detailed mode shows a bar and every
@@ -18,6 +19,7 @@ import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
+import { Tooltip } from '../shared/Tooltip';
 import { anyFetching, minutesSince, PlanUsageLogo, requestPlanUsageOnOpen, requestPlanUsageRefresh, visibleProviders } from './planUsageShared';
 import { chipKey, chipModel, fitChips, type ChipModel } from './planUsageChips';
 import { PlanUsageEmptyState } from './PlanUsageEmptyState';
@@ -40,7 +42,7 @@ import { usePlanUsagePrefs } from './usePlanUsagePrefs';
 import { OPEN_PLAN_USAGE_EVENT } from './ProviderLimitRows';
 
 export interface PlanUsageWidgetProps {
-  /** The 48 px rail column. */
+  /** The menu shows icons only. */
   collapsed: boolean;
   /** The left column is the narrow-window drawer (the popover then sits bottom-left). */
   drawer?: boolean;
@@ -187,7 +189,7 @@ function DetailRow({ provider, unit, nowMs }: { provider: PlanUsageProvider; uni
 
 const RING_C = 2 * Math.PI * 9;
 
-/** WI-14: one ring per visible provider in the 48 px rail. */
+/** WI-14: one ring per visible provider in the narrow menu. */
 function RailRing({ provider, unit, nowMs, open, onToggle }: {
   provider: PlanUsageProvider; unit: UsageUnit; nowMs: number; open: boolean; onToggle: () => void;
 }) {
@@ -202,15 +204,17 @@ function RailRing({ provider, unit, nowMs, open, onToggle }: {
   if (!account || !top) {
     const tip = account?.status === 'fetching' ? `${provider.name}: loading usage…` : `${provider.name}: ${account?.error ?? 'no usage reported'}`;
     return (
-      <button type="button" className={button} title={tip} aria-label={tip} aria-expanded={open} onClick={onToggle} data-testid={`plan-usage-ring-${provider.id}`}>
-        <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden>
-          <circle cx="12" cy="12" r="9" fill="none" strokeWidth="2.5" strokeDasharray="2 2" className="stroke-muted" data-ring="dashed" />
-        </svg>
-        {logo}
-        {account?.status === 'error' && (
-          <span className="absolute right-px top-px h-[11px] w-[11px] rounded-sm border border-border bg-card text-center text-[8px] font-medium leading-[9px] text-muted-foreground">!</span>
-        )}
-      </button>
+      <Tooltip side="right" content={tip}>
+        <button type="button" className={button} aria-label={tip} aria-expanded={open} onClick={onToggle} data-testid={`plan-usage-ring-${provider.id}`}>
+          <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden>
+            <circle cx="12" cy="12" r="9" fill="none" strokeWidth="2.5" strokeDasharray="2 2" className="stroke-muted" data-ring="dashed" />
+          </svg>
+          {logo}
+          {account?.status === 'error' && (
+            <span className="absolute right-px top-px h-[11px] w-[11px] rounded-sm border border-border bg-card text-center text-[8px] font-medium leading-[9px] text-muted-foreground">!</span>
+          )}
+        </button>
+      </Tooltip>
     );
   }
   const value = shownPercent(top.usedPercent, unit);
@@ -218,18 +222,20 @@ function RailRing({ provider, unit, nowMs, open, onToggle }: {
   const toReset = minutesToReset(top.resetsAt, nowMs);
   const tip = `${provider.name} · ${value}% ${unitWord(unit)} · ${top.label}${toReset === null ? '' : ` resets in ${formatDuration(toReset)}`}`;
   return (
-    <button type="button" className={button} title={tip} aria-label={tip} aria-expanded={open} onClick={onToggle} data-testid={`plan-usage-ring-${provider.id}`}>
-      <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden>
-        <circle cx="12" cy="12" r="9" fill="none" strokeWidth="2.5" className="stroke-muted" />
-        <circle
-          cx="12" cy="12" r="9" fill="none" strokeWidth="2.5" strokeLinecap="round"
-          strokeDasharray={`${(RING_C * value) / 100} ${RING_C}`}
-          transform="rotate(-90 12 12)"
-          className={exhausted ? 'stroke-warning-foreground' : 'stroke-muted-foreground'}
-        />
-      </svg>
-      {logo}
-    </button>
+    <Tooltip side="right" content={tip}>
+      <button type="button" className={button} aria-label={tip} aria-expanded={open} onClick={onToggle} data-testid={`plan-usage-ring-${provider.id}`}>
+        <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden>
+          <circle cx="12" cy="12" r="9" fill="none" strokeWidth="2.5" className="stroke-muted" />
+          <circle
+            cx="12" cy="12" r="9" fill="none" strokeWidth="2.5" strokeLinecap="round"
+            strokeDasharray={`${(RING_C * value) / 100} ${RING_C}`}
+            transform="rotate(-90 12 12)"
+            className={exhausted ? 'stroke-warning-foreground' : 'stroke-muted-foreground'}
+          />
+        </svg>
+        {logo}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -344,14 +350,24 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
     <PlanUsagePopover key={initialProvider ?? 'list'} snapshot={snapshot} nowMs={nowMs} anchorRef={wrapperRef} drawer={drawer} onClose={close} initialProvider={initialProvider} />
   );
 
+  // Beside both forms, so opening or closing the menu does not start a notice again.
+  const notices = <PlanUsageNotices snapshot={snapshot} anchorRef={wrapperRef} />;
+
   if (collapsed) {
     return (
-      <div ref={wrapperRef} data-testid="plan-usage-widget-rail" className="flex shrink-0 flex-col items-center gap-0.5 border-t border-border py-1.5">
-        {providers.map((provider) => (
-          <RailRing key={provider.id} provider={provider} unit={prefs.unit} nowMs={nowMs} open={open} onToggle={toggle} />
-        ))}
-        {popover}
-      </div>
+      <>
+        <div
+          ref={wrapperRef}
+          data-testid="plan-usage-widget-rail"
+          className="flex max-h-[35%] shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-t border-border py-1.5 [scrollbar-width:none]"
+        >
+          {providers.map((provider) => (
+            <RailRing key={provider.id} provider={provider} unit={prefs.unit} nowMs={nowMs} open={open} onToggle={toggle} />
+          ))}
+          {popover}
+        </div>
+        {notices}
+      </>
     );
   }
 
@@ -361,66 +377,68 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
   const spinning = anyFetching(snapshot);
 
   return (
-    <div
-      ref={wrapperRef}
-      data-testid="plan-usage-widget"
-      className={`relative shrink-0 border-t border-border px-2 py-1.5 ${open ? 'bg-muted' : ''}`}
-    >
-      <div className="flex h-5 items-center gap-1.5 px-0.5">
-        <button type="button" className="text-[11px] font-medium text-muted-foreground hover:text-foreground" onClick={toggle}>
-          Plan usage
-        </button>
-        <span className="ml-auto text-[11px] text-muted-foreground" title={`Percentages show what is ${unitWord(prefs.unit)}`}>
-          {prefs.unit === 'left' ? 'Left' : 'Used'}
-        </span>
-        <button
-          type="button"
-          className="list-row inline-flex rounded-md p-[3px] text-muted-foreground"
-          title="Refresh usage data"
-          aria-label="Refresh rate limits"
-          disabled={spinning}
-          onClick={requestPlanUsageRefresh}
-        >
-          <RefreshCw className={`h-3 w-3 ${spinning ? 'animate-spin' : ''}`} aria-hidden />
-        </button>
+    <>
+      <div
+        ref={wrapperRef}
+        data-testid="plan-usage-widget"
+        className={`relative shrink-0 border-t border-border px-2 py-1.5 ${open ? 'bg-muted' : ''}`}
+      >
+        <div className="flex h-5 items-center gap-1.5 px-0.5">
+          <button type="button" className="text-[11px] font-medium text-muted-foreground hover:text-foreground" onClick={toggle}>
+            Plan usage
+          </button>
+          <span className="ml-auto text-[11px] text-muted-foreground" title={`Percentages show what is ${unitWord(prefs.unit)}`}>
+            {prefs.unit === 'left' ? 'Left' : 'Used'}
+          </span>
+          <button
+            type="button"
+            className="list-row inline-flex rounded-md p-[3px] text-muted-foreground"
+            title="Refresh usage data"
+            aria-label="Refresh rate limits"
+            disabled={spinning}
+            onClick={requestPlanUsageRefresh}
+          >
+            <RefreshCw className={`h-3 w-3 ${spinning ? 'animate-spin' : ''}`} aria-hidden />
+          </button>
+        </div>
+        {prefs.mode === 'detailed' ? (
+          <button
+            type="button"
+            aria-label="Usage"
+            aria-expanded={open}
+            className="list-row flex max-h-[220px] w-full flex-col overflow-y-auto rounded-md py-0.5 text-left"
+            onClick={toggle}
+          >
+            {providers.map((provider) => (
+              <DetailRow key={provider.id} provider={provider} unit={prefs.unit} nowMs={nowMs} />
+            ))}
+          </button>
+        ) : (
+          <button
+            ref={rowRef}
+            type="button"
+            aria-label="Usage"
+            aria-expanded={open}
+            className="list-row flex w-full items-center gap-1 overflow-hidden rounded-md pb-px pt-[3px] text-left"
+            onClick={toggle}
+          >
+            {chips.map((chip) => (
+              <Chip key={chip.provider.id} chip={chip} unit={prefs.unit} nowMs={nowMs} hidden={fit.hidden.has(chip.provider.id)} tight={fit.tight} />
+            ))}
+            {hiddenChips.length > 0 && (
+              <span
+                className="ml-0.5 shrink-0 rounded-md border border-border px-[5px] font-mono-ui text-[11px] leading-[18px] text-muted-foreground"
+                title={hiddenChips.map((chip) => `${chip.provider.name} ${chip.text}`).join(', ')}
+                data-testid="plan-usage-more"
+              >
+                +{hiddenChips.length}
+              </span>
+            )}
+          </button>
+        )}
+        {popover}
       </div>
-      {prefs.mode === 'detailed' ? (
-        <button
-          type="button"
-          aria-label="Usage"
-          aria-expanded={open}
-          className="list-row flex max-h-[220px] w-full flex-col overflow-y-auto rounded-md py-0.5 text-left"
-          onClick={toggle}
-        >
-          {providers.map((provider) => (
-            <DetailRow key={provider.id} provider={provider} unit={prefs.unit} nowMs={nowMs} />
-          ))}
-        </button>
-      ) : (
-        <button
-          ref={rowRef}
-          type="button"
-          aria-label="Usage"
-          aria-expanded={open}
-          className="list-row flex w-full items-center gap-1 overflow-hidden rounded-md pb-px pt-[3px] text-left"
-          onClick={toggle}
-        >
-          {chips.map((chip) => (
-            <Chip key={chip.provider.id} chip={chip} unit={prefs.unit} nowMs={nowMs} hidden={fit.hidden.has(chip.provider.id)} tight={fit.tight} />
-          ))}
-          {hiddenChips.length > 0 && (
-            <span
-              className="ml-0.5 shrink-0 rounded-md border border-border px-[5px] font-mono-ui text-[11px] leading-[18px] text-muted-foreground"
-              title={hiddenChips.map((chip) => `${chip.provider.name} ${chip.text}`).join(', ')}
-              data-testid="plan-usage-more"
-            >
-              +{hiddenChips.length}
-            </span>
-          )}
-        </button>
-      )}
-      <PlanUsageNotices snapshot={snapshot} />
-      {popover}
-    </div>
+      {notices}
+    </>
   );
 }

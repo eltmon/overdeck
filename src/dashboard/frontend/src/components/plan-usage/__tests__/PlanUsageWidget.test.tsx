@@ -122,7 +122,7 @@ describe('PlanUsageWidget (PAN-6054)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('renders a ring per provider in the 48 px rail with a readable label', () => {
+  it('renders a ring per provider in the narrow menu with a readable label', () => {
     useDashboardStore.setState({ planUsage: mixedSnapshot() });
     render(withQueryClient(<PlanUsageWidget collapsed />));
     const rail = screen.getByTestId('plan-usage-widget-rail');
