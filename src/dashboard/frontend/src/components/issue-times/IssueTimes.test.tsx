@@ -119,6 +119,23 @@ describe('IssueTimes (PAN-7616)', () => {
     expect(cells('start').slice(0, 2)).toEqual(['Waited for a start (now)', 'not known']);
   });
 
+  it('says it once of a build that began without a record, after a step it knows (PAN-7647)', () => {
+    const [plan] = stays([['plan', 30], ['start', 60]]);
+    const building: Partial<DerivedIssueState> = { state: 'working', times: { spans: [plan!, { step: 'build', from: null }] } };
+    const card = show(building, {}, false);
+    expect(screen.getByTestId('issue-times').textContent).toBe(
+      'Open 2d 4h. Time in the present step: not known. Overdeck did not record when it began. Longest of the other steps: planned, 30m.',
+    );
+    card.unmount();
+    const page = show(building);
+    expect(screen.getByTestId('issue-times-summary').textContent).toBe('Open 2d 4h. Overdeck did not record when the present step began. Longest of the other steps: planned, 30m.');
+    expect(cells('build').slice(0, 2)).toEqual(['Built (now)', 'not known']);
+    page.unmount();
+    // In a later step the sentence is about the build, which is another gap.
+    show({ times: { spans: [plan!, ...stays([['review', 10]], true)] } }, {}, false);
+    expect(screen.getByTestId('issue-times').textContent).toBe('Open 2d 4h. The time to build it is not known. Longest of the other steps: planned, 30m.');
+  });
+
   it('says that the open time is not known of an issue it has, and nothing before it has the issue (PAN-7647)', () => {
     const undated = show({ state: 'backlog' }, { createdAt: '' });
     expect(screen.getByTestId('issue-times').textContent).toBe('Open: not known.');

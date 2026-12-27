@@ -151,16 +151,20 @@ export function longestStep(rows: readonly StepRow[]): StepRow | undefined {
   return rows.filter((row) => row.kind === 'time').reduce<StepRow | undefined>((best, row) => (best && best.ms >= row.ms ? best : row), undefined);
 }
 
-/** "61% of it waiting. Longest: ...": what the known times say together; null when no time is known. */
-export function stepsSentence(rows: readonly StepRow[]): string | null {
+/**
+ * "61% of it waiting. Longest: ...": what the known times say together; null when no time is known.
+ * `presentNotKnown`: the caller says already that the begin of the present step is not known.
+ */
+export function stepsSentence(rows: readonly StepRow[], presentNotKnown: boolean): string | null {
   const longest = longestStep(rows);
   const total = rows.reduce((sum, row) => sum + row.ms, 0);
   if (!longest || total <= 0) return null;
   const waiting = rows.reduce((sum, row) => sum + (WORK_STEPS.has(row.step) ? 0 : row.ms), 0);
   const name = STEP_NAMES[longest.step];
   // Without the time of the build a share of waiting would be wrong.
-  if (rows.some((row) => row.step === 'build' && row.kind === 'not-known')) {
-    return `The time to build it is not known. Longest of the other steps: ${name.charAt(0).toLowerCase()}${name.slice(1)}, ${formatSpan(longest.ms)}.`;
+  const build = rows.find((row) => row.step === 'build');
+  if (build?.kind === 'not-known') {
+    return `${build.present && presentNotKnown ? '' : 'The time to build it is not known. '}Longest of the other steps: ${name.charAt(0).toLowerCase()}${name.slice(1)}, ${formatSpan(longest.ms)}.`;
   }
   return `Worked on for ${formatSpan(total)}, ${Math.round((waiting / total) * 100)}% of it waiting. `
     + `Longest: ${name.charAt(0).toLowerCase()}${name.slice(1)}, ${formatSpan(longest.ms)}.`;

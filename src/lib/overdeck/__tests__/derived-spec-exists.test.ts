@@ -75,6 +75,12 @@ describe('planFinalizedAt', () => {
     expect(await planFinalizedAt('PAN-1', [main])).toBe(Date.parse(LATER));
   });
 
+  it('takes a dated file before one with an old name without a date', async () => {
+    write(main, spec({ updated: LATER }));
+    write(main, spec({}), 'pan-1.xbrief.json');
+    expect((await listSpecIssues(main)).get('PAN-1')).toBe('2026-12-01-PAN-1-title.xbrief.json');
+  });
+
   it('reads a file again after it changed', async () => {
     const path = write(main, spec({}));
     utimesSync(path, 1_000, 1_000);

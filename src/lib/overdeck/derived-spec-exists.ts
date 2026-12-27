@@ -55,14 +55,16 @@ export async function listSpecIssues(root: string): Promise<ReadonlyMap<string, 
   return ids;
 }
 
-/** An issue with several specs has the last one in sort order: the names begin with their date. */
+/** An issue with several specs has the newest one: the names begin with their date. One without a date counts only alone; it sorts last. */
 async function readSpecIssues(specsDir: string): Promise<Map<string, string>> {
   const filenames = await readdir(specsDir).catch(() => [] as string[]);
   const ids = new Map<string, string>();
   for (const filename of filenames.sort()) {
     const parts = parseXBriefFilename(filename);
     if (parts) { ids.set(parts.issueId.toUpperCase(), filename); continue; }
-    if (filename.toLowerCase().endsWith('.xbrief.json')) ids.set(filename.slice(0, -'.xbrief.json'.length).toUpperCase(), filename);
+    if (!filename.toLowerCase().endsWith('.xbrief.json')) continue;
+    const id = filename.slice(0, -'.xbrief.json'.length).toUpperCase();
+    if (!ids.has(id)) ids.set(id, filename);
   }
   return ids;
 }
