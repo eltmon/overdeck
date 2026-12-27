@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7670",
   "created": "2026-12-27T23:09:13.328Z",
-  "updated": "2026-12-27T23:18:15.900Z",
+  "updated": "2026-12-27T23:18:17.334Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "matching-rules.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T23:18:15.899Z"
+    },
+    "facts-and-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7670",
+      "claimedAt": "2026-12-27T23:18:17.334Z"
     }
   }
 }
