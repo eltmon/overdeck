@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PullRequestSnapshot } from '@overdeck/contracts';
 import type { PullRequestWatch } from '../../../../lib/overdeck/pull-request-watches.js';
 
 const { committed, store } = vi.hoisted(() => ({ committed: new Map<string, string>(), store: { watches: [] as unknown[] } }));
@@ -36,7 +37,8 @@ import { FIRST_ANSWER_WAIT_MS, holdForFirstAnswer } from '../../../../lib/networ
 import { asAsked, isDeliberate, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
 import { githubStateSource } from '../github-wait/sources.js';
-import { startPullRequestWatchLooks, WATCH_GREEN_SETTLE_MS, WATCH_RETRY_MS, WATCH_SETTLE_MS, WATCH_SLOW_LOOK_MS, type WatchLookDeps } from '../pull-request-watch-looks.js';
+import { createChecksConfirmer } from '../pr-checks-confirm.js';
+import { lookAtWatchesSoon, startPullRequestWatchLooks, WATCH_GREEN_SETTLE_MS, WATCH_RETRY_MS, WATCH_SETTLE_MS, WATCH_SLOW_LOOK_MS, type WatchLookDeps } from '../pull-request-watch-looks.js';
 import { notifyPullRequestWatches } from '../pull-request-watch-notifier.js';
 
 const SECOND = 1_000;
@@ -301,6 +303,69 @@ describe('the last check before "checks passed"', () => {
     check('test', 'success');
     await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
     expect(told()).toEqual(['checks failed (was pending).', 'checks passed (was red).']);
+  });
+});
+
+describe('a pending that GitHub did not say', () => {
+  /** What GitHub answers to the last check; it counts the reads of the runs. */
+  let reads: number;
+  let fails: boolean;
+  const confirmChecks = () => createChecksConfirmer(() => async (path) => {
+    if (path.includes('/pulls/')) return { head: { sha: HEAD } };
+    reads += 1;
+    if (fails) throw new Error('HTTP 502');
+    return { workflow_runs: [{ id: 1, path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success' }] };
+  });
+  beforeEach(() => {
+    reads = 0;
+    fails = false;
+  });
+
+  it('is not stored for a new watch on a PR whose checks passed already', async () => {
+    store.watches = [];
+    const confirm = confirmChecks();
+    await startAll({ confirmChecks: confirm });
+    check('test', 'success');
+    await pass(MINUTE);
+    // The route reads the PR with `gh pr view`, whose rows have other fields than the local ones.
+    const key = { host: 'github.com', repository: 'o/r', number: 42 };
+    const row = { number: 42, headRefOid: HEAD, statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'SUCCESS' }] };
+    const created = await confirm(key, row, { state: 'open', checks: 'green', mergeable: true } as PullRequestSnapshot);
+    expect(created.checks).toBe('green');
+    store.watches = [watch({ checks: 'green' })];
+    lookAtWatchesSoon();
+    await pass(WATCH_GREEN_SETTLE_MS);
+    expect(reads).toBe(1);
+    expect((store.watches as PullRequestWatch[])[0]!.last.checks).toBe('green');
+    await pass(3 * MINUTE);
+    expect(told()).toEqual([]);
+  });
+
+  it('is not stored for whoever was told when the last check fails', async () => {
+    store.watches = [watch({ checks: 'green' })];
+    Object.assign(checks[0]!, { status: 'completed', conclusion: 'success' });
+    fails = true;
+    await startAll({ confirmChecks: confirmChecks() });
+    expect(reads).toBe(1);
+    expect((store.watches as PullRequestWatch[])[0]!.last.checks).toBe('green');
+    fails = false;
+    await pass(3 * MINUTE);
+    expect(reads).toBe(2);
+    expect(told()).toEqual([]);
+  });
+
+  it('reaches a second watcher who was not told, and not the first one', async () => {
+    await startAll({ confirmChecks: confirmChecks() });
+    check('test', 'success');
+    await pass(WATCH_SETTLE_MS + WATCH_GREEN_SETTLE_MS);
+    expect(told()).toHaveLength(1);
+    owners.add('agent:agent-pan-2');
+    store.watches = [...store.watches, { ...watch({ checks: 'red' }), id: 'watch-2', agentId: 'agent-pan-2' }];
+    lookAtWatchesSoon();
+    await pass(SECOND);
+    expect((store.watches as PullRequestWatch[]).map(({ last }) => last.checks)).toEqual(['green', 'pending']);
+    await pass(3 * MINUTE);
+    expect(deliver.mock.calls.map(([agentId]) => agentId)).toEqual(['agent-pan-1', 'agent-pan-2']);
   });
 });
 

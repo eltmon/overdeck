@@ -35,6 +35,9 @@ export type WatchEvent = 'merged' | 'closed' | 'checks-failed' | 'checks-passed'
 /** D-5: the 11th consecutive review-only wake ends the watch. */
 const MAX_QUIET_WAKES = 10;
 
+/** `unconfirmed`: its `pending` only says that the last check has no answer from GitHub yet (PAN-7624). */
+export type WatchedPullRequestSnapshot = PullRequestSnapshot & { unconfirmed?: true };
+
 export interface WatchWakeResult {
   events: WatchEvent[];
   last: PullRequestWatchBaseline;
@@ -61,8 +64,10 @@ function phrase(event: WatchEvent, last: PullRequestWatchBaseline, snapshot: Pul
 }
 
 /** PAN-4943 D-3 to D-5: pure comparison of one watch's baseline with a fresh snapshot. */
-export function watchWake(watch: PullRequestWatch, snapshot: PullRequestSnapshot): WatchWakeResult {
+export function watchWake(watch: PullRequestWatch, seen: WatchedPullRequestSnapshot): WatchWakeResult {
   const last = watch.last;
+  // Whoever was told that the checks passed would else be told again.
+  const snapshot = seen.unconfirmed && last.checks === 'green' ? { ...seen, checks: last.checks } : seen;
   const events: WatchEvent[] = [];
   if (last.state === 'open' && snapshot.state === 'merged') events.push('merged');
   if (last.state === 'open' && snapshot.state === 'closed') events.push('closed');
@@ -181,7 +186,7 @@ interface PendingDelivery {
 
 /** One notifier pass: compare, persist, then deliver (D-6). Keyed by `keyString`. */
 export async function notifyPullRequestWatches(
-  snapshots: ReadonlyMap<string, PullRequestSnapshot>,
+  snapshots: ReadonlyMap<string, WatchedPullRequestSnapshot>,
   deps: WatchNotifierDeps = defaultDeps,
 ): Promise<NotifyPullRequestWatchesResult> {
   if ((await listPullRequestWatches()).length === 0) return { delivered: 0, ended: 0, dropped: 0 };

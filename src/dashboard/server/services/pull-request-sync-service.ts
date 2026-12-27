@@ -97,7 +97,7 @@ import { confirmChecks, type ConfirmChecks } from './pr-checks-confirm.js';
 import { readSweepFolders, resetSweepFolders, type SweepFolders } from './pr-sync-folders.js';
 import { isHeldLocally, readFollowedPullRequest, resetUnlistedPullRequests, staysClosed, type PullRequestRead } from './pr-sync-local.js';
 import { asAsked } from '../../../lib/network/network-call.js';
-import { listWatchedPullRequestKeys, notifyPullRequestWatches } from './pull-request-watch-notifier.js';
+import { listWatchedPullRequestKeys, notifyPullRequestWatches, type WatchedPullRequestSnapshot } from './pull-request-watch-notifier.js';
 
 export const PR_SYNC_BOOT_DELAY_MS = 30_000;
 export const PR_SYNC_INTERVAL_MS = 60_000;
@@ -191,7 +191,7 @@ interface SweepContext {
   /** PR key → conversations whose own link to it was open when the sweep began. */
   readonly openBefore: ReadonlyMap<string, ReadonlySet<string>>;
   /** PAN-4943: PR key → snapshot read this pass, reused by the watch pass so a covered key costs no extra read. */
-  readonly snapshots: Map<string, PullRequestSnapshot>;
+  readonly snapshots: Map<string, WatchedPullRequestSnapshot>;
   /** PR key → the row behind its `snapshots` entry, which the watch pass confirms `green` with. */
   readonly rows: Map<string, GhPrRow>;
   /**
@@ -472,7 +472,7 @@ const readForSweep = (key: PullRequestKey): Promise<PullRequestRead> => readFoll
 /** PAN-4943 WI-5: the watch store's keys and notifier, injected so tests can fake both. */
 export interface WatchPassDeps {
   listKeys: () => Promise<ReadonlyArray<PullRequestKey & { url: string; told?: boolean }>>;
-  notify: (snapshots: ReadonlyMap<string, PullRequestSnapshot>) => Promise<unknown>;
+  notify: (snapshots: ReadonlyMap<string, WatchedPullRequestSnapshot>) => Promise<unknown>;
   confirmChecks?: ConfirmChecks;
 }
 
@@ -526,7 +526,7 @@ async function runWatchPass(
   await confirmWatchedChecks(ctx, keys, watches.confirmChecks ?? confirmChecks);
   // Without those the local state got to know meanwhile, and never all of `ctx.snapshots`: the listing's own of a held PR
   // are older than what its watch was compared with, and nobody confirmed them.
-  const own = new Map<string, PullRequestSnapshot>();
+  const own = new Map<string, WatchedPullRequestSnapshot>();
   for (const key of keys) {
     const snapshot = ctx.snapshots.get(keyString(key));
     if (snapshot && !isHeldLocally(key)) own.set(keyString(key), snapshot);
@@ -549,12 +549,15 @@ export async function confirmWatchedChecks(
     const snapshot = ctx.snapshots.get(id);
     const row = ctx.rows.get(id);
     if (!snapshot || !row) return;
-    // Green from the rows alone is not "checks passed". Whoever was told already would be told again after a pending (PAN-7624).
-    if (!key.told && snapshot.state === 'open' && snapshot.checks === 'green') ctx.snapshots.set(id, { ...snapshot, checks: 'pending' });
+    // Green from the rows alone is not "checks passed".
+    if (snapshot.state === 'open' && snapshot.checks === 'green') ctx.snapshots.set(id, { ...snapshot, checks: 'pending', unconfirmed: true });
     // It asks GitHub only when the visible checks pass: the last check before the message. A conversation asked for that
     // message and waits for it, as `pan pr wait` does, so the budget for looks does not hold it (PAN-7561). Whoever was
     // told already gets no message, and the other reads of a watch are looks.
-    ctx.snapshots.set(id, await (key.told ? confirm(key, row, snapshot) : asAsked(() => confirm(key, row, snapshot))));
+    let unread = false;
+    const ask = () => confirm(key, row, snapshot, () => { unread = true; });
+    const answer = await (key.told ? ask() : asAsked(ask));
+    ctx.snapshots.set(id, unread ? { ...answer, unconfirmed: true } : answer);
   }));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const budget = new Promise<void>((resolve) => { timer = setTimeout(resolve, WATCH_CONFIRM_BUDGET_MS); });

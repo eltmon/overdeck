@@ -14,7 +14,6 @@
  * after a new one would send the same message twice.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { PullRequestSnapshot } from '@overdeck/contracts';
 
 import { gitHubLocalState, whenGitHubKnown } from '../../../lib/github-state/local-state.js';
 import { rowFromLocal } from '../../../lib/overdeck/pr-listing-local.js';
@@ -22,7 +21,7 @@ import type { GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 import { githubStateSource, repoChangeKey, type GitHubStateSource } from './github-wait/sources.js';
 import { confirmChecks, type ConfirmChecks } from './pr-checks-confirm.js';
 import { confirmWatchedChecks, watchedSnapshot, type WatchPassDeps } from './pull-request-sync-service.js';
-import { keyString, listWatchedPullRequestKeys, notifyPullRequestWatches } from './pull-request-watch-notifier.js';
+import { keyString, listWatchedPullRequestKeys, notifyPullRequestWatches, type WatchedPullRequestSnapshot } from './pull-request-watch-notifier.js';
 
 /** From a change to its look, so that changes that come together give one message. */
 export const WATCH_SETTLE_MS = 1_000;
@@ -104,7 +103,7 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
    * Whether the last check of this pull request is made now. If not, its snapshot says what this look can tell about it:
    * nothing while the checks passed only just, because a stored `pending` would hide that they had failed before.
    */
-  const isAskedNow = (id: string, told: boolean, sha: Passed['sha'], snapshots: Map<string, PullRequestSnapshot>, now: number): boolean => {
+  const isAskedNow = (id: string, told: boolean, sha: Passed['sha'], snapshots: Map<string, WatchedPullRequestSnapshot>, now: number): boolean => {
     const snapshot = snapshots.get(id);
     const last = passed.get(id);
     if (snapshot?.state !== 'open' || snapshot.checks !== 'green') {
@@ -121,7 +120,7 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
     }
     if (now - askedAt >= WATCH_RETRY_MS) return true;
     if (!told) {
-      snapshots.set(id, { ...snapshot, checks: 'pending' });
+      snapshots.set(id, { ...snapshot, checks: 'pending', unconfirmed: true });
       lookBy(askedAt + WATCH_RETRY_MS);
     }
     return false;
@@ -137,7 +136,7 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
     if (!local || keys.length === 0) return;
 
     const now = Date.now();
-    const snapshots = new Map<string, PullRequestSnapshot>();
+    const snapshots = new Map<string, WatchedPullRequestSnapshot>();
     const rows = new Map<string, GhPrRow>();
     for (const key of keys) {
       const held = local.pullRequest(key.repository, key.number);
@@ -156,8 +155,8 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
       const green = new Set<string>();
       const noteAskedAt = (at: number) => asked.forEach((key) => { passed.get(keyString(key))!.askedAt = at; });
       noteAskedAt(now);
-      await confirmWatchedChecks({ snapshots, rows }, asked, async (key, row, snapshot) => {
-        const answer = await confirm(key, row, snapshot);
+      await confirmWatchedChecks({ snapshots, rows }, asked, async (key, row, snapshot, onUnread) => {
+        const answer = await confirm(key, row, snapshot, onUnread);
         if (answer.checks === 'green') green.add(keyString(key));
         return answer;
       });
