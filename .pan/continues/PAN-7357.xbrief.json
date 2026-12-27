@@ -2,9 +2,15 @@
   "version": "1",
   "issueId": "PAN-7357",
   "created": "2026-12-27T11:56:16.269Z",
-  "updated": "2026-12-27T11:56:36.632Z",
+  "updated": "2026-12-27T11:59:57.540Z",
   "gitState": {},
-  "decisions": [],
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: The test the issue asks for is already on main: src/lib/cloister/__tests__/transcript-activity.test.ts line 143 and the background-build case, added by 01017338c9f (PAN-7371, #7391). This branch changes docs only.",
+      "recordedAt": "2026-12-27T11:59:57.540Z"
+    }
+  ],
   "hazards": [],
   "resumePoint": null,
   "sessionHistory": [],
