@@ -70,8 +70,10 @@ export function AppChrome({
       {/* PAN-5342: the safe-shutdown drain, on every page while it runs. */}
       <ShutdownBanner />
       {/* PAN-2908 C-FRESH: system notices render in ONE slim row instead of
-          stacked full-width banners. */}
-      <div data-component="system-notices-row" className="flex flex-wrap items-stretch border-b border-border">
+          stacked full-width banners. No notice is wider than the row: a wider one
+          widens the page, which then scrolls sideways when a control is brought
+          into view (PAN-7487). */}
+      <div data-component="system-notices-row" className="flex flex-wrap items-stretch border-b border-border [&>*]:max-w-full">
         {/* A deploy script, `pan reload`, or `pan restart` is blocked waiting
             for the operator to approve a dashboard restart (PAN-3729) */}
         <RestartApprovalBanner />
