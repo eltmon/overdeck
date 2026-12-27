@@ -1,0 +1,87 @@
+/**
+ * PAN-7625: what a call does while GitHub has asked for a pause because requests came too fast.
+ *
+ * A look that nobody waits for is not sent; it comes at its next turn. Every other call waits, once and at most
+ * `BURST_WAIT_MAX_MS`, and is then sent. The door (`github-door.ts`) decides which one a call is, and waits here before the
+ * call takes a turn and before its time limit starts.
+ *
+ * What cannot wait that long is not sent, and the error says until when. Its message holds the words "rate limit":
+ * a merge is tried again because of them (`merge-refusal.ts`), and a verdict is saved and recorded later (`forge-transient.ts`).
+ */
+import type { GitHubQuotaBucket, GitHubQuotaFamily, GitHubQuotaPool } from '@overdeck/contracts';
+
+import { activeBurstPause, GitHubQuotaPausedError, GitHubRateLimitedError, waitingCallsGoOnAt, type PauseRecord } from './pause-gate.js';
+
+/** Which of GitHub's limits a call counts against. */
+export interface CallLimit { pool: GitHubQuotaPool; bucket: GitHubQuotaBucket; family?: GitHubQuotaFamily }
+
+export const BURST_WAIT_MAX_MS = 60_000;
+/** Calls that waited for the same moment start this far apart. */
+export const BETWEEN_RELEASED_MS = 250;
+
+/** What one call has used of its patience, over all its tries. */
+export interface Patience {
+  /** When it gives up. Set when it starts to wait. */
+  deadline?: number;
+  /** GitHub refused it with this pause, and it is sent once more. Kept here too, because the pause file may not have been written. */
+  refused?: PauseRecord;
+}
+
+let nextRelease = 0;
+const listeners = new Set<() => void>();
+
+/** Told when a call of this process starts to wait. */
+export function onBurstWait(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/** Resolves at `at` (epoch ms), or rejects when the caller leaves. */
+export async function sleepUntil(at: number, signal?: AbortSignal | null): Promise<void> {
+  // A timer can end a moment early.
+  while (Date.now() < at) {
+    signal?.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => { clearTimeout(timer); reject(signal!.reason); };
+      const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, at - Date.now());
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+}
+
+/** The pause that stops a call now. One that waits may go on earlier than a look, see `waitingCallsGoOnAt`. */
+export function stoppedBy(limit: CallLimit, waits: boolean, refused?: PauseRecord): PauseRecord | undefined {
+  const holds = (pause: PauseRecord | undefined) => pause !== undefined && (!waits || waitingCallsGoOnAt(pause) > Date.now());
+  return [activeBurstPause(limit.pool, limit.bucket, limit.family), refused].find(holds);
+}
+
+/** Returns when the call may be sent. Throws `GitHubQuotaPausedError` for a look, and for a call that would have to wait too long. */
+export async function passBurstPause(limit: CallLimit, waits: boolean, patience: Patience, signal?: AbortSignal | null): Promise<void> {
+  const stopping = () => stoppedBy(limit, waits, patience.refused);
+  for (let pause = stopping(); pause; pause = stopping()) {
+    const goOnAt = waitingCallsGoOnAt(pause);
+    // The pause can grow while the call waits; its patience does not.
+    if (!waits || goOnAt > (patience.deadline ?? Date.now() + BURST_WAIT_MAX_MS)) throw new GitHubQuotaPausedError(pause);
+    if (patience.deadline === undefined) {
+      patience.deadline = Date.now() + BURST_WAIT_MAX_MS;
+      for (const listener of listeners) listener();
+    }
+    await sleepUntil(goOnAt, signal);
+    const release = Math.max(Date.now(), nextRelease);
+    nextRelease = release + BETWEEN_RELEASED_MS;
+    await sleepUntil(release, signal);
+  }
+}
+
+/** Whether a call that GitHub refused is sent once more. A refused request changed nothing. One that has waited already is not. */
+export function goesOnceMore(error: unknown, waits: boolean, patience: Patience): boolean {
+  if (!waits || patience.refused || patience.deadline !== undefined) return false;
+  if (!(error instanceof GitHubRateLimitedError) || error.kind !== 'secondary') return false;
+  patience.refused = error.pause;
+  return true;
+}
+
+export function resetBurstPauseForTests(): void {
+  nextRelease = 0;
+  listeners.clear();
+}

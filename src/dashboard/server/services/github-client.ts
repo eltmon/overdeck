@@ -6,7 +6,9 @@
 
 import { Effect, Layer, Context } from 'effect';
 import { withGitHubEvent } from '../../../lib/github-quota/event.js';
-import { gitHubFetch, gitHubNetworkCall, isWriteMethod } from '../../../lib/github-quota/github-door.js';
+import type { Patience } from '../../../lib/github-quota/burst-pause.js';
+import { gitHubFetch, gitHubNetworkCall, isWriteMethod, withOnceMore } from '../../../lib/github-quota/github-door.js';
+import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../../../lib/github-quota/pause-gate.js';
 import { familyForRestPath, opForRestPath } from '../../../lib/github-quota/family.js';
 import { recordPatResponse } from '../../../lib/github-quota/rest-meter.js';
 import { withRequestLimit } from '../../../lib/time-limit.js';
@@ -178,7 +180,16 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
   let rateLimitRemaining = 5000;
   let rateLimitResetAt = 0; // Unix timestamp in seconds
 
-  async function ghFetch(url: string, init?: RequestInit): Promise<Response> {
+  /** PAN-7625: one that GitHub refused for a burst is sent once more after the pause. */
+  function ghFetch(url: string, init?: RequestInit): Promise<Response> {
+    return withOnceMore({ caller: 'tracker-client', write: isWriteMethod(init?.method) }, (patience) => ghFetchOnce(url, init, patience))
+      .catch((error: unknown) => {
+        if (!(error instanceof GitHubRateLimitedError || error instanceof GitHubQuotaPausedError)) throw error;
+        throw new RateLimited({ retryAfter: Math.max(1, Math.ceil((Date.parse(error.until) - Date.now()) / 1000)) });
+      });
+  }
+
+  async function ghFetchOnce(url: string, init: RequestInit | undefined, patience: Patience): Promise<Response> {
     // PAN-6698 FR-5: never hold a caller until the hourly reset; fail fast instead.
     if (rateLimitRemaining < 5 && rateLimitResetAt > 0) {
       const waitSec = rateLimitResetAt - Math.floor(Date.now() / 1000);
@@ -187,6 +198,7 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
 
     const res = await inTicketEvent(url, () => gitHubNetworkCall({
       caller: 'tracker-client', write: isWriteMethod(init?.method), waitLimitMs: REQUEST_LIMIT_MS,
+      limit: { pool: 'pat', bucket: 'rest', family: familyForRestPath(url) }, patience,
       ledger: {
         kind: 'call', caller: 'tracker-client', pool: 'pat', bucket: 'rest', cost: 0, estimated: false, outcome: 'ok',
         family: familyForRestPath(url), op: opForRestPath(init?.method, url),
@@ -205,6 +217,7 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
     // PAN-4264: meter the PAT pool; a 403/429 rate-limit refusal also pauses
     // the PAT REST bucket for non-essential callers.
     const quotaPause = await recordPatResponse(res, url, init?.method);
+    if (quotaPause?.kind === 'secondary') throw new GitHubRateLimitedError(quotaPause);
 
     if (res.status === 404) throw new IssueNotFound({ id: url });
     if (res.status === 429) {

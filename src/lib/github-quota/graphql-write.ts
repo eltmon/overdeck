@@ -1,15 +1,18 @@
 /**
  * PAN-7465: one GraphQL mutation. `graphql-partial.ts` only reads.
  *
- * It is a write: it always goes ahead, and neither the quota pause nor the
- * budget refuses it. It is sent once. When the connection is lost, nobody knows
- * whether the write arrived, so the caller reads before it writes again.
+ * It is a write: neither the hourly limit nor the budget refuses it. In a burst
+ * pause it waits, and one that GitHub refused for a burst is sent once more: it
+ * changed nothing (PAN-7625). Otherwise it is sent once. When the connection is
+ * lost, nobody knows whether the write arrived, so the caller reads before it
+ * writes again.
  */
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { withRequestLimit } from '../time-limit.js';
 import { classifyGitHubRefusal } from './classify.js';
-import { gitHubFetch, gitHubNetworkCall } from './github-door.js';
+import type { Patience } from './burst-pause.js';
+import { gitHubFetch, gitHubNetworkCall, withOnceMore } from './github-door.js';
 import type { GitHubGraphqlDeps, GitHubGraphqlError, GitHubGraphqlPartial } from './graphql-partial.js';
 import { queueLedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
@@ -44,10 +47,19 @@ export async function githubGraphqlWrite<T>(
   const { caller, signal } = options;
   const token = await (deps.userToken ?? getGhUserToken)();
   if (token === null) throw new Error('GitHub GraphQL: no gh login');
+  return withOnceMore({ caller, write: true }, (patience) => sendGraphqlWrite<T>({ mutation, variables, token, caller, signal, patience }, deps));
+}
+
+async function sendGraphqlWrite<T>(
+  { mutation, variables, token, caller, signal, patience }: {
+    mutation: string; variables: Record<string, unknown>; token: string; caller: GitHubQuotaCaller; signal: AbortSignal | undefined; patience: Patience;
+  },
+  deps: GitHubGraphqlDeps,
+): Promise<GitHubGraphqlPartial<T>> {
 
   const line: LedgerEntryInput = { ...LINE, kind: 'call', caller, cost: 1, estimated: true, outcome: 'ok' };
   const { response, text } = await gitHubNetworkCall(
-    { caller, write: true, signal, ledger: line },
+    { caller, write: true, signal, ledger: line, limit: LINE, patience },
     () => withRequestLimit('GitHub GraphQL', WRITE_TIMEOUT_MS, async (limit) => {
       const answer = await gitHubFetch(deps.fetchImpl ?? fetch, GRAPHQL_URL, {
         method: 'POST',

@@ -43,9 +43,10 @@ export type GitHubQuotaCaller = typeof GitHubQuotaCaller.Type
 
 /**
  * Read-model pollers and user-interface reads whose data can be stale for
- * minutes without harm. Only these callers are skipped while a pause is
- * active; every other caller (merge, verdict recording, tracker writes,
- * agents) is essential and never paused.
+ * minutes without harm. Only these callers are skipped while the hourly limit
+ * is used up; every other caller (merge, verdict recording, tracker writes,
+ * agents) is essential and never paused. In a burst pause the kind of the call
+ * decides instead, not its caller (PAN-7625, `github-quota/burst-pause.ts`).
  */
 export const NON_ESSENTIAL_GITHUB_CALLERS: ReadonlySet<GitHubQuotaCaller> = new Set<GitHubQuotaCaller>([
   "pipeline-membership",
@@ -129,6 +130,8 @@ export const GitHubQuotaPause = Schema.Struct({
   since: Schema.String,
   /** ISO time the pause ends. */
   until: Schema.String,
+  /** PAN-7625: GitHub itself said when a burst pause ends. Absent: the end is Overdeck's guess. */
+  exact: Schema.optional(Schema.Boolean),
 })
 export type GitHubQuotaPause = typeof GitHubQuotaPause.Type
 
