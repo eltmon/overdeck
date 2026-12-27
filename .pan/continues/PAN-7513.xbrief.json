@@ -1,0 +1,82 @@
+{
+  "version": "1",
+  "issueId": "PAN-7513",
+  "created": "2026-12-27T03:43:19Z",
+  "updated": "2026-12-27T03:43:19Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "30 seconds are what a verdict about main may be old today (STATE_TTL_MS in services/red-main.ts), so no answer gets older than before.",
+      "recordedAt": "2026-12-27T03:43:19Z"
+    },
+    {
+      "id": "D2",
+      "summary": "GitHub can list a run only after the first event of it. So a list that lacks the commit of the event is not shared.",
+      "recordedAt": "2026-12-27T03:43:19Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A push that starts no CI never appears in the list. Then everyone reads as today, until the next event.",
+      "recordedAt": "2026-12-27T03:43:19Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A merge could pass on a shared answer from before main turned red.",
+      "mitigation": "It asks live: only a read that began after its question answers it."
+    },
+    {
+      "id": "H2",
+      "summary": "The gain is small: about 4 of 10 reads of the list, 3 of 11 calls in a start.",
+      "mitigation": "It is measured after the change, on PAN-7436. If a start shows less, the table says so."
+    }
+  ],
+  "items": {
+    "one-list": {
+      "status": "pending"
+    },
+    "one-list.ac1": {
+      "status": "pending"
+    },
+    "one-list.ac2": {
+      "status": "pending"
+    },
+    "one-list.ac3": {
+      "status": "pending"
+    },
+    "one-list.ac4": {
+      "status": "pending"
+    },
+    "one-list.ac5": {
+      "status": "pending"
+    },
+    "three-readers": {
+      "status": "pending"
+    },
+    "three-readers.ac1": {
+      "status": "pending"
+    },
+    "three-readers.ac2": {
+      "status": "pending"
+    },
+    "three-readers.ac3": {
+      "status": "pending"
+    },
+    "three-readers.ac4": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
