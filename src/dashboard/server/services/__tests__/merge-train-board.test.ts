@@ -127,6 +127,16 @@ describe('getMergeTrainBoard cars (PAN-4753 WI-7)', () => {
     expect(car).toMatchObject({ state: 'failed', notes: 'rebase conflict' });
   });
 
+  it('says how old the number of open review threads is while the limit for looks holds it back (PAN-7499)', async () => {
+    const f: Fixture = { open: [open('PAN-1')], facts: { 'PAN-1': facts('PAN-1') } };
+    const noticesOf = async (held: { countedAt: number | null; againAt: number } | null, over: Fixture = f) => (await getMergeTrainBoard({}, { ...deps(over), threadsHeldBack: () => held })).projects[0]!.notices;
+    expect(await noticesOf({ countedAt: NOW - 130_000, againAt: NOW + 40_000 })).toEqual(['The number of open review threads is 2 minutes old. Overdeck asks GitHub again in 1 minute. No merge waits for it.']);
+    expect(await noticesOf({ countedAt: null, againAt: NOW + 170_000 })).toEqual(['Whether review threads are open is not known yet. Overdeck asks GitHub again in 3 minutes. No merge waits for it.']);
+    expect(await noticesOf(null)).toEqual([]);
+    // With no pull request in the train there is no number to speak of.
+    expect(await noticesOf({ countedAt: null, againAt: NOW + 1 }, {})).toEqual([]);
+  });
+
   it('blocked: forge blockers, including unresolved threads, with failing check names', async () => {
     const car = await onlyCar({
       open: [open('PAN-1')],

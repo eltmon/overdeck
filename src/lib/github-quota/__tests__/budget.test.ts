@@ -95,7 +95,8 @@ describe('the places of the start (PAN-7648)', () => {
   it('keep one for the pulse for each minute still to come, and a refused look is told when the next one is free', () => {
     const budget = budgetFor(true);
     vi.setSystemTime(at(0, 10));
-    expect(askTimes(budget, 'background', 15)).toBe(15);
+    ask(budget, 'pulse');
+    expect(askTimes(budget, 'background', 15)).toBe(14);
     expect(budget.enter(callOf('background'))).toBe(at(1));
     for (const minute of [1, 2, 3, 4]) {
       vi.setSystemTime(at(minute) - 1);
@@ -108,6 +109,31 @@ describe('the places of the start (PAN-7648)', () => {
     expect(budget.enter(callOf('background'))).toBe(at(5, 15));
     expect(askTimes(budget, 'pulse', 2)).toBe(1);
     expect(budget.report().automatic).toBe(20);
+  });
+
+  it('promises no place that a pulse still needs (PAN-7499)', () => {
+    // The pulse of this minute did not come yet.
+    const early = budgetFor(true);
+    vi.setSystemTime(at(0, 10));
+    askTimes(early, 'background', 15);
+    expect(early.enter(callOf('background'))).toBe(at(5, 15));
+    // More pulses than one in a minute took the place of a later one.
+    const many = budgetFor(true);
+    vi.setSystemTime(at(2, 30));
+    askTimes(many, 'pulse', 18);
+    expect(many.enter(callOf('background'))).toBe(at(5, 15));
+    // The last minute has no next one.
+    const last = budgetFor(true);
+    vi.setSystemTime(at(4, 10));
+    askTimes(last, 'pulse', 19);
+    expect(last.enter(callOf('background'))).toBe(at(5, 15));
+    // The second who waits is told a place after the start, and not a second place of the same minute.
+    const two = budgetFor(true);
+    vi.setSystemTime(at(1, 10));
+    askTimes(two, 'pulse', 16);
+    expect([two.enter(callOf('background', 'ui')), two.enter(callOf('background', 'pr-facts'))]).toEqual([at(2), at(5, 15)]);
+    vi.setSystemTime(at(2));
+    expect(ask(two, 'background', 'ui')).toBe(true);
   });
 
   it('each caller that waits is told a time of its own, and finds a place then, also with a pulse in each minute (PAN-7668)', () => {
@@ -163,11 +189,12 @@ describe('the places of the start (PAN-7648)', () => {
 });
 
 describe('how long a look is missing (PAN-7648)', () => {
-  /** In minute one, with all places of background looks taken. */
+  /** In minute one, with its pulse made and all places of background looks taken. */
   async function full(): Promise<GitHubBudget> {
     const budget = budgetFor(false);
     await vi.advanceTimersByTimeAsync(20_000);
-    askTimes(budget, 'background', 15);
+    ask(budget, 'pulse');
+    askTimes(budget, 'background', 14);
     return budget;
   }
   const looks = (budget: GitHubBudget, period = 0) => budget.looks(period)!;
@@ -209,7 +236,7 @@ describe('how long a look is missing (PAN-7648)', () => {
     // The other one is still missing.
     expect(looks(budget)).toMatchObject({ wanted: 16, made: 15, refused: 1, longestGapMs: 10_000 });
     budget.settle(call('1-902'), { requests: 0, connections: 0, estimated: false });
-    // Close-out made 15 looks before, so a gap of it would show.
+    // Close-out made 14 looks before, so a gap of it would show.
     const another: BudgetCall = { ...call('1-905'), caller: 'close-out' };
     budget.enter(another);
     budget.settle(another, { requests: 0, connections: 0, estimated: false });
@@ -368,9 +395,9 @@ describe('after the start', () => {
 });
 
 describe('report mode', () => {
-  it('is what ships', () => {
-    expect(GITHUB_BUDGET_ENFORCED).toBe(false);
-    expect(new GitHubBudget({ startedAt: START }).enforced).toBe(false);
+  it('is no longer what ships (PAN-7499)', () => {
+    expect(GITHUB_BUDGET_ENFORCED).toBe(true);
+    expect(new GitHubBudget({ startedAt: START }).enforced).toBe(true);
   });
 
   it('counts what it would refuse without taking a place, and logs a first line and one line a minute', async () => {

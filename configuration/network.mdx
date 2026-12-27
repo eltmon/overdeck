@@ -59,19 +59,21 @@ Open **By part of Overdeck** to see which part sent them. In a terminal, `pan do
 
 ### Whether a look had to wait
 
-Overdeck has a limit for its own looks, so that a start or a busy hour does not send many at once. **So far the limit only counts.** Every look goes out, and the numbers say what the limit would have done.
+Overdeck has a limit for its own looks, so that a start or a busy hour does not send many at once: 20 in the first 5 minutes, and then 12 a minute. A look over the limit waits for its turn, and the page shows what was known last until then.
 
 Under the last start and under the last hour, Settings says it in a sentence:
 
-- "None would have to wait for the limit." Nothing to see.
-- "2 would have had to wait for the limit, which only counts so far, 12 seconds at most." The page would have shown something 12 seconds later.
-- In amber: "The state of CI would have been missing for 2 minutes." More than a minute is worth knowing.
+- "None had to wait." Nothing to see.
+- "2 had to wait, 12 seconds at most." The page showed something 12 seconds later.
+- In amber: "The state of CI was missing for 2 minutes." More than a minute is worth knowing.
 
-You do not have to do anything about it, and nothing you do yourself ever waits: opening a page, merging, or what an agent asks for. `pan doctor github-quota` lists the same by part of Overdeck.
+You do not have to do anything about it, and nothing you do yourself ever waits: opening a page, merging, or what an agent asks for. The automatic merge of a pull request that GitHub calls approved does not wait for it either. `pan doctor github-quota` lists the same by part of Overdeck.
 
 **Connections** are all that Overdeck opened to GitHub in those 5 minutes, one after the other. At most two are open at the same time, plus one for each change that Overdeck makes with `gh`. GitHub closes a connection that is quiet for half a minute, and the next request opens a new one, so the number is higher than two. The reads of your agents use the same connections.
 
-The goal is a goal: Overdeck counts, and does not hold back a request because of it.
+### The first start
+
+The first start has the most to ask. With a few projects the tickets, pull requests and the state of CI are there after some seconds. With many projects, or thousands of tickets in one, the rest of the tickets comes within the next minutes, the oldest first.
 
 ## After a restart
 

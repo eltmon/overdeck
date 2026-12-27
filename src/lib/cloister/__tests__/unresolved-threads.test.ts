@@ -8,7 +8,7 @@ import { setGitHubLocalState, type GitHubLocalState, type LocalPullRequest } fro
 import { resetSecondTriesForTests } from '../../github-quota/second-try.js';
 import { asAsked, isDeliberate, NetworkPausedError } from '../../network/network-call.js';
 import {
-  keepThreadCounts, listUnresolvedThreadCounts, noteReviewThreadEvent, resetUnresolvedThreadsForTests,
+  heldBackThreadCounts, keepThreadCounts, listUnresolvedThreadCounts, noteReviewThreadEvent, resetUnresolvedThreadsForTests,
   UNRESOLVED_THREADS_MAX_AGE_MS, UNRESOLVED_THREADS_TTL_MS,
 } from '../unresolved-threads.js';
 
@@ -186,6 +186,23 @@ describe('refused by the limit for looks (PAN-7668)', () => {
     expect(ask).toHaveBeenCalledTimes(3);
     expect([await read('o/a'), await read('o/b')]).toEqual([[[1, 2]], []]);
     expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it('says from when the shown counts are while it is held back, and nothing before and after (PAN-7499)', async () => {
+    ask.mockResolvedValue(answer(repository([1, [false]])));
+    const countedAt = Date.now() + 100;
+    await read();
+    expect(heldBackThreadCounts('o/a')).toBeNull();
+    await vi.advanceTimersByTimeAsync(UNRESOLVED_THREADS_TTL_MS);
+    ask.mockRejectedValueOnce(refused());
+    await read();
+    expect(heldBackThreadCounts('O/A')).toEqual({ countedAt, againAt: expect.any(Number) });
+    await vi.advanceTimersByTimeAsync(36_000);
+    expect(heldBackThreadCounts('o/a')).toBeNull();
+    resetUnresolvedThreadsForTests();
+    ask.mockRejectedValueOnce(refused());
+    await read();
+    expect(heldBackThreadCounts('o/a')).toMatchObject({ countedAt: null });
   });
 
   it('refused twice it waits for its next turn', async () => {

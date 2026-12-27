@@ -26,6 +26,7 @@ import { readGitHubMemberReadyFacts, withStandingApproval } from './github-membe
 import { checkFactsOf, emptyPrFacts, getPrFacts, gitHubPrFacts, readForgeApprovalAtHead, type PrFacts } from './pr-facts.js';
 import { askPullRequests, PULL_REQUESTS_PER_QUERY, type PullRequestRef } from './pull-request-batch.js';
 import { askOnceMore } from '../github-quota/second-try.js';
+import { asWaitedFor } from '../network/network-call.js';
 
 /** How long a failed read, or a mergeability GitHub has not told, stands before GitHub is asked again. */
 export const PREVIEW_RETRY_MS = 5 * 60_000;
@@ -249,7 +250,9 @@ async function sendWanted(): Promise<void> {
   }
   const all = [...asked.values()];
   const askedAt = Date.now();
-  const done = findOut(all.map(({ repository, pr }) => ({ repository, number: pr.key.number })))
+  const ask = () => findOut(all.map(({ repository, pr }) => ({ repository, number: pr.key.number })));
+  // GitHub calls one approved, so a merge waits for the look: the limit does not refuse it (PAN-7499).
+  const done = (all.some(({ pr }) => pr.state === 'open' && pr.reviewDecision === 'APPROVED') ? asWaitedFor(ask) : ask())
     .then((seen) => { for (const [index, { repository, pr }] of all.entries()) remember(repository, pr, seen[index]!, askedAt); });
   const keys = all.map(({ repository, pr }) => `${idOf(repository, pr.key.number)} ${pullRequestMark(pr)}`);
   for (const key of keys) underWay.set(key, done);

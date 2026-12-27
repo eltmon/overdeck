@@ -21,6 +21,7 @@ import { closeWorld, FIRST, MINUTE, OLD_TICKETS, OPEN_PRS, openWorld, runLife, t
 
 const CLOSED_TICKETS = 210;
 const STATISTICS = /\$label:String!,\$after:String,\$since:DateTime/;
+const THREADS = /nodes\{number reviewThread/;
 
 let world: StartWorld;
 let start: MeasuredLife;
@@ -32,6 +33,7 @@ let allDue: MeasuredLife;
 let allDueAt: number;
 /** The same with the messages and the merge in minute 1. */
 let allDueWithMerge: MeasuredLife;
+let allDueEnd: { after: unknown; messages: SentMessage[]; boards: MergeTrainBoard[]; told: string[] };
 let mergeAt: number;
 /** What the rows of the project tree got for their pull requests, and how old the tickets of the statistics were, by read. */
 let addresses: Array<string | null>;
@@ -102,7 +104,8 @@ beforeAll(async () => {
   world = await openWorld(mkdtempSync(join(tmpdir(), 'github-start-tabs-')));
   world.addClosedTickets(CLOSED_TICKETS);
   world.relayRuns = true;
-  await runLife(world, openTabs);
+  // It learns everything, as a home does in its first hours (`github-start-new-user.test.ts`).
+  await runLife(world, openTabs, { places: 1_000 });
   world.changeWhileDown();
   world.ageKeptAnswers(1.5);
   withoutMessages = await runLife(world, openTabs);
@@ -112,7 +115,7 @@ beforeAll(async () => {
   allDue = await runLife(world, openTabs);
   world.changeWhileDown();
   world.ageKeptAnswers(1.5);
-  const withMessages = (limits?: { minutes: number; places: number }) => runLife(world, async () => {
+  const withMessages = (limits?: { minutes: number; places?: number }) => runLife(world, async () => {
     const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
     const { getSharedIssueService } = await import('../../src/dashboard/server/services/issue-service-singleton.js');
     const closeTabs = await openTabs();
@@ -133,7 +136,9 @@ beforeAll(async () => {
   const putBack = world.snapshot();
   vi.setSystemTime(Date.now() + 25 * 60 * MINUTE);
   mergeAt = Date.now();
-  allDueWithMerge = await withMessages();
+  // Longer than the 5 minutes: what is refused in them comes after them.
+  allDueWithMerge = await withMessages({ minutes: 7 });
+  allDueEnd = { after, messages, boards, told };
   putBack();
   scarceAt = Date.now();
   scarce = await withMessages({ minutes: 7, places: 13 });
@@ -142,7 +147,7 @@ beforeAll(async () => {
   startedAt = Date.now();
   start = await withMessages();
   failedDispatches = vi.mocked(console.error).mock.calls.map((args) => args.map(String).join(' ')).filter((text) => text.includes('[webhook]'));
-}, 120_000);
+}, 240_000);
 
 afterAll(() => closeWorld(world));
 
@@ -187,7 +192,7 @@ describe('a start with open tabs', () => {
 
   it('gives each row the address of its pull request, and asks GitHub for none', () => {
     expect(addresses.slice(0, OPEN_PRS.length)).toEqual(OPEN_PRS.map((number) => `https://github.com/acme/r1/pull/${number}`));
-    expect(start.received.filter(({ call, what }) => call?.caller === 'ui' && !STATISTICS.test(what)).map(({ what }) => what)).toEqual([]);
+    expect(start.received.filter(({ call, what }) => call?.caller === 'ui' && !STATISTICS.test(what) && !THREADS.test(what)).map(({ what }) => what)).toEqual([]);
   });
 
   it('asks at most one question for the statistics, and shows them', () => {
@@ -198,7 +203,7 @@ describe('a start with open tabs', () => {
     expect(Date.parse(ticketsAt.at(-1)!) - Date.parse(ticketsAt[0]!)).toBeGreaterThan(24 * 60 * MINUTE);
   });
 
-  it('has at most 20 looks while GitHub has nothing to tell, and the budget would refuse none', () => {
+  it('has at most 20 looks while GitHub has nothing to tell, and the limit refuses none', () => {
     expect(withoutMessages.report.automatic).toBeLessThanOrEqual(20);
     expect(withoutMessages.report.refused).toBe(0);
   });
@@ -241,11 +246,9 @@ describe('a start with open tabs', () => {
     it('nobody is refused twice: each comes back at its own time, and finds a place', () => {
       const named = namedLooks(scarce, scarceAt);
       expect(scarce.afterStart, named).toMatchObject({ refused: 0 });
-      // The review threads and the facts about the approved pull request. Events said the CI of main meanwhile.
-      const late = looks(scarce).filter(({ at, call }) => at - scarceAt > 5 * MINUTE && call!.class === 'background');
-      for (const by of ['askGitHub', 'askPullRequests']) {
-        expect(late.filter((look) => look.by.split('<').includes(by)).map(({ at }) => at - scarceAt <= 5 * MINUTE + 35_000), `${by}\n${named}`).toEqual([true]);
-      }
+      // The review threads. Events said the CI of main meanwhile.
+      const late = looks(scarce).filter(({ at, by }) => at - scarceAt > 5 * MINUTE && by.split('<').includes('askGitHub'));
+      expect(late.map(({ at }) => at - scarceAt <= 5 * MINUTE + 35_000), named).toEqual([true]);
     });
   });
 
@@ -267,14 +270,28 @@ describe('a start with open tabs', () => {
     });
 
     /**
-     * The one start that is known to have more: off for a day, and then a merge in minute 1. It was agreed to on 2026-12-27
-     * as an exception. Whoever makes these numbers grow has to ask again.
+     * Off for a day, and then a merge in minute 1: the start with the most to ask. It may have one look more than the
+     * others, which was agreed to on 2026-12-27. Whoever makes that number grow has to ask again.
      */
-    it('KNOWN EXCEPTION: with a merge in minute 1 it has up to 21 looks, and one is missing for up to 105 seconds', () => {
-      expect(allDueWithMerge.report.automatic, namedLooks(allDueWithMerge, mergeAt)).toBeLessThanOrEqual(21);
-      expect(allDueWithMerge.report.looks!.longestGapMs, JSON.stringify(allDueWithMerge.report.looks)).toBeLessThanOrEqual(105_000);
-      // The facts about one pull request wait. The state of CI does not.
-      expect(allDueWithMerge.report.looks!.callers.filter(({ longestGapMs }) => longestGapMs > 60_000).map(({ caller }) => caller)).toEqual(['pr-facts']);
+    it('with a merge in minute 1 it has up to 21 looks, and nothing is missing for more than 60 seconds', () => {
+      const looksThen = allDueWithMerge.report.looks!;
+      const named = `${JSON.stringify(looksThen)}\n${namedLooks(allDueWithMerge, mergeAt)}`;
+      expect(allDueWithMerge.report.automatic, named).toBeLessThanOrEqual(21);
+      expect(looksThen.longestGapMs, named).toBeLessThanOrEqual(60_000);
+      expect(allDueWithMerge.afterStart, named).toMatchObject({ refused: 0 });
+    });
+
+    it('takes over everything all the same, has the approved pull request in the merge train within 60 seconds, and says how old the number is', () => {
+      expectEverythingTakenOver(allDueEnd);
+      expectTrainAndMessage(allDueEnd);
+      const own = allDueEnd.boards.map(({ projects }) => projects.find(({ projectKey }) => projectKey === 'r1')!);
+      // One board every 15 seconds. The approval comes at 2:30.
+      const approvedAt = own.findIndex(({ cars }) => cars.some(({ issueId }) => issueId === `STA-${APPROVED_PR}`)) * 15;
+      expect(approvedAt).toBeGreaterThanOrEqual(150);
+      expect(approvedAt).toBeLessThanOrEqual(210);
+      const notices = own.flatMap((project) => project.notices).filter((notice) => notice.includes('review threads'));
+      expect(notices[0]).toMatch(/^The number of open review threads is \d minutes? old\. Overdeck asks GitHub again in \d minutes?\. No merge waits for it\.$/);
+      expect(own.at(-1)!.notices).toEqual([]);
     });
 
     it('reads no list of tickets from the beginning', () => {

@@ -19,7 +19,7 @@ const AN_AGENT = 'an agent has to run in that moment, and no agent runs here';
 export const START_CAUSES: readonly StartCause[] = [
   { caller: 'github-state', by: 'askPulse', starts: [1, 6] },
   { caller: 'github-state', by: 'askFirstChecks', starts: [1, 2] },
-  { caller: 'github-state', by: 'askGitHub', starts: [0, 3] },
+  { caller: 'ui', by: 'askGitHub', starts: [0, 3] },
   { caller: 'github-state', by: 'readBranchRuns', starts: [0, 3] },
   { caller: 'github-state', by: 'readCommitChecks', starts: [0, 1], notShown: 'only when the messages about the checks of a commit and the pulse do not agree' },
   { caller: 'close-out', by: 'listVerifyingOnMainIssues', starts: [1, 1] },

@@ -133,7 +133,7 @@ const startCounts = ({ automatic, work, writes, limit }: GitHubStartReport): str
   ? `${automatic} automatic requests, looks and work together`
   : `${automatic} looks (goal: at most ${limit}), ${work + writes} requests of work`);
 
-/** PAN-7438: the row of `pan doctor`. It is `ok` whatever the number, because the limit only reports and the user cannot change it. */
+/** PAN-7438: the row of `pan doctor`. It is `ok` whatever the number, because the user cannot change it and nothing is lost by it. */
 export function checkGitHubStart(): Array<{ name: string; status: 'ok'; message: string }> {
   const start = readLastStart();
   if (start === null) return [];

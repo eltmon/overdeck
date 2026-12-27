@@ -89,7 +89,7 @@ The hourly limit ("primary") works as before: the callers in `NON_ESSENTIAL_GITH
 
 ## The budget
 
-The dashboard server and its Deacon share one budget for `api.github.com` (`src/lib/github-quota/budget.ts`, PAN-7438). **It only reports today**: it counts, decides, logs what it would refuse, and the door sends the call anyway. `GITHUB_BUDGET_ENFORCED` is a constant in the code, with no config key and no environment variable; PAN-7499 switches it on.
+The dashboard server and its Deacon share one budget for `api.github.com` (`src/lib/github-quota/budget.ts`, PAN-7438). **It acts since PAN-7499**: a look over the limit is not sent, and its caller is told when to come back. There is no config key and no environment variable for it.
 
 A **request** is one HTTP attempt: each page, retry, redirect and token request counts. A **connection** is one connection opened to GitHub. `wire-count.ts` counts Node's `fetch` at the two undici channels, and `runGh` reads the requests of a `gh` process from its own trace (`GH_DEBUG=1`), which it removes from stderr before anything else reads that. A `gh` without a trace counts as one request, marked as estimated.
 
@@ -105,10 +105,10 @@ The door sorts each call; the first match wins:
 
 The last two are **looks**: nobody asked for them, and no piece of work needs them. Only they are limited, because Overdeck chooses how often it looks, and not how much work there is (PAN-7520).
 
-- **The start**, the first 5 minutes of the server's process: 20 places. One is kept for the pulse for each minute that is still to come, 5 in the first and 1 in the last (PAN-7648). A background look that finds only those is told the next full minute that frees one. With 20 wanted looks the last one finds only the place of the last pulse, and waits for the end of the start.
+- **The start**, the first 5 minutes of the server's process: 20 places. One is kept for the pulse for each minute that is still to come, 5 in the first and 1 in the last (PAN-7648). A background look that finds only those is told a time that holds: the next full minute, when the pulse of this one was already made and the others need fewer places than there are, and else 15 seconds after the start.
 - **Afterwards**: places come back at 12 a minute, and at most 12 are held. One of them is for the pulse alone. What the start did not use is there at 5:00, at most 12, as an advance on minute six: for each, the next place comes back 5 seconds later. So minute six has at most 12 looks. A later minute can have up to 24 after a quiet time: the 12 that are held, and the 12 that come back in it.
 
-A look takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, also while the budget only reports. When it is enforced, a refused read gets `NetworkPausedError` with reason `budget`.
+A look takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, and gets `NetworkPausedError` with reason `budget`.
 
 **Who is refused comes back in time (PAN-7668).**
 
@@ -116,17 +116,29 @@ A look takes one place when it goes out, more when it sent several requests, and
 - **The caller asks once more at that time,** up to 5 seconds later (`second-try.ts`), and shows what it knew last until then: the review threads, the looks at pull requests (the Deacon hears the time from the server), the CI of main, the pipeline lists and the lookup of tickets. After a second refusal it waits for its next turn. A new background caller that keeps its own rhythm after a refusal should use `askOnceMore` too.
 - **The first checks of many commits** stay one question for all of them.
 - **The page of a person** never shares the refused read of a tab. It asks itself: the board of the merge train, the review threads, and the statistics of the Flywheel.
+- **The look at a pull request that GitHub calls approved is never refused,** because the automatic merge schedules itself by it (`sendWanted` in `pr-facts-preview.ts`).
+- **What is shown meanwhile has its age.** While the number of open review threads is held back, the card of the project in the merge train says how old it is and when Overdeck asks again. No merge reads that number.
 - **An approval is never refused.** Its message still proves nothing, because anybody can approve in a public repository. A submitted approval of the head commit by an owner, a member, a collaborator or Overdeck's own App makes the next pulse of the repository one that the limit lets through, at most 60 seconds away. A person who waits for the review (`pan pr wait`) has it at once. An approval by anybody else is an event like any other. GitHub's own decision counts, and the merge reads it live.
 
 `github-start-open-tabs.test.ts` holds this with a start that has only 13 places.
 
+**A home that knows nothing** has no exception. `github-start-new-user.test.ts` holds what somebody who just installed Overdeck sees:
+
+| Home | What is there when |
+|---|---|
+| 1 to 3 projects, up to about 1,700 tickets together | tickets, pull requests, checks and main within 5 seconds |
+| 11 projects | pull requests and main at once, the tickets of 8 projects at once and of the others within 6 minutes |
+| 1 project with 3,000 tickets | more than half at once, all within 7 minutes. The oldest come first |
+
+Each piece of 100 tickets is one look. The page does not say yet that a list is still being read; PAN-7682 changes both.
+
 The delivery timeline of a past merge can need many reads, and nobody waits for it. So each of them waits until more than 6 places are free, at most 5 minutes (`whenRoom` in `delivery-timeline-github.ts`, PAN-7573).
 
-The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, a look waits up to 5 seconds for it and is refused without one. Everything else goes without waiting. An agent's read that the server sends counts as `deliberate`: the discussion of a pull request, its state and its waits, and those of CI. It keeps its lane, so it goes out no sooner. For a tracked repository the reader sends it, and sends the same without anybody asking. So there a wait protects and does not rename (`asWaitedFor`, PAN-7570): such a request takes a place like any look, and only when none is left it goes out all the same, counted as `deliberate` and not as refused. A start therefore has the same looks with and without a waiting agent. This holds for all that a running wait needs: its reads, their retries, the pulses of that repository (`holdAsked`, PAN-7557) and the full list that a first answer needs. The issue lists that everybody shares follow the same rule (`pipeline-membership-batch.ts`). The local state is the exception, because only the Deacon asks for it (PAN-7552). A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
+The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). A look waits up to 5 seconds for the answer and is refused without one. Everything else goes without waiting. An agent's read that the server sends counts as `deliberate`: the discussion of a pull request, its state and its waits, and those of CI. It keeps its lane, so it goes out no sooner. For a tracked repository the reader sends it, and sends the same without anybody asking. So there a wait protects and does not rename (`asWaitedFor`, PAN-7570): such a request takes a place like any look, and only when none is left it goes out all the same, counted as `deliberate` and not as refused. A start therefore has the same looks with and without a waiting agent. This holds for all that a running wait needs: its reads, their retries, the pulses of that repository (`holdAsked`, PAN-7557) and the full list that a first answer needs. The issue lists that everybody shares follow the same rule (`pipeline-membership-batch.ts`). The local state is the exception, because only the Deacon asks for it (PAN-7552). A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
 
-The log gets one line for the first refusal of each caller, then one line a minute: `[github-budget] minute 2: would have refused close-out 83, pr-facts 12`.
+The log gets one line for the first refusal of each caller, then one line a minute: `[github-budget] minute 2: refused close-out 3, pr-facts 1`.
 
-A live read (lane `foreground`) or a write that names no work is named once for each place in the code: `[github-budget] a live read without an event: …`. The budget would take that read for a look. PAN-7499 starts only when a start names no live read, and when a quiet and a busy start both stay under 20 looks.
+A live read (lane `foreground`) or a write that names no work is named once for each place in the code: `[github-budget] a live read without an event: …`. The budget takes that read for a look and can refuse it, so give it its event.
 
 Work can join a read that a look started (`getPrFacts`). When the budget refuses the look, work asks once more itself.
 
@@ -139,7 +151,7 @@ Work can join a read that a look started (`getPrFacts`). When the budget refuses
 | `refused` | looks that found no place at first. One that then sent nothing is in none of the numbers (PAN-7653) |
 | `longestGapMs` | the longest time from a refusal to the next place of the same caller in the same process |
 
-While the limit only counts, every look goes out and nobody asks again. So the budget works out what would come of it: it tries a refused look once more at the time that it was told, and gives it a place then. When that fails, the look is missing until its caller gets the next one. These numbers are an estimate, because a look that is held back can lead to fewer or more later ones. The hours leave one line each in `~/.overdeck/github-quota/hours.jsonl`, the newest 72, 90 seconds after they end or at the shutdown. A look that is still missing then has the time until then as its gap. Without a shutdown that is at least 90 seconds, so it shows as late, though its end is not known. The line of the start is written 90 seconds after its 5 minutes for the same reason: what was refused in them has found its place by then.
+A refused look is missing until its caller gets the next place. A record from before PAN-7499 has `enforced: false`: the limit only counted then, and the numbers are an estimate of what it would have done. The hours leave one line each in `~/.overdeck/github-quota/hours.jsonl`, the newest 72, 90 seconds after they end or at the shutdown. A look that is still missing then has the time until then as its gap. Without a shutdown that is at least 90 seconds, so it shows as late, though its end is not known. The line of the start is written 90 seconds after its 5 minutes for the same reason: what was refused in them has found its place by then.
 
 In the report of a start, `automatic` are the looks, and `work` and `writes` stand beside them. A record without `work` is from before PAN-7520 and has all three in `automatic`, so nothing compares it with 20.
 
