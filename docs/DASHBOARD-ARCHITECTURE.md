@@ -3107,7 +3107,7 @@ restart stay in `activity.entry`.
 `pipeline.journal`), never from Activity message text.
 `services/activity-feed-projection.ts` folds the stored events (7 days) at boot with
 `createActivityFeedFold`, keeps the last 24 hours of rows (and, for 7 days, issues that
-need the operator and machine conditions that have not cleared), then applies each new event and broadcasts the changed row as
+need the operator, and machine conditions and a red `main` that have not cleared), then applies each new event and broadcasts the changed row as
 `activity.feed_row` (`emitOnly`; `row: null` when a row leaves). Nothing it holds is
 stored. The client loads `GET /api/activity/feed` at bootstrap, patches
 `activityFeedByKey` from the events, and calls `composeFeed` to build the sections,
@@ -3123,6 +3123,18 @@ because groups depend on the time and the selected project:
   stored after that stop never shows. A failed resume leaves when the agent's next resume reports
   under the same id (`agentResumeFailureId`). A new work agent clears only its own failed resume,
   not its reviewer's (PAN-6848, PAN-6854).
+
+  **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
+  of its session says that its turn ended. A `claude` that the agent starts from its own shell
+  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. `pan_resolve_agent_id`
+  (`sync-sources/hooks/pan-hook-lib.sh`) tells the two apart. Each launcher exports a new
+  `OVERDECK_LAUNCH_ID`, and the first session of a launch writes `<launch id> <CLAUDE_PID>` to
+  `agents/<id>/harness-owner`. Another live process of the same launch is a child: its hooks send
+  no event, write no session and finish no plan. They still record its cost, and its tool calls
+  are still refused while `pan shutdown` drains. In any doubt (no `CLAUDE_PID`, another launch id, a
+  recorded process that is dead) the session is the agent's own and takes the file over. A turn
+  that ends while a subagent of its own still runs (`background_tasks` in the Stop input) counts as
+  working. A background shell does not count, because a dev server never ends.
 - **Groups**: three or more issues that enter Planning or Planned within 15 minutes are
   one row. So are issues closed in bulk with no merge behind them.
 - **System rows** take their family from the id prefix (`dashboard-restart:`,
