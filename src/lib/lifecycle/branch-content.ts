@@ -11,7 +11,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { isStrikeBranchMerged } from '../cloister/strike-completion.js';
 import { hostGitEnv } from '../git/folder-git.js';
 import { throughGitDoor } from '../network/git-network.js';
 
@@ -34,6 +33,10 @@ export async function branchContentIsMerged(repoPath: string, tip: string, pullR
     if (!await git(['cat-file', '-e', `${commit}^{commit}`]).then(() => true, () => false)) missing.push(commit);
   }
   if (missing.length > 0) await remote(['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', ...missing]);
-  for (const head of heads) if ((await isStrikeBranchMerged(repoPath, tip, head)).merged) return true;
+  for (const head of heads) {
+    // The rule of `isStrikeBranchMerged`, whose module imports the agents and would close an import cycle here.
+    const merged = await git(['merge-tree', '--write-tree', head, tip]).catch(() => ''); // exits 1 on a conflict
+    if (merged && merged.split('\n')[0] === (await git(['rev-parse', `${head}^{tree}`])).trim()) return true;
+  }
   return false;
 }

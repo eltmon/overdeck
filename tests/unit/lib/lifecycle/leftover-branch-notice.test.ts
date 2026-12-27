@@ -5,19 +5,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { deliver, running, archived } = vi.hoisted(() => ({
+const { deliver, running, archived, holdsNow } = vi.hoisted(() => ({
+  holdsNow: [] as unknown[],
   deliver: vi.fn(async (_session: string, _message: string) => ({ ok: true, path: 'test' })), running: new Set<string>(), archived: new Set<string>(),
 }));
 vi.mock('../../../../src/lib/agents/delivery.js', () => ({ deliverAgentMessage: deliver }));
 vi.mock('../../../../src/lib/agents/liveness.js', () => ({ isAlive: async (session: string) => ({ alive: running.has(session) }) }));
-vi.mock('../../../../src/lib/overdeck/conversations.js', () => ({
+vi.mock('../../../../src/lib/lifecycle/close-out-holds.js', () => ({ readCloseOutHolds: async () => [...holdsNow] }));
+vi.mock('../../../../src/lib/overdeck/conversations.js', async (original) => ({
+  ...await original<object>(),
   // As the real one: an archived conversation is not found.
   getConversationByTmuxSession: (session: string) => (archived.has(session) ? null : { tmuxSession: session }),
 }));
 
 import { setActivityEventStoreProvider } from '../../../../src/lib/activity-logger.js';
+import { productionAutoCloseOutDeps } from '../../../../src/lib/cloister/auto-close-out-deps.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../../../../src/lib/flywheel/constants.js';
 import type { CloseOutHold } from '../../../../src/lib/lifecycle/close-out-holds.js';
+import { closeOutWarnings } from '../../../../src/lib/lifecycle/close-out-warnings.js';
 import { tellAboutLeftoverBranches } from '../../../../src/lib/lifecycle/leftover-branch-notice.js';
 
 const AUTHOR = 'conv-20261224-41cb';
@@ -102,5 +107,22 @@ describe('tellAboutLeftoverBranches', () => {
     await expect(tellAboutLeftoverBranches('PAN-7304', holds)).resolves.toBeUndefined();
     await tellAboutLeftoverBranches('PAN-7304', holds);
     expect(told()).toEqual([FLYWHEEL_CONVERSATION_SESSION]);
+  });
+
+  it('is sent by the automatic close-out, once over two looks and a restart, and never by pan close', async () => {
+    running.add(AUTHOR);
+    const held = hold(commit(`x\n\nOverdeck-Conversation: ${AUTHOR}`));
+    holdsNow.splice(0, holdsNow.length, held);
+    const ctx = { issueId: 'PAN-7304', projectPath: repo, projectName: 'overdeck' };
+
+    const quiet = { deletedRepositories: async () => [], unfinishedConversations: async () => [] };
+    expect(await closeOutWarnings(ctx, false, quiet)).toEqual([held.text]);
+    expect(told()).toEqual([]);
+
+    expect(await productionAutoCloseOutDeps().readHolds(ctx)).toEqual([held]);
+    expect(told()).toEqual([AUTHOR]);
+    // A restarted Deacon has new modules and the same event store.
+    expect(await productionAutoCloseOutDeps().readHolds(ctx)).toEqual([held]);
+    expect(told()).toEqual([AUTHOR]);
   });
 });
