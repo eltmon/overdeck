@@ -255,6 +255,8 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return `${data.kind ?? 'verdict'} follow-up filed: #${data.issueNumber ?? '?'}`;
     case 'feedback.followup_failed':
       return `${data.kind ?? 'verdict'} follow-up not filed — ${data.reason ?? 'unknown'}`;
+    case 'feedback.followup_settled':
+      return `${data.kind ?? 'verdict'} remarks all settled, no follow-up`;
     case 'operator.push-requested': {
       const count = Array.isArray(data.repos) ? data.repos.length : 0;
       return count > 0 ? `waiting for your push in ${count} repo(s)` : 'nothing to push';

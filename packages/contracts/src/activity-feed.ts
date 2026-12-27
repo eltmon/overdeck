@@ -926,6 +926,7 @@ const JOURNAL_TEXT: Readonly<Record<string, string>> = {
   "feedback.undelivered": "Feedback did not reach a work agent.",
   "feedback.held": "Review feedback is held until the current check ends.",
   "feedback.followup_filed": "A follow-up issue was filed for the remaining review comments.",
+  "feedback.followup_settled": "All review comments were settled before the merge.",
   "conflict.repair-requested": "Overdeck asked the work agent to fix a merge conflict.",
   "blocked.woken": "The blocker finished.",
   "merge.attempted": "Merge started.",

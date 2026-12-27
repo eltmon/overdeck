@@ -208,6 +208,12 @@ async function runFiler(
       const settlement = settleAdvisoryDelivery(candidate, entries, facts);
       if (settlement.outcome !== 'unsettled') {
         if (settlement.outcome === 'settled' || settlement.outcome === 'legacy') resolvedKeys.add(settlement.dedupKey);
+        // PAN-7517: a restart must not ask GitHub again. The next process reads it here.
+        if (settlement.outcome === 'settled') {
+          (deps.appendEntry ?? appendPipelineEntry)(workspacePath, {
+            type: 'feedback.followup_settled', issueId, source: SOURCE, data: { kind: candidate.data?.kind, dedupKey: settlement.dedupKey },
+          });
+        }
         log(`[${SOURCE}] ${issueId}: ${settlement.dedupKey} ${settlement.outcome}; no follow-up`);
         outcomes.push({ dedupKey: settlement.dedupKey, outcome: settlement.outcome });
         continue;

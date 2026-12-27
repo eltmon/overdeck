@@ -2558,11 +2558,14 @@ with unsettled threads. This happens only after the forge confirms the merge.
 - When filing fails (a tracker that is not GitHub, no App configured, a failed
   duplicate search, a forge error other than no answer, or the App lacking the **Issues: Read and
   write** permission), the filer raises Needs-you with every unsettled finding
-  and journals `feedback.followup_failed`. Either entry closes the key for good.
+  and journals `feedback.followup_failed`. Either entry closes the key for good,
+  and so does `feedback.followup_settled`.
   The App needs that permission granted in its GitHub App settings and accepted
   on the installation before any follow-up can be filed.
-- A delivery that was settled, or that was journaled before this change
-  (no `threads`), is remembered in the process and never re-read.
+- A delivery whose threads are all settled is journaled as
+  `feedback.followup_settled`, so a restart does not ask GitHub about it again
+  (PAN-7517). One that was journaled before this change (no `threads`) needs no
+  read.
 - Each follow-up is assigned to `eltmon`. The Flywheel's author gate is
   unchanged: it accepts the bot-authored issue through its assignee rule, and
   the issue still waits for the operator's `released` label before any pickup.
@@ -4209,6 +4212,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`). PAN-7274: also from the browser-test relay (kind `uat`) and the CI relay (kind `ci`, with `head` and `prNumber`); those two are not a pipeline step, because a review of the same head can still run. `ownRow: true` marks an entry whose reporter raises a row that asks for something else |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
+| `feedback.followup_settled` | the same function, when all threads of a delivery were settled (`data.kind`, `dedupKey`). This is not a pipeline step. |
 | `conflict.repair-requested` | `cloister/conflict-repair.ts` `tickConflictRepair`, once the sync-main repair for a merge-ready but conflicting head (`data.head`) was delivered, with `data.staleApproval: true` when the approval stood at an older head (PAN-4467) |
 | `conflict.repair-escalated` | `cloister/conflict-repair.ts` `tickConflictRepair`, when that head still conflicts after the 45-minute grace or its work agent cannot be reached (`data.head`, `data.reason`) |
 | `blocked.declared` | `pan task block <issue> <item> --on <ref>...` (source `pan-task-block`), with `data.item` and canonical `data.blockers` |

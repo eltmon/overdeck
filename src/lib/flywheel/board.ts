@@ -69,6 +69,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'feedback.undelivered': 'feedback not delivered',
   'feedback.followup_filed': 'follow-up issue filed',
   'feedback.followup_failed': 'follow-up issue could not be filed',
+  'feedback.followup_settled': 'review remarks all settled',
   'merge.attempted': 'merge attempted',
   'merge.completed': 'merged',
   'merge.failed': 'merge failed',

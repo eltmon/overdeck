@@ -68,18 +68,20 @@ export function advisoryCandidates(entries: readonly PipelineJournalEntry[]): Pi
   return [...latest.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-/** Which terminal follow-up entry, if any, closes the key. `filed` wins over `failed`. */
-export function closingOutcomeFor(entries: readonly PipelineJournalEntry[], dedupKey: string): 'already-filed' | 'already-failed' | null {
+/** Which terminal follow-up entry, if any, closes the key. `filed` wins over `failed`, and both over `settled` (PAN-7517). */
+export function closingOutcomeFor(entries: readonly PipelineJournalEntry[], dedupKey: string): 'already-filed' | 'already-failed' | 'settled' | null {
   let failed = false;
+  let settled = false;
   for (const entry of entries) {
     if (entry.data?.dedupKey !== dedupKey) continue;
     if (entry.type === 'feedback.followup_filed') return 'already-filed';
     if (entry.type === 'feedback.followup_failed') failed = true;
+    if (entry.type === 'feedback.followup_settled') settled = true;
   }
-  return failed ? 'already-failed' : null;
+  return failed ? 'already-failed' : settled ? 'settled' : null;
 }
 
-/** True when the journal holds feedback.followup_filed or feedback.followup_failed for the key. */
+/** True when the journal holds feedback.followup_filed, _failed or _settled for the key. */
 export function isAdvisoryCandidateClosed(entries: readonly PipelineJournalEntry[], dedupKey: string): boolean {
   return closingOutcomeFor(entries, dedupKey) !== null;
 }
