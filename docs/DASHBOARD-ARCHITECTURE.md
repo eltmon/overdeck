@@ -3008,7 +3008,9 @@ opened against the default, and open archived lines, are session-only.
 
 Rows are rendered by `ConversationThreadRow` (memoized with a shallow comparison over every
 `ThreadRow` key) as `role="treeitem"` rows inside the `role="tree"` rows element, whose arrow keys
-`VirtualConversationRows` handles over mounted and unmounted rows (`treeKeyTarget`). The text of a
+`VirtualConversationRows` handles over mounted and unmounted rows (`treeKeyTarget`). It handles Page
+Down and Page Up too (`pageKeyTarget`, also from a button inside a row): a browser scroll would
+unmount the focused row. The text of a
 row is `ConversationRowContent`, shared with the phone list; one `ConversationDetailsCard` per list
 shows a row's full facts.
 

@@ -669,6 +669,49 @@ test.describe('touch', () => {
   }
 });
 
+test('Page Down and Page Up go through the conversations page by page', async ({ page }) => {
+  await open(page, '/command-deck/Alpha', { rows: conversations(manyRows(60)) });
+  const scroller = page.getByTestId('left-column-conversations');
+  const focusedRow = page.locator('[role="treeitem"]:focus');
+  /** The list indexes of the focused row and of the first and last conversations in view. */
+  const view = () => scroller.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const indexOf = (row: Element | null) => Number(row?.closest('[data-index]')?.getAttribute('data-index') ?? -1);
+    const seen = [...el.querySelectorAll('[data-conversation-name]')]
+      .filter((row) => { const own = row.getBoundingClientRect(); return own.bottom > box.top + 1 && own.top < box.bottom - 1; })
+      .map(indexOf);
+    return { focused: indexOf(document.activeElement), first: Math.min(...seen), last: Math.max(...seen) };
+  });
+  /** Presses `key` and waits until the focus has moved `direction` to a row that is whole in view. */
+  const press = async (key: string, direction: 1 | -1) => {
+    const before = await view();
+    await page.keyboard.press(key);
+    await expect.poll(async () => ((await view()).focused - before.focused) * direction, key).toBeGreaterThan(0);
+    await expect(focusedRow).toBeInViewport({ ratio: 0.98 });
+    return { before, after: await view() };
+  };
+  const pressUntil = async (key: string, direction: 1 | -1, end: number) => {
+    for (let presses = 0; (await view()).focused !== end; presses++) {
+      expect(presses, `${key} does not reach row ${end}`).toBeLessThan(30);
+      const { before, after } = await press(key, direction);
+      // The press skips no row.
+      if (direction === 1) expect(after.first).toBeLessThanOrEqual(before.last + 1);
+      else expect(after.last).toBeGreaterThanOrEqual(before.first - 1);
+    }
+  };
+
+  await scroller.getByRole('treeitem').first().focus();
+  const first = (await view()).focused;
+  for (let presses = 0; presses < 20; presses++) await press('ArrowDown', 1);
+  await press('End', 1);
+  const last = (await view()).focused;
+  await press('Home', -1);
+  expect((await view()).focused).toBe(first);
+
+  await pressUntil('PageDown', 1, last);
+  await pressUntil('PageUp', -1, first);
+});
+
 test('300 conversations and 100 issues: few rows are mounted, and a tab switch mounts none', async ({ page }) => {
   await open(page, '/command-deck/Alpha', { rows: conversations(manyRows(300)), issues: manyIssues(100) });
   const rows = page.locator('[data-component="conversation-list-rows"] [data-index]');

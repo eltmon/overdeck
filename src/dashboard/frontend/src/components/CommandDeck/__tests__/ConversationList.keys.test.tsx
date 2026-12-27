@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, type Conversation } from '../ConversationList';
-import { treeKeyTarget, type ConversationFlatRow } from '../VirtualConversationRows';
+import { pageKeyTarget, treeKeyTarget, type ConversationFlatRow } from '../VirtualConversationRows';
 import { queryRowByName, rowByName } from './threadRowFixture';
 
 vi.mock('../../Settings/anywhere/machinesApi', () => ({
@@ -95,6 +95,38 @@ describe('treeKeyTarget', () => {
   });
 });
 
+describe('pageKeyTarget', () => {
+  const nav = { level: 1, expanded: null, toggle: () => {} };
+  const header = (key: string): ConversationFlatRow => ({ key, node: null, estimate: 28 });
+  const row = (key: string, estimate = 40): ConversationFlatRow => ({ key, node: null, estimate, nav });
+  // Indexes 0 and 4 are headers.
+  const rows = [header('h'), row('a'), row('b'), row('c'), header('h2'), row('d'), row('e'), row('f')];
+
+  it('goes one page down and up and skips headers', () => {
+    // 148 px less the focused 40: b, c and the header fit, d does not.
+    expect(pageKeyTarget(rows, 1, 1, 148)).toBe(3);
+    expect(pageKeyTarget(rows, 3, 1, 148)).toBe(6);
+    expect(pageKeyTarget(rows, 6, -1, 148)).toBe(3);
+    // From a header, as from one of its buttons.
+    expect(pageKeyTarget(rows, 4, 1, 148)).toBe(7);
+  });
+
+  it('stops at the first and last tree row', () => {
+    expect(pageKeyTarget(rows, 3, 1, 1000)).toBe(7);
+    expect(pageKeyTarget(rows, 5, -1, 1000)).toBe(1);
+    expect(pageKeyTarget(rows, 7, 1, 148)).toBeNull();
+    expect(pageKeyTarget(rows, 1, -1, 148)).toBeNull();
+    expect(pageKeyTarget(rows, -1, 1, 148)).toBeNull();
+  });
+
+  it('moves at least one row when a row is taller than the page', () => {
+    const tall = [row('a'), header('h'), row('b', 500), row('c')];
+    expect(pageKeyTarget(tall, 0, 1, 148)).toBe(2);
+    expect(pageKeyTarget(tall, 3, -1, 148)).toBe(2);
+    expect(pageKeyTarget(tall, 0, 1, 0)).toBe(2);
+  });
+});
+
 describe('ConversationList tree keys (PAN-7110 WI-10)', () => {
   it('End in a list of 300 conversations mounts the last row and focuses it', async () => {
     const rows = Array.from({ length: 300 }, (_, i) => conv(i + 1, `conv-${i}`, { title: `Conv ${i}` }));
@@ -164,6 +196,25 @@ describe('ConversationList tree keys (PAN-7110 WI-10)', () => {
     act(() => input.focus());
     const keyEvent = fireEvent.keyDown(input, { key: 'Home' });
     expect(keyEvent).toBe(true);
+    expect(input).toHaveFocus();
+  });
+
+  it('Page Down from a button inside a row moves to a row', () => {
+    renderList([conv(1, 'older'), conv(2, 'newer')], true);
+    Object.defineProperty(screen.getByTestId('scroll-parent'), 'clientHeight', { configurable: true, get: () => 600 });
+    const kebab = within(rowByName('newer')).getByRole('button', { name: 'More actions for Conversation newer' });
+    kebab.focus();
+    expect(fireEvent.keyDown(kebab, { key: 'PageDown' })).toBe(false);
+    expect(rowByName('older')).toHaveFocus();
+  });
+
+  it('leaves the rename field its keys', () => {
+    renderList([conv(1, 'older'), conv(2, 'newer')], true);
+    fireEvent.click(within(rowByName('newer')).getByRole('button', { name: 'More actions for Conversation newer' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const input = screen.getByLabelText('Rename newer');
+    act(() => input.focus());
+    for (const key of ['PageDown', 'PageUp']) expect(fireEvent.keyDown(input, { key })).toBe(true);
     expect(input).toHaveFocus();
   });
 });
