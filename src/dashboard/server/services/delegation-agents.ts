@@ -78,13 +78,16 @@ export async function pendingQuestionsOf(agentId: string): Promise<readonly Pend
 /**
  * Answers a question set. PAN-6520: a reply from a tracker answers as the host operator, so on a
  * project shared with a team it passes the claim door (one answer per decision, owner check, audit)
- * like every other operator answer.
+ * like every other operator answer. With `exactToolUseId` a question that is gone is refused, and the
+ * next one gets nothing (PAN-6602 D-6).
  */
 export async function answerQuestionAsOperator(
   agentId: string,
   body: { readonly answers: string[]; readonly toolUseId: string },
+  opts: { readonly exactToolUseId?: boolean } = {},
 ): Promise<AnswerPathResult> {
-  return (await import('../routes/agents/permissions.js')).answerQuestionForOperator(agentId, { answers: body.answers, toolUseId: body.toolUseId });
+  const { answerQuestionForOperator } = await import('../routes/agents/permissions.js');
+  return answerQuestionForOperator(agentId, { answers: body.answers, toolUseId: body.toolUseId }, undefined, opts);
 }
 
 /** The default `MessageAgent`. */
