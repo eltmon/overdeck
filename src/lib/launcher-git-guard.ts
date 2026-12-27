@@ -70,6 +70,7 @@ import { agentLedgerDir, type AgentLedgerOwner } from './github-quota/agent-ledg
 import { getGitHubQuotaDir } from './github-quota/ledger.js';
 import type { Role } from './agents/role.js';
 import { ghAliasDenyShimLines, ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
+import { ghLocalDoorLauncherLines, ghLocalDoorShimLines, gitPushMarkShimLines } from './launcher-gh-local-door.js';
 import { ghReviewReadsShimLines } from './launcher-gh-review-reads.js';
 import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines, ghWatchDenyShimLines } from './launcher-gh-shim-limits.js';
 import { memberGuardDispatchLines, memberGuardReadOnlyScopeLines, type GuardedRoot } from './launcher-git-guard-members.js';
@@ -632,6 +633,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     '_OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"',
     '_OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"',
     '_OVERDECK_TRAILER_OFF="$_OVERDECK_TRAILER_OFF"',
+    ...gitPushMarkShimLines(guardDir),
     'if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then',
     '  exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
     'fi',
@@ -758,7 +760,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines(), isReviewer(agentId, role)),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines(), isReviewer(agentId, role), role !== 'ship'),
     prependPathLine(guardDir),
   ];
 }
@@ -828,6 +830,7 @@ export function buildConversationShimLines(conversationId: string, denyGrantLabe
     '_OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"',
     '_OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"',
     '_OVERDECK_TRAILER_OFF="$_OVERDECK_TRAILER_OFF"',
+    ...gitPushMarkShimLines(guardDir),
     'if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then',
     '  exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
     'fi',
@@ -868,7 +871,8 @@ function heredocShellQuote(value: string): string {
  * `launcher-gh-review-reads.ts`).
  *
  * Every shim, an operator conversation's included, then refuses watch modes and
- * the same read within 30 s (PAN-6698, `launcher-gh-shim-limits.ts`).
+ * the same read within 30 s (PAN-6698, `launcher-gh-shim-limits.ts`). The reads that are left go through the
+ * dashboard server when it is there (PAN-7439, `launcher-gh-local-door.ts`), which writes their ledger lines.
  *
  * The ledger directory is resolved here, at launch, and baked in as a literal.
  * The sandbox of an isolated agent cannot write it, so the shim falls back to
@@ -878,7 +882,7 @@ function heredocShellQuote(value: string): string {
  * cannot redirect agent counts. Emitted after the inherited
  * guard dirs are dropped from PATH, so "real gh" is never another agent's shim.
  */
-function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner, refusalLines: readonly string[] = [], refuseText = false): string[] {
+function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner, refusalLines: readonly string[] = [], refuseText = false, localDoor = true): string[] {
   const ghPath = join(guardDir, 'gh');
   const ledgerDirs = [getGitHubQuotaDir(), agentLedgerDir(ledgerOwner)].map(heredocShellQuote);
   const agentArg = heredocShellQuote(agentId.replace(/["\\]/g, ''));
@@ -888,6 +892,7 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     '_OVERDECK_REAL_GH="$(command -v gh 2>/dev/null || true)"',
     'if [ -n "$_OVERDECK_REAL_GH" ]; then',
     `mkdir -p ${shellQuote(stampDir)}`,
+    ...ghLocalDoorLauncherLines(guardDir),
     `cat > ${shellQuote(ghPath)} <<EOF`,
     '#!/bin/sh',
     '_OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"',
@@ -901,6 +906,8 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     ...(denyDestructive ? ghDestructiveDenyShimLines() : []),
     ...ghWatchDenyShimLines(),
     ...ghRepeatLimitShimLines(stampDirs.map(heredocShellQuote)),
+    // The reads of the merge specialist guard an action, so they never come from the server.
+    ...(localDoor ? ghLocalDoorShimLines(agentId, guardDir) : []),
     ...ghLedgerFieldsShimLines(),
     // runGh sets OVERDECK_GH_METERED=1 on its own exec: that call is already
     // in the ledger under its real caller, so the shim must not count it again.

@@ -2,8 +2,9 @@
  * PAN-7439: the local door to GitHub, `<OVERDECK_HOME>/sockets/github.sock`. The Deacon and the verification workers
  * send their requests here, and they leave over the one connection of this process.
  *
- * It answers plain HTTP for `api.github.com`. The asker brings its own token, has asked the budget and writes its own
- * ledger line; here the request only takes its turn. The answer says how many requests and connections it cost.
+ * It answers plain HTTP for `api.github.com`. These askers bring their own token, have asked the budget and write their
+ * own ledger line; here the request only takes its turn. The answer says how many requests and connections it cost.
+ * An agent's `gh` asks here too (`github-socket-agents.ts`).
  * An answer goes out whole or not at all. The socket has mode 0600: who can open it could also run `gh`.
  */
 import { chmod, mkdir, unlink } from 'node:fs/promises';
@@ -19,39 +20,22 @@ import { gitHubSocketPath, LOCAL_DOOR } from '../../lib/github-quota/local-door-
 import { isCertificateFailure, isConnectionFailure } from '../../lib/network/failure.js';
 import { networkCall, NetworkPausedError, type NetworkLane } from '../../lib/network/network-call.js';
 import { addToWireTally, newWireTally, withWireTally, type WireTally } from '../../lib/network/wire-count.js';
+import { answerAgent } from './github-socket-agents.js';
+import { bodyOf, headersOf, wholeAnswer, withinTurnLimit, type GitHubAnswer } from './github-socket-answer.js';
 
-/** Shorter than the time limits of the askers: waiting here must not look like a GitHub that does not answer. */
-const WAIT_FOR_TURN_MS = 20_000;
-const BUSY_RETRY_MS = 30_000;
 const LANES: ReadonlySet<unknown> = new Set<NetworkLane>(['foreground', 'pulse', 'background']);
-/** They belong to one connection, or `fetch` sets them itself. */
-const OWN_HEADERS = /^(?:x-overdeck-.*|host|connection|keep-alive|transfer-encoding|content-length|content-encoding|accept-encoding|expect|sec-fetch-.*)$/;
 
-export interface GitHubAnswer { status: number; headers: Array<[name: string, value: string]>; body: Buffer }
 interface GitHubQuestion { method: string; path: string; headers: Record<string, string>; body: Buffer | null; lane: NetworkLane; signal: AbortSignal }
 
 /** Sends it when its turn comes. `NetworkPausedError`: it was not sent. */
-async function askGitHub({ method, path, headers, body, lane, signal }: GitHubQuestion): Promise<GitHubAnswer> {
-  const wait = new AbortController();
-  const timer = setTimeout(() => wait.abort(new NetworkPausedError(GITHUB_API_HOST, 'busy', Date.now() + BUSY_RETRY_MS)), WAIT_FOR_TURN_MS);
-  try {
-    return await networkCall({ host: GITHUB_API_HOST, lane, signal: AbortSignal.any([signal, wait.signal]), slots: 'connection', maxWaitMs: Infinity }, () => {
-      clearTimeout(timer);
-      return withGitHubConnection(async () => {
-        const answer = await connectedFetch(`https://${GITHUB_API_HOST}${path}`, { method, headers, signal, ...(body ? { body: new Uint8Array(body) } : {}) });
-        // `fetch` has unpacked the body, so its length and encoding are not GitHub's.
-        return { status: answer.status, headers: [...answer.headers].filter(([name]) => !OWN_HEADERS.test(name)), body: Buffer.from(await answer.arrayBuffer()) };
-      }, { onlyFirst: lane !== 'foreground' });
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function bodyOf(request: IncomingMessage): Promise<Buffer | null> {
-  const parts: Buffer[] = [];
-  for await (const part of request) parts.push(part as Buffer);
-  return parts.length === 0 ? null : Buffer.concat(parts);
+function askGitHub({ method, path, headers, body, lane, signal }: GitHubQuestion): Promise<GitHubAnswer> {
+  return withinTurnLimit((wait, atTurn) => networkCall({ host: GITHUB_API_HOST, lane, signal: AbortSignal.any([signal, wait]), slots: 'connection', maxWaitMs: Infinity }, () => {
+    atTurn();
+    return withGitHubConnection(
+      async () => wholeAnswer(await connectedFetch(`https://${GITHUB_API_HOST}${path}`, { method, headers, signal, ...(body ? { body: new Uint8Array(body) } : {}) })),
+      { onlyFirst: lane !== 'foreground' },
+    );
+  }));
 }
 
 /** Aborts when the asker leaves before it has its answer. */
@@ -60,10 +44,6 @@ function whenGone(response: ServerResponse): AbortSignal {
   response.once('close', () => { if (!response.writableFinished) gone.abort(); });
   return gone.signal;
 }
-
-const headersOf = (request: IncomingMessage): Record<string, string> => Object.fromEntries(
-  Object.entries(request.headers).flatMap(([name, value]) => (value === undefined || OWN_HEADERS.test(name) ? [] : [[name, [value].flat().join(', ')]])),
-);
 
 const codeOf = (error: unknown): string => {
   for (let current = error; typeof current === 'object' && current !== null; current = (current as { cause?: unknown }).cause) {
@@ -104,7 +84,8 @@ async function answerLooks(request: IncomingMessage, response: ServerResponse): 
 
 async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const lane = request.headers[LOCAL_DOOR.lane];
-  if (request.headers.host !== LOCAL_DOOR.host || !LANES.has(lane)) response.writeHead(503).end();
+  if (request.headers.host !== LOCAL_DOOR.host) await answerAgent(request, response);
+  else if (!LANES.has(lane)) response.writeHead(503).end();
   else if (request.url === LOCAL_DOOR.looksPath) await answerLooks(request, response);
   else await forward(request, response, lane as NetworkLane);
 }

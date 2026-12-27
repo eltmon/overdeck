@@ -183,6 +183,10 @@ describe('what the server did not send', () => {
     for (let i = 0; i < 4; i += 1) {
       await expect(deacon.send('/a', {}, 'background')).rejects.toMatchObject({ name: 'NetworkPausedError', reason: 'offline', until: new Date(server.hostOutage(HOST)!.retryAt).toISOString() });
     }
+    deacon.answerGhApiReadsInProcess();
+    for (const args of [['api', 'repos/o/r'], ['pr', 'view', '1', '--repo', 'o/r', '--json', 'state']]) {
+      await expect(deacon.withNetworkLane('background', () => deacon.runGh(args, { caller: 'close-out' }))).rejects.toMatchObject({ name: 'NetworkPausedError', reason: 'offline' });
+    }
     expect(deacon.hostReachability(HOST)).toBe('online');
     expect([received, direct]).toEqual([[], []]);
   });

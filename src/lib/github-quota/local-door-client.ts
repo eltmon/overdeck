@@ -18,7 +18,8 @@ const REASONS: ReadonlySet<string> = new Set<NetworkPausedError['reason']>(['off
 /** The server may look at 20 pull requests for one answer, each with several pages. */
 const LOOKS_LIMIT_MS = 120_000;
 
-const laneOfCall = new AsyncLocalStorage<NetworkLane>();
+/** `paused`: the server did not send a request of this call. */
+const currentCall = new AsyncLocalStorage<{ lane: NetworkLane; paused?: NetworkPausedError }>();
 let door: { agent: Agent; from: LocalDoorAsker } | null = null;
 
 const toServer = (path: string, init: RequestInit, { agent, from }: NonNullable<typeof door>, lane: NetworkLane): Promise<Response> => {
@@ -34,7 +35,12 @@ const notReached = (error: unknown): boolean => ((error as { cause?: { syscall?:
 /** What the server says about the call, as the error that a direct request would have given. */
 function throwUnlessAnswered({ headers }: Response): void {
   const [reason = '', until] = (headers.get(LOCAL_DOOR.paused) ?? '').split(',');
-  if (REASONS.has(reason)) throw new NetworkPausedError(GITHUB_API_HOST, reason as NetworkPausedError['reason'], Number(until) || Date.now());
+  if (REASONS.has(reason)) {
+    const paused = new NetworkPausedError(GITHUB_API_HOST, reason as NetworkPausedError['reason'], Number(until) || Date.now());
+    const call = currentCall.getStore();
+    if (call) call.paused = paused;
+    throw paused;
+  }
   const code = headers.get(LOCAL_DOOR.failed);
   if (code !== null) throw new TypeError('fetch failed', { cause: Object.assign(new Error('the dashboard server got no answer from GitHub'), { code }) });
 }
@@ -44,7 +50,7 @@ const localDoorFetch: typeof fetch = async (input, init = {}) => {
   if (door === null || input instanceof Request || url.host !== GITHUB_API_HOST) return fetch(input, init);
   let response: Response;
   try {
-    response = await toServer(`${url.pathname}${url.search}`, init, door, laneOfCall.getStore() ?? 'background');
+    response = await toServer(`${url.pathname}${url.search}`, init, door, currentCall.getStore()?.lane ?? 'background');
   } catch (error) {
     if (init.signal?.aborted || !(notReached(error) || !isWriteMethod(init.method))) throw error;
     return fetch(input, init);
@@ -61,13 +67,23 @@ const localDoorFetch: typeof fetch = async (input, init = {}) => {
   return Object.defineProperty(response, 'url', { value: url.href });
 };
 
+/** Some callers wrap what `fetch` throws as "no connection". The door would then take a pause of the server for a silent GitHub. */
+async function inLane<T>(run: () => Promise<T>, { lane }: { lane: NetworkLane }): Promise<T> {
+  const call: { lane: NetworkLane; paused?: NetworkPausedError } = { lane };
+  try {
+    return await currentCall.run(call, run);
+  } catch (error) {
+    throw call.paused ?? error;
+  }
+}
+
 /** From now on this process asks GitHub through the dashboard server. Returns the stop function. */
 export function useLocalGitHubDoor(from: LocalDoorAsker): () => Promise<void> {
   const socketPath = gitHubSocketPath();
   if (socketPath === null) return async () => undefined;
   const own = { agent: new Agent({ connect: { socketPath } }), from };
   door = own;
-  setGitHubTransport({ send: localDoorFetch, around: (run, { lane }) => laneOfCall.run(lane, run) });
+  setGitHubTransport({ send: localDoorFetch, around: inLane });
   return async () => {
     if (door === own) {
       door = null;

@@ -12,6 +12,13 @@ export function gitHubSocketPath(): string | null {
   return Buffer.byteLength(path) > PATH_BYTES_MAX ? null : path;
 }
 
+/** What the `gh` of an agent hears when it must ask GitHub itself. The shim looks for it. */
+export const ASK_DIRECTLY = 'overdeck-ask-directly';
+/** An agent id that may become part of a token and the name of a file. */
+export const AGENT_ID = /^[A-Za-z0-9_-]+$/;
+/** How old the answer is that this agent just got, in seconds. The server writes it, the shim shows and removes it. */
+export const askedAgeFile = (agent: string): string => join(getOverdeckHome(), 'github-quota', 'asks', agent);
+
 export type LocalDoorAsker = 'deacon' | 'worker';
 
 export const LOCAL_DOOR = {
