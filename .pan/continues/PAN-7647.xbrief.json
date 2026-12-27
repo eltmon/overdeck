@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7647",
   "created": "2026-12-27T19:33:05.963Z",
-  "updated": "2026-12-27T19:38:24.214Z",
+  "updated": "2026-12-27T19:38:24.865Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "rows-omit-unknown.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T19:38:24.213Z"
+    },
+    "time-follows-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7647",
+      "claimedAt": "2026-12-27T19:38:24.865Z"
     }
   }
 }
