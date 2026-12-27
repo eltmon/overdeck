@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7687",
   "created": "2026-12-27T23:09:52.279Z",
-  "updated": "2026-12-27T23:17:59.267Z",
+  "updated": "2026-12-27T23:18:00.659Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "list-stays-visible.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T23:17:59.267Z"
+    },
+    "all-projects-view": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7687",
+      "claimedAt": "2026-12-27T23:18:00.659Z"
     }
   }
 }
