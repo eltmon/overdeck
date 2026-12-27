@@ -533,6 +533,12 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         // the skips at the top of the loop, so no failure entry and no back-off.
         actions.push(`auto-close-out: ${issueId} held, the operator paused it during close-out`);
         deps.noteOutlook(issueId, pauseOutlook('paused'));
+      } else if (result.steps.some((step) => step.step === 'close-out:last-look')) {
+        // Something changed while the gate read: no failure, and the next look judges it anew.
+        forgetMerge(issueId);
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        logWait(issueId, `auto-close-out: ${issueId} waits: ${result.steps.find((step) => step.step === 'close-out:last-look')?.error ?? 'it changed'}`);
+        deps.noteOutlook(issueId, null);
       } else {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
         const line = await announceRefusal(issueId, result, deps);

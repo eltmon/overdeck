@@ -38,6 +38,8 @@ import { overdeckClosedOut } from './ticket-close-out.js';
 import { readForgeMergeVerdict, readRepoLandingEvidence } from './dod-forge-merge.js';
 import { appendPipelineEntry, readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { clearAgentOperatorGatesForIssue, getIssuePause } from '../agents/agent-state.js';
+import type { CloseOutFacts } from './close-out-facts.js';
+import { completedCloseOut, FACTS_FRESH_MS, gateDepsOf, lastLookOf, oneQuestionAnswers, readFactsOf } from './close-out-gate.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
 import {
@@ -177,7 +179,11 @@ export function closeOut(
 
     // PAN-3025: idempotent short-circuit for already-completed close-out ceremony.
     // Fail closed: on any error, proceed to the gate (null = not-confirmed-complete).
-    const closedOutAt = yield* Effect.promise(() =>
+    // PAN-7465: one live question holds all that the ceremony judges by. An issue it does not cover is read as before.
+    const github = !opts.tracker && !abandon && !residue && oneQuestionAnswers(ctx) ? ctx : null;
+    const given = opts.facts && Date.now() - opts.facts.readAt < FACTS_FRESH_MS ? opts.facts : null;
+    const facts = github ? given ?? (yield* Effect.promise(() => readFactsOf(github))) : null;
+    const closedOutAt = facts ? completedCloseOut(facts) : yield* Effect.promise(() =>
       readCompletedCloseOut(ctx.issueId, ctx.projectPath).catch(() => null)
     );
     if (closedOutAt) {
@@ -300,8 +306,8 @@ export function closeOut(
       : yield* Effect.promise(() => evaluateDodGate(ctx, {
           acceptedRows: opts.dodAcceptedRows,
           acceptedBy: opts.dodAcceptedBy,
-          verifyMerged: verifyBranchMergedImpl,
-        }));
+          ...(facts ? {} : { verifyMerged: verifyBranchMergedImpl }),
+        }, facts ? gateDepsOf(facts) : undefined));
 
     for (const row of dodGate.rows) {
       const details = [`expected: ${row.expected}`, `observed: ${row.observed}`];
@@ -347,7 +353,13 @@ export function closeOut(
     }
 
     // PAN-7304: right before anything is deleted, the tracker that holds the ticket must answer for exactly this one.
-    if (!opts.tracker) {
+    if (github && facts) {
+      const changed = yield* Effect.promise(() => lastLookOf(github, facts));
+      if (changed !== null) {
+        allSteps.push(stepFailed('close-out:last-look', `Stopped before any cleanup: ${changed}`));
+        return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
+      }
+    } else if (!opts.tracker) {
       const noAnswer = yield* Effect.promise(() => readLiveTrackerIssueState(ctx.issueId).then(() => null, (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0]));
       if (noAnswer !== null) {
         allSteps.push(stepFailed('close-out:ticket', `Stopped before any cleanup: the tracker gave no clear answer about ${ctx.issueId}: ${noAnswer}`));
@@ -426,6 +438,7 @@ export function closeOut(
       tracker: opts.tracker,
       comment: `${closeReason}\n\n${formatDodGateComment(dodGate, residue)}`,
       applyLabel: true,
+      ...(facts ? { facts } : {}),
     });
     allSteps.push(...closeSteps);
     if (hasBlockingFailure(closeSteps)) {

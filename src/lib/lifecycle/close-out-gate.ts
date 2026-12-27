@@ -13,7 +13,7 @@ import { chooseAmongBranches, fetchIssuePullRequest, type IssuePrEndpointRespons
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
-import { MORE_THAN_ONE_PAGE, readCheckRunsOf, readCloseOutFacts, type AskGitHub, type CloseOutFacts, type Fact } from './close-out-facts.js';
+import { MORE_THAN_ONE_PAGE, readCheckRunsOf, readCloseOutFacts, readLastLook, type AskGitHub, type CloseOutFacts, type Fact } from './close-out-facts.js';
 import { commitIsMerged, defaultHoldDeps, listPullRequests, readIssueHistory, type CloseOutHoldDeps, type PullRequestText } from './close-out-holds.js';
 import { listClosingPullRequests, readClosingPullRequest, defaultClosingPullRequestDeps } from './dod-closing-pr.js';
 import {
@@ -41,6 +41,19 @@ export function oneQuestionAnswers(ctx: LifecycleContext): ctx is LifecycleConte
 
 export function readFactsOf(ctx: LifecycleContext & { github: NonNullable<LifecycleContext['github']> }, ask?: AskGitHub): Promise<CloseOutFacts> {
   return readCloseOutFacts({ github: ctx.github, issueId: ctx.issueId, branches: branchesOf(ctx.issueId) }, ask);
+}
+
+export function lastLookOf(ctx: LifecycleContext & { github: NonNullable<LifecycleContext['github']> }, facts: CloseOutFacts, ask?: AskGitHub): Promise<string | null> {
+  return readLastLook({ github: ctx.github, issueId: ctx.issueId, branches: branchesOf(ctx.issueId) }, facts, ask);
+}
+
+/** Facts that somebody read a moment ago are still good for the gate; the last look compares with them. */
+export const FACTS_FRESH_MS = 30_000;
+
+/** When the issue was closed out before, from the facts; null when it was not, or that is not known (`readCompletedCloseOut`). */
+export function completedCloseOut({ issue }: CloseOutFacts): string | null {
+  if ('error' in issue || !issue.value.closed || !issue.value.labels.some(({ name }) => name.toLowerCase() === 'closed-out')) return null;
+  return issue.value.closedAt ?? 'unknown';
 }
 
 /** The answer, or what `before` reads when it had more than one page. Throws when GitHub did not say it. */

@@ -18,8 +18,8 @@ import { askGitHubAs, type AskGitHub } from './close-out-facts.js';
 export interface CloseOutWrite {
   issueNodeId: string;
   comment?: string;
-  /** The id of `closed-out`. */
-  addLabel: string;
+  /** The id of `closed-out`; without it the issue is only closed. */
+  addLabel?: string;
   removeLabels: readonly string[];
 }
 
@@ -79,7 +79,7 @@ async function missingParts(write: CloseOutWrite, parts: readonly Part[], ask: A
   const plain = (text: string | undefined) => text?.replace(/\r\n/g, '\n').trim();
   const arrived: Record<Part, boolean> = {
     comment: issue.comments.nodes.some(({ body }) => plain(body) === plain(write.comment)),
-    close: issue.state === 'CLOSED', add: labels.has(write.addLabel), remove: !write.removeLabels.some((id) => labels.has(id)),
+    close: issue.state === 'CLOSED', add: write.addLabel === undefined || labels.has(write.addLabel), remove: !write.removeLabels.some((id) => labels.has(id)),
   };
   return parts.filter((part) => !arrived[part]);
 }
@@ -87,8 +87,9 @@ async function missingParts(write: CloseOutWrite, parts: readonly Part[], ask: A
 /** Never rejects. */
 export async function writeCloseOut(write: CloseOutWrite, overrides: Partial<CloseOutWriteDeps> = {}): Promise<CloseOutWritten> {
   const { send, ask } = { ...defaultDeps, ...overrides };
-  const all: PartsOf = { ...write, addLabels: [write.addLabel] };
-  const wanted: Part[] = [...(write.comment ? ['comment' as const] : []), 'close', 'add', ...(write.removeLabels.length > 0 ? ['remove' as const] : [])];
+  const added = write.addLabel === undefined ? [] : [write.addLabel];
+  const all: PartsOf = { ...write, addLabels: added };
+  const wanted: Part[] = [...(write.comment ? ['comment' as const] : []), 'close', ...(added.length > 0 ? ['add' as const] : []), ...(write.removeLabels.length > 0 ? ['remove' as const] : [])];
   let refused: Map<Part, string>;
   try {
     refused = await sendParts(all, wanted, send).catch(async (error: unknown) => {
@@ -103,9 +104,9 @@ export async function writeCloseOut(write: CloseOutWrite, overrides: Partial<Clo
   if (closeError === null) return { closeError, labelError };
 
   // Still open: it has to look as before, or nobody finds it again.
-  const undo: Part[] = [...(refused.has('add') ? [] : ['remove' as const]), ...(refused.has('remove') || write.removeLabels.length === 0 ? [] : ['add' as const])];
+  const undo: Part[] = [...(refused.has('add') || added.length === 0 ? [] : ['remove' as const]), ...(refused.has('remove') || write.removeLabels.length === 0 ? [] : ['add' as const])];
   if (undo.length === 0) return { closeError, labelError };
-  const before = { issueNodeId: write.issueNodeId, addLabels: write.removeLabels, removeLabels: [write.addLabel] };
+  const before = { issueNodeId: write.issueNodeId, addLabels: write.removeLabels, removeLabels: added };
   const restored = await sendParts(before, undo, send).then((failed) => [...failed.values()][0] ?? null, messageOf);
   return { closeError: restored === null ? closeError : `${closeError}; its labels could not be put back: ${restored}`, labelError };
 }

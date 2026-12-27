@@ -16,6 +16,7 @@ import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { gitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
 import { KeptAnswers } from '../kept-answers.js';
+import type { CloseOutFacts } from '../lifecycle/close-out-facts.js';
 import type { LifecycleContext } from '../lifecycle/types.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { fetchIssuePullRequest, fetchPullRequestByNumber, type IssuePullRequestData } from '../overdeck/pull-requests.js';
@@ -83,8 +84,22 @@ function knownPullRequests(local: GitHubLocalState, repository: string): LocalPu
   return null;
 }
 
+/**
+ * PAN-7465: what one question brought about the issue that is being closed out. The holds, the second look at its merge
+ * and its labels, and the close-out itself follow each other within seconds, so they share it.
+ */
+let shared: { issueId: string; facts: CloseOutFacts } | null = null;
+
+async function sharedFacts(issueId: string): Promise<CloseOutFacts | null> {
+  if (shared?.issueId !== issueId) return null;
+  const { FACTS_FRESH_MS } = await import('../lifecycle/close-out-gate.js');
+  return Date.now() - shared.facts.readAt < FACTS_FRESH_MS ? shared.facts : null;
+}
+
 /** The labels GitHub shows on the open issue now; null when it is closed or GitHub does not say. */
 async function readOpenLabels(issueId: string): Promise<string[] | null> {
+  const facts = await sharedFacts(issueId);
+  if (facts) return 'value' in facts.issue && !facts.issue.value.closed ? facts.issue.value.labels.map(({ name }) => name) : null;
   const github = resolveGitHubIssue(issueId);
   if (!github.isGitHub) return null;
   const [answer] = await withNetworkLane('foreground', () => readGitHubIssueBatch([github], (query) => runPartialGraphql(query, 'close-out')));
@@ -108,12 +123,12 @@ function resolveContext(issueId: string): LifecycleContext | null {
  * any time when it has none (null). The delay and the deploy check then count from that merge, because it
  * is the one that finished the issue.
  */
-async function laterClosingPullRequest(issueId: string, mergedAt: string | null): Promise<IssuePullRequestData | AutoCloseOutWait | null> {
+async function laterClosingPullRequest(issueId: string, mergedAt: string | null, facts: CloseOutFacts | null): Promise<IssuePullRequestData | AutoCloseOutWait | null> {
   const github = resolveGitHubIssue(issueId);
   if (!github.isGitHub) return null;
   const slug = `${github.owner}/${github.repo}`;
   const { listClosingPullRequests } = await import('../lifecycle/dod-closing-pr.js');
-  const later = (await listClosingPullRequests(github))
+  const later = (facts && 'value' in facts.closing ? facts.closing.value : await listClosingPullRequests(github))
     .filter((ref) => ref.state === 'MERGED' && ref.repository.nameWithOwner.toLowerCase() === slug.toLowerCase())
     .filter((ref) => mergedAt === null || Date.parse(ref.mergedAt ?? '') > Date.parse(mergedAt))
     .sort((a, b) => Date.parse(b.mergedAt!) - Date.parse(a.mergedAt!))[0];
@@ -140,10 +155,11 @@ async function readMerge(issueId: string): Promise<AutoCloseOutMerge | AutoClose
   const known = lastMergedAt ? undefined : locateIssuePr(issueId);
   // PAN-7396: an open pull request ends the look here; that one merged is read from GitHub.
   if (known?.kind === 'found' && known.pr.state === 'open') return { waitingOn: `PR #${known.pr.key.number} is not merged` };
-  const { pr, error } = await fetchIssuePullRequest(issueId);
+  const facts = await sharedFacts(issueId);
+  const { pr, error } = facts ? await (await import('../lifecycle/close-out-gate.js')).pullRequestOf(facts, issueId) : await fetchIssuePullRequest(issueId);
   if (error) return { waitingOn: `the pull request could not be read: ${error}`, unread: true };
   if (pr && !pr.mergedAt) return { waitingOn: `PR #${pr.number} is not merged` };
-  const finishing = lastMergedAt ? null : await laterClosingPullRequest(issueId, pr?.mergedAt ?? null);
+  const finishing = lastMergedAt ? null : await laterClosingPullRequest(issueId, pr?.mergedAt ?? null, facts);
   if (finishing && 'waitingOn' in finishing) return finishing;
   const last = finishing ?? pr;
   if (!last) return { waitingOn: 'no merged pull request found' };
@@ -183,7 +199,13 @@ export function productionAutoCloseOutDeps(
     async readHolds(ctx) {
       const { readCloseOutHolds } = await import('../lifecycle/close-out-holds.js');
       const { tellAboutLeftoverBranches } = await import('../lifecycle/leftover-branch-notice.js');
-      const holds = await withGitHubCaller('close-out', () => readCloseOutHolds(ctx));
+      const { holdDepsOf, oneQuestionAnswers, readFactsOf } = await import('../lifecycle/close-out-gate.js');
+      const { askGitHubAs } = await import('../lifecycle/close-out-facts.js');
+      const holds = await withGitHubCaller('close-out', async () => {
+        if (!oneQuestionAnswers(ctx)) return readCloseOutHolds(ctx);
+        shared = { issueId: ctx.issueId, facts: await readFactsOf(ctx, askGitHubAs('close-out')) };
+        return readCloseOutHolds(ctx, holdDepsOf(shared.facts, ctx));
+      });
       await tellAboutLeftoverBranches(ctx.issueId, holds); // PAN-7453
       return holds;
     },
@@ -194,7 +216,9 @@ export function productionAutoCloseOutDeps(
     readOpenLabels,
     async runCloseOut(ctx) {
       const { closeOut } = await import('../lifecycle/index.js');
-      return Effect.runPromise(closeOut(ctx, { dodAcceptedBy: AUTO_CLOSE_OUT_ACTOR }));
+      const facts = await sharedFacts(ctx.issueId);
+      shared = null;
+      return Effect.runPromise(closeOut(ctx, { dodAcceptedBy: AUTO_CLOSE_OUT_ACTOR, ...(facts ? { facts } : {}) }));
     },
     async notifyClosed(issueId) {
       await sendCloseOutMembershipRefresh(issueId);
