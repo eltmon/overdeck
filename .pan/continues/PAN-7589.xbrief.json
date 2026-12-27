@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7589",
   "created": "2026-12-27T12:54:20.745Z",
-  "updated": "2026-12-27T12:55:06.146Z",
+  "updated": "2026-12-27T12:55:06.922Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "menu-page-scroll.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T12:55:06.146Z"
+    },
+    "ci-keeps-error-context": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7589",
+      "claimedAt": "2026-12-27T12:55:06.922Z"
     }
   }
 }
