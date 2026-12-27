@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7414",
+  "created": "2026-12-27T10:38:11.874Z",
+  "updated": "2026-12-27T10:38:11.874Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "launcher-stderr": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7414",
+      "claimedAt": "2026-12-27T10:38:11.874Z"
+    }
+  }
+}
