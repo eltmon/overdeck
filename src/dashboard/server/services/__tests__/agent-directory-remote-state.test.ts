@@ -14,7 +14,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 import type { AgentState } from '../../../../lib/agents/agent-state-read.js';
-import { _resetRemoteAgentFoldersForTests, saveRemoteAgentState } from '../../../../lib/remote/remote-agents.js';
+import { _resetRemoteAgentFoldersForTests } from '../../../../lib/remote/remote-agent-folders.js';
+import { saveRemoteAgentState } from '../../../../lib/remote/remote-agents.js';
 import { buildAgentDirectory, type AgentDirectoryDeps } from '../agent-directory.js';
 
 const NOW = Date.parse('2026-12-26T12:00:00.000Z');

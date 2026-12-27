@@ -2147,6 +2147,8 @@ beside a healthy dashboard only starts its health poll.
    what such an event sets, clears or leaves, so the last one replaces the earlier ones. All other types are read whole,
    because `agent.model_set` and `agent.channel_reply` carry fields forward. The rule must be checked again when a reducer
    case of these four types reads another field.
+   The first look for remote agents (`primeRemoteAgentFolders`, PAN-7188) starts beside the start work, and the server
+   waits for it before it listens.
 2. **Right after listening:** the services in `main.ts`. `listAgentStatesAsync` uses the files that `listAgentStatesSync` has
    parsed before listening, as long as their time and size are the same.
 3. **Never delayed, however busy the start is:** `adoptSurvivingVerificationWorkers`, restart recovery, message delivery and
@@ -2169,6 +2171,14 @@ They do not ask the disk about every state file each time.
   folders have a remote state file and reads these files each time;
   the agent directory asks it which agents to open one for (`agentsWithRemoteState`, PAN-7423). Readers get the same answer as from a full read, also
   about ended agents.
+- **The first look for remote agents** (`src/lib/remote/remote-agent-folders.ts`, PAN-7188) asks every folder for a
+  remote state file asynchronously, 16 at a time. The dashboard waits for it in `main.ts` before it creates the server,
+  the Deacon in `deacon-main.ts` before Cloister starts. A new long-running process that lists remote agents must call
+  `primeRemoteAgentFolders()`. A synchronous list without it, for example in a command of the CLI or while the first
+  look runs, looks into every folder itself, so it is complete.
+- **After the notes file was replaced**, the list of remote agents keeps what it knows and looks into all folders again
+  asynchronously. The dashboard, which replaces the file, lists directly before and after, so it misses no note. The
+  Deacon and a peer dashboard see an agent saved in an old folder at that moment when this look is done.
 - **The full look** (`agent-state-full-look.ts`) finds what left no note, for example a write by an older installation. It
   goes through 200 folders every 5 s, so a change of an ended agent shows after 5 minutes at the latest. The dashboard and the
   Deacon each run it, because each keeps its own lists. A new process that lists agents for a long time must start it too.

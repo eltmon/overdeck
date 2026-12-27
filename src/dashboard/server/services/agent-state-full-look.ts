@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { replaceLargeAgentStateChanges } from '../../../lib/agents/agent-state-changes.js';
 import { recheckAgentStateFiles } from '../../../lib/agents/agent-state-read.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
-import { recheckRemoteStateFiles } from '../../../lib/remote/remote-agents.js';
+import { agentsWithRemoteState, recheckRemoteStateFiles } from '../../../lib/remote/remote-agent-folders.js';
 
 export const FULL_LOOK_STEP_MS = 5_000;
 /** 8,300 folders in 3.5 minutes. */
@@ -28,16 +28,26 @@ export async function agentStateFullLookStep(): Promise<void> {
 }
 
 /**
+ * The list of remote agents before the replacement reads what was noted until now, and the one after it takes the position in
+ * the new file, without an `await` between (PAN-7188). Else a note written between the replacement and the next list is skipped.
+ */
+function replaceLargeNotes(): void {
+  agentsWithRemoteState();
+  replaceLargeAgentStateChanges();
+  agentsWithRemoteState();
+}
+
+/**
  * Idempotent. Every process that lists agents for a long time runs it: the dashboard, a peer dashboard and the Deacon. Only the
  * primary dashboard owns the notes and replaces the file when it is large, at its start and after each step.
  */
 export function startAgentStateFullLook(options: { ownsNotes: boolean }): void {
   if (timer) return;
-  if (options.ownsNotes) replaceLargeAgentStateChanges();
+  if (options.ownsNotes) replaceLargeNotes();
   const schedule = () => {
     timer = setTimeout(() => {
       void agentStateFullLookStep()
-        .then(() => { if (options.ownsNotes) replaceLargeAgentStateChanges(); })
+        .then(() => { if (options.ownsNotes) replaceLargeNotes(); })
         .catch((error: unknown) => console.warn('[agent-state] full look failed:', error instanceof Error ? error.message : String(error)))
         .finally(() => { if (timer) schedule(); });
     }, FULL_LOOK_STEP_MS);

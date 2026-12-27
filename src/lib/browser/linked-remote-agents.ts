@@ -2,8 +2,7 @@
  * The active remote agents that run on linked machines, for the browser's request paths
  * (PAN-6047: D-10 execution-host defaults, linked dev-server machines, bridged callers).
  *
- * `listActiveRemoteAgentStates` reads every agent directory synchronously, which costs tens of
- * milliseconds on a machine with thousands of agent directories. The browser asks on many requests
+ * `listActiveRemoteAgentStates` reads the remote state files synchronously. The browser asks on many requests
  * (every owner-filtered tab list, every tab open, every dev-server list), so it reads the list at
  * most once per {@link LINKED_REMOTE_AGENTS_TTL_MS}. `fresh` reads again, for a caller that must
  * not miss an agent that just started (a bridged call whose conversation is not in the list).

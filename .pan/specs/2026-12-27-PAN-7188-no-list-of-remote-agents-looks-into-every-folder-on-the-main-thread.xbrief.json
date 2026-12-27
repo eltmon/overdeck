@@ -1,0 +1,151 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T14:07:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7188: no list of remote agents looks into every folder on the main thread",
+    "updated": "2026-12-27T14:13:53.815Z"
+  },
+  "plan": {
+    "id": "pan-7188",
+    "title": "No list of remote agents looks into every folder on the main thread",
+    "status": "running",
+    "uid": "47474889-61d7-4e6e-82c8-293a7088f2cc",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T14:07:00Z",
+    "updated": "2026-12-27T14:13:53.815Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7188",
+        "label": "PAN-7188",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7379",
+        "label": "PAN-7379",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard",
+      "remote-fly"
+    ],
+    "narratives": {
+      "Problem": "The first list of remote agents in a process, and the first one after the notes file was replaced, look into every agent folder synchronously: 34 to 56 ms with 8,444 folders, above the 50 ms limit at 10,000.",
+      "Proposal": "The dashboard and the Deacon do this look asynchronously, before anyone lists, and a replaced notes file leads to an asynchronous look while the kept set stays.",
+      "NonGoals": "- listActiveRemoteAgentStates, checkRemoteSpendCap and their callers do not become asynchronous\n- No cache with a lifetime on the list, and no incomplete answer while the first look runs\n- No change to commands of the CLI, which list once and look for themselves\n- No change to listAgentStatesSync or listAgentStatesAsync, nor to the size at which the notes file is replaced\n- No kept set on disk, no new timer, feature flag, environment variable or setting\n- No test that measures time\n- The 2 s cache of linkedRemoteAgents stays"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Plan the remaining two full looks instead of closing the issue as fixed by PAN-7379.",
+        "rationale": "PRD Problem: the measured call exceeds 50 ms at 10,000 folders."
+      },
+      {
+        "summary": "Keep the list synchronous and do the first look asynchronously at the start.",
+        "rationale": "PRD D-1 and D-2."
+      },
+      {
+        "summary": "Treat 'the callers share one read' as met by the set that PAN-7379 keeps; add no cache.",
+        "rationale": "PRD D-6: a call with a kept set takes 0.1 ms, and a cache could hide a new agent from the spend cap."
+      },
+      {
+        "summary": "Include the look after a replaced notes file, although it happens about once a month.",
+        "rationale": "PRD D-4 and D-5: the issue says that no call may block above 50 ms."
+      }
+    ],
+    "items": [
+      {
+        "id": "async-first-look",
+        "title": "Do the full look for remote agents asynchronously at the start and after a replaced notes file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T14:07:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7188",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/remote/remote-agent-folders.ts",
+            "src/lib/remote/remote-agents.ts",
+            "src/lib/remote/__tests__/remote-agent-list.test.ts",
+            "src/lib/browser/linked-remote-agents.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/deacon-main.ts",
+            "src/dashboard/server/services/agent-state-full-look.ts",
+            "src/dashboard/server/services/agent-directory.ts",
+            "src/dashboard/server/services/__tests__/agent-state-full-look.test.ts",
+            "src/dashboard/server/services/__tests__/agent-directory-remote-state.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-7188.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/remote/__tests__/remote-agent-list.test.ts src/dashboard/server/services/__tests__/agent-state-full-look.test.ts src/dashboard/server/services/__tests__/agent-directory-remote-state.test.ts src/lib/agents/__tests__/agent-state-changes.test.ts tests/lib/remote/remote-agents.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All five test files pass, with the five new tests that WI-1 names",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7188.md: move the kept folders to remote-agent-folders.ts, add primeRemoteAgentFolders, keep the set after a replaced notes file, and start the first look in the dashboard and the Deacon."
+        },
+        "items": [
+          {
+            "id": "async-first-look.ac1",
+            "title": "Given 200 agent folders of which 1 has a remote state file, when primeRemoteAgentFolders has finished and the agents are listed, then a test shows that neither step calls readdirSync, and that existsSync is called only for that 1 file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "async-first-look.ac2",
+            "title": "Given the first look waits for an answer, when an agent is saved in an old folder or a list is made meanwhile, then tests show that every list returns all running agents, checkRemoteSpendCap with a cap of 1 rejects a second agent, and the late answer changes no list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "async-first-look.ac3",
+            "title": "Given a kept set, when the notes file is replaced, then a test shows that the next list returns the known agents without existsSync on every folder, and that a remote state file written without a note is returned once the asynchronous look is done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "async-first-look.ac4",
+            "title": "Given a dashboard that owns the notes and a notes file above 1 MB, when it replaces the file and an agent is saved in an old folder right after, then a test shows that the next list returns this agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "async-first-look.ac5",
+            "title": "main.ts awaits primeRemoteAgentFolders before it creates the server, deacon-main.ts awaits it before Cloister starts, docs/DASHBOARD-ARCHITECTURE.md names both places and what a list without the first look does, and the pull request shows the longest block of the first look and the time of the first list with 10,000 folders, each below 50 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7188-no-list-of-remote-agents-looks-into-every-folder-on-the-main-thread.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

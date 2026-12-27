@@ -1,13 +1,17 @@
 /** PAN-7379: the list of remote agents looks only into folders that can have changed. */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const looks = vi.hoisted(() => ({ paths: [] as string[] }));
+const looks = vi.hoisted(() => ({ paths: [] as string[], reads: [] as string[] }));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
-  return { ...actual, existsSync: (path: Parameters<typeof actual.existsSync>[0]) => { looks.paths.push(String(path)); return actual.existsSync(path); } };
+  return {
+    ...actual,
+    existsSync: (path: Parameters<typeof actual.existsSync>[0]) => { looks.paths.push(String(path)); return actual.existsSync(path); },
+    readdirSync: ((...args: Parameters<typeof actual.readdirSync>) => { looks.reads.push(String(args[0])); return actual.readdirSync(...args); }) as typeof actual.readdirSync,
+  };
 });
 
 const held = vi.hoisted(() => ({ next: null as { reached: () => void; until: Promise<void> } | null }));
@@ -26,9 +30,11 @@ vi.mock('fs/promises', async (importOriginal) => {
   } };
 });
 
-import { noteAgentStateChange } from '../../agents/agent-state-changes.js';
+import { eventually } from '../../../../tests/helpers/eventually.js';
+import { agentStateChangesFile, noteAgentStateChange } from '../../agents/agent-state-changes.js';
 import { listAgentStatesAsync } from '../../agents/agent-state-read.js';
-import { _resetRemoteAgentFoldersForTests, listActiveRemoteAgentStates, recheckRemoteStateFiles, saveRemoteAgentState } from '../remote-agents.js';
+import { _resetRemoteAgentFoldersForTests, primeRemoteAgentFolders, recheckRemoteStateFiles } from '../remote-agent-folders.js';
+import { checkRemoteSpendCap, listActiveRemoteAgentStates, saveRemoteAgentState } from '../remote-agents.js';
 
 let home: string;
 let previousHome: string | undefined;
@@ -50,6 +56,20 @@ afterEach(() => {
 const save = (id: string, status: string) => saveRemoteAgentState({ id, issueId: 'PAN-1', location: 'remote', status, vmName: 'vm' } as never);
 const listed = () => listActiveRemoteAgentStates().map((state) => state.id).sort();
 const folder = (id: string) => mkdirSync(join(home, 'agents', id));
+const stateFile = (id: string) => join(home, 'agents', id, 'remote-state.json');
+const writeWithoutNote = (id: string) =>
+  writeFileSync(stateFile(id), JSON.stringify({ id, issueId: 'PAN-1', location: 'remote', status: 'running', vmName: 'vm' }));
+/** The next `access` gives its answer only after `release`. */
+const holdNextAnswer = () => {
+  let release!: () => void;
+  const until = new Promise<void>((resolve) => { release = resolve; });
+  const reached = new Promise<void>((resolve) => { held.next = { reached: resolve, until }; });
+  return { reached, release };
+};
+const secondAgentAllowed = () => checkRemoteSpendCap(
+  { remote: { max_concurrent_agents: 1 } },
+  { countFlyMachines: () => 0, countSpriteMachines: () => 0 },
+).allowed;
 
 describe('listActiveRemoteAgentStates', () => {
   it('follows an agent that starts, ends and starts again in an old folder', () => {
@@ -94,9 +114,7 @@ describe('listActiveRemoteAgentStates', () => {
   it('keeps an agent that was saved while the full look waited for its answer', async () => {
     folder('agent-pan-1');
     expect(listed()).toEqual([]);
-    let release!: () => void;
-    const until = new Promise<void>((resolve) => { release = resolve; });
-    const reached = new Promise<void>((resolve) => { held.next = { reached: resolve, until }; });
+    const { reached, release } = holdNextAnswer();
     const look = recheckRemoteStateFiles(['agent-pan-1']);
     await reached;
     save('agent-pan-1', 'running');
@@ -113,5 +131,67 @@ describe('listActiveRemoteAgentStates', () => {
     noteAgentStateChange('agent-pan-1');
     expect(listed()).toEqual([]);
     expect(existsSync(join(home, 'agents'))).toBe(false);
+  });
+});
+
+describe('primeRemoteAgentFolders', () => {
+  it('the first look asks nothing synchronously, and the first list opens only remote state files', async () => {
+    for (let n = 0; n < 200; n += 1) folder(`agent-pan-${n}`);
+    writeWithoutNote('agent-pan-7');
+    looks.paths.length = 0;
+    looks.reads.length = 0;
+    await primeRemoteAgentFolders();
+    expect(listed()).toEqual(['agent-pan-7']);
+    expect(looks.reads).toEqual([]);
+    expect(looks.paths).toEqual([stateFile('agent-pan-7')]);
+  });
+
+  // One folder, because the hook holds only one answer of the up to 16 that are asked at a time.
+  it('an agent saved while the first look waits is listed and counts for the spend cap', async () => {
+    folder('agent-pan-1');
+    const { reached, release } = holdNextAnswer();
+    const look = primeRemoteAgentFolders();
+    await reached;
+    save('agent-pan-1', 'running');
+    expect(listed()).toEqual(['agent-pan-1']);
+    expect(secondAgentAllowed()).toBe(false);
+    release();
+    await look;
+    expect(listed()).toEqual(['agent-pan-1']);
+    expect(secondAgentAllowed()).toBe(false);
+  });
+
+  it('a list during the first look is complete, and the late answer changes nothing', async () => {
+    folder('agent-pan-1');
+    const { reached, release } = holdNextAnswer();
+    const look = primeRemoteAgentFolders();
+    await reached;
+    writeWithoutNote('agent-pan-1');
+    expect(listed()).toEqual(['agent-pan-1']);
+    release();
+    await look;
+    expect(listed()).toEqual(['agent-pan-1']);
+  });
+
+  it('keeps nothing when there is no agents folder', async () => {
+    rmSync(join(home, 'agents'), { recursive: true });
+    await primeRemoteAgentFolders();
+    mkdirSync(join(home, 'agents'));
+    folder('agent-pan-1');
+    writeWithoutNote('agent-pan-1');
+    expect(listed()).toEqual(['agent-pan-1']);
+  });
+
+  it('a replaced notes file leads to no synchronous look into every folder', async () => {
+    for (let n = 0; n < 20; n += 1) folder(`agent-pan-${n}`);
+    save('agent-pan-1', 'running');
+    expect(listed()).toEqual(['agent-pan-1']);
+    writeWithoutNote('agent-pan-2');
+    writeFileSync(`${agentStateChangesFile()}.new`, '');
+    renameSync(`${agentStateChangesFile()}.new`, agentStateChangesFile());
+    looks.paths.length = 0;
+    expect(listed()).toEqual(['agent-pan-1']);
+    expect(looks.paths).toEqual([stateFile('agent-pan-1')]);
+    await eventually(() => expect(listed()).toEqual(['agent-pan-1', 'agent-pan-2']));
   });
 });
