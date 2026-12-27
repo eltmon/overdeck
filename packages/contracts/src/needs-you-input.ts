@@ -110,6 +110,7 @@ export const NEEDS_YOU_ACTION: Record<PendingInputKind, string | null> = {
   diskCritical: 'Free disk space now',
   machineUnreachable: 'Check that the machine is on and online',
   harnessUpdateFailed: 'Run the update command',
+  planHomeDrift: 'Repair the planning files',
   githubAppIncomplete: 'Add the missing permissions',
   backendRestart: 'Choose what to resume',
   connectorConnected: 'Remove the bot if you do not know it',

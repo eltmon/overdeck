@@ -469,6 +469,7 @@ describe("composeFeed", () => {
     const threeDays = Date.parse(at("10:00")) + 3 * 24 * 60 * 60 * 1000
     expect(fold.prune(threeDays)).toEqual(["entry:red-main-ended:O/r:aaa"])
     expect(composeFeed(fold.rows(), { now: threeDays }).needsYou.map((row) => row.key)).toEqual([`entry:${id}`])
+    expect(fold.prune(threeDays + 30 * 24 * 60 * 60 * 1000)).toEqual([])
     expect([redMainWord(fold.rows(), "o/R"), redMainWord(fold.rows(), "o/other")]).toEqual(["stuck", null])
     fold.apply(entry("10:01", { id, audience: "diagnostic", message: "Over" }))
     expect(redMainWord(fold.rows(), "O/r")).toBeNull()

@@ -272,7 +272,7 @@ async function readLog(path: string): Promise<string> {
 
 /** One row of the feed. An entry about a red branch that something or somebody works on is plain news. */
 const feedEntry = (id: string, message: string, { needsYou, link }: { needsYou: boolean; link?: string }): EmitActivityOptions & { id: string } => ({
-  id, message, source: 'cloister', audience: 'feed',
+  id, message, source: 'cloister', audience: id.startsWith('red-main-asked:') ? 'diagnostic' : 'feed',
   level: needsYou || id.startsWith('red-main-seen:') ? 'warn' : id.startsWith('red-main:') ? 'info' : 'success',
   ...(needsYou ? { needsYou } : {}), ...(link ? { link } : {}),
 });
@@ -615,12 +615,12 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
      * Writes the entry that stands from now on. `known` says only that it was written once: it may have been
      * cleared since, also before a restart, so it is written again.
      */
-    const stand = async (next: RedState, repeat = true): Promise<'new' | 'known' | 'failed'> => {
+    const stand = async (next: RedState): Promise<'new' | 'known' | 'failed'> => {
       const id = redMainEntryId(project.repo, verdict.runId, next.entry);
       const message = await entryMessage(project, verdict, next, facts);
       const options = { needsYou: next.entry === 'again' || next.entry === 'unfinished', link: verdict.url };
       const said = await announce(id, message, options);
-      if (said === 'failed' || (said === 'known' && !repeat)) return said;
+      if (said === 'failed') return said;
       if (said === 'known' && !await (deps.repeat ?? defaultRepeat)(id, message, options)) return 'failed';
       unclearedOf(project).add(id);
       current = { id, pr: next.repair?.number };
@@ -631,10 +631,17 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
       const known = await facts();
       let reached = false;
       if (known.merges.some((merge) => merge.conversations.length > 0)) {
-        // After a restart this entry is known: they were asked, and nobody knows when.
-        const said = await stand({ entry: 'repair' }, false);
-        if (said === 'failed') return false;
-        reached = said === 'new' && await authorsGotIt(tellAuthors(project, known.merges, redMessage(project, verdict, known, 'failed-again'), deps));
+        // Its own id: the entry `repair` can also stand for a pull request. Known after a restart: they were
+        // asked, and nobody knows when.
+        const asked = await announce(`red-main-asked:${project.repo}:${verdict.runId}`, `${project.key}: the authors were asked to repair ${project.branch}.`, { needsYou: false, link: verdict.url });
+        if (asked === 'failed') return false;
+        if (asked === 'new') {
+          await stand({ entry: 'repair' });
+          const told = tellAuthors(project, known.merges, redMessage(project, verdict, known, 'failed-again'), deps);
+          reached = await authorsGotIt(told);
+          // An answer after the wait still counts: when nobody got it, the next look asks a person.
+          if (reached) void told.then((got) => { if (!got) authorsReached.set(runKey(project, verdict), null); });
+        }
       }
       authorsReached.set(runKey(project, verdict), reached ? now() : null);
       return true;

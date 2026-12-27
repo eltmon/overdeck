@@ -220,7 +220,7 @@ const defaultDeps: BackendRestartRecoveryDeps = {
   isHeld: (name) => readHeldKickoff(name) !== null,
   stoppedSince: conversationStoppedSince,
   settledNames: settledConversationNames,
-  closedIssues: async (issueIds) => new Set([...await readIssueStates(issueIds) ?? []].flatMap(([id, state]) => (state === 'closed' ? [id] : []))),
+  closedIssues: async (issueIds) => new Set([...await readIssueStates(issueIds, { heldOnly: true }) ?? []].flatMap(([id, state]) => (state === 'closed' ? [id] : []))),
   pressureBand: async () => automaticResumeBand(await assessMemoryPressure()),
   resume: async (name, resumeCause, sendResumeMessage) => (name === FLYWHEEL_CONVERSATION_SESSION
     ? resumeFlywheelConversation()

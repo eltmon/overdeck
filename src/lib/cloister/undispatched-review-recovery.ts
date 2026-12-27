@@ -241,7 +241,8 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
       if (!outcome.unreachable && announcedRefusalTail.get(issueId) !== last.at) {
         announcedRefusalTail.set(issueId, last.at);
         const message = `${issueId}: the review route refused deacon-lite's re-request of the undispatched review — ${outcome.reason}`;
-        emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message: thenRequestReview(message, issueId), issueId });
+        // The details keep the whole reason: a long one, with the path of the workspace, is cut in the message.
+        emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message: thenRequestReview(message, issueId, outcome.buttonOnly), details: outcome.reason, issueId });
         actions.push(`recoverUndispatchedReviews: ${message}`);
       }
     }

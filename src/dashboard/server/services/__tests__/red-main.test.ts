@@ -205,7 +205,7 @@ describe('runRedMainTick (PAN-7272)', () => {
         announce: vi.fn(async (id: string, _message: string, options: { needsYou: boolean }): Promise<'new' | 'known' | 'failed'> => {
           if (known.has(id)) return 'known';
           known.add(id);
-          open.set(id, options.needsYou);
+          if (id.startsWith('red-main:')) open.set(id, options.needsYou);
           return 'new';
         }),
         repeat: vi.fn(async (id: string, _message: string, options: { needsYou: boolean }) => { open.set(id, options.needsYou); return true; }),
@@ -226,8 +226,8 @@ describe('runRedMainTick (PAN-7272)', () => {
       expect(await b.look(failedAgain)).toEqual([entry('again')]);
       expect(b.needsYou()).toEqual([entry('again')]);
       expect(b.least()).toBeGreaterThan(0);
-      // The first entry, that the authors are asked, and that none of them was there.
-      expect(b.d.announce).toHaveBeenCalledTimes(3);
+      // The first entry, that the authors are asked (once for the log, once in the feed), and that none of them was there.
+      expect(b.d.announce).toHaveBeenCalledTimes(4);
     });
 
     it.each([['in one process', false], ['after a restart', true]])('"nobody checks it again" replaces the first entry and stays, %s', async (_name, restart) => {
@@ -420,6 +420,8 @@ describe('runRedMainTick (PAN-7272)', () => {
       expect(await f.look()).toMatchObject({ name: 'repair', needsYou: false });
       expect(f.d.tell).not.toHaveBeenCalled();
       f.at.now = T + 116 * MIN;
+      expect(await f.look()).toMatchObject({ name: 'repair', needsYou: false, message: expect.stringContaining('its authors were asked') });
+      f.at.now = T + 146 * MIN;
       expect(await f.look()).toMatchObject({ name: 'again', needsYou: true });
     });
 
@@ -499,6 +501,33 @@ describe('runRedMainTick (PAN-7272)', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('asks a person after all when nobody got it, although that is known only after the wait', async () => {
+      vi.useFakeTimers();
+      try {
+        const answers: Array<(got: boolean) => void> = [];
+        const f = feed({ tell: vi.fn(() => new Promise<boolean>((resolve) => { answers.push(resolve); })) });
+        const looked = f.look();
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(await looked).toMatchObject({ name: 'repair' });
+        for (const answer of answers) answer(false);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(await f.look()).toMatchObject({ name: 'again', needsYou: true });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([['in one process', false], ['after a restart', true]])('asks the authors when the repair pull request is left, %s', async (_, restart) => {
+      const f = feed();
+      f.d.repairs.mockResolvedValue([repair(9, 5)]);
+      expect(await f.look()).toMatchObject({ name: 'repair', message: expect.stringContaining('#9 repairs it') });
+      expect(f.d.tell).not.toHaveBeenCalled();
+      if (restart) _resetRedMainForTests();
+      f.d.repairs.mockResolvedValue([]);
+      expect(await f.look()).toMatchObject({ name: 'repair', needsYou: false, message: expect.stringContaining('its authors were asked') });
+      expect(f.d.tell).toHaveBeenCalledTimes(2);
     });
 
     it('asks nobody while the repairs cannot be read, and keeps what stands', async () => {

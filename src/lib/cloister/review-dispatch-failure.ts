@@ -10,10 +10,11 @@ import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js'
 /** The Activity feed cuts a row's sentence at 400 characters; the step must not be what is cut off. */
 const MAX_BEFORE_STEP = 290;
 
-/** An entry about a review that Overdeck gave up on, with what the operator can do about it (PAN-7478). */
-export function thenRequestReview(message: string, issueId: string): string {
+/** An entry about a review that Overdeck gave up on, with what the operator can do about it (PAN-7478).
+ * `buttonOnly`: the breaker for automatic requests is open, and `pan review request` meets it too. */
+export function thenRequestReview(message: string, issueId: string, buttonOnly = false): string {
   const text = message.trim().replace(/\.$/, '');
-  return `${text.length > MAX_BEFORE_STEP ? `${text.slice(0, MAX_BEFORE_STEP - 1).trimEnd()}…` : `${text}.`} Request the review again on the issue page, or run pan review request ${issueId}.`;
+  return `${text.length > MAX_BEFORE_STEP ? `${text.slice(0, MAX_BEFORE_STEP - 1).trimEnd()}…` : `${text}.`} Request the review again on the issue page${buttonOnly ? '' : `, or run pan review request ${issueId}`}.`;
 }
 
 export interface ReviewDispatchFailureInput {

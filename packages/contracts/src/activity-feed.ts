@@ -815,14 +815,14 @@ const CONDITION_FAMILIES: ReadonlySet<FeedFamily> = new Set<FeedFamily>(["memory
  * process is not one: its row clears when the process exits, not when it calms down.
  */
 function isLastingCondition(row: FeedEntryRow): boolean {
-  return CONDITION_FAMILIES.has(row.family) || row.key === "entry:supervisor-unreachable" || row.key.startsWith("entry:red-main:")
+  return CONDITION_FAMILIES.has(row.family) || row.key === "entry:supervisor-unreachable"
 }
 
-/** Issue rows that need the operator, and machine conditions, do not age out with the day; everything else does. */
+/** Issue rows that need the operator, and machine conditions, outlive the day; a red `main` stays until its patrol clears it (PAN-7478). */
 function isCurrent(row: FeedRow, now: number, windowMs: number): boolean {
   const stays = row.kind === "issue" ? row.needsYou : isLastingCondition(row)
   const keepMs = stays ? Math.max(windowMs, ACTIVITY_FEED_RETENTION_MS) : windowMs
-  return row.at >= new Date(now - keepMs).toISOString()
+  return row.key.startsWith("entry:red-main:") || row.at >= new Date(now - keepMs).toISOString()
 }
 
 function byNewest(a: { at: string; key: string }, b: { at: string; key: string }): number {

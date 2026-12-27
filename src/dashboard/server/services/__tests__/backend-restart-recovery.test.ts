@@ -607,13 +607,16 @@ describe('the offer a safe shutdown seeds (PAN-5342)', () => {
     ])('stays offered when %s, and no tracker is asked', async (_name, reader) => {
       const w = closedWorld();
       const fetched = vi.spyOn(globalThis, 'fetch');
-      const unregister = setIssueStatesReader(reader);
+      const asked = vi.fn(reader);
+      const unregister = setIssueStatesReader(asked);
       startBackendRestartRecovery(onlyRealIssueStates(w));
       seed();
       const snapshot = await getBackendRestartRecoverySnapshot();
       unregister();
       expect([snapshot.conversations.length, snapshot.agents.length, snapshot.idle?.length]).toEqual([3, 2, 1]);
       expect(fetched).not.toHaveBeenCalled();
+      // Without this the issue service reads a missing issue from its tracker in the background.
+      expect(asked).toHaveBeenCalledWith(expect.any(Array), { heldOnly: true });
     });
 
     it('offers nothing from an offer that was dismissed while the issues were looked up', async () => {

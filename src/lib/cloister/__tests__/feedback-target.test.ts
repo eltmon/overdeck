@@ -175,7 +175,7 @@ describe('resolveIssueFeedbackTarget — resurrection-first delivery (PAN-2209 +
 
     expect(agentState.clearPaused).not.toHaveBeenCalled();
     expect(resume.resumeAgent).not.toHaveBeenCalled();
-    expect(target).toMatchObject({ needsYou: true, reason: expect.stringMatching(/^No live feedback target for PAN-9999.* Start the work agent again\.$/) });
+    expect(target).toMatchObject({ needsYou: true, reason: expect.stringMatching(/^No live feedback target for PAN-9999.* agent-pan-9999 is paused: check why, then run pan unpause PAN-9999\.$/) });
   });
 
   it('holds an operator pause that a later machine pause re-labelled with a needs-you reason (PAN-3911)', async () => {

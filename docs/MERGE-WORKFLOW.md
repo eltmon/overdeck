@@ -914,7 +914,8 @@ flaky-test issue is opened; the activity feed names the test instead.
 
    While GitHub does not say which pull requests are open, no entry asks for a
    person, and the one that stands stays. The 30 minutes are in memory: after a
-   restart a person can be asked earlier. There is one entry per red `main`: the
+   restart a person can be asked earlier. The authors are asked once per run, also when
+   a repair pull request was there first and is left (`red-main-asked:` in Diagnostics). There is one entry per red `main`: the
    newest is written first, then the others of this run and of older red runs
    leave. After a restart the current one is written once more. An entry stays in
    the feed as long as `main` is red, also after 24 hours, and all leave when it is

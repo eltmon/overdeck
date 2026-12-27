@@ -1670,6 +1670,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
     | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run |
     | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
     | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
+    | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
     | Disk, memory; a machine out of reach; GitHub App incomplete | frees it; checks the machine; adds the permissions | yes |
     | Sessions that a restart or shutdown stopped | chooses what to resume | only interrupted work of open issues, and not during a run |
     | A red `main` | starts a repair, or runs the failed jobs again | only when nothing checks it again and nobody repairs it ([MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)) |

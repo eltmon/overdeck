@@ -398,11 +398,13 @@ describe('recoverUndispatchedReviews', () => {
     expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(1);
 
-    // A new decline is a new tail: announced once more.
+    // A new decline is a new tail: announced once more. The breaker stops the CLI verb too, so only the button is named.
+    mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, buttonOnly: true, reason: 'Circuit breaker triggered' });
     vi.setSystemTime(NOW + 62 * MINUTE);
     appendPipelineEntry(workspace, { type: 'review.resume-declined', issueId: 'PAN-4221', source: 'verification-adoption', data: { reason: 'x', head: HEAD } });
     expect(await recoverUndispatchedReviews(NOW + 130 * MINUTE)).toHaveLength(1);
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.emitActivityEntry).toHaveBeenLastCalledWith(expect.objectContaining({ details: 'Circuit breaker triggered', message: expect.stringMatching(/triggered\. Request the review again on the issue page\.$/) }));
   });
 
   // PAN-5925: the journal is agent-writable, so a forged `review.resume-declined`
