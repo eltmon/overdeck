@@ -166,3 +166,19 @@ test('uses a viewport-fitting drawer below 900 px and retains the Activity page'
   await expect(page.getByTestId('activity-feed-tab').getByTestId('activity-feed')).toBeVisible();
   await context.close();
 });
+
+test('beside the default left side the feed is a drawer at 1024 px and a column at 1440 px (PAN-7480)', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 800 } });
+  const page = await context.newPage();
+  await installFixtures(page);
+  await page.addInitScript(() => localStorage.removeItem('overdeck.ui.leftColumnWidth'));
+  await page.goto(`${dashboard.baseUrl}/conv/${FIRST}`);
+  await expect(page.getByText(MESSAGE)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('right-column')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Toggle activity feed' }).click();
+  await expect(page.getByTestId('right-column-overlay')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(page.getByTestId('right-column')).toBeVisible();
+  await expect(page.getByTestId('right-column-overlay')).toHaveCount(0);
+  await context.close();
+});

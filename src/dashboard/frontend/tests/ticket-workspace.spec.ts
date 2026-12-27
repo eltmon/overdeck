@@ -143,6 +143,17 @@ async function expectMemberStates(page: Page) {
   await expect(page.getByTestId('ticket-repo-merge-deploy')).toContainText('Merged');
 }
 
+test('the page keeps every state and fits beside the default left side and the Activity feed at 1440 px (PAN-7480)', async ({ browser }) => {
+  const page = await openPage(browser, 'light', 1440);
+  await page.addInitScript(() => localStorage.removeItem('overdeck.ui.leftColumnWidth'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('ticket-workspace-page')).toBeVisible({ timeout: 30_000 });
+  await expectMemberStates(page);
+  await expect(page.getByTestId('activity-feed')).toBeVisible();
+  expect(await page.getByTestId('ticket-workspace-page').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.context().close();
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test(`ticket workspace page and Workspaces list at 1440 px (${theme})`, async ({ browser }) => {
     const page = await openPage(browser, theme, 1440);

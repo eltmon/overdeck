@@ -55,28 +55,33 @@ export function treeKeyTarget(rows: readonly ConversationFlatRow[], from: number
 
 const SETTLE_FRAMES = 20;
 /** The jump each scroller follows. A new one ends the one before it: two would pull the list both ways. */
-const currentJump = new WeakMap<HTMLElement, object>();
+const currentJump = new WeakMap<HTMLElement, AbortController>();
 
 /**
  * Keeps the row a jump went to in view. The virtualizer's jump ends at the estimated heights; the rows it
  * mounts there are measured after that, and as they grow they push the row out of view (PAN-7480). Ends when
- * three frames changed nothing.
+ * three frames changed nothing, or when the operator scrolls.
  */
 function keepRowInView(list: HTMLElement | null, index: number): void {
   const scroller = findScrollParent(list);
   if (!list || !scroller) return;
   let frames = SETTLE_FRAMES;
   let still = 0;
-  const jump = {};
+  currentJump.get(scroller)?.abort();
+  const jump = new AbortController();
   currentJump.set(scroller, jump);
+  for (const type of ['wheel', 'pointerdown', 'touchmove']) {
+    scroller.addEventListener(type, () => jump.abort(), { passive: true, signal: jump.signal });
+  }
   const step = () => {
-    if (currentJump.get(scroller) !== jump) return;
+    if (jump.signal.aborted) return;
     const before = scroller.scrollTop;
     const row = list.querySelector(`[data-index="${index}"]`);
     row?.scrollIntoView({ block: 'nearest' });
     still = row && scroller.scrollTop === before ? still + 1 : 0;
     frames -= 1;
     if (still < 3 && frames > 0) requestAnimationFrame(step);
+    else jump.abort();
   };
   requestAnimationFrame(step);
 }

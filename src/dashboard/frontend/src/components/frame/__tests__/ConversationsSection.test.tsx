@@ -417,3 +417,17 @@ describe('ConversationsSection pane badges (PAN-5343 H-D18)', () => {
     expect(screen.queryByTestId('conversation-pane-slot')).not.toBeInTheDocument();
   });
 });
+
+describe('Escape in the filter menu (PAN-7480)', () => {
+  it('closes the menu and keeps the selected conversations; the next one clears them', () => {
+    renderSection();
+    fireEvent.click(rowByName('inbox-a'), { shiftKey: true });
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('conversations-filter'));
+    fireEvent.keyDown(screen.getByTestId('conversation-scope-active'), { key: 'Escape' });
+    expect(screen.queryByTestId('conversations-filter-menu')).not.toBeInTheDocument();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    fireEvent.keyDown(rowByName('inbox-a'), { key: 'Escape' });
+    expect(screen.queryByText('1 selected')).not.toBeInTheDocument();
+  });
+});

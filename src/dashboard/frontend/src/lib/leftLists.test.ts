@@ -52,11 +52,11 @@ describe('leftLists (PAN-7480 D-5)', () => {
   it('a reveal chooses the tab, unfolds that part only, and is never saved itself', () => {
     toggleListFolded('conversations');
     toggleListFolded('issues');
-    revealLeftList('alpha', 'issues');
+    revealLeftList('alpha', 'issues', 'ALP-1');
     expect(lists('alpha').tab).toBe('issues');
     expect(lists('beta').tab).toBe('conversations');
-    expect(useLeftLists.getState()).toMatchObject({ folded: { conversations: true, issues: false }, revealIssueRow: true, pendingReveal: null });
-    expect(localStorage.getItem(LEFT_LISTS_KEY)).not.toContain('eveal');
+    expect(useLeftLists.getState()).toMatchObject({ folded: { conversations: true, issues: false }, pendingIssueRow: 'ALP-1', pendingReveal: null });
+    expect(localStorage.getItem(LEFT_LISTS_KEY)).not.toMatch(/eveal|ALP-1/);
   });
 
   it('a reveal without a project waits, and one with a project ends the wait', () => {

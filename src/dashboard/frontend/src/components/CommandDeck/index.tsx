@@ -28,7 +28,7 @@ import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
 import { readDeckHistoryEntry, withDeckHistoryMode, writeDeckDestination } from '../../lib/deckHistory';
-import { revealLeftList } from '../../lib/leftLists';
+import { followIssueLink, revealLeftList } from '../../lib/leftLists';
 import { getCockpitRouteFromPath, getConversationRouteState } from '../../App/routes';
 import { useReconnectQueryRefresh } from './useReconnectQueryRefresh';
 
@@ -240,10 +240,10 @@ export function CommandDeck({
     onSelectProject?.(deckKey, { updateUrl: false });
     openIssueTabIn(deckKey, cockpitIssue.issue, cockpitIssue.issue);
     });
-    revealLeftList(deckKey, 'issues');
     if (deckKey !== seg) {
       writeDeckDestination(`/command-deck/${encodeURIComponent(deckKey)}/${encodeURIComponent(cockpitIssue.issue)}`, undefined, 'replace');
     }
+    followIssueLink(deckKey, cockpitIssue.issue); // for an alias, only here is the deck known
   }, [cockpitIssue, onSelectProject, registeredProjects]);
 
   // PAN-5293 F-D1: clear the store on unmount or the next mount's URL sync sees a leftover;

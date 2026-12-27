@@ -249,6 +249,20 @@ test.describe('widths', () => {
     expect(await widthOf(lists)).toBe(200);
   });
 
+  test('while the lists are folded, a project is renamed in a card beside the menu', async ({ page }) => {
+    await open(page, '/command-deck/Alpha', { local: { 'overdeck.ui.leftColumnCollapsed': 'true' } });
+    await page.getByTestId('project-switcher').click();
+    await page.getByTestId('project-switcher-rename').click();
+    const field = page.getByRole('textbox', { name: 'Rename Alpha' });
+    await expect(field).toBeFocused();
+    await expect(field).toBeInViewport({ ratio: 1 });
+    expect(await widthOf(field)).toBeGreaterThan(180);
+    expect((await field.boundingBox())!.x).toBeGreaterThan(52);
+    await page.keyboard.press('Escape');
+    await expect(field).toHaveCount(0);
+    await expect(page.getByTestId('project-switcher')).toBeVisible();
+  });
+
   test('Settings keeps its section list beside the default left side and the Activity feed', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, '/settings', { local: { 'overdeck.ui.sessionFeedSidebarOpen': 'true' } });
@@ -401,6 +415,33 @@ test.describe('links', () => {
     await expect(chosen(page)).toHaveAccessibleName(/^Conversations/);
   });
 
+  for (const leave of ['a reload', 'a project change and Back', 'another page and Back'] as const) {
+    test(`an issue link opens its tab once: ${leave} leaves the tab chosen since`, async ({ page }) => {
+      await open(page, '/command-deck/Alpha/ALP-2');
+      await expect(chosen(page)).toHaveAccessibleName(/^Issues/);
+      await expect(issueRow(page, 'ALP-2')).toBeInViewport();
+      await tab(page, 'conversations').click();
+      if (leave === 'a reload') {
+        await page.reload({ waitUntil: 'domcontentloaded' });
+      } else {
+        if (leave === 'a project change and Back') {
+          await page.getByTestId('project-switcher').click();
+          await page.getByTestId('project-switcher-row-Beta').click();
+          await expect(page.getByTestId('project-switcher-name')).toHaveText('Beta');
+        } else {
+          await page.getByTestId('left-menu').getByRole('button', { name: 'Order books' }).click();
+          await expect(page).toHaveURL(/\/orders/);
+        }
+        await page.goBack();
+      }
+      await expect(page).toHaveURL(/\/command-deck\/Alpha\/ALP-2$/);
+      await expect(page.getByTestId('project-switcher-name')).toHaveText('Alpha', { timeout: 30_000 });
+      await expect(page.locator('[data-component="conversation-list-rows"] [data-index]').first()).toBeAttached({ timeout: 30_000 });
+      await page.waitForTimeout(1_500); // the link is applied after the projects are read
+      await expect(chosen(page)).toHaveAccessibleName(/^Conversations/);
+    });
+  }
+
   test('a link followed inside the page opens the tab in the project the conversation belongs to', async ({ page }) => {
     const issuesEverywhere = JSON.stringify({ projects: { Alpha: { tab: 'issues' }, Beta: { tab: 'issues' } } });
     await open(page, '/command-deck/Alpha', { local: { 'overdeck.ui.leftLists': issuesEverywhere } });
@@ -534,6 +575,13 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1500, height: 120
       await expect.poll(focusedRow, `round ${round}`).toBe(lastRow);
       await expect(page.locator('[role="treeitem"]:focus')).toBeInViewport({ ratio: 0.98 });
     }
+    // The wheel wins over a jump that has not settled.
+    await scroller.hover();
+    await page.keyboard.press('Home');
+    await page.waitForFunction(() => document.activeElement?.closest('[data-index]')?.getAttribute('data-index') === '0');
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(450);
+    expect(await placeOf(page, 'left-column-conversations')).toBeGreaterThan(300);
   });
 }
 

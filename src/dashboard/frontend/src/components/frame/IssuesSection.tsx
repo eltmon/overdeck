@@ -38,7 +38,7 @@ const SHOW_FILTERS: ReadonlyArray<readonly [ProjectLists['issues']['filter'], st
 function useRevealedIssue(
   scrollerRef: RefObject<HTMLElement | null>, issueId: string | null, features: readonly ProjectFeature[], leaveSavedPlace: () => void,
 ): void {
-  const wanted = useLeftLists((state) => state.revealIssueRow);
+  const wanted = useLeftLists((state) => state.pendingIssueRow !== null && state.pendingIssueRow.toLowerCase() === issueId?.toLowerCase());
   const feature = wanted && issueId ? features.find((entry) => entry.issueId.toLowerCase() === issueId.toLowerCase()) : undefined;
   const [facts] = useIssueListFacts(feature ? [feature] : NO_FEATURES);
   const merged = facts?.group === 'merged';
@@ -54,7 +54,7 @@ function useRevealedIssue(
     if (!row) return;
     leaveSavedPlace();
     row.scrollIntoView({ block: 'nearest' });
-    useLeftLists.setState({ revealIssueRow: false });
+    useLeftLists.setState({ pendingIssueRow: null });
   });
   useEffect(() => reveal(), [feature, merged, mergedOpen]);
 }

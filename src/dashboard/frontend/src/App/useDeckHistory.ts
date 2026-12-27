@@ -6,7 +6,7 @@ import type { ViewMode } from '../components/chat/ConversationPanel';
 import type { Conversation } from '../components/CommandDeck/ConversationList';
 import type { DeckTarget } from '../components/frame/deck/deckNavigation';
 import { initialProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from '../lib/lastProject';
-import { revealLeftList } from '../lib/leftLists';
+import { followIssueLink, revealLeftList } from '../lib/leftLists';
 import { usePanesStore } from '../lib/panesStore';
 import { revealDeckPane } from '../lib/revealDeckPane';
 import { useCommandDeckSelection } from '../lib/commandDeckSelection';
@@ -18,7 +18,7 @@ const routeView = (mode: HistoryPane['viewMode']): ViewMode => mode === 'termina
 /** PAN-7480 D-6: the link in the address bar opens the list that holds what it names. `/conv/<id>` names no project. */
 function revealRoute(): void {
   const cockpit = getCockpitRouteFromPath();
-  if (cockpit) revealLeftList(cockpit.project, 'issues');
+  if (cockpit) followIssueLink(cockpit.project, cockpit.issue);
   else if (getConversationRouteState().convId) revealLeftList(null, 'conversations');
 }
 const projectPath = (key: string | null) => key ? `/command-deck/${encodeURIComponent(key)}` : '/command-deck';
@@ -150,7 +150,7 @@ export function useDeckHistory(showTab: (tab: Tab) => void) {
       setConversationRoute(id, routeView(pane?.viewMode ?? modesRef.current[id]), true, target.projectKey);
     } else {
       const issue = 'issueId' in target ? target.issueId : null;
-      if (issue) revealLeftList(target.projectKey, 'issues');
+      if (issue) revealLeftList(target.projectKey, 'issues', issue);
       if (issue) withDeckHistoryMode('restore', () => {
         usePanesStore.getState().ensureHome(target.projectKey);
         usePanesStore.getState().addPane(target.projectKey, { paneType: 'issue', issueId: issue, label: issue });

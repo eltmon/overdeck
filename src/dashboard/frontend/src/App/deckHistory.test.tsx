@@ -112,7 +112,7 @@ describe('a link opens the list that holds what it names (PAN-7480 D-6)', () => 
     const { result } = mount();
     act(() => result.current.openInDeck({ projectKey: 'alpha', issueId: 'PAN-1' }));
     expect(tabOf()).toBe('issues');
-    expect(useLeftLists.getState().revealIssueRow).toBe(true);
+    expect(useLeftLists.getState().pendingIssueRow).toBe('PAN-1');
     act(() => result.current.openInDeck({ projectKey: 'alpha' }));
     expect(tabOf()).toBe('issues');
     act(() => { addConversation('A'); result.current.openInDeck({ projectKey: 'alpha', conversationRouteKey: 'A' }); });
@@ -127,6 +127,28 @@ describe('a link opens the list that holds what it names (PAN-7480 D-6)', () => 
     history.replaceState({}, '', '/conv/A');
     mount();
     expect(useLeftLists.getState().pendingReveal).toBe('conversations');
+  });
+
+  it('a visit follows its issue link once: a reload and Back leave the tab chosen since, a new visit follows it again', () => {
+    history.replaceState({}, '', '/command-deck/alpha/PAN-1');
+    const first = mount();
+    const link = { state: history.state, path: location.pathname };
+    act(() => chooseLeftList('alpha', 'conversations'));
+    first.unmount();
+    reloadLeftLists();
+    const { result } = mount();
+    expect(tabOf()).toBe('conversations');
+
+    act(() => result.current.handleSelectProject('beta'));
+    act(() => { history.replaceState(link.state, '', link.path); result.current.restoreDeckRoute(); });
+    expect(tabOf()).toBe('conversations');
+
+    act(() => { history.pushState({}, '', '/command-deck/alpha/PAN-1'); result.current.restoreDeckRoute(); });
+    expect(tabOf()).toBe('issues');
+    // The mark is about one address: a push copies the state of the entry before it.
+    act(() => chooseLeftList('alpha', 'conversations'));
+    act(() => { history.pushState(history.state, '', '/command-deck/alpha/PAN-2'); result.current.restoreDeckRoute(); });
+    expect(tabOf()).toBe('issues');
   });
 
   it('a followed address does too', () => {

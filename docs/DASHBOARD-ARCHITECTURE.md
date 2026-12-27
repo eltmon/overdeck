@@ -4768,8 +4768,10 @@ the other at the same size. `display: none` would measure its virtual rows as
   Conversations, an issue opens Issues, a project alone opens neither), on the
   first load and in `restoreDeckRoute` when the address is `/conv/<id>` or
   `/command-deck/<project>/<issue>` and there is no saved locator, and in
-  `CommandDeck`'s deep-link effects once they know the project. `/conv/<id>` names
-  no project, so it waits as `pendingReveal`, which `LeftColumn` applies to the
+  `CommandDeck`'s deep-link effects once they know the project. The history entry of
+  an issue link gets no locator, so `followIssueLink` marks it (`overdeckLinkFollowed`
+  with its path, in `lib/deckHistory.ts`): a reload or Back does not follow the link
+  again. `/conv/<id>` names no project, so it waits as `pendingReveal`, which `LeftColumn` applies to the
   first project that is selected. A reveal also unfolds the part, opens the Merged
   line that holds the issue and scrolls its row into view. Do not derive the tab
   from `selectedConversation` or `selectedFeature`: a Stage tab, Back, a reload and

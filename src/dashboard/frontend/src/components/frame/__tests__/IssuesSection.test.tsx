@@ -96,18 +96,26 @@ describe('a link to an issue (PAN-7480 D-6)', () => {
     useCommandDeckSelection.setState({ selectedFeature: 'ALP-2' });
     renderSection();
     expect(scrolled).toEqual([]);
-    act(() => revealLeftList('alpha', 'issues'));
+    act(() => revealLeftList('alpha', 'issues', 'alp-2'));
     expect(scrolled).toEqual(['ALP-2']);
     act(() => useCommandDeckSelection.setState({ selectedFeature: 'ALP-1' }));
     expect(scrolled).toEqual(['ALP-2']);
   });
 
+  it('a link to an issue without a row does not scroll to another issue later', () => {
+    useCommandDeckSelection.setState({ selectedFeature: 'ALP-99' });
+    renderSection();
+    act(() => revealLeftList('alpha', 'issues', 'ALP-99'));
+    act(() => useCommandDeckSelection.setState({ selectedFeature: 'ALP-2' }));
+    expect(scrolled).toEqual([]);
+  });
+
   it('opens the merged ones when the issue is one of them', () => {
     useDashboardStore.setState({ derivedIssueStateByIssueId: { 'ALP-2': { issueId: 'ALP-2', state: 'merged' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     useCommandDeckSelection.setState({ selectedFeature: 'ALP-2' });
-    revealLeftList('alpha', 'issues');
+    revealLeftList('alpha', 'issues', 'ALP-2');
     renderSection();
-    expect(useLeftLists.getState()).toMatchObject({ mergedOpen: true, revealIssueRow: false });
+    expect(useLeftLists.getState()).toMatchObject({ mergedOpen: true, pendingIssueRow: null });
     expect(scrolled).toEqual(['ALP-2']);
   });
 });

@@ -171,3 +171,13 @@ for (const theme of ['broadsheet', 'ledger'] as const) {
     });
   }
 }
+
+test('beside the default left side and the Activity feed there is no room at 1440 px; closing the feed makes it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem('overdeck.ui.leftColumnWidth'));
+  await routeConversation(page, mixed(), [{ id: 'c1', after: 10 }]);
+  await open(page);
+  await expect(page.getByTestId('right-column')).toBeVisible();
+  await expect(bars(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Toggle activity feed' }).click();
+  await expect(bars(page)).toHaveCount(6);
+});

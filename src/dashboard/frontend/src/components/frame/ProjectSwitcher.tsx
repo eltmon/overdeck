@@ -25,6 +25,7 @@ import { fetchConversations } from '../../lib/conversationListFetch';
 import { MenuOverlay, MenuSeparator, PopoverSurface } from '../shared/ContextMenu';
 import { OtherMachineProjects } from '../sidebar/OtherMachineProjects';
 import { Tooltip } from '../shared/Tooltip';
+import { BesideMenu } from './BesideMenu';
 import { ProjectFactsLine } from './ProjectFactsLine';
 import { ProjectMark } from './ProjectMark';
 import { ProjectPickerList, useDeckProjectList, useEmptyProjectListWords } from './ProjectPickerList';
@@ -88,11 +89,14 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
     : <ProjectMark name={label} muted glyph={isAllProjects ? '✱' : undefined} />;
   const details = selected ? tildeHomePath(selected.path) : isAllProjects ? allSubtitle : null;
 
-  if (renaming && selected) {
+  const renameField = renaming && selected && (
+    <ProjectRename projectKey={selected.key} name={selected.name} onClose={() => setRenaming(false)} onRenamed={onSelectProject} />
+  );
+  if (renameField && !collapsed) {
     return (
       <div className="flex min-w-0 flex-1 items-start gap-2 px-1 py-1">
         {mark}
-        <ProjectRename projectKey={selected.key} name={selected.name} onClose={() => setRenaming(false)} onRenamed={onSelectProject} />
+        {renameField}
       </div>
     );
   }
@@ -125,6 +129,12 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
       {collapsed
         ? <Tooltip side="right" content={details ? `${label} · ${details}` : label} open={tip.open} onOpenChange={tip.onOpenChange}>{trigger}</Tooltip>
         : trigger}
+      {renameField && (
+        // The mark alone has no room for a name (PAN-7480).
+        <BesideMenu anchorRef={triggerRef} data-testid="project-rename-card">
+          <div className="flex w-64 rounded-md border border-border bg-popover p-2 shadow-overlay">{renameField}</div>
+        </BesideMenu>
+      )}
       {open && createPortal(
         <>
           <MenuOverlay onClick={close} />

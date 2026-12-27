@@ -201,6 +201,21 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
     });
   }
 
+  test('advanced at 1024x768 beside the default left side keeps one row, with the model label cut short', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+    try {
+      const page = await context.newPage();
+      const card = await openHome(page, 'advanced');
+      // Runs after the fixtures' script, on the reload.
+      await page.addInitScript(() => localStorage.removeItem('overdeck.ui.leftColumnWidth'));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await assertPreconditions(card, 1024);
+      await expectSendOnFirstRow(page, card, 1024);
+    } finally {
+      await closeContextQuietly(context);
+    }
+  });
+
   test('simple at 700x800 keeps Send on the first row without horizontal scroll', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 700, height: 800 } });
     try {

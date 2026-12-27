@@ -2,7 +2,7 @@
  * PAN-5293 WI-7: the left column's project switcher. Replaces the Sidebar's
  * owner-group and project/No-project cases.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectSwitcher, projectInitials, tildeHomePath } from '../ProjectSwitcher';
@@ -279,6 +279,12 @@ describe('ProjectSwitcher in the narrow menu (PAN-7480 D-3)', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Overdeck · ~/Projects/overdeck');
     fireEvent.click(trigger);
     expect(screen.getByTestId('project-switcher-row-Overdeck')).toBeInTheDocument();
+    // The mark has no room for a name, so the field stands in a card beside the menu.
+    fireEvent.click(screen.getByTestId('project-switcher-rename'));
+    expect(within(screen.getByTestId('project-rename-card')).getByRole('textbox', { name: 'Rename Overdeck' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Overdeck' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(screen.queryByTestId('project-rename-card')).not.toBeInTheDocument();
   });
 });
 

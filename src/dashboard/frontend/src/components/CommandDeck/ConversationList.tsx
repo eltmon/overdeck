@@ -371,6 +371,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     const target = e.target as HTMLElement;
     const isEditable = !!target.closest('input, textarea, select, [contenteditable="true"]');
     if (e.key === 'Escape') {
+      // A menu of the list took it; its keys bubble here through the React tree.
+      if (e.defaultPrevented) return;
       setSelected((previous) => (previous.size > 0 ? new Set() : previous));
       anchorRef.current = null;
       return;

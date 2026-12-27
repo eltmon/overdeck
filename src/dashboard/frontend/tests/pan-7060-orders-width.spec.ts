@@ -237,4 +237,12 @@ test.describe('the real side panels', () => {
     // setPageWidth call, which would override a width this test means to prove.
     await expect.poll(() => page.evaluate(pageProblems, '[aria-label="Order books page"]')).toEqual([]);
   });
+
+  test('the default left side leaves the page 622 px in a 1024 px window, and it sweeps clean (PAN-7480)', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.addInitScript(() => localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false'));
+    await openOrders(page, dashboard.baseUrl);
+    expect(await page.locator('main').first().evaluate((main) => Math.round(main.getBoundingClientRect().width))).toBe(622);
+    await expect.poll(() => page.evaluate(pageProblems, '[aria-label="Order books page"]')).toEqual([]);
+  });
 });

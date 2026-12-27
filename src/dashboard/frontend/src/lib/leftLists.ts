@@ -7,9 +7,11 @@
  * `revealLeftList` is the only way a link opens a tab (D-6). Call it where the
  * app follows a link, never from a selection: a Stage tab, Back, a reload and a
  * project change alter the selection too, and would take away the chosen tab.
+ * An issue link in the address bar goes through `followIssueLink`, once a visit.
  */
 
 import { create } from 'zustand';
+import { isLinkFollowed, markLinkFollowed } from './deckHistory';
 
 export type LeftList = 'conversations' | 'issues';
 
@@ -30,8 +32,8 @@ interface SavedLists {
 export interface LeftListsState extends SavedLists {
   /** A list to open in the first project that is selected; a `/conv/<id>` link names none. Never saved. */
   pendingReveal: LeftList | null;
-  /** A link opened an issue whose row is not in view yet. Never saved. */
-  revealIssueRow: boolean;
+  /** The issue a link opened, while its row is not in view yet. Never saved. */
+  pendingIssueRow: string | null;
 }
 
 export const LEFT_LISTS_KEY = 'overdeck.ui.leftLists';
@@ -92,7 +94,7 @@ function readSaved(defaults: ProjectLists): SavedLists {
 
 let defaults = readDefaults();
 
-const initial = (): LeftListsState => ({ ...readSaved(defaults), pendingReveal: null, revealIssueRow: false });
+const initial = (): LeftListsState => ({ ...readSaved(defaults), pendingReveal: null, pendingIssueRow: null });
 
 export const useLeftLists = create<LeftListsState>(initial);
 
@@ -141,15 +143,22 @@ export function toggleListFolded(list: LeftList): void {
   useLeftLists.setState((state) => ({ folded: { ...state.folded, [list]: !state.folded[list] } }));
 }
 
-/** A link opened a conversation or an issue: show the list that holds it. */
-export function revealLeftList(deckKey: string | null, list: LeftList): void {
+/** A link opened a conversation or an issue (`issueId`): show the list that holds it. */
+export function revealLeftList(deckKey: string | null, list: LeftList, issueId: string | null = null): void {
   const { folded } = useLeftLists.getState();
   useLeftLists.setState({
     pendingReveal: deckKey === null ? list : null,
     ...(folded[list] ? { folded: { ...folded, [list]: false } } : {}),
-    ...(list === 'issues' ? { revealIssueRow: true } : {}),
+    pendingIssueRow: issueId,
   });
   if (deckKey !== null) chooseLeftList(deckKey, list);
+}
+
+/** The address bar holds an issue link: show the issue, unless this visit has done so before a reload or Back. */
+export function followIssueLink(deckKey: string, issueId: string): void {
+  if (isLinkFollowed()) return;
+  revealLeftList(deckKey, 'issues', issueId);
+  markLinkFollowed();
 }
 
 /** Tests: read the storage again, as a reload does. */
