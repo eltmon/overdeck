@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7694",
   "created": "2026-12-27T23:45:51.172Z",
-  "updated": "2026-12-27T23:47:18.726Z",
+  "updated": "2026-12-27T23:47:19.963Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
         "kind": "result",
         "text": "Filed #7695 (orphaned install record with token), #7696 (limits applied only at the next event), #7697 (Linear install in reconnect keeps names), #7698 (24 hours promise). No duplicates found. Comments: PAN-7675 issuecomment-8133534487, PAN-7676 issuecomment-8133534834."
       }
+    },
+    "legal-texts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7694",
+      "claimedAt": "2026-12-27T23:47:19.963Z"
     }
   }
 }
