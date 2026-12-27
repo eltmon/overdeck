@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7480",
   "created": "2026-12-27T00:42:17.194Z",
-  "updated": "2026-12-27T01:16:35.021Z",
+  "updated": "2026-12-27T01:16:35.601Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "issues-pane.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T01:16:35.021Z"
+    },
+    "browser-proof": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7480",
+      "claimedAt": "2026-12-27T01:16:35.600Z"
     }
   }
 }
