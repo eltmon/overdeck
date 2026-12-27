@@ -278,7 +278,7 @@ export async function handleOutsidePr(pr: OutsidePr, deps: HandleOutsidePrDeps):
       return 'refused';
     }
     const started = await deps.startReview(issueId, { note: `Follow-up PR #${pr.number} (${pr.branch}) — starting verification`, source: 'webhook' });
-    if (started.started || started.reason === 'already-running') {
+    if (started.started || started.reason === 'already-running' || started.reason === 'already-covered') {
       // Agents switch away from a branch before they ask for a review, so Overdeck can take it. Not here.
       await (deps.tellConversation ?? defaultTellConversation)(worktreePath, `Overdeck reviews pull request #${pr.number} in ${worktreePath}. Keep that worktree on ${pr.branch} until it is merged. After each push, run \`pan review request ${issueId}\`. Overdeck does not merge it; it is merged on the forge.`)
         .catch((err: unknown) => console.warn(`[follow-up-pr] ${pr.repo}#${pr.number}: could not tell its conversation: ${err instanceof Error ? err.message : String(err)}`));

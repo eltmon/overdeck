@@ -92,6 +92,9 @@ describe('activity labels (FR-5)', () => {
 
   it('activityFrom labels a known type and de-dots an unknown one', () => {
     expect(activityFrom(entry('verification.failed', '2026-11-14T11:00:00.000Z'))).toEqual({ at: '2026-11-14T11:00:00.000Z', label: 'checks failed' });
+    expect(activityFrom({ at: 'x', type: 'review.dispatch-failed', data: { error: 'invalid_request' } })?.label).toBe('review could not start');
+    expect(activityFrom({ at: 'x', type: 'review.dispatch-failed', data: { error: 'fetch failed', noAnswer: true, nextTryAt: new Date(2026, 11, 27, 14, 15).toISOString() } })?.label)
+      .toBe('review waits: GitHub does not answer, next try at about 14:15');
     expect(activityFrom({ at: 'x', type: 'future.thing-new' as PipelineJournalEntryType })?.label).toBe('future thing new');
     expect(activityFrom(null)).toBeNull();
   });

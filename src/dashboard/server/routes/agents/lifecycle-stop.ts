@@ -343,6 +343,8 @@ async function requestReviewInProcess(issueId: string): Promise<ReviewRequestOut
       return { requested: false, noReviewNeeded: true, reason: 'the PR is approved at its current head' };
     case 'tests-requeued':
       return { requested: false, noReviewNeeded: true, reason: 'the PR is approved; its tests were re-queued' };
+    case 'already-covered':
+      return { requested: false, noReviewNeeded: true, reason: 'its commit is being reviewed or has its verdict' };
     case 'circuit-breaker':
       return { requested: false, reason: `the re-review limit is reached (${outcome.autoRequeueCount} requests)` };
     case 'dirty-workspace':

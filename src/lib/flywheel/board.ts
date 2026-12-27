@@ -105,10 +105,17 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'release.accepted': 'release tag accepted',
 };
 
+/** PAN-7593: a review that could not start because the forge did not answer, and when Overdeck tries again; else null. */
+export function reviewWaitsForForge({ type, data }: Pick<PipelineJournalEntry, 'type' | 'data'>): string | null {
+  if (type !== 'review.dispatch-failed' || data?.['noAnswer'] !== true) return null;
+  const at = formatClock(String(data['nextTryAt'] ?? ''));
+  return `review waits: ${/gitlab|\bglab\b/i.test(String(data['error'] ?? '')) ? 'GitLab' : 'GitHub'} does not answer${at ? `, next try at about ${at}` : ', Overdeck tries again'}`;
+}
+
 /** The journal entry as a plain-text activity; an unknown type is de-dotted, never shown raw. */
-export function activityFrom(entry: Pick<PipelineJournalEntry, 'at' | 'type'> | null | undefined): FlywheelActivity | null {
+export function activityFrom(entry: Pick<PipelineJournalEntry, 'at' | 'type' | 'data'> | null | undefined): FlywheelActivity | null {
   if (!entry) return null;
-  const label = (JOURNAL_ACTIVITY_LABELS as Record<string, string | undefined>)[entry.type]
+  const label = reviewWaitsForForge(entry) ?? (JOURNAL_ACTIVITY_LABELS as Record<string, string | undefined>)[entry.type]
     ?? entry.type.replace(/[._-]+/g, ' ').trim();
   return { at: entry.at, label };
 }

@@ -302,7 +302,12 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    the dashboard's starter through the registry in
    [`src/lib/cloister/request-review-pipeline.ts`](../src/lib/cloister/request-review-pipeline.ts),
    never by importing a route, and `requestReviewPipeline.isInFlight` coalesces
-   it with the request `pan done` just made. The webhook path logs and returns
+   it with the request `pan done` just made. An event brings no new commit, so
+   it starts nothing for a commit that is being reviewed, or whose verdict the
+   PR carries ([`covered-commit.ts`](../src/lib/cloister/covered-commit.ts),
+   PAN-7593): a PR that becomes a draft and ready again is not reviewed twice. A
+   review that ended without a recorded verdict does not count, and whoever asks
+   for a review gets one. The webhook path logs and returns
    on every failure — it never throws. When the issue has no pipeline
    workspace (the PR was pushed from a handoff worktree), the webhook adopts
    the PR branch into one through

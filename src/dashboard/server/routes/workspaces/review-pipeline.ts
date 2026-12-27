@@ -65,7 +65,9 @@ import {
 import { settleEarlyReview, startEarlyReview, stopEarlyReview } from '../../../../lib/cloister/early-review.js';
 import { automaticReviewHold } from '../../../../lib/cloister/automatic-review-hold.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
-import { recordReviewPipelineFailure } from '../../../../lib/cloister/review-dispatch-failure.js';
+import { askingForge, recordReviewPipelineFailure } from '../../../../lib/cloister/review-dispatch-failure.js';
+import { commitCoveredBy } from '../../../../lib/cloister/covered-commit.js';
+import { ensureReviewPullRequest, noPullRequestMessage } from './review-pull-request.js';
 import { isDeftPipelineIssue } from '../../../../lib/deft/issue-pipeline.js';
 import { refreshIssuePullRequestStateNow } from '../../services/issue-pr-refresh.js';
 import { jsonResponse } from '../../http-helpers.js';
@@ -217,6 +219,16 @@ export async function startRequestReviewPipeline(
   // PAN-5932: a metadata-only dir is no workspace; adoption or `pan workspace create` stages it.
   if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
 
+  // PAN-7593: neither the event of a pull request nor that of its CI (`ci-test-reverify.ts`) brings a new commit.
+  if (options.source === 'webhook' && !workspaceInfo.isRemote) {
+    const { pr } = await getIssueStateForDecision(canonicalIssueId).catch((): Partial<DerivedIssueState> => ({}));
+    const coveredBy = await commitCoveredBy(canonicalIssueId, workspacePath, pr?.reviewState);
+    if (coveredBy) {
+      console.log(`[request-review] ${canonicalIssueId}: no new review for ${options.note ?? 'a pull request event'}: ${coveredBy === 'verdict' ? 'this commit has its verdict' : 'this commit is being reviewed'}`);
+      return { started: false, reason: 'already-covered' };
+    }
+  }
+
   const notConverging = automaticReviewHold(canonicalIssueId, workspacePath, options.source);
   if (notConverging) return { started: false, reason: 'not-converging', error: notConverging };
 
@@ -264,20 +276,16 @@ export async function startRequestReviewPipeline(
   refreshIssuePullRequestStateNow(canonicalIssueId);
 
   const pushBranch = async (): Promise<void> => {
-    await pushReviewBranch(issueId, workspacePath, workspaceInfo, branchName);
+    await askingForge(() => pushReviewBranch(issueId, workspacePath, workspaceInfo, branchName));
     console.log(`[request-review] Pushed verified branch ${branchName} for ${issueId}`);
   };
   /** Whether a reviewer runs now. `early`: verification still runs, so a refusal only means that review starts after it. */
   const dispatchReview = async (early: boolean): Promise<boolean> => {
-    if (workspaceInfo.externalBranch) {
-      // PAN-7003: nobody ran `pan done` here, so the PR the verdict is posted on may not exist yet.
-      const { createReviewArtifactsForIssue } = await import('../../../../lib/review-artifacts.js');
-      const { artifacts } = await createReviewArtifactsForIssue(issueId, workspacePath);
-      if (!artifacts.some((artifact) => artifact.url)) {
-        throw new Error(`${branchName} has no pull request and Overdeck could not open one, so a verdict would have nowhere to go. Commit work that differs from the target branch, or open the pull request, then run pan review request ${canonicalIssueId}.`);
-      }
+    const { resolveReviewMode, spawnReviewRoleForIssue } = await import('../../../../lib/cloister/review-agent.js');
+    // PAN-7593: nobody has to have run `pan done`. The webhook names a pull request, so it needs no look; mode `none` has no reviewer.
+    if (!workspaceInfo.isRemote && options.source !== 'webhook' && resolveReviewMode(issueId) !== 'none') {
+      await ensureReviewPullRequest(canonicalIssueId, workspacePath, branchName);
     }
-    const { spawnReviewRoleForIssue } = await import('../../../../lib/cloister/review-agent.js');
     const result = await Effect.runPromise(spawnReviewRoleForIssue({
       issueId,
       workspace: workspacePath,
@@ -504,7 +512,7 @@ const postWorkspaceReviewRoute = HttpRouter.add(
 
     // Respond immediately
     // Run pipeline in background
-    (async () => {
+    const run = async (): Promise<void> => {
           try {
             transitionIssueToInReview(issueId, workspacePath).catch((err: unknown) => {
               console.warn(`[review] Could not transition ${issueId} to in_review: ${errorMessage(err)}`);
@@ -521,17 +529,23 @@ const postWorkspaceReviewRoute = HttpRouter.add(
 	            let artifactUrl: string | undefined;
 	            try {
 	              const { createReviewArtifactsForIssue } = await import('../../../../lib/review-artifacts.js');
-	              const artifactResult = await createReviewArtifactsForIssue(issueId, workspacePath);
+	              const artifactResult = await askingForge(() => createReviewArtifactsForIssue(issueId, workspacePath));
 	              const primaryArtifact = artifactResult.mergeSet?.repos.find(repo => !!repo.artifactUrl);
 	              reviewTargetBranch = artifactResult.mergeSet?.repos.find(repo => repo.repoMerge !== 'skipped')?.targetBranch;
 	              if (primaryArtifact?.artifactUrl) {
 	                artifactUrl = primaryArtifact.artifactUrl;
 	                console.log(`[review] Review artifact ready for ${issueId}: ${primaryArtifact.artifactUrl}`);
 	              } else {
-	                console.warn(`[review] No review artifact URL available for ${issueId}`);
+	                throw new Error(noPullRequestMessage(issueId.toUpperCase(), workspaceInfo.externalBranch ?? `feature/${issueLower}`));
 	              }
 	            } catch (artifactErr: unknown) {
-	              console.warn(`[review] Review artifact creation failed for ${issueId}: ${errorMessage(artifactErr)}`);
+	              artifactUrl = derived.pr?.url;
+	              // PAN-7593: without a pull request the verdict has nowhere to go.
+	              if (!artifactUrl) {
+	                completePendingOperation(issueId, `Review pipeline error: ${recordReviewPipelineFailure(issueId, workspacePath, artifactErr)}`);
+	                return;
+	              }
+	              console.warn(`[review] The pull request of ${issueId} could not be updated: ${errorMessage(artifactErr)}`);
 	            }
 
             try {
@@ -623,7 +637,9 @@ const postWorkspaceReviewRoute = HttpRouter.add(
             console.error(`[review] Error starting review:`, error);
             completePendingOperation(issueId, errorMessage(error));
           }
-        })();
+        };
+    // PAN-7593: in the queue, so the webhook for the pull request it opens starts no second run. A person's request never waits for it.
+    if (!requestReviewPipeline.hold(issueId.toUpperCase(), run)) void run();
 
     return jsonResponse({
       success: true,
