@@ -138,9 +138,11 @@ const lastJournaledTestFailureSha = new Map<string, string>();
  * time makes "count this head once" hold.
  */
 const issueQueues = new Map<string, Promise<unknown>>();
+/** `complete` is false when GitHub did not answer one of the lookups, so a failure can be missing. */
+interface FailuresRead { failures: CiFailure[]; complete: boolean }
 /** PAN-7509: what the relays of an issue read while they wait for each other. */
-const factReads = new ReadsAfterEvents<PrFacts>();
-const failureReads = new ReadsAfterEvents<CiFailure[]>();
+const factReads = new ReadsAfterEvents<PrFacts>((facts) => !facts.error);
+const failureReads = new ReadsAfterEvents<FailuresRead>((read) => read.complete);
 
 /** Run `fn` after every earlier relay for `issueId` has settled. */
 async function withIssueQueue<T>(issueId: string, fn: () => Promise<T>): Promise<T> {
@@ -513,12 +515,16 @@ interface GhRunListItem {
   conclusion: string;
 }
 
-async function listFailingRuns(
+const listFailingRuns = async (owner: string, repo: string, branch: string): Promise<GhRunListItem[]> => (
+  (await readFailingRuns(owner, repo, branch)) ?? []);
+
+/** Null when GitHub did not answer. */
+async function readFailingRuns(
   owner: string,
   repo: string,
   branch: string,
   headSha?: string,
-): Promise<GhRunListItem[]> {
+): Promise<GhRunListItem[] | null> {
   try {
     const { stdout } = await runGh(
       [
@@ -541,7 +547,7 @@ async function listFailingRuns(
       `[ci-failure-feedback] Failed to list failing runs for ${branch}:`,
       err instanceof Error ? err.message : String(err),
     );
-    return [];
+    return null;
   }
 }
 
@@ -592,15 +598,16 @@ async function collectFailures(
   branch: string,
   headSha: string,
   mainFailingNames: Set<string>,
-): Promise<CiFailure[]> {
+): Promise<FailuresRead> {
   // PAN-4534: the head's check runs conclude per job, so a failing shard is
   // visible while its workflow run is still in progress. The workflow-run
   // lookup below stays as the fallback when no check run reports a failure.
   const checkRunFailures = await collectCheckRunFailures(owner, repo, headSha);
   if (checkRunFailures && checkRunFailures.length > 0) {
-    return checkRunFailures.map((failure) => ({ ...failure, inheritedFromMain: mainFailingNames.has(failure.name) }));
+    return { complete: true, failures: checkRunFailures.map((failure) => ({ ...failure, inheritedFromMain: mainFailingNames.has(failure.name) })) };
   }
-  const runs = await listFailingRuns(owner, repo, branch, headSha);
+  const listed = await readFailingRuns(owner, repo, branch, headSha);
+  const runs = listed ?? [];
   const failures: CiFailure[] = [];
   for (const run of runs) {
     const excerpt = await fetchRunFailedLogExcerpt(owner, repo, run.databaseId);
@@ -613,7 +620,7 @@ async function collectFailures(
       inheritedFromMain: mainFailingNames.has(name),
     });
   }
-  return failures;
+  return { failures, complete: checkRunFailures !== null && listed !== null };
 }
 
 /** PAN-4592: what a red Semgrep check asks of the work agent. */
@@ -817,7 +824,8 @@ async function relayCiFailureFeedbackInQueue(
   const mainFailingNames = await failingNamesOnMain(owner, repo);
 
   // Collect the concrete failures for this PR head.
-  const failures = [...await failureReads.read(issueId, opts.headSha, events.failures, () => collectFailures(owner, repo, opts.headRef, opts.headSha, mainFailingNames))];
+  const read = await failureReads.read(issueId, opts.headSha, events.failures, () => collectFailures(owner, repo, opts.headRef, opts.headSha, mainFailingNames));
+  const failures = [...read.failures];
   if (failures.length === 0 && opts.trigger && FAILED_CHECK_RUN_CONCLUSIONS.has(opts.trigger.conclusion.toLowerCase())) {
     const { name, url, jobId } = opts.trigger;
     failures.push({ name, ...(url ? { url } : {}), ...(jobId !== undefined ? { jobId } : {}), excerpt: '', inheritedFromMain: mainFailingNames.has(name) });

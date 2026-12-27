@@ -392,7 +392,8 @@ the PR head is the test gate**:
   commit before it, and their events name the new head (PAN-7509). Relays of one
   head that wait for each other share a read of the pull request and of its
   failures, but only one that began after their event came in
-  (`cloister/reads-after-events.ts`). For a CI-mode project the relay reads
+  (`cloister/reads-after-events.ts`). An answer that only says that the read
+  failed is not shared: the next relay reads for itself. For a CI-mode project the relay reads
   the PR's checks, and when the test job is red on the head the webhook
   reported, it records the failure once per head as a per-run verification
   artifact (`via: 'ci'`), appends

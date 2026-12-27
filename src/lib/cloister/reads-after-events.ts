@@ -7,6 +7,12 @@
 export class ReadsAfterEvents<T> {
   #count = 0;
   readonly #last = new Map<string, { of: string; began: number; answer: Promise<T> }>();
+  readonly #isRead: (answer: T) => boolean;
+
+  /** `isRead` is false for an answer that only says that the read failed. The readers of the relay do not throw then. */
+  constructor(isRead: (answer: T) => boolean) {
+    this.#isRead = isRead;
+  }
 
   /** Call it when the event comes in, before anything is awaited. */
   event(): number {
@@ -19,7 +25,8 @@ export class ReadsAfterEvents<T> {
     const entry = { of, began: ++this.#count, answer: read() };
     this.#last.set(key, entry);
     // A failed read answers nobody else.
-    entry.answer.catch(() => { if (this.#last.get(key) === entry) this.#last.delete(key); });
+    const drop = () => { if (this.#last.get(key) === entry) this.#last.delete(key); };
+    entry.answer.then((answer) => { if (!this.#isRead(answer)) drop(); }, drop);
     return entry.answer;
   }
 
