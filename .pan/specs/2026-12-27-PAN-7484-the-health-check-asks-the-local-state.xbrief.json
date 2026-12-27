@@ -1,0 +1,165 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T01:37:06Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7484: The Deacon reads one pull request live every 120 seconds"
+  },
+  "plan": {
+    "id": "pan-7484",
+    "title": "The Deacon reads one pull request live every 120 seconds",
+    "status": "running",
+    "uid": "14a70f30-7564-484e-95f7-2de3e09df265",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T01:37:06Z",
+    "updated": "2026-12-27T01:37:06Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7484",
+        "label": "PAN-7484",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The Deacon's health check runs every minute. For each idle work, review or test agent it asks whether the issue has a pull request, because such an agent waits and is not stuck. It reads that live from GitHub through a cache of 60 seconds, so every second pass sends 3 requests, all day. Found by the names in the ledger at the start of 20:30:33 on 2026-12-26 (PAN-7476).",
+      "Proposal": "shouldSkipIdlePokeForAgent asks the local GitHub state (locateIssuePr). Without a local state it reads as before.",
+      "NonGoals": "- When an agent is poked, how often and with what text does not change.\n- A project whose code is on GitLab, and a process without a local state, read as before.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "local",
+        "title": "The health check asks the local state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:37:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7484",
+          "files_scope": [
+            "src/lib/cloister/preemption.ts",
+            "src/lib/cloister/__tests__/idle-poke-pull-request.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/idle-poke-pull-request.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "preemption.ts: shouldSkipIdlePokeForAgent uses locateIssuePr. An open pull request, or one that was closed without a merge: the agent is not poked. A merged one, or none: it can be poked. Not known yet: it is not poked, and the next check decides."
+        },
+        "items": [
+          {
+            "id": "local.ac1",
+            "title": "Given an idle work agent whose pull request is open, when the health check runs for an hour, then no request is sent and the agent is not poked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local.ac2",
+            "title": "Given a pull request that merged, or none, when the health check looks, then the agent can be poked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local.ac3",
+            "title": "Given a pull request that was closed without a merge, when the health check looks, then the agent is not poked, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local.ac4",
+            "title": "Given a start whose first pulse has not come, when the health check looks, then the agent is not poked and nothing is asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local.ac5",
+            "title": "Given an issue without a local state, when the health check looks, then it reads as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs name the health check among the readers of the local state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T01:37:06Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7484",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7484.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md, the rules after the table of kept answers. changelog.d/pan-7484.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for who uses the local state, then the health check of idle agents is there with what it does while nothing is known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the changelog entry, when lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "local",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

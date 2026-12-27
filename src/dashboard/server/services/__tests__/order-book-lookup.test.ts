@@ -2,10 +2,15 @@
  * PAN-7396: what an order book with 300 unknown issues costs, counted at the
  * `gh` door with the real issue service, batcher and `lookUpOrderIssues`.
  */
+import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ runGh: vi.fn(), openOne: vi.fn() }));
 
+// Somebody who opens an issue gets it with its body, through the tracker.
+vi.mock('../../../../lib/tracker/factory.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()), createTracker: () => ({ getIssue: (id: string) => { mocks.openOne(id); return Effect.fail(new Error('no answer')); } }),
+}));
 vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
 vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/tracker-utils.js')>()),
@@ -20,11 +25,13 @@ vi.mock('../cache-service.js', () => ({ CacheService: class { getBackoffMs = () 
 import { readKnownPipelineMembership } from '../../../../lib/cloister/issue-state-index.js';
 import { GitHubQuotaPausedError } from '../../../../lib/github-quota/pause-gate.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { keepIssueChanges, noteIssueChanges } from '../../../../lib/issue-changes.js';
 import { lookUpOrderIssues, type OrderIssueBackfillService } from '../../../../lib/orders/resolver.js';
 import { readIssueStatesQuery } from '../../routes/issue-read.js';
 import { IssueDataService } from '../issue-data-service.js';
 import { getSharedIssueService, startSharedIssueService } from '../issue-service-singleton.js';
-import { _resetIssueLookupsForTests, missingIssueFailureKind } from '../issue-title-fallback.js';
+import { _resetIssueLookupsForTests, keepLookedUpIssues, missingIssueFailureKind } from '../issue-title-fallback.js';
 
 const ids = Array.from({ length: 300 }, (_, index) => `${index % 2 ? 'AAA' : 'BBB'}-${index + 1}`);
 const START = Date.UTC(2026, 11, 25, 12, 0);
@@ -163,6 +170,70 @@ describe('order-book lookups (PAN-7396)', () => {
     readIssueStatesQuery('AAA-2');
     await vi.advanceTimersByTimeAsync(1_000);
     expect(mocks.runGh).toHaveBeenCalledTimes(1);
+  });
+
+  describe('over a restart (PAN-7496)', () => {
+    const entries = new Map<string, { value: unknown; at: number }>();
+    const store = { get: (key: string) => (entries.get(key) as never) ?? null, set: (key: string, _: string, value: unknown) => { entries.set(key, { value: structuredClone(value), at: Date.now() }); } };
+    let mark: string;
+    let forget: () => void;
+    /** The gather's answer for both repositories: these issues changed since the last one. */
+    const changed = (issues: Array<{ number: number; state: 'open' | 'closed' }> = [], since = Date.now() - 60 * 60_000) => {
+      for (const repository of ['o/a', 'o/b']) noteIssueChanges(repository, { readAt: Date.now(), since, issues, mark });
+    };
+    const restart = async () => {
+      _resetIssueLookupsForTests();
+      keepIssueChanges(store);
+      mocks.runGh.mockClear();
+      await vi.advanceTimersByTimeAsync(20 * 60_000);
+    };
+
+    beforeEach(async () => {
+      entries.clear();
+      mark = 'm1';
+      keepLookedUpIssues(store);
+      keepIssueChanges(store);
+      forget = setGitHubLocalState({ issuesChangedAt: () => ({ value: mark, confirmedAt: 1, restored: false }), onChange: () => () => undefined } as unknown as GitHubLocalState);
+      endPoll();
+      await vi.advanceTimersByTimeAsync(0);
+      changed();
+      const first = lookUp(ids);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await first;
+      expect(mocks.runGh).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1_000);
+      changed();
+    });
+    afterEach(() => { keepLookedUpIssues(null); keepIssueChanges(null); forget(); });
+    const asked = () => mocks.runGh.mock.calls.flatMap(([args]) => [...(args as string[]).at(-1)!.matchAll(/issue\(number: (\d+)\)/g)].map(([, number]) => Number(number)));
+
+    it('asks for none of 300 issues that did not change', async () => {
+      await restart();
+      void lookUp(ids);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(mocks.runGh).not.toHaveBeenCalled();
+    });
+
+    it('asks for the one that changed while it was down, and for all while the changes are not known', async () => {
+      await restart();
+      mark = 'm2';
+      void lookUp(ids);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(mocks.runGh).toHaveBeenCalledTimes(3);
+
+      await restart();
+      changed([{ number: 7, state: 'closed' }]);
+      void lookUp(ids);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(asked()).toEqual([7]);
+    });
+
+    it('reads one live for a person who opens it', async () => {
+      await restart();
+      void lookUp([ids[0]!], 'foreground');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(mocks.openOne).toHaveBeenCalledWith(ids[0]);
+    });
   });
 
   it('remembers for a day that an issue does not exist', async () => {

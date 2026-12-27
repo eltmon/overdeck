@@ -10,6 +10,7 @@ import { keepFinishedPullRequests } from '../../../lib/overdeck/pr-listing-local
 import { keepMembershipAnswers, type MembershipRepository } from '../../../lib/pipeline-membership-local.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
 import { getIssuePrefix, listProjectsSync } from '../../../lib/projects.js';
+import { keepLookedUpIssues } from './issue-title-fallback.js';
 import { setKeptStarts } from './kept-starts.js';
 import { keepWatchedCi } from './red-main-watch.js';
 
@@ -29,6 +30,7 @@ export function startKeptAnswers(options: { isPeerDashboard: boolean }): void {
   keepWatchedCi(ci);
   keepMissingWorkflows(ci);
   keepMembershipAnswers(new KeptAnswers('membership'), membershipRepositories);
+  keepLookedUpIssues(new KeptAnswers('issues'));
   setKeptStarts(new KeptAnswers('starts'));
   const pullRequests = new KeptAnswers<unknown>('pull-requests');
   keepPullRequestAnswers(pullRequests);
