@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto';
 
 import { NO_OPERATOR_DECISION, nextOperatorDecision, type OperatorDecision } from '@overdeck/contracts';
 
-import { getAgentState } from '../agents/agent-state-read.js';
+import { getAgentState, listAgentStatesAsync } from '../agents/agent-state-read.js';
 import {
   appendPipelineEntry,
   readPipelineJournal,
@@ -56,6 +56,32 @@ export function readOpenOperatorDecision(workspacePath: string): OperatorDecisio
       + `${err instanceof Error ? err.message : String(err)}`,
     );
     return null;
+  }
+}
+
+/**
+ * The open decisions, for `pan ask list`. With an agent: the one in its workspace,
+ * if that agent asked it. Without: one per agent workspace, oldest first.
+ */
+export async function listOpenOperatorDecisions(agentId?: string): Promise<OperatorDecision[]> {
+  try {
+    if (agentId) {
+      const normalizedId = agentId.toLowerCase();
+      const workspace = getAgentState(normalizedId)?.workspace;
+      const decision = workspace ? readOpenOperatorDecision(workspace) : null;
+      return decision?.agentId.toLowerCase() === normalizedId ? [decision] : [];
+    }
+    const workspaces = new Set((await listAgentStatesAsync()).map((state) => state.workspace).filter(Boolean));
+    return [...workspaces]
+      .map((workspace) => readOpenOperatorDecision(workspace))
+      .filter((decision): decision is OperatorDecision => decision !== null)
+      .sort((a, b) => a.askedAt.localeCompare(b.askedAt));
+  } catch (err) {
+    console.warn(
+      `[operator-decision] Could not list the open decisions: `
+      + `${err instanceof Error ? err.message : String(err)}`,
+    );
+    return [];
   }
 }
 
