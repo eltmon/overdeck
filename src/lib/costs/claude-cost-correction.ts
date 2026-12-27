@@ -155,9 +155,12 @@ function attributed(event: CostEvent, row: StoredRow, sourceFile: string | null,
 
 interface Remembered { request: CostEvent; row: StoredRow }
 
+/** A stored event while its sums still grow. */
+type CorrectionEvent = { -readonly [Key in keyof StoredCostEvent]: StoredCostEvent[Key] } & { cacheWrite1h: number; cacheWriteKnown: number };
+
 /** One event per UTC hour and identity: only the cost difference, and the tokens whose duration is now known. */
 function correctionEvents(remembered: Remembered[], path: string, startOffset: number): StoredCostEvent[] {
-  const groups = new Map<string, StoredCostEvent & { cacheWrite1h: number; cacheWriteKnown: number }>();
+  const groups = new Map<string, CorrectionEvent>();
   for (const { request, row } of remembered) {
     if (!(row.cost! > 0)) continue; // stored without a price: priced when read
     const identity = [

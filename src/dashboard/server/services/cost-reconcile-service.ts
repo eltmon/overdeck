@@ -8,7 +8,7 @@
  * transcripts (`claude-cost-correction.ts`). The worker does all of it, for at
  * most 30 seconds in each tick, until no changed transcript is left.
  */
-import { isAgentPane, paneAgentKey } from '@overdeck/contracts';
+import { formatUsd, isAgentPane, paneAgentKey } from '@overdeck/contracts';
 import {
   recordCollectedCostEvents,
   recordOverdeckCostEvents,
@@ -58,7 +58,7 @@ async function correctPastClaudeCosts(): Promise<void> {
     console.log(
       `[cost-reconciler] Claude cost correction: ${done.filesRead} transcript(s) read, ${done.remaining} left, ` +
       `${done.corrected} request(s) corrected, ${done.advisorCalls} advisor call(s) and ${done.missingRequests} missing request(s) added, ` +
-      `$${done.addedUsd.toFixed(2)} added, ${done.errors.length} error(s)`,
+      `${formatUsd(done.addedUsd)} added,${done.errors.length} error(s)`,
     );
     for (const err of done.errors.slice(0, 5)) console.warn(`[cost-reconciler] ${err.path}: ${err.error}`);
   } catch (err) {

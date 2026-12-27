@@ -14,6 +14,7 @@ const FIXTURE = join(import.meta.dirname, 'fixtures/claude/advisor-session.jsonl
 const SESSION = 'b2417796-895f-4b28-a83f-21da860f5d53';
 const SCRIPT_TOTAL = 2.806103;
 const HOUR = 60 * 60 * 1000;
+const NOW = Date.now();
 const original = { HOME: process.env.HOME, OVERDECK_HOME: process.env.OVERDECK_HOME };
 
 let home: string;
@@ -40,7 +41,7 @@ function transcript(session = SESSION, ageMs = 2 * HOUR, relative = `${session}.
   const path = join(home, '.claude', 'projects', '-proj', relative);
   mkdirSync(dirname(path), { recursive: true });
   copyFileSync(FIXTURE, path);
-  const at = (Date.now() - ageMs) / 1000;
+  const at = (NOW - ageMs) / 1000;
   utimesSync(path, at, at);
   return path;
 }
@@ -183,7 +184,7 @@ describe('correctClaudeCosts', () => {
     const read = () => (db.prepare("SELECT path FROM cost_reconcile_file_state WHERE path LIKE 'claude-correction:%'").all() as Array<{ path: string }>).map((row) => row.path);
 
     // Every look at the clock takes 10 seconds.
-    let time = Date.now();
+    let time = NOW;
     const run = () => correctClaudeCosts({ maxMs: 10_000, now: () => (time += 10_000) });
     expect(await run()).toMatchObject({ filesRead: 1, remaining: 2 });
     expect(read()).toEqual([`claude-correction:${newest}`]);
@@ -213,7 +214,7 @@ describe('correctClaudeCosts', () => {
     await run();
     const last = readFileSync(FIXTURE, 'utf8').trim().split('\n').at(-1)!;
     writeFileSync(path, `${readFileSync(path, 'utf8')}${last.replace(/"requestId":"[^"]*"/, '"requestId":"req-later"')}\n`);
-    const at = (Date.now() - 80 * 60_000) / 1000;
+    const at = (NOW - 80 * 60_000) / 1000;
     utimesSync(path, at, at);
     expect(await run()).toMatchObject({ filesRead: 1, corrected: 0, missingRequests: 1, advisorCalls: 0 });
     expect(databaseTotal()).toBeGreaterThan(SCRIPT_TOTAL + 0.04);
