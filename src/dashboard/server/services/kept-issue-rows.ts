@@ -9,7 +9,9 @@
  * Versions before PAN-7559 kept each list as one entry of `api_cache`, and all
  * rows once more under `issues`. Where such an entry exists, an older version
  * ran last, and the saved cursors follow it: it wins over the rows, and the
- * next save replaces it.
+ * next save replaces it. The poll times of such a version go in the same step:
+ * with them, but without lists, it would show a repository without issues and
+ * read it only after its next change.
  */
 import type { SqliteDatabase, SqliteStatement } from '../../../lib/database/driver.js';
 import type { IssueRow } from './github-issue-changes.js';
@@ -33,6 +35,8 @@ type KeptLists = Partial<Record<IssueListState, KeptIssueList>>;
 // Open first: an issue that moved between the lists then ends in the right one.
 const STATES = ['open', 'closed'] as const;
 const COMBINED_KEY = 'issues';
+/** The poll times as versions before PAN-7559 keep them. */
+export const OLD_POLLS_KEY = 'issue-polls';
 const oldKeyOf = (repository: string, state: IssueListState): string => `github:${state}:${repository}`;
 const idOf = (row: KeptIssue): string => row.id ?? row.identifier;
 
@@ -42,7 +46,7 @@ export class KeptIssueRows {
   readonly #known = new Map<string, KeptLists>();
   /** Repositories whose lists came from an older version, and are not in the tables yet. */
   readonly #old = new Set<string>();
-  #combinedGone = false;
+  #oldEntriesGone = false;
 
   /** `db` has the table `api_cache`. */
   constructor(db: SqliteDatabase) {
@@ -113,17 +117,17 @@ export class KeptIssueRows {
         putList.run(repository, state, list.etag ?? null, list.lastFetchedAt);
         next[state] = list;
       }
-      if (fromOldVersion) for (const state of STATES) deleteOldEntry.run(oldKeyOf(repository, state));
+      if (fromOldVersion) for (const key of [...STATES.map((state) => oldKeyOf(repository, state)), OLD_POLLS_KEY]) deleteOldEntry.run(key);
     })();
     this.#known.set(repository, next);
     this.#old.delete(repository);
   }
 
-  /** Remove the list of all rows that older versions kept, once each of these repositories has its own lists. */
-  dropCombinedList(repositories: readonly string[]): void {
-    if (this.#combinedGone || !repositories.every((repository) => STATES.every((state) => this.list(repository, state)))) return;
-    this.#statements.deleteOldEntry.run(COMBINED_KEY);
-    this.#combinedGone = true;
+  /** Remove the list of all rows and the poll times that older versions kept, once each of these repositories has its own lists. */
+  dropOldEntries(repositories: readonly string[]): void {
+    if (this.#oldEntriesGone || !repositories.every((repository) => STATES.every((state) => this.list(repository, state)))) return;
+    for (const key of [COMBINED_KEY, OLD_POLLS_KEY]) this.#statements.deleteOldEntry.run(key);
+    this.#oldEntriesGone = true;
   }
 
   /** The kept rows of every repository. */

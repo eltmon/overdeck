@@ -83,6 +83,7 @@ describe('KeptIssueRows (PAN-7559)', () => {
     putOldEntry(db, 'github:open:o/a', [row(2)], 'old-etag', '2026-12-05T00:00:00.000Z');
     putOldEntry(db, 'github:closed:o/a', [row(1, '2026-12-04T00:00:00Z')], undefined, '2026-12-05T00:00:00.000Z');
     putOldEntry(db, 'issue-cursors', {});
+    putOldEntry(db, 'issue-polls', {}); // left behind, an older version would take the missing lists for up to date
 
     const store = new KeptIssueRows(db);
     expect(store.list(REPO, 'open')).toEqual({ data: [row(2)], etag: 'old-etag', lastFetchedAt: '2026-12-05T00:00:00.000Z' });
@@ -96,14 +97,15 @@ describe('KeptIssueRows (PAN-7559)', () => {
     expect(after.list(REPO, 'closed')).toMatchObject({ data: [row(1, '2026-12-04T00:00:00Z')], lastFetchedAt: '2026-12-05T00:00:00.000Z' });
   });
 
-  it('drops the combined list once every repository has both lists', () => {
+  it('drops the combined list and the old poll times once every repository has both lists', () => {
+    putOldEntry(db, 'issue-polls', {});
     putOldEntry(db, 'issues', [row(1), { ...row(5), sourceRepo: 'o/b' }]);
     const store = new KeptIssueRows(db);
     store.save(REPO, { open: { rows: [row(1)] }, closed: { rows: [] } });
-    store.dropCombinedList([REPO, 'o/b']);
-    expect(entries()).toEqual(['issues']);
+    store.dropOldEntries([REPO, 'o/b']);
+    expect(entries()).toEqual(['issue-polls', 'issues']);
     store.save('o/b', { open: { rows: [] }, closed: { rows: [] } });
-    store.dropCombinedList([REPO, 'o/b']);
+    store.dropOldEntries([REPO, 'o/b']);
     expect(entries()).toEqual([]);
   });
 

@@ -279,7 +279,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
       state.tell('o/a', START + MINUTE);
       await vi.advanceTimersByTimeAsync(5 * MINUTE);
       expect(cache.db.prepare('SELECT id FROM writes').all()).toEqual([{ id: 'github-o-a-3' }]);
-      expect(new Set(set.mock.calls.filter(([tracker]) => tracker === 'github').map(([, key]) => key))).toEqual(new Set(['issue-polls', 'issue-cursors']));
+      expect(new Set(set.mock.calls.filter(([tracker]) => tracker === 'github').map(([, key]) => key))).toEqual(new Set(['issue-list-polls', 'issue-cursors']));
     });
 
     it('shows the issues an older version saved without a request, and asks only for what changed (PAN-7559)', async () => {
@@ -292,6 +292,9 @@ describe('IssueDataService polling (PAN-7396)', () => {
       cache.issueRows.clear();
       for (const { key, list } of lists) putOldEntry(cache.db, key, list.data, list.etag, list.lastFetchedAt);
       putOldEntry(cache.db, 'issues', lists.flatMap(({ list }) => list.data));
+      // Its poll times are newer than those this version left there.
+      cache.set('github', 'issue-polls', cache.getStale('github', 'issue-list-polls')!.data);
+      cache.set('github', 'issue-list-polls', { 'o/a': { polledAt: START - 48 * HOUR, changedAt: null }, 'o/b': { polledAt: START - 48 * HOUR, changedAt: null } });
 
       github.requests = [];
       const second = await start();

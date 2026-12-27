@@ -43,6 +43,7 @@ import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollInterva
 import { KeptPolls, type KeptTracker } from './kept-polls.js';
 import { IssueCursors, mergeIssueChanges, type KnownIssues } from './github-issue-changes.js';
 import { gitHubIssueRow } from './github-issue-row.js';
+import { OLD_POLLS_KEY } from './kept-issue-rows.js';
 import { onOlderPullRequests } from '../../../lib/overdeck/pr-listing-local.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { GitHubIssueSchedule, MIN_REPOSITORY_GAP_MS, type ForceRead } from './github-issue-schedule.js';
@@ -119,7 +120,7 @@ function issuesChanged(newIssues: any[], oldIssues: any[]): boolean {
   return newMax !== oldMax;
 }
 
-const GITHUB_POLLS_KEY = 'issue-polls';
+const GITHUB_POLLS_KEY = 'issue-list-polls';
 const GITHUB_CURSORS_KEY = 'issue-cursors';
 
 const issuePrefixOf = (repo: string, prefix?: string): string => prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
@@ -807,7 +808,7 @@ export class IssueDataService {
       return withIssuePrefix(rows, issuePrefixOf(repo, prefix));
     });
     this.githubSchedule.restore(readAt);
-    this.githubSchedule.restore(this.cache.getStale('github', GITHUB_POLLS_KEY)?.data);
+    this.githubSchedule.restore((this.cache.getStale('github', OLD_POLLS_KEY) ?? this.cache.getStale('github', GITHUB_POLLS_KEY))?.data);
     this.issueCursors.restore(this.cache.getStale('github', GITHUB_CURSORS_KEY)?.data);
     state.lastFetchedAt = this.gitHubIssuesAsOf() ?? state.lastFetchedAt;
   }
@@ -1188,7 +1189,7 @@ export class IssueDataService {
     this.cache.set('github', GITHUB_POLLS_KEY, this.githubSchedule.save());
     this.cache.set('github', GITHUB_CURSORS_KEY, this.issueCursors.save());
 
-    this.cache.issueRows.dropCombinedList([...repos.keys()]);
+    this.cache.issueRows.dropOldEntries([...repos.keys()]);
 
     if (changed) {
       console.log(`[IssueDataService] GitHub: ${state.lastFetchedIssues.length} issues (changed)`);
