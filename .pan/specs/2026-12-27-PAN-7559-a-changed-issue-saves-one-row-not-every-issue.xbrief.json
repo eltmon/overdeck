@@ -1,0 +1,134 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T09:35:01Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7559: a changed issue saves one row, not every issue",
+    "updated": "2026-12-27T09:35:02.901Z"
+  },
+  "plan": {
+    "id": "pan-7559",
+    "title": "A changed issue saves one row, not every issue",
+    "status": "proposed",
+    "uid": "a01de85e-27eb-4a45-ae8f-f3935b3776a9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T09:35:01Z",
+    "updated": "2026-12-27T09:35:02.901Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7559",
+        "label": "PAN-7559",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7176",
+        "label": "PAN-7176",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "When one GitHub issue changes, the dashboard server writes every saved issue again, 7.9 MB, in one go. That is most of a block of about 117 ms.",
+      "Proposal": "Keep one row per issue in cache.db, write only rows that changed, and stop saving the combined list.",
+      "NonGoals": "- No change to what is asked of GitHub, or how often\n- No change to the update sent to the pages\n- No change to how Linear, Rally and Jira issues are saved\n- No feature flag or setting"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "issue-rows",
+        "title": "Keep GitHub issues one row each and write only changed rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T09:35:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7559",
+          "files_scope": [
+            "src/dashboard/server/services/kept-issue-rows.ts",
+            "src/dashboard/server/services/cache-service.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/cli/commands/doctor.ts",
+            "src/dashboard/server/services/__tests__/kept-issue-rows.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-quota.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts",
+            "docs/ARCHITECTURE-CACHING.md",
+            "changelog.d/pan-7559.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/kept-issue-rows.test.ts src/dashboard/server/services/__tests__/issue-data-service.test.ts src/dashboard/server/services/__tests__/issue-data-service-quota.test.ts src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts src/dashboard/server/services/__tests__/cache-service.test.ts"
+          ],
+          "expected_outputs": [
+            "the five test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Add kept-issue-rows.ts with the tables issue_rows and issue_lists. Use it from CacheService, for loading and saving in issue-data-service.ts, and in doctor.ts. Stop writing the combined list. Take over the entries of older versions."
+        },
+        "items": [
+          {
+            "id": "issue-rows.ac1",
+            "title": "Given 1,000 kept issues, when a refresh finds one changed issue, then a test shows one issue row written and no list written as a whole",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-rows.ac2",
+            "title": "Given a closed, a reopened, a new, an expired and a deleted issue, when the service refreshes and restarts, then tests show the same issues in the same state after the restart, and ETags, read times and cursors still in use",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-rows.ac3",
+            "title": "Given entries of an older version, also newer than kept rows, when the service starts, then tests show their issues without a request, and after the first save only the rows are left",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-rows.ac4",
+            "title": "Given kept GitHub issues, when the tracker is dropped, then a test shows no row left; and a test shows the closed issues of the kept rows in the doctor's reader",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-rows.ac5",
+            "title": "Given the new storage, when the docs and the changelog are read, then docs/ARCHITECTURE-CACHING.md names both tables and what a refresh writes, and changelog.d/pan-7559.md exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7559-a-changed-issue-saves-one-row-not-every-issue.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
