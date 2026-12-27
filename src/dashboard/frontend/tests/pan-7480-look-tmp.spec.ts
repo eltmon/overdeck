@@ -1,0 +1,88 @@
+import { expect, test, type Page } from '@playwright/test';
+import { startLookDashboard } from './fixtures/theme-pages.js';
+import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { threadRows, THREAD_PROJECT } from './fixtures/conversation-thread-rows.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
+
+const OUT = process.env.LOOK_OUT!;
+let dashboard: IsolatedDashboard;
+test.describe.configure({ mode: 'parallel' });
+test.beforeAll(async () => { dashboard = await startLookDashboard('blueprint'); });
+test.afterAll(async () => { await dashboard?.stop(); });
+const win = (id: string, usedPercent: number) => ({ id, kind: id, label: id, shortLabel: id === 'session' ? '5h' : 'Wk', usedPercent, resetsAt: new Date(Date.now() + 9e6).toISOString(), windowMinutes: 300, modelScope: null, limitReached: false });
+const prov = (id: string, name: string, p: number) => ({ id, name, plan: null, planLong: null, manageUsageUrl: '', activeAccountKey: `${id}:native`, preferredAccountKey: null, accounts: [{ key: `${id}:native`, provider: id, label: name, email: null, isNative: true, plan: null, status: 'ok', error: null, stale: false, source: 'oauth', checkedAt: new Date().toISOString(), lastGoodAt: new Date().toISOString(), windows: [win('session', p), win('weekly', 20)], credits: null, breakdown: [], routingRank: null, resetCredits: null, needsSignIn: false }] });
+async function open(page: Page, route: string, local: Record<string, string> = {}, planUsage = true) {
+  const now = new Date().toISOString();
+  const issues = [1, 2, 3].map((n) => ({ id: `DEMO-${n}`, identifier: `DEMO-${n}`, title: `Issue ${n} with a rather long title that does not fit`, labels: [], priority: 2, state: 'in_progress', status: 'In Progress', source: 'github', url: '', createdAt: now, updatedAt: now }));
+  const data = { sequence: 1, timestamp: now, agents: [], specialists: [], backendPanes: [], derivedIssueStates: issues.map((i) => ({ issueId: i.id, state: 'working' })), issues, ...(planUsage ? { planUsage: { generatedAt: now, refreshMinutes: 5, claudePolling: true, providers: [prov('claude', 'Claude', 42), prov('codex', 'Codex', 93), prov('kimi', 'Kimi Code', 12)] } } : {}) };
+  await page.addInitScript((v) => { for (const [k, x] of Object.entries(v)) if (localStorage.getItem(k) === null) localStorage.setItem(k, x as string); }, { 'pan-snapshot-cache-v1': JSON.stringify({ data, timestamp: now, issuesStripped: false }), 'overdeck.ui.theme': 'light', 'overdeck.ui.leftColumnConversationOrigin': 'all', 'overdeck:bots-hint-seen': '1', ...local });
+  await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  await pollStatusRoutes(page);
+  await page.route('**/api/sync-status', (r) => r.fulfill({ json: { needed: false, banner: false } }));
+  await page.route('**/api/registered-projects', (r) => r.fulfill({ json: [THREAD_PROJECT] }));
+  await page.route('**/api/issues/resource-allocated*', (r) => r.fulfill({ json: issues.map((i) => ({ issueId: i.id, title: i.title, projectName: 'Alpha', branch: 'b', status: 'running', stateLabel: 'In Progress', state: 'working', agentStatus: null, hasPlanning: false, hasPrd: false, hasState: false, isShadow: false, sessions: [] })) }));
+  await page.route('**/api/pipeline/membership*', (r) => r.fulfill({ json: { status: 'ok' } }));
+  await page.route('**/api/conversations', (r) => r.fulfill({ json: threadRows() }));
+  await page.route('**/api/conversations/pending-input', (r) => r.fulfill({ json: [] }));
+  await page.goto(`${dashboard.baseUrl}${route}`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('left-column')).toBeAttached({ timeout: 30_000 });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(700);
+}
+const shot = (page: Page, name: string, w = 760, h = 900) => page.screenshot({ path: `${OUT}/${name}.png`, clip: { x: 0, y: 0, width: w, height: h } });
+
+test('wide', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, '/command-deck/Alpha');
+  await shot(page, '1-narrow');
+  await page.getByTestId('sidebar-work').hover();
+  await page.waitForTimeout(500);
+  await shot(page, '2-tooltip');
+  await page.getByTestId('left-nav-more').click();
+  await shot(page, '3-more-popup');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('left-menu-help').click();
+  await shot(page, '4-help');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('project-switcher').click();
+  await shot(page, '5-switcher');
+  await page.getByTestId('project-switcher-rename').click();
+  await shot(page, '5b-rename');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('left-column-lists').getByTestId('new-conversation-caret').click();
+  await shot(page, '6-new-menu');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('left-menu-toggle').click();
+  await shot(page, '7-open');
+  await page.getByTestId('left-nav-more').click();
+  await shot(page, '8-open-more');
+  await page.keyboard.press('[');
+  await page.waitForTimeout(200);
+  await shot(page, '9-folded-open');
+  await page.getByTestId('left-menu-toggle').click();
+  await page.mouse.move(700, 500);
+  await page.waitForTimeout(300);
+  await shot(page, '10-folded-narrow');
+});
+test('variants', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 620 });
+  await open(page, '/command-deck/__all-projects__', { 'overdeck.ui.leftColumnWidth': '200', 'overdeck.ui.lastProjectKey': 'Alpha', 'overdeck.ui.theme': 'dark' });
+  await page.evaluate(() => localStorage.removeItem('overdeck:bots-hint-seen'));
+  await page.evaluate(() => window.dispatchEvent(new Event('overdeck:bots-hint-seen')));
+  await page.waitForTimeout(400);
+  await shot(page, '11-200px-dark-hint', 760, 620);
+});
+test('empty usage and drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 899, height: 700 });
+  await open(page, '/command-deck/Alpha', {}, true);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('overdeck:open-left-column')));
+  await page.waitForTimeout(300);
+  await shot(page, '12-drawer', 899, 700);
+  await page.getByTestId('left-menu-toggle').click();
+  await shot(page, '13-drawer-names', 899, 700);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('left-menu')).toHaveCSS('width', '52px');
+  await expect(page.getByTestId('left-column')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('left-column')).toBeHidden();
+});
