@@ -1,0 +1,314 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T15:37:32Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7611: the close-out finds a ticket that GitHub closed with a merge",
+    "updated": "2026-12-27T15:37:34.010Z"
+  },
+  "plan": {
+    "id": "pan-7611",
+    "title": "The close-out also finds a ticket that GitHub closed with a merge",
+    "status": "proposed",
+    "uid": "d5adfecb-f691-4bdb-8ddf-f9741fa06a4a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T15:37:32Z",
+    "updated": "2026-12-27T15:37:34.010Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7611",
+        "label": "PAN-7611",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "close-out",
+      "deacon"
+    ],
+    "narratives": {
+      "Problem": "A ticket that GitHub closed with a merge, and that nobody reopened, is never checked, and gets no record and no closed-out label.",
+      "Proposal": "The listing also asks for closed tickets whose last close was a merged pull request. The patrol checks them as strictly as open ones and writes only the record and the labels.",
+      "NonGoals": "- Never reopen a ticket\n- Nothing for a ticket that a person or a command closed\n- No change to pan close\n- No change to the step after a merge (#7618)\n- Tickets that span projects stay as today"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "find-closed",
+        "title": "List tickets that a merge closed, in the same question",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T15:37:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7611",
+          "files_scope": [
+            "src/lib/cloister/verifying-on-main-listing.ts",
+            "src/lib/cloister/closed-by-reference.ts",
+            "src/lib/cloister/__tests__/verifying-on-main-listing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/verifying-on-main-listing.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Ask for the closed tickets of the last 7 days beside the open ones, keep only those whose last close was a merged pull request, and do not reuse a list of an older build."
+        },
+        "items": [
+          {
+            "id": "find-closed.ac1",
+            "title": "Given a ticket closed by a merged pull request, also one of another ticket, when the listing runs, then tests show it as a candidate with that pull request, in one request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-closed.ac2",
+            "title": "Given a ticket closed by hand, by a commit or more than 7 days ago, when the listing runs, then tests show that it is no candidate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-closed.ac3",
+            "title": "Given a list kept by an older build, when the first pass runs, then tests show that the repository is asked again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "close-out-closed",
+        "title": "Check a closed ticket as strictly as an open one, and write only its record and labels",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T15:37:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7611",
+          "files_scope": [
+            "src/lib/lifecycle/close-out-facts.ts",
+            "src/lib/lifecycle/close-out-gate.ts",
+            "src/lib/lifecycle/close-issue.ts",
+            "src/lib/lifecycle/workflows.ts",
+            "src/lib/lifecycle/__tests__/close-out-facts.test.ts",
+            "src/lib/lifecycle/__tests__/close-out-closed-ticket.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/close-out-facts.test.ts src/lib/lifecycle/__tests__/close-out-closed-ticket.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Read the closer in the facts, judge as open for the automatic close-out, and write the comment on the closed ticket."
+        },
+        "items": [
+          {
+            "id": "close-out-closed.ac1",
+            "title": "Given a closed ticket without a review verdict, when the automatic close-out judges it, then tests show a miss, and a skip for pan close as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-closed.ac2",
+            "title": "Given a closed ticket whose checks pass, when it is closed out, then tests show a write with the comment and the labels and without a reopen or a close",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-closed.ac3",
+            "title": "Given facts of a ticket that a person closed last, when they are read, then tests show no closing pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "patrol-closed",
+        "title": "Let the patrol close out a closed ticket, and tell a person only when one can act",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T15:37:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7611",
+          "files_scope": [
+            "src/lib/cloister/auto-close-out-patrol.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/kept-answers.ts",
+            "src/lib/cloister/__tests__/auto-close-out-closed.test.ts",
+            "src/lib/cloister/__tests__/auto-close-out-patrol.test.ts",
+            "src/lib/cloister/__tests__/close-out-kept.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/auto-close-out-closed.test.ts src/lib/cloister/__tests__/auto-close-out-patrol.test.ts src/lib/cloister/__tests__/close-out-kept.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Take closed candidates through the pass, count the delay from the last merge, look again who closed it, and keep one entry that ends by itself."
+        },
+        "items": [
+          {
+            "id": "patrol-closed.ac1",
+            "title": "Given a closed candidate whose last merge is live, when 60 minutes passed since that merge, also over a restart, then tests show one close-out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-closed.ac2",
+            "title": "Given a ticket that a person closed again after the listing, when it is due, then tests show no close-out and no entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-closed.ac3",
+            "title": "Given a missed check, when the close-out stops, then tests show one entry in Needs you that names the pull request, the check and what to do",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-closed.ac4",
+            "title": "Given a hold that needs no person, when the patrol looks, then tests show an entry outside Needs you",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-closed.ac5",
+            "title": "Given such an entry, when the ticket is reopened, closed out, parked or closed more than 7 days ago, then tests show that it ends, and that it stays while GitHub has not answered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Say in the docs which closed tickets the close-out finds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T15:37:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7611",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7611.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Update the close-out settings, the kept lists and the changelog."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the merge workflow page, when it is read, then it names which closed tickets are found, which are left alone and when the entry ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given lint:changed, when it runs on the branch, then it exits with 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "find-closed",
+        "to": "patrol-closed",
+        "type": "blocks"
+      },
+      {
+        "from": "close-out-closed",
+        "to": "patrol-closed",
+        "type": "blocks"
+      },
+      {
+        "from": "patrol-closed",
+        "to": "docs",
+        "type": "informs"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7611-the-close-out-also-finds-a-ticket-that-github-closed-with-a-merge.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

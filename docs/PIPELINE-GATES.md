@@ -5198,6 +5198,10 @@ running is skipped and logged, never stacked.
       `planned`, `in-progress` or `in-review`, or a workspace. All steps
       below apply. The delay counts from the merge, and the close comment
       names the pull request.
+      The first question also brings the labelled issues that a merge closed
+      in the last 7 days (PAN-7611). They are judged like open ones and never
+      reopened; one that a person closed is left alone. See "An issue that a
+      merge closed" in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md).
     - **Requests.** For an issue with one repository on GitHub, one live
       question serves the holds, the merge and the labels read again, and the
       gate. A last look comes right before the clean-up and reads the labels
