@@ -347,7 +347,7 @@ export async function buildAgentQuestionsResult(id: string): Promise<{ status: n
     const { selected, checked } = await selectAgentTranscript(id, await agentWorkspaceFor(id));
     if (!selected) return missingTranscript(id, checked);
     const { path, kind } = selected;
-    const source = { path, session: id, isHandoff: false };
+    const source = { path, session: id, isHandoff: false, seenIn: null };
     if (kind === 'claude') return { status: 200, body: { ...await readClaudeQuestions(source), tracksSeen: false } };
     const conversation = await buildAgentConversationResult(id);
     if (conversation.status !== 200) return conversation;

@@ -4,6 +4,8 @@
 export const ANSWERS_BASELINE_SETTING = 'conversations.answers_baseline_at';
 
 /**
+ * `conversation_seen_answers` has the answers that the operator has seen (`conversation-seen-answers.ts`).
+ *
  * Idempotent, and the order matters: the correction runs only while the baseline is missing.
  *
  * Agents that cleared `OVERDECK_AGENT_ID` were recorded as the operator. Each of their `pan tell`
@@ -18,4 +20,5 @@ export const CONVERSATION_QUESTIONS_TOP_UPS: readonly string[] = [
       AND (\`preview\` GLOB '*[0-9][0-9][0-9][0-9]*' OR \`preview\` GLOB '*#[0-9]*')
       AND instr(\`preview\`, '?') = 0`,
   `INSERT OR IGNORE INTO \`app_settings\` (\`key\`, \`value\`, \`updated_at\`) VALUES ('${ANSWERS_BASELINE_SETTING}', CAST(CAST(strftime('%s','now') AS INTEGER) * 1000 AS TEXT), CAST(strftime('%s','now') AS INTEGER) * 1000)`,
+  'CREATE TABLE IF NOT EXISTS `conversation_seen_answers` (`conversation_id` text NOT NULL, `message_id` text NOT NULL, `seen_at` integer NOT NULL, PRIMARY KEY(`conversation_id`, `message_id`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)',
 ];

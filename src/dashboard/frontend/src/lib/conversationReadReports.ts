@@ -19,6 +19,7 @@ interface ReadStateRow {
   name: string;
   unread?: boolean;
   markedUnread?: boolean;
+  newAnswerCount?: number;
 }
 
 type ViewedCounts = Readonly<Record<string, number>>;
@@ -53,7 +54,7 @@ const LIST_KEYS: readonly QueryKey[] = [['conversations'], ['mobile-conversation
 /** One conversation under a key that can be an id, so its data tells which one it is. */
 const SINGLE_KEYS: readonly QueryKey[] = [['mobile-conversation'], ['popout-conversation']];
 
-type ReadFields = { unread: boolean; markedUnread: boolean };
+type ReadFields = { unread: boolean; markedUnread: boolean; newAnswerCount?: number };
 
 /**
  * Put `fields` on every cached copy of the conversation. A read that is running
@@ -70,8 +71,9 @@ function patchReadState(queryClient: QueryClient, name: string, fields: (row: Re
   };
   const patchRow = (row: ReadStateRow): ReadStateRow => {
     if (row.name !== name) return row;
-    const { unread, markedUnread } = fields(row);
-    return Boolean(row.unread) === unread && Boolean(row.markedUnread) === markedUnread ? row : { ...row, unread, markedUnread };
+    const { unread, markedUnread, newAnswerCount = row.newAnswerCount } = fields(row);
+    const same = Boolean(row.unread) === unread && Boolean(row.markedUnread) === markedUnread && (row.newAnswerCount ?? 0) === (newAnswerCount ?? 0);
+    return same ? row : { ...row, unread, markedUnread, ...(newAnswerCount === undefined ? {} : { newAnswerCount }) };
   };
   for (const queryKey of LIST_KEYS) {
     patch(queryKey, (data) => {
@@ -103,13 +105,16 @@ export class ReadReportError extends Error {
 /**
  * Report to the server. The cached rows show the expected result at once and
  * the answer after that. `keepalive`: the report on leaving outlives the page.
+ *
+ * PAN-7670: `answers` are the message ids of the answers that were on screen, or `all` with Mark as read.
  */
-export async function sendReadAction(queryClient: QueryClient, name: string, action: ReadAction): Promise<void> {
-  patchReadState(queryClient, name, expectedFields(action));
+export async function sendReadAction(queryClient: QueryClient, name: string, action: ReadAction, answers?: readonly string[] | 'all'): Promise<void> {
+  const expected = expectedFields(action);
+  patchReadState(queryClient, name, answers === 'all' ? (row) => ({ ...expected(row), newAnswerCount: 0 }) : expected);
   const res = await fetchWithTimeout(`/api/conversations/${encodeURIComponent(name)}/read-state`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, answers }),
     keepalive: true,
   });
   const body = await res.json().catch(() => null) as (Partial<ReadFields> & { error?: string }) | null;

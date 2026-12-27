@@ -8,6 +8,7 @@ import { newestTurnEndSince } from '../../../../lib/agents/transcript-turn-end.j
 import { matchQuestions, type ConversationFact } from '../../../../lib/overdeck/conversation-questions/match.js';
 import { readAnswer } from '../../../../lib/overdeck/conversation-questions/text.js';
 import { canBeUnread } from '../../../../lib/overdeck/conversation-read-state.js';
+import { newAnswerRule } from '../../../../lib/overdeck/conversation-seen-answers.js';
 import { getCachedMessages, isClaudeSessionFile, resolveSessionFile } from '../../../../lib/overdeck/conversation-reads.js';
 import type { getConversationByName } from '../../../../lib/overdeck/conversations.js';
 import { withMessageKinds } from '../../../../lib/overdeck/message-kinds.js';
@@ -47,25 +48,28 @@ async function factsOfMessages(messages: readonly ChatMessage[], isOver: (last: 
 /** The questions in the parsed messages of a harness without a stored index. */
 export async function questionsOfMessages(
   parsed: readonly ChatMessage[],
-  source: { path: string; transcriptKind: HarnessTranscriptKind; session: string; isHandoff: boolean },
+  source: { path: string; transcriptKind: HarnessTranscriptKind; session: string; isHandoff: boolean; seenIn: string | null },
 ): Promise<QuestionsJobResult> {
   const handoffMessageId = source.isHandoff ? parsed.find((message) => message.role === 'user')?.id : undefined;
   const messages = withMessageKinds(source.session, parsed, handoffMessageId === undefined ? {} : { handoffMessageId });
   const facts = await factsOfMessages(messages, async (last) =>
     await newestTurnEndSince(source.path, source.transcriptKind, Date.parse(last.createdAt) - 1) !== null);
-  return { complete: true, rows: matchQuestions(facts, { sendersSince: firstRecordedSenderAt() }) };
+  return { complete: true, rows: matchQuestions(facts, {
+    sendersSince: firstRecordedSenderAt(), ...(source.seenIn === null ? {} : { isNew: newAnswerRule(source.seenIn) }),
+  }) };
 }
 
 export async function readConversationQuestions(
   conv: NonNullable<ReturnType<typeof getConversationByName>>,
 ): Promise<ConversationQuestions> {
   const path = await resolveSessionFile(conv);
-  const source = { session: conv.tmuxSession, isHandoff: conv.handoffDocPath !== null };
+  const tracksSeen = canBeUnread(conv);
+  const source = { session: conv.tmuxSession, isHandoff: conv.handoffDocPath !== null, seenIn: tracksSeen ? conv.name : null };
   const read = async (): Promise<QuestionsJobResult> => {
     if (!path) return NO_QUESTIONS;
     if (isClaudeSessionFile(path)) return readClaudeQuestions({ path, ...source });
     const { messages } = await getCachedMessages(path, false);
     return questionsOfMessages(messages, { path, transcriptKind: getHarnessBehavior(conv.harness).transcriptKind, ...source });
   };
-  return { ...await read(), tracksSeen: canBeUnread(conv) };
+  return { ...await read(), tracksSeen };
 }

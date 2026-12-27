@@ -122,6 +122,14 @@ CREATE TABLE `conversation_bookmarks` (
 	FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE TABLE `conversation_seen_answers` (
+	`conversation_id` text NOT NULL,
+	`message_id` text NOT NULL,
+	`seen_at` integer NOT NULL,
+	PRIMARY KEY(`conversation_id`, `message_id`),
+	FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
 CREATE TABLE `message_origins` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`session` text NOT NULL,

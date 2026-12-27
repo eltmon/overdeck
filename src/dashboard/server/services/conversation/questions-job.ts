@@ -1,6 +1,7 @@
 /** The worker job behind "My questions" of a Claude transcript (PAN-7670): one index step, then the rules on its facts. */
 import type { QuestionRow } from '@overdeck/contracts';
 import { matchQuestions, type ConversationFact } from '../../../../lib/overdeck/conversation-questions/match.js';
+import { newAnswerRule } from '../../../../lib/overdeck/conversation-seen-answers.js';
 import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { withOutlineSenders } from '../../../../lib/overdeck/message-kinds.js';
 import { firstRecordedSenderAt } from '../../../../lib/overdeck/message-origins.js';
@@ -13,6 +14,8 @@ export interface QuestionsJobInput {
   session: string;
   /** The first message of the conversation is a handoff. */
   isHandoff: boolean;
+  /** The conversation whose seen answers are stored. Null: nothing is new. */
+  seenIn: string | null;
 }
 
 export interface QuestionsJobResult {
@@ -21,7 +24,7 @@ export interface QuestionsJobResult {
   rows: QuestionRow[];
 }
 
-export async function conversationQuestionsJob({ path, session, isHandoff }: QuestionsJobInput): Promise<QuestionsJobResult> {
+export async function conversationQuestionsJob({ path, session, isHandoff, seenIn }: QuestionsJobInput): Promise<QuestionsJobResult> {
   const step = await updateTranscriptIndex(path);
   // The rows of a deleted file may still be stored.
   if (step.transcript === null) return { complete: true, rows: [] };
@@ -35,5 +38,5 @@ export async function conversationQuestionsJob({ path, session, isHandoff }: Que
     const kind = senders.get(fact.position);
     return { ...fact, at, from: kind === 'typed' || kind === 'agent' ? kind : 'other' };
   });
-  return { complete: step.complete, rows: matchQuestions(facts, { sendersSince: firstRecordedSenderAt() }) };
+  return { complete: step.complete, rows: matchQuestions(facts, { sendersSince: firstRecordedSenderAt(), ...(seenIn === null ? {} : { isNew: newAnswerRule(seenIn) }) }) };
 }
