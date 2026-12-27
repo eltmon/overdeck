@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7478",
   "created": "2026-12-27T00:45:52.003Z",
-  "updated": "2026-12-27T00:58:00.722Z",
+  "updated": "2026-12-27T00:58:02.184Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "child-sessions.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T00:58:00.721Z"
+    },
+    "resume-offer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7478",
+      "claimedAt": "2026-12-27T00:58:02.183Z"
     }
   }
 }
