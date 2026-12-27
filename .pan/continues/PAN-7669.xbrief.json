@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7669",
+  "created": "2026-12-27T22:43:41.261Z",
+  "updated": "2026-12-27T22:43:41.261Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "council-home": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7669",
+      "claimedAt": "2026-12-27T22:43:41.261Z"
+    }
+  }
+}
