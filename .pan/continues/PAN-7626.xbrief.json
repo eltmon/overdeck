@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7626",
   "created": "2026-12-27T16:51:06.364Z",
-  "updated": "2026-12-27T16:51:06.364Z",
+  "updated": "2026-12-27T16:52:05.484Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "remove-dead-github-fields": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7626",
-      "claimedAt": "2026-12-27T16:51:06.364Z"
+      "claimedAt": "2026-12-27T16:51:06.364Z",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
+    },
+    "remove-dead-github-fields.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T16:52:05.483Z"
     }
   }
 }
