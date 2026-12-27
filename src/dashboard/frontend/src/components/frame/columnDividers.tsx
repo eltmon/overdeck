@@ -1,8 +1,7 @@
 /**
  * columnDividers — the left column's resizable boundary (PAN-6600): the split
- * divider between the Conversations pane and the lower pane (Issues; WI-2).
- * `ColumnDivider` is the shared drag/keyboard primitive, which the Workspaces
- * block uses too (WorkspacesBlock.tsx, PAN-7144); `useColumnDividers` owns the
+ * divider between Conversations and Issues while both are on screen (PAN-7480).
+ * `ColumnDivider` is the drag/keyboard primitive; `useListsSplit` owns the
  * split's state, refs and storage.
  */
 
@@ -18,7 +17,7 @@ export const SPLIT_MIN = 15;
 export const SPLIT_MAX = 85;
 const SPLIT_STEP = 5;
 
-/** null means no saved split: the default cap rule applies. */
+/** null means no saved split: both parts are the same height. */
 export function clampSplit(pct: number): number | null {
   if (!Number.isFinite(pct) || pct <= 0) return null;
   return Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, Math.round(pct)));
@@ -144,47 +143,34 @@ export function ColumnDivider({
   );
 }
 
-export interface UseColumnDividersResult {
+export interface ListsSplit {
   listsRef: RefObject<HTMLDivElement | null>;
   convRef: RefObject<HTMLDivElement | null>;
-  lowerContentRef: RefObject<HTMLDivElement | null>;
   split: number | null;
   splitDivider: ColumnDividerHandlers;
   splitValueNow: number | undefined;
-  splitValueMin: number;
-  splitValueMax: number;
-  /** The lower pane's natural (unclamped) height, for the default split cap. null until measured. */
-  lowerNatural: number | null;
 }
 
-export function useColumnDividers(collapsed: boolean, hasLower: boolean): UseColumnDividersResult {
+/** `shown`: both lists are on screen and neither is folded. */
+export function useListsSplit(shown: boolean): ListsSplit {
   const listsRef = useRef<HTMLDivElement | null>(null);
   const convRef = useRef<HTMLDivElement | null>(null);
-  const lowerContentRef = useRef<HTMLDivElement | null>(null);
   const [split, setSplit] = useState<number | null>(readSplit);
   const splitRef = useRef(split);
   const [splitValueNow, setSplitValueNow] = useState<number>();
-  const [lowerNatural, setLowerNatural] = useState<number | null>(null);
 
-  // Showing the lists again or leaving All projects mounts new elements to observe.
   useEffect(() => {
-    if (collapsed || typeof ResizeObserver === 'undefined') return;
     const lists = listsRef.current;
     const conv = convRef.current;
-    const lower = hasLower ? lowerContentRef.current : null;
-    if (!lists || !conv) return;
-
+    if (!shown || !lists || !conv || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
       const total = lists.getBoundingClientRect().height;
-      const height = conv.getBoundingClientRect().height;
-      setSplitValueNow(lower && total > 0 ? Math.round(height / total * 100) : undefined);
-      setLowerNatural(lower ? Math.ceil(lower.getBoundingClientRect().height) : null);
+      setSplitValueNow(total > 0 ? Math.round(conv.getBoundingClientRect().height / total * 100) : undefined);
     });
-    for (const element of [lists, conv, lower]) {
-      if (element) observer.observe(element);
-    }
+    observer.observe(lists);
+    observer.observe(conv);
     return () => observer.disconnect();
-  }, [collapsed, hasLower]);
+  }, [shown]);
 
   const renderedSplitPercent = () => {
     const total = listsRef.current?.getBoundingClientRect().height ?? 0;
@@ -215,15 +201,5 @@ export function useColumnDividers(collapsed: boolean, hasLower: boolean): UseCol
     },
   };
 
-  return {
-    listsRef,
-    convRef,
-    lowerContentRef,
-    split,
-    splitDivider,
-    splitValueNow,
-    splitValueMin: SPLIT_MIN,
-    splitValueMax: SPLIT_MAX,
-    lowerNatural,
-  };
+  return { listsRef, convRef, split, splitDivider, splitValueNow };
 }

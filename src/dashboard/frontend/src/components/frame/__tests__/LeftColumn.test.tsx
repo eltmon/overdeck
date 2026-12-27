@@ -10,7 +10,7 @@ import {
 } from '../LeftColumn';
 import { LEFT_COLUMN_LISTS_SPLIT_KEY } from '../columnDividers';
 import { LEFT_MENU_OPEN_KEY } from '../sidePanelFit';
-import { LEFT_COLUMN_WORKSPACES_HEIGHT_KEY } from '../WorkspacesBlock';
+import { reloadLeftLists, revealLeftList, setIssueFilters, useLeftLists } from '../../../lib/leftLists';
 import { DeckDialogsHost } from '../deck/DeckDialogsHost';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/deckNavigation';
 import { installShortcutListener, resetShortcutsForTests } from '../../../lib/shortcuts/registry';
@@ -20,7 +20,6 @@ import { mixedSnapshot } from '../../plan-usage/__tests__/fixtures';
 
 vi.mock('../ConversationsSection', () => ({ ConversationsSection: () => <div data-testid="stub-conversations" /> }));
 vi.mock('../IssuesSection', () => ({ IssuesSection: () => <div data-testid="stub-issues" /> }));
-vi.mock('../WorkspacesSection', () => ({ WorkspacesSection: () => <div data-testid="stub-workspaces" /> }));
 vi.mock('../LeftColumnFooter', () => ({ LeftColumnFooter: () => <div data-testid="stub-footer" /> }));
 vi.mock('../LeftNav', () => ({
   LeftNav: ({ selectedProject, onOpenProjectDeck }: { selectedProject: string | null; onOpenProjectDeck: () => void }) => (
@@ -77,18 +76,13 @@ function Shell({ selectedProject, calls, epicKey, workspaceId }: { selectedProje
   );
 }
 
-/** A ticket that spans two projects, so the Workspaces block has a row in every mode. */
-const SPANNING = {
-  id: 'ws-1', projectId: 'alpha', kind: 'issue', origin: 'pipeline', name: 'feature-pan-1', issueId: 'PAN-1',
-  isFavorite: false, isArchived: false, title: null, lastAccessedAt: 1, memberProjects: ['alpha', 'beta'],
-};
-
-function renderShell(selectedProject: string | null = 'alpha', calls?: DeckNavigationCall[], workspaces: unknown[] = []) {
+function renderShell(selectedProject: string | null = 'alpha', calls?: DeckNavigationCall[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['command-deck-projects'], []);
   client.setQueryData(['conversations'], []);
   client.setQueryData(['registered-projects'], [{ key: 'alpha', name: 'alpha', path: '/alpha' }]);
-  client.setQueryData(['workspace-registry'], workspaces);
+  client.setQueryData(['conv-ask-user-question'], []);
+  client.setQueryData(['agent-requests'], []);
   return render(
     <QueryClientProvider client={client}>
       <Shell selectedProject={selectedProject} calls={calls} />
@@ -98,6 +92,7 @@ function renderShell(selectedProject: string | null = 'alpha', calls?: DeckNavig
 
 beforeEach(() => {
   localStorage.clear();
+  reloadLeftLists();
   narrow = false;
   stubMatchMedia();
   resetShortcutsForTests();
@@ -117,7 +112,7 @@ function stubColumnRects() {
     const testId = this.getAttribute('data-testid');
     let height = 0;
     if (testId === 'left-column-panes') height = 500;
-    else if (testId === 'left-column-conversations') {
+    else if (testId === 'left-list-conversations') {
       height = 5 * (parseFloat(this.style.flexBasis) || 60);
     }
     return { top: 0, bottom: height, left: 0, right: 0, width: 0, height, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
@@ -187,37 +182,20 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     expect(screen.getByTestId('left-column-lists')).toContainElement(screen.getByTestId('project-switcher'));
   });
 
-  it('with no project shows "Choose a project", the hint, the Workspaces section and no other list sections (PAN-6979)', () => {
-    renderShell(null, undefined, [SPANNING]);
-    expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
+  it('with no project shows "Choose a project", New and both lists, whose tabs have no counts (PAN-6979, PAN-7480 D-8)', () => {
+    renderShell(null);
     expect(screen.getByTestId('project-switcher')).toHaveTextContent('Choose a project');
-    expect(screen.getByText('Pick a project to see its conversations and issues')).toBeInTheDocument();
     expect(screen.getByTestId('stub-new-conversation')).toBeInTheDocument();
-    expect(screen.queryByTestId('stub-conversations')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('stub-issues')).not.toBeInTheDocument();
-    expect(screen.getByTestId('stub-workspaces')).toBeInTheDocument();
-  });
-
-  it('in the All projects deck shows Workspaces above Conversations but no Issues (PAN-5343 H-D4, PAN-6979)', () => {
-    localStorage.setItem(LEFT_COLUMN_LISTS_SPLIT_KEY, '40');
-    renderShell('__all-projects__', undefined, [SPANNING]);
-    expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
-    expect(screen.getByTestId('left-column-conversations').style.flex).toMatch(/^1 1 0(px)?$/);
     expect(screen.getByTestId('stub-conversations')).toBeInTheDocument();
-    expect(screen.queryByTestId('stub-issues')).not.toBeInTheDocument();
-    // Its own block above the lists, so the conversation pane keeps its size.
-    const block = screen.getByTestId('left-column-workspaces');
-    expect(block).toContainElement(screen.getByTestId('stub-workspaces'));
-    expect(block.compareDocumentPosition(screen.getByTestId('left-column-panes')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('stub-issues')).toBeInTheDocument();
+    expect(screen.queryByTestId('left-list-count-conversations')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('left-list-count-issues')).not.toBeInTheDocument();
   });
 
   it('below 900 px is a drawer hidden until the open-navigation event, closed by its overlay', () => {
-    localStorage.setItem(LEFT_COLUMN_LISTS_SPLIT_KEY, '40');
     narrow = true;
     stubMatchMedia();
     renderShell();
-    expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
-    expect(screen.getByTestId('left-column-conversations').style.maxHeight).toBe('60%');
     // jsdom loads no Tailwind CSS, so assert the display class; the
     // Playwright checklist covers the real browser at 800 px.
     expect(screen.getByTestId('left-column')).toHaveClass('hidden');
@@ -319,97 +297,126 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
   });
 });
 
-describe('conversation list divider (PAN-6600)', () => {
-  it.each([['40', '40%'], ['5', '15%'], ['99', '85%']])('restores %s as %s', (saved, expected) => {
-    localStorage.setItem(LEFT_COLUMN_LISTS_SPLIT_KEY, saved);
+describe('two lists as tabs (PAN-7480 D-4)', () => {
+  const pane = (list: string) => screen.getByTestId(`left-list-${list}`);
+
+  it('keeps the other list mounted, inert and laid out behind the chosen one, and a tab switch mounts nothing', () => {
     renderShell();
-    expect(screen.getByTestId('left-column-conversations').style.flexBasis).toBe(expected);
+    const rows = [screen.getByTestId('stub-conversations'), screen.getByTestId('stub-issues')];
+    expect(pane('conversations')).not.toHaveAttribute('inert');
+    expect(pane('issues')).toHaveAttribute('inert');
+    expect(pane('issues').className).toContain('behind');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Issues' }));
+    expect(pane('conversations')).toHaveAttribute('inert');
+    expect(pane('issues')).not.toHaveAttribute('inert');
+    expect([screen.getByTestId('stub-conversations'), screen.getByTestId('stub-issues')]).toEqual(rows);
+    expect(screen.getByRole('tabpanel', { name: 'Issues' })).toBe(pane('issues'));
+  });
+
+  it('remembers the tab per project, also after a reload', () => {
+    const view = renderShell('alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'Issues' }));
+    view.unmount();
+    renderShell('beta');
+    expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName(/^Conversations/);
+    cleanup();
+    reloadLeftLists();
+    renderShell('alpha');
+    expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName(/^Issues/);
+  });
+
+  it('opens the tab of a link without a project in the first project that is selected', () => {
+    useLeftLists.setState({ projects: {} });
+    setIssueFilters('alpha', { filter: 'open' });
+    revealLeftList('alpha', 'issues');
+    act(() => revealLeftList(null, 'conversations'));
+    renderShell(null);
+    expect(useLeftLists.getState().pendingReveal).toBe('conversations');
+    cleanup();
+    renderShell('alpha');
+    expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName(/^Conversations/);
+    expect(useLeftLists.getState().pendingReveal).toBeNull();
+  });
+});
+
+describe('both lists at once (PAN-7480 FR-4)', () => {
+  function renderBoth() {
+    const view = renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Show both lists' }));
+    return view;
+  }
+  const pane = (list: string) => screen.getByTestId(`left-list-${list}`);
+
+  it('shows two headings in place of the tabs, remembers it, and the same button goes back', () => {
+    const view = renderBoth();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument();
+    for (const list of ['conversations', 'issues']) {
+      expect(pane(list)).not.toHaveAttribute('inert');
+      expect(screen.getByTestId(`left-list-heading-${list}`)).toHaveAttribute('aria-expanded', 'true');
+    }
+    view.unmount();
+    reloadLeftLists();
+    renderShell();
+    const back = screen.getByRole('button', { name: 'Back to tabs' });
+    expect(back).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(back);
+    expect(screen.getByRole('tablist')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show both lists' })).toBe(back);
+  });
+
+  it('folds each part to its heading, keeps its rows mounted, and has a line only between two open parts', () => {
+    renderBoth();
+    expect(screen.getByTestId('left-column-split-divider')).toBeInTheDocument();
+    const rows = screen.getByTestId('stub-conversations');
+    fireEvent.click(screen.getByTestId('left-list-heading-conversations'));
+    expect(screen.getByTestId('left-list-heading-conversations')).toHaveAttribute('aria-expanded', 'false');
+    expect(pane('conversations').className).toContain('folded');
+    expect(screen.getByTestId('stub-conversations')).toBe(rows);
+    expect(rows.closest('[inert]')).not.toBeNull();
+    expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
+    act(() => revealLeftList('alpha', 'conversations'));
+    expect(screen.getByTestId('left-list-heading-conversations')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('left-column-split-divider')).toBeInTheDocument();
+  });
+
+  it.each([['40', '40%'], ['5', '15%'], ['99', '85%']])('restores the split %s as %s', (saved, expected) => {
+    localStorage.setItem(LEFT_COLUMN_LISTS_SPLIT_KEY, saved);
+    renderBoth();
+    expect(pane('conversations').style.flexBasis).toBe(expected);
   });
 
   it('previews from the rendered split and persists on release, even beyond the pane edges', () => {
-    renderShell();
+    renderBoth();
     stubColumnRects();
     const divider = screen.getByRole('separator', { name: 'Resize conversation list' });
-    const pane = screen.getByTestId('left-column-conversations');
     for (const [delta, expected] of [[-100, 40], [-600, 15], [600, 85]] as const) {
       const saved = localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY);
       fireEvent.pointerDown(divider, { button: 0, clientY: 300, pointerId: 1 });
       fireEvent.pointerMove(divider, { clientY: 300 + delta, pointerId: 1 });
-      expect(pane.style.flexBasis).toBe(expected + '%');
+      expect(pane('conversations').style.flexBasis).toBe(expected + '%');
       expect(localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY)).toBe(saved);
       fireEvent.pointerUp(divider, { pointerId: 1 });
       expect(localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY)).toBe(String(expected));
     }
   });
 
-  it('steps by five points, persists each step and restores automatic sizing on double-click', () => {
-    renderShell();
+  it('steps by five points, persists each step and goes back to halves on a double click', () => {
+    renderBoth();
     stubColumnRects();
     const divider = screen.getByTestId('left-column-split-divider');
-    const pane = screen.getByTestId('left-column-conversations');
     fireEvent.keyDown(divider, { key: 'ArrowUp' });
-    expect(pane.style.flexBasis).toBe('55%');
-    // PAN-6977: a saved split may shrink, so it never pushes the lower pane out of the column.
-    expect(pane.style.flexShrink).toBe('1');
-    expect(screen.getByTestId('left-column-lower')).toHaveClass('has-[[data-membership-alert]]:min-h-[min(190px,65%)]');
+    expect(pane('conversations').style.flexBasis).toBe('55%');
+    // PAN-6977: a saved split may shrink, so it never pushes the lower part out of the column.
+    expect(pane('conversations').style.flexShrink).toBe('1');
     expect(localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY)).toBe('55');
     fireEvent.keyDown(divider, { key: 'ArrowDown' });
-    expect(pane.style.flexBasis).toBe('60%');
+    expect(pane('conversations').style.flexBasis).toBe('60%');
     expect(localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY)).toBe('60');
     fireEvent.doubleClick(divider);
-    expect(pane.style.flexBasis).toBe('auto');
-    expect(pane.style.maxHeight).toBe('60%');
+    expect(pane('conversations').style.flex).toBe('');
     expect(localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY)).toBeNull();
-  });
-});
-
-describe('Workspaces divider (PAN-7144)', () => {
-  function stubBlockRect() {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const wanted = this.getAttribute('data-testid') === 'left-column-workspaces' ? parseFloat(this.style.flexBasis) || 180 : 0;
-      const height = Math.min(wanted, 300); // the column has room for 300 px
-      return { top: 0, bottom: height, left: 0, right: 0, width: 0, height, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-    });
-  }
-
-  it.each(['alpha', '__all-projects__', null])('shows the block and its line only when it has rows (project %s)', (project) => {
-    const { unmount } = renderShell(project, undefined, [{ ...SPANNING, memberProjects: undefined }]);
-    expect(screen.queryByTestId('left-column-workspaces')).toBeNull();
-    expect(screen.queryByTestId('left-column-workspaces-divider')).toBeNull();
-    unmount();
-    renderShell(project, undefined, [SPANNING]);
-    expect(screen.getByTestId('left-column-workspaces').style.maxHeight).toBe('25%');
-    expect(screen.getByRole('separator', { name: 'Resize workspaces' })).toBeInTheDocument();
-  });
-
-  it('drags past the default quarter, saves the height the column had room for, and resets on double-click', () => {
-    renderShell('alpha', undefined, [SPANNING]);
-    stubBlockRect();
-    const block = screen.getByTestId('left-column-workspaces');
-    const divider = screen.getByTestId('left-column-workspaces-divider');
-    for (const [delta, saved] of [[50, '230'], [-900, '96'], [900, '300']] as const) {
-      fireEvent.pointerDown(divider, { button: 0, clientY: 300, pointerId: 1 });
-      fireEvent.pointerMove(divider, { clientY: 300 + delta, pointerId: 1 });
-      expect(block.style.maxHeight).toBe('');
-      fireEvent.pointerUp(divider, { pointerId: 1 });
-      expect(localStorage.getItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY)).toBe(saved);
-      expect(block.style.flexBasis).toBe(`${saved}px`);
-    }
-    fireEvent.doubleClick(divider);
-    expect(localStorage.getItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY)).toBeNull();
-    expect(block.style.maxHeight).toBe('25%');
-  });
-
-  it('restores the saved height, steps with the arrow keys, and gives way before the lists', () => {
-    localStorage.setItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY, '200');
-    renderShell('alpha', undefined, [SPANNING]);
-    stubBlockRect();
-    const block = screen.getByTestId('left-column-workspaces');
-    expect(block.style.flexBasis).toBe('200px');
-    fireEvent.keyDown(screen.getByTestId('left-column-workspaces-divider'), { key: 'ArrowDown' });
-    expect(localStorage.getItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY)).toBe('216');
-    const shrink = (id: string) => Number(screen.getByTestId(id).style.flexShrink);
-    expect(shrink('left-column-workspaces')).toBeGreaterThan(shrink('left-column-panes') * 100);
   });
 });
 

@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONVERSATION_ORIGIN_STORAGE_KEY, CONVERSATION_SCOPE_STORAGE_KEY, ConversationsSection } from '../ConversationsSection';
+import { ConversationsSection } from '../ConversationsSection';
+import { projectListsOf, reloadLeftLists, useLeftLists } from '../../../lib/leftLists';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/deckNavigation';
 import { resetDeckLayoutStore, useDeckLayoutStore } from '../../../lib/deckLayoutStore';
@@ -83,6 +84,7 @@ function renderSection(
 
 beforeEach(() => {
   localStorage.clear();
+  reloadLeftLists();
   openConversation.mockClear();
   openConversationBeside.mockClear();
   calls = [];
@@ -114,8 +116,8 @@ describe('ConversationsSection (PAN-5293 F-D13)', () => {
   it('remembers All across remounts', () => {
     const first = renderSection();
     fireEvent.click(screen.getByTestId('conversation-scope-all'));
-    expect(localStorage.getItem(CONVERSATION_SCOPE_STORAGE_KEY)).toBe('all');
     first.unmount();
+    reloadLeftLists();
 
     renderSection();
     expect(screen.getByTestId('conversation-scope-all')).toHaveAttribute('aria-pressed', 'true');
@@ -232,9 +234,10 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
     fireEvent.click(screen.getByTestId('conversation-origin-all'));
     expect(rowByName('op-1')).toBeInTheDocument();
     expect(rowByName('ag-1')).toBeInTheDocument();
-    expect(localStorage.getItem(CONVERSATION_ORIGIN_STORAGE_KEY)).toBe('all');
+    expect(projectListsOf(useLeftLists.getState(), 'alpha').conversations.origin).toBe('all');
 
     first.unmount();
+    reloadLeftLists();
     renderOrigin([originConv(1, 'op-1', 'operator'), originConv(2, 'ag-1', 'agent')]);
     expect(screen.getByTestId('conversation-origin-all')).toHaveAttribute('aria-pressed', 'true');
   });

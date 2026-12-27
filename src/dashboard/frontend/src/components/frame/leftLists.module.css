@@ -1,0 +1,138 @@
+/*
+ * PAN-7480 — the left column's two lists. In tabs the list that is not chosen
+ * lies invisible behind the other one at the same size: `display: none` would
+ * measure its rows as 0 px and lose its place (D-4).
+ */
+.area {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The breakpoints are the list column's width; this box has none of its popups inside. */
+.bar {
+  container: list-tabs / inline-size;
+  flex: none;
+  height: 38px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bar > [role='tablist'] {
+  height: 100%;
+  padding: 0 38px 0 4px;
+}
+
+.tab {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: -1px;
+  padding: 0 10px;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
+.tab:hover {
+  color: var(--foreground);
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--primary);
+  color: var(--foreground);
+}
+
+.count {
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.both {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  z-index: 1;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+
+@container list-tabs (max-width: 288px) {
+  .tab {
+    gap: 5px;
+    padding: 0 6px;
+  }
+}
+
+@container list-tabs (max-width: 248px) {
+  .count {
+    display: none;
+  }
+
+  .tab {
+    padding: 0 4px;
+    font-size: 12.5px;
+  }
+}
+
+.pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.behind {
+  position: absolute;
+  inset: 38px 0 0;
+  visibility: hidden;
+}
+
+/* Both at once: neither part gets smaller than this while both are open. */
+.part {
+  min-height: min(160px, 40%);
+}
+
+.folded {
+  flex: none;
+  min-height: 0;
+  overflow: hidden;
+  height: 34px;
+}
+
+.heading {
+  display: flex;
+  flex: none;
+  width: 100%;
+  height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 40px 0 10px;
+  font-size: 13px;
+  font-weight: var(--thread-strong-weight, 500);
+  text-align: left;
+  color: var(--foreground);
+}
+
+.body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* A folded list keeps its layout below the edge of its part, like the one behind a tab. */
+.folded > .body {
+  flex: 0 0 240px;
+  visibility: hidden;
+}

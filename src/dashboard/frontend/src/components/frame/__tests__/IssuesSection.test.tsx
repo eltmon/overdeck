@@ -1,12 +1,14 @@
 /**
  * PAN-5293 WI-13: the left column's Issues section (ProjectNode frame variant).
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionNode } from '@overdeck/contracts';
 import { IssuesSection } from '../IssuesSection';
+import { reloadLeftLists, revealLeftList, useLeftLists } from '../../../lib/leftLists';
+import { useDashboardStore } from '../../../lib/store';
 import { usePlannedBacklogVisibility } from '../../../hooks/usePlannedBacklogVisibility';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { useStartIssueDialogStore } from '../../Stage/HomePane/startIssueDialogStore';
@@ -27,7 +29,7 @@ vi.mock('../../CommandDeck/ProjectTree/FeatureItem', async (importOriginal) => {
   return {
     ...actual,
     FeatureItem: ({ feature, onSelect }: { feature: { issueId: string }; onSelect: () => void }) => (
-      <button data-testid={`issue-${feature.issueId}`} onClick={onSelect}>{feature.issueId}</button>
+      <button data-component="feature-item" data-issue-id={feature.issueId} data-testid={`issue-${feature.issueId}`} onClick={onSelect}>{feature.issueId}</button>
     ),
   };
 });
@@ -49,22 +51,24 @@ const project: ProjectData = {
   ],
 };
 
-function renderSection({ projects = [project], registered = [{ key: 'alpha', name: 'alpha', path: '/p/alpha' }] } = {}) {
+function renderSection({ projects = [project], registered = [{ key: 'alpha', name: 'alpha', path: '/p/alpha' }], selectedProject = 'alpha' as string | null } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['command-deck-projects'], projects);
   client.setQueryData(['session-trees', 'alpha'], []);
   client.setQueryData(['registered-projects'], registered);
   client.setQueryData(['conversations'], []);
   client.setQueryData(['costs-by-issue'], []);
+  client.setQueryData(['workspace-registry'], []);
   return render(
     <QueryClientProvider client={client}>
-      <IssuesSection selectedProject="alpha" />
+      <IssuesSection selectedProject={selectedProject} onSelectWorkspace={vi.fn()} onNewWorkspace={vi.fn()} />
     </QueryClientProvider>,
   );
 }
 
 beforeEach(() => {
   localStorage.clear();
+  reloadLeftLists();
   handleSelectFeature.mockClear();
   usePlannedBacklogVisibility.setState({ showPlannedBacklog: true });
   useCommandDeckSelection.setState({ selectedFeature: null, selectedConversation: null });
@@ -76,7 +80,47 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('a link to an issue (PAN-7480 D-6)', () => {
+  const scrolled: Array<string | null> = [];
+  beforeEach(() => {
+    scrolled.length = 0;
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement, options) {
+      expect(options).toEqual({ block: 'nearest' });
+      scrolled.push(this.getAttribute('data-issue-id'));
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: {} });
+  });
+
+  it('scrolls to its row once, and a selection without a link does not', () => {
+    useCommandDeckSelection.setState({ selectedFeature: 'ALP-2' });
+    renderSection();
+    expect(scrolled).toEqual([]);
+    act(() => revealLeftList('alpha', 'issues'));
+    expect(scrolled).toEqual(['ALP-2']);
+    act(() => useCommandDeckSelection.setState({ selectedFeature: 'ALP-1' }));
+    expect(scrolled).toEqual(['ALP-2']);
+  });
+
+  it('opens the merged ones when the issue is one of them', () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'ALP-2': { issueId: 'ALP-2', state: 'merged' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    useCommandDeckSelection.setState({ selectedFeature: 'ALP-2' });
+    revealLeftList('alpha', 'issues');
+    renderSection();
+    expect(useLeftLists.getState()).toMatchObject({ mergedOpen: true, revealIssueRow: false });
+    expect(scrolled).toEqual(['ALP-2']);
+  });
+});
+
 describe('IssuesSection (PAN-5293 F-D17)', () => {
+  it.each([null, '__all-projects__'])('with no single project shows one sentence and Workspaces, not an issue tree (%s)', (selectedProject) => {
+    renderSection({ selectedProject });
+    expect(screen.getByText('Pick a project to see its issues')).toBeInTheDocument();
+    expect(screen.queryByTestId('issues-section-toggle')).not.toBeInTheDocument();
+  });
+
   it('shows the Issues header with the count and the project chips, and no new-conversation icon', () => {
     renderSection();
     const header = screen.getByTestId('issues-section-toggle').parentElement!;
@@ -140,13 +184,6 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
     fireEvent.click(screen.getByTestId('planned-backlog-toggle'));
     expect(screen.queryByTestId('issue-ALP-3')).not.toBeInTheDocument();
     expect(screen.getByTestId('issues-section-count')).toHaveTextContent('2');
-  });
-
-  it('offers Rename project and Copy project name on right-click', () => {
-    renderSection();
-    fireEvent.contextMenu(screen.getByTestId('issues-section-toggle').parentElement!);
-    expect(screen.getByText('Rename project')).toBeInTheDocument();
-    expect(screen.getByText('Copy project name')).toBeInTheDocument();
   });
 
   it('selecting an issue calls handleSelectFeature with its id', () => {

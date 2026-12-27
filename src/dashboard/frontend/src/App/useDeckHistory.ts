@@ -6,6 +6,7 @@ import type { ViewMode } from '../components/chat/ConversationPanel';
 import type { Conversation } from '../components/CommandDeck/ConversationList';
 import type { DeckTarget } from '../components/frame/deck/deckNavigation';
 import { initialProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from '../lib/lastProject';
+import { revealLeftList } from '../lib/leftLists';
 import { usePanesStore } from '../lib/panesStore';
 import { revealDeckPane } from '../lib/revealDeckPane';
 import { useCommandDeckSelection } from '../lib/commandDeckSelection';
@@ -14,6 +15,12 @@ import { currentDeckPath, currentDeckHistoryMode, readDeckHistoryEntry, subscrib
 import { buildConversationUrl, getCockpitRouteFromPath, getCommandDeckProjectRouteFromPath, getConversationRouteState, type ConversationViewModeMap } from './routes';
 
 const routeView = (mode: HistoryPane['viewMode']): ViewMode => mode === 'terminal' ? 'terminal' : 'conversation';
+/** PAN-7480 D-6: the link in the address bar opens the list that holds what it names. `/conv/<id>` names no project. */
+function revealRoute(): void {
+  const cockpit = getCockpitRouteFromPath();
+  if (cockpit) revealLeftList(cockpit.project, 'issues');
+  else if (getConversationRouteState().convId) revealLeftList(null, 'conversations');
+}
 const projectPath = (key: string | null) => key ? `/command-deck/${encodeURIComponent(key)}` : '/command-deck';
 
 export function useDeckHistory(showTab: (tab: Tab) => void) {
@@ -136,12 +143,14 @@ export function useDeckHistory(showTab: (tab: Tab) => void) {
     setSelectedProjectKey(target.projectKey);
     showTab('command-deck');
     if ('conversationRouteKey' in target) {
+      revealLeftList(target.projectKey, 'conversations');
       const id = target.conversationRouteKey;
       const entry = locator('', target.projectKey, id);
       const pane = entry && usePanesStore.getState().panesByWorkspace[target.projectKey]?.find(p => p.paneId === entry.paneId);
       setConversationRoute(id, routeView(pane?.viewMode ?? modesRef.current[id]), true, target.projectKey);
     } else {
       const issue = 'issueId' in target ? target.issueId : null;
+      if (issue) revealLeftList(target.projectKey, 'issues');
       if (issue) withDeckHistoryMode('restore', () => {
         usePanesStore.getState().ensureHome(target.projectKey);
         usePanesStore.getState().addPane(target.projectKey, { paneType: 'issue', issueId: issue, label: issue });
@@ -185,6 +194,7 @@ export function useDeckHistory(showTab: (tab: Tab) => void) {
       mirrorPane(restored.key, restored.pane);
       return;
     }
+    revealRoute();
     const route = getConversationRouteState();
     showTab(route.tab);
     setSelectedConvIdState(route.convId);
@@ -221,7 +231,7 @@ export function useDeckHistory(showTab: (tab: Tab) => void) {
 
   // A reload must honor its saved pane before asynchronous route lookup settles.
   useEffect(() => {
-    restoreSavedPane();
+    if (!restoreSavedPane()) revealRoute();
   }, []);
 
   useEffect(() => {

@@ -16,7 +16,7 @@
  * tree and split as the list, so it never polls on its own.
  */
 
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { projectDeckKey } from '@overdeck/contracts';
 import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
@@ -29,6 +29,7 @@ import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/
 import { CONVERSATION_ORIGIN_FILTERS, CONVERSATION_ORIGIN_FILTER_LABELS, type ConversationOriginFilter } from '../palette-conversation-hits';
 import { useCommandDeckSelection } from '../../lib/commandDeckSelection';
 import { readLastProjectKey } from '../../lib/lastProject';
+import { setConversationFilters, useProjectLists } from '../../lib/leftLists';
 import { selectDeckLayout, useDeckLayoutStore } from '../../lib/deckLayoutStore';
 import { collectLeafIds, leafCount, type PaneLayout } from '../../lib/paneLayout';
 import { selectPanesForWorkspace, usePanesStore, type WorkspacePane } from '../../lib/panesStore';
@@ -36,33 +37,7 @@ import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withP
 import { useDeckNavigation } from './deck/deckNavigation';
 import { useOpenConversation, useOpenConversationBeside } from './deck/useOpenConversation';
 import { useProjectScope } from './deck/useProjectScope';
-
-export const CONVERSATION_ORIGIN_STORAGE_KEY = 'overdeck.ui.leftColumnConversationOrigin';
-
-function readOrigin(): ConversationOriginFilter {
-  try {
-    const stored = localStorage.getItem(CONVERSATION_ORIGIN_STORAGE_KEY);
-    return stored === 'agents' || stored === 'all' ? stored : 'mine';
-  } catch {
-    return 'mine';
-  }
-}
-
-function writeOrigin(next: ConversationOriginFilter): void {
-  try { localStorage.setItem(CONVERSATION_ORIGIN_STORAGE_KEY, next); } catch { /* storage unavailable: the choice holds for this view */ }
-}
-
-export const CONVERSATION_SCOPE_STORAGE_KEY = 'overdeck.ui.leftColumnConversationScope';
-
-export type ConversationScope = 'active' | 'all';
-
-function readScope(): ConversationScope {
-  try {
-    return localStorage.getItem(CONVERSATION_SCOPE_STORAGE_KEY) === 'all' ? 'all' : 'active';
-  } catch {
-    return 'active';
-  }
-}
+import { useListScroll } from './useListScroll';
 
 const EMPTY_REGISTERED: RegisteredProject[] = [];
 
@@ -100,13 +75,11 @@ function SegmentButton({ pressed, onClick, children, testId, label }: { pressed:
 }
 
 export function ConversationsSection({ selectedProject }: { selectedProject: string | null }) {
-  const [scope, setScopeState] = useState<ConversationScope>(readScope);
-  const setScope = useCallback((next: ConversationScope) => {
-    setScopeState(next);
-    try { localStorage.setItem(CONVERSATION_SCOPE_STORAGE_KEY, next); } catch { /* storage unavailable: the choice holds for this view */ }
-  }, []);
-  const [origin, setOriginState] = useState<ConversationOriginFilter>(readOrigin);
-  const setOrigin = (next: ConversationOriginFilter) => { setOriginState(next); writeOrigin(next); };
+  const { scope, origin } = useProjectLists(selectedProject).conversations;
+  const setScope = (next: 'active' | 'all') => setConversationFilters(selectedProject, { scope: next });
+  const setOrigin = (next: ConversationOriginFilter) => setConversationFilters(selectedProject, { origin: next });
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  useListScroll(scrollerRef, selectedProject, 'conversations');
   const { conversations, projectConvs, projectConvIdSet, resolveConversationProjectName } = useProjectScope(selectedProject);
   // PAN-5343 H-D8: rows drag onto Stage panes, tagged with their own project deck.
   const deckKeyOf = useCallback(
@@ -158,8 +131,13 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
     selectProject(isRealProjectKey(last) ? last : projects[0]?.name ?? NO_PROJECT_KEY);
   };
 
+  if (selectedProject === null) {
+    return <p className="px-3 py-2 text-xs text-muted-foreground">Pick a project to see its conversations and issues</p>;
+  }
+
   return (
-    <section aria-label="Conversations" data-testid="left-conversations">
+    <section ref={scrollerRef} aria-label="Conversations" data-testid="left-column-conversations" className="min-h-0 flex-1 overflow-y-auto">
+      <div data-testid="left-conversations">
       <div className="flex items-center gap-2 px-2 pt-2 pb-1">
         <h2 className="eyebrow flex-1">Conversations</h2>
         <div role="group" aria-label="Conversation scope" className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
@@ -210,6 +188,7 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
         onShowAllOrigins={() => setOrigin('all')}
         onOpenArchived={openConversation}
       />
+      </div>
     </section>
   );
 }
