@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6603",
   "created": "2026-12-27T23:40:52.100Z",
-  "updated": "2026-12-27T23:49:40.379Z",
+  "updated": "2026-12-27T23:51:10.257Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,30 @@
       "doneAt": "2026-12-27T23:49:39.904Z"
     },
     "integrations-cli": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6603",
-      "claimedAt": "2026-12-27T23:49:40.379Z"
+      "claimedAt": "2026-12-27T23:49:40.379Z",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
     }
   }
 }
