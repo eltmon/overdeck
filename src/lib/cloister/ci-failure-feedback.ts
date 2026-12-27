@@ -28,6 +28,7 @@
  * - PAN-4589: a failing test check reported as a commit status (Dagger Cloud)
  *   is named with its own link, and a `dagger check dag://<name>` rerun
  *   command when that link is a Dagger Cloud page.
+ * - PAN-7556: a head on which only setups failed at the network is held and run again once (ci-setup-failure.ts).
  * - PAN-4592: a failing Semgrep check (isSemgrepCheckName) gets the findings excerpt and fix/suppression instructions.
  */
 
@@ -53,6 +54,7 @@ import {
 import { buildFinalFailureInstructions } from './verification-feedback.js';
 import { readDefaultBranchFailingTestChecks } from './ci-default-branch-tests.js';
 import { collectCheckRunFailures, FAILED_CHECK_RUN_CONCLUSIONS, isSemgrepCheckName, listFailingCheckRunNames } from './ci-check-run-failures.js';
+import { decideSetupFailure, forgetRerunsForTests, isSetupFailure, isSetupFailureReported, rerunSetupFailures, setupFailureAction, setupFailureMessage, wasRunAgain, type SetupVerdict } from './ci-setup-failure.js';
 import { isDaggerCloudUrl, resolveVerificationTestsMode, TEST_GATE_NAME } from './verification-tests-mode.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
@@ -74,6 +76,8 @@ export interface CiFailureFeedbackOptions {
    * superseded run) is not a failure of this head.
    */
   trigger?: { name: string; conclusion: string; url?: string; jobId?: number };
+  /** PAN-7556: the check suite whose end fired this relay. Only its jobs can run again. */
+  finishedSuiteId?: number;
 }
 
 export interface CiFailure {
@@ -87,6 +91,7 @@ export interface CiFailure {
   url?: string;
   excerpt: string;
   inheritedFromMain: boolean;
+  setup?: SetupVerdict;
 }
 
 export interface CiFailureFeedbackResult {
@@ -98,6 +103,8 @@ export interface CiFailureFeedbackResult {
   cycleCount?: number;
   /** PAN-3965: this failure exhausted the budget and paused the work agent. */
   escalated?: boolean;
+  /** PAN-7556: only setups failed at the network, and nobody was told. */
+  setup?: 'held' | 'rerun';
 }
 
 /** PAN-3965: a CI test-gate failure as counted against the verification budget. */
@@ -169,6 +176,7 @@ export function resetCiFailureFeedbackStateForTests(): void {
   issueQueues.clear();
   factReads.clear();
   failureReads.clear();
+  forgetRerunsForTests();
 }
 
 /** Review of #3993: only `feature/<issue>` is the work agent's branch; strike and bypass PRs are not its gate. */
@@ -648,6 +656,8 @@ function buildFeedbackBody(opts: {
   statusFailures?: readonly FailedCheck[];
   /** PAN-4625: failed checks on this head already named in an earlier feedback file. */
   earlierDelivered?: readonly string[];
+  /** PAN-7556: replaces the instruction to fix the checks. */
+  action?: string;
 }): string {
   const shortSha = opts.headSha.slice(0, 8);
   const prLine = opts.prUrl
@@ -700,7 +710,7 @@ function buildFeedbackBody(opts: {
   }
 
   body += `## Required action\n\n`;
-  body +=
+  body += opts.action ??
     'Fix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n';
 
   return body;
@@ -790,9 +800,9 @@ async function relayCiFailureFeedbackInQueue(
     console.log(`[ci-failure-feedback] CI test failure for ${issueId} @ ${opts.headSha.slice(0, 8)} already recorded; not re-delivering`);
     return { agentMessageSent: false, testGateFailed: true };
   }
-  const counted = gate ?? undefined;
-  const testGateFailed = counted !== undefined;
-  const testGateFlag = counted
+  let counted = gate ?? undefined;
+  let testGateFailed = counted !== undefined;
+  let testGateFlag: Partial<CiFailureFeedbackResult> = counted
     ? { testGateFailed: true, cycleCount: counted.cycleCount, escalated: counted.escalate }
     : {};
 
@@ -826,10 +836,31 @@ async function relayCiFailureFeedbackInQueue(
 
   // Collect the concrete failures for this PR head.
   const read = await failureReads.read(issueId, opts.headSha, events.failures, () => collectFailures(owner, repo, opts.headRef, opts.headSha, mainFailingNames));
-  const failures = [...read.failures];
+  // PAN-7556: a job that Overdeck ran again is no failure of this head any more.
+  const failures = read.failures.filter(({ jobId }) => !wasRunAgain(jobId));
+  if (failures.length === 0 && (opts.trigger ? wasRunAgain(opts.trigger.jobId) : read.failures.length > 0)) return { agentMessageSent: false };
   if (failures.length === 0 && opts.trigger && FAILED_CHECK_RUN_CONCLUSIONS.has(opts.trigger.conclusion.toLowerCase())) {
     const { name, url, jobId } = opts.trigger;
     failures.push({ name, ...(url ? { url } : {}), ...(jobId !== undefined ? { jobId } : {}), excerpt: '', inheritedFromMain: mainFailingNames.has(name) });
+  }
+
+  // PAN-7556: nothing is recorded yet, so a held failure uses no attempt.
+  let setupAction: string | undefined;
+  if (isSetupFailure(failures)) {
+    const decision = decideSetupFailure(failures, opts.finishedSuiteId);
+    const refused = decision === 'rerun' ? await rerunSetupFailures(opts.repo, failures, opts.finishedSuiteId!) : null;
+    if (decision !== 'report' && !refused) {
+      console.log(`[ci-failure-feedback] Only setups failed at the network for ${issueId} @ ${opts.headSha.slice(0, 8)}: ${decision === 'rerun' ? 'their jobs run again' : 'waiting for the end of the check suite'}`);
+      return { agentMessageSent: false, setup: decision === 'rerun' ? 'rerun' : 'held' };
+    }
+    // Not a verdict on the code, so not a failure of the test gate.
+    [counted, testGateFailed, testGateFlag] = [undefined, false, {}];
+    if (agentState?.role !== 'work') return { agentMessageSent: false };
+    if (delivered && isSetupFailureReported(failures, delivered)) {
+      for (const { name } of failures) delivered.add(name);
+      return { agentMessageSent: false };
+    }
+    setupAction = setupFailureAction(opts.repo, failures, refused ?? undefined);
   }
 
   // PAN-4625: on a head already delivered, name only the checks not yet
@@ -875,6 +906,7 @@ async function relayCiFailureFeedbackInQueue(
     testGateFailed,
     statusFailures,
     ...(delivered && !testGateFailed ? { earlierDelivered: [...delivered] } : {}),
+    ...(setupAction ? { action: setupAction } : {}),
   });
 
   const fileResult = await writeFeedbackFile({
@@ -912,7 +944,7 @@ async function relayCiFailureFeedbackInQueue(
   }
 
   let agentMessageSent = false;
-  const message =
+  const message = setupAction ? setupFailureMessage(issueId, failures, fileResult.filePath) :
     `SPECIALIST FEEDBACK: ci-monitor reported CI FAILED for ${issueId}.\n\n` +
       `MUST READ: ${fileResult.filePath}\n\n` +
       'Use your Read tool to open this file, read every line, then fix ALL failing checks. Do NOT stop at the prompt.';

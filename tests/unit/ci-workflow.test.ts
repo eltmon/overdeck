@@ -10,9 +10,10 @@ import { dirname, join, matchesGlob, normalize } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { withoutAggregateChecks } from '../../src/lib/cloister/ci-check-run-failures.js';
+import { COLLECTOR_STEP, SETUP_FAILED_STEP } from '../../src/lib/cloister/ci-setup-failure.js';
 
 const root = join(import.meta.dirname, '..', '..');
-interface Step { id?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
+interface Step { id?: string; name?: string; if?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
 interface Job { needs?: string | string[]; if?: string; outputs?: Record<string, string>; strategy?: { matrix?: { group?: string[] } }; steps: Step[] }
 const jobs = (parse(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')) as { jobs: Record<string, Job> }).jobs;
 const needs = (job: Job): string[] => [job.needs ?? []].flat();
@@ -137,6 +138,84 @@ describe('jobs that a pull request can skip', () => {
     const inputs = tracked.filter((file) => /(^|\/)(package\.json|tsconfig[^/]*\.json|(tsdown|vite|postcss|tailwind)\.config\.[jt]s)$/.test(file) || file === 'bun.lock' || file.startsWith('scripts/'));
     expect(inputs.length).toBeGreaterThan(50);
     expect(inputs.filter((file) => !covered('install', file))).toEqual([]);
+  });
+});
+
+describe('a job whose setup failed at the network says so (PAN-7556)', () => {
+  const PULL_REQUEST_WORKFLOWS = ['ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'okf-vendor-pin.yml'];
+  const SETUP_ACTION = /^(actions\/(checkout|setup-[a-z]+|cache|download-artifact)@|oven-sh\/setup-bun@|dorny\/paths-filter@|\.\/\.github\/actions\/)/;
+  const SETUP_RUN = /^(node \S*scripts\/ci\/install-deps\.mjs (bun|npm)|pip install [^\n]*)$/;
+  const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release'];
+  const isSetup = (step: Step) => SETUP_ACTION.test(step.uses ?? '') || SETUP_RUN.test(step.run?.trim() ?? '') || SETUP_NAMES.includes(step.name ?? '');
+  const FETCHES = /^(actions\/(checkout|download-artifact)@|\.\/\.github\/actions\/(restore-build|bare-host-subject)$)/;
+
+  const offenses = (doc: { jobs: Record<string, Job> }, file: string): string[] => Object.entries(doc.jobs).flatMap(([name, { steps }]) => {
+    if (!(steps ?? []).some(({ uses }) => FETCHES.test(uses ?? ''))) return [];
+    const lines = steps.flatMap((step, index) => (step.name === SETUP_FAILED_STEP ? [index] : []));
+    if (lines.length !== 1) return [`${file}: job "${name}" has ${lines.length} steps "${SETUP_FAILED_STEP}", not 1`];
+    const label = (step: Step) => step.name ?? step.uses ?? step.run;
+    return [
+      ...steps.slice(0, lines[0]).filter((step) => !isSetup(step)).map((step) => `${file}: job "${name}": "${label(step)}" is no setup step and stands before "${SETUP_FAILED_STEP}"`),
+      ...steps.slice(lines[0]! + 1).filter(isSetup).map((step) => `${file}: job "${name}": the setup step "${label(step)}" stands after "${SETUP_FAILED_STEP}"`),
+    ];
+  });
+  const read = (file: string) => parse(readFileSync(join(root, '.github/workflows', file), 'utf8')) as { on: Record<string, unknown>; jobs: Record<string, Job> };
+
+  it('covers every workflow that runs on pull requests', () => {
+    const all = tracked.filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file)).map((file) => file.split('/').at(-1)!);
+    expect(all.filter((file) => 'pull_request' in read(file).on).sort()).toEqual(PULL_REQUEST_WORKFLOWS);
+  });
+
+  it.each(PULL_REQUEST_WORKFLOWS)('has the step once, behind the setup and before everything else: %s', (file) => {
+    const found = offenses(read(file), file);
+    expect(found, found.join('\n')).toEqual([]);
+  });
+
+  it('names the file and the job without the step, or with another step before it', () => {
+    const checkout = { uses: 'actions/checkout@v4' };
+    const line = { name: SETUP_FAILED_STEP };
+    const found = (steps: Step[]) => offenses({ jobs: { build: { steps } } }, 'new.yml');
+    expect(found([checkout, { run: 'npm test' }])).toEqual([expect.stringContaining('new.yml: job "build" has 0 steps')]);
+    expect(found([checkout, { run: 'npm test' }, line])).toEqual([expect.stringContaining('new.yml: job "build": "npm test" is no setup step')]);
+    expect(found([checkout, line, { run: 'pip install x' }])).toEqual([expect.stringContaining('the setup step "pip install x" stands after')]);
+    expect(found([checkout, line, { run: 'npm test' }])).toEqual([]);
+  });
+
+  it('runs only when a step before it failed for no other known reason, and its message begins with the line', () => {
+    const steps = PULL_REQUEST_WORKFLOWS.flatMap((file) => Object.values(read(file).jobs)).flatMap((job) => job.steps).filter((step) => step.name === SETUP_FAILED_STEP);
+    for (const step of steps) {
+      expect(step.if).toBe("${{ failure() && env.SETUP_FAULT == '' }}");
+      const { stdout } = spawnSync('bash', ['-e', '-c', step.run!], { encoding: 'utf8' });
+      expect(stdout).toMatch(new RegExp(`^::error title=Setup failed::${SETUP_FAILED_STEP}, .*\\n$`));
+    }
+  });
+
+  it('is not hidden by a later step that runs in spite of a failed setup', () => {
+    const later = Object.entries(jobs).flatMap(([name, { steps }]) => steps.slice(steps.findIndex((step) => step.name === SETUP_FAILED_STEP) + 1)
+      .filter((step) => step.run && step.name !== COLLECTOR_STEP && /cancelled\(\)|always\(\)|failure\(\)/.test(step.if ?? '')).map((step) => [name, step.if]));
+    expect(later).toEqual([['test-browser', "${{ !cancelled() && steps.browser.outcome != 'skipped' }}"]]);
+  });
+});
+
+describe('the steps that only collect other jobs (PAN-7556)', () => {
+  const collector = (name: string) => jobs[name]!.steps.find((step) => step.name === COLLECTOR_STEP)!;
+  const collect = (name: string, result: string) => {
+    const work = mkdtempSync(join(tmpdir(), 'pan-7556-'));
+    try {
+      const file = join(work, 'env');
+      writeFileSync(file, '');
+      const script = collector(name).run!.replace(/\$\{\{ needs\.[\w-]+\.result \}\}/g, result);
+      const { status, stdout } = spawnSync('bash', ['-e', '-c', script], { env: { ...process.env, GITHUB_ENV: file, RESULTS: JSON.stringify({ 'test-shard': { result } }), EVENT: 'push' }, encoding: 'utf8' });
+      return { status, stdout: stdout.trim(), fault: readFileSync(file, 'utf8').trim() };
+    } finally { rmSync(work, { recursive: true, force: true }); }
+  };
+
+  it.each([['build', 'dist', 'SETUP_FAULT=needs'], ['lint', 'lint-group', ''], ['test', 'test-shard', '']])('%s says the result of %s and is red without a success', (name, needed, fault) => {
+    expect(collect(name, 'success')).toEqual({ status: 0, stdout: `${needed}: success`, fault: '' });
+    const red = collect(name, 'failure');
+    expect(red.status).not.toBe(0);
+    expect(red.stdout).toContain(`${needed}: failure`);
+    expect(red.fault).toBe(fault);
   });
 });
 

@@ -1,0 +1,146 @@
+{
+  "version": "1",
+  "issueId": "PAN-7556",
+  "created": "2026-12-27T08:50:32.934Z",
+  "updated": "2026-12-27T09:16:08.501Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T09:16Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-27T09:16:08.501Z"
+    }
+  ],
+  "items": {
+    "cached-downloads": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7556",
+      "claimedAt": "2026-12-27T08:50:32.934Z",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "cached-downloads.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:24.770Z"
+    },
+    "pinned-bun": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7556",
+      "claimedAt": "2026-12-27T08:53:25.461Z",
+      "doneAt": "2026-12-27T08:53:56.185Z"
+    },
+    "pinned-bun.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:56.185Z"
+    },
+    "pinned-bun.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:56.185Z"
+    },
+    "pinned-bun.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:53:56.185Z"
+    },
+    "checkout-stall": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7556",
+      "claimedAt": "2026-12-27T08:53:56.574Z",
+      "doneAt": "2026-12-27T08:54:33.832Z"
+    },
+    "checkout-stall.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:54:33.832Z"
+    },
+    "checkout-stall.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:54:33.832Z"
+    },
+    "checkout-stall.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:54:33.832Z"
+    },
+    "checkout-stall.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T08:54:33.832Z"
+    },
+    "setup-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7556",
+      "claimedAt": "2026-12-27T08:54:34.218Z",
+      "doneAt": "2026-12-27T09:01:07.918Z"
+    },
+    "setup-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:07.918Z"
+    },
+    "setup-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:07.918Z"
+    },
+    "setup-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:07.918Z"
+    },
+    "setup-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:07.918Z"
+    },
+    "setup-line.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:07.918Z"
+    },
+    "setup-rerun": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7556",
+      "claimedAt": "2026-12-27T09:01:08.299Z",
+      "doneAt": "2026-12-27T09:01:08.843Z"
+    },
+    "setup-rerun.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:08.843Z"
+    },
+    "setup-rerun.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:08.843Z"
+    },
+    "setup-rerun.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:08.843Z"
+    },
+    "setup-rerun.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:08.843Z"
+    },
+    "setup-rerun.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T09:01:08.843Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-27T09:16:08Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7556\n\n# Review — PAN-7556\n## Verdict: CHANGES REQUESTED — on a second failed setup the agent gets one message per collector job, with an empty job list, instead of one message\n## Context\n- Run ID: agent-pan-7556-review-f3618a6f\n- Manifest: `.pan/review/agent-pan-7556-review-f3618a6f/context.json`\n- Branch / workspace: `feature/pan-7556`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7556` (PR #7560)\n- HEAD reviewed: f3618a6fea33649c7fd2132f77a7c7d8763ad6a1\n- Base / prior cycle SHA: dc5bb9f83fecf2aa16b987b2be10c83c25bddeb9 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness] Attempt 2 sends a new message for every collector job, and those messages name no job — `src/lib/cloister/ci-failure-feedback.ts:853`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (setup-rerun, AC 19: \"the agent gets **one** message\")\n- Trigger and changed-code connection: `dist` fails at the network again on attempt 2. Its `check_run` event reports it. `build (22)`, `lint` and `test` need it (directly or through skipped jobs) and run `if: always()` / `!cancelled()`, so they turn red afterwards, one by one. For each event, `isSetupFailure(failures)` is still true, the decision is `report`, and the PAN-4625 filter (`fresh = failures not yet delivered`) then leaves only the collector. `setupFailureMessage` lists only `kind === 'setup'` jobs, so its list is empty.\n- Expected / observed / impact: Expected one message. Observed in the probe, for `dist`, then `build (22)`, then `test`: three messages. The second and third read `the setup of  failed at the network for PAN-1801. No test ran.` Each one also writes a feedback file whose \"Failing checks\" section names only a collector. The agent is woken again for nothing, which is what this issue is to stop.\n- Evidence: scratch copy of `ci-failure-feedback.test.ts` with its own fake of GitHub Actions, attempt 2, jobs added in the order above (output under Verification). The existing test \"reports the second attempt once\" misses it, because both jobs are already red at the first event. Limit: the probe assumes that GitHub's `filter=latest` list no longer shows the red collectors of attempt 1 while attempt 2 runs. The branch's own tests and `wasRunAgain` assume the same; I did not observe it live.\n- Fix: when the head is a setup failure and the setup failure was already delivered for this head, add the collectors to `delivered` and return without a message. Do not let a collector alone start a setup report. Add a test in which the collectors turn red after the first report.\n\n### [correctness] A late event of the `test` or `lint` job after the rerun tells the agent to \"fix ALL failing checks\" — `src/lib/cloister/ci-setup-failure.ts:123`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (setup-rerun, AC 18: the relay sends no message)\n- Trigger and changed-code connection: `ranAgain` is there to silence an event that arrives after the rerun. It is filled from `failures`, but `collectCheckRunFailures` has already dropped aggregate jobs (`withoutAggregateChecks`). So when `test-shard (1/4)` fails at setup, `test` is dropped and its job id is never remembered; the same holds for `lint` beside `lint-group (…)`. If the `check_suite` event is relayed before the `check_run` event of `test`, the second relay finds no failing check (the jobs run again), `wasRunAgain(test)` is false, and the new line 839 falls back to the trigger and reports it on the ordinary path.\n- Expected / observed / impact: Expected silence. Observed: `SPECIALIST FEEDBACK: ci-monitor reported CI FAILED … then fix ALL failing checks`, for a red that is not the agent's and is already running again. `test` is the last job of the run, so its event is the one closest to the suite event, and the ripgrep failure that started this issue has exactly this shape.\n- Evidence: same probe. Suite event first: `setup: 'rerun'`; then the event of `test`: `agentMessageSent: true` with that text. Control: the same late event for `test-shard (1/4)` sends nothing. Limit: it needs the two webhooks in the other order. GitHub does not guarantee their order and this module's own comment says dispatch is forked; I did not measure how often it happens.\n- Fix: remember what was run again by suite or run instead of by the filtered job list (for example, return the ids of the dropped aggregates too, or pass the suite id in `trigger` and skip the fallback for a suite that was run again). Add a test with `test-shard (1/4)` plus `test`.\n\n## Non-blocking Findings\n- ~ [requirements] `.github/workflows/ci-time-budget.yml:18` and the `summary` job at `.github/workflows/windows-smoke.yml:236` have a job limit of 5 minutes, below the 6-minute checkout limit. There a connection that never opens still ends at the job's own limit, which AC 10 excludes. Neither runs on pull requests and neither wakes an agent, so the effect is small. Raise both job limits to about 10 minutes; the checkout test could also compare the two values.\n- ~ [correctness] `ci-setup-failure.ts:132`: on attempt 2 or later the text always says \"Overdeck already ran them again once\". That is not true when a person started the second attempt, or when another suite's failure is still on attempt 1. The advice stays right.\n- ? [correctness] A held head has no timer. If the `check_suite` event is lost, for example across a dashboard restart, the pull request stays red without a message; before this change the `check_run` event already told the agent. `docs/PIPELINE-GATES.md` states this limit, and it follows decision D-7.\n- ? [correctness] `stepOutput` uses whole seconds, so output of the step before in the same second counts for the failed step. At worst one needless rerun.\n- ? [maintainability] The network pattern exists in `install-deps.mjs` and `ci-setup-failure.ts`; a test compares them, which is enough.\n- No CodeRabbit or Semgrep findings in the manifest.\n\n## Coverage\nSecond pass done over defaults, overrides, event order, repeated events, and the refused and lost-answer paths.\n\n**Changed files**\n- `.bun-version`, `.github/actions/{bare-host-subject,chromium,restore-build,ripgrep}/action.yml`: reviewed, no defect.\n- `.github/workflows/ci.yml`, `computer-use-macos.yml`, `computer-use-windows.yml`, `desktop-build.yml`, `okf-vendor-pin.yml`: reviewed; setup steps stand before the line, and moved steps keep their inputs.\n- `build-workspace-image.yml`, `no-planning-on-main.yml`, `pages.yml`, `release.yml`: reviewed, no defect. `ci-time-budget.yml`, `windows-smoke.yml`: reviewed, see the advisory.\n- `scripts/ci/install-deps.mjs`, `scripts/windows-smoke/probe-wsl.sh`, `scripts/contract-gates.json`: reviewed, no defect. The subshell with `set -e` in the probe is not in a condition, so it stops at the first error.\n- `src/lib/cloister/ci-setup-failure.ts`, `ci-failure-feedback.ts`: reviewed, two blockers. `ci-check-run-failures.ts`, `src/lib/webhook-handlers.ts`: reviewed; the first takes part in blocker 2.\n- Six test files, `docs/BUILD.md`, `docs/PIPELINE-GATES.md`, `changelog.d/pan-7556.md`: reviewed. The changelog's \"The agent hears of it only when the second try fails too\" is not yet true in the order of blocker 2.\n- `.pan/continues`, `.pan/drafts` (3), `.pan/specs`: planning artifacts. PRD read in full; the others not reviewed as code.\n\n**Dimensions**\n- Correctness: two blockers.\n- Security: no finding. The archive is checked by sha256 on hit and miss, the hash is in the cache key, values reach the scripts through `env`, and the okf tag is quoted. The rerun uses the existing `runGh` door and no new permission.\n- Performance: no finding. Steps are read only when a log has the line; the wait before a rerun is at most 40 s plus request time in the queue of one issue and blocks no event loop.\n- Requirements and UX: AC 18 and 19 unmet in the cases above.\n\n**Acceptance criteria**\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1, 2 ripgrep retry and checksum | met | tests run the action's script against a local server |\n| 3 new download fails the test | met | `workflow-downloads.test.ts` |\n| 4 Chromium action in four jobs | met by text and script tests | start on a real runner unverified: jobs pending |\n| 5 docs/BUILD.md | met | read |\n| 6 Bun from the cache | met | probe run 52084548987: \"Using a cached version of Bun: 1.5.0+9749a871a\"; no tag list in its log |\n| 7, 8 Bun pin and path filters | met | tests; path lists read |\n| 9 silent fetch ends and is tried again | not reproduced by me | values present in every checkout; the PRD records a probe with git 2.43 |\n| 10 6-minute limit inside the job limit | partly met | two 5-minute jobs, see the advisory |\n| 11, 12 checkout test, fetch-depth kept | met | tests |\n| 13 line after a network failure | met | run 52084548987, jobs `timeout` and `plain` |\n| 14 SETUP_FAULT=install | met | `install-deps.test.ts` |\n| 15, 16, 17 line skipped, order test, collectors | met | `ci-workflow.test.ts` |\n| 18 hold, one rerun, no message | **unmet** | blocker 2; the plain, repeated-event and lost-answer orders pass |\n| 19 one message on attempt 2 | **unmet** | blocker 1; no attempt is recorded, which is right |\n| 20 real failure beside it | met | tests, trace |\n| 21 no verdict from printed text | met | tests |\n| 22 no additional request, docs | met | test, trace, docs read |\n\n## Verification\n- The six touched test files: 6 passed, 296 tests passed.\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new.\n- `scripts/lint-source-introspection.sh`: passed. `ci-failure-feedback.ts` has 986 lines, below the limit of 1,000.\n- Scratch probe outside the repository (`/home/eltmon/.overdeck/tmp/claude-1000/s/952591107578/scratchpad/probe/probe.test.ts`), no tracked file changed:\n  - Blocker 1: 3 messages; the last two say `the setup of  failed at the network`.\n  - Blocker 2: `{\"agentMessageSent\":false,\"setup\":\"rerun\"}`, then `{\"agentMessageSent\":true}` with \"fix ALL failing checks\". Control job: 0 messages.\n- CI on this head, looked at once: `integrations` and `native` passed; `dist`, `clean-install`, `mobile-android`, desktop, `helper`, `pack` and `pin` pending; no failure. Pending jobs are unverified. That includes `test-browser` without apt's fonts (the PRD's checkpoint).\n- Not run: the full test suite (CI runs it) and `npm run typecheck` (the verification gate runs it).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7556/.pan/review/agent-pan-7556-review-f3618a6f/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7556 -m \"Fixed review issues\"`"
+    }
+  ]
+}

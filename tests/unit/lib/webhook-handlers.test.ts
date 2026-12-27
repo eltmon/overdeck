@@ -174,6 +174,7 @@ describe('handleCheckSuite', () => {
   it('relays a CI failure to the work agent with the PR identity from the payload', async () => {
     await handleCheckSuite(makePayload({
       check_suite: {
+        id: 5,
         status: 'completed',
         conclusion: 'failure',
         pull_requests: [{ number: 11, head: { ref: 'feature/pan-123', sha: 'deadbee', repo: OWN_REPO } }],
@@ -186,6 +187,7 @@ describe('handleCheckSuite', () => {
       headSha: 'deadbee',
       prUrl: 'https://github.com/test-owner/test-repo/pull/11',
       source: 'check_suite',
+      finishedSuiteId: 5,
     }));
     expect(mockBumpIssuePrTabCacheGeneration).toHaveBeenCalledWith('PAN-123');
   });
