@@ -179,8 +179,11 @@ jobs:
       - name: Bare-host smoke
         run: bash scripts/bare-host-smoke.sh --tarball "$(ls "$RUNNER_TEMP"/subject/*.tgz)" --work-dir "$RUNNER_TEMP/bare-host"
 
+      # PAN-7543: logs are for people. An upload that fails must not turn a job red whose tests passed;
+      # an upload that another job takes must. tests/unit/scripts/workflow-uploads.test.ts holds this.
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: bare-host-linux-logs
           path: |
@@ -213,6 +216,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: npx-replace-linux-logs
           path: |
@@ -271,6 +275,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: bare-host-linux-spawner-canary-logs
           path: |
@@ -319,6 +324,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: bare-host-macos-logs
           path: |
@@ -375,6 +381,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: bare-host-macos-known-bad-logs
           path: |
@@ -753,6 +760,7 @@ jobs:
 
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: app-debug
           path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
