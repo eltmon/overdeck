@@ -73,8 +73,14 @@ export type DashboardDbOperation =
   | 'ensureCostIssueDayRollup'
   | 'readTranscriptActivity'
   | 'readTokenRateRows'
+  | 'readRoleContext'
   | 'rebuildUsageLedger'
   | 'transcriptOutline';
+
+/** Payload of `costReconcileSweep`. `claude-correction` writes to both cost stores in the worker itself (PAN-7459). */
+export type CostReconcileSweep =
+  | { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] }
+  | { source: 'claude-correction'; maxMs: number };
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
 export type WorkerLane =
@@ -548,7 +554,11 @@ async function executeInline(
       return unshareArtifactBySlugJob(payload as string);
     }
     case 'costReconcileSweep': {
-      const sweep = payload as { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] };
+      const sweep = payload as CostReconcileSweep;
+      if (sweep.source === 'claude-correction') {
+        const { correctClaudeCosts } = await import('../../../lib/costs/claude-cost-correction.js');
+        return correctClaudeCosts({ maxMs: sweep.maxMs });
+      }
       const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
       return sweep.source === 'pi'
         ? collectPiCostEvents({ ...options, onBatch: async batch => onProgress?.(batch) })
@@ -602,6 +612,10 @@ async function executeInline(
     case 'readTokenRateRows': {
       const { readTokenRateRows } = await import('../../../lib/overdeck/token-rate-rows.js');
       return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
+    }
+    case 'readRoleContext': {
+      const { readRoleContext } = await import('../../../lib/overdeck/role-context.js');
+      return readRoleContext(payload as number);
     }
     case 'rebuildUsageLedger': {
       const { createUsageLedger, usageLedgerKeptFile } = await import('./usage-ledger.js');

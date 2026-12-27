@@ -1,0 +1,477 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T22:55:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7454: Terminal tab of every running reviewer stays empty",
+    "updated": "2026-12-26T22:50:36.046Z"
+  },
+  "plan": {
+    "id": "pan-7454",
+    "title": "Terminal tab of every running reviewer stays empty: \"Connection lost — reconnecting…\" for ever",
+    "status": "running",
+    "uid": "86914763-304d-4cfd-937d-8ad46bd74da6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-26T22:55:00Z",
+    "updated": "2026-12-26T22:50:36.046Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7454",
+        "label": "PAN-7454",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "terminal",
+      "herdr",
+      "session-rows"
+    ],
+    "metadata": {
+      "sizeJustification": "One wrong value and its consequences. Most of the files in item 1 change by one line, because the new type makes the compiler name each place that treats a handle as a string; the other items cover the message, the rows and the proof that the issue asks for together, and the browser test needs all three.",
+      "canonicalFilename": "2026-12-26-PAN-7454-terminal-tab-of-every-running-reviewer-stays-empty-connection-lost-reconnecting-for-ever.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "On Herdr the server gives the page a terminal handle instead of the agent's name for every running reviewer and test agent, so their terminal stays empty and the page then says two untrue things about it.",
+      "Proposal": "Give the agent name everywhere, make a handle unusable as a session name by its type, let the terminal say what the server answered, let the rows say what a session is doing, and prove it in a browser on a real Herdr.",
+      "NonGoals": "- No change to how Herdr or tmux terminals are streamed, resized or shared.\n- No rewriting of saved tabs: an old handle is resolved or refused when it is opened.\n- No change to the five-minute retry after a real connection loss, to the dashboard-restart message or to the Herdr-is-down message.\n- No change to what `paneAgentKey` returns for a pane without an agent id.\n- No change to the member (teammate) terminal rules: a handle still gets 403 there.\n- No new setting, flag, HTTP route or periodic request.\n- No change to files under `.github/workflows/`.\n- No work on `ZoneBActionStrip` and its \"copy tmux command\", which nothing renders today.\n- No fix for `routes/parked.ts` and `routes/metrics.ts`, which report a pane id as an agent id; that is another value and another issue.\n- No redesign of the left column beyond the second line of a session row."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The issue says the page retries for ever; the plan treats it as two untrue messages instead.",
+        "rationale": "Reproduced on the live build: it stops after about 4 seconds with \"This session has ended.\" See PRD, Problem."
+      },
+      {
+        "summary": "An opaque type instead of a lint rule keeps a handle from being used as a name.",
+        "rationale": "PRD D-1; probed with tsc."
+      },
+      {
+        "summary": "The server, not the page, resolves a handle that a saved tab still holds.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "\"Waiting for its tests\" is shown when an idle reviewer or test agent has a running background command.",
+        "rationale": "PRD D-7; the dashboard already counts these commands for conversations."
+      },
+      {
+        "summary": "The session row in the left column gets a second line.",
+        "rationale": "PRD D-8; in one line the name \"Planning\" disappears at the default width."
+      },
+      {
+        "summary": "The browser test runs in CI and installs Herdr itself when it is missing.",
+        "rationale": "PRD D-9"
+      }
+    ],
+    "items": [
+      {
+        "id": "agent-names-not-handles",
+        "title": "The server gives agent names, and a terminal handle cannot be used as one",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T22:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7454",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/backend-pane.ts",
+            "packages/contracts/src/__tests__/backend-pane.test.ts",
+            "src/dashboard/server/routes/session-tree-specialists.ts",
+            "src/dashboard/server/routes/command-deck.ts",
+            "src/dashboard/server/services/backend-inventory.ts",
+            "src/dashboard/server/read-model.ts",
+            "src/dashboard/server/routes/resources/agents-stats.ts",
+            "src/dashboard/server/routes/resources/held-by-issue.ts",
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/overdeck/derived-pane-text.ts",
+            "src/lib/flywheel/board.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueBannerSlot.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/liveness.ts",
+            "src/dashboard/frontend/src/components/StoppedAgentsBanner.tsx",
+            "tests/unit/dashboard/server/routes/session-tree-specialists.test.ts",
+            "tests/unit/dashboard/server/routes/command-deck.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/session-tree-specialists.test.ts tests/unit/dashboard/server/routes/command-deck.test.ts packages/contracts/src/__tests__/backend-pane.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/issue-view/useIssueView.test.tsx src/components/issue-view/IssueBannerSlot.test.tsx src/components/GodView/confluence/__tests__/liveness.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "session-tree-specialists.test.ts and command-deck.test.ts pass, each including `PAN-7454: a live Herdr review pane gives the agent name`",
+            "useIssueView.test.tsx passes, including `PAN-7454: a review row finds its pane by agent id`",
+            "typecheck exits with code 0 and no type baseline is raised"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "terminal-says-why",
+            "session-row-words",
+            "terminal-proof-on-herdr"
+          ],
+          "parallelSafeReason": "Runs in its own slot once the items that block it are done; it shares no file with an item it is not connected to."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7454.md: write the two failing route tests, give the agent name in the three places, make the handle an opaque type and join by agent id where the compiler reports an error."
+        },
+        "items": [
+          {
+            "id": "agent-names-not-handles.ac1",
+            "title": "Given a live Herdr review pane with `terminalId: 'term_66390d8e1e6bbb2'` and `agentId: 'agent-pan-7431-review'`, when the session tree is built, then the Review row returns `tmuxSession: 'agent-pan-7431-review'`; a live test pane returns `agent-pan-7431-test` in the same way.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-names-not-handles.ac2",
+            "title": "Given the same review pane, when `GET /api/command-deck/activity/PAN-7431` is answered, then the review section returns `sessionId: 'agent-pan-7431-review'` and no field of the answer contains `term_`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-names-not-handles.ac3",
+            "title": "When `pane?.terminalId ?? agentName` is assigned to a session name (`SessionNode['tmuxSession']`), then TypeScript rejects it: `backend-pane.test.ts` contains this line under `@ts-expect-error`, and `npm run typecheck:contracts` fails when the type is a plain string again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-names-not-handles.ac4",
+            "title": "Given a review section with an agent name and a Herdr pane with the same `agentId`, when the issue view builds its rows, then the row shows the harness, model and cost of that agent; with a tmux pane, whose id, handle and agent id are all the session name, it shows the same.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-names-not-handles.ac5",
+            "title": "Given a live and an exited Herdr pane of one agent, when the read model, the God View and the stopped-agents banner decide whether the agent runs, then each resolves it by agent id and shows it as running.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "terminal-says-why",
+        "title": "A terminal that cannot open says why, offers a way out and is logged",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T22:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7454",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/ws-terminal.ts",
+            "src/dashboard/server/services/terminal-service.ts",
+            "src/dashboard/server/services/__tests__/terminal-attach-target.test.ts",
+            "src/dashboard/server/__tests__/ws-terminal-close-log.test.ts",
+            "src/dashboard/frontend/src/lib/terminalCloseStatus.ts",
+            "src/dashboard/frontend/src/lib/terminalCloseStatus.test.ts",
+            "src/dashboard/frontend/src/components/XTerminal.tsx",
+            "src/dashboard/frontend/src/components/XTerminal.test.tsx",
+            "src/dashboard/frontend/src/components/XTerminalStatusBanner.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/SessionPanel.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelConversationPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/TerminalPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/TerminalPane.test.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/terminal-attach-target.test.ts src/dashboard/server/__tests__/ws-terminal-close-log.test.ts src/dashboard/server/__tests__/ws-terminal-herdr-snapshot.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/terminalCloseStatus.test.ts src/components/XTerminal.test.tsx src/components/Stage/panes/TerminalPane.test.tsx src/components/drawer/DrawerAgentSession.test.tsx src/components/CommandDeck/SessionView/SessionPanel.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "terminal-attach-target.test.ts and ws-terminal-close-log.test.ts pass",
+            "XTerminal.test.tsx passes, including `PAN-7454: never says \"Connection lost\" after a 4404`",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Runs in its own slot once the items that block it are done; it shares no file with an item it is not connected to."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7454.md: log and name every close on the server, resolve a saved handle to its agent, and let one pure module choose the status that the terminal shows."
+        },
+        "items": [
+          {
+            "id": "terminal-says-why.ac1",
+            "title": "Given a session that does not exist, when its terminal opens, then the page shows \"Checking whether this session is still running…\", tries once more after 3 s, then shows \"There is no terminal for this session.\" with Try again, and opens no further socket; the text \"Connection lost\" never renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-says-why.ac2",
+            "title": "Given a terminal that has shown output, when its agent ends, then the page shows \"This session has ended.\" with Try again and Open conversation, and Open conversation opens the agent's conversation in the session panel, the issue page, the Flywheel page and a terminal tab of an agent; a work session that can be resumed also shows Resume session.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-says-why.ac3",
+            "title": "Given a name of the form `term_<hex>`, when a live pane with that handle has an agent id, then the server attaches to that agent's terminal; when no live pane has it, then the page shows \"This tab's terminal is gone. Open the agent from its issue.\" and stops; while Herdr does not answer, it shows the existing Herdr message and keeps retrying.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-says-why.ac4",
+            "title": "When the server closes a terminal connection for any reason other than its own restart, then it logs one line with the session name, the close code and the reason, and a close whose error text is longer than 123 bytes closes the socket without an exception.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-says-why.ac5",
+            "title": "`docs/DASHBOARD-ARCHITECTURE.md` contains, for each close code and 4404 reason, the text the page shows and whether it retries, and no longer states that every fatal 4404 reads \"This session has ended\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-row-words",
+        "title": "A session row says what the session is doing now, or how it ended",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T22:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7454",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/types.ts",
+            "src/dashboard/server/routes/session-tree-specialists.ts",
+            "src/dashboard/server/routes/projects.ts",
+            "src/dashboard/server/routes/command-deck.ts",
+            "src/dashboard/frontend/src/lib/sessionActivityWords.ts",
+            "src/dashboard/frontend/src/lib/sessionActivityWords.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/queries.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/SessionNode.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/issue-detail/IssueSessionList.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueSessionList.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "tests/unit/dashboard/server/routes/session-tree-specialists.test.ts",
+            "docs/ISSUE-VIEW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/session-tree-specialists.test.ts tests/unit/dashboard/server/routes/command-deck.test.ts tests/unit/dashboard/server/routes/projects.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/sessionActivityWords.test.ts src/components/issue-view/AgentStepRow.test.tsx src/components/CommandDeck/ProjectTree/SessionNode.test.tsx src/components/issue-detail/IssueSessionList.test.tsx src/components/issue-view/useIssueView.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "sessionActivityWords.test.ts passes with one case per table row of WI-3",
+            "AgentStepRow.test.tsx and IssueSessionList.test.tsx pass with the new words",
+            "session-tree-specialists.test.ts passes, including the background-count cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Runs in its own slot once the items that block it are done; it shares no file with an item it is not connected to."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7454.md: count the background commands of an idle live agent on the server, choose the words in one pure function, and use it in both row components."
+        },
+        "items": [
+          {
+            "id": "session-row-words.ac1",
+            "title": "Given a running reviewer, when its row renders in the left column or on the issue page, then it shows \"working\"; when its turn has ended while a background command it started still runs, then it shows \"waiting for its tests\"; a work agent in that state shows \"waiting for a command it started\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-row-words.ac2",
+            "title": "Given a planning agent that finalized its plan and ended, when its row renders, then it shows \"ended · plan finalized\" in the left column and on the issue page; an agent that ended unexpectedly shows \"ended unexpectedly\" in the attention colour.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-row-words.ac3",
+            "title": "Given the left column at its default width, when a session row renders, then the name and the cost stand on the first line and the words, the last-heard time and the model on the second, the name keeps its full text, and conversation rows keep their present layout.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-row-words.ac4",
+            "title": "Given an idle live Claude Code agent with one running background command in its transcript, when the session tree or the activity route answers, then its row contains `runningBackgroundTaskCount: 1`; for a working agent, an ended agent, a harness without background commands and an unreadable transcript the field is absent and the row still renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-row-words.ac5",
+            "title": "`docs/ISSUE-VIEW.md` contains a table with each text a session row can show and what it means, and the page sends no additional periodic request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "terminal-proof-on-herdr",
+        "title": "A browser test on a real Herdr opens the terminal of every kind of agent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T22:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7454",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7454-agent-terminals.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/isolated-herdr.ts",
+            "docs/TERMINAL-BACKENDS.md",
+            "docs/screenshots/pan-7454/*.png",
+            "changelog.d/pan-7454.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7454-agent-terminals.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the build exits with code 0",
+            "pan-7454-agent-terminals.spec.ts passes with its six cases and skips none",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-8"
+          ],
+          "parallelSafeReason": "Runs in its own slot once the items that block it are done; it shares no file with an item it is not connected to."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7454.md: start an isolated Herdr and dashboard, seed one agent of each kind, and prove that every terminal shows output; then document the rule and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "terminal-proof-on-herdr.ac1",
+            "title": "Given an isolated Herdr with one live pane each for planning, work, review, test, a conversation and the Flywheel, when the browser opens each terminal (the four agents from the issue row), then each shows the marker its own pane prints within 15 s, and the test fails when a pane stays without output.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-proof-on-herdr.ac2",
+            "title": "When the old handle value is put back in `session-tree-specialists.ts`, then the review case of the test fails; the pull request text records this run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-proof-on-herdr.ac3",
+            "title": "Given a session name nobody has, a live handle, a dead handle, and a work agent whose pane closes while its terminal is open, when the browser opens them, then it shows the not-found text, the agent's output, the gone text and \"This session has ended.\" with Open conversation, and never \"Connection lost\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-proof-on-herdr.ac4",
+            "title": "The test refuses to start when its Herdr session name is `overdeck`, runs without any `HERDR_*` variable of its caller, never mocks `/api/session-trees`, `/api/command-deck/activity` or `/ws/*`, and stops its dashboard and its Herdr server also when a case fails.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "terminal-proof-on-herdr.ac5",
+            "title": "`docs/screenshots/pan-7454/` contains pictures of the reviewer's terminal, the session rows in the left column, the issue page's session list and the not-found text; `docs/TERMINAL-BACKENDS.md` contains the section \"Handles are not session names\"; `changelog.d/pan-7454.md` contains the three entries of WI-4.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "agent-names-not-handles",
+        "to": "terminal-says-why",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-names-not-handles",
+        "to": "session-row-words",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-names-not-handles",
+        "to": "terminal-proof-on-herdr",
+        "type": "blocks"
+      },
+      {
+        "from": "terminal-says-why",
+        "to": "terminal-proof-on-herdr",
+        "type": "blocks"
+      },
+      {
+        "from": "session-row-words",
+        "to": "terminal-proof-on-herdr",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

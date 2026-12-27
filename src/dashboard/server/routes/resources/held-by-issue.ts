@@ -14,7 +14,7 @@
  * its group and, when its cwd is inside an issue workspace, adds 1 to that
  * issue row's pane count (D11).
  */
-import { isAgentPane, type AgentState, type BackendPane } from '@overdeck/contracts';
+import { isAgentPane, type AgentState, type BackendPane, type TerminalHandle } from '@overdeck/contracts';
 
 import type { PaidMachine, PaidResourcesSnapshot } from './paid-resources.js';
 import type { ResourceStack } from './stacks.js';
@@ -57,7 +57,7 @@ export interface HeldIssue {
 
 export interface UnmanagedPane {
   paneId: string;
-  terminalId: string | null;
+  terminalId: TerminalHandle | null;
   cwd: string | null;
   state: AgentState;
   /** Attributed by the workspace-path rule. */

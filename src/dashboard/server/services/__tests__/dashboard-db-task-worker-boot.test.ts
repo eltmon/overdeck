@@ -1,7 +1,9 @@
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { getEventsFilePath } from '../../../../lib/costs/events.js';
+import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { sourceWorkerBootstrap } from '../../../../lib/module-worker.js';
 import { __testInternals, runDashboardDbJob, type DashboardDbOperation } from '../dashboard-db-task.js';
 import { usageLedgerKeptFile } from '../usage-ledger.js';
@@ -69,6 +71,30 @@ describe('dashboard DB worker under a source run', () => {
     __testInternals.forceWorkerPath(true);
     await expect(runDashboardDbJob('ensureCostIssueDayRollup')).resolves.toBe(true);
     await expect(runDashboardDbJob('listDeliveryCostRows', { prefixes: ['PAN'], startMs: 0, endMs: Date.now() })).resolves.toEqual([]);
+  }, 30_000);
+
+  // The correction writes to both cost stores from the worker, not through progress batches.
+  it('corrects past Claude cost in the real worker (PAN-7459)', async () => {
+    const realHome = process.env.HOME;
+    const home = mkdtempSync(join(tmpdir(), 'pan-7459-worker-'));
+    process.env.HOME = home;
+    const session = '22222222-2222-4222-8222-222222222222';
+    const path = join(home, '.claude', 'projects', '-proj', `${session}.jsonl`);
+    mkdirSync(dirname(path), { recursive: true });
+    copyFileSync(join(import.meta.dirname, '../../../../lib/costs/__tests__/fixtures/claude/advisor-session.jsonl'), path);
+    utimesSync(path, 1, 1);
+    const db = getOverdeckDatabase();
+    try {
+      db.prepare("INSERT INTO cost_events (ts, session_id, session_type, request_id) VALUES (1, ?, 'work', 'req-pan-7459-boot')").run(session);
+      __testInternals.forceWorkerPath(true);
+      await expect(runDashboardDbJob('costReconcileSweep', { source: 'claude-correction', maxMs: 30_000 }))
+        .resolves.toMatchObject({ filesRead: 1, remaining: 0, missingRequests: 7, advisorCalls: 1, errors: [] });
+      expect(db.prepare('SELECT ROUND(SUM(cost), 4) AS total FROM cost_events WHERE session_id = ?').get(session)).toEqual({ total: 2.8061 });
+    } finally {
+      db.prepare('DELETE FROM cost_events WHERE session_id = ?').run(session);
+      process.env.HOME = realHome;
+      rmSync(home, { recursive: true, force: true });
+    }
   }, 30_000);
 
   it('fails a job the worker does not know instead of answering that it is done', async () => {

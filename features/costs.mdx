@@ -54,6 +54,35 @@ actually pay. Work → Analytics [Delivery metrics](/features/dashboard-views#de
 the two apart: **Cash (API key)** for API-key accounts and **Plan (estimate)** for subscription plan
 accounts, each per verified outcome.
 
+A Claude request can hold more than its own tokens. When Claude Code asks an **advisor** model
+during a request, that call is recorded as an event of its own, with the advisor's model, tokens
+and price, under the same issue, agent and session. It shows as the stage **Advisor** in an
+issue's cost breakdown and as a row marked `advisor` in the Usage page's Model breakdown.
+
+Claude has two prices for a cache write: one for a cache that lives 5 minutes and a higher one for
+a cache that lives 1 hour. Overdeck reads from the transcript how many tokens went to each and
+prices each part at its own rate. Older events did not record the duration and count at the lower
+5-minute price, so wherever they are part of a figure, the Usage page and the issue's cost
+breakdown say "At least this much", and a day in the Usage page's Day breakdown shows `≥`.
+
+#### Past days are corrected
+
+The dashboard corrects older Claude cost by itself, from the transcripts that still exist. Every
+5 minutes it reads transcripts for up to 30 seconds, newest first, until none is left; after that it
+reads only transcripts that grew. For every session Overdeck has recorded, it adds the advisor calls,
+the price difference of the 1-hour cache writes, and the requests that were never recorded. Those are
+mostly the last reply of a session, because no tool call follows it. A session's recorded cost then
+equals what its transcript adds up to. Until the first pass is done, older days show `≥`.
+
+Nothing that is already recorded changes: the difference is added as an event of its own, at the time
+of the original requests and at today's prices. An issue's cost can therefore rise for a past day, and
+spend limits count it.
+
+What stays marked with `≥`: requests whose transcript is gone, and requests whose transcript does not
+say how long the cache write lives. The same holds for a Claude model used outside Claude Code, for
+example in Pi or for memory extraction, because no duration is recorded there. A transcript that changed in the last hour waits for its turn.
+Sessions Overdeck never recorded are not added.
+
 A model with no row in the price table is recorded with a cost of `0` and its full token counts,
 so a price you set later, or one inferred from LiteLLM, can price it when you read it. This holds
 for the Claude Code hook and the Claude, Pi, Grok and Muse sweeps; Pi events also carry an
@@ -76,8 +105,9 @@ usage:
     my-alias: { map_to: claude-sonnet-4-6 }      # price it as another model
 ```
 
-A blank cache rate uses the input price; enter `0` for free tokens. `map_to` prices the model as
-another model from Overdeck's table (or from LiteLLM), and any rate you also set on the row wins
+A blank cache rate uses the input price; enter `0` for free tokens. `cache_write` is used for
+5-minute and 1-hour cache writes alike. `map_to` prices the model as
+another model from Overdeck's table (or from LiteLLM), including its 1-hour cache-write price, and any rate you also set on the row wins
 over the mapped model's. A row with a negative or non-numeric rate, or an empty `map_to`, is
 ignored when read and refused when saved. The prices apply on this machine only.
 
@@ -118,7 +148,8 @@ Flywheel's own conversation), or an unattributed bucket for everything else. A p
 counts both its issues and the sessions of its own conversations, live or archived.
 
 Spend is also grouped by **stage**, the role the session ran as, such as `implementation` or
-`review.security`; there are more stages than these two examples.
+`review.security`; there are more stages than these two examples. Calls to an advisor model are the
+stage `advisor`, whatever role asked.
 
 **Today** starts at local midnight on the dashboard machine, **week** starts at the beginning of
 the UTC day seven days ago, and **month** starts at the beginning of the UTC day 30 days ago. Project Home's weekly figure and

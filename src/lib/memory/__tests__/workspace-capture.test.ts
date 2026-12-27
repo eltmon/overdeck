@@ -139,6 +139,7 @@ describe('prompt-time injection for a null-issueId workspace turn (ac2, ac3)', (
     const result = await injectPromptTimeMemory({
       prompt: 'what have we done so far',
       identity,
+      surface: 'spawn',
       loadStatus: async () => status,
       loadKnowledgeIndexEnabled: async () => false,
       search: search as never,
@@ -168,6 +169,7 @@ describe('prompt-time injection for a null-issueId workspace turn (ac2, ac3)', (
     const result = await injectPromptTimeMemory({
       prompt: 'architecture question',
       identity,
+      surface: 'spawn',
       loadStatus: async () => null,
       loadKnowledgeIndexEnabled: async () => true,
       loadKnowledgeIndex: async () => null,

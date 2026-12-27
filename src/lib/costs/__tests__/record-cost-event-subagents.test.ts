@@ -233,4 +233,29 @@ describe('record-cost-event hook subagent pass (PAN-6221)', () => {
 
     expect(archiveLines().map((line) => line.requestId)).toEqual(['req-y-1', 'req-y-2', 'req-y-3']);
   }, 60_000);
+
+  it('records an advisor call of a subagent once, without a context size (PAN-7459)', async () => {
+    const dbPath = initOverdeckDb();
+    const request = 'req_011CiJNn9kQK6mdZNonQxiGV';
+    const lines = readFileSync(join(__dirname, 'fixtures/claude/advisor-session.jsonl'), 'utf-8').split('\n');
+    writeFileSync(join(sessionDir, 'subagents', 'agent-adv.jsonl'), `${lines.filter((line) => line.includes(request)).join('\n')}\n`);
+
+    await runHook();
+    rmSync(join(home, '.overdeck', 'costs', 'state'), { recursive: true, force: true });
+    await runHook();
+
+    expect(archiveLines()).toMatchObject([
+      { requestId: request, sessionType: 'implementation', input: 4, output: 609, cacheWrite1h: 2952 },
+      { requestId: `${request}#advisor-1`, sessionType: 'advisor', model: 'claude-fable-5-2', input: 148425, sessionId: SESSION },
+    ]);
+    const db = openDatabase(dbPath, { readOnly: true });
+    try {
+      expect(db.prepare('SELECT request_id, session_type, context_tokens FROM cost_events ORDER BY id').all()).toEqual([
+        { request_id: request, session_type: 'implementation', context_tokens: null },
+        { request_id: `${request}#advisor-1`, session_type: 'advisor', context_tokens: null },
+      ]);
+    } finally {
+      db.close();
+    }
+  }, 60_000);
 });

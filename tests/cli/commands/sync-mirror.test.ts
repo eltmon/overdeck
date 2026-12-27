@@ -49,6 +49,7 @@ const mockProvisionClaudeHooks = vi.fn().mockResolvedValue({
   registered: [],
   pruned: [],
 });
+const mockRepairWorkspaceMemoryHooks = vi.fn().mockResolvedValue([]);
 const mockExecSync = vi.fn();
 const mockSpinnerSucceed = vi.fn();
 const mockSpinnerWarn = vi.fn();
@@ -131,6 +132,8 @@ vi.mock('../../../src/lib/claude-hooks-provision.js', () => ({
 }));
 
 // PAN-5743: the owner-only sweep is mocked, so this test never changes a real mode.
+vi.mock('../../../src/lib/caveman/workspace.js', () => ({ repairWorkspaceMemoryHooks: mockRepairWorkspaceMemoryHooks }));
+
 vi.mock('../../../src/lib/home-permissions.js', () => ({
   tightenOverdeckHome: mockTightenOverdeckHome,
 }));
@@ -206,7 +209,23 @@ describe('syncCommand — layered sync (PAN-1201)', () => {
       registered: [],
       pruned: [],
     });
+    mockRepairWorkspaceMemoryHooks.mockResolvedValue([]);
     mockExecSync.mockReturnValue(Buffer.from(''));
+  });
+
+  it('removes the duplicate memory hook from the checkouts and says so only when a file changed (PAN-7461)', async () => {
+    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { syncCommand } = await import('../../../src/cli/commands/sync.js');
+    const printed = () => consoleSpy.mock.calls.filter((call) => String(call[0]).includes('duplicate memory hook'));
+
+    await syncCommand({});
+    expect(mockRepairWorkspaceMemoryHooks).toHaveBeenCalledWith([]);
+    expect(printed()).toHaveLength(0);
+
+    mockRepairWorkspaceMemoryHooks.mockResolvedValue(['/a/.claude/settings.json', '/b/.claude/settings.json']);
+    await syncCommand({});
+    expect(String(printed()[0]![0])).toContain('Removed the duplicate memory hook from 2 settings file(s)');
+    consoleSpy.mockRestore();
   });
 
   it('mirrors project skills from the current working directory', async () => {

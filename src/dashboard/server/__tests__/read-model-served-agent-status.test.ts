@@ -9,7 +9,7 @@ import { Effect } from 'effect';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentSnapshot, BackendPane } from '@overdeck/contracts';
+import { terminalHandle, type AgentSnapshot, type BackendPane } from '@overdeck/contracts';
 
 import { deriveServedAgentStatuses } from '../read-model.js';
 import { BackendPaneCache } from '../services/backend-inventory.js';
@@ -50,6 +50,17 @@ describe('deriveServedAgentStatuses', () => {
       'planning-pan-2': 'stopped',
       'strike-pan-3': 'stopped',
     });
+  });
+
+  it('PAN-7454: a live and an exited Herdr pane of one agent serve it as running', () => {
+    const herdr = (id: string, handle: string, state: BackendPane['state']) =>
+      pane(id, { agentId: 'agent-pan-7431-review', role: 'review', terminalId: terminalHandle(handle), state });
+    const served = deriveServedAgentStatuses(
+      [row('agent-pan-7431-review', 'running'), row('term_66390d8e1e6bbb2', 'running')],
+      panesById(herdr('w1:p1', 'term_65c6f40babca233', 'exited'), herdr('w1:p2', 'term_66390d8e1e6bbb2', 'working')),
+      'trusted',
+    );
+    expect(statuses(served)['agent-pan-7431-review']).toBe('running');
   });
 
   it('clears the pane liveness flags with a trusted downgrade and fills hasLivePane from the old name (#4105)', () => {

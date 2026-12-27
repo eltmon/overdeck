@@ -11,10 +11,10 @@ import { Info, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
 import { useMoneyFormat } from '../../../lib/displayCurrency';
-import { formatShare, formatTokenCount, PERIOD_PHRASE, providerColor, providerName } from '../format';
+import { formatShare, formatTokenCount, PERIOD_PHRASE, providerColor, providerName, unknownCacheWriteText } from '../format';
 import { COSTS_SUMMARY_QUERY_KEY } from '../useUsageSpend';
 import type { UsageSpendState } from '../spendState';
-import type { UsageBucket, UsageCoverage } from '../usageTypes';
+import type { UsageBucket, UsageCoverage, UsageModelRow } from '../usageTypes';
 import { Breakdown } from './Breakdown';
 import { Heatmap } from './Heatmap';
 import { MachinesSection } from './MachinesSection';
@@ -53,6 +53,13 @@ function rankProviders(series: UsageBucket[]): Array<{ provider: string; cost: n
     }
   }
   return [...sums.entries()].map(([provider, sum]) => ({ provider, ...sum }));
+}
+
+/** The plan share of a model over its request row and its advisor row. */
+function modelPlanShare(rows: UsageModelRow[], model: string): number {
+  const own = rows.filter((row) => row.model === model);
+  const cost = own.reduce((sum, row) => sum + row.cost, 0);
+  return cost > 0 ? own.reduce((sum, row) => sum + row.planShare * row.cost, 0) / cost : 0;
 }
 
 function Figure({ label, children }: { label: string; children: React.ReactNode }) {
@@ -107,6 +114,9 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
               </span>
             )}
           </div>
+          {isCost && totals.unknownCacheWrite > 0 && (
+            <div className="text-xs text-muted-foreground" data-testid="usage-low-estimate">{unknownCacheWriteText(totals.unknownCacheWrite)}</div>
+          )}
           <div className="mt-1 grid grid-cols-3 gap-3">
             <Figure label="Spend this week · all projects">{typeof summary.data?.week?.totalCost === 'number' ? money(summary.data.week.totalCost) : '—'}</Figure>
             <Figure label="Today">{typeof summary.data?.today?.totalCost === 'number' ? money(summary.data.today.totalCost) : '—'}</Figure>
@@ -174,7 +184,7 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
       {modelOpen && data.models[modelOpen] && (
         <ModelDialog
           detail={data.models[modelOpen]}
-          planShare={data.breakdowns.model.find((row) => row.model === modelOpen)?.planShare ?? 0}
+          planShare={modelPlanShare(data.breakdowns.model, modelOpen)}
           onClose={() => setModelOpen(null)}
           onSetPrice={(model) => {
             setModelOpen(null);

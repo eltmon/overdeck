@@ -289,6 +289,19 @@ describe('getCostsByIssue', () => {
   });
 });
 
+describe('getCostForIssueAggregate unknownCacheWrite (PAN-7459)', () => {
+  it('sums the cache writes of priced Claude rows whose duration is not recorded', () => {
+    const claude = { issueId: 'PAN-7', provider: 'anthropic', cacheWrite: 100 };
+    insertCostEvent(costEvent({ ...claude }));
+    insertCostEvent(costEvent({ ...claude, cacheWrite: 10, source: 'reconciler:/x.jsonl' }));
+    insertCostEvent(costEvent({ ...claude, cacheWrite1h: 0 }));
+    insertCostEvent(costEvent({ ...claude, cost: 0 }));
+    insertCostEvent(costEvent({ ...claude, provider: 'openai' }));
+    insertCostEvent(costEvent({ ...claude, source: 'background:conversationTitles' }));
+    expect(getCostForIssueAggregate('PAN-7')!.unknownCacheWrite).toBe(110);
+  });
+});
+
 const ROLLUP_ISSUES = [null, 'pan-1', 'PAN-1', 'PAN-2', 'pan-3', 'UNKNOWN'] as const;
 const ROLLUP_STAGES = ['work', 'review', 'planning'] as const;
 const ROLLUP_MODELS = ['model-a', 'model-b', 'unknown'] as const;

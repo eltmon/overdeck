@@ -17,12 +17,14 @@ export interface UsageTotals {
   unpricedShare: number;
   cacheSavings: number;
   planShare: number;
+  /** Cache-write tokens without a recorded duration; above 0 the cost is a lower bound (PAN-7459). */
+  unknownCacheWrite: number;
 }
 
 export interface UsageBucket {
   start: number;
   byProvider: Record<string, { cost: number; tokens: number }>;
-  total: { cost: number; tokens: number };
+  total: { cost: number; tokens: number; unknownCacheWrite: number };
 }
 
 export interface UsageSharePart { key: 'input' | 'cacheRead' | 'cacheWrite' | 'output' | 'other'; label: string; value: number }
@@ -30,7 +32,7 @@ export interface UsageSharePart { key: 'input' | 'cacheRead' | 'cacheWrite' | 'o
 export interface UsageHeatmapDay { date: string; cost: number; tokens: number; costLevel: number; tokenLevel: number }
 
 export interface UsageModelRow {
-  rank: number; model: string; provider: string; cost: number; tokens: number; share: number;
+  rank: number; model: string; advisor: boolean; provider: string; cost: number; tokens: number; share: number;
   unpricedTokens: number; unpriced: boolean; inferred: boolean; planShare: number;
 }
 
