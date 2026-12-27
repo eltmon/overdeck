@@ -53,7 +53,10 @@ function start(overrides: Partial<GitHubStateReaderDeps> = {}): void {
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 /** The first pulse and what it asked for. */
 const seed = () => pass(SECOND);
-const pulses = () => github.requests.filter((request) => request.kind === 'graphql');
+const pulses = () => github.requests.filter((request) => request.path === 'graphql');
+/** The questions for the first checks of several commits (PAN-7532): how many commits each names. */
+const together = () => github.requests.filter((request) => request.path === 'checks').map((request) => request.repositories.length);
+const failTogether = () => { github.fail = (request) => (request.path === 'checks' ? new Error('HTTP 504') : null); };
 const pulseTimes = () => pulses().map((request) => Math.round((request.at - START) / SECOND));
 const reads = (part: string) => github.restPaths().filter((path) => path.includes(part)).length;
 
@@ -93,22 +96,51 @@ describe('request budgets (PAN-7396)', () => {
     expect(new Set(pulses().at(-1)!.repositories).size).toBe(27);
   });
 
-  it('the first hour of a machine that never saved anything: one pulse seeds every repository, and the checks follow slowly', async () => {
+  it('the first hour of a machine that never saved anything: one pulse seeds every repository, and two questions bring all checks', async () => {
     manyRepositories();
     start();
     await seed();
-    expect(github.count(0, Infinity, 'graphql')).toBe(1);
-    expect(Array.from({ length: 27 }, (_, index) => gitHubLocalState()!.openPullRequests(`o/r${index}`)?.value.length)).toEqual([4, 4, 4, 4, 1, 1, 1, 1, ...Array<number>(19).fill(0)]);
+    expect(pulses()).toHaveLength(1);
+    const open = Array.from({ length: 27 }, (_, index) => gitHubLocalState()!.openPullRequests(`o/r${index}`)?.value ?? []);
+    expect(open.map((prs) => prs.length)).toEqual([4, 4, 4, 4, 1, 1, 1, 1, ...Array<number>(19).fill(0)]);
+    expect(together()).toEqual([10, 10]);
+    expect(open.flat().every((pr) => pr.checksRead && pr.checkRows.length === 1)).toBe(true);
+    await pass(HOUR);
+    expect(github.count(0, Infinity, 'rest')).toBe(0);
+    expect(together()).toHaveLength(2);
+    expect(github.mostInFlight).toBe(1);
+  });
+
+  it('reads the checks alone and slowly when the question for many fails, and asks for none of them together again (PAN-7532)', async () => {
+    manyRepositories();
+    failTogether();
+    start();
+    await seed();
     await pass(STARTUP_MS - 10 * SECOND);
     expect(github.count(0, Infinity, 'rest')).toBe(STARTUP_READS);
     await pass(HOUR - STARTUP_MS);
     // 20 PRs, two requests each, once.
-    expect(github.count(0, Infinity, 'rest')).toBeLessThanOrEqual(STARTUP_READS + 40);
-    expect(github.mostInFlight).toBe(1);
+    expect(github.count(0, Infinity, 'rest')).toBe(40);
+    expect(together()).toEqual([10, 10]);
+    expect(gitHubLocalState()!.openPullRequests('o/r0')!.value.every((pr) => pr.checksRead)).toBe(true);
+  });
+
+  it('keeps what an event said while the question for many was on its way (PAN-7532)', async () => {
+    github.add(REPO, { prs: [{ number: 7 }], checks: { 'sha-7': [check(1, 'test', 'in_progress'), check(2, 'lint', 'in_progress')] } });
+    const { graphql } = github;
+    start({ graphql: async (query, signal) => {
+      const answer = await graphql(query, signal);
+      if (query.startsWith('query Checks')) store.applyCheckRun(REPO, 'sha-7', { ...check(1, 'test'), suiteId: 1, startedAt: null, completedAt: null }, Date.now() + 1);
+      return answer;
+    } });
+    await seed();
+    const rows = gitHubLocalState()!.pullRequest(REPO, 7)!.value.checkRows;
+    expect(Object.fromEntries(rows.map(({ name, status }) => [name, status]))).toEqual({ test: 'completed', lint: 'in_progress' });
   });
 
   it('somebody who asks for the checks of a pull request passes the limit of the first reads, and shares one read (PAN-7529)', async () => {
     manyRepositories();
+    failTogether(); // Else every list is known within a second.
     const rest = github.rest as GitHubStateReaderDeps['rest'];
     let onItsWay: Promise<void> | undefined;
     start({ rest: async (request) => { await onItsWay; return rest(request); } });
@@ -254,7 +286,9 @@ describe('what a pulse makes the reader read', () => {
     start();
     await pass(2 * HOUR);
     const times = github.requests.filter((request) => request.path.includes('check-runs')).map((request) => Math.round((request.at - START) / MINUTE));
-    expect(times).toEqual([0, 5, 15, 35, 75]);
+    // The first read is a question for many, and brings no ETag.
+    expect(together()).toEqual([1]);
+    expect(times).toEqual([5, 15, 35, 75]);
   });
 
   it('learns from the list of finished PRs that one merged, without another read', async () => {
@@ -708,7 +742,7 @@ describe('what was saved', () => {
     start({ saved });
     await seed();
     expect(store.getPrByNumber(REPO, 7)?.checks).toBe('red');
-    expect(reads('check-runs')).toBe(1);
+    expect([together(), reads('check-runs')]).toEqual([[1], 0]);
   });
 });
 

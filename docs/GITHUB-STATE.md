@@ -148,13 +148,13 @@ These ask for a pulse early, and share one: a `refresh()` and the end of an outa
 
 A pulse says which few things need a read of their own. These are REST requests with an ETag where they repeat, one at a time:
 
-- the check rows of a pull request in the **interest set**: on an issue branch (`feature/`, `strike/` or `bypass/` plus an issue id), watched, or waited on;
+- the check rows of a pull request in the **interest set**: on an issue branch (`feature/`, `strike/` or `bypass/` plus an issue id), watched, or waited on. The first read of a commit goes out together with that of up to 9 others, as one GraphQL question (`checks-batch.ts`, PAN-7532), and only an answer that names every row counts. Later reads, and commits that the question did not answer, are read alone;
 - the checks of such a pull request while they are red, because an advisory failure hides a required rerun that passed: every 5 minutes when somebody waits, else ever more rarely, up to an hour apart;
 - a pull request that is no longer open, to learn whether it merged;
 - the list of a repository with more open pull requests than the pulse asks for;
 - the CI runs of the project's branch, for an hour after somebody asked for them.
 
-**Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads. The checks of a pull request that somebody asks for (`wantChecks`) are read at once all the same: a wait, or a test check that ended green on a commit whose checks were not read yet (PAN-7529). A repository with more than 1,000 open pull requests is not tracked.
+**Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads; the question for the first checks is none of them. The checks of a pull request that somebody asks for (`wantChecks`) are read at once all the same: a wait, or a test check that ended green on a commit whose checks were not read yet (PAN-7529). A repository with more than 1,000 open pull requests is not tracked.
 
 ## Before the first answer
 

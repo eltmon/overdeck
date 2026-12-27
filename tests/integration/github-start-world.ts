@@ -353,8 +353,8 @@ export class StartWorld {
   }
 
   #graphql(query: string, variables: Record<string, unknown>): { data: unknown; errors?: unknown[] } {
-    // The pulse is the one query that the simulated GitHub reads itself.
-    if (/^r0:repository\(owner:/m.test(query)) return this.github.answerGraphql(query);
+    // The queries of the reader of the GitHub state are those that the simulated GitHub reads itself.
+    if (/^r0:repository\(owner:/m.test(query) || query.startsWith('query Checks')) return this.github.answerGraphql(query);
     try {
       return { data: answerQuery(query, variables, {
         rateLimit: { cost: 1, remaining: 4_900, limit: 5_000, resetAt: new Date(Date.now() + 60 * MINUTE).toISOString(), nodeCount: 1 },
