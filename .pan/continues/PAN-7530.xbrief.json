@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7530",
   "created": "2026-12-27T05:14:21Z",
-  "updated": "2026-12-27T05:14:21Z",
+  "updated": "2026-12-27T05:19:20.196Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -32,43 +32,56 @@
   ],
   "items": {
     "patrol": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "patrol.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "patrol.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "patrol.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "patrol.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "shared": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "shared.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "shared.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "shared.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "shared.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T05:19:20.196Z"
     }
   }
 }
