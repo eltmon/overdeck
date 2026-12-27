@@ -709,18 +709,15 @@ export const ReadModelServiceLive = Layer.effect(
         }
         console.log(`[boot-timing] ReadModel bootstrap merge completed at +${Math.round(performance.now() - mergeT0)}ms`);
 
-        // PAN-5224 FR-5: seed the tracker-change membership trigger with the
-        // unfiltered issue set before the callback below can fire against it.
+        // PAN-5224 FR-5: the tracker-change membership trigger compares the
+        // unfiltered issue set, from before the callback below can fire.
         // PAN-5261 FR-6: the raw tracker rows, never the projected `getIssues()`
         // view — a derived-state refresh alone (e.g. `verifying_on_main`) must
         // never read as a tracker change.
-        const { seedTrackerIssues, noteTrackerIssues } = yield* Effect.promise(
+        const { watchTrackerIssues, noteTrackerIssues } = yield* Effect.promise(
           () => import('./services/membership-tracker-trigger.js'),
         );
-        // PAN-5261 FR-8: this process also diffs the raw tracker rows above,
-        // so it alone may reuse GraphQL issue-state answers across gathers.
-        (yield* Effect.promise(() => import('../../lib/pipeline-membership-gather.js'))).enableIssueStateCache();
-        seedTrackerIssues(issueService.getCachedTrackerIssues());
+        watchTrackerIssues(issueService.getCachedTrackerIssues());
 
         // Wire live issue updates — when IssueDataService polls new data,
         // update the read model directly AND emit to event store for
