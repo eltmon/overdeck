@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6605",
   "created": "2026-12-27T23:22:04.535Z",
-  "updated": "2026-12-27T23:23:28.753Z",
+  "updated": "2026-12-27T23:26:26.244Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,26 @@
       "doneAt": "2026-12-27T23:23:27.384Z"
     },
     "pipeline-readers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6605",
-      "claimedAt": "2026-12-27T23:23:28.753Z"
+      "claimedAt": "2026-12-27T23:23:28.753Z",
+      "doneAt": "2026-12-27T23:26:26.244Z"
+    },
+    "pipeline-readers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:26:26.244Z"
+    },
+    "pipeline-readers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:26:26.244Z"
+    },
+    "pipeline-readers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:26:26.244Z"
+    },
+    "pipeline-readers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:26:26.244Z"
     }
   }
 }
