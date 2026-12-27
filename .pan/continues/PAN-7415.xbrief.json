@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "issueId": "PAN-7415",
+  "created": "2026-12-27T11:55:56.234Z",
+  "updated": "2026-12-27T11:56:37.757Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "shared-repo-priority": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7415",
+      "claimedAt": "2026-12-27T11:55:56.234Z",
+      "doneAt": "2026-12-27T11:56:37.756Z"
+    },
+    "shared-repo-priority.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T11:56:37.756Z"
+    },
+    "shared-repo-priority.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T11:56:37.756Z"
+    }
+  }
+}
