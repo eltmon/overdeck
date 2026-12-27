@@ -2,10 +2,16 @@
   "version": "1",
   "issueId": "PAN-7465",
   "created": "2026-12-26T23:44:36Z",
-  "updated": "2026-12-26T23:44:36Z",
+  "updated": "2026-12-27T02:38:07.202Z",
   "gitState": {},
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-27T02:36Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-27T02:36:21.080Z"
+    }
+  ],
   "decisions": [
     {
       "id": "D1",
@@ -52,82 +58,117 @@
   ],
   "items": {
     "one-read": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "one-read.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "one-read.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "one-read.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "one-read.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "rows-take-it": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "rows-take-it.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "rows-take-it.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "rows-take-it.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "last-look": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "last-look.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "last-look.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "last-look.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "last-look.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "one-write": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "one-write.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "one-write.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "one-write.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "one-write.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "count": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "count.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "count.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "count.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T02:38:07.201Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-27T02:36:21Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7465 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 20/20 AC incomplete:\n\n### One live query holds what a close-out judges by (4/4 incomplete)\n  - [ ] Given the same issue, when it is read by the query and by the reads of today, then every part holds equal values, for merged, closed, reopened, strike and adopted pull requests\n  - [ ] Given a part that GitHub answered with an error, when the facts are read, then that part is not known and the others are there\n  - [ ] Given more than 100 open pull requests or comments, when the facts are read, then the part is complete\n  - [ ] Given a merge commit without a required check, when the facts are read, then one more query brings the later commits\n\n### The rows and holds judge the facts of that one read (3/3 incomplete)\n  - [ ] Given each kind of issue of one-read.ac1, when the gate and the holds judge it both ways, then rows, texts and holds are equal\n  - [ ] Given a part that is not known, when the gate judges, then the close-out stops before anything is deleted\n  - [ ] Given a red merge commit and a later green one, when the gate judges, then the row passes with the text of today\n\n### Right before the clean-up the issue, its open pull requests and its branches are read live once more (4/4 incomplete)\n  - [ ] Given an issue that was reopened, or got a new open pull request, after the gate passed, when the close-out goes on, then it stops before anything is deleted\n  - [ ] Given a pushed branch of the issue whose head moved since the first query, or a new one, when the last look sees it, then nothing is deleted and the issue is looked at again later\n  - [ ] Given no answer to the last look, when the close-out goes on, then it stops before anything is deleted\n  - [ ] Given unsaved or unpushed work that appears after the last look, when the clean-up would delete the workspace, then the local check stops it\n\n### One request comments, closes and sets the labels (4/4 incomplete)\n  - [ ] Given an open issue, when it is closed out, then one request leaves a comment, a closed issue, the label closed-out and none of the workflow labels\n  - [ ] Given a close that GitHub refuses while the labels succeed, when the answer comes, then the step fails\n  - [ ] Given a label that GitHub refuses while the close succeeds, when the answer comes, then the step passes and says so\n  - [ ] Given a lost connection after the write arrived, when it is tried again, then there is one comment\n\n### A close-out sends 3 to 5 requests, and those due together follow each other (3/3 incomplete)\n  - [ ] Given a merged issue with green main, when it is closed out, then 3 requests are sent\n  - [ ] Given one whose merge commit lacks a required check, when it is closed out, then 4 are sent\n  - [ ] Given three that are due at a start, when the patrol runs, then no request of the second is sent before the first is closed\n\n### The docs say what a close-out reads and when (2/2 incomplete)\n  - [ ] Given docs/MERGE-WORKFLOW.md, when a reader looks for the close-out, then the three requests and their order are there\n  - [ ] Given changelog.d/pan-7465.md, when lint:docs runs, then the entry passes\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Commit each finished item with the trailer `Item: <item-id>` and push the feature branch\n4. Record each finished item and its criteria with `pan task done PAN-7465 <item-id> <item-id>.ac1 …` — it checks the pushed `Item:` trailer; never hand-edit spec or continue files\n5. ONLY THEN resubmit: pan review request PAN-7465 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
+    }
+  ]
 }
