@@ -11,6 +11,16 @@
  *
  * So every limit here is a race with a timer that this module owns.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+/** When the limit of the request around the running code ends, in epoch milliseconds. */
+const limitEndsAt = new AsyncLocalStorage<number>();
+
+/** What is left of the limit of the request around the running code; undefined without one. A timer keeps the context after the request, so a limit that is over does not count. */
+export function msUntilRequestLimit(): number | undefined {
+  const left = (limitEndsAt.getStore() ?? 0) - Date.now();
+  return left > 0 ? left : undefined;
+}
 
 /** `work`, or the rejection `onLimit` builds when `limitMs` passes first. A late answer is dropped. */
 export function settleWithin<T>(work: Promise<T>, limitMs: number, onLimit: () => Error): Promise<T> {
@@ -47,7 +57,7 @@ export async function withRequestLimit<T>(
 ): Promise<T> {
   const controller = new AbortController();
   try {
-    return await settleWithin(run(controller.signal), limitMs, () => {
+    return await settleWithin(limitEndsAt.run(Date.now() + limitMs, () => run(controller.signal)), limitMs, () => {
       const error = limitError();
       controller.abort(error);
       return error;

@@ -90,8 +90,8 @@ describe('readWorkspaceDetailFacts (PAN-6174)', () => {
     const facts = await readWorkspaceDetailFacts(baseInput);
     expect(facts.mrUrl).toBe('https://github.com/o/r/pull/1');
     expect(runGhMock).toHaveBeenCalledWith(
-      ['pr', 'view', 'feature/pan-1', '--json', 'url', '--jq', '.url'],
-      { caller: 'ui', cwd: '/w/pan-1', timeout: 0 },
+      ['pr', 'view', 'feature/pan-1', '--json', 'url'],
+      { caller: 'ui', cwd: '/w/pan-1', timeout: 0, pick: expect.any(Function) },
     );
   });
 

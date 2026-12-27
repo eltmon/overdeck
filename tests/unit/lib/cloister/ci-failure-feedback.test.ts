@@ -27,10 +27,10 @@ vi.mock('node:child_process', () => ({
 // from the same `execFile` stub (file `gh`, the argument vector, the door's
 // options), so each test's gh answers and call counts read as before.
 vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({
-  runGh: (args: string[], options: unknown) => new Promise<{ stdout: string }>((resolve, reject) => {
+  runGh: (args: string[], options: { pick?: (json: unknown) => string }) => new Promise<{ stdout: string }>((resolve, reject) => {
     (execFile as unknown as (...call: unknown[]) => void)('gh', args, options, (error: Error | null, stdout?: string) => {
       if (error) reject(error);
-      else resolve({ stdout: stdout ?? '' });
+      else resolve({ stdout: options.pick?.(JSON.parse(stdout!)) ?? stdout ?? '' });
     });
   }),
 }));
@@ -1283,12 +1283,11 @@ describe('PAN-4534: failures come from the head\'s check runs, with the failing 
     (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation((file: string, args: string[], _opts: unknown, callback: (err: Error | null, stdout?: string, stderr?: string) => void) => {
       const joined = args.join(' ');
       if (file === 'gh' && joined.startsWith('run list')) return callback(null, '[]', '');
-      if (file === 'gh' && joined.startsWith('api --paginate repos/test-owner/test-repo/commits/main/check-runs')) {
-        return callback(null, mainFailing.join('\n'), '');
+      if (file === 'gh' && joined.startsWith('api --paginate --slurp repos/test-owner/test-repo/commits/main/check-runs')) {
+        return callback(null, JSON.stringify([{ check_runs: mainFailing.map((name) => ({ name, conclusion: 'failure' })) }]), '');
       }
-      if (file === 'gh' && joined.startsWith(`api --paginate repos/test-owner/test-repo/commits/${HEAD}/check-runs?per_page=100 --jq .check_runs[] | {id, name, conclusion,`)) {
-        // `--paginate --jq` prints one check run per line across every page.
-        return callback(null, checkRuns.map((run) => JSON.stringify(run)).join('\n'), '');
+      if (file === 'gh' && joined === `api --paginate --slurp repos/test-owner/test-repo/commits/${HEAD}/check-runs?per_page=100`) {
+        return callback(null, JSON.stringify([{ check_runs: checkRuns }]), '');
       }
       if (file === 'gh' && /^api repos\/test-owner\/test-repo\/actions\/jobs\/\d+\/logs$/.test(joined)) {
         const answer = jobLog(args);

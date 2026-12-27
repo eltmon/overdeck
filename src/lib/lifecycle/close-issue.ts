@@ -22,6 +22,7 @@ import { resolveTrackerType } from '../tracker-utils.js';
 import { commentOnJiraIssue, linkJiraPullRequest, transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { githubIssueWrite } from '../tracker/github-issue-write.js';
 import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
+import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import type { CloseOutFacts } from './close-out-facts.js';
 import { writeCloseOut } from './close-out-write.js';
@@ -571,8 +572,8 @@ async function applyLabelGitHubImpl(ctx: LifecycleContext): Promise<StepResult> 
     // Only remove labels actually on the issue — `gh issue edit` fails the
     // whole edit if any --remove-label names a label missing from the repo.
     const { stdout: labelsJson } = await runGh(
-      ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels', '--jq', '[.labels[].name]'],
-      { caller: 'lifecycle', timeout: 0 },
+      ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels'],
+      { caller: 'lifecycle', timeout: 0, pick: (json) => printLines([(json as { labels: Array<{ name: string }> }).labels.map((label) => label.name)]) },
     );
     const currentLabels: string[] = JSON.parse(labelsJson.trim() || '[]');
     const removeLabelArgs = CLOSE_OUT_LABELS_TO_REMOVE

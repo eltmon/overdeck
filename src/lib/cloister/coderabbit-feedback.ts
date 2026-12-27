@@ -23,7 +23,7 @@ import { messageAgent, type MessageDeliveryOutcome } from '../agents/messaging.j
 import { runGh } from '../github-quota/run-gh.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { advisoryCandidates, advisoryDeliveryData } from './advisory-followup-settlement.js';
-import { fetchCodeRabbitReviewThreads, type CodeRabbitThread, type GhRunner } from './coderabbit-ingestion.js';
+import { COMMENTS_MAX_BUFFER, fetchCodeRabbitReviewThreads, type CodeRabbitThread, type GhRunner } from './coderabbit-ingestion.js';
 import { feedbackAlreadyDelivered, recordFeedbackDelivered, recordFeedbackUndelivered } from './feedback-delivery-record.js';
 import {
   resolveIssueFeedbackTarget,
@@ -82,7 +82,7 @@ export function __resetCodeRabbitRelaysForTests(): void {
   inFlight.clear();
 }
 
-const ghRunner: GhRunner = async (args) => (await runGh(args, { caller: 'review', timeout: 20_000 })).stdout;
+const ghRunner: GhRunner = async (args, pick) => (await runGh(args, { caller: 'review', timeout: 20_000, maxBuffer: COMMENTS_MAX_BUFFER, pick })).stdout;
 
 function defaultWorkspacePathFor(issueId: string): string | null {
   const project = resolveProjectFromIssueSync(issueId);

@@ -32,6 +32,15 @@ export const SLOTS_PER_HOST = 4;
 export const UNATTENDED_SLOTS = 2;
 export const LOW_DATA_SLOTS = 2;
 export const LOW_DATA_UNATTENDED_SLOTS = 1;
+/** PAN-7439: one turn for each of the two connections of `github-quota/connection.ts`. */
+export const CONNECTION_SLOTS = 2;
+export const CONNECTION_UNATTENDED_SLOTS = 1;
+
+/**
+ * PAN-7439: what a call takes a turn for, once a process keeps its connections to a host. `connection` is a request over
+ * them, `program` a child process with a connection of its own. They are counted apart, so a long program holds up no request.
+ */
+export type SlotKind = 'connection' | 'program';
 
 /** How long a call waits for a slot before it is given up. */
 export const MAX_WAIT_FOR_SLOT_MS: Record<NetworkLane, number> = { foreground: 30_000, pulse: 60_000, background: 60_000 };
@@ -100,12 +109,16 @@ export class NetworkPausedError extends Error {
 
 interface Waiting {
   lane: NetworkLane;
-  start: () => void;
+  /** `first`: it got the turn of the first connection. */
+  start: (first: boolean) => void;
 }
 
 interface HostSlots {
+  kind: SlotKind | undefined;
   running: number;
   unattended: number;
+  /** Whether the turn of the first connection is taken. Unattended work never gets the second one. */
+  firstTaken: boolean;
   waiting: Waiting[];
 }
 
@@ -116,29 +129,39 @@ const BUSY_RETRY_MS = 30_000;
 const LANE_ORDER: readonly NetworkLane[] = ['foreground', 'pulse', 'background'];
 const slotsByHost = new Map<string, HostSlots>();
 
+const slotsKey = (host: string, kind: SlotKind | undefined): string => (kind ? `${host} ${kind}` : host);
+
+function limitsOf(kind: SlotKind | undefined): { all: number; unattended: number } {
+  if (kind === 'connection') return { all: CONNECTION_SLOTS, unattended: CONNECTION_UNATTENDED_SLOTS };
+  return isLowData() ? { all: LOW_DATA_SLOTS, unattended: LOW_DATA_UNATTENDED_SLOTS } : { all: SLOTS_PER_HOST, unattended: UNATTENDED_SLOTS };
+}
+
 function startNext(slots: HostSlots): void {
-  const low = isLowData();
+  const limits = limitsOf(slots.kind);
   for (;;) {
-    if (slots.running >= (low ? LOW_DATA_SLOTS : SLOTS_PER_HOST)) return;
-    const unattendedFull = slots.unattended >= (low ? LOW_DATA_UNATTENDED_SLOTS : UNATTENDED_SLOTS);
+    if (slots.running >= limits.all) return;
+    const unattendedFull = slots.unattended >= limits.unattended || (slots.kind === 'connection' && slots.firstTaken);
     const lane = LANE_ORDER.find((candidate) => (candidate === 'foreground' || !unattendedFull) && slots.waiting.some((entry) => entry.lane === candidate));
     if (lane === undefined) return;
     const [next] = slots.waiting.splice(slots.waiting.findIndex((entry) => entry.lane === lane), 1);
     slots.running += 1;
     if (lane !== 'foreground') slots.unattended += 1;
-    next!.start();
+    const first = !slots.firstTaken;
+    slots.firstTaken = true;
+    next!.start(first);
   }
 }
 
-async function acquire(host: string, lane: NetworkLane, signal: AbortSignal | undefined): Promise<() => void> {
+async function acquire({ host, signal, slots: kind, maxWaitMs }: NetworkCallOptions, lane: NetworkLane): Promise<() => void> {
   signal?.throwIfAborted();
-  let slots = slotsByHost.get(host);
+  let slots = slotsByHost.get(slotsKey(host, kind));
   if (!slots) {
-    slots = { running: 0, unattended: 0, waiting: [] };
-    slotsByHost.set(host, slots);
+    slots = { kind, running: 0, unattended: 0, firstTaken: false, waiting: [] };
+    slotsByHost.set(slotsKey(host, kind), slots);
   }
   const held = slots;
-  await new Promise<void>((resolve, reject) => {
+  const limit = maxWaitMs ?? MAX_WAIT_FOR_SLOT_MS[lane];
+  const first = await new Promise<boolean>((resolve, reject) => {
     // A caller that gave up must leave the queue: otherwise its request still goes out, for nobody.
     const leave = (error: unknown) => {
       const index = held.waiting.indexOf(entry);
@@ -148,13 +171,14 @@ async function acquire(host: string, lane: NetworkLane, signal: AbortSignal | un
       reject(error);
     };
     const onAbort = () => leave(signal!.reason);
-    const timer = setTimeout(() => leave(new NetworkPausedError(host, 'busy', Date.now() + BUSY_RETRY_MS)), MAX_WAIT_FOR_SLOT_MS[lane]);
-    timer.unref?.();
+    const timer = limit === Infinity ? undefined
+      : setTimeout(() => leave(new NetworkPausedError(host, 'busy', Date.now() + BUSY_RETRY_MS)), limit);
+    timer?.unref?.();
     const done = () => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
     };
-    const entry: Waiting = { lane, start: () => { done(); resolve(); } };
+    const entry: Waiting = { lane, start: (isFirst) => { done(); resolve(isFirst); } };
     signal?.addEventListener('abort', onAbort, { once: true });
     held.waiting.push(entry);
     startNext(held);
@@ -162,6 +186,7 @@ async function acquire(host: string, lane: NetworkLane, signal: AbortSignal | un
   return () => {
     held.running -= 1;
     if (lane !== 'foreground') held.unattended -= 1;
+    if (first) held.firstTaken = false;
     startNext(held);
   };
 }
@@ -189,6 +214,10 @@ export interface NetworkCallOptions {
   lane?: NetworkLane;
   /** Give the caller's own time limit here, so a call it no longer waits for is not sent. */
   signal?: AbortSignal;
+  /** Without it, every call to the host takes a turn of the same kind. */
+  slots?: SlotKind;
+  /** The longest wait for a turn, instead of `MAX_WAIT_FOR_SLOT_MS`. `Infinity`: until it comes. */
+  maxWaitMs?: number;
 }
 
 export async function networkCall<T>(options: NetworkCallOptions, run: () => Promise<T>): Promise<T> {
@@ -202,7 +231,7 @@ export async function networkCall<T>(options: NetworkCallOptions, run: () => Pro
   const first = lane === 'background' ? firstAnswer(host) : null;
   if (first) await untilFirstAnswer(host, first, signal);
   refuseWhenPaused(host, lane);
-  const release = await acquire(host, lane, signal);
+  const release = await acquire(options, lane);
   const lease = { live: true };
   try {
     // Asked after the wait for a slot: a queue built up before the outage must not go out call by call.
@@ -232,8 +261,13 @@ export async function networkCall<T>(options: NetworkCallOptions, run: () => Pro
 
 /** Requests running and waiting, for diagnostics. */
 export function networkLoad(host: string): { running: number; waiting: number } {
-  const slots = slotsByHost.get(host);
-  return { running: slots?.running ?? 0, waiting: slots?.waiting.length ?? 0 };
+  const load = { running: 0, waiting: 0 };
+  for (const kind of [undefined, 'connection', 'program'] as const) {
+    const slots = slotsByHost.get(slotsKey(host, kind));
+    load.running += slots?.running ?? 0;
+    load.waiting += slots?.waiting.length ?? 0;
+  }
+  return load;
 }
 
 export function resetNetworkCallsForTests(): void {

@@ -84,8 +84,8 @@ export class SimulatedGh {
         head: { ref: this.#branch(pr), repo: { id: pr.fork ? 2 : 1 } }, base: { ref: 'main', repo: { id: 1 } },
       }))];
     }
-    // Its `--jq` prints one line per review, and nobody has reviewed anything here.
-    if (args[0] === 'api' && /^repos\/[^/]+\/[^/]+\/pulls\/\d+\/reviews$/.test(args[1] ?? '')) return '';
+    // One page, and nobody has reviewed anything here.
+    if (args[0] === 'api' && /^repos\/[^/]+\/[^/]+\/pulls\/\d+\/reviews$/.test(args[1] ?? '')) return [[]];
     const other = this.other?.(args);
     if (other === undefined) throw new Error(`simulated gh does not know: gh ${args.join(' ')}`);
     return other;

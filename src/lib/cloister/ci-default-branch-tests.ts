@@ -17,6 +17,7 @@
  * read through `commitStatusAsCheckRun` and judged by the same verdict
  * (PAN-4589).
  */
+import { printLines, take, type GhPick } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
 import { isCiTestCheckName, isDaggerCloudTestCheck } from './verification-tests-mode.js';
@@ -57,14 +58,14 @@ export function commitStatusAsCheckRun(status: CommitStatus): CheckRun {
   };
 }
 
-async function ghJson<T>(args: string[]): Promise<T> {
-  const { stdout } = await runGh(args, { caller: 'ci-feedback', timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+async function ghJson<T>(args: string[], pick: GhPick): Promise<T> {
+  const { stdout } = await runGh(args, { caller: 'ci-feedback', timeout: 30000, maxBuffer: 32 * 1024 * 1024, pick });
   return JSON.parse(stdout) as T;
 }
 
 /** Like `ghJson`, but each stdout line is one page's array; pages are flattened. */
-async function ghJsonPages<T>(args: string[]): Promise<T[]> {
-  const { stdout } = await runGh(args, { caller: 'ci-feedback', timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+async function ghJsonPages<T>(args: string[], pick: GhPick): Promise<T[]> {
+  const { stdout } = await runGh(args, { caller: 'ci-feedback', timeout: 30000, maxBuffer: 32 * 1024 * 1024, pick });
   const pages = stdout.split('\n').filter((line) => line.trim().length > 0).map((line) => JSON.parse(line) as T[]);
   return pages.flat();
 }
@@ -117,8 +118,8 @@ const verdicts = new Map<string, { of: string; at: number; verdict: ReadonlySet<
 async function readFailingTestChecks(repo: string): Promise<ReadonlySet<string> | null> {
   try {
     const shas = await ghJson<string[]>([
-      'api', `repos/${repo}/commits?per_page=${DEFAULT_BRANCH_COMMIT_WINDOW}`, '--jq', '[.[].sha]',
-    ]);
+      'api', `repos/${repo}/commits?per_page=${DEFAULT_BRANCH_COMMIT_WINDOW}`,
+    ], (json) => printLines([(json as Array<{ sha: string }>).map((commit) => commit.sha)]));
     let sawTestChecks = false;
     let pendingCommits = 0;
     let examined = 0;
@@ -128,12 +129,11 @@ async function readFailingTestChecks(repo: string): Promise<ReadonlySet<string> 
       const [runs, statuses] = await Promise.all([
         ghJson<CheckRun[]>([
           'api', `repos/${repo}/commits/${sha}/check-runs?per_page=100`,
-          '--jq', '[.check_runs[] | {name, status, conclusion}]',
-        ]),
+        ], (json) => printLines([(json as { check_runs: object[] }).check_runs.map((run) => take(run, 'name', 'status', 'conclusion'))])),
         ghJsonPages<CommitStatus>([
-          'api', '--paginate', `repos/${repo}/commits/${sha}/status?per_page=100`,
-          '--jq', '[.statuses[] | {name: .context, state, targetUrl: .target_url}]',
-        ]),
+          'api', '--paginate', '--slurp', `repos/${repo}/commits/${sha}/status?per_page=100`,
+        ], (pages) => printLines((pages as Array<{ statuses: Array<{ context: string; state: string; target_url?: string | null }> }>).map((page) => page.statuses
+          .map(({ context, state, target_url }) => ({ name: context, state, targetUrl: target_url ?? null }))))),
       ]);
       const verdict = defaultBranchCommitTestVerdict([...runs, ...statuses.map(commitStatusAsCheckRun)]);
       if (verdict === 'no-tests') continue;
