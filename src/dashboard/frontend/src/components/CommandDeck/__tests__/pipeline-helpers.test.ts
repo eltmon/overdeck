@@ -402,7 +402,7 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
     const HOUR = 60 * 60 * 1000;
     beforeEach(() => {
       vi.useFakeTimers();
-      vi.setSystemTime(new Date('2026-12-24T12:00:00Z'));
+      vi.setSystemTime(new Date('2026-12-24T12:00:00'));
     });
     afterEach(() => vi.useRealTimers());
     const started = (hoursAgo: number, over: Partial<ProjectFeature> = {}, derived: Partial<DerivedIssueState> = {}) => ({
@@ -469,15 +469,15 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       });
 
       it('keeps an issue with a commit of an hour ago in Building, with that time as its age', () => {
-        const entry = committed('2026-12-24T11:00:00Z');
+        const entry = committed('2026-12-24T11:00:00');
         expect(laneOf(entry)).toBe('building');
         expect(pipelineRowStatus(entry, false).rest).toBe(': no agent working');
-        expect(lastActivityAt(entry)).toBe(Date.parse('2026-12-24T11:00:00Z'));
+        expect(lastActivityAt(entry)).toBe(Date.parse('2026-12-24T11:00:00'));
       });
 
       it.each([
-        ['two days ago', '2026-12-22T11:00:00Z', 'no agent since Dec 22'],
-        ['in another year', '2025-12-25T12:00:00Z', 'no agent since Dec 25, 2025'],
+        ['two days ago', '2026-12-22T11:00:00', 'no agent since Dec 22'],
+        ['in another year', '2025-12-25T12:00:00', 'no agent since Dec 25, 2025'],
         ['at an unknown time', undefined, 'no agent'],
       ])('calls it Stalled with the date of a commit %s', (_name, at, words) => {
         const entry = committed(at);
@@ -487,7 +487,7 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       });
 
       it('does not count the commit of a branch that has nothing of its own', () => {
-        expect(lastActivityAt(committed('2026-12-24T11:00:00Z', 0))).toBe(0);
+        expect(lastActivityAt(committed('2026-12-24T11:00:00', 0))).toBe(0);
       });
 
       it('keeps an issue in review in the review lane when no time is known', () => {
@@ -602,7 +602,7 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
     const stalled = {
       feature: makeFeature({
         issueId: 'PAN-9',
-        taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: '2026-05-13T00:00:00Z' },
+        taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: '2026-05-13T00:00:00' },
       }),
       derived: derivedState('in-review'),
       phase: 'review' as const,

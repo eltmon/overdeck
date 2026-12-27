@@ -50,7 +50,7 @@ describe('resolveFeatureStateBadge', () => {
     const link = { text: 'Fix login', href: '/conv/41' };
     const building = builderStanding({ ...builder, kind: 'building' });
     const waiting = builderStanding({ ...builder, kind: 'waiting' });
-    const stalled = stalledStanding(Date.parse('2026-12-25T12:00:00Z'), Date.parse('2026-12-27T12:00:00Z'));
+    const stalled = stalledStanding(Date.parse('2026-12-25T12:00:00'), Date.parse('2026-12-27T12:00:00'));
 
     it.each([
       ['building', building, 'Building: Fix login', 'machine', link],
@@ -70,6 +70,22 @@ describe('resolveFeatureStateBadge', () => {
 
     it.each(['in-review', 'changes-requested', 'ready', 'merged', 'closed'] as const)('leaves the badge of an issue that is %s', (storeState) => {
       expect(resolveFeatureStateBadge({ storeState, standing: stalled })?.label).toBe(EXPECTED_BY_STATE[storeState].label);
+    });
+
+    // PAN-7582: only a conversation is named without a state; Stalled would name a phase nobody knows.
+    it.each([
+      ['building', building, 'Building: Fix login'],
+      ['waiting', waiting, 'Waiting: Fix login'],
+    ] as const)('names the conversation without a known state when it is %s', (key, standing, label) => {
+      expect(resolveFeatureStateBadge({ standing })).toEqual(resolveFeatureStateBadge({ storeState: 'working', standing }));
+      expect(resolveFeatureStateBadge({ standing })).toMatchObject({ key, label, link });
+      expect(resolveFeatureStateBadge({ standing, rawTrackerState: 'open' })?.key).toBe(key);
+      expect(resolveFeatureStateBadge({ standing, rawTrackerState: 'closed' })?.label).toBe('Closed');
+      expect(resolveFeatureStateBadge({ standing, pipelineBucket: 'post_merge_limbo' })?.label).toBe('Merged');
+    });
+
+    it('has no badge for a stalled standing without a known state', () => {
+      expect(resolveFeatureStateBadge({ standing: stalled })).toBeNull();
     });
 
     it('says Working for an agent of its own, which has no standing', () => {

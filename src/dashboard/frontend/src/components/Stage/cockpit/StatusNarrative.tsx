@@ -60,6 +60,12 @@ export function deriveNarrative(args: {
   const ciFailing = Boolean(summary && (summary.failed || summary.cancelled))
   const progress = plan && plan.total > 0 ? `${plan.done} of ${plan.total} tasks done` : undefined
 
+  // Nobody works on it, so "Nothing needs you yet" would be wrong: somebody has to answer it or go on with it.
+  const waitsFor = workRunning || !standing || standing.kind === 'building' ? null
+    : standing.kind === 'waiting' ? standing.title : 'Start an agent or a conversation to go on.'
+  const waitingModel = (words: string, reason: string): NarrativeModel =>
+    ({ headline: words, next: asked ? `${reason} A question is waiting for you.` : reason, needsYou: asked })
+
   let headline: string
   let next: string
   let needsYou = false
@@ -117,6 +123,7 @@ export function deriveNarrative(args: {
     return { headline: '', next: '', needsYou: asked }
   } else if (ciFailing) {
     headline = `Automated checks are failing (${summary!.passed}/${summary!.total} passing)`
+    if (waitsFor) return waitingModel(headline, waitsFor)
     next = 'The crew fixes the checks before anything ships.'
   } else if (issue?.state === 'in-review' && issue.prOutsidePipeline) {
     // PAN-6824: the PR is open, but no pipeline workspace ever picked it up.
@@ -132,11 +139,7 @@ export function deriveNarrative(args: {
     next = 'If it passes, it lines up to ship.'
   } else if (standing && !workRunning) {
     headline = standing.text
-    if (standing.kind !== 'building') {
-      // "Nothing needs you yet" would be wrong here: somebody has to answer it or go on with it.
-      next = standing.kind === 'waiting' ? standing.title : 'Start an agent or a conversation to go on.'
-      return { headline, next: asked ? `${next} A question is waiting for you.` : next, needsYou: asked }
-    }
+    if (waitsFor) return waitingModel(headline, waitsFor)
     next = 'Up next: the reviewer checks the finished work.'
   } else if (workRunning || (plan && plan.total > 0 && plan.done < plan.total)) {
     headline = progress ? `The crew is writing code — ${progress}` : 'The crew is writing code'
