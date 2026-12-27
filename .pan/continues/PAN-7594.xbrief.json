@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7594",
   "created": "2026-12-27T13:30:06.087Z",
-  "updated": "2026-12-27T13:31:44.685Z",
+  "updated": "2026-12-27T13:31:52.986Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,6 +38,11 @@
     "one-rule.ac6": {
       "status": "completed",
       "doneAt": "2026-12-27T13:31:44.685Z"
+    },
+    "history-text": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7594",
+      "claimedAt": "2026-12-27T13:31:52.986Z"
     }
   }
 }
