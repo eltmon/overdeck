@@ -1,0 +1,261 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T20:54:59Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7659: A read of tickets that is cut off does not always go on"
+  },
+  "plan": {
+    "id": "pan-7659",
+    "title": "A read of tickets that is cut off does not always go on",
+    "status": "running",
+    "uid": "a645d159-eb5d-461b-ad7f-d226eb4b12c7",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T20:54:59Z",
+    "updated": "2026-12-27T20:54:59Z",
+    "references": [
+      {
+        "uri": "pan-76597659",
+        "label": "PAN-7659",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76597436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The review of pull request 7658 found places where a read of tickets in pieces does not go on, or drops or misses a ticket. A refresh of everything that an error cuts off is not due again in a quiet repository, and its daily check stops with it. A first read that was cut off can miss what changed before it went on, because the mark of the repository is taken when it goes on. A repository whose pieces always fail is tried first at each turn, so the daily check of the others does not come. With more than 100 tickets of one second a live one can be dropped. A repository without an answer is asked every 15 minutes for ever.",
+      "Proposal": "After each poll a read that is cut off makes its repository due again, at the time that the error or the refusal set. When a read goes on that an earlier poll began, one question for the changes follows its end. A failure in the slow part belongs to its repository and its wait doubles from 15 minutes to a day. A read that needed a second page of one moment drops nothing.",
+      "NonGoals": "- The pieces, the daily question and the pauses stay as in #7656.\n- A read that nobody cut off costs no question more.\n- The limit is not switched on.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "goes-on",
+        "title": "A read that is cut off goes on, and misses nothing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:54:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7659",
+          "files_scope": [
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/github-issue-lists.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "issue-data-service.ts pollGitHubRepos: after a read with an error, noteChanged when gitHubLists.isCutOff. github-issue-lists.ts read: when the read had begun before this call, one question for the changes after its end."
+        },
+        "items": [
+          {
+            "id": "goes-on.ac1",
+            "title": "Given a full refresh by a person that an error cuts off in a repository without changes, when the wait after the error is over, then the read goes on and ends, and the daily check comes again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "goes-on.ac2",
+            "title": "Given a first read that is cut off after the open tickets, when a ticket is created and another one renamed without an event before it goes on, then both are right when it ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "goes-on.ac3",
+            "title": "Given a first read that nothing cuts off, when it ends, then no question for changes follows it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "own-wait",
+        "title": "A repository that fails holds back nobody",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:54:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7659",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-lists.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service-schedule.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-issue-lists.ts: failures by repository, with noAnswerBackoffMs from 15 minutes to 24 hours, for a failed piece and for a repository that is missing in the answer of the daily question. A refusal by Overdeck itself or a GitHub that does not answer at all still holds back all until the named time, and counts for no repository."
+        },
+        "items": [
+          {
+            "id": "own-wait.ac1",
+            "title": "Given a repository whose pieces always fail, when five days pass, then the others are counted every day and the failing one is tried at most 12 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-wait.ac2",
+            "title": "Given a repository that GitHub does not answer for, when a day passes, then it is asked about at most 8 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-wait.ac3",
+            "title": "Given a refusal by the limit, when its time is over, then the piece is asked again at that time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-drop",
+        "title": "A read with pages of one moment drops nothing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:54:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7659",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-changes.ts",
+            "tests/integration/github-start-causes.ts",
+            "src/dashboard/server/services/__tests__/github-issue-changes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-issue-changes.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-issue-changes.ts: FullRead notes that it used a page over 1, and then isGone says no to every row. tests/integration/github-start-causes.ts: the comment on the issue poller is corrected."
+        },
+        "items": [
+          {
+            "id": "no-drop.ac1",
+            "title": "Given 150 tickets with the same second of change, when one of the first 100 changes between two pages, then no live ticket is dropped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-drop.ac2",
+            "title": "Given a read without such pages, when it ends, then it still says what is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T20:54:59Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7659",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7659.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint passes"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md at the lists of the tickets: the wait of a failing repository. changelog.d/pan-7659.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the ticket lists, then the wait of a repository that fails is there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7659.md, when npm run lint:docs runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "goes-on",
+        "to": "own-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "own-wait",
+        "to": "no-drop",
+        "type": "blocks"
+      },
+      {
+        "from": "no-drop",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}
