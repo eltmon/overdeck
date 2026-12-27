@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7429",
   "created": "2026-12-27T07:41:11.986Z",
-  "updated": "2026-12-27T07:41:11.987Z",
+  "updated": "2026-12-27T07:43:31.598Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "failed-run-reader": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7429",
-      "claimedAt": "2026-12-27T07:41:11.986Z"
+      "claimedAt": "2026-12-27T07:41:11.986Z",
+      "doneAt": "2026-12-27T07:43:31.598Z"
+    },
+    "failed-run-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:43:31.598Z"
+    },
+    "failed-run-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:43:31.598Z"
+    },
+    "failed-run-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:43:31.598Z"
+    },
+    "failed-run-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:43:31.598Z"
+    },
+    "failed-run-reader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T07:43:31.598Z"
     }
   }
 }
