@@ -4,7 +4,7 @@
  * writes on `sink`.
  */
 import { parseUatVerdict } from '../cloister/uat-verdict-marker.js';
-import { parseVerdictMarker } from '../cloister/verdict-marker.js';
+import { parseVerdictMarker, parseVerdictMarkerWithSha } from '../cloister/verdict-marker.js';
 import { noteIssueEvent, type EventIssue } from './issue-events.js';
 import { notePrEvent } from './pr-events.js';
 import { checkRunFromRest, factsFromRest, type RestCheckRun, type RestPullRequest } from './types.js';
@@ -61,7 +61,7 @@ export interface GitHubStatePayload {
   /** `issues` and `issue_comment` events. */
   issue?: { number?: number; updated_at?: string; pull_request?: unknown; [field: string]: unknown };
   /** `issue_comment` and `pull_request_review` events, and what an `edited` one changed. */
-  comment?: { body?: string | null };
+  comment?: { body?: string | null; author_association?: string; user?: { login?: string; type?: string } | null };
   review?: { state?: string; body?: string | null; commit_id?: string | null; author_association?: string; user?: { login?: string; type?: string } | null };
   changes?: { body?: { from?: string }; base?: unknown };
   /** `status` event. */
@@ -92,7 +92,7 @@ const carriesVerdict = (...bodies: Array<string | null | undefined>): boolean =>
   bodies.some((body) => parseVerdictMarker(body) !== null || parseUatVerdict(body) !== null);
 
 /** PAN-7575: which change of a pull request this event explains, and whether another verdict may stand on it now. */
-function noteWhatChanged(event: string, repository: string, payload: GitHubStatePayload, now: number): void {
+function noteWhatChanged(event: string, repository: string, payload: GitHubStatePayload, sink: GitHubStateSink, now: number): void {
   const { action, pull_request: pr, issue, comment, review, changes } = payload;
   const [number, updatedAt] = event === 'issue_comment' ? [issue?.pull_request === undefined ? undefined : issue.number, issue?.updated_at] : [pr?.number, pr?.updated_at];
   if (number === undefined || !updatedAt) return;
@@ -100,7 +100,8 @@ function noteWhatChanged(event: string, repository: string, payload: GitHubState
   const touchesVerdict = event === 'pull_request' ? action === 'reopened' || changes?.base !== undefined
     : event === 'pull_request_review' ? action !== 'submitted' || review?.state?.toLowerCase() !== 'commented' || carriesVerdict(review.body)
       : event === 'issue_comment' && carriesVerdict(comment?.body, changes?.body?.from);
-  notePrEvent(repository, number, { updatedAt, touchesVerdict, ...(isNew ? { newHead: pr?.head?.sha } : {}) }, now);
+  const approves = approvedCommit(event, payload, sink);
+  notePrEvent(repository, number, { updatedAt, touchesVerdict, ...(isNew ? { newHead: pr?.head?.sha } : {}), ...(approves ? { approves } : {}) }, now);
 }
 
 const MAY_APPROVE = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
@@ -113,8 +114,23 @@ const MAY_APPROVE = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 function approvesHead({ action, review, pull_request: pr }: GitHubStatePayload, sink: GitHubStateSink): boolean {
   if (action !== 'submitted' || review?.state?.toLowerCase() !== 'approved' || pr?.state !== 'open') return false;
   if (!review.commit_id || review.commit_id !== pr.head?.sha) return false;
-  const { login, type } = review.user ?? {};
-  return type === 'Bot' ? login !== undefined && sink.isOwnBot(login) : MAY_APPROVE.has(review.author_association ?? '');
+  return mayApprove(review, sink);
+}
+
+function mayApprove({ user, author_association: association }: { user?: { login?: string; type?: string } | null; author_association?: string }, sink: GitHubStateSink): boolean {
+  return user?.type === 'Bot' ? user.login !== undefined && sink.isOwnBot(user.login) : MAY_APPROVE.has(association ?? '');
+}
+
+/**
+ * The commit that this event approves, by somebody who may (PAN-7499). GitHub lets nobody approve a pull request of their
+ * own account, so with one account Overdeck's verdict is a comment that names the commit.
+ */
+function approvedCommit(event: string, payload: GitHubStatePayload, sink: GitHubStateSink): string | null {
+  if (event === 'pull_request_review' && approvesHead(payload, sink)) return payload.review!.commit_id!;
+  const said = event === 'issue_comment' ? payload.comment : event === 'pull_request_review' ? payload.review : undefined;
+  if (!said || (payload.action !== 'created' && payload.action !== 'submitted') || !mayApprove(said, sink)) return null;
+  const marker = parseVerdictMarkerWithSha(said.body);
+  return marker?.verdict === 'APPROVED' ? marker.sha : null;
 }
 
 function reducePullRequest(repository: string, payload: GitHubStatePayload, sink: GitHubStateSink, now: number): void {
@@ -142,7 +158,7 @@ export function reduceGitHubWebhook(event: string, payload: GitHubStatePayload, 
   if (!repository) return;
   const ciBranch = sink.ciBranch(repository);
   // Before the change is announced: whoever hears of it asks what the event said.
-  if (PR_EVENTS.has(event)) noteWhatChanged(event, repository, payload, now);
+  if (PR_EVENTS.has(event)) noteWhatChanged(event, repository, payload, sink, now);
   switch (event) {
     case 'pull_request':
       reducePullRequest(repository, payload, sink, now);
