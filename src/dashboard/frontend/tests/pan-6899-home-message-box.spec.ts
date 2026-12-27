@@ -207,8 +207,8 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 const FRAMES: ReadonlyArray<{ viewport: number; pane: number } & Pick<HomeSeed, 'leftColumn' | 'activityFeed'>> = [
-  { viewport: 900, leftColumn: 'collapsed', activityFeed: 'closed', pane: 852 },
-  { viewport: 1700, leftColumn: 'open', activityFeed: 'open', pane: 1116 },
+  { viewport: 900, leftColumn: 'collapsed', activityFeed: 'closed', pane: 848 },
+  { viewport: 1700, leftColumn: 'open', activityFeed: 'open', pane: 978 },
 ];
 
 for (const { viewport, pane, ...frame } of FRAMES) {

@@ -120,8 +120,9 @@ test('successor actions preserve content, history, permissions, focus and persis
     // PAN-7110: the live child continues the thread; the failed attempt is a side branch.
     await expect(list.locator(`a[title="Continued from ${sourceTitle}"]`)).toHaveCount(1);
     await expect(row(page, 'failed')).toContainText('Side branch');
+    const column = page.getByTestId('left-column-lists');
     for (const width of [240, 264, 320]) for (const dark of [false, true]) {
-      await list.evaluate((el, width) => { el.style.width = `${width}px`; el.style.minWidth = `${width}px`; }, width);
+      await column.evaluate((el, width) => { el.style.width = `${width}px`; el.style.minWidth = `${width}px`; }, width);
       await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), dark);
       await page.evaluate(() => document.fonts.ready);
       const rowsViewport = list.locator('[data-component="conversation-list-rows"]');
@@ -288,6 +289,7 @@ for (const { bulk, destination, nested = false } of [
       await page.route('**/api/conversations', readConversations);
       await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`);
       await expect(row(page, 'source')).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId('conversations-filter').click();
       await page.getByTestId('conversation-scope-all').click();
       await page.getByRole('combobox', { name: 'Sort conversations' }).selectOption('created');
       const disclosure = page.getByRole('button', { name: /Show.*successor.*source/ });
@@ -333,7 +335,7 @@ for (const { bulk, destination, nested = false } of [
         // PAN-7110: a stall is the meta line's activity word.
         await expect(row(page, 'child').locator('[data-meta="activity"]')).toHaveText('Stalled');
         await expect(row(page, 'child').getByTitle(/summary fork.*handoff-request-failed/)).toBeVisible();
-        await page.getByTestId('left-column').evaluate(el => { el.style.width = '240px'; el.style.minWidth = '240px'; });
+        await page.getByTestId('left-column-lists').evaluate(el => { el.style.width = '240px'; el.style.minWidth = '240px'; });
         expect(await row(page, 'child').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath('successor-warnings.png') });
       }

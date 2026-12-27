@@ -224,7 +224,8 @@ test.describe('the real side panels', () => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await page.addInitScript(() => {
       localStorage.setItem('overdeck.ui.leftColumnCollapsed', 'false');
-      localStorage.setItem('overdeck.ui.leftColumnWidth', '264');
+      // 264 px with its 52 px menu.
+      localStorage.setItem('overdeck.ui.leftColumnWidth', '212');
       localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'true');
       localStorage.setItem('overdeck.ui.sessionFeedSidebarWidth', '280');
     });

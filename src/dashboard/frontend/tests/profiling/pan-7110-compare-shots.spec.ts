@@ -108,7 +108,7 @@ test('desktop pairs for each look, mode, width and archived state', async ({ bro
       const mock = await mockupPage(browser, 320);
       for (const width of WIDTHS) {
         for (const archivedOpen of [false, true]) {
-          await page.getByTestId('left-column').evaluate((el, w) => { el.style.width = `${w}px`; el.style.minWidth = `${w}px`; el.style.maxWidth = `${w}px`; }, width);
+          await page.getByTestId('left-column-lists').evaluate((el, w) => { el.style.width = `${w}px`; el.style.minWidth = `${w}px`; el.style.maxWidth = `${w}px`; }, width);
           const line = page.locator('[data-row-kind="archive-line"][data-archive-parent="views0"]');
           if ((await line.getAttribute('aria-expanded')) !== String(archivedOpen)) await line.click();
           if (archivedOpen) await expect(page.locator('[data-row-kind="archived"]')).toHaveCount(2);

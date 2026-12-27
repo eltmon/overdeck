@@ -71,7 +71,6 @@
   "tests/pan-7134-blueprint.spec.ts": 95,
   "tests/pan-7134-theme-parity.spec.ts": 45,
   "tests/pan-7143-first-message.spec.ts": 28.5,
-  "tests/pan-7144-conversation-room.spec.ts": 87.9,
   "tests/pan-7160-attachment-upload.spec.ts": 23,
   "tests/route-teardown.spec.ts": 0.7,
   "tests/snapshot-cache.spec.ts": 5.2,

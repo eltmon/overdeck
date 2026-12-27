@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../../../lib/store';
 import { PlanUsageWidget } from '../PlanUsageWidget';
+import { OPEN_PLAN_USAGE_EVENT } from '../ProviderLimitRows';
 import { PLAN_USAGE_PREFS_KEY } from '../usePlanUsagePrefs';
 import { NOW, account, antigravityProvider, cursorProvider, deepseekProvider, groupedProvider, kimiProvider, mixedSnapshot, provider, snapshot, win, withQueryClient } from './fixtures';
 
@@ -142,6 +143,14 @@ describe('PlanUsageWidget (PAN-6054)', () => {
     expect(ring).toHaveAttribute('aria-expanded', 'false');
     act(() => { ring.click(); });
     expect(ring).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('opens the popup from the narrow menu when another place asks for it (PAN-7480)', () => {
+    useDashboardStore.setState({ planUsage: mixedSnapshot() });
+    render(withQueryClient(<PlanUsageWidget collapsed />));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => { window.dispatchEvent(new CustomEvent(OPEN_PLAN_USAGE_EVENT)); });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
 

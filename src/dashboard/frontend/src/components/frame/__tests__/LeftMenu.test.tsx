@@ -122,7 +122,9 @@ describe('LeftMenu (PAN-7480 FR-1)', () => {
     fireEvent.keyDown(screen.getByRole('menu', { name: 'More views' }), { key: 'Escape' });
     expect(more).toHaveFocus();
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    // Nor when a dialog takes the focus from it.
     act(() => more.blur());
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     act(() => more.focus());
     expect(await screen.findByRole('tooltip')).toHaveTextContent('More');
   });

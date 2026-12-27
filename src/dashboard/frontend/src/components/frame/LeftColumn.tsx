@@ -200,7 +200,9 @@ export function LeftColumn({
         // PAN-6977: the page keeps 480 px; the drawer keeps a strip of scrim to tap. shrink-0 holds the width.
         style={{ maxWidth: isDrawer ? 'calc(100vw - 48px)' : `calc(100vw - ${PAGE_MIN_WIDTH}px)` }}
         // A display class, not the hidden attribute: Tailwind's `flex` would override [hidden].
-        className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 bg-card outline-none [--card:var(--nav)] ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
+        // Not `relative` beside the page: with it Chrome builds the layers of the working rows' animations
+        // three times as slowly on each scroll step (docs/design/pan-7480/after.json).
+        className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 bg-card outline-none [--card:var(--nav)] ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : ''}`}
       >
         <LeftMenu
           activeTab={activeTab}

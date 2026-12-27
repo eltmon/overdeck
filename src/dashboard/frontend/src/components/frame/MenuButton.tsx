@@ -32,11 +32,11 @@ export const MenuButton = forwardRef<HTMLButtonElement, MenuButtonProps>(functio
   { testId, label, icon: Icon, open, active = false, state, dot, hint, trailing, className = '', ...rest },
   ref,
 ) {
-  const tip = useMenuHint(rest['aria-expanded'] === true);
+  const tip = useMenuHint(rest['aria-expanded'] === true, open);
   const name = state ? `${label}, ${state}` : label;
   return (
     // Always wrapped, so the button stays mounted (and focused) when the menu opens or closes.
-    <Tooltip side="right" content={hint ?? name} open={tip.open && !open} onOpenChange={tip.onOpenChange}>
+    <Tooltip side="right" content={hint ?? name} open={tip.open} onOpenChange={tip.onOpenChange}>
       <button
         {...rest}
         ref={ref}

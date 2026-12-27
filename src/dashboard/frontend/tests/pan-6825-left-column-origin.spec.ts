@@ -62,7 +62,7 @@ async function openDeck(page: Page, deckPath: string, width: number) {
   await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
   // Must be set before the first navigation: an init script runs on the next
   // navigation, not retroactively, so setting it after page.goto leaves the
-  // column at its 264 px default (PAN-6825 review finding).
+  // column at its default width (PAN-6825 review finding).
   await page.addInitScript((w) => localStorage.setItem('overdeck.ui.leftColumnWidth', String(w)), width);
   await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
@@ -78,7 +78,8 @@ async function openDeck(page: Page, deckPath: string, width: number) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-const HEADER_TESTIDS = [
+/** The entries of the filter menu; until PAN-7480 they were three rows of switches. */
+const FILTER_TESTIDS = [
   'conversation-scope-active',
   'conversation-scope-all',
   'conversation-deck-scope-project',
@@ -93,34 +94,35 @@ async function assertHeaderFits(page: Page, width: number) {
   await expect(section).toBeVisible({ timeout: 30_000 });
   // The column must actually be at the width this case claims to test, or
   // every other assertion below is checking the wrong layout.
-  await expect.poll(() => page.getByTestId('left-column').evaluate((el) => el.getBoundingClientRect().width)).toBe(width);
+  await expect.poll(() => page.getByTestId('left-column-lists').evaluate((el) => el.getBoundingClientRect().width)).toBe(width);
   const pane = page.getByTestId('left-column-conversations');
   // Proves the list actually scrolls at this width, so the clientWidth check below isn't vacuous.
   await expect.poll(() => pane.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
 
-  // AC-1: no horizontal overflow of the section itself. The whole left
-  // column overflows by 4 px for an unrelated reason, so this checks the
-  // section, not the column.
+  // AC-1: no horizontal overflow of the section itself. The resize handle
+  // reaches 4 px over the column's edge, so this checks the section.
   await expect.poll(() => section.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-  // AC-2: every header button and the sort select renders inside the
-  // section's box and is less than 30 px high.
+  // AC-2: every control renders inside the section's box, less than 30 px high, in one row.
   const sectionBox = await section.evaluate((el) => el.getBoundingClientRect());
-  for (const testId of HEADER_TESTIDS) {
-    const box = await page.getByTestId(testId).evaluate((el) => el.getBoundingClientRect());
-    expect(box.height).toBeLessThan(30);
-    expect(box.left).toBeGreaterThanOrEqual(sectionBox.left - 1);
-    expect(box.right).toBeLessThanOrEqual(sectionBox.right + 1);
-  }
   const tabAll = page.getByRole('button', { name: 'All', exact: true });
   const tabFavorites = page.getByRole('button', { name: /^Favorites/ });
   const sortSelect = page.getByRole('combobox', { name: 'Sort conversations' });
-  for (const locator of [tabAll, tabFavorites, sortSelect]) {
+  const filter = page.getByTestId('conversations-filter');
+  const middles: number[] = [];
+  for (const locator of [tabAll, tabFavorites, sortSelect, filter]) {
     const box = await locator.evaluate((el) => el.getBoundingClientRect());
     expect(box.height).toBeLessThan(30);
     expect(box.left).toBeGreaterThanOrEqual(sectionBox.left - 1);
     expect(box.right).toBeLessThanOrEqual(sectionBox.right + 1);
+    middles.push(box.top + box.height / 2);
   }
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(4);
+
+  // The filter's menu is whole inside the window.
+  await filter.click();
+  for (const testId of FILTER_TESTIDS) await expect(page.getByTestId(testId)).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
 }
 
 /** The pane's own scroll position can drift from 0 as the virtualized list settles; reset it for a representative screenshot. */
@@ -129,8 +131,8 @@ async function screenshotLeftColumn(page: Page, path: string) {
   await page.getByTestId('left-column').screenshot({ path });
 }
 
-test.describe('PAN-6825 left column header fits at 240 px', () => {
-  for (const width of [264, 240]) {
+test.describe('PAN-6825 the conversation controls fit a narrow column', () => {
+  for (const width of [264, 200]) {
     test(`fits with a project selected at ${width} px`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       try {
@@ -149,7 +151,7 @@ test.describe('PAN-6825 left column header fits at 240 px', () => {
         const page = await context.newPage();
         await openDeck(page, '/command-deck/__no-project__', width);
         await assertHeaderFits(page, width);
-        await expect(page.getByTestId('left-column').getByTestId('new-conversation-summary')).toHaveText(/^No project/);
+        await expect(page.getByTestId('left-column').getByTestId('new-conversation-button')).toHaveAttribute('title', /in No project/);
         await screenshotLeftColumn(page, `${screenshots}no-project-${width}.png`);
       } finally {
         await context.close();

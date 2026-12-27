@@ -54,6 +54,8 @@ export function treeKeyTarget(rows: readonly ConversationFlatRow[], from: number
 }
 
 const SETTLE_FRAMES = 20;
+/** The jump each scroller follows. A new one ends the one before it: two would pull the list both ways. */
+const currentJump = new WeakMap<HTMLElement, object>();
 
 /**
  * Keeps the row a jump went to in view. The virtualizer's jump ends at the estimated heights; the rows it
@@ -65,7 +67,10 @@ function keepRowInView(list: HTMLElement | null, index: number): void {
   if (!list || !scroller) return;
   let frames = SETTLE_FRAMES;
   let still = 0;
+  const jump = {};
+  currentJump.set(scroller, jump);
   const step = () => {
+    if (currentJump.get(scroller) !== jump) return;
     const before = scroller.scrollTop;
     const row = list.querySelector(`[data-index="${index}"]`);
     row?.scrollIntoView({ block: 'nearest' });

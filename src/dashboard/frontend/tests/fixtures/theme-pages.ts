@@ -118,6 +118,8 @@ async function seedStore(page: Page, mode: Mode, snapshot: Record<string, unknow
   const entries = {
     'pan-snapshot-cache-v1': JSON.stringify({ data, timestamp: ago(0), issuesStripped: false }),
     'overdeck.ui.theme': mode,
+    // 264 px with the menu: beside the Activity feed the pages keep the room they were recorded with (PAN-7480).
+    'overdeck.ui.leftColumnWidth': '212',
     ...local,
   };
   await page.addInitScript((values) => {
@@ -421,7 +423,7 @@ export const REQUIRED_PROBES: readonly Probe[] = [
   }),
   ...on('settings', {
     'active footer button': '[data-testid="left-column-footer"] button[aria-current="page"]',
-    'inactive footer button': '[data-testid="left-column-shortcuts"]',
+    'inactive footer button': '[data-testid="sidebar-bots"]',
     'active Settings nav button': 'nav[aria-label="Settings sections"] button[aria-current="true"]',
     'inactive Settings nav button': 'nav[aria-label="Settings sections"] button:not([aria-current])',
   }),

@@ -245,6 +245,15 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
     open.mockRestore();
   });
 
+  it('lists the projects that only another machine has', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(String(url).endsWith('/api/fleet/projects')
+      ? { combine: true, projects: [{ gitOrigin: 'git@example.test:a/far.git', name: 'Far', local: null, machines: [{ environmentId: 'env-1', label: 'laptop', state: 'online', key: 'far', name: 'Far' }] }] }
+      : { self: { label: 'desk' }, machines: [] })));
+    renderSwitcher([project('Overdeck')], 'Overdeck', []);
+    expect(await screen.findByTestId('sidebar-remote-project-Far')).toHaveTextContent('on laptop');
+    expect(screen.getByTestId('project-switcher-menu')).toContainElement(screen.getByTestId('sidebar-remote-project-Far'));
+  });
+
   it('shows no Review branches item for All projects or No project', () => {
     renderSwitcher([project('Overdeck')], ALL_PROJECTS_KEY);
     expect(screen.queryByTestId('project-switcher-review-branches')).not.toBeInTheDocument();
