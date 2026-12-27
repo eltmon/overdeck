@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ISSUE_CHECK_MS } from '../issue-events.js';
-import { doubtPrEvents, isUnjudged, notePrEvent, resetPrEventsForTests, verdictStands } from '../pr-events.js';
+import { doubtPrEvents, isUnjudged, notePrEvent, resetPrEventsForTests, saidApproved, verdictStands } from '../pr-events.js';
 import { reduceGitHubWebhook, type GitHubStatePayload, type GitHubStateSink } from '../reducers.js';
 
 const T0 = Date.parse('2026-12-27T12:00:00Z');
@@ -16,7 +16,7 @@ function event(name: string, action: string, seconds: number, over: Partial<GitH
   const pullRequest = { number: 7, state: 'open', updated_at: iso(seconds), head: { ref: 'feature/pan-7', sha: SHA, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } } };
   const about = name === 'issue_comment' ? { issue: { number: 7, updated_at: iso(seconds), pull_request: {} } } : { pull_request: pullRequest };
   const store = { applyPr: () => ({ facts: {} }) };
-  const sink = new Proxy({} as GitHubStateSink, { get: (_, key) => (key === 'store' ? store : () => undefined) });
+  const sink = new Proxy({} as GitHubStateSink, { get: (_, key) => (key === 'store' ? store : key === 'isOwnBot' ? (login: string) => login === 'overdeck-agent[bot]' : () => undefined) });
   reduceGitHubWebhook(name, { action, repository: { full_name: 'O/r' }, ...about, ...over } as never, sink, at(came));
 }
 /** Whether the look that was asked for at `asked` still stands, when the pull request says it changed at `changed`. */
@@ -127,5 +127,32 @@ describe('a commit that nobody judged', () => {
     event('pull_request', 'opened', 10);
     expect(unjudged(10, 11 + ISSUE_CHECK_MS / 1_000 - 1)).toBe(true);
     expect(unjudged(10, 11 + ISSUE_CHECK_MS / 1_000)).toBe(false);
+  });
+});
+
+describe('an approval that a merge may wait for, where GitHub calls nothing approved (PAN-7499)', () => {
+  const owner = { author_association: 'OWNER', user: { login: 'me', type: 'User' } };
+  const app = { author_association: 'CONTRIBUTOR', user: { login: 'overdeck-agent[bot]', type: 'Bot' } };
+  const stranger = { author_association: 'NONE', user: { login: 'x', type: 'User' } };
+  const review = (over: object) => ['pull_request_review', 'submitted', { review: { state: 'approved', body: '', commit_id: SHA, ...over } }] as const;
+  const comment = (over: object, action = 'created') => ['issue_comment', action, { comment: { body: APPROVED, ...over } }] as const;
+
+  it.each([
+    ['a review of the owner', review(owner), true], ["a review of Overdeck's own App", review(app), true],
+    ['a comment with the verdict, from the only account', comment(owner), true], ["a comment with the verdict of Overdeck's own App", comment(app), true],
+    ['a verdict that names a shortened commit', comment({ ...owner, body: `<!-- overdeck-verdict: APPROVED sha=${SHA.slice(0, 9)} -->` }), true],
+    ['a review of a stranger', review(stranger), false], ['a comment with the verdict of a stranger', comment(stranger), false],
+    ['a review of another commit', review({ ...owner, commit_id: OTHER }), false], ['a verdict about another commit', comment({ ...owner, body: APPROVED.replace(SHA, OTHER) }), false],
+    ['a verdict that names no commit', comment({ ...owner, body: '<!-- overdeck-verdict: APPROVED -->' }), false], ['a verdict against it', comment({ ...owner, body: APPROVED.replace('APPROVED', 'CHANGES_REQUESTED') }), false],
+    ['a deleted comment', comment(owner, 'deleted'), false], ['a quoted verdict', comment({ ...owner, body: `> ${APPROVED}` }), false],
+  ])('%s', (_what, [name, action, over], said) => {
+    event(name, action, 10, over as never);
+    expect(saidApproved('o/R', 7, SHA)).toBe(said);
+    expect([saidApproved('o/R', 8, SHA), saidApproved('o/R', 7, null)]).toEqual([false, false]);
+  });
+
+  it('a new commit is not approved by it', () => {
+    event(...(['pull_request_review', 'submitted', 10, { review: { state: 'approved', body: '', commit_id: SHA, ...owner } }] as unknown as Parameters<typeof event>));
+    expect(saidApproved('o/R', 7, OTHER)).toBe(false);
   });
 });

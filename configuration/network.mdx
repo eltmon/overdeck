@@ -67,7 +67,7 @@ Under the last start and under the last hour, Settings says it in a sentence:
 - "2 had to wait, 12 seconds at most." The page showed something 12 seconds later.
 - In amber: "The state of CI was missing for 2 minutes." More than a minute is worth knowing.
 
-You do not have to do anything about it, and nothing you do yourself ever waits: opening a page, merging, or what an agent asks for. The automatic merge of a pull request that GitHub calls approved does not wait for it either. `pan doctor github-quota` lists the same by part of Overdeck.
+You do not have to do anything about it, and nothing you do yourself ever waits: opening a page, merging, or what an agent asks for. The automatic merge of an approved pull request does not wait for it either. `pan doctor github-quota` lists the same by part of Overdeck.
 
 **Connections** are all that Overdeck opened to GitHub in those 5 minutes, one after the other. At most two are open at the same time, plus one for each change that Overdeck makes with `gh`. GitHub closes a connection that is quiet for half a minute, and the next request opens a new one, so the number is higher than two. The reads of your agents use the same connections.
 
