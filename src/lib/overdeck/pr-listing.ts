@@ -255,9 +255,10 @@ async function loadClosedPullRequests(projectPath: string): Promise<ClosedListin
 /**
  * PAN-5310: the merged PR for one branch, for an issue older than the closed
  * listing reaches (~100 PRs). A settled answer — a row or null — never
- * changes for a closed issue, so it is kept for the process lifetime, and in
- * the dashboard over a restart (PAN-7464); a failed read is not kept and reads
- * as null. For showing states only.
+ * changes for a closed issue, so it is kept for the process lifetime. In the
+ * dashboard a row is kept over a restart (PAN-7464), and none is not: the branch
+ * of an open issue can be merged later (PAN-7646). A failed read is not kept
+ * and reads as null. For showing states only.
  */
 const mergedPrByBranch = new Map<string, Promise<GhPrRow | null>>();
 let keptMerged: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
@@ -274,10 +275,10 @@ export function readMergedPullRequestForBranch(projectPath: string, branch: stri
     const read = async (): Promise<GhPrRow | null> => {
       if (!(await shouldListPullRequests(projectPath))) return null;
       const known = keptMerged?.get(`merged:${key}`, 'merged')?.value as { row: GhPrRow | null } | undefined;
-      if (known) return known.row;
+      if (known?.row) return known.row;
       const rows = await listRows(projectPath, ['--state', 'merged', '--head', branch, '--limit', '30', '--json', GH_CLOSED_PR_FIELDS]);
       const row = ownRepositoryRows(rows)[0] ?? null;
-      keptMerged?.set(`merged:${key}`, 'merged', { row });
+      if (row) keptMerged?.set(`merged:${key}`, 'merged', { row });
       return row;
     };
     const limitError = () => new SharedLoadLimitError('merged PR read', key.replace('\0', ' '), PR_LISTING_LIMIT_MS);
