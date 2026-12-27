@@ -9,6 +9,7 @@
  * the kept answer from the local state. One question answers all PRs that changed.
  *
  * The answers survive a restart under the same mark. Decisions never read them.
+ * The Deacon takes the looks of the dashboard server and asks GitHub only without them (PAN-7439).
  * A PR the local state does not list costs no read and is not known: never
  * merged, closed or missing.
  */
@@ -22,7 +23,7 @@ import type { GitHubReviewsAtHead } from './forge-approval-at-head.js';
 import { defaultOverdeckLogins } from './forge-identity.js';
 import { readGitHubMemberReadyFacts, withStandingApproval } from './github-member-pr-facts.js';
 import { checkFactsOf, emptyPrFacts, getPrFacts, gitHubPrFacts, readForgeApprovalAtHead, type PrFacts } from './pr-facts.js';
-import { askPullRequests, PULL_REQUESTS_PER_QUERY, type PullRequestAnswer } from './pull-request-batch.js';
+import { askPullRequests, PULL_REQUESTS_PER_QUERY, type PullRequestRef } from './pull-request-batch.js';
 
 /** How long a failed read, or a mergeability GitHub has not told, stands before GitHub is asked again. */
 export const PREVIEW_RETRY_MS = 5 * 60_000;
@@ -150,13 +151,38 @@ async function readLogins(): Promise<readonly string[]> {
 /** For a look at the reviews. A decision reads them live. */
 export const lookLogins = async (): Promise<readonly string[]> => (kept?.get('logins', 'logins')?.value as readonly string[] | undefined) ?? readLogins();
 
-async function remember(repository: string, pr: LocalPullRequest, answer: PullRequestAnswer | Error): Promise<void> {
+/** What a look found. A failed read has no reviews, and its facts say why. */
+type Seen = Pick<Look, 'facts' | 'reviews'>;
+/** The looks of the dashboard server: null for one that it does not know, and for all of them without an answer. */
+type AskForLooks = (refs: readonly PullRequestRef[]) => Promise<ReadonlyArray<unknown> | null>;
+let serverLooks: AskForLooks | null = null;
+
+/** For the Deacon. */
+export function setPullRequestLooks(ask: AskForLooks | null): void {
+  serverLooks = ask;
+}
+
+async function lookAtGitHub(refs: readonly PullRequestRef[]): Promise<Seen[]> {
+  return Promise.all((await askPullRequests(refs)).map(async (answer) => (answer instanceof Error
+    ? { facts: emptyPrFacts('', `GitHub PR lookup failed: ${answer.message}`), reviews: null }
+    : { facts: await gitHubPrFacts('', answer.view, { overdeckLogins: readLogins }), reviews: answer.reviews })));
+}
+
+/** One for each, in their order. */
+async function findOut(refs: readonly PullRequestRef[]): Promise<Seen[]> {
+  const seen: Array<Seen | null> = [];
+  for (let from = 0; serverLooks && from < refs.length; from += PULL_REQUESTS_PER_QUERY) {
+    const part = refs.slice(from, from + PULL_REQUESTS_PER_QUERY);
+    seen.push(...(await serverLooks(part) ?? part.map(() => null)) as Array<Seen | null>);
+  }
+  const missing = refs.filter((_, index) => !seen[index]);
+  const asked = missing.length > 0 ? await lookAtGitHub(missing) : [];
+  return refs.map((_, index) => seen[index] ?? asked.shift()!);
+}
+
+function remember(repository: string, pr: LocalPullRequest, { facts, reviews }: Seen): void {
   const id = idOf(repository, pr.key.number);
   const mark = pullRequestMark(pr);
-  const facts = answer instanceof Error
-    ? emptyPrFacts('', `GitHub PR lookup failed: ${answer.message}`)
-    : await gitHubPrFacts('', answer.view, { overdeckLogins: readLogins });
-  const reviews = answer instanceof Error ? null : answer.reviews;
   const unfinished = facts.error !== undefined || facts.headSha !== pr.headSha || facts.open !== (pr.state === 'open');
   looks.delete(id);
   const readAt = Date.now();
@@ -185,8 +211,8 @@ async function sendWanted(): Promise<void> {
     }
   }
   const all = [...asked.values()];
-  const done = askPullRequests(all.map(({ repository, pr }) => ({ repository, number: pr.key.number })))
-    .then(async (answers) => { await Promise.all(all.map(({ repository, pr }, index) => remember(repository, pr, answers[index]!))); });
+  const done = findOut(all.map(({ repository, pr }) => ({ repository, number: pr.key.number })))
+    .then((seen) => { for (const [index, { repository, pr }] of all.entries()) remember(repository, pr, seen[index]!); });
   const keys = all.map(({ repository, pr }) => `${idOf(repository, pr.key.number)} ${pullRequestMark(pr)}`);
   for (const key of keys) underWay.set(key, done);
   try {
@@ -220,6 +246,16 @@ async function lookAt(repository: string, pr: LocalPullRequest): Promise<Look> {
   return look;
 }
 
+/** For the Deacon, over the local door: what this process saw, or null for a pull request it does not know. */
+export async function lookAtPullRequests(refs: readonly PullRequestRef[]): Promise<Array<Seen | null>> {
+  return Promise.all(refs.map(async ({ repository, number }) => {
+    const pr = gitHubLocalState()?.pullRequest(repository, number)?.value;
+    if (!pr) return null;
+    const { facts, reviews } = await lookAt(repository, pr);
+    return { facts, reviews };
+  }));
+}
+
 /** The kept answer, with its checks from `noteChecks`, and whether it can merge as the local state knows it now. */
 function withLocalState(issueId: string, look: Look, pr: LocalPullRequest): PrFacts {
   const facts: PrFacts = { ...look.facts, issueId: issueId.toUpperCase() };
@@ -244,6 +280,7 @@ export function resetPrFactsPreviewForTests(): void {
   wanted.clear();
   underWay.clear();
   next = null;
+  serverLooks = null;
 }
 
 /**

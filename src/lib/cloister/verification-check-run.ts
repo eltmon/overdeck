@@ -16,6 +16,7 @@
  * the smallest function that does that; failures are non-fatal by design.
  */
 import { isGitHubAppConfigured } from '../github-app.js';
+import { forgetRefusedInstallationToken } from '../github-app-auth.js';
 import { getRepoInstallationToken } from '../github-app-installations.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { appRestFetch } from '../github-quota/rest-meter.js';
@@ -94,6 +95,7 @@ export async function postVerificationCheckRun(
     ));
     if (!response.ok) {
       const text = await response.text().catch(() => '');
+      forgetRefusedInstallationToken(token, response.status, text);
       console.warn(`[verification] check run rejected: ${response.status} ${text}`);
       return false;
     }

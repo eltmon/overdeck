@@ -195,8 +195,8 @@ describe('close-issue', () => {
         { caller: 'lifecycle', timeout: 0 },
       );
       expect(mockRunGh).toHaveBeenCalledWith(
-        ['issue', 'view', '100', '--repo', 'eltmon/overdeck', '--json', 'labels', '--jq', '[.labels[].name]'],
-        { caller: 'lifecycle', timeout: 0 },
+        ['issue', 'view', '100', '--repo', 'eltmon/overdeck', '--json', 'labels'],
+        { caller: 'lifecycle', timeout: 0, pick: expect.any(Function) },
       );
       // No workflow label is on the issue, so the edit carries no --remove-label.
       expect(mockRunGh).toHaveBeenCalledWith(

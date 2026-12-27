@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ graphql: vi.fn(), runGh: vi.fn() }));
 vi.mock('../../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: mocks.graphql }));
 vi.mock('../../github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
+vi.mock('../../github-quota/user-token.js', async (original) => ({ ...(await original<object>()), getGhUserToken: async () => 'the token of the test' }));
 vi.mock('../../github-app.js', async (original) => ({
   ...(await original<typeof import('../../github-app.js')>()), isGitHubAppConfigured: () => true, appCoversRepo: async () => true, resolveAppBotLogin: async () => 'overdeck-agent[bot]',
   listPullRequestsForHead: async (_o: string, _r: string, branch: string) => JSON.parse((await mocks.runGh(['pr', 'list', '--head', branch])).stdout).map((row: { state: string }) => ({ ...row, merged: row.state === 'MERGED', state: row.state === 'OPEN' ? 'open' : 'closed', mergeCommit: null })),

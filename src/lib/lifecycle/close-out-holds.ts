@@ -27,6 +27,7 @@
  */
 import { backgroundExecFile } from '../background-exec.js';
 import { hostGitEnv } from '../git/folder-git.js';
+import { printLines, type GhPick } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { branchNamesIssue, isPlanPullRequestBody, saysPartOfIssue } from '../issue-pr-reference.js';
 import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
@@ -59,7 +60,7 @@ export interface IssueRepository {
 export type PullRequestsWanted = 'open' | { mergedFrom: string };
 
 export interface CloseOutHoldDeps {
-  gh: (args: string[]) => Promise<string>;
+  gh: (args: string[], pick?: GhPick) => Promise<string>;
   /** The open pull requests, or the merged ones of a branch, without those of forks. Asked through `gh` when left out. */
   listPullRequests?: (slug: string, which: PullRequestsWanted) => Promise<PullRequestText[]>;
   /** See `commitIsMerged`. Asked through `gh` when left out. */
@@ -108,7 +109,7 @@ export function readIssueHistory(labeled: readonly HistoryEvent[], reopened: rea
 }
 
 export const defaultHoldDeps: CloseOutHoldDeps = {
-  gh: async (args) => (await runGh(args, { fallbackCaller: 'close-out', timeout: 20_000, maxBuffer: 16 * 1024 * 1024 })).stdout,
+  gh: async (args, pick) => (await runGh(args, { fallbackCaller: 'close-out', timeout: 20_000, maxBuffer: 16 * 1024 * 1024, pick })).stdout,
   listClosingPullRequests,
   readHistory: async ({ owner, repo, number }) => {
     const stdout = await defaultHoldDeps.gh(['api', 'graphql', '-f', `query=${HISTORY_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]);
@@ -151,7 +152,7 @@ export async function commitIsMerged(slug: string, sha: string, gh: CloseOutHold
   // A commit that was pushed to the default branch without a pull request.
   let ahead: string;
   try {
-    ahead = (await gh(['api', `repos/${slug}/compare/HEAD...${sha}`, '--jq', '.ahead_by'])).trim();
+    ahead = (await gh(['api', `repos/${slug}/compare/HEAD...${sha}`], (json) => printLines([(json as { ahead_by: number }).ahead_by]))).trim();
   } catch (error) {
     // GitHub does not know a commit that was never pushed.
     if (/HTTP 404/.test(`${(error as { stderr?: unknown }).stderr ?? ''} ${String(error)}`)) return false;

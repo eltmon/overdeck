@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { GhPick } from '../../src/lib/github-quota/gh-pick.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../helpers/overdeck-test-db.js';
 import { gh, graphql, newHub, type Hub } from './close-out-world.js';
 
@@ -29,7 +30,7 @@ vi.mock('../../src/lib/tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()), resolveTrackerType: () => 'github', resolveGitHubPullRequestRepo: () => ({ owner: 'acme', repo: 'web' }),
   resolveGitHubIssue: (id: string) => ({ isGitHub: true, owner: 'acme', repo: 'web', number: Number(id.split('-')[1]) }),
 }));
-vi.mock('../../src/lib/github-quota/run-gh.js', () => ({ runGh: async (args: string[]) => { const line = args.join(' '); state.order.push(`${numberIn(line)} gh ${args.slice(0, 2).join(' ')}`); return { stdout: gh(hubOf(numberIn(line)), args) }; } }));
+vi.mock('../../src/lib/github-quota/run-gh.js', () => ({ runGh: async (args: string[], options?: { pick?: GhPick }) => { const line = args.join(' '); state.order.push(`${numberIn(line)} gh ${args.slice(0, 2).join(' ')}`); return { stdout: gh(hubOf(numberIn(line)), args, options?.pick) }; } }));
 vi.mock('../../src/lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'token', forgetGhUserToken: () => {} }));
 vi.mock('../../src/lib/github-app-installations.js', async (importOriginal) => ({ ...(await importOriginal<object>()), appCoversRepo: async () => false }));
 vi.mock('../../src/lib/tmux.js', async (importOriginal) => {

@@ -17,8 +17,8 @@ import { APP_DIR } from './github-app-auth.js';
 
 const STAGING_PREFIX = 'github-app-staging-';
 const STAGING_MAX_AGE_MS = 60 * 60_000;
-/** Files an older setup script could leave behind before it had an App. */
-const REPLACEABLE_ENTRIES: ReadonlySet<string> = new Set(['smee-url', 'smee.pid']);
+/** Files an older setup script could leave behind before it had an App, and the tokens of an App that was removed. */
+const REPLACEABLE_ENTRIES: ReadonlySet<string> = new Set(['smee-url', 'smee.pid', 'tokens.json']);
 
 export interface CredentialStoreOptions {
   appDir?: string;
@@ -164,8 +164,7 @@ export async function commitNewApp(app: NewGitHubApp, options: CredentialStoreOp
     for (const [name, value] of Object.entries(files)) {
       await write(join(staging, name), value, { mode: 0o600, flag: 'wx' });
     }
-    await rm(join(appDir, 'smee-url'), { force: true });
-    await rm(join(appDir, 'smee.pid'), { force: true });
+    for (const name of REPLACEABLE_ENTRIES) await rm(join(appDir, name), { force: true });
     // Replaces a missing or an empty folder in one step, and fails when a file has appeared in it.
     await rename(staging, appDir);
   } catch (error) {

@@ -11,6 +11,7 @@ import { join } from 'path';
 import { aggregateLedger, appendLedgerEntry, flushLedgerWrites, readLedgerWindow } from '../../../../src/lib/github-quota/ledger.js';
 import { activeGitHubPause, recordGitHubRefusal } from '../../../../src/lib/github-quota/pause-gate.js';
 import { recordRestResponse } from '../../../../src/lib/github-quota/rest-meter.js';
+import { resetGhLoginForTests, type GhLoginOptions } from '../../../../src/lib/github-quota/gh-login.js';
 import { isGitHubLoginUnknown, LOGIN_RETRY_MS, getGitHubLogin, resetGitHubLoginForTests } from '../../../../src/lib/github-quota/identity.js';
 import {
   refreshStaleRateLimits,
@@ -32,6 +33,9 @@ const GRAPHQL_RATE_LIMIT_FIXTURE = JSON.stringify({
   data: { rateLimit: { limit: 5000, remaining: 2576, resetAt: RESET_ISO } },
 });
 
+const USER = JSON.stringify({ login: 'octo-login', id: 1 });
+const as = (exec: GhLoginOptions['exec']) => ({ exec, userToken: async () => 'gho_test' });
+
 /** Answers `gh api rate_limit` and `gh api graphql -f query=…rateLimit…` with their own fixtures. */
 function dualExec() {
   return vi.fn(async (args: string[]) => ({
@@ -49,6 +53,7 @@ describe('GitHub quota sampler (PAN-4264)', () => {
     home = mkdtempSync(join(tmpdir(), 'pan-quota-sampler-'));
     process.env.OVERDECK_HOME = home;
     resetGitHubLoginForTests();
+    resetGhLoginForTests();
     resetStaleRateLimitsForTests();
   });
 
@@ -194,27 +199,27 @@ describe('GitHub quota sampler (PAN-4264)', () => {
 
   it('knows that a login without an answer is unknown, not signed out', async () => {
     const offline = vi.fn().mockRejectedValue(Object.assign(new Error('gh failed'), { code: 'ENOTFOUND' }));
-    await expect(getGitHubLogin(offline)).resolves.toBeNull();
+    await expect(getGitHubLogin(as(offline))).resolves.toBeNull();
     expect(isGitHubLoginUnknown()).toBe(true);
     await vi.advanceTimersByTimeAsync(LOGIN_RETRY_MS);
-    await expect(getGitHubLogin(vi.fn().mockResolvedValue({ stdout: 'octo-login\n' }))).resolves.toBe('octo-login');
+    await expect(getGitHubLogin(as(vi.fn().mockResolvedValue({ stdout: USER })))).resolves.toBe('octo-login');
     expect(isGitHubLoginUnknown()).toBe(false);
   });
 
   it('memoizes the login, and retries a failure only after 10 minutes', async () => {
     const failing = vi.fn().mockRejectedValue(Object.assign(new Error('offline'), { stderr: 'offline' }));
-    await expect(getGitHubLogin(failing)).resolves.toBeNull();
-    await expect(getGitHubLogin(failing)).resolves.toBeNull();
+    await expect(getGitHubLogin(as(failing))).resolves.toBeNull();
+    await expect(getGitHubLogin(as(failing))).resolves.toBeNull();
     expect(failing).toHaveBeenCalledTimes(1);
 
-    const exec = vi.fn().mockResolvedValue({ stdout: 'octo-login\n' });
+    const exec = vi.fn().mockResolvedValue({ stdout: USER });
     await vi.advanceTimersByTimeAsync(LOGIN_RETRY_MS - 1_000);
-    await expect(getGitHubLogin(exec)).resolves.toBeNull();
+    await expect(getGitHubLogin(as(exec))).resolves.toBeNull();
     expect(exec).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1_000);
-    await expect(getGitHubLogin(exec)).resolves.toBe('octo-login');
-    await expect(getGitHubLogin(exec)).resolves.toBe('octo-login');
+    await expect(getGitHubLogin(as(exec))).resolves.toBe('octo-login');
+    await expect(getGitHubLogin(as(exec))).resolves.toBe('octo-login');
     expect(exec).toHaveBeenCalledTimes(1);
   });
 });

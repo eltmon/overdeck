@@ -13,6 +13,7 @@
  */
 import { Effect } from 'effect';
 
+import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import type { TrackerType } from '../tracker/interface.js';
@@ -88,9 +89,7 @@ export async function defaultGetIssueLabels(issueId: string): Promise<string[]> 
     `${resolved.owner}/${resolved.repo}`,
     '--json',
     'labels',
-    '--jq',
-    '.labels[].name',
-  ], { caller: 'merge', timeout: LABEL_READ_TIMEOUT_MS });
+  ], { caller: 'merge', timeout: LABEL_READ_TIMEOUT_MS, pick: (json) => printLines((json as { labels: Array<{ name: string }> }).labels.map((label) => label.name)) });
 
   return stdout.trim().split('\n').filter(Boolean);
 }
