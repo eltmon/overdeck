@@ -20,6 +20,8 @@ export interface TokenUsage {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   cacheTTL?: '5m' | '1h';  // Cache write TTL (default: '5m')
+  /** The part of `cacheWriteTokens` written for 1 hour; when set it wins over `cacheTTL` (PAN-7459). */
+  cacheWrite1hTokens?: number;
 }
 
 export interface CostEntry {
@@ -316,7 +318,12 @@ export function calculateCost(usage: TokenUsage, pricing: ModelPricing): number 
   }
 
   // Cache write tokens - use TTL-appropriate pricing
-  if (usage.cacheWriteTokens) {
+  if (usage.cacheWriteTokens && usage.cacheWrite1hTokens !== undefined) {
+    const rate5m = pricing.cacheWrite5mPer1k ?? 0;
+    const rate1h = pricing.cacheWrite1hPer1k ?? rate5m;
+    const written1h = Math.min(usage.cacheWrite1hTokens, usage.cacheWriteTokens);
+    cost += ((written1h * rate1h + (usage.cacheWriteTokens - written1h) * rate5m) / 1000) * cacheMultiplier;
+  } else if (usage.cacheWriteTokens) {
     const ttl = usage.cacheTTL || '5m';
     const cacheWritePrice = ttl === '1h'
       ? pricing.cacheWrite1hPer1k

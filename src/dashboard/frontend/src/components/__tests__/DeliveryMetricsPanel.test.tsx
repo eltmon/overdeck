@@ -387,11 +387,13 @@ describe('MetricsPage with delivery metrics', () => {
       topSpenders: { agents: [], issues: [] },
     });
     routes['/api/metrics/costs'] = () => json({ dailyTotal: 1, topAgents: [], topIssues: [] });
+    routes['/api/metrics/role-context'] = () => json({ generatedAt: 'x', roles: [], advisor: [] });
     routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(createElement(QueryClientProvider, { client }, createElement(MetricsPage, { project: 'store', query: '' })));
     expect(screen.getByRole('heading', { name: 'Metrics Dashboard' })).toBeInTheDocument();
     expect(await screen.findByTestId('delivery-metrics-totals')).toBeInTheDocument();
+    expect(screen.getByText('No requests with a recorded context yet.')).toBeInTheDocument();
     expect(screen.getByText('Historical Trends')).toBeInTheDocument();
   });
 });

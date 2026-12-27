@@ -1281,4 +1281,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   the repository, but a seventh key (a sixth `OR`) answers `issueCount: 0` with no error. Cap a joined query at
   six keys and throw above that; never read an empty answer to a longer query as "no matches".
 
+- **In a Claude transcript the top-level `usage` misleads after an advisor call** (found planning PAN-7459) — the tokens
+  are the sum of the `message` entries in `usage.iterations`, so input + cache counts the context twice and the context
+  meter (`conversation/context-usage.ts`, `latestAssistantUsage` in `parser.ts`) reads about double for that turn. The
+  top-level `cache_creation` split covers only the first entry. `advisor_message` entries are in no total.
+
 <!-- last-verified: 2026-11-04 -->

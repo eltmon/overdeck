@@ -7,6 +7,9 @@
  * Coverage reports each one: `ok`, `offline` (not connected), `unsupported`
  * (it answered 404: an Overdeck without the Usage page) or `error`.
  *
+ * An older Overdeck leaves out `advisor` and `unknownCacheWrite` (PAN-7459):
+ * they read as false and 0.
+ *
  * Totals, the series, share bars and the breakdown rows are summed by key.
  * The heatmap, cache metrics, stats, recent sessions and model detail stay
  * this machine's. Cross-machine duplicate requests are not removed here; the
@@ -79,6 +82,7 @@ function mergeTotals(a: Totals, b: Totals): Totals {
     unpricedShare: processed > 0 ? (a.unpricedShare * a.tokens.processed + b.unpricedShare * b.tokens.processed) / processed : 0,
     cacheSavings: a.cacheSavings + b.cacheSavings,
     planShare: cost > 0 ? (a.planShare * a.cost + b.planShare * b.cost) / cost : 0,
+    unknownCacheWrite: (a.unknownCacheWrite ?? 0) + (b.unknownCacheWrite ?? 0),
   };
 }
 
@@ -92,7 +96,7 @@ function mergeBuckets(a: readonly Bucket[], b: readonly Bucket[], newestFirst: b
     const merged = byStart.get(bucket.start) ?? {
       start: bucket.start,
       byProvider: Object.fromEntries([...providers].sort().map((provider) => [provider, { cost: 0, tokens: 0 }])),
-      total: { cost: 0, tokens: 0 },
+      total: { cost: 0, tokens: 0, unknownCacheWrite: 0 },
     };
     for (const [provider, value] of Object.entries(bucket.byProvider)) {
       const slot = merged.byProvider[provider] ?? { cost: 0, tokens: 0 };
@@ -102,6 +106,7 @@ function mergeBuckets(a: readonly Bucket[], b: readonly Bucket[], newestFirst: b
     }
     merged.total.cost += bucket.total.cost;
     merged.total.tokens += bucket.total.tokens;
+    merged.total.unknownCacheWrite += bucket.total.unknownCacheWrite ?? 0;
     byStart.set(bucket.start, merged);
   }
   const sorted = [...byStart.values()].sort((x, y) => x.start - y.start);
@@ -146,11 +151,11 @@ function mergeRows<R extends { cost: number; tokens: number; share: number; plan
 
 /** This machine's answer plus a peer's: summed parts merged, this machine's heatmap, cache, stats, sessions and models kept. */
 export function mergeSpend(self: Answer, peer: Answer): Answer {
-  const model = mergeRows(self.breakdowns.model, peer.breakdowns.model, (row) => row.model, (into, from) => {
+  const model = mergeRows(self.breakdowns.model, peer.breakdowns.model, (row) => `${row.model}\u0000${row.advisor ?? false}`, (into, from) => {
     into.unpricedTokens += from.unpricedTokens;
     into.unpriced = into.unpriced || from.unpriced;
     into.inferred = into.inferred || from.inferred;
-  }).map((row, index) => ({ ...row, rank: index + 1 }));
+  }).map((row, index) => ({ ...row, advisor: row.advisor ?? false, rank: index + 1 }));
   return {
     ...self,
     providers: [...new Set([...self.providers, ...peer.providers])].sort(),

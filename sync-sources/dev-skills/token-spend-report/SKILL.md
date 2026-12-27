@@ -29,6 +29,8 @@ Overdeck token spend report published at
   when the dry-run summary is sane. `--write` is safe while the dashboard runs: it
   writes in paced batches, prints its expected duration before it writes, and can
   be rerun after an interruption without duplicating events.
+- A line with a `correction` field is cost, not a call (PAN-7459): it adds the price
+  difference of earlier requests and has zero tokens. Sum its `cost`; do not count it.
 - Keep the per-harness coverage boundary from
   `docs/token-spend-report/coverage.json` visible in the report.
 - Keep the archival note that the pre-rebrand era, Feb 2025 through Jun 2026
@@ -86,7 +88,7 @@ const path = `${process.env.HOME}/.overdeck/costs/events.jsonl`;
     if (!line) continue;
     const e = JSON.parse(line);
     total.cost += Number(e.cost || 0);
-    total.calls += 1;
+    if (!e.correction) total.calls += 1; // a correction adds cost to earlier calls
     total.tokens += Number(e.input || 0) + Number(e.output || 0)
       + Number(e.cacheRead || 0) + Number(e.cacheWrite || 0);
   }

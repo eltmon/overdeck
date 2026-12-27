@@ -75,3 +75,12 @@ describe('toCostArchiveEvent accountKey (PAN-6056)', () => {
     expect(toCostArchiveEvent({ ts: '2026-12-05T00:00:00Z' })).not.toHaveProperty('accountKey');
   });
 });
+
+describe('toCostArchiveEvent cache durations and corrections (PAN-7459)', () => {
+  it('keeps the four fields when set, also at 0, and writes no key for null or missing ones', () => {
+    const fields = { cacheWrite1h: 0, contextTokens: 12, correction: 'cache-ttl', cacheWriteKnown: 30 };
+    expect(toCostArchiveEvent({ ts: '2026-12-26T00:00:00Z', ...fields })).toMatchObject(fields);
+    const plain = toCostArchiveEvent({ ts: '2026-12-26T00:00:00Z', cacheWrite1h: null, contextTokens: null });
+    for (const key of Object.keys(fields)) expect(plain).not.toHaveProperty(key);
+  });
+});
