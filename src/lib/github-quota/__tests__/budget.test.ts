@@ -227,6 +227,28 @@ describe('how long a look is missing (PAN-7648)', () => {
     expect(looks(budget)).toMatchObject(expected);
   });
 
+  it.each([[0, 20 - 15], [1, 20 - 16], [3, 20 - 18]])('a look with a place from its second try gives back or takes what it really sent: %i requests (PAN-7653)', async (requests, left) => {
+    const budget = await full();
+    const call: BudgetCall = { id: '1-907', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    await vi.advanceTimersByTimeAsync(40_000);
+    budget.settle(call, { requests, connections: 1, estimated: false });
+    // The pulse may take every place that is left.
+    expect(askTimes(budget, 'pulse', 10)).toBe(left);
+  });
+
+  it('a look of the start with a place from after it settles there (PAN-7653)', async () => {
+    const budget = budgetFor(false);
+    await vi.advanceTimersByTimeAsync(290_000);
+    askTimes(budget, 'pulse', 20);
+    const call: BudgetCall = { id: '1-908', caller: 'pr-facts', class: 'pulse', from: 'server' };
+    budget.enter(call);
+    // The start used every place, so the first one is there 5 seconds after it, and this look has it.
+    await vi.advanceTimersByTimeAsync(15_000);
+    budget.settle(call, { requests: 0, connections: 0, estimated: false });
+    expect(askTimes(budget, 'pulse', 3)).toBe(1);
+  });
+
   it('a look that needs several requests is wanted and made as often', () => {
     const budget = budgetFor(false);
     const call = callOf('background');

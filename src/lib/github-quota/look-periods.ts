@@ -22,8 +22,8 @@ export interface MissingLook extends Asker {
   tryAt: number | null;
   /** What it sent all the same, while the limit only counts. */
   requests: number;
-  /** It found its place at the second try. */
-  isMade: boolean;
+  /** When it found its place at the second try; null while it was not made. */
+  placedAt: number | null;
   readonly period: Period;
 }
 
@@ -59,7 +59,7 @@ export class LookPeriods {
     const period = this.at(now);
     this.#row(period, asker).refused += 1;
     period.notMade += 1;
-    const look: MissingLook = { caller: asker.caller, from: asker.from, class: kind, since: now, tryAt, requests: 1, isMade: false, period };
+    const look: MissingLook = { caller: asker.caller, from: asker.from, class: kind, since: now, tryAt, requests: 1, placedAt: null, period };
     this.#missing.add(look);
     return look;
   }
@@ -67,7 +67,7 @@ export class LookPeriods {
   /** A refused look turned out to need more requests, or none. */
   resize(look: MissingLook, more: number): void {
     look.requests += more;
-    if (!look.isMade) look.period.notMade += more;
+    if (look.placedAt === null) look.period.notMade += more;
     if (look.requests > 0) return;
     // It sent nothing, so it was none (PAN-7653).
     this.#missing.delete(look);
@@ -77,7 +77,7 @@ export class LookPeriods {
   /** The caller has a place: nothing of it is missing any more. `made`: the refused look itself has it. */
   placed(asker: Asker, now: number, made: MissingLook | null = null): void {
     if (made) {
-      made.isMade = true;
+      made.placedAt = now;
       made.period.notMade -= made.requests;
     }
     for (const look of this.#missing) {
