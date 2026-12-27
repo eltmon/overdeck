@@ -23,6 +23,7 @@ import { pollUntil, startPair, startProxy, type Machine, type Pair, type Proxy }
 const ROWS = 206;
 const READ_EVERY_MS = 15_000;
 const TITLE_EVERY_MS = 10_000;
+const MAX_KB_PER_MINUTE = 200;
 const LIST_MARK_HEADER = 'x-overdeck-list-mark';
 
 interface Row {
@@ -154,6 +155,7 @@ describe('Idle bytes of a link and of a phone channel (PAN-7186)', () => {
 
     expect(link).toBeGreaterThan(0);
     expect(phoneRate).toBeGreaterThan(0);
+    expect(phoneRate).toBeLessThan(MAX_KB_PER_MINUTE);
     clearInterval(titleTimer);
     expect(seen.some((row) => row.title?.startsWith('New title'))).toBe(true);
     await pollUntil(`A shows "New title ${titles}"`, 30_000, async () => {

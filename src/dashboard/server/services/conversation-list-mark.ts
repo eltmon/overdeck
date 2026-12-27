@@ -6,8 +6,11 @@
  */
 import { createListDelta } from './list-delta.js';
 
-/** One for all pages: it holds one copy of the list. */
-export const conversationListSince = createListDelta('name');
+/**
+ * One for all pages: it holds one copy of the list. Every heartbeat of a linked machine moves `machineLastSeenAt` of its
+ * rows, so that field alone sends no row (PAN-7186). The change of `machineState` to offline sends it with its latest time.
+ */
+export const conversationListSince = createListDelta('name', undefined, 'machineLastSeenAt');
 
 const shownSince = createListDelta('name');
 
