@@ -33,7 +33,7 @@ import { ISSUES_PER_REQUEST, readGitHubIssueBatch, type GitHubIssueRef } from '.
 import type { Issue, IssueTracker, TrackerType } from '../../../lib/tracker/interface.js';
 import type { LinearTracker } from '../../../lib/tracker/linear.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
-import { changedSince } from '../../../lib/issue-changes.js';
+import { changedSince, onIssueChanges } from '../../../lib/issue-changes.js';
 import type { KeptAnswers } from '../../../lib/kept-answers.js';
 import { settleWithin } from '../../../lib/time-limit.js';
 import { askAgainAt, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
@@ -48,6 +48,8 @@ const TITLES_LIMIT_MS = 1_000;
 const LINEAR_ISSUES_PER_REQUEST = 50;
 /** Per-pass cap for trackers whose issues are read one by one (Jira, Rally, GitLab). */
 const MAX_SINGLE_LOOKUPS_PER_PASS = 8;
+/** After a start it takes about 3 seconds until GitHub said what changed. Then what was saved mostly holds (PAN-7648). */
+export const CHANGES_WAIT_MS = 10_000;
 const NO_ANSWER_WAIT = { firstMs: 30_000, maxMs: 5 * 60_000 };
 
 export type IssueLookupFailure = 'not-found' | 'unavailable';
@@ -269,6 +271,26 @@ function memoized(key: string, options: { rereadOpen?: boolean; withBody?: boole
   return stale ? null : memo.issue;
 }
 
+/** Issues that were saved before the start, while nobody knows whether they changed since. */
+const unsureOf = (keys: readonly string[]): string[] => keys.filter((key) => {
+  if (resolvedIssues.has(key)) return false;
+  const saved = kept?.get(key, KEPT)?.value;
+  return saved !== undefined && changedOnGitHub(key, saved) === null;
+});
+
+/** Waits until that is known, and not for a GitHub that stays silent. It says nothing about the issues meanwhile. */
+async function untilChangesAreKnown(keys: readonly string[]): Promise<void> {
+  if (!gitHubLocalState() || unsureOf(keys).length === 0) return;
+  let stop: () => void = () => undefined;
+  let timer: NodeJS.Timeout | undefined;
+  await new Promise<void>((resolve) => {
+    stop = onIssueChanges(() => { if (unsureOf(keys).length === 0) resolve(); });
+    timer = setTimeout(resolve, CHANGES_WAIT_MS);
+  });
+  stop();
+  clearTimeout(timer);
+}
+
 /** For somebody who opens the issue, "not found" ages like any failure: it may have been created since. */
 function freshFailure(key: string, lane: NetworkLane = 'background'): IssueLookupFailure | null {
   const failed = failedLookups.get(key);
@@ -292,6 +314,7 @@ export async function resolveMissingIssues(issueIds: readonly string[], options:
   const lane = options.lane ?? 'background';
   const keys = [...new Set(issueIds.map((id) => id.toUpperCase()))];
   const readOptions = { rereadOpen: options.rereadOpen, withBody: lane === 'foreground' && keys.length === 1 };
+  if (lane !== 'foreground') await untilChangesAreKnown(keys);
   const asked = lane === 'foreground' ? inFlight.foreground : inFlight.background;
   const found = new Map<string, Issue>();
   const wanted: string[] = [];

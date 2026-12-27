@@ -31,7 +31,7 @@ import { lookUpOrderIssues, type OrderIssueBackfillService } from '../../../../l
 import { readIssueStatesQuery } from '../../routes/issue-read.js';
 import { IssueDataService } from '../issue-data-service.js';
 import { getSharedIssueService, startSharedIssueService } from '../issue-service-singleton.js';
-import { _resetIssueLookupsForTests, keepLookedUpIssues, missingIssueFailureKind, resolveMissingIssueTitles } from '../issue-title-fallback.js';
+import { _resetIssueLookupsForTests, CHANGES_WAIT_MS, keepLookedUpIssues, missingIssueFailureKind, resolveMissingIssues, resolveMissingIssueTitles } from '../issue-title-fallback.js';
 
 const ids = Array.from({ length: 300 }, (_, index) => `${index % 2 ? 'AAA' : 'BBB'}-${index + 1}`);
 const START = Date.UTC(2026, 11, 25, 12, 0);
@@ -214,13 +214,51 @@ describe('order-book lookups (PAN-7396)', () => {
       expect(mocks.runGh).not.toHaveBeenCalled();
     });
 
-    it('asks for the one that changed while it was down, and for all while the changes are not known', async () => {
+    it('waits until it is known what changed while it was down, and then asks for nothing (PAN-7648)', async () => {
+      await restart();
+      mark = 'm2';
+      const answered = vi.fn();
+      void resolveMissingIssues(ids, { rereadOpen: true }).then(answered);
+      await vi.advanceTimersByTimeAsync(3_000);
+      // Until then nothing is said, as before: an order must not start on what was saved.
+      expect(answered).not.toHaveBeenCalled();
+      changed();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(answered.mock.calls[0]![0].size).toBe(300);
+      expect(answered.mock.calls[0]![0].get(ids[0]!)).toMatchObject({ state: 'closed' });
+      expect(mocks.runGh).not.toHaveBeenCalled();
+    });
+
+    it('asks after the wait for what changed, for all when nobody said what changed, and at once for a person (PAN-7648)', async () => {
       await restart();
       mark = 'm2';
       void lookUp(ids);
+      await vi.advanceTimersByTimeAsync(3_000);
+      changed([{ number: 7, state: 'closed' }]);
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(mocks.runGh).toHaveBeenCalledTimes(3);
+      expect(asked()).toEqual([7]);
 
+      await restart();
+      mark = 'm3';
+      void lookUp(ids);
+      await vi.advanceTimersByTimeAsync(CHANGES_WAIT_MS - 1);
+      expect(mocks.runGh).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_001);
+      expect(mocks.runGh).toHaveBeenCalledTimes(3);
+      // It waited once: the next question has its answer at once.
+      const again = vi.fn();
+      void resolveMissingIssues(ids).then(again);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(again.mock.calls[0]![0].size).toBe(300);
+
+      await restart();
+      mark = 'm4';
+      void lookUp(ids.slice(0, 2), 'foreground');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(mocks.runGh).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for the one that changed while it was down', async () => {
       await restart();
       changed([{ number: 7, state: 'closed' }]);
       void lookUp(ids);
@@ -243,7 +281,7 @@ describe('order-book lookups (PAN-7396)', () => {
 
       // The state of the same issues is not taken from what was saved.
       void lookUp(ids);
-      await vi.advanceTimersByTimeAsync(1_000);
+      await vi.advanceTimersByTimeAsync(CHANGES_WAIT_MS + 1_000);
       expect(mocks.runGh).toHaveBeenCalledTimes(3);
 
       await restart();
