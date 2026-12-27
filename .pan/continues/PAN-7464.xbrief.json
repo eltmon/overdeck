@@ -1,8 +1,8 @@
 {
   "version": "1",
   "issueId": "PAN-7464",
-  "created": "2026-12-27T18:22:40Z",
-  "updated": "2026-12-27T18:22:40Z",
+  "created": "2026-12-27T18:35:37Z",
+  "updated": "2026-12-27T18:35:37Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -10,22 +10,22 @@
     {
       "id": "D1",
       "summary": "The scope of the ticket changed on 2026-12-27 with the Flywheel: no simulated busy hour of agents and reviews, but the first 5 minutes as the operator has them.",
-      "recordedAt": "2026-12-27T18:22:40Z"
+      "recordedAt": "2026-12-27T18:35:37Z"
     },
     {
       "id": "D2",
       "summary": "The names of the real log are used, so a cause that a live start shows can be looked up in the test, and the other way round.",
-      "recordedAt": "2026-12-27T18:22:40Z"
+      "recordedAt": "2026-12-27T18:35:37Z"
     },
     {
       "id": "D3",
       "summary": "The report of the start counts what enforcing would refuse as sent, because the limit is off. So wanted looks are its automatic ones. #7499 changes this rule together with the limit.",
-      "recordedAt": "2026-12-27T18:22:40Z"
+      "recordedAt": "2026-12-27T18:35:37Z"
     },
     {
       "id": "D4",
       "summary": "The world is smaller than the real one: 11 repositories with 5 open pull requests. The list of causes is what holds it to the real starts, not the number alone. A green test does not say that every live start is under 20: the counted ones had 9 to 21.",
-      "recordedAt": "2026-12-27T18:22:40Z"
+      "recordedAt": "2026-12-27T18:35:37Z"
     }
   ],
   "hazards": [
@@ -84,6 +84,18 @@
       "status": "pending"
     },
     "causes.ac3": {
+      "status": "pending"
+    },
+    "old-merge": {
+      "status": "pending"
+    },
+    "old-merge.ac1": {
+      "status": "pending"
+    },
+    "old-merge.ac2": {
+      "status": "pending"
+    },
+    "old-merge.ac3": {
       "status": "pending"
     },
     "words": {
