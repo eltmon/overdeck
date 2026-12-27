@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ProjectCiSnapshot } from '@overdeck/contracts'
+import { redMainEntryId, type FeedEntryRow, type ProjectCiSnapshot, type RedMainEntryName } from '@overdeck/contracts'
 import { useDashboardStore } from '../../../lib/store'
 import { HomeMetaLine, releaseWord } from './HomeMetaLine'
 import styles from './home.module.css'
@@ -58,7 +58,7 @@ function render(ui: Parameters<typeof rtlRender>[0]) {
 beforeEach(() => {
   release = null
   identity = null
-  useDashboardStore.setState({ ciByProjectKey: {} })
+  useDashboardStore.setState({ ciByProjectKey: {}, activityFeedByKey: {} })
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/projects/overdeck/release-status' && release) return Response.json(release)
     if (url === '/api/github/identities' && identity) {
@@ -137,6 +137,50 @@ describe('HomeMetaLine (PAN-6898)', () => {
 
     act(() => useDashboardStore.setState({ ciByProjectKey: { [PROJECT_KEY]: ciRecord({ '1': { status: 'completed', conclusion: 'success', htmlUrl: 'https://x/1' } }) } }))
     expect(screen.getByRole('link', { name: 'CI passing' })).toBeInTheDocument()
+  })
+
+  describe('what is done about a red main (PAN-7478)', () => {
+    const runUrl = 'https://github.com/eltmon/overdeck/actions/runs/77'
+    const redRow = (name: RedMainEntryName, repo = 'eltmon/overdeck'): FeedEntryRow => ({
+      kind: 'entry', key: `entry:${redMainEntryId(repo, 77, name)}`, family: 'other', source: 'cloister', level: 'info', message: 'overdeck: main is red',
+      details: null, at: '2026-12-24T06:00:00.000Z', since: '2026-12-24T06:00:00.000Z', needsYou: false, link: runUrl,
+    })
+    const show = (...rows: FeedEntryRow[]) => useDashboardStore.setState({ activityFeedByKey: Object.fromEntries(rows.map((row) => [row.key, row])) })
+    const repo = { label: 'eltmon/overdeck', href: 'https://github.com/eltmon/overdeck' }
+
+    it.each([
+      ['first', 'main red, being checked again', styles.toneLive!],
+      ['repair', 'main red, being repaired', styles.toneLive!],
+      ['again', 'main red, nobody repairs it', styles.toneBad!],
+      ['unfinished', 'main red, nobody repairs it', styles.toneBad!],
+    ] as const)('the entry "%s" says "%s" and opens the run', (name, text, tone) => {
+      // The failed jobs run again, so the CI record itself says only that something runs.
+      useDashboardStore.setState({ ciByProjectKey: { [PROJECT_KEY]: ciRecord({ '1': { status: 'in_progress', conclusion: null, htmlUrl: 'https://x/1' } }) } })
+      show(redRow(name, 'Eltmon/Overdeck'))
+      render(<HomeMetaLine projectKey={PROJECT_KEY} repo={repo} branch="feature/x" />)
+      const word = screen.getByRole('link', { name: text })
+      expect(word).toHaveClass(tone)
+      fireEvent.click(word)
+      expect(window.open).toHaveBeenCalledWith(runUrl, '_blank', 'noopener,noreferrer')
+      act(() => show())
+      expect(screen.getByRole('link', { name: 'CI running 0/1' })).toBeInTheDocument()
+    })
+
+    it('shows also before a CI result is known, and never for another repository', () => {
+      show(redRow('again', 'eltmon/other'))
+      render(<HomeMetaLine projectKey={PROJECT_KEY} repo={repo} branch="feature/x" />)
+      expect(screen.getByText('No CI yet')).toBeInTheDocument()
+      act(() => show(redRow('repair')))
+      expect(screen.getByRole('link', { name: 'main red, being repaired' })).toBeInTheDocument()
+    })
+
+    it('gives way to the word of a project where nobody works', async () => {
+      useDashboardStore.setState({ ciByProjectKey: { [PROJECT_KEY]: ciRecord({ '1': { status: 'completed', conclusion: 'failure', htmlUrl: 'https://x/1' } }) } })
+      release = { available: false, runs: [], quietRedMain: { sha: '7408b511f000', url: 'https://x/run', since: null } }
+      show(redRow('again'))
+      render(<HomeMetaLine projectKey={PROJECT_KEY} repo={repo} branch="main" />)
+      expect(await screen.findByRole('link', { name: 'main red (7408b51)' })).toBeInTheDocument()
+    })
   })
 
   it('names the latest successful release and opens the release panel in a popover', async () => {

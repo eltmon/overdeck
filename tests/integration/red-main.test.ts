@@ -1,6 +1,6 @@
 /**
- * PAN-7272, end to end: a red `main` from GitHub's answers to the Needs you
- * entry, the message to the author's conversation, the one re-run, the hold of
+ * PAN-7272, end to end: a red `main` from GitHub's answers to its Activity
+ * entry and Needs you (PAN-7478), the message to the author's conversation, the one re-run, the hold of
  * automatic merges, the flaky-test issue and the all-clear.
  *
  * Real: the readers of GitHub's answers, the patrol, the hold, the event store
@@ -9,7 +9,7 @@
  * (`github`, at the `gh` door), whether a session lives, and the message door.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createActivityFeedFold } from '@overdeck/contracts';
+import { buildNeedsYouList, createActivityFeedFold, redMainWord, type FeedEntryRow } from '@overdeck/contracts';
 import { eventually } from '../helpers/eventually.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -47,7 +47,7 @@ vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
     }
     // A project that Overdeck only shows costs no read and gets no write.
     if (!path.includes('acme/service') && !path.includes('acme/own-linear')) { github.calls.push(`READ ${path}`); throw new Error('not to be asked'); }
-    if (path.includes('/pulls?state=open')) return json(github.open.map(({ branch, title }) => ({ title, body: '', head: { ref: branch, repo: { full_name: 'acme/service' } } })));
+    if (path.includes('/pulls?state=open')) return json(github.open.map(({ branch, title }) => ({ number: Number(branch.split('-').pop()), updated_at: new Date().toISOString(), title, body: '', head: { ref: branch, repo: { full_name: 'acme/service' } } })));
     const attempt = /runs\/(\d+)\/attempts\/(\d+)$/.exec(path);
     if (attempt) return json({ conclusion: github.failedAttempts.has(`${attempt[1]}/${attempt[2]}`) ? 'failure' : 'success' });
     if (path.includes('/workflows/ci.yml/runs')) return json({ workflow_runs: github.runs.map((run) => ({ ...run, html_url: `https://github.com/acme/service/actions/runs/${run.id}`, updated_at: new Date().toISOString() })) });
@@ -120,12 +120,16 @@ const { _resetRedMainForTests, redMainHold, redMainProjectHold, redMainRole, run
 let odb: OverdeckTestDb;
 let store: ReturnType<typeof createEventStore>;
 const entries = () => store.readFrom(0).filter((event) => event.type === 'activity.entry').map((event) => event.payload as { message: string; needsYou?: boolean; audience?: string }).filter((entry) => entry.audience !== 'diagnostic');
-/** What Needs you shows. */
-const pinned = () => {
+/** The Activity rows, folded as the dashboard does. */
+const feedRows = () => {
   const fold = createActivityFeedFold();
   for (const event of store.readFrom(0)) fold.apply(event as never);
-  return [...fold.rows()].filter((row) => row.needsYou);
+  return fold.rows();
 };
+/** The entries about the red run that stand in the feed. */
+const red = () => feedRows().filter((row): row is FeedEntryRow => row.kind === 'entry' && row.key.startsWith('entry:red-main:'));
+/** What Needs you shows. */
+const needsYou = () => buildNeedsYouList({ subjects: [], decisions: [], derived: {}, flywheelRows: [], feedRows: feedRows(), titles: new Map(), projectOf: { issue: () => undefined, conversation: () => undefined } });
 /** The patrol's next look: the shared verdict is 30 s old by then. */
 const look = async () => { vi.setSystemTime(Date.now() + 60_000); await runRedMainTick(); };
 
@@ -160,7 +164,9 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     await look();
     expect(entries()).toHaveLength(1);
     const [first] = entries();
-    expect(first).toMatchObject({ needsYou: true });
+    expect(first!.needsYou).toBeUndefined();
+    expect(red()).toMatchObject([{ level: 'info', link: 'https://github.com/acme/service/actions/runs/77', details: null }]);
+    expect(needsYou()).toEqual([]);
     expect(first!.message).toContain('main is red since red, being checked again. Failed: tests/pan-7160-upload.spec.ts › Home: a failed upload.');
     // The merge of the issue that the test is named after, then the newest.
     expect(first!.message).toMatch(/#12 .*\(changed files near it\); #13 .*; #11 /);
@@ -181,6 +187,7 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     await look();
     await look();
     expect(entries().map((entry) => entry.message)).toEqual([first!.message, expect.stringContaining('main is green again')]);
+    expect(red()).toEqual([]);
     expect(github.issues).toHaveLength(1);
     expect(github.issues[0]!.title).toBe('Flaky on main: tests/pan-7160-upload.spec.ts › Home: a failed upload');
     expect(github.issues[0]!.body).toContain('Issues that name this test file already: #7210.');
@@ -188,16 +195,27 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     expect(github.calls.filter((call) => call.startsWith('POST'))).toHaveLength(1);
   });
 
-  it('a real failure: says so after the second red, never runs it a third time, and stays on hold after a restart', async () => {
-    await look();
-    Object.assign(github.runs[1]!, { status: 'completed', conclusion: 'failure' });
+  it('a real failure: asks the authors after the second red, then a person, never runs it a third time, and stays on hold after a restart', async () => {
     await look();
     _resetRedMainForTests();
     await look();
+    // PAN-7478: written again after a restart, and still no work for a person.
+    expect([red().length, needsYou().length]).toEqual([1, 0]);
 
-    // PAN-7331: the later entry replaced the first, and still stands after the restart, which wrote it once more.
-    expect(entries()).toHaveLength(3);
-    expect(pinned().map((row) => row.message)).toEqual([expect.stringContaining('failed again, so it is no flaky test')]);
+    Object.assign(github.runs[1]!, { status: 'completed', conclusion: 'failure' });
+    await look();
+    expect(red().map((row) => row.message)).toEqual([expect.stringContaining('and its authors were asked to repair it')]);
+    expect(needsYou()).toEqual([]);
+    expect(redMainWord(feedRows(), 'acme/service')).toBe('repairing');
+
+    vi.setSystemTime(Date.now() + 30 * 60_000);
+    await look();
+    _resetRedMainForTests();
+    await look();
+    // PAN-7331: the later entry replaced the others, and still stands after the restart, which wrote it once more.
+    expect(needsYou()).toMatchObject([{ kind: 'system', title: 'overdeck: main is broken and nobody repairs it', ask: expect.stringContaining('Start an agent on the repair'), entry: { level: 'warn', link: 'https://github.com/acme/service/actions/runs/77' } }]);
+    expect(red()).toHaveLength(1);
+    expect(redMainWord(feedRows(), 'acme/service')).toBe('stuck');
     expect(github.calls).toEqual(['POST repos/acme/service/actions/runs/77/rerun-failed-jobs']);
     expect(github.issues).toEqual([]);
     await eventually(() => expect(messages.sent).toHaveLength(4));
@@ -220,13 +238,14 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     await look();
     expect(github.calls.filter((call) => call.startsWith('POST'))).toEqual([]);
     expect(await redMainHold('PAN-9', 9)).toContain('and a newer run is checking it');
-    expect(pinned().length).toBeGreaterThan(0);
+    expect(red()).toHaveLength(1);
+    expect(needsYou()).toEqual([]);
 
     finish(79, 'success');
     await look();
     expect(github.runs.find((run) => run.id === 79)).toMatchObject({ conclusion: 'success', run_attempt: 1 });
     expect(await redMainHold('PAN-9', 9)).toBeNull();
-    expect(pinned()).toEqual([]);
+    expect(red()).toEqual([]);
   });
 
   // Review of #7354: a confirmed write that was taken for a failed one made every look write everything again.
@@ -241,16 +260,16 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     await look();
     Object.assign(github.runs[1]!, { status: 'completed', conclusion: 'failure' });
     await steady();
-    expect(pinned()).toHaveLength(1);
+    expect(red()).toHaveLength(1);
 
     _resetRedMainForTests();
     await steady();
-    expect(pinned()).toHaveLength(1);
+    expect(red()).toHaveLength(1);
 
     push(79, 'repair');
     finish(79, 'success');
     await steady();
-    expect(pinned()).toEqual([]);
+    expect(red()).toEqual([]);
 
     _resetRedMainForTests();
     await steady();
@@ -274,7 +293,7 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     await look();
     expect(github.calls.filter((call) => call.startsWith('POST'))).toHaveLength(1);
     expect(entries()).toHaveLength(3);
-    expect(pinned().map((row) => row.message)).toEqual([expect.stringContaining('the second check was cancelled before it finished')]);
+    expect(needsYou()).toMatchObject([{ ask: expect.stringContaining('Run the failed jobs again on GitHub'), entry: { message: expect.stringContaining('the second check was cancelled before it finished') } }]);
   });
 
   it('merges the repair by itself with the merge train on, and nothing else (PAN-7272)', async () => {
@@ -301,6 +320,10 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     expect([merged, blocked]).toEqual([[], []]);
 
     await look();
+    Object.assign(github.runs[1]!, { status: 'completed', conclusion: 'failure' });
+    await look();
+    expect(red().map((row) => row.message)).toEqual([expect.stringContaining('#20 repairs it')]);
+    expect(needsYou()).toEqual([]);
     expect([policy('PAN-20'), policy('PAN-21')?.status]).toEqual([null, 412]);
     expect([await owner('PAN-20'), await owner('PAN-21')]).toEqual(['per-pr', 'batch']);
     expect(await redMainProjectHold('overdeck')).toContain('waits because main is red');

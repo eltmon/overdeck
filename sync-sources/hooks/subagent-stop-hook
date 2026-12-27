@@ -11,7 +11,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=pan-hook-lib.sh
 . "$SCRIPT_DIR/pan-hook-lib.sh" 2>/dev/null || exit 0
 
-pan_resolve_agent_id || exit 0
+# The tokens of a child session (PAN-7478) are spent too.
+pan_resolve_agent_id || [ -n "${PAN_CHILD_SESSION:-}" ] || exit 0
 
 HOOK_INPUT=$(cat 2>/dev/null || echo '{}')
 command -v jq >/dev/null 2>&1 || exit 0

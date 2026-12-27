@@ -103,6 +103,11 @@ describe('generateLauncherScript', () => {
     expect(script).not.toContain('export OVERDECK_HOME=');
   });
 
+  it.each([undefined, 'remote'] as const)('gives every launch its own id, spawn mode %s (PAN-7478)', (spawnMode) => {
+    const script = generateLauncherScript({ ...DEFAULT_CONFIG, ...(spawnMode ? { spawnMode } : {}) });
+    expect(script.match(/^export OVERDECK_LAUNCH_ID=.*$/gm)).toEqual(['export OVERDECK_LAUNCH_ID="$$-$RANDOM"']);
+  });
+
   it('reflects a changed process home in non-remote launchers', () => {
     const alternateHome = join(tempHome, 'alternate home');
     process.env.OVERDECK_HOME = alternateHome;
@@ -129,6 +134,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -168,6 +174,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -212,6 +219,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -390,6 +398,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -1251,6 +1260,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -2221,6 +2231,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -2277,6 +2288,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -2326,6 +2338,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -2399,6 +2412,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -2449,6 +2463,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       command -v mkcert >/dev/null 2>&1 && export NODE_EXTRA_CA_CERTS="$(mkcert -CAROOT)/rootCA.pem"
       export SKIP_DOCS_INDEX=1
@@ -2491,6 +2506,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -2531,6 +2547,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -2589,6 +2606,7 @@ describe('generateLauncherScript', () => {
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
+      export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
       export OVERDECK_HOME='<OVERDECK_HOME>'
       mkdir -p '<OVERDECK_HOME>/tmp' && chmod 700 '<OVERDECK_HOME>/tmp' && export CLAUDE_CODE_TMPDIR='<OVERDECK_HOME>/tmp'
@@ -2960,6 +2978,7 @@ describe('generateLauncherWrapper', () => {
         [
           '#!/bin/bash',
           'export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"',
+          'export OVERDECK_LAUNCH_ID="$$-$RANDOM"',
           'unset TMUX TMUX_PANE STY',
           `export OVERDECK_HOME='${tempHome}'`,
           `mkdir -p '${tempHome}/tmp' && chmod 700 '${tempHome}/tmp' && export CLAUDE_CODE_TMPDIR='${tempHome}/tmp'`,

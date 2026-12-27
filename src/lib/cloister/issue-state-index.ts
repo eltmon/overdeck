@@ -15,7 +15,9 @@ import { internalDashboardOrigin } from './deacon-event-client.js';
 
 export type KnownIssueState = 'open' | 'closed' | 'unknown';
 export type IssueStates = ReadonlyMap<string, KnownIssueState>;
-export type IssueStatesReader = (issueIds: readonly string[]) => IssueStates | Promise<IssueStates>;
+/** `heldOnly`: an issue that is not held stays unknown. Otherwise it may be read from its tracker for the next question. */
+export interface IssueStatesOptions { heldOnly?: boolean }
+export type IssueStatesReader = (issueIds: readonly string[], options: IssueStatesOptions) => IssueStates | Promise<IssueStates>;
 
 export const ISSUE_STATES_PER_REQUEST = 200;
 const REQUEST_LIMIT_MS = 5_000;
@@ -64,7 +66,7 @@ export async function readKnownPipelineMembership(rawIssueId: string): Promise<b
   }
 }
 
-async function askDashboard(issueIds: readonly string[]): Promise<IssueStates> {
+async function askDashboard(issueIds: readonly string[], { heldOnly }: IssueStatesOptions): Promise<IssueStates> {
   // A test must not reach the dashboard of the machine it runs on.
   if (process.env.VITEST) throw new Error('no issue state reader registered');
   const states = new Map<string, KnownIssueState>();
@@ -72,6 +74,7 @@ async function askDashboard(issueIds: readonly string[]): Promise<IssueStates> {
   for (let offset = 0; offset < issueIds.length; offset += ISSUE_STATES_PER_REQUEST) {
     const url = new URL('/api/issues/states', origin);
     url.searchParams.set('ids', issueIds.slice(offset, offset + ISSUE_STATES_PER_REQUEST).join(','));
+    if (heldOnly) url.searchParams.set('pipeline', '1');
     const body = await withRequestLimit('issue states', REQUEST_LIMIT_MS, async (signal) => {
       const response = await fetch(url, { signal, headers: { ...dashboardAuthHeaders(), origin } });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -83,11 +86,11 @@ async function askDashboard(issueIds: readonly string[]): Promise<IssueStates> {
 }
 
 /** The known state of each issue, by upper-case ID. An issue that is missing from the answer is unknown. */
-export async function readIssueStates(issueIds: readonly string[]): Promise<IssueStates | null> {
+export async function readIssueStates(issueIds: readonly string[], options: IssueStatesOptions = {}): Promise<IssueStates | null> {
   const ids = [...new Set(issueIds.map((id) => id.trim().toUpperCase()).filter(Boolean))];
   if (ids.length === 0) return new Map();
   try {
-    return await (localReader ?? askDashboard)(ids);
+    return await (localReader ?? askDashboard)(ids, options);
   } catch {
     return null;
   }

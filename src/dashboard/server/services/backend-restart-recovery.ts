@@ -25,7 +25,9 @@
  *    stream blip leaves every conversation live, so it offers nothing.
  * 3. **Offer.** Each read drops conversations that are live again, archived,
  *    paused (`pan pause`), held (a `--hold` handoff kickoff), or stopped on
- *    purpose. Stopped on purpose is either a stop door in any process
+ *    purpose, and conversations and agents whose issue is known to be closed
+ *    (PAN-7478; the dashboard's own issue rows say so, no tracker is asked).
+ *    Stopped on purpose is either a stop door in any process
  *    (`conversation-stop-marks.ts`, on the row) since a minute before the loss, or a row
  *    ended again after the offer first saw it ended (a stop from any process
  *    rewrites `ended_at`; settle records the first value). The list only
@@ -93,6 +95,7 @@ import type {
 
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { readIssueStates } from '../../../lib/cloister/issue-state-index.js';
 import { assessMemoryPressure, automaticResumeBand, readGovernorReserves, type MemoryPressureBand } from '../../../lib/cloister/memory-governor.js';
 import { readHeldKickoff } from '../../../lib/overdeck/conversation-kickoff-store.js';
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
@@ -128,6 +131,7 @@ export interface RecoveryConversationRow {
   readonly archivedAt: string | null;
   readonly origin?: 'local' | 'vault';
   readonly releasedTo?: string | null;
+  readonly issueId?: string | null;
 }
 
 export interface BackendRestartRecoveryDeps {
@@ -140,6 +144,8 @@ export interface BackendRestartRecoveryDeps {
   stoppedSince: (name: string, sinceMs: number) => boolean;
   /** The names among these whose conversation is settled (PAN-6884). */
   settledNames: (names: readonly string[]) => ReadonlySet<string>;
+  /** The upper-case ids among these whose issue is known to be closed (PAN-7478). Never asks a tracker. */
+  closedIssues: (issueIds: readonly string[]) => Promise<ReadonlySet<string>>;
   pressureBand: () => Promise<MemoryPressureBand | 'unknown'>;
   /** `sendResumeMessage` false starts the session without the message that starts a turn. */
   resume: (name: string, resumeCause: ResumeCause, sendResumeMessage: boolean) => Promise<{ status: number; body: unknown }>;
@@ -214,6 +220,7 @@ const defaultDeps: BackendRestartRecoveryDeps = {
   isHeld: (name) => readHeldKickoff(name) !== null,
   stoppedSince: conversationStoppedSince,
   settledNames: settledConversationNames,
+  closedIssues: async (issueIds) => new Set([...await readIssueStates(issueIds, { heldOnly: true }) ?? []].flatMap(([id, state]) => (state === 'closed' ? [id] : []))),
   pressureBand: async () => automaticResumeBand(await assessMemoryPressure()),
   resume: async (name, resumeCause, sendResumeMessage) => (name === FLYWHEEL_CONVERSATION_SESSION
     ? resumeFlywheelConversation()
@@ -535,7 +542,8 @@ interface Offer {
 const NO_OFFER: Offer = { conversations: [], agents: [], idle: [] };
 
 /** Drop reasons the snapshot lists under "not listed"; live, missing and failed items are not. */
-const NOT_LISTED_DROPS: ReadonlySet<string> = new Set(['archived', 'owned by another machine', 'paused', 'held', 'stopped on purpose', 'settled']);
+const ISSUE_CLOSED = 'its issue is closed';
+const NOT_LISTED_DROPS: ReadonlySet<string> = new Set([ISSUE_CLOSED, 'archived', 'owned by another machine', 'paused', 'held', 'stopped on purpose', 'settled']);
 
 /** What Resume all would resume now, pruning the conversations and agents that dropped out. */
 async function offered(): Promise<Offer> {
@@ -544,12 +552,17 @@ async function offered(): Promise<Offer> {
   if (!current?.settled) return NO_OFFER;
   const live = await deps.liveSessions();
   if (!live || capture !== current) return NO_OFFER;
+  // Work on a closed issue is finished: nobody has to resume it. An issue nobody knows about stays offered.
+  const issueOf = (name: string) => deps.getConversation(name)?.issueId;
+  const closed = await deps.closedIssues([...current.agents.map((agent) => agent.issueId), ...[...current.names, ...current.idle].map(issueOf)].flatMap((id) => id ?? []));
+  if (capture !== current) return NO_OFFER;
+  const isClosed = (issueId: string | null | undefined): boolean => !!issueId && closed.has(issueId.toUpperCase());
   const conversations: BackendRestartConversation[] = [];
   const idle: BackendRestartConversation[] = [];
   const keep = (name: string, into: BackendRestartConversation[], settled: boolean) => {
     const row = deps.getConversation(name);
     if (!row) return false;
-    const drop = dropReason(row, live, current) ?? (settled ? 'settled' : null);
+    const drop = dropReason(row, live, current) ?? (isClosed(row.issueId) ? ISSUE_CLOSED : settled ? 'settled' : null);
     if (drop !== null) {
       if (NOT_LISTED_DROPS.has(drop)) current.notListed.set(name, { id: name, kind: 'conversation', label: row.title ?? row.name, reason: drop });
       return false;
@@ -562,10 +575,13 @@ async function offered(): Promise<Offer> {
   current.idle = current.idle.filter((name) => keep(name, idle, settledNames.has(name)));
   const liveAgents = current.agents.length > 0 ? await deps.liveAgentIds() : null;
   if (capture !== current) return NO_OFFER;
-  // An unreadable inventory keeps every agent: only a live pane or a missing state drops one.
+  // An unreadable inventory keeps every agent: only a live pane, a missing state or a closed issue drops one.
   const kept = current.agents.filter((agent) => {
     const drop = agentDropReason(agent.id, liveAgents);
-    return drop === null || drop === 'unknown';
+    if (drop !== null && drop !== 'unknown') return false;
+    if (!isClosed(agent.issueId)) return true;
+    current.notListed.set(agent.id, { id: agent.id, kind: 'agent', label: agent.label, reason: ISSUE_CLOSED });
+    return false;
   });
   current.agents = kept;
   if (liveAgents !== null) current.agentsUnverified = false;

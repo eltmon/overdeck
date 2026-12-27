@@ -3,7 +3,8 @@
 #
 # Fires on Claude Code Stop. Emits agent.activity_changed(idle) — the reducer
 # clears currentTool / thinking / waiting on that transition, so no separate
-# waiting_cleared is needed. Still fires the planning auto-completion call.
+# waiting_cleared is needed. While a subagent of the turn runs it emits working.
+# Still fires the planning auto-completion call.
 
 set +e
 
@@ -29,7 +30,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 }
 
 if ! pan_resolve_agent_id; then
-  echo "[$(date -Iseconds)] stop-hook: pan_resolve_agent_id failed (CLAUDE_SESSION_ID=${CLAUDE_SESSION_ID:-unset} cwd=$(pwd)) — exiting" \
+  WHY="pan_resolve_agent_id failed"
+  [ -n "${PAN_CHILD_SESSION:-}" ] && WHY="child session of $AGENT_ID"
+  echo "[$(date -Iseconds)] stop-hook: $WHY (CLAUDE_SESSION_ID=${CLAUDE_SESSION_ID:-unset} cwd=$(pwd)) — exiting" \
     >> "$LOG_DIR/hooks.log" 2>/dev/null || true
   exit 0
 fi
@@ -39,6 +42,11 @@ echo "[$(date -Iseconds)] stop-hook: resolved AGENT_ID=$AGENT_ID — proceeding"
 
 TS=$(date -Iseconds)
 BODY="{\"kind\":\"activity\",\"activity\":\"idle\",\"hookName\":\"Stop\",\"timestamp\":\"$TS\"}"
+# PAN-7478: a turn that ended while its own subagents run waits for them, not for a person: the harness starts the
+# next turn when one ends. A background shell does not count, because a dev server never ends.
+if printf '%s' "$INPUT" | jq -e 'any(.background_tasks[]?; .type == "subagent" and .status == "running")' >/dev/null 2>&1; then
+  BODY="{\"kind\":\"activity\",\"activity\":\"working\",\"tool\":\"Agent\",\"hookName\":\"Stop\",\"timestamp\":\"$TS\"}"
+fi
 pan_emit_event "$AGENT_ID" "$BODY"
 
 # ── API error detection (all agent types) ────────────────────────────────

@@ -162,10 +162,13 @@ export async function resolveIssueFeedbackTarget(
   // A pause the caller must keep stops the whole ladder, not just that
   // candidate: the issue is held for the operator, so no slot is revived either.
   let pauseKept = false;
+  /** An agent that a pause holds: a plain start refuses it. */
+  let heldAgent: string | undefined;
   const revive = opts.revivePipelinePausedAgent
     ?? (async (agentId: string, reviveIssueId: string) => {
       const outcome = await resurrectAgentForFeedback(agentId, reviveIssueId, workspacePath, opts.keepPause);
       if (outcome === PAUSE_KEPT) pauseKept = true;
+      if (outcome === PAUSE_KEPT || outcome === OPERATOR_PAUSED) heldAgent ??= agentId;
       return outcome === true;
     });
   const candidates: string[] = [wholeIssueAgentId];
@@ -187,7 +190,7 @@ export async function resolveIssueFeedbackTarget(
   const suffix = requestedItemId ? ` for item ${requestedItemId}` : '';
   return {
     needsYou: true,
-    reason: `No live feedback target for ${normalizedIssue}${suffix}: ${wholeIssueAgentId} is not running, no assigned swarm slot has a live tmux session, and resurrection of ${attempted.size} candidate agent(s) failed.`,
+    reason: `No live feedback target for ${normalizedIssue}${suffix}: ${wholeIssueAgentId} is not running, no assigned swarm slot has a live tmux session, and resurrection of ${attempted.size} candidate agent(s) failed. ${heldAgent ? `${heldAgent} is paused: check why, then run pan unpause ${normalizedIssue}.` : 'Start the work agent again.'}`,
   };
 }
 
@@ -247,6 +250,8 @@ async function startAgentForFeedback(
 
 /** Resurrection refused because the agent holds a pause the caller must keep. */
 const PAUSE_KEPT = 'pause-kept' as const;
+/** Resurrection refused because the operator paused the agent. */
+const OPERATOR_PAUSED = 'operator-paused' as const;
 
 type PausedFacts = { paused?: boolean; pausedBy?: 'operator'; pausedReason?: string; yieldedByScheduler?: boolean };
 
@@ -276,7 +281,7 @@ async function resurrectAgentForFeedback(
   issueId: string,
   workspacePath: string | undefined,
   keepPause?: (pausedReason: string) => boolean,
-): Promise<boolean | typeof PAUSE_KEPT> {
+): Promise<boolean | typeof PAUSE_KEPT | typeof OPERATOR_PAUSED> {
   try {
     const { getAgentState, clearAgentPausedSync, clearAgentTroubled } = await import('../agents/agent-state.js');
     const state = getAgentState(agentId);
@@ -289,7 +294,7 @@ async function resurrectAgentForFeedback(
     const reason = state.pausedReason ?? '';
     if (pause === 'operator') {
       console.log(`[feedback-target] ${agentId} is operator-paused (${reason || 'no reason'}) — not overriding to deliver ${issueId} feedback`);
-      return false;
+      return OPERATOR_PAUSED;
     }
     if (pause === 'kept') {
       console.log(`[feedback-target] ${agentId} holds a pause this delivery must keep (${reason}) — not resuming it for ${issueId} feedback`);

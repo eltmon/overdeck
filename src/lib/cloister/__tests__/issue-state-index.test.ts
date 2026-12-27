@@ -11,7 +11,7 @@ describe('readIssueStates (PAN-7396)', () => {
     const reader = vi.fn(() => new Map([['PAN-1', 'open' as const]]));
     const release = setIssueStatesReader(reader);
     expect(await readIssueStates(['pan-1', 'PAN-1', ' '])).toEqual(new Map([['PAN-1', 'open']]));
-    expect(reader).toHaveBeenCalledExactlyOnceWith(['PAN-1']);
+    expect(reader).toHaveBeenCalledExactlyOnceWith(['PAN-1'], {});
     release();
     expect(await readIssueStates(['PAN-1'])).toBeNull();
   });
