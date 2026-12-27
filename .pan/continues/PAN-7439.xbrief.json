@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7439",
   "created": "2026-12-27T02:03:10.941Z",
-  "updated": "2026-12-27T02:38:32.065Z",
+  "updated": "2026-12-27T02:38:32.723Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "agent-reads.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T02:38:32.065Z"
+    },
+    "whole-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7439",
+      "claimedAt": "2026-12-27T02:38:32.723Z"
     }
   }
 }
