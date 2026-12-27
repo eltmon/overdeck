@@ -56,7 +56,7 @@ const conversations = (rows = threadRows()): ConversationPayload[] => [
   { ...rows[0]!, id: 9001, name: 'beta-one', title: 'Beta plans its first release', tmuxSession: 'conv-beta-one', cwd: '/workspaces/beta', projectKey: 'beta', parentConversationId: null, laneKey: null, pendingInputCount: 0, startedBy: 'operator' },
 ];
 
-interface Seed { local?: Record<string, string>; issues?: IssueSeed[]; rows?: ConversationPayload[]; workspaces?: unknown[]; usage?: boolean }
+interface Seed { local?: Record<string, string>; issues?: IssueSeed[]; rows?: ConversationPayload[]; workspaces?: unknown[]; usage?: Array<ReturnType<typeof usageProvider>> }
 
 let dashboard: IsolatedDashboard;
 test.setTimeout(120_000);
@@ -70,13 +70,13 @@ const WORKSPACE = {
   lastAccessedAt: NOW.getTime(), memberProjects: ['alpha', 'beta'], pipeline: { state: 'working', agentLive: true },
 };
 
-async function seed(page: Page, { local = {}, issues = ISSUES, rows = conversations(), workspaces = [WORKSPACE], usage = true }: Seed = {}): Promise<void> {
+async function seed(page: Page, { local = {}, issues = ISSUES, rows = conversations(), workspaces = [WORKSPACE], usage = [usageProvider('claude', 'Claude', 42), usageProvider('codex', 'Codex', 93)] }: Seed = {}): Promise<void> {
   const at = NOW.toISOString();
   const data = {
     sequence: 1, timestamp: at, agents: [], specialists: [], backendPanes: [],
     issues: issues.map(({ id, title, state }) => ({ id, identifier: id, title, labels: [], priority: 2, state: state === 'merged' ? 'in_review' : 'in_progress', status: 'In Progress', source: 'github', url: '', createdAt: at, updatedAt: at })),
     derivedIssueStates: issues.map(({ id, title: _title, sessions: _sessions, ...state }) => ({ issueId: id, ...state })),
-    ...(usage ? { planUsage: { generatedAt: at, refreshMinutes: 5, claudePolling: true, providers: [usageProvider('claude', 'Claude', 42), usageProvider('codex', 'Codex', 93)] } } : {}),
+    planUsage: { generatedAt: at, refreshMinutes: 5, claudePolling: true, providers: usage },
   };
   // Only what is missing: a reload in a test keeps what the page saved.
   await page.addInitScript((entries) => {
@@ -225,12 +225,41 @@ test.describe('the menu', () => {
     await expect(page.getByRole('dialog', { name: /shortcut/i })).toBeVisible();
   });
 
-  test('scrolls its top in a short window and keeps its bottom in view', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 420 });
-    await open(page);
-    for (const id of ['sidebar-machines', 'sidebar-bots', 'sidebar-settings-pinned', 'left-menu-help']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
-    expect(await page.getByTestId('left-menu-top').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-  });
+  const names = { 'overdeck.ui.leftMenuOpen': 'true' };
+  const detailed = {
+    ...names,
+    // The notices are dismissed: one would come up over the menu.
+    'overdeck.ui.planUsage': JSON.stringify({ mode: 'detailed', dismissedNotices: ['consent', 'new-providers'] }),
+  };
+  const sixProviders = ['Claude', 'Codex', 'Cursor', 'Copilot', 'Gemini', 'Kimi'].map((name, n) => usageProvider(name.toLowerCase(), name, 20 + n));
+  for (const { state, width = 1440, ...options } of [
+    { state: 'icons' },
+    { state: 'names', local: names },
+    { state: 'names with detailed usage of six providers', local: detailed, usage: sixProviders },
+    { state: 'lists folded', local: { 'overdeck.ui.leftColumnCollapsed': 'true' } },
+    { state: 'drawer with names', local: names, width: 800 },
+  ]) {
+    test(`scrolls its top in a short window and keeps its bottom in view (${state})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, '/command-deck/Alpha', options);
+      if (width < 900) await page.getByTestId('topbar-open-navigation').click();
+      const usage = options.usage && page.getByTestId('plan-usage-widget');
+      // The 35 % limit does not apply in a tall window: the rows have their own limit of 220 px.
+      if (usage) await expect.poll(async () => Math.abs(await heightOf(usage) - 253)).toBeLessThanOrEqual(2);
+      for (const height of [520, 420, 320]) {
+        await page.setViewportSize({ width, height });
+        for (const id of ['sidebar-machines', 'sidebar-bots', 'sidebar-settings-pinned', 'left-menu-help']) {
+          await expect(page.getByTestId(id), `${id} at ${height} px`).toBeInViewport({ ratio: 1 });
+        }
+        if (usage) expect(await usage.getByRole('button', { name: 'Usage', exact: true }).evaluate((el) => el.scrollHeight > el.clientHeight), `the rows at ${height} px`).toBe(true);
+        if (height !== 420) continue;
+        const top = page.getByTestId('left-menu-top');
+        expect(await top.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+        await top.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        await expect(top.getByRole('button').last()).toBeInViewport();
+      }
+    });
+  }
 });
 
 test.describe('widths', () => {
