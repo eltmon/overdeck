@@ -661,7 +661,7 @@ VITEST_INCLUDE_SLOW=1 npx vitest run --reporter=default tests/integration/anywhe
 
 | Build | Date | Link | Phone |
 |---|---|---|---|
-| `29e23c48e9`, before the change | 2026-12-27 | 361 KB/min | 1,005 KB/min |
+| `29e23c48e9` (the code of `d9db0eafd0` on main), before the change | 2026-12-27 | 361 KB/min | 1,005 KB/min |
 | PAN-7186, after the change (on top of `a11b4beba2`) | 2026-12-27 | 34 KB/min | 6 KB/min |
 
 The test fails when either number reaches 200 KB a minute, or when the phone's first whole list takes 64 KB or more (265 KB before).
