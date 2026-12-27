@@ -378,7 +378,8 @@ Continue the PLANNING session. Do NOT implement anything.
             baseCommand: msgCmdWithArgs,
             overdeckEnv: { agentId: sessionName, issueId, sessionType: 'plan' },
             gitGuardMode: 'default',
-            extraEnvExports: [harnessLaunch.pathExport],
+            // PAN-7458: a window inherited from the dashboard process would beat every Claude setting.
+            extraEnvExports: ['unset CLAUDE_CODE_AUTO_COMPACT_WINDOW', harnessLaunch.pathExport],
             appendSystemPromptFiles: await claudePlanningSystemPromptFiles(agentCwd),
             promptInline: `Please read the continuation prompt at ${continuationPromptPath} and continue the planning session.`,
             ...(await prepareAgentLaunchAccess({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: 'claude-code', cwd: agentCwd, issueId })), // PAN-5754

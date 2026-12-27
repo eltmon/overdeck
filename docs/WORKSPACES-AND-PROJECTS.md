@@ -1652,6 +1652,28 @@ Because Claude Code reads a single JSON object from a SessionStart hook's
 stdout, the hook concatenates the briefing with the post-compaction note into
 one `additionalContext` rather than printing two objects.
 
+### What a compacted session gets back (PAN-7458)
+
+A compaction keeps the system prompt, so the role and the rules survive by
+themselves. Two hooks add the rest, only in a session Overdeck launched
+(`OVERDECK_AGENT_ID` set) and never in a bare conversation:
+
+- `sync-sources/hooks/pre-compact-hook` prints instructions for the summary.
+  They ask for an "Open work" section: role, issue, task and next step, promises
+  not yet kept, open questions and decisions, the background work still awaited,
+  and in the Flywheel conversation the last `flywheel-tick:` line.
+- `sync-sources/hooks/session-start-hook`, on `source: compact`, adds these
+  lines after the post-compaction note and before the briefing: keep the
+  promises the summary lists; the path of `planning-prompt.md` or
+  `initial-prompt.md`; for a work agent, the `pan task next` and `pan task show`
+  commands; for the Flywheel, how to find its next tick and which part of its
+  skill to read again.
+
+The hooks point at durable records instead of copying them, so they work with
+the dashboard down. Keep the added lines under 2,000 characters: Claude Code
+replaces an `additionalContext` over 10,000 characters with a file path and a
+preview.
+
 ## Agent git and gh refusals (PAN-5698)
 
 The agent `git` shim refuses `rebase`, state-moving `stash` and `reset --hard`

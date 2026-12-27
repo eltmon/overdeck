@@ -1,0 +1,218 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T23:38:57Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7458: Conversations grow to 1 M tokens because Overdeck raises Claude Code's compaction limit",
+    "updated": "2026-12-26T23:46:17.450Z"
+  },
+  "plan": {
+    "id": "pan-7458",
+    "title": "Conversations grow to 1 M tokens because Overdeck raises Claude Code's compaction limit",
+    "status": "running",
+    "uid": "ae4cb0d7-d866-4d8a-96c0-f970b4ece67c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-26T23:38:57Z",
+    "updated": "2026-12-26T23:46:17.450Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7458",
+        "label": "PAN-7458",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "claude-code",
+      "compaction",
+      "cost",
+      "hooks"
+    ],
+    "narratives": {
+      "Problem": "Overdeck exports a 1,000,000-token compaction window for Anthropic models, so every request of a long conversation re-reads up to 967K tokens.",
+      "Proposal": "Export no window for Anthropic models so that Claude Code's own default and a person's Claude settings apply, and have the two existing compaction hooks keep the task, the open promises and the Flywheel tick.",
+      "NonGoals": "- No hardcoded 400K value and no new Overdeck setting, flag or variable for the window.\n- No change to the pinned windows of other providers (OpenAI, Kimi, OpenRouter, Ollama and the rest).\n- No forced /compact, on resume or at any other time, and no change to conversations that are already running.\n- No change to a model's contextWindow in the capability table or to the context meter, which keeps measuring against 1M; showing the compaction point there is separate work. No Deacon trigger reads that percentage.\n- No server-side composer, no new HTTP route and no second delivery of the memory briefing after a compaction.\n- No text from the hooks in a bare conversation.\n- No edit of sync-sources/skills/pan-flywheel/SKILL.md or of role prompts.\n- No pass-through of a CLAUDE_CODE_AUTO_COMPACT_WINDOW value from the shell that started Overdeck; the env block of Claude settings is the way to set the variable."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A person's own window comes from Claude settings, including the env block; a plain shell value is not passed on.",
+        "rationale": "PRD D-3. This narrows the issue's words \"in their environment\"; the settings env block was measured to win over an inherited shell value."
+      },
+      {
+        "summary": "A conversation resumed above 400K is left to Claude Code, which compacts it first near 1M.",
+        "rationale": "PRD D-4 and the trial of a 421K-token session."
+      },
+      {
+        "summary": "The hooks add short text that points at the durable records instead of a server-composed state block.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "The Flywheel is told to read the end of its skill again; the skill file itself is not reordered.",
+        "rationale": "PRD D-6."
+      }
+    ],
+    "items": [
+      {
+        "id": "anthropic-default-window",
+        "title": "No compaction value for Anthropic models",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:38:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7458",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/provider-env.ts",
+            "src/dashboard/server/routes/misc/planning.ts",
+            "tests/lib/agents-auth-routing.test.ts",
+            "src/lib/__tests__/model-capabilities.test.ts",
+            "src/dashboard/frontend/src/lib/contextWindow.ts",
+            "src/lib/cloister/service-crash.ts",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-7458.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/agents-auth-routing.test.ts src/lib/__tests__/model-capabilities.test.ts src/lib/__tests__/launcher-generator.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "agents-auth-routing.test.ts, model-capabilities.test.ts and launcher-generator.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7458.md: stop exporting a compaction window for Anthropic models, unset an inherited one on the planning continuation launch too, and correct the tests, comments, page and changelog."
+        },
+        "items": [
+          {
+            "id": "anthropic-default-window.ac1",
+            "title": "Given any Anthropic model of the catalog, when its launch exports and its direct-spawn environment are built, then neither sets CLAUDE_CODE_AUTO_COMPACT_WINDOW, and the launch exports still contain its unset line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anthropic-default-window.ac2",
+            "title": "Given a parent environment with CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000, when an Anthropic model is launched, spawned directly or continued as a planning session, then the variable is unset for Claude Code, so a value from Claude settings applies",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anthropic-default-window.ac3",
+            "title": "Given a GPT, Kimi or OpenRouter model with a known window, when its launch environment is built, then it contains the same pinned CLAUDE_CODE_AUTO_COMPACT_WINDOW and CLAUDE_CODE_MAX_CONTEXT_TOKENS values as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anthropic-default-window.ac4",
+            "title": "Given a conversation that is resumed with an Anthropic model, when its launcher is generated with resumeSessionId, then the script contains the resume argument and no export of CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anthropic-default-window.ac5",
+            "title": "configuration/harnesses.mdx shows that Anthropic models follow Claude Code's default with a link to its documentation, how a person sets another value in Claude settings, and that a conversation resumed above 400K compacts first near 1M; changelog.d/pan-7458.md contains one bullet for the limit and one for the kept context",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compaction-keeps-open-work",
+        "title": "A compacted session keeps its task, its promises and its tick",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:38:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7458",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/pre-compact-hook",
+            "sync-sources/hooks/session-start-hook",
+            "tests/scripts/pre-compact-hook.test.ts",
+            "tests/scripts/session-start-hook.test.ts",
+            "docs/CONTEXT-LAYERS.md",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/scripts/pre-compact-hook.test.ts tests/scripts/session-start-hook.test.ts tests/scripts/hooks-agent-token.test.ts"
+          ],
+          "expected_outputs": [
+            "pre-compact-hook.test.ts, session-start-hook.test.ts and hooks-agent-token.test.ts pass"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7458.md: print the summary instructions in pre-compact-hook and add the assignment, checklist, promise and Flywheel lines to session-start-hook after a compaction."
+        },
+        "items": [
+          {
+            "id": "compaction-keeps-open-work.ac1",
+            "title": "Given a managed session, when pre-compact-hook runs, then its stdout is exactly the \"Open work\" instruction text of the PRD, it still sends the compacting activity event, and it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compaction-keeps-open-work.ac2",
+            "title": "Given a work agent, when session-start-hook runs with source compact, then the one JSON object it prints contains the PAN-2884 note, the promise line, the path of its initial prompt when that file exists, and the pan task next and pan task show commands with its issue ID, in less than 2,000 added characters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compaction-keeps-open-work.ac3",
+            "title": "Given the conv-flywheel conversation, when session-start-hook runs with source compact, then its context contains the pan flywheel status command, the lastTick.tick + 1 rule and the instruction to read the end of the skill again; a plain conversation gets the promise line and neither the checklist nor the Flywheel line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compaction-keeps-open-work.ac4",
+            "title": "Given source startup, resume or clear, when session-start-hook runs, then none of the new text is printed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compaction-keeps-open-work.ac5",
+            "title": "Given OVERDECK_BARE_CONTEXT=1, or no OVERDECK_AGENT_ID in a person's own tmux session, when either hook runs for a compaction, then none of the new text is printed, and docs/CONTEXT-LAYERS.md lists the pre-compact-hook text as skipped when bare",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "sizeJustification": "About 200 changed lines in 14 files. The behavior changes in only four of them: provider-env.ts, one line in routes/misc/planning.ts and two hook scripts. The other subsystems are counted for tests, documentation, the changelog and two comment corrections. The two items belong in one issue because the lower limit makes compactions more frequent, and the hooks keep the work intact when they happen.",
+      "canonicalFilename": "2026-12-26-PAN-7458-conversations-grow-to-1-m-tokens-because-overdeck-raises-claude-code-s-compaction-limit.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

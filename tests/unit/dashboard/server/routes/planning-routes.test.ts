@@ -236,6 +236,20 @@ describe('POST /api/planning/:issueId/message (M1)', () => {
     expect(launcher).toContain("export OVERDECK_SESSION_TYPE='plan'");
   });
 
+  it('gives the continued planner no inherited compaction window (PAN-7458)', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'pane-dead' });
+
+    await call('POST', `/api/planning/${ISSUE}/message`, { message: 'use option B' });
+
+    const { generateLauncherScript } = await vi.importActual<typeof import('../../../../../src/lib/launcher-generator.js')>(
+      '../../../../../src/lib/launcher-generator.js',
+    );
+    const launcher = generateLauncherScript(mocks.launcherConfigs[0] as unknown as Parameters<typeof generateLauncherScript>[0]);
+    expect(launcher).toContain('\nunset CLAUDE_CODE_AUTO_COMPACT_WINDOW\n');
+    // Only that variable: a proxied model's address must survive this launch.
+    expect(launcher).not.toContain('unset ANTHROPIC_BASE_URL');
+  });
+
   it('records the relaunched claude-code harness, so the oracle probes the right process next time', async () => {
     mocks.isAlive.mockResolvedValue({ alive: false, reason: 'runtime-missing' });
     saveAgentStateSync({
