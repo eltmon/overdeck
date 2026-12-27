@@ -43,14 +43,14 @@ const all = () => listDeliveryTimelines({ projectKey: 'overdeck', startMs: 0, en
 
 describe('delivery timelines', () => {
   it('reads back what was recorded', () => {
-    expect(recordDeliveryTimeline(row(), db)).toBe(true);
+    expect(recordDeliveryTimeline(row(), db)).toBe('recorded');
     expect(all()).toEqual([row()]);
   });
 
   it('keeps the first row of a pull request', () => {
-    expect(recordDeliveryTimeline(row(), db)).toBe(true);
-    expect(recordDeliveryTimeline(row({ way: 'conversation', journaledAt: MERGED + 900 }), db)).toBe(false);
-    expect(recordDeliveryTimeline(row({ repository: 'eltmon/okf' }), db)).toBe(true);
+    expect(recordDeliveryTimeline(row(), db)).toBe('recorded');
+    expect(recordDeliveryTimeline(row({ way: 'conversation', journaledAt: MERGED + 900 }), db)).toBe('duplicate');
+    expect(recordDeliveryTimeline(row({ repository: 'eltmon/okf' }), db)).toBe('recorded');
     expect(all()).toEqual([row(), row({ repository: 'eltmon/okf' })]);
   });
 
@@ -81,10 +81,10 @@ describe('delivery timelines', () => {
     expect(hasDeliveryTimeline('PAN-2', MERGED + 500, db)).toBe(false);
   });
 
-  it('returns false without throwing when the database is closed', () => {
+  it('returns failed without throwing when the database is closed', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     db.close();
-    expect(recordDeliveryTimeline(row(), db)).toBe(false);
+    expect(recordDeliveryTimeline(row(), db)).toBe('failed');
     expect(warn).toHaveBeenCalledWith('[delivery-timelines] could not record a timeline for PAN-1');
   });
 });

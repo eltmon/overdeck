@@ -10,8 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 
 const getAgentStateMock = vi.fn();
+const listAgentStatesMock = vi.fn();
 vi.mock('../../agents/agent-state-read.js', () => ({
   getAgentState: (id: string) => getAgentStateMock(id),
+  listAgentStatesAsync: () => listAgentStatesMock(),
 }));
 
 // PAN-6519: decision answers record a delivery fact in an in-memory database.
@@ -30,6 +32,7 @@ const {
   closeOpenDecisionOnOperatorMessage,
   deriveOpenOperatorDecision,
   isOperatorDecisionToolId,
+  listOpenOperatorDecisions,
   operatorDecisionAsPendingQuestion,
   readOpenOperatorDecision,
   requestOperatorDecision,
@@ -123,6 +126,34 @@ describe('deriveOpenOperatorDecision', () => {
   it('truncates a long answer to 2000 characters', () => {
     answerOperatorDecision(workspace, ask(), 'x'.repeat(5000), 'pan-tell');
     expect((readPipelineJournal(workspace).at(-1)?.data?.answer as string).length).toBe(2000);
+  });
+});
+
+describe('listOpenOperatorDecisions', () => {
+  it('lists the open question of the asking agent only, and all of them without an agent', async () => {
+    const other = mkdtempSync(join(tmpdir(), 'operator-decision-b-'));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime('2026-12-27T10:00:00Z');
+      const first = requestOperatorDecision(other, { issueId: 'PAN-2', agentId: 'agent-pan-2', question: 'B?', options: ['Yes', 'No'] });
+      vi.setSystemTime('2026-12-27T10:01:00Z');
+      const second = ask('A?');
+      const states = [
+        { id: 'agent-pan-1', workspace },
+        { id: 'agent-pan-1-review', workspace },
+        { id: 'agent-pan-2', workspace: other },
+      ];
+      listAgentStatesMock.mockResolvedValue(states);
+      getAgentStateMock.mockImplementation((id: string) => states.find((state) => state.id === id) ?? null);
+
+      expect(await listOpenOperatorDecisions('Agent-PAN-1')).toEqual([second]);
+      // The reviewer shares the workspace but did not ask.
+      expect(await listOpenOperatorDecisions('agent-pan-1-review')).toEqual([]);
+      expect(await listOpenOperatorDecisions()).toEqual([first, second]);
+    } finally {
+      vi.useRealTimers();
+      rmSync(other, { recursive: true, force: true });
+    }
   });
 });
 

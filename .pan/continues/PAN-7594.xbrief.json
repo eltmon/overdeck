@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7594",
+  "created": "2026-12-27T13:30:06.087Z",
+  "updated": "2026-12-27T13:32:46.358Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "one-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7594",
+      "claimedAt": "2026-12-27T13:30:06.087Z",
+      "doneAt": "2026-12-27T13:31:44.685Z"
+    },
+    "one-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:31:44.685Z"
+    },
+    "one-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:31:44.685Z"
+    },
+    "one-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:31:44.685Z"
+    },
+    "one-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:31:44.685Z"
+    },
+    "one-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:31:44.685Z"
+    },
+    "one-rule.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:31:44.685Z"
+    },
+    "history-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7594",
+      "claimedAt": "2026-12-27T13:31:52.986Z",
+      "doneAt": "2026-12-27T13:32:04.778Z"
+    },
+    "history-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:32:04.778Z"
+    },
+    "history-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:32:04.778Z"
+    },
+    "ask-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7594",
+      "claimedAt": "2026-12-27T13:32:07.911Z",
+      "doneAt": "2026-12-27T13:32:46.358Z"
+    },
+    "ask-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:32:46.358Z"
+    },
+    "ask-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:32:46.358Z"
+    },
+    "ask-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:32:46.358Z"
+    },
+    "ask-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T13:32:46.358Z"
+    }
+  }
+}

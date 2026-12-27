@@ -1,0 +1,75 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T13:23:06Z",
+    "updated": "2026-12-27T13:23:17.444Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-7384"
+  },
+  "plan": {
+    "id": "pan-7384",
+    "title": "CodeRabbit follow-up for PAN-7212: the breadcrumb browser test must not need the token rate visible at 1280 px",
+    "status": "running",
+    "uid": "763b6d7c-234a-4856-8125-7ab1f07ea6f2",
+    "created": "2026-12-27T13:23:06Z",
+    "updated": "2026-12-27T13:23:17.444Z",
+    "narratives": {
+      "Problem": "The breadcrumb test in src/dashboard/frontend/tests/pan-7208-token-rate.spec.ts seeds Home with /ws/rpc closed. After the 3 s grace the connection words cover the token rate from 1280 to 1499 px (PAN-7212), so toBeVisible at 1280 px fails when setup takes longer than the grace. CodeRabbit finding r5049141593 on PR #7377.",
+      "Proposal": "The finding is valid; fix it in the test only. At 1280 px assert that the rate takes its room in the bar (it has a layout box) whether or not the words cover it, so the crumb is still measured with the rate in place. Keep the visibility assertion at 1100 px. A layout box is stronger than the suggested toBeAttached, which would also pass for a display:none rate. No product code, docs or changelog change: nothing user-facing changes.",
+      "NonGoals": "The top bar layout and the connection words. Their cover rule is already proven by pan-7212-notices-in-place.spec.ts."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "breadcrumb-rate-room",
+        "title": "Make the breadcrumb test independent of when the connection words appear",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tests/pan-7208-token-rate.spec.ts, in the test 'the breadcrumb of a project shows in full where the number and the graph first appear', replace the toBeVisible assertion for 1280 px with an assertion that the rate has a layout box; keep toBeVisible at 1100 px."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7384",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7208-token-rate.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7208-token-rate.spec.ts -g breadcrumb"
+          ],
+          "expected_outputs": [
+            "both breadcrumb tests pass"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "breadcrumb-rate-room.ac1",
+            "title": "Given the seeded Home with the connection words already covering the rate, the breadcrumb test passes at 1280 px and 1100 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breadcrumb-rate-room.ac2",
+            "title": "The breadcrumb test fails if the rate is not visible at 1100 px, or has no layout box at 1280 px (display: none)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "docsJustification": "The change edits one browser test. No product behavior, command, setting or documented surface changes.",
+      "canonicalFilename": "2026-12-27-PAN-7384-coderabbit-follow-up-for-pan-7212-the-breadcrumb-browser-test-must-not-need-the-token-rate-visible-at-1280-px.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

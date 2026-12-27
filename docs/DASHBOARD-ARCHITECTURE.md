@@ -3253,7 +3253,10 @@ because groups depend on the time and the selected project:
   clears it. An agent's permission request also leaves at its `agent.stopped`; a request row
   stored after that stop never shows. A failed resume leaves when the agent's next resume reports
   under the same id (`agentResumeFailureId`). A new work agent clears only its own failed resume,
-  not its reviewer's (PAN-6848, PAN-6854).
+  not its reviewer's (PAN-6848, PAN-6854). Which question is open follows the rule of
+  `packages/contracts/src/operator-decision.ts`, the same one `pan ask` and the answer dialog use
+  (PAN-7594): an answer, a withdrawal, a later verification or a newer question ends it. A merge
+  ends only a question asked after a refused merge and keeps a question about something else.
 
   **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
   of its session says that its turn ended. A `claude` that the agent starts from its own shell
@@ -6399,11 +6402,11 @@ A step is unknown when its source, or a source above it, is unknown:
 
 | Source | Unknown when | Steps |
 | --- | --- | --- |
-| Reviewer | the journal has a `review.verdict` but no reviewer record was read, or a reviewer transcript in the window cannot be read | all |
+| Reviewer | the journal has a `review.verdict` but there is no reviewer record between the start of the timeline and the merge, or a reviewer transcript in the window cannot be read | all |
 | Author | no author record was found, or an author transcript from after the previous merge cannot be read | 2 and below |
 | Journal | the timeline starts more than 7 days before the computation and the workspace journal is gone | 4 and below |
 | CI | GitHub could not be read for 24 hours after the merge | 6 and below |
-| Gate log | the timeline starts before the log did, or an author ran a gate that uses the queue and no line belongs to the timeline | only the split of 4 and 5; `gate_ms` stays known |
+| Gate log | the timeline starts before the log did or before the oldest kept day, or an author ran a gate that uses the queue and no line belongs to the timeline | only the split of 4 and 5; `gate_ms` stays known |
 
 The timeline starts at the first author record after the previous merge of the issue, so an issue with
 several pull requests does not count its time twice. When the author is unknown, `started_at` is NULL and
@@ -6418,9 +6421,9 @@ database worker's `long` lane). A model gap over 10 minutes is no model time.
 reads in `services/delivery-timeline-github.ts` as caller `ci-repair`). When the primary dashboard starts,
 the merges of the last 7 days without a row follow, newest first. The first build waits 10 minutes, off the
 boot burst of GitHub calls, and then one starts every 5 minutes (PAN-7437). A merge that completes in those
-10 minutes joins that queue; a later one is built at once. A build that fails
-or cannot read GitHub is tried again after 30 min until the merge is 7 days old. A peer dashboard records
-nothing. The GET route only reads rows: never a transcript, GitHub or the gate log.
+10 minutes joins that queue; a later one is built at once. A build that fails,
+cannot read GitHub or cannot write its row is tried again after 30 min until the merge is 7 days old; a pull
+request that has a row is not. A peer dashboard records nothing. The GET route only reads rows: never a transcript, GitHub or the gate log.
 
 Known limits:
 
@@ -6429,6 +6432,9 @@ Known limits:
 - In a workspace that gets the gate log while its issue is being built, the wait of the gates before
   that counts as running.
 - A conversation's gates count only in folders where it had the branch checked out.
+- Codex runs shell commands from the JavaScript of its `exec` tool, whose text is matched as it is. A
+  `sleep` or `tsc` right after the quote, and an empty `write_stdin` poll of a running command, count as
+  a tool.
 - Time between a finished plan and the start of work counts as standing still.
 - A local Playwright run gives its slot back after 10 minutes at most, so the log shows at most that;
   the transcript covers the rest as gate running.
