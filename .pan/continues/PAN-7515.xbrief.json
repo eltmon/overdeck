@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7515",
+  "created": "2026-12-27T04:29:16.729Z",
+  "updated": "2026-12-27T04:29:16.729Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "first-look": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7515",
+      "claimedAt": "2026-12-27T04:29:16.729Z"
+    }
+  }
+}
