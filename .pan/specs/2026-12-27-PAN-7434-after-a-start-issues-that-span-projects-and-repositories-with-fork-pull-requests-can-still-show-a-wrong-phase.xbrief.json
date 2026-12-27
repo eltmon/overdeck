@@ -1,0 +1,308 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T07:29:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7434: After a start, issues that span projects and repositories with fork pull requests can still show a wrong phase",
+    "updated": "2026-12-27T07:34:59.904Z"
+  },
+  "plan": {
+    "id": "pan-7434",
+    "title": "After a start, issues that span projects and repositories with fork pull requests can still show a wrong phase",
+    "status": "proposed",
+    "uid": "21915fef-ffd3-40b0-9fa4-00c2fff508f8",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-27T07:29:00Z",
+    "updated": "2026-12-27T07:34:59.904Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7434",
+        "label": "PAN-7434",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github-state",
+      "spanning-issues",
+      "issue-page",
+      "reopen"
+    ],
+    "narratives": {
+      "Problem": "After a start, two readers take a pull request that is not in an incomplete listing for one that does not exist, so a spanning issue shows a wrong phase and a queued Docker clean-up is dropped; the issue page and pan reopen have three smaller faults of the same kind.",
+      "Proposal": "Carry \"older ones not read yet\" through the member facts and the GitLab look, make the store's state lookup ignore case, say in the Status section that the state is being checked, and let pan reopen remove the labels that the dashboard's reopen removes.",
+      "NonGoals": "- No change to how a fork's pull request counts among the newest 30: #7444 fixed and tested it.\n- A listing that failed, or a member on a git: host, must not start to report prUnknown while another member shows a landed pull request: approve and review would answer 503 for good.\n- No claim that a spanning issue is merged from the merge set alone when no member shows a pull request; the derived state stays as it is there.\n- No new request to GitHub or GitLab, and no wider listing than the newest 100 finished pull requests.\n- No change to hasOpenPullRequest, which answers \"no open one\" for an issue with GitLab code without asking GitLab.\n- No rewrite of the address: /issues/pan-1 stays as typed.\n- No text in the issue header while the state is unknown.\n- No label change in pan reopen for Linear, Jira or Rally, and no change to the labels that a close-out removes.\n- No config setting, flag or environment variable for any of this."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Point 2 of the issue (fork pull requests) gets no work item.",
+        "rationale": "PRD, Cause: #7444 fixed it, and pr-listing-local.test.ts proves it."
+      },
+      {
+        "summary": "A flag olderUnread instead of a plain undefined for a member absent from a partial listing.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "A landed member pull request is not shown while another member's is not known.",
+        "rationale": "PRD D-2 and D-3."
+      },
+      {
+        "summary": "The three smaller notes are in scope.",
+        "rationale": "The issue's own comment of 2026-12-26 keeps them open here, and each is a small change."
+      },
+      {
+        "summary": "The Status section says that the state is being checked; it is not hidden.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "pan reopen removes all 11 labels of the dashboard's reopen, not only merged and verifying-on-main.",
+        "rationale": "PRD D-7."
+      }
+    ],
+    "items": [
+      {
+        "id": "pr-not-known-yet",
+        "title": "Say \"not known yet\" for issues that span projects and for issues with code on GitLab",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T07:29:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/derived-member-state.ts",
+            "src/dashboard/server/routes/issue-members-status.ts",
+            "src/lib/cloister/pr-facts-preview.ts",
+            "tests/unit/lib/overdeck/derived-state-members.test.ts",
+            "src/dashboard/server/routes/__tests__/issue-members-pr-view.test.ts",
+            "src/lib/cloister/__tests__/pull-request-looks.test.ts",
+            "src/lib/cloister/__tests__/merged-docker-reconcile.test.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7434.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/derived-state-members.test.ts src/dashboard/server/routes/__tests__/issue-members-pr-view.test.ts src/lib/cloister/__tests__/pull-request-looks.test.ts src/lib/cloister/__tests__/merged-docker-reconcile.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All four named test files pass, with the new tests of WI-1 among them",
+            "lint:docs exits 0 with changelog.d/pan-7434.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7434.md: give a member that is absent from a partial listing the flag olderUnread, and return unknownPrFacts when GitLab has no open merge request."
+        },
+        "items": [
+          {
+            "id": "pr-not-known-yet.ac1",
+            "title": "Given a spanning issue whose pull request is in no member's listing and one of those listings is partial, when the single and the batch loader derive its state, then each returns prUnknown: true and no pr.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-not-known-yet.ac2",
+            "title": "Given one member with a merged pull request in its listing and another member absent from a partial listing with no merge set record, when the state is derived, then it returns prUnknown: true and no pr, so the landed pull request is not shown as an open one; with a failed (null) listing in place of the partial one it still returns the landed pull request with mergeable null and no prUnknown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-not-known-yet.ac3",
+            "title": "Given a member absent from a partial listing whose merge set row says merged, when the state and the members route are read, then landedCount still counts that member and its pull request row shows the state merged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-not-known-yet.ac4",
+            "title": "Given an issue with a GitHub home repository and GitLab code, no listed pull request and an empty GitLab list, when previewPrFacts runs, then it returns facts with error set, and reconcileMergedIssueDocker keeps the queued Docker clean-up of that issue by passing its id among the ids to preserve.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-not-known-yet.ac5",
+            "title": "docs/GITHUB-STATE.md states that no open merge request on GitLab counts as not known and that a spanning issue is prUnknown while a member's pull request may be among the older ones, and changelog.d/pan-7434.md contains one Fixed bullet for each of the three work items.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-page-id-case-and-status",
+        "title": "Issue page: find the state for an id in lower case, and show text under \"Status\" while it is unknown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:29:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/store.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/__tests__/store.test.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.render.test.tsx",
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/__tests__/store.test.ts src/components/Stage/cockpit/StatusNarrative.render.test.tsx src/components/Stage/cockpit/StatusNarrative.test.ts src/components/issue-detail/IssueDrawerDetails.test.tsx"
+          ],
+          "expected_outputs": [
+            "All four named frontend test files pass, with the new tests of WI-2 among them"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7434.md: make the two derived-state lookups in the store fall back to the upper-case id, and render the D-6 sentence in the Status section."
+        },
+        "items": [
+          {
+            "id": "issue-page-id-case-and-status.ac1",
+            "title": "Given a derived state stored under PAN-1, when selectDerivedIssueState or useDerivedIssueState is asked for pan-1, then it returns that state, and StatusNarrative with issueId=\"pan-1\" renders its headline.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-id-case-and-status.ac2",
+            "title": "Given an issue without a derived state, or with prUnknown, and no running work agent, when the Status section renders, then it shows \"Checking where this issue stands.\" under its heading.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-id-case-and-status.ac3",
+            "title": "Given the same unknown state, when the issue header renders StatusNarrative without part=\"next\", then it still renders nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-id-case-and-status.ac4",
+            "title": "docs/ISSUE-VIEW.md, section \"Overview tab\", contains the sentence that the Status section shows while the state is unknown, and features/dashboard-views.mdx contains a sentence that the case of the id in /issues/<id> does not matter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reopen-removes-finished-labels",
+        "title": "pan reopen removes the labels of the finished round",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T07:29:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7434",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/core/state-mapping.ts",
+            "src/dashboard/server/services/issue-lifecycle.ts",
+            "src/cli/commands/reopen.ts",
+            "tests/cli/commands/reopen-github-labels.test.ts",
+            "sync-sources/skills/pan-reopen/SKILL.md",
+            "docs/USAGE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/reopen-github-labels.test.ts tests/cli/commands/reopen-tracker-routing.test.ts",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7434.md: share the dashboard's label list as REWORK_STALE_LABELS and remove those labels in the CLI's reopenGitHubIssue."
+        },
+        "items": [
+          {
+            "id": "reopen-removes-finished-labels.ac1",
+            "title": "Given a closed GitHub issue with the labels bug, Merged and verifying-on-main, when pan reopen runs with --force, then it reopens the issue, removes Merged and verifying-on-main, preserves bug and adds in-progress.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-removes-finished-labels.ac2",
+            "title": "Given GitHub answers 500 to the removal of one label, when pan reopen runs, then it prints a warning, still removes the other label and completes the reopen.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-removes-finished-labels.ac3",
+            "title": "Given githubIssueWriteRefusal returns a refusal, when pan reopen runs, then it sends no reopen, label or comment request to GitHub.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-removes-finished-labels.ac4",
+            "title": "When the dashboard moves an issue to in_progress, then it removes the same 11 labels as before, read from REWORK_STALE_LABELS in src/core/state-mapping.ts, the one list that pan reopen reads too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-removes-finished-labels.ac5",
+            "title": "sync-sources/skills/pan-reopen/SKILL.md and docs/USAGE.md each contain a sentence that pan reopen removes the labels of the finished round, with merged and verifying-on-main named; each shows it where the steps of pan reopen are described.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "sizeJustification": "About 320 lines in 21 files. The directories are many because each small fix brings its own test and doc file; the issue and its comment keep these review notes together, and separate issues would cost more pipeline runs than the change is worth.",
+      "canonicalFilename": "2026-12-27-PAN-7434-after-a-start-issues-that-span-projects-and-repositories-with-fork-pull-requests-can-still-show-a-wrong-phase.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
