@@ -1,0 +1,12 @@
+{
+  "id": "2026-12-27-finish-the-software-factory-campaign",
+  "name": "Finish the software factory campaign",
+  "status": "draft",
+  "settings": {
+    "laneAConcurrency": 1,
+    "posture": "open"
+  },
+  "items": [],
+  "createdAt": "2026-12-27T22:36:45.048Z",
+  "updatedAt": "2026-12-27T22:36:45.048Z"
+}

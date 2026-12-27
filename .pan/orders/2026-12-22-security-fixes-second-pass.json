@@ -1,7 +1,7 @@
 {
   "id": "2026-12-22-security-fixes-second-pass",
   "name": "Security fixes (second pass)",
-  "status": "ready",
+  "status": "complete",
   "settings": {
     "laneAConcurrency": 1,
     "posture": "open"
@@ -117,5 +117,5 @@
     }
   ],
   "createdAt": "2026-12-22T00:21:26.133Z",
-  "updatedAt": "2026-12-22T00:58:39.083Z"
+  "updatedAt": "2026-12-27T16:43:07.939Z"
 }
