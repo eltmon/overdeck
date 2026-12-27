@@ -142,7 +142,8 @@ async function answerFor(request: IncomingMessage): Promise<GitHubAnswer | null>
   const graphql = method === 'POST' && path === '/graphql';
   if (!graphql && method !== 'GET' && method !== 'HEAD') return null;
   const variables = graphql ? readVariables(body) : undefined;
-  const token = variables === null ? null : await getGhUserToken();
+  if (variables === null) return null;
+  const token = await getGhUserToken();
   if (token === null) return null;
 
   const question: Question = { method, path, headers: headersOf(request), body, agent, token };

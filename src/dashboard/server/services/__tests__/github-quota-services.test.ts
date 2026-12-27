@@ -45,6 +45,7 @@ vi.mock('../../github-socket.js', () => ({
   startGitHubSocket: socket.start.mockImplementation(async () => socket.stop),
 }));
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { startGitHubQuotaServices } from '../github-quota-services.js';
 
 describe('startGitHubQuotaServices (PAN-6037)', () => {
@@ -62,7 +63,7 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     stop();
     expect(connection.stop).toHaveBeenCalledTimes(1);
     expect(socket.start).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => { expect(socket.stop).toHaveBeenCalledTimes(1); });
+    await eventually(() => { expect(socket.stop).toHaveBeenCalledTimes(1); });
     for (const fn of Object.values(stops)) expect(fn).toHaveBeenCalledTimes(1);
   });
 

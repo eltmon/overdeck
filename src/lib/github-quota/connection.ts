@@ -13,7 +13,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Agent, type buildConnector } from 'undici';
 
 import { settleWithin } from '../time-limit.js';
-import { setGitHubTransport } from './github-door.js';
+import { setGitHubTransport, type SendRequest } from './github-door.js';
 
 /** GitHub closes an idle connection after 30 s, measured on 2026-12-26. */
 const KEEP_ALIVE_MS = 25_000;
@@ -97,10 +97,10 @@ function readAhead(response: Response, lease: Lease): Response {
 }
 
 /** Fetch over the connection taken around it; without one, plain `fetch`. */
-export const connectedFetch: typeof fetch = async (input, init) => {
+export const connectedFetch: SendRequest = async (input, init) => {
   const lease = leases.getStore();
   if (!lease?.live || lease.connection.closed) return fetch(input, init);
-  return readAhead(await fetch(input, { ...init, dispatcher: lease.connection.agent } as RequestInit), lease);
+  return readAhead(await fetch(input, Object.assign({}, init, { dispatcher: lease.connection.agent })), lease);
 };
 
 /** From now on this process asks GitHub over these connections. Returns the stop function, which waits for running requests. */

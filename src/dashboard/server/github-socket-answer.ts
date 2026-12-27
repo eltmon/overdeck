@@ -14,7 +14,9 @@ export interface GitHubAnswer { status: number; headers: Array<[name: string, va
 
 /** The whole answer. `fetch` has unpacked the body, so its length and encoding are not GitHub's. */
 export async function wholeAnswer(response: Response): Promise<GitHubAnswer> {
-  return { status: response.status, headers: [...response.headers].filter(([name]) => !OWN_HEADERS.test(name)), body: Buffer.from(await response.arrayBuffer()) };
+  const headers: GitHubAnswer['headers'] = [];
+  response.headers.forEach((value, name) => { if (!OWN_HEADERS.test(name)) headers.push([name, value]); });
+  return { status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) };
 }
 
 /** Gives the call up, unsent, when its turn does not come in time. `call` runs `atTurn` as soon as it has its turn. */

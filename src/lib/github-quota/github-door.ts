@@ -34,9 +34,12 @@ export function gitHubLane(caller: GitHubQuotaCaller | undefined, write: boolean
     ?? (defaultNetworkLane() === 'foreground' ? 'foreground' : laneForGitHubCaller(caller ?? 'other'));
 }
 
+/** What a call to `fetch` is. Its type also has members of the runtime, which no replacement needs. */
+export type SendRequest = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
 /** How a process sends its requests to GitHub. */
 export interface GitHubTransport {
-  send: typeof fetch;
+  send: SendRequest;
   /** Runs one call with a connection of its own. `onlyFirst`: nobody waits for it, so it never uses the second one. */
   around?: <T>(run: () => Promise<T>, options: { onlyFirst: boolean; lane: NetworkLane }) => Promise<T>;
 }

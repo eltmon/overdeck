@@ -3,7 +3,7 @@
  * `http_unix_socket` of its configuration. Without one it answers itself, which stands for "asks GitHub directly".
  */
 import { execFile, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -208,10 +208,11 @@ describe('after a write', () => {
     expect(await mode()).toBe('kept');
     await run(args, {}, join(guard, tool));
     expect(await mode()).toBe('fresh');
-    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
-    utimesSync(join(guard, 'last-write'), minutesAgo(14), minutesAgo(14));
+    const wroteAt = statSync(join(guard, 'last-write')).mtimeMs;
+    const wrote = (minutesAgo: number) => { utimesSync(join(guard, 'last-write'), new Date(wroteAt), new Date(wroteAt - minutesAgo * 60_000)); };
+    wrote(14);
     expect(await mode()).toBe('fresh');
-    utimesSync(join(guard, 'last-write'), minutesAgo(17), minutesAgo(17));
+    wrote(17);
     expect(await mode()).toBe('kept');
   });
 

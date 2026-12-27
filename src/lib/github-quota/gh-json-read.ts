@@ -8,10 +8,36 @@
  */
 import { ghSender, TooLongError, type GhApiFetchDeps, type GhReadOptions, type GhSend } from './gh-api-fetch.js';
 
-/** What GitHub gives for one object. Its shape is the selection that asked for it. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Raw = Record<string, any>;
+type Nullable<T> = T | null | undefined;
+/**
+ * What GitHub gives for one object: the fields that the code reads. The selection that asked for the object says which
+ * of them it has; the others are only passed on.
+ */
+interface Raw {
+  [field: string]: unknown;
+  id?: string | number;
+  name?: string | null;
+  number?: number;
+  author?: RawUser | null;
+  description?: string | null;
+  minimizedReason?: string | null;
+  reactionGroups?: Array<{ users: { totalCount: number } }> | null;
+  requestedReviewer?: { __typename: string; login?: string; name?: string; slug?: string; organization?: { login: string } } | null;
+  commit?: { oid?: string; authors?: { nodes: Array<{ name?: string | null; email?: string | null; user?: RawUser | null }> } } | null;
+  statusCheckRollup?: { nodes: Array<{ commit: { statusCheckRollup: { contexts: Page } | null } }> };
+}
+interface RawUser { id?: string; login?: string; name?: string | null }
+interface RawCheck {
+  __typename?: string;
+  name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null;
+  checkSuite?: { workflowRun?: { workflow?: { name?: string } | null } | null } | null;
+  context?: string; state?: string; targetUrl?: string | null; createdAt?: string | null;
+}
+interface RawRun { id: number; name: string | null; workflow_id: number; head_sha: string; status: string; conclusion: string | null }
 interface Page { nodes: Raw[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } }
+interface Answer { repository?: Raw | null; search?: Page }
+/** One object as `gh` prints it. */
+type Row = Record<string, unknown>;
 
 const PAGE_ROWS = 100;
 /** More pages than this in one list: something is wrong, so it is an error and not a short list. */
@@ -29,28 +55,28 @@ export interface GhCheck {
 }
 
 /** One row of `statusCheckRollup`, from `CHECK_FIELDS`. */
-export function checkRow(raw: Raw): GhCheck {
+export function checkRow(raw: RawCheck): GhCheck {
   return raw.__typename === 'CheckRun'
     ? {
       __typename: 'CheckRun', name: raw.name, workflowName: raw.checkSuite?.workflowRun?.workflow?.name ?? '', status: raw.status,
       conclusion: raw.conclusion ?? '', startedAt: raw.startedAt ?? NO_TIME, completedAt: raw.completedAt ?? NO_TIME, detailsUrl: raw.detailsUrl ?? '',
     }
-    : { __typename: raw.__typename, context: raw.context, state: raw.state, targetUrl: raw.targetUrl ?? '', startedAt: raw.createdAt ?? NO_TIME };
+    : { __typename: raw.__typename ?? '', context: raw.context, state: raw.state, targetUrl: raw.targetUrl ?? '', startedAt: raw.createdAt ?? NO_TIME };
 }
 
-const loginOnly = (author: Raw | null) => ({ login: author?.login ?? '' });
-const reactions = (groups: Raw[] | null) => (groups ?? []).filter((group) => group.users.totalCount > 0);
+const loginOnly = (author: Nullable<RawUser>) => ({ login: author?.login ?? '' });
+const reactions = (groups: Raw['reactionGroups']) => (groups ?? []).filter((group) => group.users.totalCount > 0);
 
 /** `gh` knows a bot by its missing user id. */
-function authorOf(author: Raw | null): Raw {
+function authorOf(author: RawUser | null): Row {
   return author?.id
     ? { id: author.id, is_bot: false, login: author.login, name: author.name ?? '' }
     : { is_bot: true, login: `app/${author?.login ?? ''}` };
 }
 
 /** `gh` prints people and teams, and leaves a requested bot out. */
-function reviewerRow({ requestedReviewer: who }: Raw): Raw[] {
-  if (who?.__typename === 'Team') return [{ __typename: 'Team', name: who.name, slug: `${who.organization.login}/${who.slug}` }];
+function reviewerRow({ requestedReviewer: who }: Raw): Row[] {
+  if (who?.__typename === 'Team') return [{ __typename: 'Team', name: who.name, slug: `${who.organization?.login}/${who.slug}` }];
   return who?.__typename === 'User' ? [{ __typename: 'User', login: who.login }] : [];
 }
 
@@ -81,7 +107,7 @@ const CONNECTIONS: Readonly<Record<'pr' | 'issue', Readonly<Record<string, Conne
     ),
     commits: connection('commits', 'commit{oid messageHeadline messageBody committedDate authoredDate authors(first:100){nodes{name email user{id login}}}}', ({ commit }) => ({
       ...commit,
-      authors: (commit.authors.nodes as Raw[]).map(({ name, email, user }) => ({ email: email ?? '', id: user?.id ?? '', login: user?.login ?? '', name: name ?? '' })),
+      authors: (commit?.authors?.nodes ?? []).map(({ name, email, user }) => ({ email: email ?? '', id: user?.id ?? '', login: user?.login ?? '', name: name ?? '' })),
     })),
     reviewRequests: {
       ...connection('reviewRequests', 'requestedReviewer{__typename ...on User{login} ...on Team{organization{login} name slug}}'),
@@ -89,8 +115,8 @@ const CONNECTIONS: Readonly<Record<'pr' | 'issue', Readonly<Record<string, Conne
     },
     statusCheckRollup: {
       ask: (args) => `statusCheckRollup:commits(last:1){nodes{commit{statusCheckRollup{contexts(${args}){nodes{${CHECK_FIELDS}} ${PAGE_INFO}}}}}}`,
-      page: (node) => node.statusCheckRollup.nodes[0]?.commit.statusCheckRollup?.contexts as Page | undefined,
-      rows: (raw) => [checkRow(raw)],
+      page: (node) => node.statusCheckRollup?.nodes[0]?.commit.statusCheckRollup?.contexts,
+      rows: (raw) => [checkRow(raw as RawCheck)],
     },
   },
 };
@@ -157,13 +183,13 @@ export function parseGhJsonRead(args: readonly string[]): JsonRead | null {
 /** What a view gives when `gh` must run after all: a certificate that only `gh` trusts. */
 class LeaveToGh extends Error {}
 
-type Ask = (query: string, variables?: Record<string, unknown>) => Promise<Raw>;
+type Ask = (query: string, variables?: Record<string, unknown>) => Promise<Answer>;
 
 function asker(send: GhSend): Ask {
   return async (query, variables = {}) => {
     const text = await send({ path: 'graphql', accept: 'application/vnd.github+json', allPages: false, body: JSON.stringify({ query, variables }), command: true });
     if (text === null) throw new LeaveToGh();
-    return (JSON.parse(text) as { data: Raw }).data;
+    return (JSON.parse(text) as { data: Answer }).data;
   };
 }
 
@@ -188,15 +214,15 @@ async function askObject(read: JsonRead, kind: Kind, number: number, selection: 
 }
 
 /** One object as `gh` prints it, with every page of its lists. */
-async function rowOf(read: JsonRead, kind: Kind, node: Raw, ask: Ask): Promise<Raw> {
-  const row: Raw = {};
+async function rowOf(read: JsonRead, kind: Kind, node: Raw, ask: Ask): Promise<Row> {
+  const row: Row = {};
   for (const field of read.fields) {
     const list = CONNECTIONS[kind][field];
     if (!list) {
       row[field] = PLAIN[kind][field]!(node[field] as never);
       continue;
     }
-    if (field === 'statusCheckRollup' && node.statusCheckRollup.nodes.length === 0) {
+    if (field === 'statusCheckRollup' && node.statusCheckRollup?.nodes.length === 0) {
       row[field] = null;
       continue;
     }
@@ -206,7 +232,7 @@ async function rowOf(read: JsonRead, kind: Kind, node: Raw, ask: Ask): Promise<R
       rows.push(...page.nodes.flatMap(list.rows));
       if (!page.pageInfo.hasNextPage) break;
       if (pages >= PAGES_MAX) throw new Error(`${read.owner}/${read.repo}#${node.number} has too many ${field}`);
-      const more = await askObject(read, kind, node.number as number, list.ask(`first:${PAGE_ROWS} after:${JSON.stringify(page.pageInfo.endCursor)}`), ask);
+      const more = await askObject(read, kind, node.number!, list.ask(`first:${PAGE_ROWS} after:${JSON.stringify(page.pageInfo.endCursor)}`), ask);
       page = list.page(more);
       if (!page) throw new Error(`GitHub did not give all ${field} of ${read.owner}/${read.repo}#${node.number}`);
     }
@@ -224,7 +250,7 @@ const STATES: Readonly<Record<Kind, Readonly<Record<string, { states: string; se
 };
 
 /** The query of one page of a list, or null when `gh` must build it. */
-function listQuery(read: JsonRead, kind: Kind): { query: string; variables: Record<string, unknown>; page: (data: Raw) => Page } | null {
+function listQuery(read: JsonRead, kind: Kind): { query: string; variables: Record<string, unknown>; page: (data: Answer) => Page } | null {
   const { owner, repo, options } = read;
   const state = STATES[kind][options.get('--state') ?? 'open'];
   if (!state) return null;
@@ -248,18 +274,18 @@ function listQuery(read: JsonRead, kind: Kind): { query: string; variables: Reco
       + `${list}(states:[${state.states}]${branches},first:$first,after:$after,orderBy:{field:CREATED_AT,direction:DESC}){nodes{${selection}} ${PAGE_INFO}}}}`,
     variables: { owner, repo, ...(kind === 'pr' ? { head: head ?? null, base: base ?? null } : {}) },
     page: ({ repository }) => {
-      if (kind === 'issue' && !repository.hasIssuesEnabled) throw new Error(`the '${owner}/${repo}' repository has disabled issues`);
-      return repository[list] as Page;
+      if (kind === 'issue' && !repository?.hasIssuesEnabled) throw new Error(`the '${owner}/${repo}' repository has disabled issues`);
+      return repository?.[list] as Page;
     },
   };
 }
 
 const limitOf = (read: JsonRead): number => Number(read.options.get('--limit') ?? (read.kind === 'run' ? 20 : 30));
 
-async function readList(read: JsonRead, kind: Kind, ask: Ask): Promise<Raw[] | null> {
+async function readList(read: JsonRead, kind: Kind, ask: Ask): Promise<Row[] | null> {
   const list = listQuery(read, kind);
   if (!list) return null;
-  const rows: Raw[] = [];
+  const rows: Row[] = [];
   const limit = limitOf(read);
   for (let after: string | null = null; ;) {
     const page = list.page(await ask(list.query, { ...list.variables, first: Math.min(PAGE_ROWS, limit - rows.length), after }));
@@ -269,36 +295,36 @@ async function readList(read: JsonRead, kind: Kind, ask: Ask): Promise<Raw[] | n
   }
 }
 
-async function getJson(send: GhSend, path: string): Promise<Raw> {
+async function getJson(send: GhSend, path: string): Promise<Record<string, unknown>> {
   const text = await send({ path, accept: 'application/vnd.github+json', allPages: false, command: true });
   if (text === null) throw new LeaveToGh();
-  return JSON.parse(text) as Raw;
+  return JSON.parse(text) as Record<string, unknown>;
 }
 
 /** Every row of a REST list, up to `limit`. */
-async function restRows(send: GhSend, path: string, name: string, limit: number): Promise<Raw[]> {
-  const rows: Raw[] = [];
+async function restRows<T>(send: GhSend, path: string, name: string, limit: number): Promise<T[]> {
+  const rows: T[] = [];
   const size = Math.min(PAGE_ROWS, limit);
   for (let page = 1; rows.length < limit; page += 1) {
-    const part = (await getJson(send, `${path}per_page=${size}&page=${page}`))[name] as Raw[];
+    const part = (await getJson(send, `${path}per_page=${size}&page=${page}`))[name] as T[];
     rows.push(...part);
     if (part.length < size) break;
   }
   return rows.slice(0, limit);
 }
 
-async function readRuns(read: JsonRead, send: GhSend): Promise<Raw[]> {
+async function readRuns(read: JsonRead, send: GhSend): Promise<Row[]> {
   const root = `repos/${read.owner}/${read.repo}/actions`;
   const filters = (['branch', 'status'] as const).flatMap((name) => (read.options.has(`--${name}`) ? [`${name}=${encodeURIComponent(read.options.get(`--${name}`)!)}&`] : []));
-  const runs = await restRows(send, `${root}/runs?${filters.join('')}exclude_pull_requests=true&`, 'workflow_runs', limitOf(read));
+  const runs = await restRows<RawRun>(send, `${root}/runs?${filters.join('')}exclude_pull_requests=true&`, 'workflow_runs', limitOf(read));
   const names = new Map<number, string>();
   if (read.fields.includes('workflowName') && runs.length > 0) {
-    for (const workflow of await restRows(send, `${root}/workflows?`, 'workflows', PAGE_ROWS * PAGES_MAX)) names.set(workflow.id as number, workflow.name as string);
+    for (const workflow of await restRows<{ id: number; name: string }>(send, `${root}/workflows?`, 'workflows', PAGE_ROWS * PAGES_MAX)) names.set(workflow.id, workflow.name);
     // A deleted workflow: `gh` asks for it by its id.
-    if (runs.some((run) => !names.has(run.workflow_id as number))) throw new LeaveToGh();
+    if (runs.some((run) => !names.has(run.workflow_id))) throw new LeaveToGh();
   }
   return runs.map((run) => {
-    const all: Raw = { databaseId: run.id, name: run.name ?? '', workflowName: names.get(run.workflow_id as number), headSha: run.head_sha, status: run.status, conclusion: run.conclusion ?? '' };
+    const all: Row = { databaseId: run.id, name: run.name ?? '', workflowName: names.get(run.workflow_id), headSha: run.head_sha, status: run.status, conclusion: run.conclusion ?? '' };
     return Object.fromEntries(read.fields.map((field) => [field, all[field]]));
   });
 }

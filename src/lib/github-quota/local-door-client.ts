@@ -11,7 +11,7 @@ import { Agent } from 'undici';
 
 import { NetworkPausedError, type NetworkLane } from '../network/network-call.js';
 import { addToWireTally } from '../network/wire-count.js';
-import { GITHUB_API_HOST, isWriteMethod, setGitHubTransport } from './github-door.js';
+import { GITHUB_API_HOST, isWriteMethod, setGitHubTransport, type SendRequest } from './github-door.js';
 import { gitHubSocketPath, LOCAL_DOOR, type LocalDoorAsker } from './local-door-protocol.js';
 
 const REASONS: ReadonlySet<string> = new Set<NetworkPausedError['reason']>(['offline', 'low-data', 'busy', 'budget', 'not-yet']);
@@ -45,7 +45,7 @@ function throwUnlessAnswered({ headers }: Response): void {
   if (code !== null) throw new TypeError('fetch failed', { cause: Object.assign(new Error('the dashboard server got no answer from GitHub'), { code }) });
 }
 
-const localDoorFetch: typeof fetch = async (input, init = {}) => {
+const localDoorFetch: SendRequest = async (input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (door === null || input instanceof Request || url.host !== GITHUB_API_HOST) return fetch(input, init);
   let response: Response;
