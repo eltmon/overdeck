@@ -133,6 +133,9 @@ const MEMBER_REPO_EVENTS: ReadonlySet<string> = new Set([
   'check_suite', 'check_run', 'pull_request', 'pull_request_review', 'status', 'workflow_run', 'push',
 ]);
 
+/** PAN-7657: GitHub sends these to every App, about the App and not about a repository. They only make Overdeck ask again who has it. */
+const INSTALLATION_EVENTS: ReadonlySet<string> = new Set(['installation', 'installation_repositories']);
+
 /** PAN-7574: the ticket goes into the issue list at once. PAN-4507: one that cannot be taken over makes the repository due. */
 function takeOverTicket(eventType: string, payload: WebhookPayload): void {
   const { issue, repository } = payload;
@@ -145,6 +148,11 @@ function takeOverTicket(eventType: string, payload: WebhookPayload): void {
 }
 
 async function dispatchWebhook(eventType: string, payload: WebhookPayload, signed: SignedBody): Promise<void> {
+  if (INSTALLATION_EVENTS.has(eventType)) {
+    const { forgetAppInstallations } = await import('../../../lib/github-app-installations.js');
+    forgetAppInstallations();
+    return;
+  }
   // PAN-6698: the store takes the payload first, so a reader the handlers wake finds it applied.
   noteGitHubWebhook(eventType, payload);
   switch (eventType) {
@@ -244,8 +252,9 @@ export function runWebhookHandler(
     }
 
     // Repository authorization: reject events from unconfigured repos
-    const repoFullName = payload.repository?.full_name;
-    const allowed = isTrackedRepository(repoFullName)
+    const isAboutTheApp = Boolean(secret) && INSTALLATION_EVENTS.has(eventType);
+    const repoFullName = isAboutTheApp ? 'the GitHub App' : payload.repository?.full_name;
+    const allowed = isAboutTheApp || isTrackedRepository(repoFullName)
       || (MEMBER_REPO_EVENTS.has(eventType) && (yield* Effect.promise(() => isPolyrepoMemberRepository(repoFullName))));
     if (!repoFullName || !allowed) {
       console.warn(`[webhook] Repository not allowed: ${repoFullName ?? 'unknown'}`);

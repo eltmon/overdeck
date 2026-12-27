@@ -1,5 +1,6 @@
 /**
- * PAN-7439: who the `gh` user is on GitHub, asked once a day instead of by each reader in each process.
+ * PAN-7439: who the `gh` user is on GitHub, asked once a day instead of by each reader in each process, and not in the
+ * first 10 minutes of the server (PAN-7657).
  *
  * The answer is kept in `<OVERDECK_HOME>/github-quota/gh-login.json` under the first 16 hex digits of the token's
  * SHA-256, so another login is another answer. The token itself is never written, and the file never leaves this
@@ -12,6 +13,7 @@ import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { getGitHubQuotaDir } from './ledger.js';
 import { runGh, type GhExecFn } from './run-gh.js';
+import { goodSince } from './start-wait.js';
 import { getGhUserToken } from './user-token.js';
 
 export const GH_LOGIN_TTL_MS = 24 * 60 * 60_000;
@@ -39,7 +41,7 @@ function readLogin(text: string): GhLogin | null {
 }
 
 const isGood = (entry: KeptLogin | null, key: string): entry is KeptLogin =>
-  entry !== null && entry.key === key && entry.at <= Date.now() && Date.now() - entry.at < GH_LOGIN_TTL_MS;
+  entry !== null && entry.key === key && entry.at <= Date.now() && entry.at + GH_LOGIN_TTL_MS > goodSince(Date.now());
 
 async function readFileEntry(): Promise<KeptLogin | null> {
   try {
