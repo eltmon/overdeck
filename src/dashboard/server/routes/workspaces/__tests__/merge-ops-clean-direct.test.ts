@@ -351,6 +351,34 @@ describe('triggerMerge clean PR direct merge', () => {
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
   });
 
+  // PAN-7580: a merge that would write a new version of a workflow file.
+  describe('when GitHub refuses the merge (PAN-7580)', () => {
+    const journaled = () => mocks.appendPipelineEntry.mock.calls.map(([, entry]) => entry).filter((entry) => entry.type === 'merge.failed');
+    beforeEach(() => { mocks.issueWorkspacePath = '/workspace/feature-pan-3110'; });
+    afterEach(() => { mocks.issueWorkspacePath = null; });
+
+    it.each([
+      ['app', 'GitHub merge failed: 403 {"message":"refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission"}'],
+      ['gh', 'GraphQL: refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope (mergePullRequest)'],
+    ])('says in plain words what a workflow file did, and journals it with the head (%s)', async (refusedTo, answer) => {
+      mocks.mergeReviewArtifact.mockRejectedValue(new Error(answer));
+      const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+      expect(result).toMatchObject({ success: false, statusCode: 403, error: expect.stringMatching(/^GitHub does not let Overdeck merge PR #3102, because main and the pull request both changed ci\.yml\./) });
+      // Neither mark: the automatic merge would try the same head again.
+      expect(result).not.toHaveProperty('refused');
+      expect(result).not.toHaveProperty('retryable');
+      expect(journaled()).toEqual([expect.objectContaining({
+        data: { reason: result.error, head: 'aaaaaaaa', prUrl: PR_URL, refusal: 'workflow-files', refusedTo, files: ['ci.yml'] },
+      })]);
+    });
+
+    it('journals another refusal with its own reason, the head and the pull request', async () => {
+      mocks.mergeReviewArtifact.mockRejectedValue(new Error('GitHub PR #3102 is still marked as draft'));
+      await triggerMerge('PAN-3110');
+      expect(journaled()).toEqual([expect.objectContaining({ data: { reason: 'github merge failed: GitHub PR #3102 is still marked as draft', head: 'aaaaaaaa', prUrl: PR_URL } })]);
+    });
+  });
+
   // #4066 review: the Merge button's gate passed one head; a push landed
   // before the merge. The manual merge refuses instead of landing it unseen.
   it('refuses a manual merge when the PR head moved after the merge gate passed', async () => {
@@ -1135,7 +1163,7 @@ describe('endQueuedMergeRun (PAN-5771)', () => {
     expect(mocks.appendPipelineEntry).toHaveBeenCalledWith('/workspace/feature-pan-3110', expect.objectContaining({
       type: 'merge.failed',
       issueId: 'PAN-3110',
-      data: { reason: 'PAN-3110 PR head moved' },
+      data: expect.objectContaining({ reason: 'PAN-3110 PR head moved' }),
     }));
     expect(mocks.clearMergeRun).not.toHaveBeenCalled();
   });

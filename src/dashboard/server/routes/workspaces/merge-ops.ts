@@ -34,6 +34,7 @@ import { isIntegrationPermissionError, verifyAppCanMerge, type GitHubPullRequest
 import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
 import { isAlive } from '../../../../lib/agents/liveness.js';
 import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/resolver.js';
+import { refusalData, workflowFileRefusal, workflowFilesIn, workflowRefusalNote } from '../../../../lib/cloister/merge-refusal.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { workspaceGitEnvFor } from '../../../../lib/git/trusted-git-env.js';
@@ -65,12 +66,15 @@ import { syncBranchSteps } from './merge-agent-sync-steps.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
+/** PAN-7580: the head and the pull request of each issue's newest merge, for the entry when it is refused. */
+const mergeFacts = new Map<string, { head?: string | null; prUrl?: string | null }>();
+
 /**
  * Progress of the merge run this process is executing. In memory only
  * (PAN-3917 FR-12): the forge owns whether the PR merged, and
  * `services/derived-issue-state.ts` answers that. Nothing here is a status.
  */
-const setStatus = (issueId: string, patch: MergeRunPatch): void => {
+const setStatus = (issueId: string, patch: MergeRunPatch, workflow?: Parameters<typeof refusalData>[2]): void => {
   setMergeRun(issueId, patch);
   // Every failing exit of `triggerMerge` funnels through here, so this is the
   // one place a merge failure is known — the merge itself has ~20 refusal and
@@ -82,7 +86,7 @@ const setStatus = (issueId: string, patch: MergeRunPatch): void => {
     type: 'merge.failed',
     issueId: issueId.toUpperCase(),
     source: 'merge-button',
-    ...(patch.notes ? { data: { reason: patch.notes } } : {}),
+    ...(patch.notes ? { data: refusalData(patch.notes, mergeFacts.get(issueId.toUpperCase()) ?? {}, workflow) } : {}),
   });
 };
 
@@ -289,6 +293,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     return { success: true, statusCode: 200, message: `Already queued for merge: ${run.notes}`, outcome: 'queued' };
   }
   if (gate.refusal) return { ...gate.refusal, state: derived.state, refused: true };
+  mergeFacts.set(issueId.toUpperCase(), { head: approvedHead ?? gate.facts?.headSha ?? null, prUrl: gate.facts?.url ?? derived.pr?.url ?? null });
 
   if (run?.phase === 'merging') {
     const pendingOp = getPendingOperation(issueId);
@@ -933,6 +938,16 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       if (!artifactMerged) {
         const error = `${primaryForge} merge failed: ${prMergeErr.message}`;
         console.error(`[merge] ${error}`);
+
+        // PAN-7580: only a merge that writes a new version of a workflow file is refused like this.
+        const refusedTo = workflowFileRefusal(String(prMergeErr.message));
+        if (refusedTo) {
+          const files = workflowFilesIn(String(prMergeErr.message));
+          const note = workflowRefusalNote(githubPrRef?.number ?? null, files);
+          setStatus(issueId, { phase: 'failed', notes: note }, { refusedTo, files });
+          completePendingOperation(issueId, note);
+          return { success: false, statusCode: 403, error: note };
+        }
 
         if (isIntegrationPermissionError(prMergeErr.message)) {
           let scopes = 'pull_requests:write, contents:write';
