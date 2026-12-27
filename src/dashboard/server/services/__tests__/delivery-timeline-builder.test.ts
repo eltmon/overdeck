@@ -44,7 +44,7 @@ const agent = (role: Agent['role'], patch: Partial<Agent> = {}): Agent =>
 const conversation = (patch: Partial<Conversation> = {}): Conversation =>
   ({ name: 'chat', tmuxSession: 'conv-chat', cwd: '/w/x', createdAt: iso(T0), issueWork: { reasons: ['commits'] }, ...patch });
 const activity = (firstAt: number | null, patch: Partial<TranscriptActivity> = {}): TranscriptActivity =>
-  ({ firstAt, model: [], tool: [], gateCommand: [], queuedGate: false, folders: [], ...patch });
+  ({ firstAt, lastAt: firstAt, model: [], tool: [], gateCommand: [], queuedGate: false, folders: [], ...patch });
 const gate = (workspace: string, endedAt: number, patch = {}) =>
   ({ releasedAt: endedAt, gate: 'vitest', workspace, waitedMs: 2 * MIN, ranMs: 3 * MIN, ...patch });
 
@@ -73,7 +73,7 @@ async function build(
       return typeof answer === 'function' ? answer(sinceMs) : answer;
     },
     readGates: async () => ({ since: 1, entries: [] }),
-    record: (row) => { rows.push(row); return true; },
+    record: (row) => { rows.push(row); return 'recorded'; },
     forgetCi: () => undefined,
     ...overrides,
   }, isNew);
@@ -211,6 +211,22 @@ describe('buildDeliveryTimeline', () => {
     expect(nullSteps(row)).toEqual([...DELIVERY_STEPS]);
   });
 
+  it.each([
+    ['unknown when the only reviewer record is before the timeline', T0 - 10 * MIN, [...DELIVERY_STEPS]],
+    ['known when the reviewer also has a record in the timeline', OPENED + 10 * MIN, []],
+  ])('keeps the reviewer %s', async (_name, lastAt, unknown) => {
+    const { row } = await build(
+      { ...working, 'agent-review': activity(T0 - 30 * MIN, { lastAt }) },
+      {
+        listAgents: async () => [agent('work'), agent('review')],
+        listJournalEvents: () => [{ at: iso(OPENED + MIN), type: 'review.verdict' }],
+        readWorkspaceJournal: () => [],
+      },
+    );
+    expect(row!.startedAt).toBe(T0);
+    expect(nullSteps(row)).toEqual(unknown);
+  });
+
   it('makes the gates and everything below unknown when the journal events are gone', async () => {
     const late = { now: () => T0 + 7 * 24 * HOUR + MIN };
     expect(nullSteps((await build(working, late)).row)).toEqual(DELIVERY_STEPS.slice(3));
@@ -237,9 +253,17 @@ describe('buildDeliveryTimeline', () => {
     ['an unknown project', { projectOfIssue: () => null }],
     ['a merge that has a row', { hasTimeline: () => true }],
     ['a merge without a pull request', { findPullRequest: async () => null }],
-    ['a pull request that has a row', { record: () => false }],
-  ])('skips %s', async (_name, overrides) => {
+      ])('skips %s', async (_name, overrides) => {
     expect((await build(working, overrides)).outcome).toBe('skipped');
+  });
+
+  it.each([
+    ['skips a pull request that has a row, and forgets its CI runs', 'duplicate', 'skipped', 1],
+    ['tries a failed write again, and keeps the CI runs for it', 'failed', 'retry', 0],
+  ] as const)('%s', async (_name, write, outcome, forgotten) => {
+    const forgetCi = vi.fn();
+    expect((await build(working, { record: () => write, forgetCi })).outcome).toBe(outcome);
+    expect(forgetCi).toHaveBeenCalledTimes(forgotten);
   });
 
   describe('the gate log', () => {
