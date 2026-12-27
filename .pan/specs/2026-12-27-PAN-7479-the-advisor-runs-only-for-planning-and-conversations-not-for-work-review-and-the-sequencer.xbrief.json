@@ -1,0 +1,145 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T00:30:10Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7479: The advisor runs only for planning and conversations, not for work, review and the sequencer",
+    "updated": "2026-12-27T00:30:42.500Z"
+  },
+  "plan": {
+    "id": "pan-7479",
+    "title": "The advisor runs only for planning and conversations, not for work, review and the sequencer",
+    "status": "running",
+    "uid": "25b2b6f1-b713-4541-9147-acb5b5a8c074",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T00:30:10Z",
+    "updated": "2026-12-27T00:30:42.500Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7479",
+        "label": "PAN-7479",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "claude-code",
+      "advisor",
+      "cost",
+      "launch"
+    ],
+    "narratives": {
+      "Problem": "The user's advisorModel setting applies to every Claude Code session Overdeck starts, so pipeline agents spend about 2,736 dollars a week at list price on uncached advisor calls.",
+      "Proposal": "claudeLaunchEnv, the one place that sets Claude Code launch variables by pane role, turns the advisor off for every role except plan and conversation.",
+      "NonGoals": "- No config setting, feature flag or dashboard control for this rule\n- Overdeck must not read, write or copy advisorModel or any other key of the user's Claude settings\n- Overdeck must not set CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR or the --advisor flag for any session; keeping the advisor after January 5, 2027 is the user's choice\n- No advisor export in launcher-generator.ts and no change to toPaneRole\n- No restart of running agents: they change at their next launch\n- No change to remote Fly agents, whose settings file has no advisorModel, or to background claude -p calls (titles, summaries, handoff authoring), which are not pipeline agents\n- No change to how advisor cost is recorded (PAN-7459)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The pane role decides for handoffs too: a handoff with --role work, review or test runs without the advisor; a plain handoff keeps it",
+        "rationale": "PRD D-4. The issue asks for one rule by role, and no stored conversation carries a pipeline role."
+      },
+      {
+        "summary": "Lane conversations keep the advisor",
+        "rationale": "PRD D-4. Their pane role is conversation, and the issue does not list lanes among the agents to change."
+      },
+      {
+        "summary": "The headless merge conflict agent is covered although the issue does not name it",
+        "rationale": "PRD D-5. The issue says all other pipeline agents run without the advisor, and this one loads the user's settings."
+      },
+      {
+        "summary": "Go on although Anthropic turns the advisor off by default on January 5, 2027",
+        "rationale": "PRD, Date to know. The change is small, saves until then, and keeps the rule for users who switch the advisor back on."
+      }
+    ],
+    "items": [
+      {
+        "id": "advisor-off-by-role",
+        "title": "Turn the Claude Code advisor off for every pane role except plan and conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T00:30:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7479",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/terminal-backends/launch.ts",
+            "src/lib/cloister/uat-conflict-agent.ts",
+            "src/lib/terminal-backends/__tests__/claude-launch-env.test.ts",
+            "tests/unit/lib/terminal-backends/launch-claude-account.test.ts",
+            "src/lib/agents/__tests__/resume-terminal-backend.test.ts",
+            "src/lib/agents/__tests__/recovery-terminal-backend.test.ts",
+            "src/lib/planning/__tests__/spawn-planning-session-backend.test.ts",
+            "tests/unit/cli/commands/spawn.test.ts",
+            "tests/unit/lib/cloister/uat-conflict-agent.test.ts",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-7479.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/terminal-backends/__tests__/claude-launch-env.test.ts tests/unit/lib/terminal-backends/launch-claude-account.test.ts src/lib/agents/__tests__/resume-terminal-backend.test.ts src/lib/agents/__tests__/recovery-terminal-backend.test.ts src/lib/planning/__tests__/spawn-planning-session-backend.test.ts tests/unit/cli/commands/spawn.test.ts tests/unit/lib/cloister/uat-conflict-agent.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All seven named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7479.md: add the role rule to claudeLaunchEnv, use it in the merge conflict agent, and update the tests, docs and changelog."
+        },
+        "items": [
+          {
+            "id": "advisor-off-by-role.ac1",
+            "title": "Given a Claude Code pane, claudeLaunchEnv returns CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 for work, worker, review, test, uat and strike, and for ship, sequencer and knowledge mapped through toPaneRole; for plan and conversation (the Flywheel pane included) the key is absent, for other harnesses the result stays empty, and a value of 0 in the launch request does not override it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "advisor-off-by-role.ac2",
+            "title": "Given a stopped work agent or reviewer, a resume starts its pane with CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1, and so does a restart and a recovery of a work agent; a started or resumed planner starts without the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "advisor-off-by-role.ac3",
+            "title": "Given a launch outside launchAgentPane, `pan spawn` creates the item worker, and the merge conflict agent creates its `claude -p` process, with CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 taken from claudeLaunchEnv",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "advisor-off-by-role.ac4",
+            "title": "configuration/harnesses.mdx shows an Advisor section that names the agents that run with and without the advisor, states that Overdeck leaves the user's settings file unchanged, and names CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1 as the user's own switch from January 5, 2027; changelog.d/pan-7479.md shows the change under Improved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "advisor-off-by-role.ac5",
+            "title": "The pull request description shows the output of two sessions started from this branch: the work session returns no advisor tool and its debug log has no [AdvisorTool] line, and the plan session returns an advisor tool",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-7479-the-advisor-runs-only-for-planning-and-conversations-not-for-work-review-and-the-sequencer.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

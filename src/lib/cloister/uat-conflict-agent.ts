@@ -116,7 +116,14 @@ function defaultDeps(): ConflictAgentDeps {
       return splitNul(stdout);
     },
     runAgent: async ({ prompt, cwd, timeoutMs }) => {
-      await execFileAsync('claude', ['-p', prompt, '--permission-mode', 'acceptEdits'], { cwd, maxBuffer: 16 * 1024 * 1024, timeout: timeoutMs });
+      // PAN-7479: no pane, so take the pane env of a `uat` agent here. Lazy: no import cycle.
+      const { claudeLaunchEnv } = await import('../terminal-backends/launch.js');
+      await execFileAsync('claude', ['-p', prompt, '--permission-mode', 'acceptEdits'], {
+        cwd,
+        env: { ...process.env, ...claudeLaunchEnv('claude-code', 'uat') },
+        maxBuffer: 16 * 1024 * 1024,
+        timeout: timeoutMs,
+      });
     },
     filesWithConflictMarkers: async (cwd, files) => {
       if (files.length === 0) return [];
