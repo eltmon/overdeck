@@ -4,17 +4,17 @@
     "created": "2026-12-27T19:32:37.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7647: Issue times: most rows say \"not known\", and all of them do without a live connection",
-    "updated": "2026-12-27T19:32:39.018Z"
+    "updated": "2026-12-27T19:32:59.912Z"
   },
   "plan": {
     "id": "pan-7647",
     "title": "Issue times: most rows say \"not known\", and all of them do without a live connection",
-    "status": "proposed",
+    "status": "running",
     "uid": "9eca71b9-5af8-4553-8fd5-7e13be80b673",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T19:32:37.000Z",
-    "updated": "2026-12-27T19:32:39.018Z",
+    "updated": "2026-12-27T19:32:59.912Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7647",
@@ -451,5 +451,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
