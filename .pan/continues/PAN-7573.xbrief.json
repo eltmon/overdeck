@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7573",
+  "created": "2026-12-27T10:37:28Z",
+  "updated": "2026-12-27T10:37:28Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The wait asks the budget in memory and sends nothing.",
+      "recordedAt": "2026-12-27T10:37:28Z"
+    },
+    {
+      "id": "D2",
+      "summary": "It leaves more than half of the places, because other looks have somebody who uses them.",
+      "recordedAt": "2026-12-27T10:37:28Z"
+    },
+    {
+      "id": "D3",
+      "summary": "After 5 minutes it goes anyway: agreed with the lead, it has to finish some day on a busy server too.",
+      "recordedAt": "2026-12-27T10:37:28Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "While a past merge waits, a new one waits in the queue, because one is built at a time.",
+      "mitigation": "Nobody waits for a timeline, and on a server with room a read waits at most 5 seconds."
+    },
+    {
+      "id": "H2",
+      "summary": "A refused read ends the build.",
+      "mitigation": "What was read is kept, and the next try goes on there."
+    }
+  ],
+  "items": {
+    "room": {
+      "status": "pending"
+    },
+    "room.ac1": {
+      "status": "pending"
+    },
+    "room.ac2": {
+      "status": "pending"
+    },
+    "room.ac3": {
+      "status": "pending"
+    },
+    "room.ac4": {
+      "status": "pending"
+    },
+    "kept": {
+      "status": "pending"
+    },
+    "kept.ac1": {
+      "status": "pending"
+    },
+    "kept.ac2": {
+      "status": "pending"
+    },
+    "kept.ac3": {
+      "status": "pending"
+    },
+    "kept.ac4": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
