@@ -1,7 +1,8 @@
 /**
  * PAN-7408: the notices about the network fit the window. Vitest applies no layout, so this measures
  * boxes on an **isolated** dashboard whose `/api/network/status` is answered here.
- * The page has a fixed clock: the notice differs across midnight (PAN-7475).
+ * The page has a fixed clock: the notice differs across midnight (PAN-7475). The other notices and the
+ * health of the machine are answered here too, the long notices among them (PAN-7487).
  *
  * `npm run build` first. To save the pictures:
  *   cd src/dashboard/frontend && NOTICE_SCREENSHOT_DIR=<dir> npx playwright test tests/pan-7408-network-notices.spec.ts
@@ -9,7 +10,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { NetworkStatus } from '@overdeck/contracts';
+import { projectLegacySystemHealthSummary, type NetworkStatus, type SystemHealthSnapshot } from '@overdeck/contracts';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
@@ -47,6 +48,53 @@ const HELD: NetworkStatus = {
   held: { since: 1, reason: 'iPhone hotspot', items: [{ kind: 'agent', id: 'agent-pan-12', label: 'Work agent for PAN-12', issueId: 'PAN-12' }] },
 };
 
+const GIB = 1024 ** 3;
+/** A healthy machine with nothing to report, whatever this one does. */
+function health(now: number): SystemHealthSnapshot {
+  const base: Omit<SystemHealthSnapshot, 'summary'> = {
+    version: 2,
+    state: 'healthy',
+    updatedAt: new Date(now).toISOString(),
+    nextPollMs: MINUTE,
+    host: {
+      state: 'healthy',
+      platform: 'linux',
+      reasons: [],
+      metrics: {
+        cpuPercent: 12, loadAverage1m: 1, loadPerCore1m: 0.1,
+        totalMemoryBytes: 64 * GIB, usedMemoryBytes: 24 * GIB, availableMemoryBytes: 40 * GIB, memoryUsedPercent: 37.5,
+        memoryPressureSomeAvg10: 0, memoryPressureFullAvg10: 0, memoryPressureFreePercent: null,
+        swapTotalBytes: 8 * GIB, swapUsedBytes: 0, swapUsedPercent: 0, swapActivityBytesPerMinute: 0,
+        committedMemoryBytes: 32 * GIB, commitLimitBytes: 64 * GIB, virtualCommitmentPercent: 50,
+      },
+    },
+    admission: { state: 'open', availableMemoryBytes: 40 * GIB, admittedWorkAgentCount: 0, reasons: [] },
+    agents: [],
+    services: [],
+    topConsumers: [],
+  };
+  return { ...base, summary: projectLegacySystemHealthSummary(base) };
+}
+
+/**
+ * What the rest of the page asks about this machine. The long notices are there, as on a new machine:
+ * the first is wider than a phone window when nothing caps it (PAN-7487).
+ */
+const MACHINE: Record<string, unknown> = {
+  // No newer build to reload for, and no HTTPS address to offer.
+  'health': { buildCommit: null, secureUrl: null },
+  'sync-status': { banner: true, summary: 'Could not read sync inputs: missing global context layer', details: [], autoSync: null },
+  'settings/conversation-search/status': {
+    enabled: true, available: false, unavailableReason: 'OpenAI API key not found', dbPath: '', chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null,
+  },
+  'tracker-status': { configured: [{ type: 'linear', name: 'Linear', envVar: 'LINEAR_API_KEY', hasKey: false }] },
+  'cliproxy/status': { running: false },
+  'settings/codex-auth': { status: 'valid' },
+  'linear-mcp-auth': { status: 'none', authUrl: null, authUrlAgentId: null, authUrlExpiresAt: null, declaredAt: null, blockedAgents: [] },
+  'prerequisites': { platform: 'linux', checks: [] },
+  'claude-code/status': { found: false, outdated: false, version: null, requirements: [], upgrade: null },
+};
+
 let dashboard: IsolatedDashboard;
 let userHome: string;
 test.beforeAll(async () => {
@@ -66,6 +114,8 @@ async function open(browser: Browser, width: number, status: NetworkStatus, { ur
   await context.clock.setFixedTime(now);
   await context.addInitScript(() => localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false'));
   await context.route('**/api/network/status', (route) => route.fulfill({ json: status }));
+  await context.route('**/api/system/health', (route) => route.fulfill({ json: health(now) }));
+  for (const [name, json] of Object.entries(MACHINE)) await context.route(`**/api/${name}`, (route) => route.fulfill({ json }));
   await context.route('**/api/conversations', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: WORKING }) : route.fallback()));
   const page = await context.newPage();
   await pollStatusRoutes(page);
@@ -121,8 +171,27 @@ test('a phone shows it at the health dot and says it in the health menu', async 
   await expect(page.getByTestId('system-health-dot')).toBeVisible();
   await expect(page.getByTestId('network-status-chip')).toBeHidden();
   await shoot(page, 'phone-sign');
+  // The notices above the bar fit the window. A wider one leaves a column that nobody can swipe, but that
+  // still scrolls when a button is brought into view, and then everything is shifted (PAN-7487).
+  await expect(page.getByTestId('sync-required-banner')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('conversation-search-banner')).toBeVisible({ timeout: 30_000 });
+  await steadyLayout(page);
+  const row = await page.evaluate(() => {
+    const column = document.querySelector('[data-testid="topbar"]')!.parentElement!;
+    return {
+      sideways: column.scrollWidth - column.clientWidth,
+      outside: [...document.querySelectorAll('[data-component="system-notices-row"] button')]
+        .filter((el) => el.getBoundingClientRect().left < 0 || el.getBoundingClientRect().right > window.innerWidth)
+        .map((el) => el.textContent),
+    };
+  });
+  expect(row, 'how far the page scrolls sideways, and the notice buttons outside the window').toEqual({ sideways: 0, outside: [] });
+  // What a browser does for a control it brings into view, and Playwright when it tries a click again.
+  await pill.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
   await pill.click();
-  const section = page.getByRole('dialog', { name: 'System health' }).getByRole('region', { name: 'Network' });
+  const dialog = page.getByRole('dialog', { name: 'System health' });
+  await expect(dialog.getByRole('status', { name: 'healthy system health' })).toBeVisible({ timeout: 30_000 });
+  const section = dialog.getByRole('region', { name: 'Network' });
   await expect(section).toContainText('GitHub has not answered since');
   await expect(section).toContainText('can be out of date');
   // Without scrolling: the menu is longer than the window.
