@@ -108,12 +108,14 @@ function ownerKey(owner: PullRequestWatchOwner): string {
 }
 
 /** Distinct PR keys across every stored watch, for the sweep's uncovered-key pass (WI-5). */
-export async function listWatchedPullRequestKeys(): Promise<Array<{ host: string; repository: string; number: number; url: string }>> {
+/** `told`: whoever watches it was already told that its checks passed. */
+export async function listWatchedPullRequestKeys(): Promise<Array<{ host: string; repository: string; number: number; url: string; told: boolean }>> {
   const watches = await listPullRequestWatches();
-  const byKey = new Map<string, { host: string; repository: string; number: number; url: string }>();
+  const byKey = new Map<string, { host: string; repository: string; number: number; url: string; told: boolean }>();
   for (const watch of watches) {
     const id = keyString(watch);
-    if (!byKey.has(id)) byKey.set(id, { host: watch.host, repository: watch.repository, number: watch.number, url: watch.url });
+    const told = watch.last?.checks === 'green' && (byKey.get(id)?.told ?? true);
+    byKey.set(id, { host: watch.host, repository: watch.repository, number: watch.number, url: byKey.get(id)?.url ?? watch.url, told });
   }
   return [...byKey.values()];
 }
