@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7186",
   "created": "2026-12-27T14:24:45.286Z",
-  "updated": "2026-12-27T14:34:27.447Z",
+  "updated": "2026-12-27T14:39:13.395Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,30 @@
       "doneAt": "2026-12-27T14:34:26.839Z"
     },
     "phone-reads-gzip": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7186",
-      "claimedAt": "2026-12-27T14:34:27.447Z"
+      "claimedAt": "2026-12-27T14:34:27.447Z",
+      "doneAt": "2026-12-27T14:39:13.394Z"
+    },
+    "phone-reads-gzip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:39:13.394Z"
+    },
+    "phone-reads-gzip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:39:13.394Z"
+    },
+    "phone-reads-gzip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:39:13.394Z"
+    },
+    "phone-reads-gzip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:39:13.394Z"
+    },
+    "phone-reads-gzip.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:39:13.394Z"
     }
   }
 }
