@@ -36,7 +36,8 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'ci-repair', by: 'confirmedChecksState', starts: [0, 2], notShown: 'asked for since PAN-7641: only while somebody waits for the message' },
   { caller: 'ci-repair', by: 'readMainCiState', starts: [0, 2], notShown: 'the watch of main asks only when main is red or its state is not known' },
   { caller: 'ci-repair', by: 'refreshCi', starts: [0, 8], notShown: `the wait for the tests of a commit: ${AN_AGENT}` },
-  { caller: 'issue-poller', by: 'fetchGitHubIssuePages', starts: [0, 3] },
+  // 38 at 15:13 on 2026-12-27, with the daily read of everything, which waits 10 minutes and is one question since PAN-7656.
+  { caller: 'issue-poller', by: 'fetchGitHubIssuePiece', starts: [0, 38] },
   { caller: 'ui', by: 'readIssueMrUrl', starts: [0, 5], notShown: REPAIRED },
   // `listSubstrateIssues` when the page waits for it; behind the page the chain ends before it.
   { caller: 'ui', by: 'ask', starts: [0, 5] },

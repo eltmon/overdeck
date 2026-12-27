@@ -338,6 +338,14 @@ What was known before the stop is still true until the pulse says that something
 - An entry of the reaper only makes it skip a folder. When an agent or a session of the issue runs, it asks the tracker all the same.
 - A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later. `pan close` and the dashboard's **Close Out** never read what is kept.
 
+The tickets that the pages show are kept in `cache.db` too, the open ones and those closed in the last days of each repository (`issue_rows`, `github-issue-lists.ts`):
+
+- A repository is asked only for what changed since the last read. All reads go in pieces of 100, the oldest change first. The next piece starts at the moment where the last one ended, and that position is kept. So a read goes on after a refusal, a failure or a restart, and leaves nothing out when a ticket changes between two pieces (PAN-7656).
+- A ticket that was deleted or moved to another repository is in no list of changes. The event of it takes it out at once. For a lost event, one question a day compares the numbers of open and of recently closed tickets of all repositories, at the earliest 10 minutes after a start.
+- The numbers count only when a read has met the newest change at GitHub. An event does not count for that: one before it may have been lost, and a new ticket that is missing here would hide one that is gone.
+- Where the numbers differ twice, 5 minutes apart, that repository is read in full: one piece every 20 seconds, behind the pages, which go on showing what is known. At the end the tickets that no piece named are gone.
+- A repository of which nothing is known is read without pauses, because somebody waits for it.
+
 The issue lists of the pipeline are kept in `cache.db` (`open-issues`, one list per repository, `src/lib/open-issue-list.ts`), with the numbers known to be closed or no issue (`known-closed-issues`). Their mark is the newest issue change too (PAN-7442):
 
 - A repository whose mark did not move costs no request, also after a restart.

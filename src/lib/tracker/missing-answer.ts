@@ -35,6 +35,12 @@ export function trackerGaveNoAnswer(error: unknown): boolean {
   return chain.some((link) => isTimeLimit(link) || isNoAnswer(link));
 }
 
+/** When to ask again (ms) if Overdeck itself kept this call back, for low-data mode or the limit of its looks. It says nothing about the host. */
+export function ownRefusalUntil(error: unknown): number | null {
+  for (const link of causesOf(error)) if (link instanceof NetworkPausedError && (link.reason === 'low-data' || link.reason === 'budget')) return Date.parse(link.until);
+  return null;
+}
+
 /** When to ask again (ms) if low-data mode alone kept this call back, else null. It says nothing about the host. */
 export function lowDataRefusalUntil(error: unknown): number | null {
   for (const link of causesOf(error)) if (link instanceof NetworkPausedError && link.reason === 'low-data') return Date.parse(link.until);

@@ -4,13 +4,11 @@
  * The local GitHub state says when a repository's issues last changed. A
  * repository is read when that moment moved since its last good read. When the
  * local state does not know the repository, it is read every 15 minutes, with
- * ETags. Once a day it is due without a change, because GitHub announces no
- * deleted issue. A change that an event brought is in the rows at once, and the
+ * ETags. Whether a list is complete is not decided here (`github-issue-lists.ts`). A change that an event brought is in the rows at once, and the
  * read behind it can wait 15 minutes (`issue-events.ts`). Pure bookkeeping: no requests and no timers.
  */
 import type { LocalAnswer } from '../../../lib/github-state/local-state.js';
 import { noAnswerBackoffMs } from '../../../lib/tracker/missing-answer.js';
-import { FULL_READ_MS } from './github-issue-changes.js';
 
 /** Reads of a repository whose changes nobody announces. Also the least time between reads in low-data mode. */
 export const UNANNOUNCED_POLL_MS = 15 * 60_000;
@@ -44,11 +42,9 @@ export class GitHubIssueSchedule {
   private readonly polls = new Map<string, RepositoryPoll>();
 
   /**
-   * `fullReadAt`: when a repository was last read in full, null when that is not known.
    * `checkDueAt`: when events brought every change that is known of since that moment, the time of the read behind them (PAN-7574).
    */
   constructor(
-    private readonly fullReadAt: (repository: string) => number | null = () => null,
     private readonly checkDueAt: (repository: string, mark: string, since: number) => number | null = () => null,
   ) {}
 
@@ -95,7 +91,7 @@ export class GitHubIssueSchedule {
       return Math.max(entry.notBefore, entry.polledAt + (lowData ? UNANNOUNCED_POLL_MS : MIN_REPOSITORY_GAP_MS), checkAt ?? 0);
     }
     if (answer === null) return Math.max(entry.notBefore, entry.polledAt + UNANNOUNCED_POLL_MS);
-    return lowData ? Infinity : Math.max(entry.notBefore, (this.fullReadAt(repository) ?? entry.polledAt) + FULL_READ_MS);
+    return Infinity;
   }
 
   nextDueAt(repositories: readonly string[], answers: ChangeAnswer, lowData: boolean): number {
