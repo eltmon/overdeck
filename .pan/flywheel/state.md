@@ -1438,3 +1438,11 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Idle CPU of the server: 4.6 % of a core (goal 5 %, PAN-7176). Left: one short block a minute, folder lookups of 1,888 conversations (PAN-7548, #7549).
 - My merge script merged onto a red main once (only a log upload had failed) and would have released a pull request held as draft; both fixed in the script. Better: use pan merge.
 - Two agents on the same repair once more (PAN-7535): I had started a planner without telling the finder. Tell the finder before pan start.
+
+## 2026-12-27 03:20 to 07:35
+
+- **GitHub refuses a merge that would create a new version of a workflow file** (403, app without `workflows`, `gh` without `workflow` scope). It happens when `main` and the branch both changed the same file. A branch that already contains `main`'s version merges. So: of several pull requests that touch `.github/workflows`, merge one, then the next one merges `main` first. Overdeck told nobody for 80 minutes: PAN-7580.
+- **Counted starts, PAN-7436:** quiet 13 looks (06:38), busy 25 (05:21, first reported as 16 because waiting agents hid looks: PAN-7570) and 22 (07:19). The limit (PAN-7499) stays off until a quiet start, a busy start and a busy hour each show none refused. Read the column "for what you or an agent did" together with the looks; a sudden shift between them is a counting fault.
+- **For a counted busy start** hold a pull request whose tests are already finished; one with running tests does not merge at the planned minute.
+- **Network faults at GitHub** turned four runs red without a failed test: uploads (#7545), downloads and checkouts (PAN-7556, PAN-7565). Rerun only the failed job, do not push.
+- A stable wrong number in every retry (0.8678 in 13 tries, PAN-7487) is a real layout fault, not a flake.
