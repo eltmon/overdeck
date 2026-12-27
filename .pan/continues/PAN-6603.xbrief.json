@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6603",
   "created": "2026-12-27T23:40:52.100Z",
-  "updated": "2026-12-27T23:44:54.938Z",
+  "updated": "2026-12-27T23:44:56.935Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "slack-install.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T23:44:54.938Z"
+    },
+    "slack-members": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:44:56.935Z"
     }
   }
 }
