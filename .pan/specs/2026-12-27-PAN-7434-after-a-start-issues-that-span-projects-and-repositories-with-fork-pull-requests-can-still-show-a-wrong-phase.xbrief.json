@@ -4,17 +4,17 @@
     "created": "2026-12-27T07:29:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7434: After a start, issues that span projects and repositories with fork pull requests can still show a wrong phase",
-    "updated": "2026-12-27T07:34:59.904Z"
+    "updated": "2026-12-27T07:35:19.477Z"
   },
   "plan": {
     "id": "pan-7434",
     "title": "After a start, issues that span projects and repositories with fork pull requests can still show a wrong phase",
-    "status": "proposed",
+    "status": "running",
     "uid": "21915fef-ffd3-40b0-9fa4-00c2fff508f8",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T07:29:00Z",
-    "updated": "2026-12-27T07:34:59.904Z",
+    "updated": "2026-12-27T07:35:19.477Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7434",
@@ -304,5 +304,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
