@@ -58,7 +58,7 @@ import {
 } from '../../../lib/cliproxy-pool.js';
 import { applyPoolRouting, setPoolSnapshot } from '../../../lib/cliproxy-routing.js';
 import { listAgentStatesAsync } from '../../../lib/agents/agent-state-read.js';
-import { listConversations } from '../../../lib/overdeck/conversations.js';
+import { listActiveConversations } from '../../../lib/overdeck/conversations.js';
 import { resolveCodexRolloutPath } from '../../../lib/agents/transcript-resolver.js';
 import { listLiveCodexSessionIds } from '../../../lib/codex/auth-failure-scan.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
@@ -221,7 +221,7 @@ const defaultDeps: PlanUsageServiceDeps = {
   applyPoolRouting,
   setPoolSnapshot,
   hasActiveWork: async () => {
-    if (listConversations().some((conv) => conv.status === 'active')) return true;
+    if (listActiveConversations().length > 0) return true;
     const states = await listAgentStatesAsync({ skip: (name) => name.startsWith('conv-') || name.startsWith('ext-') });
     return states.some((state) => state.status === 'running');
   },
