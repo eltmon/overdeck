@@ -4,17 +4,17 @@
     "created": "2026-12-27T13:54:08Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7582: CodeRabbit follow-up for PAN-7562, and an issue names its conversation before the first commit",
-    "updated": "2026-12-27T14:00:26.347Z"
+    "updated": "2026-12-27T14:00:48.927Z"
   },
   "plan": {
     "id": "pan-7582",
     "title": "CodeRabbit follow-up for PAN-7562: five findings, and an issue names its conversation before the first commit",
-    "status": "proposed",
+    "status": "running",
     "uid": "773707e0-4de2-49ad-9c46-be65fd7b9651",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T13:54:08Z",
-    "updated": "2026-12-27T14:00:26.347Z",
+    "updated": "2026-12-27T14:00:48.927Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7582",
@@ -332,5 +332,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
