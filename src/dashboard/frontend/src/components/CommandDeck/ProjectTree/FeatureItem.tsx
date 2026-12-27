@@ -25,7 +25,7 @@ import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedC
 import { useDerivedIssueState } from '../../../lib/store';
 import { usePageStatusPolling, usePageStatusPush } from '../../../lib/pageStatusPush';
 import { Money } from '../../shared/Money';
-import { resolveFeatureStateBadge } from './featureStateBadge';
+import { badgeLabelParts, resolveFeatureStateBadge } from './featureStateBadge';
 import { StatusDot } from '../StatusDot';
 import { PIPE_ORDER, PIPE_CLASS, PIPE_STEP_LABELS, derivePipeline, describePipeline, describePipeSegment } from './pipelineStrip';
 import { ResourceCluster } from './ResourceCluster';
@@ -840,7 +840,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               data-state={stateBadge.key}
               title={stateBadge.key === 'working' && aggregateSessions.length > 0 ? `${stateBadge.title} ${buildActivitySummary(aggregateSessions)}.` : stateBadge.title}
             >
-              {stateBadge.label}
+              {badgeLabelParts(stateBadge).join('')}
             </span>
           ) : null}
           {isReady && (

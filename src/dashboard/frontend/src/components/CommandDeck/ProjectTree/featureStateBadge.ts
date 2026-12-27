@@ -14,6 +14,15 @@ export interface FeatureStateBadge {
   link?: { text: string; href: string };
 }
 
+const LINK_NAME_MAX = 28;
+
+/** The label in two parts, "Building: " and the conversation's name, cut so that the badge fits a narrow column. */
+export function badgeLabelParts({ label, link }: FeatureStateBadge): [text: string, name: string] {
+  if (!link) return [label, ''];
+  const name = link.text.length > LINK_NAME_MAX ? `${link.text.slice(0, LINK_NAME_MAX - 1).trimEnd()}…` : link.text;
+  return [label.slice(0, -link.text.length), name];
+}
+
 export interface FeatureStateBadgeInput {
   storeState?: IssueState | null;   // useDerivedIssueState(id)?.state
   restState?: IssueState | null;    // feature.state

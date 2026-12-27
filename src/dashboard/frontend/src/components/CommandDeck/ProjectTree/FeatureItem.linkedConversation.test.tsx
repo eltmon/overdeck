@@ -145,6 +145,14 @@ describe('FeatureItem and the conversation that builds the issue (PAN-7562)', ()
     expect(links[0]).toHaveAttribute('href', '/conv/41');
   });
 
+  it('cuts a long title in the badge, which must fit the column, and has it in full on hover', () => {
+    const title = 'Say which conversation builds an issue';
+    renderFeature(<FeatureItem feature={makeFeature([])} isSelected={false} onSelect={() => {}} />, [builder({ title })]);
+    expect(screen.getByTestId('feature-state').textContent).toBe('Building: Say which conversation buil…');
+    expect(screen.getByTestId('feature-state')).toHaveAttribute('title', `${title} is building it.`);
+    expect(words()).toBe(`Building: ${title}`);
+  });
+
   it('does not list it twice when it is linked to the issue as well', () => {
     const linked = { id: 41, name: '20261224-41cb', title: 'Fix login', status: 'active' };
     renderFeature(<FeatureItem feature={makeFeature([linked])} isSelected={false} onSelect={() => {}} />, [builder()]);

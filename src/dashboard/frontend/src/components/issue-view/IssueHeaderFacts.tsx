@@ -10,7 +10,7 @@ import type { SessionNode } from '@overdeck/contracts';
 import { cn } from '../../lib/utils';
 import { useDerivedIssueState } from '../../lib/store';
 import { isEndedAgent, type SessionAgent } from '../../lib/agentConversation';
-import { resolveFeatureStateBadge, type FeatureStateTone } from '../CommandDeck/ProjectTree/featureStateBadge';
+import { badgeLabelParts, resolveFeatureStateBadge, type FeatureStateTone } from '../CommandDeck/ProjectTree/featureStateBadge';
 import { useIssueStanding } from '../CommandDeck/useIssueStanding';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { Money } from '../shared/Money';
@@ -23,9 +23,6 @@ const TONE_CLASS: Record<FeatureStateTone, string> = {
   human: 'badge-bg-warning badge-border-warning text-warning-foreground',
   outcome: 'badge-bg-success badge-border-success text-success-foreground',
 };
-
-const LINK_NAME_MAX = 28;
-const shortName = (name: string): string => (name.length > LINK_NAME_MAX ? `${name.slice(0, LINK_NAME_MAX - 1).trimEnd()}…` : name);
 
 /** The issue's derived state as a badge: the same resolver the project tree row uses. */
 export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: string; agents: readonly SessionAgent[]; trackerStatus?: string | null }) {
@@ -48,6 +45,7 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
     standing: agentLive ? null : standing,
   });
   if (!badge) return null;
+  const [text, name] = badgeLabelParts(badge);
   return (
     <>
       <span
@@ -58,8 +56,8 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
       >
         {badge.link ? (
           <span>
-            {badge.label.slice(0, -badge.link.text.length)}
-            <a href={badge.link.href} title={badge.link.text} className="underline underline-offset-2">{shortName(badge.link.text)}</a>
+            {text}
+            <a href={badge.link.href} title={badge.link.text} className="underline underline-offset-2">{name}</a>
           </span>
         ) : badge.label}
       </span>
