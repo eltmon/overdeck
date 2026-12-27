@@ -1,0 +1,95 @@
+{
+  "version": "1",
+  "issueId": "PAN-7561",
+  "created": "2026-12-27T09:23:31Z",
+  "updated": "2026-12-27T09:23:31Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The ring answers only for a suite whose workflow it knows, so a repository without workflow_run events behaves as today.",
+      "recordedAt": "2026-12-27T09:23:31Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The pulse stays the check on the events: when the two do not agree, GitHub is asked.",
+      "recordedAt": "2026-12-27T09:23:31Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A lost event could hide a red main.",
+      "mitigation": "The pulse carries the state of the commit. When it does not agree with the ring, the runs are read, and the patrol of a red main reads by itself as today."
+    },
+    {
+      "id": "H2",
+      "summary": "Events can come in any order.",
+      "mitigation": "A suite whose workflow is not known yet is asked about as today."
+    }
+  ],
+  "items": {
+    "ci-head": {
+      "status": "pending"
+    },
+    "ci-head.ac1": {
+      "status": "pending"
+    },
+    "ci-head.ac2": {
+      "status": "pending"
+    },
+    "ci-head.ac3": {
+      "status": "pending"
+    },
+    "runs": {
+      "status": "pending"
+    },
+    "runs.ac1": {
+      "status": "pending"
+    },
+    "runs.ac2": {
+      "status": "pending"
+    },
+    "runs.ac3": {
+      "status": "pending"
+    },
+    "runs.ac4": {
+      "status": "pending"
+    },
+    "one-pulse": {
+      "status": "pending"
+    },
+    "one-pulse.ac1": {
+      "status": "pending"
+    },
+    "one-pulse.ac2": {
+      "status": "pending"
+    },
+    "one-pulse.ac3": {
+      "status": "pending"
+    },
+    "watch": {
+      "status": "pending"
+    },
+    "watch.ac1": {
+      "status": "pending"
+    },
+    "watch.ac2": {
+      "status": "pending"
+    },
+    "watch.ac3": {
+      "status": "pending"
+    },
+    "words": {
+      "status": "pending"
+    },
+    "words.ac1": {
+      "status": "pending"
+    },
+    "words.ac2": {
+      "status": "pending"
+    }
+  }
+}
