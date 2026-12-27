@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7509",
+  "created": "2026-12-27T03:00:19Z",
+  "updated": "2026-12-27T03:00:19Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Numbers in the order of the events, not times: two events in the same millisecond must not share a read that began between them.",
+      "recordedAt": "2026-12-27T03:00:19Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A cancelled check of the current head still starts a relay: it can be the last event of a run in which another check failed.",
+      "recordedAt": "2026-12-27T03:00:19Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The event itself says both commits, so no read is needed to see that a check is old.",
+      "recordedAt": "2026-12-27T03:00:19Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A failure of the new head could be missed.",
+      "mitigation": "The checks of the new head send their own events. Only events that name another commit are left out."
+    },
+    {
+      "id": "H2",
+      "summary": "A shared read could lack the newest failed check.",
+      "mitigation": "A read is shared only when it began after the event came in, and GitHub sends the event after the check ended, as the relay relies on today."
+    }
+  ],
+  "items": {
+    "other-commit": {
+      "status": "pending"
+    },
+    "other-commit.ac1": {
+      "status": "pending"
+    },
+    "other-commit.ac2": {
+      "status": "pending"
+    },
+    "other-commit.ac3": {
+      "status": "pending"
+    },
+    "other-commit.ac4": {
+      "status": "pending"
+    },
+    "shared-read": {
+      "status": "pending"
+    },
+    "shared-read.ac1": {
+      "status": "pending"
+    },
+    "shared-read.ac2": {
+      "status": "pending"
+    },
+    "shared-read.ac3": {
+      "status": "pending"
+    },
+    "shared-read.ac4": {
+      "status": "pending"
+    },
+    "docs": {
+      "status": "pending"
+    },
+    "docs.ac1": {
+      "status": "pending"
+    },
+    "docs.ac2": {
+      "status": "pending"
+    }
+  }
+}
