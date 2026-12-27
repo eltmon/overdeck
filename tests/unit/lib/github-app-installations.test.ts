@@ -12,6 +12,7 @@ vi.mock('../../../src/lib/github-app-auth.js', async (importOriginal) => {
   return { ...actual, getInstallationAccessToken: getInstallationAccessTokenMock };
 });
 
+import { eventually } from '../../helpers/eventually.js';
 import { resetBreakersForTests } from '../../../src/lib/network/breaker.js';
 import { setGitHubBudgetDoor } from '../../../src/lib/github-quota/budget.js';
 import { APP_INSTALLATION_TTL_MS } from '../../../src/lib/github-quota/installation-cache.js';
@@ -214,7 +215,7 @@ describe('repo installation lookup (PAN-5153)', () => {
         expect((await lookUpAll()).filter(Boolean)).toEqual(['8']);
         expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
         // `pan doctor` still names them.
-        await vi.waitFor(() => expect(readAppMissingRepos()).toHaveLength(10));
+        await eventually(() => expect(readAppMissingRepos()).toHaveLength(10), { advanceFakeTimers: false });
       }
     });
 

@@ -19,6 +19,7 @@ import {
 import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests, _setWebhookReplayGuardForTests } from '../../../../src/dashboard/server/routes/webhooks.ts';
 import { setActiveGitHubState } from '../../../../src/lib/github-state/active.js';
 import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.ts';
+import { eventually } from '../../../helpers/eventually.js';
 import { _resetWebhookEventCounterForTests } from '../../../../src/dashboard/server/services/webhook-event-counter.ts';
 
 vi.mock('node:fs', () => ({
@@ -382,7 +383,7 @@ describe('runWebhookHandler', () => {
       const response = await Effect.runPromise(runWebhookHandler(body, {
         'x-github-event': event, 'x-hub-signature-256': `sha256=${createHmac('sha256', sign ? 'test-webhook-secret' : 'another').update(body, 'utf-8').digest('hex')}`,
       }));
-      await vi.waitFor(() => { if (response.status === 200) expect(forgetAppInstallations).toHaveBeenCalled(); });
+      if (response.status === 200) await eventually(() => expect(forgetAppInstallations).toHaveBeenCalled());
       return response.status;
     };
     beforeEach(() => { forgetAppInstallations.mockClear(); });
