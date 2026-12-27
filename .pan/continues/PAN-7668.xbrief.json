@@ -1,0 +1,90 @@
+{
+  "version": "1",
+  "issueId": "PAN-7668",
+  "created": "2026-12-27T22:31:16Z",
+  "updated": "2026-12-27T22:31:16Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The callers ask again, and not the door: a door that holds a call for a minute would hold what stands behind it, such as the events that wait for the ticket list.",
+      "recordedAt": "2026-12-27T22:31:16Z"
+    },
+    {
+      "id": "D2",
+      "summary": "An approval decides about a merge. So it must not wait for a look, however many places there are. The message itself is not believed, because the repository is public: it only makes Overdeck ask GitHub now, and an approval of a stranger does not even do that.",
+      "recordedAt": "2026-12-27T22:31:16Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A caller that nobody found loses something when it is refused.",
+      "mitigation": "The start with 13 places refuses everybody at some time, and asks at its end whether anything is missing. The same trick found the five callers."
+    }
+  ],
+  "items": {
+    "again": {
+      "status": "pending"
+    },
+    "again.ac1": {
+      "status": "pending"
+    },
+    "again.ac2": {
+      "status": "pending"
+    },
+    "again.ac3": {
+      "status": "pending"
+    },
+    "again.ac4": {
+      "status": "pending"
+    },
+    "approval": {
+      "status": "pending"
+    },
+    "approval.ac1": {
+      "status": "pending"
+    },
+    "approval.ac2": {
+      "status": "pending"
+    },
+    "approval.ac3": {
+      "status": "pending"
+    },
+    "approval.ac4": {
+      "status": "pending"
+    },
+    "approval.ac5": {
+      "status": "pending"
+    },
+    "person": {
+      "status": "pending"
+    },
+    "person.ac1": {
+      "status": "pending"
+    },
+    "person.ac2": {
+      "status": "pending"
+    },
+    "first-checks": {
+      "status": "pending"
+    },
+    "first-checks.ac1": {
+      "status": "pending"
+    },
+    "first-checks.ac2": {
+      "status": "pending"
+    },
+    "scarce": {
+      "status": "pending"
+    },
+    "scarce.ac1": {
+      "status": "pending"
+    },
+    "scarce.ac2": {
+      "status": "pending"
+    }
+  }
+}
