@@ -12,11 +12,18 @@
  * next save replaces it.
  */
 import type { SqliteDatabase, SqliteStatement } from '../../../lib/database/driver.js';
+import type { IssueRow } from './github-issue-changes.js';
 
 export type IssueListState = 'open' | 'closed';
 
+/** A row as `gitHubIssueRow` makes it; only these fields matter here. */
+export interface KeptIssue extends IssueRow {
+  id?: string;
+  sourceRepo?: string;
+}
+
 export interface KeptIssueList {
-  data: any[];
+  data: KeptIssue[];
   etag?: string | undefined;
   lastFetchedAt: string;
 }
@@ -27,7 +34,7 @@ type KeptLists = Partial<Record<IssueListState, KeptIssueList>>;
 const STATES = ['open', 'closed'] as const;
 const COMBINED_KEY = 'issues';
 const oldKeyOf = (repository: string, state: IssueListState): string => `github:${state}:${repository}`;
-const idOf = (row: any): string => String(row.id ?? row.identifier);
+const idOf = (row: KeptIssue): string => row.id ?? row.identifier;
 
 export class KeptIssueRows {
   readonly #db: SqliteDatabase;
@@ -81,7 +88,7 @@ export class KeptIssueRows {
   }
 
   /** Keep these lists as read just now. A list that is not named stays as it is. */
-  save(repository: string, read: Partial<Record<IssueListState, { rows: any[]; etag?: string | undefined }>>): void {
+  save(repository: string, read: Partial<Record<IssueListState, { rows: KeptIssue[]; etag?: string | undefined }>>): void {
     const known = this.#listsOf(repository);
     const fromOldVersion = this.#old.has(repository);
     const lastFetchedAt = new Date().toISOString();
@@ -93,7 +100,7 @@ export class KeptIssueRows {
         const answer = read[state];
         const list = answer ? { data: answer.rows, etag: answer.etag, lastFetchedAt } : known[state];
         if (!list || (!answer && !fromOldVersion)) continue;
-        const before = new Map<string, any>(fromOldVersion ? [] : known[state]?.data.map((row) => [idOf(row), row]));
+        const before = new Map<string, KeptIssue>(fromOldVersion ? [] : known[state]?.data.map((row) => [idOf(row), row]));
         for (const row of list.data) {
           const id = idOf(row);
           const old = before.get(id);
@@ -120,7 +127,7 @@ export class KeptIssueRows {
   }
 
   /** The kept rows of every repository. */
-  all(): any[] {
+  all(): KeptIssue[] {
     const repositories = new Set(this.#db.prepare(`
       SELECT repository FROM issue_lists
       UNION SELECT substr(cache_key, instr(substr(cache_key, 8), ':') + 8) FROM api_cache
@@ -129,7 +136,7 @@ export class KeptIssueRows {
     const combined = this.#oldEntry(COMBINED_KEY)?.data ?? [];
     return [
       ...[...repositories].flatMap((repository) => STATES.flatMap((state) => this.list(repository, state)?.data ?? [])),
-      ...(Array.isArray(combined) ? combined.filter((row) => !repositories.has(row.sourceRepo)) : []),
+      ...(Array.isArray(combined) ? combined.filter((row) => !repositories.has(row.sourceRepo ?? '')) : []),
     ];
   }
 
@@ -148,7 +155,7 @@ export class KeptIssueRows {
 
   #oldEntry(key: string): KeptIssueList | null {
     const entry = this.#statements.oldEntry.get<{ data: string; etag: string | null; last_fetched_at: string }>(key);
-    return entry ? { data: JSON.parse(entry.data), etag: entry.etag ?? undefined, lastFetchedAt: entry.last_fetched_at } : null;
+    return entry ? { data: JSON.parse(entry.data) as KeptIssue[], etag: entry.etag ?? undefined, lastFetchedAt: entry.last_fetched_at } : null;
   }
 
   #listsOf(repository: string): KeptLists {
@@ -163,7 +170,7 @@ export class KeptIssueRows {
       this.#old.add(repository);
     } else {
       for (const { state, etag, fetched_at: lastFetchedAt } of this.#statements.lists.all<{ state: IssueListState; etag: string | null; fetched_at: string }>(repository)) {
-        const data = this.#statements.rows.all<{ data: string }>(repository, state).map((row) => JSON.parse(row.data));
+        const data = this.#statements.rows.all<{ data: string }>(repository, state).map((row) => JSON.parse(row.data) as KeptIssue);
         lists[state] = { data, etag: etag ?? undefined, lastFetchedAt };
       }
     }
