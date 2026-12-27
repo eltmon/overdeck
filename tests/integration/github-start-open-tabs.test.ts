@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APPROVED_PR, LABELLED_TICKET, MERGED_PR, NEW_HEAD, PUSHED_PR, sendMessages, TESTED_PR, type SentMessage } from './github-start-events.js';
 import { START_CAUSES } from './github-start-causes.js';
-import { closeWorld, FIRST, MINUTE, OPEN_PRS, openWorld, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
+import { closeWorld, FIRST, MINUTE, OLD_TICKETS, OPEN_PRS, openWorld, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
 
 const CLOSED_TICKETS = 210;
 const STATISTICS = /\$label:String!,\$after:String,\$since:DateTime/;
@@ -62,6 +62,8 @@ async function openTabs(): Promise<() => void> {
   const { computeSubstrateStats } = await import('../../src/lib/flywheel/substrate-stats.js');
   const { getMergeTrainBoard } = await import('../../src/dashboard/server/services/merge-train-board.js');
   const { readMergedPullRequestForBranch } = await import('../../src/lib/overdeck/pr-listing.js');
+  const { getSharedIssueService } = await import('../../src/dashboard/server/services/issue-service-singleton.js');
+  const { githubStateSource } = await import('../../src/dashboard/server/services/github-wait/sources.js');
   const project = join(world.repositories, 'r1');
   const rows = async () => { addresses.push(...await Promise.all(OPEN_PRS.map((number) => readIssueMrUrl(`STA-${number}`, join(project, 'workspaces', `feature-sta-${number}`))))); };
   const flywheel = async () => { ticketsAt.push((await computeSubstrateStats({ projectPath: project })).issuesAt ?? 'unknown'); };
@@ -69,9 +71,13 @@ async function openTabs(): Promise<() => void> {
   void flywheel();
   const board = async () => { boards.push(await getMergeTrainBoard()); };
   void board();
+  // The page of an order book asks for the tickets that the list does not hold.
+  void getSharedIssueService().backfillIssues(OLD_TICKETS.map((number) => `STA-${number}`));
   const timers = [setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE), setInterval(() => { void board(); }, 15_000)];
   // What the state of a ticket asks that was closed before the lists begin, as one with an open page.
-  timers.push(setTimeout(() => { void readMergedPullRequestForBranch(project, 'feature/sta-10'); }, 15_000));
+  timers.push(setTimeout(() => { void readMergedPullRequestForBranch(project, `feature/sta-${OLD_TICKETS[0]}`); }, 15_000));
+  // The health strip of the Flywheel page shows the CI of main.
+  timers.push(setTimeout(() => { void githubStateSource().readCi(FIRST, 'main'); }, 5_000));
   const stopWatching = await watchPullRequest();
   return () => {
     for (const timer of timers) clearInterval(timer);
@@ -84,10 +90,10 @@ beforeAll(async () => {
   world.addClosedTickets(CLOSED_TICKETS);
   world.relayRuns = true;
   await runLife(world, openTabs);
-  world.changeOneTicket();
+  world.changeWhileDown();
   world.ageKeptAnswers(1.5);
   withoutMessages = await runLife(world, openTabs);
-  world.changeOneTicket();
+  world.changeWhileDown();
   world.ageKeptAnswers(1.5);
   startedAt = Date.now();
   start = await runLife(world, async () => {
@@ -152,8 +158,8 @@ describe('a start with open tabs', () => {
 
   it('has at most 20 looks with a merge in minute 1, each with a name', () => {
     expect(start.report.automatic, namedLooks()).toBeLessThanOrEqual(20);
-    // Background looks may use 15 of the 20 places, so the last two would wait. How long they may is a question of PAN-7499.
-    expect(start.report.refused, namedLooks()).toBeLessThanOrEqual(2);
+    // Background looks may use 15 of the 20 places, so the last ones would wait. How long they may is a question of PAN-7499.
+    expect(start.report.refused, namedLooks()).toBeLessThanOrEqual(3);
     expect(looks()).toHaveLength(start.report.automatic);
     expect(looks().filter(({ by }) => by === '')).toEqual([]);
   });
@@ -181,6 +187,8 @@ describe('a start with open tabs', () => {
     const own = boards.at(-1)!.projects.find(({ projectKey }) => projectKey === 'r1');
     expect(own).toMatchObject({ repo: FIRST });
     expect(own).not.toHaveProperty('error');
+    expect(own?.cars.map(({ issueId }) => issueId)).toEqual([TESTED_PR, APPROVED_PR].map((number) => `STA-${number}`));
+    expect(own?.recent.flatMap(({ issueIds }) => issueIds)).toContain(`STA-${MERGED_PR}`);
     expect(told).toEqual([expect.stringContaining(`${FIRST}#${TESTED_PR}: checks passed`)]);
   });
 

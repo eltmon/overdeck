@@ -20,7 +20,7 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'github-state', by: 'askPulse', starts: [1, 6] },
   { caller: 'github-state', by: 'askFirstChecks', starts: [1, 2] },
   { caller: 'github-state', by: 'askGitHub', starts: [0, 3] },
-  { caller: 'github-state', by: 'readBranchRuns', starts: [0, 3], notShown: 'only when the messages about a test run of main and the pulse do not agree, as after a lost message' },
+  { caller: 'github-state', by: 'readBranchRuns', starts: [0, 3] },
   { caller: 'github-state', by: 'readCommitChecks', starts: [0, 1], notShown: 'only when the messages about the checks of a commit and the pulse do not agree' },
   { caller: 'close-out', by: 'listVerifyingOnMainIssues', starts: [1, 1] },
   { caller: 'close-out', by: 'listClosedByReferenceIssues', starts: [1, 1] },
@@ -40,7 +40,7 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'ui', by: 'readIssueMrUrl', starts: [0, 5], notShown: REPAIRED },
   // `listSubstrateIssues` when the page waits for it; behind the page the chain ends before it.
   { caller: 'ui', by: 'ask', starts: [0, 5] },
-  { caller: 'tracker-client', by: 'readGitHubIssueBatch', starts: [0, 1], notShown: `the title of a ticket that is in no list: ${AN_AGENT}` },
+  { caller: 'tracker-client', by: 'readGitHubIssueBatch', starts: [0, 1] },
   { caller: 'review', by: 'readGithubDiscussion', starts: [0, 1], notShown: `the comments of a pull request for its review: ${AN_AGENT}` },
   { caller: 'app-rest', by: 'checkGitHubApp', starts: [0, 2], notShown: 'the check of the GitHub App runs once a day' },
 ];

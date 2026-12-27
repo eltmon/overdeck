@@ -279,7 +279,7 @@ What was known before the stop is still true until the pulse says that something
 | `kept-ci` (dashboard), missing workflow | "This repository has no `ci.yml`" | The folder `.github/workflows` of the default branch, by its git id; its head while the pulse does not say the folder |
 | `kept-ci` (dashboard), red-main patrol | The settled verdict on a default branch, with the CI record it was read beside; the recovered runs that are written down | Its head and its checks; a quiet red also the UTC day and the newest pull request; a recovered run none |
 | `kept-pull-requests` (dashboard), `kept-pull-requests-deacon` (deacon) | What a look knows of a pull request: facts, verdicts, reviews | Its head, state, draft, `updatedAt` and decision |
-| `kept-pull-requests` (dashboard) | The checks card of an issue page; the last 100 finished pull requests of a repository | The same and its checks; none, but only while the first pulse reaches back to them |
+| `kept-pull-requests` (dashboard) | The checks card of an issue page; the last 100 finished pull requests of a repository; the merged pull request of a branch that is older than those | The same and its checks; none, but only while the first pulse reaches back to them; none, a merge is final |
 | `kept-timeline-jobs` (dashboard, PAN-7573) | When the CI jobs of the finished runs of a merge waited and ran, until its delivery timeline is recorded | The `updated_at` of each run |
 | `kept-starts` (dashboard, PAN-7440) | When timed work last ran and what it found: agent program updates, operator memory, the vault | An owner, not a state: the hash of the vault's address, or a fixed mark |
 

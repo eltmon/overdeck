@@ -1,0 +1,201 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T19:16:11Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7646: \"No merged pull request\" for a branch is kept over a restart, though it can be merged later"
+  },
+  "plan": {
+    "id": "pan-7646",
+    "title": "\"No merged pull request\" for a branch is kept over a restart, though it can be merged later",
+    "status": "running",
+    "uid": "aefccf71-1dea-4876-8297-d73eea4dd883",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T19:16:11Z",
+    "updated": "2026-12-27T19:16:11Z",
+    "references": [
+      {
+        "uri": "pan-76467646",
+        "label": "PAN-7646",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76467436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "readMergedPullRequestForBranch keeps \"none\" for up to 7 days over a restart, but the ticket can be open and its branch can be merged later. The start test does not look at which tickets the merge train board lists. And the start of 2026-12-27 14:04:13 showed that two causes in the list of the test have a wrong reason for not being shown: the first read of the CI of main, and the tickets of an open order book.",
+      "Proposal": "Only a found pull request is kept over a restart. The start test names the tickets on the board, opens an order book with ten tickets that were closed long ago, and lets main get a commit while Overdeck is down. Both causes are shown and count towards the 20.",
+      "NonGoals": "- No repair of the two causes. When the test has more than 20 looks, they are reported first.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "found",
+        "title": "Only a found pull request survives a restart",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:16:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7646",
+          "files_scope": [
+            "src/lib/overdeck/pr-listing.ts",
+            "tests/unit/lib/overdeck/pr-listing-merged-branch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/pr-listing-merged-branch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/overdeck/pr-listing.ts: readMergedPullRequestForBranch writes to the kept answers only when there is a row, and ignores a kept none of an earlier version."
+        },
+        "items": [
+          {
+            "id": "found.ac1",
+            "title": "Given an answer that names a pull request, when a restart follows, then nothing is asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "found.ac2",
+            "title": "Given an answer that says there is none, when a restart follows, then GitHub is asked again, and a pull request that was merged since is found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shown",
+        "title": "The start test shows both causes and reads the board",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:16:11Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7646",
+          "files_scope": [
+            "tests/integration/github-start-open-tabs.test.ts",
+            "tests/integration/github-start-causes.ts",
+            "tests/integration/github-start-world.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "github-start-open-tabs.test.ts: the board, the open order book (lookUpOrderIssues, as the route of the page calls it), a push to main while Overdeck is down. github-start-causes.ts: readBranchRuns and readGitHubIssueBatch are shown."
+        },
+        "items": [
+          {
+            "id": "shown.ac1",
+            "title": "Given the start with messages, when its causes are read, then the first read of the CI of main and the question for the tickets of the order book are among them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown.ac2",
+            "title": "Given that start, when its wanted looks are counted, then there are at most 20",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shown.ac3",
+            "title": "Given the open merge train board, when the start is over, then it lists the tickets of the approved pull requests and the merged one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T19:16:11Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7646",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7646.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/pr-listing-merged-branch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: the row of kept-pull-requests in What survives a restart. changelog.d/pan-7646.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for what survives a restart, then the merged pull request of a branch is in the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7646.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "found",
+        "to": "shown",
+        "type": "blocks"
+      },
+      {
+        "from": "shown",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}
