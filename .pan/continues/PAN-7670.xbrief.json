@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7670",
+  "created": "2026-12-27T23:09:13.328Z",
+  "updated": "2026-12-27T23:09:13.329Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "sender-truth": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7670",
+      "claimedAt": "2026-12-27T23:09:13.328Z"
+    }
+  }
+}
