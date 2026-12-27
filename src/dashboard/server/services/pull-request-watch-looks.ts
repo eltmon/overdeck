@@ -111,7 +111,7 @@ export function startPullRequestWatchLooks(deps: WatchLookDeps = {}): () => void
       if (last) last.since = null;
       return false;
     }
-    const since = last?.sha === sha ? last.since ?? now : now;
+    const since = last && last.sha === sha ? last.since ?? now : now;
     const askedAt = last?.askedAt ?? -Infinity;
     passed.set(id, { sha, since, askedAt });
     if (now - since < WATCH_GREEN_SETTLE_MS) {
