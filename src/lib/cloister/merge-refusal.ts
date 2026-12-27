@@ -166,7 +166,9 @@ export function refusalNeedsPerson(refusal: MergeRefusal): boolean {
  */
 export function waitingSince(entries: readonly PipelineJournalEntry[], reason: PassingReason, head: string | null): string | null {
   const open = openMergeRefusal(entries);
-  return open?.passing?.reason === reason && open.head === head ? open.passing.since : null;
+  // A gate without an answer does not know the head. That is no other head, or an unstable link would start the time again.
+  const sameHead = !open?.head || !head || open.head === head;
+  return open?.passing?.reason === reason && sameHead ? open.passing.since : null;
 }
 
 const PASSED_NOT: Record<PassingReason, string> = {

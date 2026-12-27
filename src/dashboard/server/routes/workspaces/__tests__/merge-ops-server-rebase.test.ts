@@ -352,6 +352,27 @@ describe('triggerMerge server rebase escalation', () => {
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
   });
 
+  it('journals a refusal with the head that was refused, not the one the gate had approved before the server pushed (PAN-7580)', async () => {
+    const REBASED = 'c'.repeat(40);
+    const rebased = () => mocks.rebaseFeatureBranch.mock.calls.length > 0;
+    mocks.rebaseFeatureBranch.mockReturnValue(Effect.succeed({ success: true, newHead: REBASED }));
+    mocks.exec.mockImplementation(async (command) => ({
+      stdout: command.includes('git rev-parse HEAD') ? `${rebased() ? REBASED : HEAD_SHA}\n` : command.includes('git rev-parse origin/') ? `${HEAD_SHA}\n` : '',
+      stderr: '',
+    }));
+    mocks.getPullRequestState.mockImplementation(async () => pullRequestState(rebased() ? { headSha: REBASED } : {}));
+    mocks.mergeReviewArtifact.mockRejectedValueOnce(new Error('GitHub PR #3102 is still marked as draft'));
+    const workspace = vi.spyOn(await import('../../../../../lib/overdeck/issue-projects.js'), 'getIssueWorkspacePath').mockReturnValue('/workspace/feature-pan-3110');
+    const journal = vi.spyOn(await import('../../../../../lib/cloister/pipeline-journal.js'), 'appendPipelineEntry').mockImplementation((_path, entry) => ({ at: '', ...entry }));
+    try {
+      await triggerMerge('PAN-3110');
+      expect(journal.mock.calls.map(([, entry]) => entry).filter(({ type }) => type === 'merge.failed').map(({ data }) => data?.['head'])).toEqual(['cccccccc']);
+    } finally {
+      workspace.mockRestore();
+      journal.mockRestore();
+    }
+  });
+
   it('pins a manual up-to-date merge to the head the merge gate passed', async () => {
     mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
     mocks.execFile.mockImplementation(async (file, args) => {

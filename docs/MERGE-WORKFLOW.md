@@ -896,7 +896,9 @@ the project's slot.
 4. **The wait ends** with a failing check (the entry is dropped, the row
    blocked) or after 60 minutes at one head. A queue entry also ends after 10
    minutes in which the checks do not start, the forge does not compute
-   mergeability, or no read succeeds. Each reason has its own clock, so the CI
+   mergeability, or it refuses the read for good. While the forge gives no answer
+   at all, the entry stays, and that time counts against no limit (PAN-7580, see
+   "When GitHub refuses a merge"). Each reason has its own clock, so the CI
    run does not count against those 10 minutes. The reason names the bound. The
    wait is counted across walks. A restart starts it again.
 5. **`pan merge`, `GET /api/merge-queue` and the board** say what it waits for,

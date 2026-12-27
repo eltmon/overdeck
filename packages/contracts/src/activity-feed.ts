@@ -390,7 +390,6 @@ const IGNORED_WHEN_DONE: ReadonlySet<string> = new Set([
   "handoff.abandoned",
   "review.stall-escalated",
   "conflict.repair-escalated",
-  "merge.refusal-escalated",
   "verification.deferral-escalated",
   "planning.finalized",
 ])
@@ -489,9 +488,10 @@ function applyJournal(state: IssueState, entry: JournalEntry): boolean {
     case "operator.decision-answered":
     case "operator.decision-withdrawn":
       return state.questions.delete(str(data.questionId) ?? "")
+    // `merge.refusal-escalated` is left out on purpose: the state of the issue makes its entry in "Needs you" and ends it.
+    // An entry made here would stay after a cancel or a new attempt (PAN-7580).
     case "review.stall-escalated":
     case "conflict.repair-escalated":
-    case "merge.refusal-escalated":
     case "verification.deferral-escalated":
       state.escalation = { text: `${PHONE_ISSUE_EVENT_LABELS[type]}.`, at }
       return true

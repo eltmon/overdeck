@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildNeedsYouList, type DerivedIssueState } from '@overdeck/contracts';
+import { buildNeedsYouList, createActivityFeedFold, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const project = vi.hoisted(() => ({ path: '' }));
@@ -13,7 +13,7 @@ vi.mock('../../projects.js', async (importOriginal) => ({
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 
 import { requestOperatorDecision } from '../../cloister/operator-decision.js';
-import { appendPipelineEntry, type PipelineJournalEntryType } from '../../cloister/pipeline-journal.js';
+import { appendPipelineEntry, type PipelineJournalEntryType, readPipelineJournal } from '../../cloister/pipeline-journal.js';
 import { deriveIssueState, loadIssueStateFacts, loadIssueStatesForProject } from '../derived-issue-state.js';
 import type { GhPrRow } from '../pr-listing.js';
 
@@ -42,10 +42,16 @@ describe('a refused merge in "Needs you"', () => {
     expect(batch.attention).toBe(alone.attention);
     return alone;
   };
+  /** The Activity rows of the same journal: the list reads both. */
+  const feedRows = () => {
+    const feed = createActivityFeedFold();
+    for (const entry of readPipelineJournal(workspace)) feed.apply({ type: 'pipeline.journal', timestamp: entry.at, payload: { issueId: 'PAN-1', entry } });
+    return feed.rows();
+  };
   const items = async () => {
     const { attention, mergeRefusal } = await state();
     return buildNeedsYouList({
-      subjects: [], decisions: [], flywheelRows: [], titles: new Map([['PAN-1', 'Faster CI']]), derived: { 'PAN-1': { attention, mergeRefusal } },
+      subjects: [], decisions: [], flywheelRows: [], feedRows: feedRows(), titles: new Map([['PAN-1', 'Faster CI']]), derived: { 'PAN-1': { attention, mergeRefusal } },
       projectOf: { issue: () => 'demo', conversation: () => undefined },
     });
   };
@@ -89,6 +95,26 @@ describe('a refused merge in "Needs you"', () => {
     journal('merge.refusal-escalated', { head: HEAD.slice(0, 8), reason: 'still no-answer after 45 minutes' });
     journal('merge.attempted'); // it is tried further
     expect((await items())[0]!.ask).toBe('PR #7 is approved, but GitHub has not answered for 45 minutes. Check the connection of this machine, then press Merge on the issue page.');
+  });
+
+  it.each<[string, () => void]>([
+    ['the operator cancels it, or GitHub answers and it waits for checks', () => journal('merge.retrying', { settled: true })],
+    ['it is merged', () => { journal('merge.completed'); row = { ...row, state: 'MERGED', mergedAt: '2026-12-27T12:00:00Z' }; }],
+    ['another reason takes its place that calls nobody', () => refused({ rearmed: true })],
+  ])('the entry of a merge that was tried for 45 minutes leaves the list when %s', async (_, happens) => {
+    journal('merge.retrying', { reason: 'fetch failed', passing: 'no-answer', since: '2026-12-27T10:00:00Z', head: HEAD.slice(0, 8), where: 'gate' });
+    journal('merge.refusal-escalated', { head: HEAD.slice(0, 8), reason: 'still no-answer after 45 minutes' });
+    expect(await items()).toHaveLength(1);
+    happens();
+    expect(await items()).toEqual([]);
+  });
+
+  it('the entry of a workflow file leaves the list with a new attempt', async () => {
+    refused(WORKFLOW);
+    journal('merge.refusal-escalated', { head: HEAD.slice(0, 8), reason: 'no agent can be reached' });
+    expect(await items()).toHaveLength(1);
+    journal('merge.attempted');
+    expect(await items()).toEqual([]);
   });
 
   it('is one entry with an open question of the agent, and none once the pull request is merged', async () => {

@@ -57,6 +57,7 @@ describe('why a merge was refused (PAN-7580)', () => {
     expect(waitingSince(wait, 'no-answer', 'aaaaaaaa')).toBe('2026-12-27T10:00:00Z');
     expect(waitingSince(wait, 'rate-limit', 'aaaaaaaa')).toBeNull();
     expect(waitingSince(wait, 'no-answer', 'bbbbbbbb')).toBeNull();
+    expect(waitingSince(wait, 'no-answer', null)).toBe('2026-12-27T10:00:00Z'); // a gate without an answer knows no head
     expect(open(...wait, entry('merge.completed'))).toBeNull();
     // Another reason takes its place, and an escalation stays through later attempts.
     expect(open(...wait, failed('Workspace does not exist'))?.passing).toBeNull();

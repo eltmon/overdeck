@@ -384,13 +384,14 @@ describe('auto-merge executor', () => {
   });
 
   it('ends the row when GitHub would refuse a workflow file, so the same head is not tried again (PAN-7580)', async () => {
-    const markFailed = vi.fn();
+    let row = pendingEntry();
+    const markFailed = vi.fn(() => { row = { ...row, status: 'failed' }; return true; });
     const markRefused = vi.fn();
     const requeueToPending = vi.fn();
     const mergeIssue = vi.fn(async () => ({ success: false, statusCode: 409, error: 'GitHub does not let Overdeck merge PR #1, because main and the pull request both changed ci.yml.' }));
-    await tickAutoMergeExecutor({
+    for (let ticks = 0; ticks < 3; ticks += 1) await tickAutoMergeExecutor({
       now: () => NOW,
-      listEntries: () => [pendingEntry()],
+      listEntries: () => [row],
       mergeGate: async () => gate(),
       hasPendingDeploy: async () => false,
       isEligible: async () => ({ eligible: true }),
@@ -399,6 +400,7 @@ describe('auto-merge executor', () => {
       announceFailure: vi.fn(),
       log: vi.fn(),
     });
+    expect(mergeIssue).toHaveBeenCalledOnce();
     // The scheduler arms a failed row again only at a new head.
     expect(markFailed).toHaveBeenCalledWith(1, expect.stringContaining('both changed ci.yml'));
     expect(markRefused).not.toHaveBeenCalled();

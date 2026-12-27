@@ -231,11 +231,11 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWai
       return mergeRetryHold(issueId) ?? (operatorMerges.has(issueId) ? null : withGitHubEvent('merge', issueId.toUpperCase(), () => redMainHold(issueId, verdict.facts?.number)));
     },
     held: (issueId, reason) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: reason }); },
-    waiting: (issueId, verdict) => {
-      const passing = verdict.facts?.error ? passingReason(verdict.facts.error) : null;
-      if (passing) noteMergeRetry(issueId, { passing, reason: verdict.facts!.error!, head: verdict.facts?.headSha, prUrl: verdict.facts?.url, where: 'gate' });
+    waiting: (issueId, verdict, unanswered) => {
+      const passing = unanswered ? passingReason(unanswered) : null;
+      if (passing) noteMergeRetry(issueId, { passing, reason: unanswered!, head: verdict.facts?.headSha, prUrl: verdict.facts?.url, where: 'gate' });
       else noteMergeSettled(issueId, 'gate');
-      setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: checksWaitNote(verdict.facts?.number, verdict.facts) });
+      setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: passing ? 'waits because GitHub does not answer' : checksWaitNote(verdict.facts?.number, verdict.facts) });
     },
     getDerivedState: (issueId) => withGitHubEvent('merge', issueId.toUpperCase(), () => getIssueStateBeforeMerge(issueId)),
     // The walk has asked for the hold itself.
@@ -780,6 +780,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     const target = resolveMergeTarget(approvedHead !== null, rebaseResult.newHead, approvedHead ? null : await workspaceHead());
     if ('refusal' in target) return refuseMerge(target.refusal);
     const targetSha = target.sha;
+    mergeFacts.set(normalizedId, { ...mergeFacts.get(normalizedId), head: targetSha }); // PAN-7580: the head that is refused, if it is.
 
     // PAN-7238: the server pushed a new head, so CI starts again on it. The merge waits for that outside
     // the slot, and comes back through the whole gate, which needs the approval at the new head.

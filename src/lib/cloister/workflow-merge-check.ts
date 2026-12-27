@@ -31,8 +31,9 @@ async function appPermissions(owner: string, repo: string): Promise<Readonly<Rec
   return refreshRepoInstallationPermissions(owner, repo);
 }
 
+/** Only files that GitHub runs. Whether it refuses others in that folder is not known, so it decides that itself. */
 async function workflowBlobs(git: WorkflowMergeCheckInput['git'], tree: string): Promise<Map<string, string>> {
-  const rows = (await git(['ls-tree', '-r', '-z', tree, '--', WORKFLOWS])).split('\0').filter(Boolean);
+  const rows = (await git(['ls-tree', '-r', '-z', tree, '--', WORKFLOWS])).split('\0').filter((row) => /\.ya?ml$/.test(row));
   return new Map(rows.map((row) => {
     const [facts = '', path = ''] = row.split('\t');
     return [path, facts.split(' ')[2] ?? ''];

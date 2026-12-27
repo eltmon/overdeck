@@ -360,7 +360,7 @@ describe('triggerMerge clean PR direct merge', () => {
   describe('when the reason passes by itself (PAN-7580)', () => {
     const automatic = { kind: 'normal' as const, expectedHeadSha: HEAD_SHA };
     const types = () => mocks.journal.map(({ type }) => type);
-    type QueueDeps = { hold: (issueId: string, verdict: object) => Promise<string | null>; waiting: (issueId: string, verdict: object) => void };
+    type QueueDeps = { hold: (issueId: string, verdict: object) => Promise<string | null>; waiting: (issueId: string, verdict: object, unanswered?: string) => void };
     const queueDeps = () => (mocks.advanceMergeQueue.mock.calls.at(-1) as unknown as [QueueDeps, string, string | undefined]);
 
     beforeEach(() => {
@@ -429,8 +429,8 @@ describe('triggerMerge clean PR direct merge', () => {
       mocks.journal = [];
       resetMergeRetriesForTests();
       const unanswered = { ready: false, facts: { headBranch: null, headSha: HEAD_SHA, error: 'fetch failed' } };
-      deps.waiting('PAN-9', unanswered);
-      deps.waiting('PAN-9', unanswered);
+      deps.waiting('PAN-9', unanswered, 'fetch failed');
+      deps.waiting('PAN-9', unanswered, 'fetch failed');
       expect(types()).toEqual(['merge.retrying']);
       expect(mocks.journal[0]!.data).toMatchObject({ passing: 'no-answer', where: 'gate', head: 'aaaaaaaa' });
       // GitHub answers: the checks still run. Nobody may read later that GitHub does not answer.
@@ -495,6 +495,14 @@ describe('triggerMerge clean PR direct merge', () => {
       expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
       expect(result).toEqual({ success: false, statusCode: 409, error: expect.stringMatching(/^GitHub does not let Overdeck merge PR #3102/) });
       expect(journaled()).toEqual([expect.objectContaining({ data: expect.objectContaining({ refusal: 'workflow-files', refusedTo: 'app', files: ['ci.yml'], head: 'aaaaaaaa' }) })]);
+    });
+
+    it('goes on when the check before the merge fails inside', async () => {
+      const { workflowFilesRefused } = await vi.importActual<typeof import('../../../../../lib/cloister/workflow-merge-check.js')>('../../../../../lib/cloister/workflow-merge-check.js');
+      const log = vi.fn();
+      mocks.workflowFilesRefused.mockImplementationOnce((input) => workflowFilesRefused({ ...input as Parameters<typeof workflowFilesRefused>[0], git: async () => { throw new Error('bad object'); }, log }));
+      expect(await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA })).toMatchObject({ success: true, outcome: 'merged' });
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('bad object'));
     });
 
     it('journals another refusal with its own reason, the head and the pull request', async () => {
