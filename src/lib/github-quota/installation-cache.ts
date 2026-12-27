@@ -4,25 +4,34 @@
  * or a CLI command asks GitHub nothing. "Not installed" lives in repo notes.
  *
  * `owners` holds the installations that cover every repository of an account;
- * `repos` the answers for single repositories. The file belongs to one App: one
+ * `repos` those that the App lists where it has selected ones, and the answers for
+ * single repositories. The lists are read again after 6 hours (PAN-7657). `mark`
+ * stands for what they said: while it stays, a repository that is in neither, and
+ * that GitHub was asked about once, still has no App. The file belongs to one App: one
  * written for another App counts as empty. Only answers from GitHub are stored.
  */
 
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getGitHubQuotaDir } from './ledger.js';
 
 export const APP_INSTALLATION_TTL_MS = 24 * 60 * 60_000;
+export const APP_LISTING_TTL_MS = 6 * 60 * 60_000;
 
 interface Installation {
   id: string;
   expiresAt: string;
+  /** It comes from the App's lists, and goes when they no longer have it. */
+  isListed?: true;
 }
 
 interface InstallationFile {
   appId: string;
   /** When the App-level listing is due again; absent before the first one. */
   listedUntil?: string;
+  /** What the lists said. */
+  mark?: string;
   owners: Record<string, Installation>;
   repos: Record<string, Installation>;
 }
@@ -86,13 +95,25 @@ export function installationListingDue(appId: string, nowMs: number): boolean {
   return listedUntil === undefined || Date.parse(listedUntil) <= nowMs;
 }
 
-/** Store a complete App-level listing: account login → installation id. */
-export function storeInstallationListing(appId: string, owners: ReadonlyMap<string, string>, nowMs: number): void {
+/** What the lists said, and until when that holds; null while they are due or could not be read. */
+export function installationLists(appId: string, nowMs: number): { mark: string; until: number } | null {
+  const { listedUntil, mark } = load(appId);
+  const until = Date.parse(listedUntil ?? '');
+  return mark !== undefined && until > nowMs ? { mark, until } : null;
+}
+
+/** Store the lists: account login → installation id, and `owner/repo` → installation id, null when GitHub refused that one. */
+export function storeInstallationListing(appId: string, owners: ReadonlyMap<string, string>, repositories: ReadonlyMap<string, string> | null, nowMs: number): void {
   const expiresAt = new Date(nowMs + APP_INSTALLATION_TTL_MS).toISOString();
+  const byName = (entries: ReadonlyMap<string, string>) => [...entries].map(([name, id]) => [name.toLowerCase(), id] as const).sort(([a], [b]) => a.localeCompare(b));
+  const single = Object.entries(load(appId).repos).filter(([, { isListed }]) => !isListed || !repositories);
   save({
-    ...load(appId),
-    listedUntil: expiresAt,
-    owners: Object.fromEntries([...owners].map(([login, id]) => [login.toLowerCase(), { id, expiresAt }])),
+    appId,
+    listedUntil: new Date(nowMs + APP_LISTING_TTL_MS).toISOString(),
+    // Without the second list nothing says that a repository is in neither.
+    ...(repositories ? { mark: createHash('sha256').update(JSON.stringify([byName(owners), byName(repositories)])).digest('hex').slice(0, 16) } : {}),
+    owners: Object.fromEntries(byName(owners).map(([login, id]) => [login, { id, expiresAt }])),
+    repos: Object.fromEntries([...single, ...byName(repositories ?? new Map()).map(([name, id]) => [name, { id, expiresAt, isListed: true as const }] as const)]),
   });
 }
 

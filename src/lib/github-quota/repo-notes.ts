@@ -11,7 +11,7 @@
 
 import { readFileSync, statSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { getGitHubQuotaDir } from './ledger.js';
 
 export const APP_NOT_INSTALLED_TTL_MS = 6 * 60 * 60_000;
@@ -28,6 +28,8 @@ interface RepoNote {
   appInstalled: false;
   checkedAt: string;
   expiresAt: string;
+  /** What the App's lists said when GitHub answered for this repository (PAN-7657). */
+  lists?: string;
 }
 
 let notes: Map<string, RepoNote> | null = null;
@@ -57,7 +59,8 @@ function fileStamp(file: string): string {
 function loadNotes(): Map<string, RepoNote> {
   const dir = getGitHubQuotaDir();
   const stamp = fileStamp(repoNotesFile());
-  if (notes && notesDir === dir && notesStamp === stamp) return notes;
+  // While they are written, those on disk are the older ones.
+  if (notes && notesDir === dir && (writing || notesStamp === stamp)) return notes;
   notes = new Map();
   notesDir = dir;
   notesStamp = stamp;
@@ -82,8 +85,16 @@ export function isAppMarkedNotInstalled(owner: string, repo: string, nowMs: numb
   return note !== undefined && Date.parse(note.expiresAt) > nowMs;
 }
 
-/** Mark `owner/repo` as having no App installation for the TTL. Never throws. */
-export function markAppNotInstalled(owner: string, repo: string, nowMs: number = Date.now()): void {
+/** Whether GitHub said "not installed" for `owner/repo` while the App's lists said the same as now. */
+export function wasNotInstalledUnder(owner: string, repo: string, lists: string): boolean {
+  return loadNotes().get(repoKey(owner, repo))?.lists === lists;
+}
+
+/**
+ * Mark `owner/repo` as having no App installation for the TTL. Never throws. `lists`: what the App's lists said.
+ * `until`: the lists alone say so, and are good until then.
+ */
+export function markAppNotInstalled(owner: string, repo: string, nowMs: number = Date.now(), { lists, until }: { lists?: string | undefined; until?: number } = {}): void {
   try {
     const key = repoKey(owner, repo);
     const map = loadNotes();
@@ -92,10 +103,11 @@ export function markAppNotInstalled(owner: string, repo: string, nowMs: number =
     map.set(key, {
       appInstalled: false,
       checkedAt: new Date(nowMs).toISOString(),
-      expiresAt: new Date(nowMs + APP_NOT_INSTALLED_TTL_MS).toISOString(),
+      expiresAt: new Date(until ?? nowMs + APP_NOT_INSTALLED_TTL_MS).toISOString(),
+      ...(lists === undefined ? {} : { lists }),
     });
-    console.warn(`[github-app] GitHub App is not installed on ${owner}/${repo}; Overdeck acts as the gh user there`);
-    persistNotes(map);
+    if (until === undefined) console.warn(`[github-app] GitHub App is not installed on ${owner}/${repo}; Overdeck acts as the gh user there`);
+    persistNotes();
   } catch {
     // NFR-2: bookkeeping never fails the refresh.
   }
@@ -109,24 +121,50 @@ export function clearAppNotInstalled(owner: string, repo: string): void {
   try {
     const map = loadNotes();
     if (!map.delete(repoKey(owner, repo))) return;
-    persistNotes(map);
+    persistNotes();
+  } catch {
+    // Bookkeeping never fails the caller.
+  }
+}
+
+/** Forget every note. Never throws. */
+export function clearAppNotes(): void {
+  try {
+    const map = loadNotes();
+    if (map.size === 0) return;
+    map.clear();
+    persistNotes();
   } catch {
     // Bookkeeping never fails the caller.
   }
 }
 
 let persistSeq = 0;
+let isUnsaved = false;
+let writing: Promise<void> | null = null;
 
 /** Write the notes to disk in the background (atomic rename). Never throws. */
-function persistNotes(map: Map<string, RepoNote>): void {
-  const file = repoNotesFile();
-  const body = `${JSON.stringify({ repos: Object.fromEntries(map) }, null, 2)}\n`;
-  void (async () => {
-    await mkdir(getGitHubQuotaDir(), { recursive: true });
+function persistNotes(): void {
+  isUnsaved = true;
+  // One write after the other: of ten at once, the last to end would win, with the notes that it had when it began.
+  writing ??= write().catch(() => undefined).finally(() => {
+    writing = null;
+    // Noted after the last look of the loop.
+    if (isUnsaved) persistNotes();
+  });
+}
+
+async function write(): Promise<void> {
+  while (isUnsaved && notes) {
+    isUnsaved = false;
+    const map = notes;
+    const file = repoNotesFile();
+    await mkdir(dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.${Date.now()}.${persistSeq++}.tmp`;
-    await writeFile(tmp, body);
+    await writeFile(tmp, `${JSON.stringify({ repos: Object.fromEntries(map) }, null, 2)}\n`);
     await rename(tmp, file);
-  })().catch(() => undefined);
+    if (notes === map) notesStamp = fileStamp(file);
+  }
 }
 
 /** Repos currently marked as missing the App, read from disk (for doctor). */

@@ -41,7 +41,8 @@ vi.mock('../../../../src/lib/webhook-handlers.js', () => ({
   isTrackedRepository: vi.fn(() => true),
 }));
 
-const { takeIssueEvent, dropGitHubIssue, resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
+const { forgetAppInstallations, takeIssueEvent, dropGitHubIssue, resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
+  forgetAppInstallations: vi.fn(),
   delegateGitHub: vi.fn(async () => ({ kind: 'done', reason: '' })),
   resetPollCadence: vi.fn(),
   takeIssueEvent: vi.fn(() => false),
@@ -49,6 +50,7 @@ const { takeIssueEvent, dropGitHubIssue, resetPollCadence, handleDeploymentStatu
   handleDeploymentStatus: vi.fn(async () => null),
 }));
 
+vi.mock('../../../../src/lib/github-app-installations.js', () => ({ forgetAppInstallations }));
 vi.mock('../../../../src/dashboard/server/services/factory-github.js', () => ({ delegateGitHub }));
 vi.mock('../../../../src/dashboard/server/services/factory-release.js', () => ({ handleDeploymentStatus }));
 
@@ -370,6 +372,42 @@ describe('runWebhookHandler', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith('[webhook] Dispatch failed for check_run:', error);
 
     consoleErrorSpy.mockRestore();
+  });
+
+  describe('events about the GitHub App itself (PAN-7657)', () => {
+    let number = 0;
+    const send = async (event: string, sign = true) => {
+      const body = JSON.stringify({ action: 'added', installation: { id: 8, account: { login: 'acme' } }, repositories_added: [{ full_name: `acme/new-${number += 1}` }] });
+      const { createHmac } = await import('node:crypto');
+      const response = await Effect.runPromise(runWebhookHandler(body, {
+        'x-github-event': event, 'x-hub-signature-256': `sha256=${createHmac('sha256', sign ? 'test-webhook-secret' : 'another').update(body, 'utf-8').digest('hex')}`,
+      }));
+      await vi.waitFor(() => { if (response.status === 200) expect(forgetAppInstallations).toHaveBeenCalled(); });
+      return response.status;
+    };
+    beforeEach(() => { forgetAppInstallations.mockClear(); });
+
+    it.each(['installation', 'installation_repositories'])('%s makes Overdeck forget who has the App', async (event) => {
+      expect(await send(event)).toBe(200);
+      expect(forgetAppInstallations).toHaveBeenCalledTimes(1);
+      expect(handleCheckRun).not.toHaveBeenCalled();
+    });
+
+    it('takes none with a wrong signature, and no other event without a repository', async () => {
+      expect(await send('installation', false)).toBe(401);
+      expect(await send('installation_target')).toBe(403);
+      expect(await send('check_run')).toBe(403);
+      expect(forgetAppInstallations).not.toHaveBeenCalled();
+    });
+
+    it('takes none while no secret is set, also when unsigned ones are allowed for development', async () => {
+      _resetWebhookSecretForTests();
+      mockExistsSync.mockReturnValue(false);
+      expect(await send('installation')).toBe(503);
+      process.env.OVERDECK_DEV_WEBHOOKS = '1';
+      expect(await send('installation')).toBe(403);
+      expect(forgetAppInstallations).not.toHaveBeenCalled();
+    });
   });
 
   describe('GitHub issue delegation', () => {
