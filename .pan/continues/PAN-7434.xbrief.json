@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7434",
   "created": "2026-12-27T07:35:28.690Z",
-  "updated": "2026-12-27T07:37:27.556Z",
+  "updated": "2026-12-27T07:37:27.952Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "issue-page-id-case-and-status.ac3": {
       "status": "completed",
       "doneAt": "2026-12-27T07:37:27.555Z"
+    },
+    "reopen-removes-finished-labels": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7434",
+      "claimedAt": "2026-12-27T07:37:27.952Z"
     }
   }
 }
