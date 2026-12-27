@@ -4,7 +4,7 @@
  * event before the handlers run. Undefined or false means: ask GitHub.
  */
 import { isCiTestRollupCheck } from './cloister/verification-tests-mode.js';
-import { resolveCiHead } from './ci/project-ci-github.js';
+import { resolveCiHead } from './ci/main-runs.js';
 import { gitHubLocalState, type LocalPullRequest } from './github-state/local-state.js';
 import { createLookAgain } from './github-state/look-again.js';
 

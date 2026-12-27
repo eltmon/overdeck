@@ -3,11 +3,11 @@ import type {
   ProjectCiSuite,
 } from '@overdeck/contracts';
 import { appendDomainEventAsync } from '../activity-logger.js';
+import { resolveCiHead } from '../ci/main-runs.js';
 import {
   isFailedSuite,
   isFinishedSuite,
   projectCiGhApi,
-  resolveCiHead,
   workflowsMark,
   type ProjectCiGhApi,
 } from '../ci/project-ci-github.js';
@@ -187,7 +187,7 @@ export async function fillProjectCiObservation(
       if (pageRuns.length < 100) break;
     }
 
-    if (deps.moved ? deps.moved() : await resolveCiHead(repo, branch, ghApi) !== headSha) return null;
+    if (deps.moved ? deps.moved() : await resolveCiHead(repo, branch, ghApi, undefined, { live: true }) !== headSha) return null;
 
     const observedAt = deps.now?.() ?? new Date().toISOString();
     const suites: Record<string, ProjectCiSuite> = {};
