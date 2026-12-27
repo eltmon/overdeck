@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7464",
   "created": "2026-12-27T18:35:37Z",
-  "updated": "2026-12-27T18:35:37Z",
+  "updated": "2026-12-27T18:50:08.201Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -42,70 +42,92 @@
   ],
   "items": {
     "messages": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "messages.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "messages.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "messages.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "tabs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "tabs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "tabs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "count": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "count.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "count.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "count.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "causes": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "causes.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "causes.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "causes.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "old-merge": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "old-merge.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "old-merge.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "old-merge.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "words": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "words.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     },
     "words.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T18:50:08.201Z"
     }
   }
 }
