@@ -5,8 +5,8 @@ import { DomainEvent } from '../events'
 import { applyEvent, syncSnapshot, INITIAL_READ_MODEL_STATE } from '../event-reducers'
 import type { DashboardSnapshot } from '../types'
 
-const big = { repository: 'o/a', prefix: 'A', read: 1_684, total: 3_000 }
-const unread = { repository: 'o/b', prefix: 'B', read: 0, total: null }
+const big = { repository: 'o/a', prefix: 'A', projectKeys: ['a'], read: 1_684, total: 3_000 }
+const unread = { repository: 'o/b', prefix: 'B', projectKeys: [], read: 0, total: null }
 const event = (reading: unknown[], sequence = 1) => Schema.decodeUnknownSync(DomainEvent)({ type: 'issues.read_progress', sequence, timestamp: '', payload: { reading } })
 const snapshot = (over: Partial<DashboardSnapshot>) => ({ sequence: 5, agents: [], specialists: [], derivedIssueStates: [], backendPanes: [], issues: [], timestamp: '', ...over }) as DashboardSnapshot
 

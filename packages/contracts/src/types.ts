@@ -648,6 +648,8 @@ export const TicketsBeingRead = Schema.Struct({
   repository: Schema.String,
   /** What the ids of its tickets begin with, such as `PAN`. */
   prefix: Schema.String,
+  /** The projects with these tickets. */
+  projectKeys: Schema.Array(Schema.String),
   /** How many are there. 0: the list was not begun. */
   read: Schema.Number,
   /** How many there are; null when GitHub did not say it yet. */

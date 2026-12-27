@@ -97,7 +97,7 @@ export class GitHubIssueLists {
   }
 
   /** Those of which not everything is there: never read, or cut off. */
-  beingRead(repositories: Iterable<GitHubRepository>): TicketsBeingRead[] {
+  beingRead(repositories: Iterable<GitHubRepository>): Array<Omit<TicketsBeingRead, 'projectKeys'>> {
     return [...repositories].flatMap((repository) => {
       const [name, known] = [nameOf(repository), this.known(repository)];
       if (known && !this.isCutOff(name)) return [];

@@ -6,6 +6,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { TicketsBeingRead } from '@overdeck/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { PROJECT_PARTS, START_CAUSES, type ProjectPart } from './github-start-causes.js';
@@ -29,7 +30,7 @@ interface FirstStart {
   /** After how many seconds the ticket that changed last was there. */
   newestAt: number;
   /** What the pages were told of lists that are not read to their end, and when. */
-  told: Array<{ second: number; read: number; total: number | null; repository: string }>;
+  told: Array<TicketsBeingRead & { second: number }>;
 }
 
 /** The first start with so many projects. The first one has so many tickets more. */
@@ -59,7 +60,7 @@ async function firstStart(projects: number, minutes: number, moreTickets = 0): P
       const rows = getSharedIssueService().getCachedTrackerIssues() as Array<{ identifier: string }>;
       shown.push(rows.length);
       if (rows.some(({ identifier }) => identifier === `STA-${10_000 + moreTickets - 1}`)) newestAt = Math.min(newestAt, second);
-      for (const { repository, read, total } of getSharedIssueService().ticketReads.current()) told.push({ second, repository, read, total });
+      for (const list of getSharedIssueService().ticketReads.current()) told.push({ ...list, second });
       for (const [index, name] of names.entries()) {
         const scan = scans[`r${index + 1}`];
         const note = (what: ProjectPart, isThere: boolean | undefined) => { if (isThere) there[what][index] = Math.min(there[what][index]!, second); };
@@ -136,7 +137,7 @@ describe('the first start of a new user', { timeout: 60_000 }, () => {
     // The newest are there from the beginning, and until the last one is read the pages know how many of how many.
     expect(newestAt).toBeLessThanOrEqual(5);
     const [first, last] = [told.find(({ second }) => second === 10)!, told.at(-1)!];
-    expect(first).toMatchObject({ repository: REPOSITORIES[0], total: all });
+    expect(first).toMatchObject({ repository: REPOSITORIES[0], prefix: 'STA', projectKeys: ['r1'], total: all });
     expect(first.read).toBe(shown[9]);
     expect(last.second).toBe(shown.indexOf(all));
   });

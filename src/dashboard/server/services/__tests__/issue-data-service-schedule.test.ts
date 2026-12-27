@@ -207,7 +207,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
       await vi.advanceTimersByTimeAsync(MINUTE);
       expect(github.counted).toEqual([['o/a']]);
       expect(told).toEqual(['A 398/450, B 0/?']);
-      expect(service.ticketReads.current()).toEqual([{ repository: 'o/a', prefix: 'A', read: 398, total: 450 }, { repository: 'o/b', prefix: 'B', read: 0, total: null }]);
+      expect(service.ticketReads.current()).toEqual([{ repository: 'o/a', prefix: 'A', projectKeys: [], read: 398, total: 450 }, { repository: 'o/b', prefix: 'B', projectKeys: [], read: 0, total: null }]);
       expect(ids(service)).toEqual(expect.arrayContaining(['A-1', 'A-450', 'A-351']));
       expect(ids(service)).not.toContain('A-340');
 

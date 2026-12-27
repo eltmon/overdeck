@@ -5,6 +5,7 @@ import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import type { SearchResult } from '../../hooks/useSearch';
 import { SearchModal } from './SearchModal';
 import { useOverlayPanel } from '../frame/useOverlayPanel';
+import { useDashboardStore } from '../../lib/store';
 
 const mockUseSearch = vi.fn();
 const mockPrefetchQuery = vi.fn().mockResolvedValue(undefined);
@@ -134,6 +135,23 @@ describe('SearchModal', () => {
 
     expect(screen.getByText('Searching...')).toBeInTheDocument();
     expect(screen.queryByText('No issues found')).not.toBeInTheDocument();
+  });
+
+  it('says that not all tickets are read, and not that there are none, while the list is read (PAN-7690)', () => {
+    mockUseSearch.mockReturnValue({ groupedResults: {}, isSearching: false, hasResults: false, resultCount: 0 });
+    useDashboardStore.setState({ ticketsBeingRead: [{ repository: 'acme/shop', prefix: 'SHOP', projectKeys: ['shop'], read: 1_684, total: 3_000 }] });
+    const { unmount } = render(<SearchModal isOpen onClose={vi.fn()} onSelectIssue={vi.fn()} />);
+    expect(screen.getByTestId('tickets-being-read')).toHaveTextContent('1,684 of 3,000 tickets read');
+    fireEvent.change(screen.getByPlaceholderText('Search all issues…'), { target: { value: 'login' } });
+    expect(screen.getByText('Nothing here yet. 1,684 of 3,000 tickets read.')).toBeInTheDocument();
+    unmount();
+
+    // Another project, whose tickets are all there.
+    render(<SearchModal isOpen onClose={vi.fn()} onSelectIssue={vi.fn()} projectPrefix="DONE" />);
+    fireEvent.change(screen.getByPlaceholderText('Search DONE issues…'), { target: { value: 'login' } });
+    expect(screen.getByText('No issues found')).toBeInTheDocument();
+    expect(screen.queryByTestId('tickets-being-read')).toBeNull();
+    useDashboardStore.setState({ ticketsBeingRead: [] });
   });
 
   it('places the tracker group with the strongest match first', () => {
