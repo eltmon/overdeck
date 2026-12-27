@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7532",
   "created": "2026-12-27T05:49:43Z",
-  "updated": "2026-12-27T05:49:43Z",
+  "updated": "2026-12-27T06:00:44.401Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -27,40 +27,52 @@
   ],
   "items": {
     "question": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "question.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "question.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "question.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "reader": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "reader.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "reader.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "reader.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "reader.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T06:00:44.400Z"
     }
   }
 }
