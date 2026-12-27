@@ -1,0 +1,308 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T16:33:30Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7600: A person who opens a page is refused by the budget, and one page asks 9 times"
+  },
+  "plan": {
+    "id": "pan-7600",
+    "title": "A person who opens a page is refused by the budget, and one page asks 9 times",
+    "status": "running",
+    "uid": "aba48142-2742-4f92-8f2b-892fac1adb1b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T16:33:30Z",
+    "updated": "2026-12-27T16:33:30Z",
+    "references": [
+      {
+        "uri": "pan-76007600",
+        "label": "PAN-7600",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76007436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "In the start of 2026-12-27 11:16:31 somebody opened the Flywheel page. It sent 9 looks in 4 seconds, and the limit would have refused 3 of them: the page would have had parts missing. 6 are the statistics, read in full after each restart. 3 are the open review threads, one question for each project.",
+      "Proposal": "The first requests of a page that a person opens carry the header x-overdeck-opened, and operator-lane-layer.ts counts what they ask of GitHub as asked for. What an open page refreshes by itself carries none and stays a look. Asked for is no licence: the statistics and the review threads are kept over a restart, shown at once, and only what changed is asked for, in one question each.",
+      "NonGoals": "- The CI state of quiet projects with its age, and an event that answers a wait for the CI of another branch, are #7623.\n- The release state on Home keeps its 3 requests; only their class changes.\n- Pages whose routes count as asked for already keep that.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "opened",
+        "title": "Opening a page counts as asked for, and nothing else does",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:33:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7600",
+          "files_scope": [
+            "src/dashboard/server/operator-lane-layer.ts",
+            "src/dashboard/frontend/src/lib/useOpening.ts",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelStatsPanel.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelHeadlineStrip.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/useMergeTrainBoard.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/useReleaseStatus.ts",
+            "src/dashboard/server/__tests__/operator-lane-layer.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useOpening.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/operator-lane-layer.test.ts src/dashboard/frontend/src/lib/__tests__/useOpening.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/operator-lane-layer.ts: a GET with the header counts as asked for and keeps its lane. src/dashboard/frontend/src/lib/useOpening.ts gives the header for 5 seconds after a component appears or its key changes. Used by the statistics (2 places), the board of the merge train and the release state."
+        },
+        "items": [
+          {
+            "id": "opened.ac1",
+            "title": "Given a page that a person opens, when its first request asks GitHub, then that counts as asked for, and the limit does not refuse it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opened.ac2",
+            "title": "Given a page that stays open, when it refreshes by itself, also right after a restart of the server, then what it asks is a look",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opened.ac3",
+            "title": "Given a person who chooses another time window, when the page asks, then that counts as asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opened.ac4",
+            "title": "Given an agent or a program that sends the header, when it is no session of a person, then the header changes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "threads",
+        "title": "The open review threads are one question, and none when nothing changed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:33:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7600",
+          "files_scope": [
+            "src/lib/cloister/unresolved-threads.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/lib/cloister/__tests__/unresolved-threads-batch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/unresolved-threads-batch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/cloister/unresolved-threads.ts: the repositories that need a read share one GraphQL question over the shared connection. The counts are kept over a restart under what the local state says of the pull requests. Known counts are given out at once and read again behind the page."
+        },
+        "items": [
+          {
+            "id": "threads.ac1",
+            "title": "Given three projects with open pull requests, when the board is read, then one question is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "threads.ac2",
+            "title": "Given a restart and pull requests that did not change, when the board is read, then none is sent and the counts are shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "threads.ac3",
+            "title": "Given a pull request that changed, when the board is read, then the last counts are shown at once and the new ones at the next read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "threads.ac4",
+            "title": "Given one repository that GitHub does not answer for, when the board is read, then the others have their counts and that one keeps its last ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stats",
+        "title": "The statistics ask only for what changed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:33:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7600",
+          "files_scope": [
+            "src/lib/flywheel/substrate-issues.ts",
+            "src/lib/flywheel/substrate-stats.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/lib/flywheel/__tests__/substrate-issues.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/flywheel/__tests__/substrate-issues.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/flywheel/substrate-issues.ts, new, out of substrate-stats.ts: the tickets with the label are kept over a restart. Within an hour nothing is asked. Later the kept ones are shown at once, and one question for those that changed goes out behind the page. All are read once a day, because a label that was taken off shows in no change."
+        },
+        "items": [
+          {
+            "id": "stats.ac1",
+            "title": "Given a restart within the hour, when the page is opened, then the statistics are shown and nothing is asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stats.ac2",
+            "title": "Given kept tickets that are older than an hour, when the page is opened, then they are shown at once and one question goes out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stats.ac3",
+            "title": "Given a ticket that was closed since, when that answer is there, then the statistics have it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stats.ac4",
+            "title": "Given a wider time window than the kept one, when it is chosen, then the tickets are read for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stats.ac5",
+            "title": "Given GitHub does not answer, when the page is opened, then the kept statistics are shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T16:33:30Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7600",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7600.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/flywheel/__tests__/substrate-issues.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: what counts as asked for on a page, and what the Flywheel page asks. changelog.d/pan-7600.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for what a page may ask, then it finds the header, its 5 seconds and what stays a look",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7600.md, when a release is made, then it says that the Flywheel page is complete at once after a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "opened",
+        "to": "threads",
+        "type": "blocks"
+      },
+      {
+        "from": "threads",
+        "to": "stats",
+        "type": "blocks"
+      },
+      {
+        "from": "stats",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}
