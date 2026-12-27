@@ -343,6 +343,36 @@ describe('factory intake', () => {
     ]);
   });
 
+  it('calls the recorded hook once per stored dashboard effect, and acks when it throws (PAN-6601 D-4)', async () => {
+    class RecordedHandler extends CountingHandler {
+      readonly heard: string[] = [];
+      recorded(effect: Extract<DelegationEffect, { kind: 'dashboard' }>): void {
+        this.heard.push(effect.command.event.deliveryId);
+        throw new Error(BODY_SECRET);
+      }
+    }
+    const handler = new RecordedHandler({ steer: true });
+    registry.register(handler);
+    const created = createdEnvelope({ sessionId: 'sess-recorded' });
+    await deliver(created);
+    await deliver(created);
+    expect(handler.heard).toEqual([created.eventId]);
+    expect(handler.calls).toBe(0);
+    expect(directory.answers()).toEqual([
+      { type: 'integration-ack', eventId: created.eventId },
+      { type: 'integration-ack', eventId: created.eventId },
+    ]);
+    const requests = (await ledger.snapshot()).requests;
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ deliveryId: created.eventId, disposition: 'dashboard', action: 'start' });
+
+    // A `run` effect never reaches the hook.
+    await deliver(promptedEnvelope('sess-recorded', 'act-1'));
+    expect(handler.calls).toBe(1);
+    expect(handler.heard).toHaveLength(1);
+    expectNoPrivateText(logs);
+  });
+
   it('runs a prompted event as one steer command, deduped by its activity id', async () => {
     const handler = new CountingHandler({ start: true, steer: true });
     registry.register(handler);

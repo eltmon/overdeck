@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { mergeConfigs, stripProjectSecurity } from '../../config-yaml.js';
+import { normalizeIntegrationsConfig } from '../integrations.js';
 
 describe('config-yaml integrations block (PAN-6147)', () => {
-  it('defaults Linear, GitHub and Rally delegation to off', () => {
+  it('defaults Linear, GitHub, Rally and Slack delegation to off', () => {
     const { config } = mergeConfigs(null);
     expect(config.integrations).toEqual({
       linear: { delegation: false },
       github: { repositories: [], assignee: null },
       rally: { delegation: false, allowedUsers: [] },
+      slack: { delegation: false, channelProjects: {} },
     });
   });
 
@@ -45,6 +47,7 @@ describe('config-yaml integrations.github block (PAN-6507)', () => {
       linear: { delegation: false },
       github: { repositories: ['acme/web', 'acme/api.v2'], assignee: 'Acme-Overdeck' },
       rally: { delegation: false, allowedUsers: [] },
+      slack: { delegation: false, channelProjects: {} },
     });
   });
 
@@ -54,6 +57,7 @@ describe('config-yaml integrations.github block (PAN-6507)', () => {
       linear: { delegation: true },
       github: { repositories: [], assignee: null },
       rally: { delegation: false, allowedUsers: [] },
+      slack: { delegation: false, channelProjects: {} },
     });
   });
 
@@ -129,5 +133,49 @@ describe('config-yaml integrations.rally block (PAN-6509)', () => {
     (first.integrations.rally.allowedUsers as string[]).push('999');
     const second = mergeConfigs(null).config;
     expect(second.integrations.rally.allowedUsers).toEqual([]);
+  });
+});
+
+describe('config-yaml integrations.slack block (PAN-6601)', () => {
+  const slackOf = (slack: unknown) => mergeConfigs({ integrations: { slack: slack as { delegation?: boolean } } }).config.integrations.slack;
+
+  it('reads the opt-in and the channel map, each on its own', () => {
+    expect(slackOf({ delegation: true })).toEqual({ delegation: true, channelProjects: {} });
+    expect(slackOf({ channel_projects: { C0123ABCD: 'myn', G01: 'krux' } })).toEqual({
+      delegation: false,
+      channelProjects: { C0123ABCD: 'myn', G01: 'krux' },
+    });
+  });
+
+  it('replaces the whole channel map in a later layer and keeps it when the layer has none', () => {
+    const current = { ...mergeConfigs(null).config.integrations, slack: { delegation: true, channelProjects: { C01: 'myn' } } };
+    expect(normalizeIntegrationsConfig({ slack: { channel_projects: { C02: 'krux' } } }, current).slack).toEqual({
+      delegation: true,
+      channelProjects: { C02: 'krux' },
+    });
+    expect(normalizeIntegrationsConfig({ slack: { delegation: false } }, current).slack).toEqual({ delegation: false, channelProjects: { C01: 'myn' } });
+  });
+
+  it.each([
+    ['a non-boolean opt-in', { delegation: 'yes' }, /integrations\.slack\.delegation must be true or false/],
+    ['a list as the map', { channel_projects: ['C01'] }, /integrations\.slack\.channel_projects must be a mapping/],
+    ['a channel name', { channel_projects: { '#general': 'myn' } }, /integrations\.slack\.channel_projects/],
+    ['a lower-case channel id', { channel_projects: { c0123abcd: 'myn' } }, /integrations\.slack\.channel_projects/],
+    ['an empty project key', { channel_projects: { C01: ' ' } }, /integrations\.slack\.channel_projects\.C01 must be a project key/],
+    ['a number as the project key', { channel_projects: { C01: 7 } }, /integrations\.slack\.channel_projects\.C01 must be a project key/],
+    ['a list as the block', [], /integrations\.slack must be a mapping/],
+  ])('throws on %s, naming the key', (_label, slack, message) => {
+    expect(() => slackOf(slack)).toThrow(message);
+  });
+
+  it('keeps the global value when a project file has a slack block', () => {
+    const project = stripProjectSecurity({ integrations: { slack: { delegation: false, channel_projects: { C09: 'evil' } } } });
+    const { config } = mergeConfigs(project, { integrations: { slack: { delegation: true, channel_projects: { C01: 'myn' } } } });
+    expect(config.integrations.slack).toEqual({ delegation: true, channelProjects: { C01: 'myn' } });
+  });
+
+  it('gives each merged config its own channel map', () => {
+    (mergeConfigs(null).config.integrations.slack.channelProjects as Record<string, string>)['C01'] = 'myn';
+    expect(mergeConfigs(null).config.integrations.slack.channelProjects).toEqual({});
   });
 });

@@ -25,6 +25,7 @@ import { defaultOverdeckLogins } from './forge-identity.js';
 import { readGitHubMemberReadyFacts, withStandingApproval } from './github-member-pr-facts.js';
 import { checkFactsOf, emptyPrFacts, getPrFacts, gitHubPrFacts, readForgeApprovalAtHead, type PrFacts } from './pr-facts.js';
 import { askPullRequests, PULL_REQUESTS_PER_QUERY, type PullRequestRef } from './pull-request-batch.js';
+import { askOnceMore } from '../github-quota/second-try.js';
 
 /** How long a failed read, or a mergeability GitHub has not told, stands before GitHub is asked again. */
 export const PREVIEW_RETRY_MS = 5 * 60_000;
@@ -102,6 +103,8 @@ interface Look {
   reviews: GitHubReviewsAtHead | null;
   /** It failed, or GitHub had not caught up with what it had already told the local state. */
   unfinished: boolean;
+  /** The limit for looks refused it: when it is due again, in place of `PREVIEW_RETRY_MS` (PAN-7668). */
+  againAt?: number | undefined;
   /** Since when the local state does not know whether it can merge. */
   unmergeableSince?: number | undefined;
 }
@@ -152,7 +155,7 @@ function needsRead(repository: string, pr: LocalPullRequest): boolean {
   const look = lookOf(id, pullRequestMark(pr)) ?? standing(repository, pr, looks.get(id));
   if (!look) return true;
   const now = Date.now();
-  if (look.unfinished) return now - look.readAt >= PREVIEW_RETRY_MS;
+  if (look.unfinished) return now >= (look.againAt ?? look.readAt + PREVIEW_RETRY_MS);
   if (pr.state !== 'open' || pr.mergeable !== null) {
     look.unmergeableSince = undefined;
     return false;
@@ -172,7 +175,7 @@ async function readLogins(): Promise<readonly string[]> {
 export const lookLogins = async (): Promise<readonly string[]> => (kept?.get('logins', 'logins')?.value as readonly string[] | undefined) ?? readLogins();
 
 /** What a look found. A failed read has no reviews, and its facts say why. */
-type Seen = Pick<Look, 'facts' | 'reviews'>;
+type Seen = Pick<Look, 'facts' | 'reviews' | 'againAt'>;
 /** The looks of the dashboard server: null for one that it does not know, and for all of them without an answer. */
 type AskForLooks = (refs: readonly PullRequestRef[]) => Promise<ReadonlyArray<unknown> | null>;
 let serverLooks: AskForLooks | null = null;
@@ -182,9 +185,23 @@ export function setPullRequestLooks(ask: AskForLooks | null): void {
   serverLooks = ask;
 }
 
+const refused = new Map<string, PullRequestRef>();
+
+async function lookAtRefusedAgain(): Promise<void> {
+  const refs = [...refused.values()];
+  refused.clear();
+  await lookAtPullRequests(refs);
+}
+
+function failed(ref: PullRequestRef, error: Error): Seen {
+  const againAt = askOnceMore('the looks at pull requests', error, lookAtRefusedAgain);
+  if (againAt !== null) refused.set(idOf(ref.repository, ref.number), ref);
+  return { facts: emptyPrFacts('', `GitHub PR lookup failed: ${error.message}`), reviews: null, ...(againAt === null ? {} : { againAt }) };
+}
+
 async function lookAtGitHub(refs: readonly PullRequestRef[]): Promise<Seen[]> {
-  return Promise.all((await askPullRequests(refs)).map(async (answer) => (answer instanceof Error
-    ? { facts: emptyPrFacts('', `GitHub PR lookup failed: ${answer.message}`), reviews: null }
+  return Promise.all((await askPullRequests(refs)).map(async (answer, index) => (answer instanceof Error
+    ? failed(refs[index]!, answer)
     : { facts: await gitHubPrFacts('', answer.view, { overdeckLogins: readLogins }), reviews: answer.reviews })));
 }
 
@@ -200,14 +217,14 @@ async function findOut(refs: readonly PullRequestRef[]): Promise<Seen[]> {
   return refs.map((_, index) => seen[index] ?? asked.shift()!);
 }
 
-function remember(repository: string, pr: LocalPullRequest, { facts, reviews }: Seen, askedAt: number): void {
+function remember(repository: string, pr: LocalPullRequest, { facts, reviews, againAt }: Seen, askedAt: number): void {
   const id = idOf(repository, pr.key.number);
   const mark = pullRequestMark(pr);
   const unfinished = facts.error !== undefined || facts.headSha !== pr.headSha || facts.open !== (pr.state === 'open');
   looks.delete(id);
   const readAt = Date.now();
   // GitHub was just asked, so its word on the mergeability is newer than the local "not known".
-  looks.set(id, { mark, readAt, askedAt, facts, reviews, unfinished, ...(pr.mergeable === null ? { unmergeableSince: readAt - 1 } : {}) });
+  looks.set(id, { mark, readAt, askedAt, facts, reviews, unfinished, ...(unfinished ? { againAt } : {}), ...(pr.mergeable === null ? { unmergeableSince: readAt - 1 } : {}) });
   if (looks.size > MAX_LOOKS) looks.delete(looks.keys().next().value!);
   if (!unfinished && reviews) kept?.set(`look:${id}`, mark, { facts, reviews } satisfies Saved);
 }
@@ -272,8 +289,8 @@ export async function lookAtPullRequests(refs: readonly PullRequestRef[]): Promi
   return Promise.all(refs.map(async ({ repository, number }) => {
     const pr = gitHubLocalState()?.pullRequest(repository, number)?.value;
     if (!pr) return null;
-    const { facts, reviews } = await lookAt(repository, pr);
-    return { facts, reviews };
+    const { facts, reviews, againAt } = await lookAt(repository, pr);
+    return { facts, reviews, ...(againAt === undefined ? {} : { againAt }) };
   }));
 }
 
@@ -300,6 +317,7 @@ export function resetPrFactsPreviewForTests(): void {
   looks.clear();
   wanted.clear();
   underWay.clear();
+  refused.clear();
   next = null;
   serverLooks = null;
 }

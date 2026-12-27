@@ -1,0 +1,204 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T21:17:12Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7662: The last known CI state after a start: say it everywhere, and wake nobody"
+  },
+  "plan": {
+    "id": "pan-7662",
+    "title": "The last known CI state after a start: say it everywhere, and wake nobody",
+    "status": "running",
+    "uid": "9305ce4c-c471-47c4-9add-ad340e8843ee",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T21:17:12Z",
+    "updated": "2026-12-27T21:17:12Z",
+    "references": [
+      {
+        "uri": "pan-76627662",
+        "label": "PAN-7662",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76627436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Since #7660 the last finished CI state of a project is shown after a start. The review found five small gaps. The event that brings it wakes everybody who waits for the CI of the repository, and a wait can then look at GitHub in the start. The home page of a project does not say that it is from before the restart, and neither place says from when it is. The health strip of the Flywheel page compares the running version with the old commit. A state with only some of its suites can be kept as finished, when Overdeck stops again before the first refill.",
+      "Proposal": "The event with lastKnown wakes nobody. The chip and the home page share one text for the title, with the commit, and for a last known state with its time and that it is from before the restart. The strip leaves out the comparison for a last known state. A state is kept only once a complete one was read since the start.",
+      "NonGoals": "- When the last known state is shown and replaced stays as in #7660.\n- No new field for the Flywheel page.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "quiet",
+        "title": "It wakes nobody, and only complete states are kept",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T21:17:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7662",
+          "files_scope": [
+            "src/dashboard/server/services/github-wait/project-ci-view.ts",
+            "src/dashboard/server/services/github-wait/__tests__/project-ci-view.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/github-wait/__tests__/project-ci-view.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "project-ci-view.ts noteProjectCiEvent: no emitRepoChange for a payload with lastKnown. A record is kept once a project.ci_head_observed event, which has all suites, came for the project since the start."
+        },
+        "items": [
+          {
+            "id": "quiet.ac1",
+            "title": "Given somebody who waits for the CI of a repository, when the last known state is brought back, then nobody is woken, and any other CI event wakes as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet.ac2",
+            "title": "Given a start and one finished suite from a message of GitHub, when Overdeck stops before the refill, then the state kept before stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet.ac3",
+            "title": "Given a refill that read all suites, when later suites finish, then the state is kept as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "say",
+        "title": "Both places say from when it is",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T21:17:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7662",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/projectCiTitle.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectCiChip.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectCiChip.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectCiChip.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New lib/projectCiTitle.ts used by ProjectCiChip.tsx and by CiSegment in HomeMetaLine.tsx."
+        },
+        "items": [
+          {
+            "id": "say.ac1",
+            "title": "Given a last known state, when the chip or the home page of the project is shown, then the title has the commit, its day and time, and that it is from before the restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "say.ac2",
+            "title": "Given a state from GitHub, when either is shown, then the title is as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "strip",
+        "title": "The strip compares nothing with an old commit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T21:17:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7662",
+          "files_scope": [
+            "src/lib/flywheel/health.ts",
+            "tests/unit/lib/flywheel/health.test.ts",
+            "changelog.d/pan-7662.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/flywheel/health.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/flywheel/health.ts: behindVerdict is null when the record is last known and there is no live verdict. docs and changelog."
+        },
+        "items": [
+          {
+            "id": "strip.ac1",
+            "title": "Given a last known state and no live verdict, when the health is derived, then mainCi has it and behindVerdict is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip.ac2",
+            "title": "Given a live verdict beside a last known state, when the health is derived, then behindVerdict is counted from the verdict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "quiet",
+        "to": "say",
+        "type": "blocks"
+      },
+      {
+        "from": "say",
+        "to": "strip",
+        "type": "blocks"
+      }
+    ]
+  }
+}

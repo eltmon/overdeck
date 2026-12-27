@@ -90,6 +90,8 @@ export interface RepoState {
   pages: ListPage[];
   /** A pulse for this repository alone is wanted at this time. */
   wantedAt: number | null;
+  /** When an approval was said that no pulse has confirmed: a merge waits for it (PAN-7668). */
+  approvedAt: number | null;
   tasks: Map<string, Task>;
   failures: Map<string, { count: number; message: string; retryAt: number; noAnswer: boolean; spreadOut: boolean; overBudget: boolean }>;
   checks: Map<number, LastRead>;
@@ -101,6 +103,8 @@ export interface RepoState {
 }
 
 const MINUTE = 60_000;
+/** After so many failures in a row: 30 seconds, doubled each time, at most 15 minutes. */
+export const backoff = (count: number): number => Math.min(30_000 * 2 ** (count - 1), 15 * MINUTE);
 /** 5, 10, 20, 40, then 60 minutes: what is read without a sign of change is read ever more rarely. Less half a minute, because no pulse is exactly on time. */
 export const quietWait = (quiet: number): number => Math.min(5 * MINUTE * 2 ** quiet, 60 * MINUTE) - MINUTE / 2;
 export const isRunning = (row: CheckRow): boolean => (row.status ? row.status !== 'completed' : ['pending', 'expected'].includes((row.state ?? '').toLowerCase()));

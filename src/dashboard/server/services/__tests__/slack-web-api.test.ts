@@ -1,0 +1,197 @@
+/**
+ * PAN-6601 WI-3: the machine's Slack client against a fake fetch. The token client is a real
+ * `IntegrationTokens` with a stubbed `get`, so its one retry with a forced refresh is covered too.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { setDataModeState } from '../../../../lib/network/data-mode.js';
+import { resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { IntegrationRequestError } from '../integration-requests.js';
+import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tokens.js';
+import { gaveNoAnswer } from '../linear-command-run.js';
+import { createSlackWebApi, isSlackTransient, SLACK_CALL_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+
+// Built at run time: push protection reads a literal token as a leak.
+const TOKEN_VALUE = ['xoxb', 'test', 'first'].join('-');
+const RENEWED = ['xoxb', 'test', 'renewed'].join('-');
+const BOT = 'U0BOT';
+const THREAD = { channel: 'C1', threadTs: '1700000000.000100' };
+const SLACK_TEXT = 'words of Slack that no error may repeat';
+
+interface Sent {
+  readonly url: string;
+  readonly authorization: string | null;
+  readonly body: string;
+}
+
+let sent: Sent[];
+let answers: Array<() => Promise<Response>>;
+let get: ReturnType<typeof vi.fn>;
+
+function client() {
+  const tokens = new IntegrationTokens({ directory: {} as never, keyPair: async () => ({}) as never, now: Date.now });
+  vi.spyOn(tokens, 'get').mockImplementation(get as never);
+  const fetchFn = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    sent.push({ url: String(url), authorization: new Headers(init?.headers).get('authorization'), body: String(init?.body) });
+    return answers.shift()!();
+  };
+  return createSlackWebApi({ tokens, fetch: fetchFn as typeof fetch });
+}
+const answer = (body: unknown, status = 200): void => {
+  answers.push(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
+};
+const json = (index = 0): Record<string, unknown> => JSON.parse(sent[index]!.body) as Record<string, unknown>;
+
+async function failure(work: Promise<unknown>): Promise<Error> {
+  const error = await work.then(() => null, (reason: unknown) => reason as Error);
+  if (error === null) throw new Error('expected a rejection');
+  for (const secret of [TOKEN_VALUE, RENEWED, SLACK_TEXT]) expect(error.message).not.toContain(secret);
+  return error;
+}
+
+beforeEach(() => {
+  sent = [];
+  answers = [];
+  get = vi.fn(async (_provider: string, _team: string, options?: { forceRefresh?: boolean }) => ({
+    accessToken: options?.forceRefresh ? RENEWED : TOKEN_VALUE,
+    expiresAt: Number.MAX_SAFE_INTEGER,
+    appUserId: BOT,
+  }));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  setDataModeState({ setting: 'normal', low: false, reason: null });
+  resetNetworkCallsForTests();
+  resetBreakersForTests();
+});
+
+describe('posts', () => {
+  it('posts escaped text in the thread with unfurls off', async () => {
+    answer({ ok: true });
+    await client().post('T1', { ...THREAD, text: 'a <!channel> & <@U1>' });
+    expect(sent[0]).toMatchObject({ url: 'https://slack.com/api/chat.postMessage', authorization: `Bearer ${TOKEN_VALUE}` });
+    expect(json()).toEqual({
+      channel: 'C1',
+      thread_ts: THREAD.threadTs,
+      text: 'a &lt;!channel&gt; &amp; &lt;@U1&gt;',
+      unfurl_links: false,
+      unfurl_media: false,
+    });
+    expect(get).toHaveBeenCalledWith('slack', 'T1');
+  });
+
+  it('posts an answer as markdown_text, unchanged', async () => {
+    answer({ ok: true });
+    await client().post('T1', { ...THREAD, markdown: '**a** & b' });
+    expect(json()).toEqual({ channel: 'C1', thread_ts: THREAD.threadTs, markdown_text: '**a** & b', unfurl_links: false, unfurl_media: false });
+  });
+
+  it('sends buttons as a section and one actions block, with labels of at most 75 characters', async () => {
+    answer({ ok: true });
+    await client().post('T1', { ...THREAD, text: 'Which project?', buttons: [{ label: 'x'.repeat(90), value: 'v1' }, { label: 'Krux', value: 'v2' }] });
+    const body = json() as { text: string; unfurl_links: boolean; blocks: Array<{ type: string; elements?: Array<{ action_id: string; text: { text: string }; value: string }> }> };
+    expect(body.text).toBe('Which project?');
+    expect(body.unfurl_links).toBe(false);
+    expect(body.blocks.map((block) => block.type)).toEqual(['section', 'actions']);
+    const elements = body.blocks[1]!.elements!;
+    expect(elements.map((element) => element.text.text)).toEqual(['x'.repeat(75), 'Krux']);
+    expect(elements.map((element) => element.value)).toEqual(['v1', 'v2']);
+    expect(new Set(elements.map((element) => element.action_id)).size).toBe(2);
+  });
+
+  it('posts an ephemeral message to one person in the thread', async () => {
+    answer({ ok: true });
+    await client().postEphemeral('T1', { ...THREAD, user: 'U2', text: 'only you' });
+    expect(sent[0]!.url).toBe('https://slack.com/api/chat.postEphemeral');
+    expect(json()).toEqual({ channel: 'C1', thread_ts: THREAD.threadTs, user: 'U2', text: 'only you' });
+  });
+});
+
+describe('readThread', () => {
+  it('asks once for 15 messages before the given time, and marks the posts of the bot', async () => {
+    // Low-data mode refuses every lane but the foreground one.
+    setDataModeState({ setting: 'low', low: true, reason: 'set in the config' });
+    answer({
+      ok: true,
+      has_more: true,
+      messages: [
+        { user: 'U1', text: 'root', ts: '1.1' },
+        { user: BOT, text: 'by the app user', ts: '1.2' },
+        { bot_id: 'B1', text: 'by a bot', ts: '1.3' },
+        { user: 'U2', ts: '1.4' },
+      ],
+    });
+    const thread = await client().readThread('T1', { ...THREAD, before: '1700000009.000200' });
+    expect(sent[0]!.url).toBe('https://slack.com/api/conversations.replies');
+    expect(Object.fromEntries(new URLSearchParams(sent[0]!.body))).toEqual({ channel: 'C1', ts: THREAD.threadTs, latest: '1700000009.000200', limit: '15' });
+    expect(thread).toEqual({
+      more: true,
+      messages: [
+        { user: 'U1', text: 'root', ts: '1.1', fromBot: false },
+        { user: BOT, text: 'by the app user', ts: '1.2', fromBot: true },
+        { user: null, text: 'by a bot', ts: '1.3', fromBot: true },
+      ],
+    });
+  });
+
+  it('reports no more messages when Slack says nothing about it', async () => {
+    answer({ ok: true, messages: [] });
+    expect(await client().readThread('T1', { ...THREAD, before: '2.0' })).toEqual({ messages: [], more: false });
+  });
+});
+
+describe('failures', () => {
+  const post = (): Promise<void> => client().post('T1', { ...THREAD, text: 'hello' });
+
+  it('renews a revoked token once, then gives up as unauthorized', async () => {
+    answer({ ok: false, error: 'token_revoked' });
+    answer({ ok: true });
+    await post();
+    expect(sent.map((call) => call.authorization)).toEqual([`Bearer ${TOKEN_VALUE}`, `Bearer ${RENEWED}`]);
+
+    answer({ ok: false, error: 'token_revoked' });
+    answer('', 401);
+    const error = await failure(post());
+    expect(error).toBeInstanceOf(ProviderUnauthorizedError);
+    expect(isSlackTransient(error)).toBe(false);
+    expect(sent).toHaveLength(4);
+  });
+
+  it.each([
+    ['HTTP 429', () => answer(SLACK_TEXT, 429), 'rate_limited', true],
+    ['ratelimited', () => answer({ ok: false, error: 'ratelimited' }), 'rate_limited', true],
+    ['HTTP 503', () => answer(SLACK_TEXT, 503), 'unavailable', true],
+    ['a body that is not JSON', () => answer(SLACK_TEXT), 'unavailable', true],
+    ['internal_error', () => answer({ ok: false, error: 'internal_error' }), 'unavailable', true],
+    ['channel_not_found', () => answer({ ok: false, error: 'channel_not_found', detail: SLACK_TEXT }), 'refused', false],
+    ['a failure it does not know', () => answer({ ok: false, error: SLACK_TEXT }), 'refused', false],
+  ])('rejects %s as its kind', async (_label, queue, code, transient) => {
+    queue();
+    const error = await failure(post());
+    expect(error).toBeInstanceOf(SlackApiError);
+    expect((error as SlackApiError).code).toBe(code);
+    expect(isSlackTransient(error)).toBe(transient);
+  });
+
+  it('gives up on Slack after 10 seconds', async () => {
+    vi.useFakeTimers();
+    answers.push(() => new Promise<Response>(() => undefined));
+    const pending = failure(post());
+    await vi.advanceTimersByTimeAsync(SLACK_CALL_TIMEOUT_MS);
+    const error = await pending;
+    expect((error as SlackApiError).code).toBe('unavailable');
+    expect(isSlackTransient(error)).toBe(true);
+  });
+
+  it('knows a connection that failed as no answer, and an offline directory as transient', async () => {
+    answers.push(async () => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }) });
+    });
+    const error = await failure(post());
+    expect((error as SlackApiError).code).toBe('unavailable');
+    expect(gaveNoAnswer(error)).toBe(true);
+    expect(isSlackTransient(new IntegrationRequestError('offline', 'offline'))).toBe(true);
+    expect(isSlackTransient(new Error('a bug'))).toBe(false);
+  });
+});
