@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7666",
   "created": "2026-12-27T21:52:10Z",
-  "updated": "2026-12-27T21:52:10Z",
+  "updated": "2026-12-27T21:56:16.519Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -22,31 +22,40 @@
   ],
   "items": {
     "all-changes": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:56:16.518Z"
     },
     "all-changes.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:56:16.518Z"
     },
     "all-changes.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:56:16.518Z"
     },
     "spare-few": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:56:16.518Z"
     },
     "spare-few.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:56:16.518Z"
     },
     "spare-few.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:56:16.518Z"
     },
     "limit": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:56:16.518Z"
     },
     "limit.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:56:16.518Z"
     },
     "limit.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T21:56:16.518Z"
     }
   }
 }
