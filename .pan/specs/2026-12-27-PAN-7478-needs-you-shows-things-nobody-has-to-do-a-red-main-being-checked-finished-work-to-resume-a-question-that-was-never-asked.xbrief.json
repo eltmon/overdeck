@@ -4,17 +4,17 @@
     "created": "2026-12-27T00:45:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7478: \"Needs you\" shows things nobody has to do",
-    "updated": "2026-12-27T00:45:20.545Z"
+    "updated": "2026-12-27T00:45:43.101Z"
   },
   "plan": {
     "id": "pan-7478",
     "title": "\"Needs you\" shows things nobody has to do: a red main being checked, finished work to resume, a question that was never asked",
-    "status": "proposed",
+    "status": "running",
     "uid": "b9e383c4-8932-49a8-9169-2fe35949f3b9",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T00:45:00.000Z",
-    "updated": "2026-12-27T00:45:20.545Z",
+    "updated": "2026-12-27T00:45:43.101Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7478",
@@ -422,5 +422,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
