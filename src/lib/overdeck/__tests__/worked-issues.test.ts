@@ -131,6 +131,19 @@ describe('readWorkedIssues', () => {
     ]);
   });
 
+  it('keeps the base of a stack first when origin still has its commits from before a rebase', async () => {
+    seed('builder');
+    git('switch', '-q', '-c', 'feature/pan-1');
+    for (const minutes of [1, 2, 3]) commit(minutes, 'conv-builder');
+    git('update-ref', 'refs/remotes/origin/feature/pan-1', 'HEAD');
+    git('switch', '-q', '-C', 'feature/pan-1', 'main');
+    for (const minutes of [11, 12, 13]) commit(minutes, 'conv-builder');
+    git('switch', '-q', '-c', 'feature/pan-2');
+    git('update-ref', 'refs/remotes/origin/feature/pan-2', 'HEAD');
+    commit(20, 'conv-other');
+    expect((await read('builder'))?.map(({ issueId, at: time }) => [issueId, time])).toEqual([['PAN-1', at(13)], ['PAN-2', at(13)]]);
+  });
+
   it('reads a clone whose project path starts with ~', async () => {
     seed('builder');
     git('switch', '-q', '-c', 'feature/pan-1');

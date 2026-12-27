@@ -64,8 +64,9 @@ function issueOfBranch(branch: string): string | null {
 /**
  * The signed commits on the clone's branches that the target branch does not have.
  *
- * A commit counts for every issue whose branch holds it. The issue whose branches
- * hold fewer commits comes first: that is the base of a stack.
+ * A commit counts for every issue whose branch holds it. The issue whose newest tip
+ * holds fewer commits comes first: that is the base of a stack. An older tip does not
+ * count, because `origin` keeps the commits from before a rebase until the next push.
  */
 async function readSignedWork({ repoPath, targetBranch }: Clone): Promise<SignedWork[]> {
   const target = `refs/remotes/origin/${targetBranch}`;
@@ -100,16 +101,21 @@ async function readSignedWork({ repoPath, targetBranch }: Clone): Promise<Signed
   const byIssue = [...tipsByIssue].map(([issueId, tips]) => {
     const newest = new Map<string, number>();
     const visited = new Set<string>();
-    const open = [...tips];
-    for (let hash = open.pop(); hash !== undefined; hash = open.pop()) {
-      const commit = commits.get(hash);
-      if (!commit || visited.has(hash)) continue;
-      visited.add(hash);
-      open.push(...commit.parents);
-      if (commit.parents.length > 1) continue;
-      for (const session of commit.signers) newest.set(session, Math.max(commit.atMs, newest.get(session) ?? 0));
+    let held: number | undefined;
+    // `for-each-ref` gave the newest tip first.
+    for (const tip of tips) {
+      const open = [tip];
+      for (let hash = open.pop(); hash !== undefined; hash = open.pop()) {
+        const commit = commits.get(hash);
+        if (!commit || visited.has(hash)) continue;
+        visited.add(hash);
+        open.push(...commit.parents);
+        if (commit.parents.length > 1) continue;
+        for (const session of commit.signers) newest.set(session, Math.max(commit.atMs, newest.get(session) ?? 0));
+      }
+      held ??= visited.size;
     }
-    return { held: visited.size, work: [...newest].map(([session, atMs]): SignedWork => ({ session, issueId, atMs })) };
+    return { held: held ?? 0, work: [...newest].map(([session, atMs]): SignedWork => ({ session, issueId, atMs })) };
   });
   return byIssue.sort((a, b) => a.held - b.held).flatMap(({ work }) => work);
 }
