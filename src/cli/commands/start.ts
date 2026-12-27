@@ -16,6 +16,7 @@ import { appendOperatorInterventionEvent } from '../../lib/operator-intervention
 import { attachHintLines, resolveAttach } from '../../lib/terminal-backends/attach-hint.js';
 import { AgentAlreadyRunningError } from '../../lib/agents/start-claim.js';
 import { resolveCliStartedBy } from '../../lib/agents/provenance.js';
+import { buildWorkspaceCreateEnv } from '../../lib/child-env.js';
 import { dashboardFetch } from '../../lib/dashboard-client/agent-credential.js';
 import { describeConflictingWorkAgents } from '../../lib/work-agent-conflicts.js';
 import { resolveModel as resolveRoleModel, loadConfigSync as loadYamlConfig, type RoleEffort } from '../../lib/config-yaml.js';
@@ -523,6 +524,13 @@ async function failPostCreateValidation(options: PostCreateValidationFailureOpti
   return exitCli(1);
 }
 
+type WorkspaceCreateRun = (command: string, options: { cwd: string; encoding: 'utf-8'; timeout: number; env: NodeJS.ProcessEnv }) => Promise<unknown>;
+
+async function createIssueWorkspace(id: string, projectRoot: string, run: WorkspaceCreateRun = execAsync): Promise<void> {
+  await run(`pan workspace create ${id} --local`,
+    { cwd: projectRoot, encoding: 'utf-8', timeout: 60000, env: buildWorkspaceCreateEnv({ PATH: `${dirname(process.execPath)}:${process.env.PATH}` }) });
+}
+
 /** Put a clean workspace that is on main back on its feature branch; null when it changed nothing. Exported for tests. */
 export async function repairMainBranchWorkspace(workspace: string, normalizedId: string): Promise<string | null> {
   const featureBranch = `feature/${normalizedId}`;
@@ -889,8 +897,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
       prep.update(resumingSetup ? `Finishing workspace setup for ${id}...` : `Creating workspace for ${id}...`);
       const expectedWorkspacePath = workspace ?? join(projectRoot, 'workspaces', `feature-${normalizedId}`);
       try {
-        await execAsync(`pan workspace create ${id} --local`,
-          { cwd: projectRoot, encoding: 'utf-8', timeout: 60000, env: { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}` } });
+        await createIssueWorkspace(id, projectRoot);
         workspace = expectedWorkspacePath;
         workspaceCreatedThisRun = !resumingSetup;
       } catch (wsErr) {
@@ -1171,4 +1178,4 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   }
 }
 
-export const __testInternals = { failPostCreateValidation, findLocalWorkspace, repairMainBranchWorkspace, resolveExplicitHarnessFlag, runStartPrepStep, verifyWorkspaceRootBranches };
+export const __testInternals = { createIssueWorkspace, failPostCreateValidation, findLocalWorkspace, repairMainBranchWorkspace, resolveExplicitHarnessFlag, runStartPrepStep, verifyWorkspaceRootBranches };

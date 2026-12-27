@@ -20,6 +20,7 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { stopAgent } from '../agents/termination.js';
 import { stopIssueSpecialistAgents } from '../agents/issue-pause.js';
+import { buildWorkspaceCreateEnv } from '../child-env.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { loadWorkspaceMetadata } from '../remote/workspace-metadata.js';
@@ -100,7 +101,7 @@ async function exists(path: string): Promise<boolean> {
 }
 
 async function defaultCreateWorkspace(issueId: string): Promise<void> {
-  await execFileAsync('pan', ['workspace', 'create', issueId, '--local'], { timeout: WORKSPACE_CREATE_TIMEOUT_MS });
+  await execFileAsync('pan', ['workspace', 'create', issueId, '--local'], { timeout: WORKSPACE_CREATE_TIMEOUT_MS, env: buildWorkspaceCreateEnv() });
 }
 
 async function readPlanMetadata(path: string): Promise<Record<string, unknown> | null> {
