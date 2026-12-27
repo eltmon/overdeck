@@ -1,0 +1,327 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T17:55:04Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7637: A start with open tabs asks GitHub about 210 tickets that it knows are closed"
+  },
+  "plan": {
+    "id": "pan-7637",
+    "title": "A start with open tabs asks GitHub about 210 tickets that it knows are closed",
+    "status": "running",
+    "uid": "c06e2252-a0f1-420c-bde6-df62472d88ca",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T17:55:04Z",
+    "updated": "2026-12-27T17:55:04Z",
+    "references": [
+      {
+        "uri": "pan-76377637",
+        "label": "PAN-7637",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-76377436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The start of 2026-12-27 12:42:48 had 32 looks, 16 over the limit. 17 have three causes. The read model takes its picture of the tickets before the kept list is loaded, so each ticket counts as changed and each closed one is forgotten: 210 tickets were asked about in 5 requests. Five rows of the project tree waited for the first answer of GitHub and then asked anyway: 7 requests. An open Flywheel page read all 431 tickets of the statistics: 5 requests.",
+      "Proposal": "The first loaded list is the picture to compare with. A row looks again at what is known when the first answer is there. The daily full read of the statistics waits until 10 minutes after the start. A test starts the real services with this scene and is red before the change.",
+      "NonGoals": "- The larger start test, with a merge in minute 1 and a ceiling of 20 for all wanted looks, is #7464.\n- The first full read of the statistics, while nothing is kept, stays.\n- What closes, deletes or merges still asks GitHub for its one ticket and never reads the known closed ones.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "scene",
+        "title": "A test starts the real services with the scene of 12:42",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T17:55:04Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7637",
+          "files_scope": [
+            "tests/integration/github-start-open-tabs.test.ts",
+            "tests/integration/github-start-world.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/github-start-open-tabs.test.ts, on the world of github-start-budget.test.ts: 210 closed tickets with a branch, one ticket that changed while Overdeck was down, and tabs that ask for five pull request addresses and for the statistics 6 seconds after the start and then at their own pace. github-start-world.ts gets these tickets, the comparison of the read model, and pages in its GraphQL answers. It is run once before the other items to see it fail."
+        },
+        "items": [
+          {
+            "id": "scene.ac1",
+            "title": "Given a first life that learned the 210 closed tickets, when the second one starts with open tabs, then no question names one of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene.ac2",
+            "title": "Given that start, when the five rows ask for their address, then each has it and no request is sent for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene.ac3",
+            "title": "Given that start, when the open page reads the statistics, then at most 1 request is sent for them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scene.ac4",
+            "title": "Given that start, when its looks are counted, then there are at most 20 and the budget would refuse none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "picture",
+        "title": "The first loaded list is no change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T17:55:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7637",
+          "files_scope": [
+            "src/dashboard/server/services/membership-tracker-trigger.ts",
+            "src/dashboard/server/read-model.ts",
+            "tests/unit/dashboard/server/services/membership-tracker-trigger.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/membership-tracker-trigger.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/membership-tracker-trigger.ts gets watchTrackerIssues(rows), which takes the rows as the picture only when there are any; else the first list that noteTrackerIssues gets is the picture, as it is today without a seed. read-model.ts calls it in place of enableIssueStateCache and seedTrackerIssues."
+        },
+        "items": [
+          {
+            "id": "picture.ac1",
+            "title": "Given a read model that starts before the kept list is loaded, when that list arrives, then no known closed ticket is forgotten and no project is refreshed for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture.ac2",
+            "title": "Given a ticket that changed while Overdeck was down, when the first poll after that list names it, then it counts as changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picture.ac3",
+            "title": "Given a list that is loaded already, when the read model starts, then the next change counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "address",
+        "title": "A row looks at what has just arrived",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T17:55:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7637",
+          "files_scope": [
+            "src/dashboard/server/services/issue-mr-url.ts",
+            "src/dashboard/server/services/__tests__/issue-mr-url.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-mr-url.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/issue-mr-url.ts: while the local state does not know the repository, it waits for the first answer (first-answer.ts, 10 seconds at most) and looks again. It asks GitHub only when that does not know."
+        },
+        "items": [
+          {
+            "id": "address.ac1",
+            "title": "Given a page that asks before the first answer, when the answer names the pull request, then the page has its address and GitHub is not asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "address.ac2",
+            "title": "Given a first answer that never comes, when the wait is over, then the page has no address and is not held longer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "address.ac3",
+            "title": "Given an issue without a pull request, when its page asks, then GitHub is asked once, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "daily",
+        "title": "The daily full read of the statistics does not run in a start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T17:55:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7637",
+          "files_scope": [
+            "src/lib/flywheel/substrate-issues.ts",
+            "tests/unit/lib/flywheel/substrate-issue-list.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/flywheel/substrate-issue-list.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/flywheel/substrate-issues.ts: in the first 10 minutes of the process the read of a day is not due; the hourly question for the changes takes its place. The answer keeps its age."
+        },
+        "items": [
+          {
+            "id": "daily.ac1",
+            "title": "Given kept tickets whose last full read is older than a day, when a page asks in the first 10 minutes, then it has them at once with their age, and at most one question goes out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "daily.ac2",
+            "title": "Given the same page 10 minutes after the start, when it asks, then all are read once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T17:55:04Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7637",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7637.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/membership-tracker-trigger.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: the three rules at their places. changelog.d/pan-7637.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for the known closed tickets, then it says what makes one forgotten and that the first list does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7637.md, when a release is made, then it says that a restart with open tabs asks GitHub less",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "scene",
+        "to": "picture",
+        "type": "blocks"
+      },
+      {
+        "from": "picture",
+        "to": "address",
+        "type": "blocks"
+      },
+      {
+        "from": "address",
+        "to": "daily",
+        "type": "blocks"
+      },
+      {
+        "from": "daily",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}
