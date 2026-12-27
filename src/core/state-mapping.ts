@@ -247,6 +247,15 @@ export function canonicalToTrackerState(
 }
 
 /**
+ * The GitHub labels of a finished round, removed when an issue goes back to work (PAN-7434).
+ * The dashboard's move to in-progress and `pan reopen` share this list.
+ */
+export const REWORK_STALE_LABELS: readonly string[] = [
+  'planned', 'in-planning', 'in-review', 'review-ready', 'done', 'merged', 'verifying-on-main',
+  'needs-close-out', 'closed-out', 'wontfix', 'duplicate',
+];
+
+/**
  * Workflow labels that should be removed during state transitions
  */
 export const WORKFLOW_LABELS = [

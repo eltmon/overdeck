@@ -232,6 +232,16 @@ function PullRequestTable({ pullRequests }: { pullRequests: readonly MergedPullR
   );
 }
 
+/** How many merged pull requests the server has still to work out; nothing for none. */
+export function PendingMeasurements({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <p data-testid="delivery-steps-pending" className="text-[12px] text-muted-foreground">
+      {count === 1 ? '1 merged pull request is still being measured.' : `${count} merged pull requests are still being measured.`}
+    </p>
+  );
+}
+
 /** `pending`: merged pull requests whose steps the server has still to work out (PAN-7371). */
 export function DeliverySteps({ attempts, pending = 0 }: { attempts: readonly DeliveryAttempt[]; pending?: number }) {
   const [way, setWay] = useState<DeliveryWayFilter>('all');
@@ -257,11 +267,7 @@ export function DeliverySteps({ attempts, pending = 0 }: { attempts: readonly De
           </label>
         ) : null}
       </div>
-      {pending > 0 ? (
-        <p data-testid="delivery-steps-pending" className="text-[12px] text-muted-foreground">
-          {pending === 1 ? '1 merged pull request is still being measured.' : `${pending} merged pull requests are still being measured.`}
-        </p>
-      ) : null}
+      <PendingMeasurements count={pending} />
       {!measured ? (
         <p className="text-[12px] text-muted-foreground">No merged pull request has been measured yet.</p>
       ) : (

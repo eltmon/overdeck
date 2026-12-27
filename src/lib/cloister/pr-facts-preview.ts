@@ -286,7 +286,7 @@ export function resetPrFactsPreviewForTests(): void {
 /**
  * `getPrFacts` for a patrol. A PR known to have merged or closed costs no read. One that
  * is not known or not listed has `error` set, like a failed read: not closed,
- * not unmerged.
+ * not unmerged. So does an issue with GitLab code that has no open merge request.
  */
 export async function previewPrFacts(issueId: string, options: { preferBranch?: string } = {}): Promise<PrFacts> {
   const located = locateIssuePr(issueId, options.preferBranch);
@@ -294,8 +294,11 @@ export async function previewPrFacts(issueId: string, options: { preferBranch?: 
   if (located.kind === 'found') return lookedFacts(issueId, located.repository, located.pr);
   if (located.kind === 'unknown') return unknownPrFacts(issueId);
   if (located.closed) return localPrFacts(issueId, { kind: 'found', repository: located.repository, pr: located.closed });
-  // The issue is on GitHub, its code on GitLab: only GitLab is asked.
-  return hasGitLabCode(issueId) ? getPrFacts(issueId, { fetchGitHubPr: async () => ({ issueId, pr: null }) }) : unknownPrFacts(issueId);
+  if (!hasGitLabCode(issueId)) return unknownPrFacts(issueId);
+  // The issue is on GitHub, its code on GitLab: only GitLab is asked. It is asked for open merge requests,
+  // so without one the issue is not known: it may have merged (PAN-7434).
+  const facts = await getPrFacts(issueId, { fetchGitHubPr: async () => ({ issueId, pr: null }) });
+  return facts.exists || facts.error ? facts : unknownPrFacts(issueId);
 }
 
 /** The issue can be on GitHub and its code on GitLab: then no pull request on GitHub says nothing. */

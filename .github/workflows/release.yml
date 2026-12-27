@@ -18,6 +18,10 @@ jobs:
       prerelease: ${{ steps.channel.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -96,7 +100,12 @@ jobs:
     needs: [classify, computer-use-macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
 
       - name: Use Node.js
         uses: actions/setup-node@v4
@@ -113,19 +122,13 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
-        run: |
-          RG_VERSION=15.1.0
-          curl -fsSL -o /tmp/ripgrep.tar.gz "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          tar -xzf /tmp/ripgrep.tar.gz -C /tmp
-          sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
-
-          rg --version
+        uses: ./.github/actions/ripgrep
 
       - name: Build
         run: bun run build
@@ -146,8 +149,8 @@ jobs:
       # required by the Playwright-backed UAT tests in the suite; SKIP_DOCS_INDEX
       # matches ci.yml (the docs index is a publish-time artifact, irrelevant to
       # verifying code).
-      - name: Install Playwright browsers (chromium) for vitest UAT
-        run: npx playwright install --with-deps chromium
+      - name: Install Chromium for vitest UAT
+        uses: ./.github/actions/chromium
 
       - name: Test (full suite — gate the release)
         env:
@@ -217,7 +220,7 @@ jobs:
       HAS_MAC_CERT: ${{ secrets.MACOS_CERTIFICATE != '' }}
       HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - name: Use Node.js
         uses: actions/setup-node@v4
@@ -286,7 +289,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - name: Use Node.js 22
         uses: actions/setup-node@v4
@@ -335,7 +338,7 @@ jobs:
       # for the release job to append to the GitHub Release notes.
       not_published_notes: ${{ steps.wait.outputs.not_published_notes }}
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - name: Use Node.js
         uses: actions/setup-node@v4
@@ -371,7 +374,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: node scripts/ci/install-deps.mjs bun
@@ -475,6 +478,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
         with:
           fetch-depth: 0
           fetch-tags: true

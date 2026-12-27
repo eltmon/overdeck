@@ -198,7 +198,7 @@ import { hasEpicLabel } from '../backlog/pickup.js';
 import { cleanupStaleLocks } from '../git-utils.js';
 import { recordFeatureRegistryLifecycle } from '../registry/feature-registry-population.js';
 import { verifyMergedBeforeLifecycle, type PostMergeLifecycleOptions } from './merge-verification.js';
-import { withGitHubEvent } from '../github-quota/event.js';
+import { outsideGitHubEvent, withGitHubEvent } from '../github-quota/event.js';
 import { releaseMergedIssueAgents } from './post-merge-agent-release.js';
 
 /**
@@ -313,7 +313,8 @@ export async function postMergeLifecycle(
         // PAN-5218: advisory review findings the work agent never settled become a follow-up
         // issue. Never awaited: the merge has already happened, and nothing here may hold it.
         void import('./advisory-followup.js')
-          .then(({ fileAdvisoryFollowups }) => fileAdvisoryFollowups(issueId.toUpperCase(), workspacePath))
+          .then(({ fileAdvisoryFollowups }) => outsideGitHubEvent(() => (
+            withGitHubEvent('advisory', issueId.toUpperCase(), () => fileAdvisoryFollowups(issueId.toUpperCase(), workspacePath)))))
           .catch((err) => console.warn(`[merge-agent] Advisory follow-up for ${issueId} failed: ${err instanceof Error ? err.message : String(err)}`));
       }
     } catch { /* journalling must never block the lifecycle */ }

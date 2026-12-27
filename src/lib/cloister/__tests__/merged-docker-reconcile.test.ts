@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
   getPrFacts: vi.fn(),
   reconcileMergedDockerCleanupQueue: vi.fn(),
+  resolveProjectRepos: vi.fn(),
 }));
+
+vi.mock('../../project-repos.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../project-repos.js')>()), resolveProjectReposForIssue: mocks.resolveProjectRepos }));
 
 vi.mock('node:child_process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:child_process')>()),
@@ -72,6 +75,20 @@ describe('reconcileMergedIssueDocker', () => {
       await reconcileMergedIssueDocker();
       expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith(['PAN-1'], ['PAN-1', 'PAN-2']);
       expect(mocks.getPrFacts).not.toHaveBeenCalled();
+    } finally {
+      withdraw();
+    }
+  });
+
+  it('keeps the queued cleanup of an issue with GitLab code that shows no merge request (PAN-7434)', async () => {
+    const none = () => ({ value: [], confirmedAt: 0, restored: false });
+    const withdraw = setGitHubLocalState({ openPullRequests: none, finishedPullRequests: none } as unknown as GitHubLocalState);
+    mocks.resolveProjectRepos.mockReturnValue([{ forge: 'gitlab', required: true, repoPath: '/repos/x', sourceBranch: 'feature/pan-2' }]);
+    mocks.getPrFacts.mockResolvedValue({ exists: false, merged: false });
+    try {
+      dockerNetworks('overdeck-feature-pan-2_devnet\n');
+      await reconcileMergedIssueDocker();
+      expect(mocks.reconcileMergedDockerCleanupQueue).toHaveBeenCalledWith([], ['PAN-2']);
     } finally {
       withdraw();
     }

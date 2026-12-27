@@ -1,0 +1,263 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T10:30:35Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7570: While an agent waits for checks, Overdeck’s own pulses are not counted as looks"
+  },
+  "plan": {
+    "id": "pan-7570",
+    "title": "While an agent waits for checks, Overdeck’s own pulses are not counted as looks",
+    "status": "running",
+    "uid": "4b4343da-9396-45af-9228-2ee5f294cff2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T10:30:35Z",
+    "updated": "2026-12-27T10:30:35Z",
+    "references": [
+      {
+        "uri": "pan-75707570",
+        "label": "PAN-7570",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75707436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "While an agent waits for checks, what the reader of the GitHub state sends counts as asked for, also a pulse that would have gone out without the wait. In the busy start of 2026-12-27, 05:21, 8 looks moved out of the count that way, and one refresh of the issue lists as well: 16 in the report, 25 as counted before.",
+      "Proposal": "The reader marks these requests as waited for instead of asked for. The budget gives such a request a place like any look. Only when there is none it goes out all the same, counted as asked for. The issue lists that all who ask share follow the same rule.",
+      "NonGoals": "- What an agent asks a route for directly, such as a discussion or the last check of a wait, stays asked for.\n- What is sent, and when, does not change.\n- The limit stays off (#7499).\n- Fewer looks are the next issue."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "waited-for",
+        "title": "A request that somebody waits for is a look while there is a place",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T10:30:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7570",
+          "files_scope": [
+            "src/lib/network/network-call.ts",
+            "src/lib/github-quota/github-door.ts",
+            "src/lib/github-quota/budget.ts",
+            "src/lib/github-quota/budget-link.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts",
+            "src/lib/github-quota/__tests__/budget-link.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts src/lib/github-quota/__tests__/budget-link.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/network/network-call.ts: asWaitedFor(run). src/lib/github-quota/github-door.ts passes the mark on in BudgetCall. budget.ts (enter, settle): with a place it is a look, without one it goes as deliberate and is no refusal. budget-link.ts carries the mark."
+        },
+        "items": [
+          {
+            "id": "waited-for.ac1",
+            "title": "Given a free place, when a request that somebody waits for is sent, then it is counted as a look and takes the place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waited-for.ac2",
+            "title": "Given no free place, when it is sent, then it goes out, is counted as asked for and not as refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waited-for.ac3",
+            "title": "Given a budget that only reports, when no place is free, then the report says the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waited-for.ac4",
+            "title": "Given the Deacon, when it sends the mark, then the server counts by the same rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reader",
+        "title": "The reader only marks as waited for",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T10:30:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7570",
+          "files_scope": [
+            "src/lib/github-state/reader.ts",
+            "src/dashboard/server/services/github-wait/__tests__/asked-reads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/github-wait/__tests__/asked-reads.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/reader.ts: asWaitedFor replaces asAsked at the pulse, the question for several commits and the single request."
+        },
+        "items": [
+          {
+            "id": "reader.ac1",
+            "title": "Given the same start with and without a waiting agent, when it is over, then both reports say the same number of looks for the same requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader.ac2",
+            "title": "Given every place used, when an agent waits for checks, then it still gets its answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lists",
+        "title": "The shared issue lists are looks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T10:30:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7570",
+          "files_scope": [
+            "src/lib/pipeline-membership-batch.ts",
+            "src/lib/__tests__/pipeline-membership-batch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pipeline-membership-batch.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/pipeline-membership-batch.ts: the question for all repositories leaves with asWaitedFor when the one who asked first is a person or an agent."
+        },
+        "items": [
+          {
+            "id": "lists.ac1",
+            "title": "Given a command of an agent that needs the issue lists, when the question for all repositories leaves, then it is waited for and not asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lists.ac2",
+            "title": "Given a look that needs them, when the question leaves, then it is an ordinary look, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T10:30:35Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7570",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7570.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/GITHUB-STATE.md: the classes, and what a wait changes. changelog.d/pan-7570.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for what a running wait counts as, then it finds the rule with the place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given changelog.d/pan-7570.md, when a release is made, then it says that a start is counted the same with and without a waiting agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "waited-for",
+        "to": "reader",
+        "type": "blocks"
+      },
+      {
+        "from": "reader",
+        "to": "lists",
+        "type": "blocks"
+      },
+      {
+        "from": "lists",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

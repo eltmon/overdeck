@@ -737,7 +737,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   ~20k commits), so a full checkout can take over 5 minutes, and `filter: blob:none` does not
   remove that cost. A job that needs history should fetch only the refs it reads. A job killed
   by its own `timeout-minutes` reports conclusion `CANCELLED`, the same as a superseded run.
-  `lint-group (core)` still uses `fetch-depth: 0` (PAN-2227).
+  `lint-group (core)` still uses `fetch-depth: 0` (PAN-2227). On 2026-12-27 it took 38 to 62 s for
+  about 1.26 GB; a `fetch-depth: 1` checkout is 391 MB, mostly media files, and takes about 12 s.
 - **The transcript heartbeat exists only where `runtimes/index.ts` loaded** —
   `liveness.ts` cannot import the registry (cycle), so `registerLivenessHeartbeatLookup`
   runs as a side effect of `src/lib/runtimes/index.ts`. A process that never loads it

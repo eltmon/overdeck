@@ -1,6 +1,7 @@
 /** PAN-7338: the queue that builds delivery timelines: one at a time, new merges first, past ones spaced, retries bounded. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { currentGitHubEvent, withGitHubEvent } from '../../../../lib/github-quota/event.js';
 import {
   _resetDeliveryTimelineRecorderForTests,
   pendingDeliveryTimelineIssues,
@@ -20,7 +21,7 @@ const completed = (issueId: string, at = NOW) => ({ type: 'merge.completed', iss
 
 let started: Array<{ issueId: string; afterMs: number }>;
 const builder = (answer: (merge: MergeRef) => Promise<BuildOutcome> = async () => 'recorded') =>
-  vi.fn((merge: MergeRef) => {
+  vi.fn((merge: MergeRef, _isNew: boolean) => {
     started.push({ issueId: merge.issueId, afterMs: Date.now() - NOW });
     return answer(merge);
   });
@@ -49,6 +50,16 @@ describe('the delivery timeline recorder', () => {
     expect(started).toEqual([
       { issueId: 'PAN-9', afterMs: 10 * MIN }, { issueId: 'PAN-1', afterMs: 15 * MIN }, { issueId: 'PAN-2', afterMs: 20 * MIN }, { issueId: 'PAN-3', afterMs: 25 * MIN },
     ]);
+  });
+
+  it('is an event of its own when a merge queued it, and a look when the merge is past (PAN-7552)', async () => {
+    const seen: string[] = [];
+    const build = builder(async () => { seen.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`); return 'recorded'; });
+    startDeliveryTimelineRecorder({ build, pastMerges: () => [ref('PAN-1', DAY)] });
+    await withGitHubEvent('after-merge', 'PAN-8', () => vi.advanceTimersByTimeAsync(QUIET));
+    await withGitHubEvent('after-merge', 'PAN-8', async () => { queueDeliveryTimeline(completed('PAN-9')); await vi.advanceTimersByTimeAsync(1); });
+    expect(seen).toEqual(['undefined undefined', 'after-merge PAN-9 timeline']);
+    expect(build.mock.calls.map(([merge, isNew]) => [merge.issueId, isNew])).toEqual([['PAN-1', false], ['PAN-9', true]]);
   });
 
   it('never runs two at once, and puts a new merge before the past ones', async () => {

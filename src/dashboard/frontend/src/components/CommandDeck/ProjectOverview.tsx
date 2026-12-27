@@ -1,5 +1,6 @@
 import { useState, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useIssueBuilders } from '../../lib/issueBuilders';
 import { useDashboardStore } from '../../lib/store';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../types';
@@ -170,13 +171,15 @@ export function ProjectOverview({
   onOpenIssue,
   needsYouIssueIds,
   inReviewRef,
-  agentsPending = false,
+  agentsPending: agentDataPending = false,
   scan,
   keptAt,
   issuePrefixes,
   onStartIssue,
 }: ProjectOverviewProps) {
   const derivedByIssueId = useDashboardStore(state => state.derivedIssueStateByIssueId);
+  const { builders, loaded: buildersLoaded } = useIssueBuilders();
+  const agentsPending = agentDataPending || !buildersLoaded;
   const acceptance = useAcceptanceProject(projectKey ?? null);
   const feedbackProjects = useFeedbackEnabledProjects(!!projectKey).projects;
   const feedbackEnabled = !!projectKey && feedbackProjects.some((project) => project.projectKey === projectKey);
@@ -186,7 +189,7 @@ export function ProjectOverview({
 
   const bucketedFeatures: BucketedFeature[] = features.map(feature => {
     const derived = derivedForFeature(feature, derivedByIssueId);
-    return { feature, derived, phase: bucketFeaturePhase(feature, derived) };
+    return { feature, derived, phase: bucketFeaturePhase(feature, derived), builder: builders[feature.issueId.toUpperCase()] };
   });
   const groups = groupPipelineEntries(bucketedFeatures, { agentsPending });
   const laneOf = laneByIssue(groups, { agentsPending });

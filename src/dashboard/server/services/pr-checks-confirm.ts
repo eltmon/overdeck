@@ -5,6 +5,7 @@
  * again until its check rows change, and one PR is read at most every
  * `CONFIRM_SPACING_MS`, however many waits share it and whatever changed.
  */
+import { AsyncResource } from 'node:async_hooks';
 import type { PullRequestKey, PullRequestSnapshot } from '@overdeck/contracts';
 
 import type { ChecksState } from '../../../lib/ci/checks-rule.js';
@@ -72,10 +73,11 @@ export function createChecksConfirmer(ghApiFor: (host: string) => HeadChecksGhAp
     const current = { of, at: Date.now(), repeats: last?.of === of ? last.repeats + 1 : 0 } as Confirmation;
     // PAN-7396: somebody waits for this answer, so low-data mode lets it through; the spacing above bounds it.
     const lane = currentNetworkLane() === 'foreground' ? 'foreground' : 'pulse';
-    current.result = limit(() => {
+    // Bound: a queued one starts when another ends, and would run as whoever asked for that one (PAN-7561).
+    current.result = limit(AsyncResource.bind(() => {
       current.at = Date.now();
       return withNetworkLane(lane, () => confirmedChecksState(rows, head, ghApiFor(key.host)));
-    }).catch((error: unknown) => {
+    })).catch((error: unknown) => {
       console.warn(`[pr-checks] ${id}: could not confirm the checks: ${error instanceof Error ? error.message : String(error)}`);
       return 'unread' as const;
     }).then((state) => (current.state = state));

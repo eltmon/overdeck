@@ -20,6 +20,7 @@ import { LinearClientOptionalLive } from './linear-client.js';
 import { RallyClient } from './rally-client.js';
 import { RallyClientOptionalLive } from './rally-client.js';
 import type { LinearState } from './linear-client.js';
+import { REWORK_STALE_LABELS } from '../../../core/state-mapping.js';
 import { TrackerNotConfigured, TrackerApiError, IssueNotFound, RateLimited } from './typed-errors.js';
 import { EventStoreService } from './domain-services.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
@@ -159,7 +160,7 @@ const GITHUB_STATE_LABELS: Record<IssueState, { add: string[]; remove: string[] 
   // exists, so only `pan plan finalize` (completePlanningForIssue) applies it,
   // after the spec is written and committed.
   in_planning: { add: [], remove: ['in-progress', 'in-review', 'review-ready', 'done', 'merged', 'verifying-on-main', 'needs-close-out', 'closed-out', 'wontfix', 'duplicate'] },
-  in_progress: { add: ['in-progress'], remove: ['planned', 'in-planning', 'in-review', 'review-ready', 'done', 'merged', 'verifying-on-main', 'needs-close-out', 'closed-out', 'wontfix', 'duplicate'] },
+  in_progress: { add: ['in-progress'], remove: [...REWORK_STALE_LABELS] },
   in_review: { add: ['in-review'], remove: ['in-progress', 'planned', 'in-planning', 'done', 'merged', 'verifying-on-main', 'needs-close-out', 'closed-out', 'wontfix', 'duplicate'] },
   verifying_on_main: { add: ['verifying-on-main'], remove: ['in-progress', 'in-review', 'planned', 'in-planning', 'review-ready', 'ready-for-merge', 'done', 'needs-close-out', 'closed-out', 'wontfix', 'duplicate'] },
   closed: { add: [], remove: ['in-progress', 'in-review', 'planned', 'in-planning', 'review-ready', 'done', 'merged', 'verifying-on-main', 'needs-close-out', 'closed-out', 'wontfix', 'duplicate'] },

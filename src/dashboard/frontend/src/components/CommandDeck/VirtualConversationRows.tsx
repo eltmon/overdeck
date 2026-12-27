@@ -53,6 +53,27 @@ export function treeKeyTarget(rows: readonly ConversationFlatRow[], from: number
   }
 }
 
+/**
+ * PAN-7430: the flat index Page Down (1) or Page Up (-1) moves focus to, or null. A page is the scroller's
+ * height less the focused row, counted in estimates; the target is the last tree row within it, else the first
+ * one after it (a row taller than the page).
+ */
+export function pageKeyTarget(rows: readonly ConversationFlatRow[], from: number, direction: 1 | -1, height: number): number | null {
+  const current = rows[from];
+  if (!current) return null;
+  let room = height - current.estimate;
+  let target: number | null = null;
+  for (let i = from + direction; i >= 0 && i < rows.length; i += direction) {
+    room -= rows[i]!.estimate;
+    if (room < 0 && target !== null) break;
+    if (rows[i]!.nav) {
+      target = i;
+      if (room < 0) break;
+    }
+  }
+  return target;
+}
+
 const SETTLE_FRAMES = 20;
 /** The jump each scroller follows. A new one ends the one before it: two would pull the list both ways. */
 const currentJump = new WeakMap<HTMLElement, AbortController>();
@@ -146,11 +167,16 @@ export function VirtualConversationRows({ rows, className, picking = false, pend
   });
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
-    // Only a row itself: the rename input and inner buttons keep their keys.
-    if (target.getAttribute('role') !== 'treeitem' || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const page = event.key === 'PageDown' ? 1 : event.key === 'PageUp' ? -1 : null;
+    // Only a row itself: the rename input and inner buttons keep their keys. Not the page keys, which only a
+    // text field keeps: the browser would scroll the focused element out of the virtual list (PAN-7430).
+    if (page ? target.matches('input, textarea, select') : target.getAttribute('role') !== 'treeitem') return;
     const wrapper = target.closest<HTMLElement>('[data-index]');
     const from = wrapper ? Number(wrapper.dataset.index) : -1;
-    const to = treeKeyTarget(rows, from, event.key);
+    const to = page
+      ? pageKeyTarget(rows, from, page, findScrollParent(listRef.current)?.clientHeight ?? 0)
+      : treeKeyTarget(rows, from, event.key);
     if (to === null) return;
     event.preventDefault();
     if (to === 'toggled') return;

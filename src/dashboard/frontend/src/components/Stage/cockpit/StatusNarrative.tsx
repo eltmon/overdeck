@@ -8,6 +8,8 @@ import {
   useIssueCheckRunsQuery,
   type IssueCheckRunsResponse,
 } from '../../CommandDeck/ZoneCOverviewTabs/queries'
+import type { IssueStanding } from '../../CommandDeck/issueStanding'
+import { useIssueStanding } from '../../CommandDeck/useIssueStanding'
 import { usePlanQuery } from '../../xbrief/usePlanQuery'
 import { isWaiting, questionIssueIds, useAgentQuestionFeed } from '../../../lib/agentQuestions'
 import { flywheelRowIssueIds, useFlywheelNeedsYouRows } from '../../../lib/selectors/needsYou'
@@ -50,8 +52,10 @@ export function deriveNarrative(args: {
   now?: number
   /** The Flywheel or an agent asks the operator something about this issue; the question shows above (#5661). */
   asked?: boolean
+  /** Which conversation builds the issue, or since when nobody does (PAN-7562). An agent of its own wins. */
+  standing?: IssueStanding | null
 }): NarrativeModel {
-  const { hasPlan, issue, ci, plan, workRunning, trackerClosed, now, asked = false } = args
+  const { hasPlan, issue, ci, plan, workRunning, trackerClosed, now, asked = false, standing } = args
   const summary = ci?.summary
   const ciFailing = Boolean(summary && (summary.failed || summary.cancelled))
   const progress = plan && plan.total > 0 ? `${plan.done} of ${plan.total} tasks done` : undefined
@@ -126,6 +130,14 @@ export function deriveNarrative(args: {
   } else if (issue?.state === 'in-review') {
     headline = 'The reviewer is checking the finished work'
     next = 'If it passes, it lines up to ship.'
+  } else if (standing && !workRunning) {
+    headline = standing.text
+    if (standing.kind !== 'building') {
+      // "Nothing needs you yet" would be wrong here: somebody has to answer it or go on with it.
+      next = standing.kind === 'waiting' ? standing.title : 'Start an agent or a conversation to go on.'
+      return { headline, next: asked ? `${next} A question is waiting for you.` : next, needsYou: asked }
+    }
+    next = 'Up next: the reviewer checks the finished work.'
   } else if (workRunning || (plan && plan.total > 0 && plan.done < plan.total)) {
     headline = progress ? `The crew is writing code — ${progress}` : 'The crew is writing code'
     next = 'Up next: the reviewer checks the finished work.'
@@ -158,6 +170,7 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   const trackerClosed = row ? isClosedIssue(row) : false
   const ci = useIssueCheckRunsQuery(issueId)
   const plan = usePlanQuery(issueId)
+  const standing = useIssueStanding(issueId)
   const items = plan.data?.plan?.items ?? []
   const counts = planCountsOf(items)
 
@@ -167,11 +180,12 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   const flywheelRows = useFlywheelNeedsYouRows({ poll: false })
   const asked = questions.some((question) => isWaiting(question) && questionIssueIds(question).includes(id)) || flywheelRows.some((flywheelRow) => flywheelRowIssueIds(flywheelRow).includes(id))
 
-  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, now: now.getTime(), asked })
+  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, now: now.getTime(), asked, standing })
 
-  if (!model.headline) return null
+  // PAN-7434: the Overview Status section has a heading, so it never has nothing under it.
+  if (!model.headline && part !== 'next') return null
 
-  const nextLine = <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.next}</span>
+  const nextLine = <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.headline ? model.next : 'Checking where this issue stands.'}</span>
   if (part === 'next') return nextLine
 
   const heldForYou = issue?.state === 'merged' && !trackerClosed && issue.closeOut?.needsYou === true

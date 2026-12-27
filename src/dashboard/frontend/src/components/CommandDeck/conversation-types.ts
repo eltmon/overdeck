@@ -3,7 +3,7 @@
  * list, its rows and their mutations. ConversationList re-exports it for its
  * existing importers.
  */
-import type { ConversationChangeTotals, LinkedConversationFields, PullRequestLink } from '@overdeck/contracts';
+import type { ConversationChangeTotals, LinkedConversationFields, PullRequestLink, WorkedIssue } from '@overdeck/contracts';
 import type { ContextUsage } from '../chat/chat-types';
 
 /** PAN-4650 D-4650-3: the fields a linked row (owned by another machine) carries. */
@@ -23,6 +23,8 @@ export interface Conversation extends LinkedRowFields {
   status: 'active' | 'ended';
   cwd: string;
   issueId: string | null;
+  /** PAN-7562: the issues it worked on, newest evidence first. Absent when there is none, and from an older machine. */
+  workedIssues?: readonly WorkedIssue[];
   createdAt: string;
   endedAt: string | null;
   lastAttachedAt: string | null;
@@ -120,6 +122,8 @@ export interface Conversation extends LinkedRowFields {
   /** PAN-7006: the first message was delivered but no turn started (no transcript
    *  after the grace period); the text may sit unsent in the composer. */
   firstMessageUnsent?: boolean;
+  /** The error that ended the newest turn. PAN-7429: `signInRun` = Codex messages that wait since an expired sign-in, once a newer one exists. */
+  providerError?: { message: string; at: string; signInRun?: { messageCount: number | null; workMayHaveBegun: boolean } } | null;
   /** PAN-7135: something new since the operator last looked, or marked unread by hand. */
   unread?: boolean;
   /** PAN-7135: the operator chose **Mark as unread**; opening the conversation clears it. */

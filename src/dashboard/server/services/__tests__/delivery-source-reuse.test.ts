@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -96,6 +97,37 @@ describe('createMergeCommitReader', () => {
     const after = logs();
     expect(ids(await read(repo, 'main', T0))).toEqual(['PAN-3', 'PAN-2', 'PAN-1']);
     expect(logs()).toBe(2 * after);
+  });
+
+  it('keeps the history of the tip it asked for when the branch moves before the log', async () => {
+    let moved = false;
+    const movesBeforeLog: GitRunner = async (args, cwd, timeoutMs) => {
+      if (args[0] === 'log' && !moved) {
+        moved = true;
+        await commit('PAN-4: four', T0 + 3 * HOUR);
+      }
+      return counting(args, cwd, timeoutMs);
+    };
+    const read = createMergeCommitReader(movesBeforeLog);
+    expect(ids(await read(repo, 'main', T0))).toEqual(['PAN-3', 'PAN-2', 'PAN-1']);
+    await git(['reset', '-q', '--hard', 'HEAD~1']);
+    expect(ids(await read(repo, 'main', T0))).toEqual(['PAN-3', 'PAN-2', 'PAN-1']);
+  });
+
+  it('reads a shallow clone each time, and all merges after it is made whole', async () => {
+    const clone = join(repo, 'clone');
+    await git(['clone', '-q', '--depth', '1', pathToFileURL(repo).href, clone]);
+    const read = createMergeCommitReader(counting);
+    for (let round = 0; round < 2; round += 1) {
+      const before = logs();
+      expect(ids(await read(clone, 'main', T0))).toEqual(['PAN-3']);
+      expect(logs()).toBeGreaterThan(before);
+    }
+    await git(['-C', clone, 'fetch', '-q', '--unshallow']);
+    expect(ids(await read(clone, 'main', T0))).toEqual(['PAN-3', 'PAN-2', 'PAN-1']);
+    const after = logs();
+    expect(ids(await read(clone, 'main', T0))).toEqual(['PAN-3', 'PAN-2', 'PAN-1']);
+    expect(logs()).toBe(after);
   });
 
   it('fails like mergeCommitsSince for an unknown branch and a base that starts with a dash', async () => {

@@ -2,12 +2,13 @@
  * issueListFacts — the one source of the left Issues list's groups, filters,
  * counts and dots (PAN-7480 D-7), so that they cannot disagree. The words of an
  * agent row come from `sessionActivityWords` (PAN-7454); an issue works when one
- * of its sessions reads as live there.
+ * of its sessions reads as live there, or when a conversation builds it (PAN-7562).
  */
 
 import type { DerivedIssueState, SessionNode } from '@overdeck/contracts';
 import { useShallow } from 'zustand/react/shallow';
 import type { Issue } from '../types';
+import { useBuildingIssueIds } from './issueBuilders';
 import { mergedWords } from './mergedWords';
 import { derivedForIssue, getPipelineIssuePhase, issueNeedsYou, shipRowStatus } from './pipeline-state';
 import { issueByIdentifier } from './selectors/issueIndex';
@@ -42,6 +43,8 @@ export function issueListFacts(
   issue: Issue | undefined,
   toneOf: (session: SessionNode) => SessionActivityTone,
   nowMs: number,
+  /** A conversation works on it now. */
+  building = false,
 ): IssueListFacts {
   const sessions = feature.sessions ?? [];
   const merged = getPipelineIssuePhase(derived, issue) === 'ship' && shipRowStatus(derived, issue) !== 'ready-to-merge';
@@ -49,10 +52,10 @@ export function issueListFacts(
     || (merged && mergedWords(derived?.closeOut, nowMs).needsYou)
     || sessions.some((session) => session.awaitingInput === true);
   const forAPerson = needsYou || derived?.closeOut?.status === 'manual';
-  return facts(merged && !forAPerson ? 'merged' : 'open', needsYou, sessions.some((session) => toneOf(session) === 'live'));
+  return facts(merged && !forAPerson ? 'merged' : 'open', needsYou, (building && !merged) || sessions.some((session) => toneOf(session) === 'live'));
 }
 
-function factsOf(state: DashboardState, feature: IssueListRow): IssueListFacts {
+function factsOf(state: DashboardState, feature: IssueListRow, buildingIds: readonly string[]): IssueListFacts {
   const derived = derivedForIssue(state.derivedIssueStateByIssueId, { identifier: feature.issueId });
   const toneOf = (session: SessionNode) => sessionActivityWords(session, {
     // How an ended session ended decides between quiet and attention, never live.
@@ -60,10 +63,11 @@ function factsOf(state: DashboardState, feature: IssueListRow): IssueListFacts {
     prReviewState: derived?.pr?.reviewState,
     activity: state.agentRuntimeById[session.sessionId]?.activity,
   }).tone;
-  return issueListFacts(feature, derived, issueByIdentifier(state.issuesRaw, feature.issueId), toneOf, Date.now());
+  return issueListFacts(feature, derived, issueByIdentifier(state.issuesRaw, feature.issueId), toneOf, Date.now(), buildingIds.includes(feature.issueId.toUpperCase()));
 }
 
 /** The facts of `features`, in their order. */
 export function useIssueListFacts(features: readonly IssueListRow[]): IssueListFacts[] {
-  return useDashboardStore(useShallow((state) => features.map((feature) => factsOf(state, feature))));
+  const buildingIds = useBuildingIssueIds();
+  return useDashboardStore(useShallow((state) => features.map((feature) => factsOf(state, feature, buildingIds))));
 }

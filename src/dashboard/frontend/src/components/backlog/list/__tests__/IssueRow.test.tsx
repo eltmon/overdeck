@@ -77,6 +77,20 @@ describe('IssueRow', () => {
     expect(props.onOpen).not.toHaveBeenCalled();
   });
 
+  it('draws the conversation that builds the issue as a link that does not open the issue (PAN-7562)', () => {
+    const { props, row } = renderRow({
+      status: { tone: 'live', headline: 'Building', rest: ': Fix login', link: { text: 'Fix login', href: '/conv/41' } },
+    });
+    expect(row.querySelector('[data-cell="status"]')).toHaveTextContent('Building: Fix login');
+    expect(row).toHaveAccessibleName('PAN-42 Zone lock reader: Building: Fix login');
+    const link = screen.getByRole('link', { name: 'Fix login' });
+    expect(link).toHaveAttribute('href', '/conv/41');
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    fireEvent.keyDown(link, { key: 'Enter' });
+    expect(props.onOpen).not.toHaveBeenCalled();
+  });
+
   it('shows no action button without onAction', () => {
     renderRow({ onAction: undefined });
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();

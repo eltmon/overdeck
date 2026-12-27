@@ -1,0 +1,46 @@
+# PAN-7556: ripgrep from the Actions cache, or from its GitHub release with
+# retries, and checked by sha256 either way. To raise the version, change both
+# defaults together: the release publishes the hash as `<archive>.sha256`.
+name: Install ripgrep
+description: Install the pinned ripgrep to /usr/local/bin/rg (Linux x64)
+inputs:
+  version:
+    description: The ripgrep release
+    default: 15.1.0
+  sha256:
+    description: The sha256 of that release's x86_64-unknown-linux-musl archive
+    default: 1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/ci-tools
+        key: ripgrep-${{ inputs.version }}-${{ inputs.sha256 }}
+
+    # tests/unit/scripts/workflow-downloads.test.ts runs this script against a local server.
+    - shell: bash
+      env:
+        RG_NAME: ripgrep-${{ inputs.version }}-x86_64-unknown-linux-musl
+        RG_URL: https://github.com/BurntSushi/ripgrep/releases/download/${{ inputs.version }}/ripgrep-${{ inputs.version }}-x86_64-unknown-linux-musl.tar.gz
+        RG_SHA256: ${{ inputs.sha256 }}
+        RG_TARGET: /usr/local/bin
+        RG_RETRY_DELAY: '10'
+      run: |
+        archive="$HOME/.cache/ci-tools/$RG_NAME.tar.gz"
+        mkdir -p "$(dirname "$archive")"
+        if [ ! -f "$archive" ]; then
+          curl -fsSL --connect-timeout 15 --max-time 120 --retry 4 --retry-delay "$RG_RETRY_DELAY" --retry-all-errors -o "$archive.part" "$RG_URL"
+          mv "$archive.part" "$archive"
+        fi
+        if ! echo "$RG_SHA256  $archive" | sha256sum -c -; then
+          rm -f "$archive"
+          echo "SETUP_FAULT=checksum" >> "$GITHUB_ENV"
+          echo "::error title=Wrong checksum::$RG_NAME.tar.gz does not have the pinned sha256 $RG_SHA256"
+          exit 1
+        fi
+        tar -xzf "$archive" -C "$RUNNER_TEMP"
+        sudo=sudo
+        if [ -w "$RG_TARGET" ]; then sudo=; fi
+        $sudo install "$RUNNER_TEMP/$RG_NAME/rg" "$RG_TARGET/rg"
+        "$RG_TARGET/rg" --version

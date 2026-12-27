@@ -9,6 +9,7 @@ import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/Project
 import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
+import { useIssueBuilders } from '../../lib/issueBuilders'
 import { useDashboardStore } from '../../lib/store'
 import { openActivityFeed } from '../../lib/activityFeedRoute'
 import { workLink } from '../../lib/work/workRoute'
@@ -160,13 +161,14 @@ export function ProjectHome({
 
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId)
   const openIssueDrawer = useDashboardStore((s) => s.openIssue)
+  const { builders, loaded: buildersLoaded } = useIssueBuilders()
   const reviewEntries = useMemo(() => {
     const entries: BucketedFeature[] = (features ?? []).map((feature) => {
       const derived = derivedForFeature(derivedByIssueId, feature.issueId)
-      return { feature, derived, phase: bucketFeaturePhase(feature, derived) }
+      return { feature, derived, phase: bucketFeaturePhase(feature, derived), builder: builders[feature.issueId.toUpperCase()] }
     })
-    return groupPipelineEntries(entries, { agentsPending: agentDataPending }).find((group) => group.key === 'review')?.entries ?? []
-  }, [features, derivedByIssueId, agentDataPending])
+    return groupPipelineEntries(entries, { agentsPending: agentDataPending || !buildersLoaded }).find((group) => group.key === 'review')?.entries ?? []
+  }, [features, derivedByIssueId, agentDataPending, builders, buildersLoaded])
 
   const title = registered?.name ?? projectName
   // PAN-6397 D-11: the Pipeline card renders once features have loaded, even

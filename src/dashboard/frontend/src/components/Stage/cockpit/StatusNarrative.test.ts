@@ -7,6 +7,7 @@
  * lands in slices, so one merged slice is progress, never "Shipped".
  */
 import { describe, expect, it } from 'vitest'
+import { builderStanding, stalledStanding } from '../../CommandDeck/issueStanding'
 import { deriveNarrative, planCountsOf } from './StatusNarrative'
 import type { DerivedIssueState } from '../../../types'
 
@@ -45,6 +46,34 @@ describe('deriveNarrative while the state is not known (PAN-7425)', () => {
 
   it('still names planning for an issue that is known to have nothing', () => {
     expect(deriveNarrative({ ...base, issue: { issueId: 'PAN-1', state: 'backlog' } }).headline).toBe('Planning what to build')
+  })
+})
+
+describe('deriveNarrative names who builds the issue (PAN-7562)', () => {
+  const working: DerivedIssueState = { issueId: 'PAN-1', state: 'working' }
+  const base = { hasPlan: true, issue: working, ci: undefined, plan: { done: 3, total: 7 }, workRunning: false }
+  const builder = { name: 'Fix login', href: '/conv/41', hint: 'Fix login works on PAN-2 now.', onlyLinked: false }
+  const building = builderStanding({ ...builder, kind: 'building' })
+  const waiting = builderStanding({ ...builder, kind: 'waiting' })
+  const stalled = stalledStanding(Date.parse('2026-12-25T12:00:00Z'), Date.parse('2026-12-27T12:00:00Z'))
+
+  it.each([
+    ['building', building, 'Building: Fix login', 'Up next: the reviewer checks the finished work. Nothing needs you yet.'],
+    ['waiting', waiting, 'Waiting: Fix login', 'Fix login works on PAN-2 now.'],
+    ['stalled', stalled, 'Stalled: no agent since Dec 25', 'Start an agent or a conversation to go on.'],
+  ])('uses the words of the lanes when it is %s', (_name, standing, headline, next) => {
+    expect(deriveNarrative({ ...base, standing })).toEqual({ headline, next, needsYou: false })
+    expect(deriveNarrative({ ...base, standing, asked: true })).toMatchObject({ headline, needsYou: true, next: expect.stringMatching(/A question is waiting for you\.$/) })
+  })
+
+  it('keeps its texts for an agent of its own, failing checks, a review, an approval and a merge', () => {
+    const failing = { summary: { total: 3, passed: 2, failed: 1, running: 0, skipped: 0, pending: 0, cancelled: 0 } } as never
+    expect(deriveNarrative({ ...base, workRunning: true, standing: building }).headline).toBe('The crew is writing code — 3 of 7 tasks done')
+    expect(deriveNarrative({ ...base, ci: failing, standing: building }).headline).toBe('Automated checks are failing (2/3 passing)')
+    for (const state of ['in-review', 'changes-requested', 'ready', 'merged', 'closed'] as const) {
+      const issue = { ...working, state }
+      expect(deriveNarrative({ ...base, issue, standing: stalled })).toEqual(deriveNarrative({ ...base, issue }))
+    }
   })
 })
 

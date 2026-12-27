@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { IssueState, SessionNode } from '@overdeck/contracts';
+import { builderStanding, stalledStanding } from '../issueStanding';
 import { resolveFeatureStateBadge, type FeatureStateBadgeInput } from './featureStateBadge';
 
 function planningSession(presence: SessionNode['presence']): SessionNode {
@@ -41,6 +42,38 @@ describe('resolveFeatureStateBadge', () => {
     const operatorPush = { status: 'push' as const, at: '2026-12-23T00:00:00Z', fix: 'Ready, waiting for your push: 1 commit(s) on feature/pan-7 in /ws.', repos: [] };
     expect(resolveFeatureStateBadge({ storeState: 'working', operatorPush })).toEqual({
       key: 'awaiting-push', label: 'Waiting for your push', tone: 'human', title: operatorPush.fix,
+    });
+  });
+
+  describe('who builds the issue (PAN-7562)', () => {
+    const builder = { name: 'Fix login', href: '/conv/41', hint: 'Fix login waits for an answer.', onlyLinked: false };
+    const link = { text: 'Fix login', href: '/conv/41' };
+    const building = builderStanding({ ...builder, kind: 'building' });
+    const waiting = builderStanding({ ...builder, kind: 'waiting' });
+    const stalled = stalledStanding(Date.parse('2026-12-25T12:00:00Z'), Date.parse('2026-12-27T12:00:00Z'));
+
+    it.each([
+      ['building', building, 'Building: Fix login', 'machine', link],
+      ['waiting', waiting, 'Waiting: Fix login', 'rest', link],
+      ['stalled', stalled, 'Stalled: no agent since Dec 25', 'rest', undefined],
+    ] as const)('says it is %s in place of Unmerged commits', (key, standing, label, tone, named) => {
+      const badge = resolveFeatureStateBadge({ storeState: 'working', standing });
+      expect(badge).toMatchObject({ key, label, tone, title: standing.title });
+      expect(badge?.link).toEqual(named);
+    });
+
+    it('comes after what the pull request asks for and before an agent start that failed', () => {
+      const prOutsidePipeline = { fix: 'Request a review.' } as FeatureStateBadgeInput['prOutsidePipeline'];
+      expect(resolveFeatureStateBadge({ storeState: 'working', standing: building, prOutsidePipeline })?.key).toBe('pr-outside-pipeline');
+      expect(resolveFeatureStateBadge({ storeState: 'planned', standing: building, workStart: { status: 'not-started' } as FeatureStateBadgeInput['workStart'] })?.key).toBe('building');
+    });
+
+    it.each(['in-review', 'changes-requested', 'ready', 'merged', 'closed'] as const)('leaves the badge of an issue that is %s', (storeState) => {
+      expect(resolveFeatureStateBadge({ storeState, standing: stalled })?.label).toBe(EXPECTED_BY_STATE[storeState].label);
+    });
+
+    it('says Working for an agent of its own, which has no standing', () => {
+      expect(resolveFeatureStateBadge({ storeState: 'working', agentLive: true, standing: null })?.label).toBe('Working');
     });
   });
 

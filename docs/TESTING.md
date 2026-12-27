@@ -637,6 +637,8 @@ More ready signals (PAN-7031):
 
 After a send, assert the answer's status with its body as the message (`expect(res.status(), await res.text()).toBe(201)`), so a refusal names itself.
 
+For a swipe, send `Input.dispatchTouchEvent` over a CDP session (`touchStart`, `touchMove` steps, `touchEnd`) with `hasTouch` on. `Input.synthesizeScrollGesture` with `gestureSourceType: 'touch'` produces no scrolling in headless Chromium, so a test with it fails on a list that works (PAN-7430).
+
 `page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
 
 A fix adds no new `timeout:` value; removing one is fine.
@@ -796,8 +798,10 @@ not looked at its answers yet. It does so twice: at full speed, and slow, where 
 held for 500 ms and the live connection opens only after the large answers have arrived (PAN-7515).
 
 - **The end of the start** is a state, not a time: the page has subscribed to the page status, every
-  address that the start must ask was asked, and no API request is open. The page's timers of 5 s and
-  more run 20 times slower, so polls and fallbacks do not count.
+  address that the start must ask was asked, and no API request is open. The page's timers of 4 s and
+  more run 20 times slower, so polls and fallbacks do not count. The limit is 4 s because the pending-input
+  feed (`/api/conversations/pending-input`) polls every 4 s until the feeds are pushed (PAN-7564). A limit of
+  5 s let that poll through on a slow machine, and the test counted it as part of the start.
 - **It fails** when the same method, path and query is asked twice, when a path is asked more than once
   (`/api/page-status` and `/api/needs-you/feeds`: twice), when a route is asked whose answer a bundle
   carries, or `/api/costs/by-issue`, which the page does not show without a project, and when there are

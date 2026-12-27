@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-7407",
+  "created": "2026-12-27T12:01:59.795Z",
+  "updated": "2026-12-27T12:04:14.455Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "merge-reader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7407",
+      "claimedAt": "2026-12-27T12:01:59.795Z",
+      "doneAt": "2026-12-27T12:02:46.203Z"
+    },
+    "merge-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:02:46.203Z"
+    },
+    "merge-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:02:46.203Z"
+    },
+    "merge-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:02:46.203Z"
+    },
+    "merge-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:02:46.203Z"
+    },
+    "merge-reader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:02:46.203Z"
+    },
+    "cost-last-day": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7407",
+      "claimedAt": "2026-12-27T12:02:49.499Z",
+      "doneAt": "2026-12-27T12:03:27.884Z"
+    },
+    "cost-last-day.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:03:27.884Z"
+    },
+    "cost-last-day.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:03:27.884Z"
+    },
+    "cost-last-day.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:03:27.884Z"
+    },
+    "cost-last-day.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:03:27.884Z"
+    },
+    "cost-last-day.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:03:27.884Z"
+    },
+    "empty-pending": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7407",
+      "claimedAt": "2026-12-27T12:03:28.620Z",
+      "doneAt": "2026-12-27T12:04:14.454Z"
+    },
+    "empty-pending.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:04:14.454Z"
+    },
+    "empty-pending.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:04:14.454Z"
+    },
+    "empty-pending.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:04:14.454Z"
+    },
+    "empty-pending.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T12:04:14.454Z"
+    }
+  }
+}

@@ -9,7 +9,7 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { manyRows, threadRows, type ConversationPayload } from './fixtures/conversation-thread-rows.js';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
@@ -56,7 +56,7 @@ const conversations = (rows = threadRows()): ConversationPayload[] => [
   { ...rows[0]!, id: 9001, name: 'beta-one', title: 'Beta plans its first release', tmuxSession: 'conv-beta-one', cwd: '/workspaces/beta', projectKey: 'beta', parentConversationId: null, laneKey: null, pendingInputCount: 0, startedBy: 'operator' },
 ];
 
-interface Seed { local?: Record<string, string>; issues?: IssueSeed[]; rows?: ConversationPayload[]; workspaces?: unknown[]; usage?: boolean }
+interface Seed { local?: Record<string, string>; issues?: IssueSeed[]; rows?: ConversationPayload[]; workspaces?: unknown[]; usage?: Array<ReturnType<typeof usageProvider>> }
 
 let dashboard: IsolatedDashboard;
 test.setTimeout(120_000);
@@ -70,13 +70,13 @@ const WORKSPACE = {
   lastAccessedAt: NOW.getTime(), memberProjects: ['alpha', 'beta'], pipeline: { state: 'working', agentLive: true },
 };
 
-async function seed(page: Page, { local = {}, issues = ISSUES, rows = conversations(), workspaces = [WORKSPACE], usage = true }: Seed = {}): Promise<void> {
+async function seed(page: Page, { local = {}, issues = ISSUES, rows = conversations(), workspaces = [WORKSPACE], usage = [usageProvider('claude', 'Claude', 42), usageProvider('codex', 'Codex', 93)] }: Seed = {}): Promise<void> {
   const at = NOW.toISOString();
   const data = {
     sequence: 1, timestamp: at, agents: [], specialists: [], backendPanes: [],
     issues: issues.map(({ id, title, state }) => ({ id, identifier: id, title, labels: [], priority: 2, state: state === 'merged' ? 'in_review' : 'in_progress', status: 'In Progress', source: 'github', url: '', createdAt: at, updatedAt: at })),
     derivedIssueStates: issues.map(({ id, title: _title, sessions: _sessions, ...state }) => ({ issueId: id, ...state })),
-    ...(usage ? { planUsage: { generatedAt: at, refreshMinutes: 5, claudePolling: true, providers: [usageProvider('claude', 'Claude', 42), usageProvider('codex', 'Codex', 93)] } } : {}),
+    planUsage: { generatedAt: at, refreshMinutes: 5, claudePolling: true, providers: usage },
   };
   // Only what is missing: a reload in a test keeps what the page saved.
   await page.addInitScript((entries) => {
@@ -225,12 +225,41 @@ test.describe('the menu', () => {
     await expect(page.getByRole('dialog', { name: /shortcut/i })).toBeVisible();
   });
 
-  test('scrolls its top in a short window and keeps its bottom in view', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 420 });
-    await open(page);
-    for (const id of ['sidebar-machines', 'sidebar-bots', 'sidebar-settings-pinned', 'left-menu-help']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
-    expect(await page.getByTestId('left-menu-top').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-  });
+  const names = { 'overdeck.ui.leftMenuOpen': 'true' };
+  const detailed = {
+    ...names,
+    // The notices are dismissed: one would come up over the menu.
+    'overdeck.ui.planUsage': JSON.stringify({ mode: 'detailed', dismissedNotices: ['consent', 'new-providers'] }),
+  };
+  const sixProviders = ['Claude', 'Codex', 'Cursor', 'Copilot', 'Gemini', 'Kimi'].map((name, n) => usageProvider(name.toLowerCase(), name, 20 + n));
+  for (const { state, width = 1440, ...options } of [
+    { state: 'icons' },
+    { state: 'names', local: names },
+    { state: 'names with detailed usage of six providers', local: detailed, usage: sixProviders },
+    { state: 'lists folded', local: { 'overdeck.ui.leftColumnCollapsed': 'true' } },
+    { state: 'drawer with names', local: names, width: 800 },
+  ]) {
+    test(`scrolls its top in a short window and keeps its bottom in view (${state})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, '/command-deck/Alpha', options);
+      if (width < 900) await page.getByTestId('topbar-open-navigation').click();
+      const usage = options.usage && page.getByTestId('plan-usage-widget');
+      // The 35 % limit does not apply in a tall window: the rows have their own limit of 220 px.
+      if (usage) await expect.poll(async () => Math.abs(await heightOf(usage) - 253)).toBeLessThanOrEqual(2);
+      for (const height of [520, 420, 320]) {
+        await page.setViewportSize({ width, height });
+        for (const id of ['sidebar-machines', 'sidebar-bots', 'sidebar-settings-pinned', 'left-menu-help']) {
+          await expect(page.getByTestId(id), `${id} at ${height} px`).toBeInViewport({ ratio: 1 });
+        }
+        if (usage) expect(await usage.getByRole('button', { name: 'Usage', exact: true }).evaluate((el) => el.scrollHeight > el.clientHeight), `the rows at ${height} px`).toBe(true);
+        if (height !== 420) continue;
+        const top = page.getByTestId('left-menu-top');
+        expect(await top.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+        await top.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        await expect(top.getByRole('button').last()).toBeInViewport();
+      }
+    });
+  }
 });
 
 test.describe('widths', () => {
@@ -614,6 +643,102 @@ test('an animated scroll of the list ends at its last row too', async ({ page })
   await expect.poll(() => distanceAtRest(scroller)).toBeLessThan(2);
   expect(await events.evaluate((seen) => seen.count)).toBeGreaterThan(5);
   await expect(rows.last()).toBeInViewport();
+});
+
+test.describe('touch', () => {
+  /** A finger along the middle of `pane`, from a conversation row. `Input.synthesizeScrollGesture` moves nothing with a touch source. */
+  async function swipe(cdp: CDPSession, pane: Locator, direction: 'up' | 'down'): Promise<void> {
+    const box = (await pane.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const [near, to] = (direction === 'up' ? [0.85, 0.15] : [0.15, 0.85]).map((part) => box.y + box.height * part) as [number, number];
+    // The middle of the nearest row: a heading or a gap between rows can lie at `near`.
+    const from = await pane.evaluate((el, y) => [...el.querySelectorAll('[data-conversation-name]')]
+      .map((row) => row.getBoundingClientRect())
+      .map((row) => row.top + row.height / 2)
+      .reduce((best, middle) => Math.abs(middle - y) < Math.abs(best - y) ? middle : best), near);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] });
+    for (let step = 1; step <= 20; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + (to - from) * step / 20 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+
+  for (const { place, device } of [
+    { place: 'beside the page', device: { hasTouch: true } },
+    { place: 'in the drawer', device: { hasTouch: true, isMobile: true, viewport: { width: 800, height: 1000 } } },
+  ]) {
+    test.describe(place, () => {
+      test.use(device);
+      test(`a swipe scrolls the conversations to the last row and back, and opens none (${place})`, async ({ page }) => {
+        await open(page, '/command-deck/Alpha', { rows: conversations(manyRows(60)) });
+        if (place === 'in the drawer') await page.getByTestId('topbar-open-navigation').click();
+        const scroller = page.getByTestId('left-column-conversations');
+        const rows = page.locator('[data-component="conversation-list-rows"] [data-index]');
+        await expect(rows.first()).toBeVisible();
+        const url = page.url();
+        const opened = await page.evaluateHandle(() => {
+          const seen: string[] = [];
+          for (const type of ['click', 'dragstart']) document.addEventListener(type, () => seen.push(type), true);
+          return seen;
+        });
+        const cdp = await page.context().newCDPSession(page);
+
+        await swipe(cdp, scroller, 'up');
+        // Before `distanceAtRest`, which waits until the test's limit on a list that does not move.
+        await expect.poll(() => placeOf(page, 'left-column-conversations')).toBeGreaterThan(200);
+        for (let swipes = 1; swipes < 4 && await distanceAtRest(scroller) >= 2; swipes++) await swipe(cdp, scroller, 'up');
+        expect(await distanceAtRest(scroller)).toBeLessThan(2);
+        await expect(rows.last()).toBeInViewport();
+
+        const end = await placeOf(page, 'left-column-conversations');
+        await swipe(cdp, scroller, 'down');
+        await expect.poll(() => placeOf(page, 'left-column-conversations')).toBeLessThan(end - 200);
+        expect(await opened.jsonValue()).toEqual([]);
+        expect(page.url()).toBe(url);
+      });
+    });
+  }
+});
+
+test('Page Down and Page Up go through the conversations page by page', async ({ page }) => {
+  await open(page, '/command-deck/Alpha', { rows: conversations(manyRows(60)) });
+  const scroller = page.getByTestId('left-column-conversations');
+  const focusedRow = page.locator('[role="treeitem"]:focus');
+  /** The list indexes of the focused row and of the first and last conversations in view. */
+  const view = () => scroller.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const indexOf = (row: Element | null) => Number(row?.closest('[data-index]')?.getAttribute('data-index') ?? -1);
+    const seen = [...el.querySelectorAll('[data-conversation-name]')]
+      .filter((row) => { const own = row.getBoundingClientRect(); return own.bottom > box.top + 1 && own.top < box.bottom - 1; })
+      .map(indexOf);
+    return { focused: indexOf(document.activeElement), first: Math.min(...seen), last: Math.max(...seen) };
+  });
+  /** Presses `key` and waits until the focus has moved `direction` to a row that is whole in view. */
+  const press = async (key: string, direction: 1 | -1) => {
+    const before = await view();
+    await page.keyboard.press(key);
+    await expect.poll(async () => ((await view()).focused - before.focused) * direction, key).toBeGreaterThan(0);
+    await expect(focusedRow).toBeInViewport({ ratio: 0.98 });
+    return { before, after: await view() };
+  };
+  const pressUntil = async (key: string, direction: 1 | -1, end: number) => {
+    for (let presses = 0; (await view()).focused !== end; presses++) {
+      expect(presses, `${key} does not reach row ${end}`).toBeLessThan(30);
+      const { before, after } = await press(key, direction);
+      // The press skips no row.
+      if (direction === 1) expect(after.first).toBeLessThanOrEqual(before.last + 1);
+      else expect(after.last).toBeGreaterThanOrEqual(before.first - 1);
+    }
+  };
+
+  await scroller.getByRole('treeitem').first().focus();
+  const first = (await view()).focused;
+  for (let presses = 0; presses < 20; presses++) await press('ArrowDown', 1);
+  await press('End', 1);
+  const last = (await view()).focused;
+  await press('Home', -1);
+  expect((await view()).focused).toBe(first);
+
+  await pressUntil('PageDown', 1, last);
+  await pressUntil('PageUp', -1, first);
 });
 
 test('300 conversations and 100 issues: few rows are mounted, and a tab switch mounts none', async ({ page }) => {

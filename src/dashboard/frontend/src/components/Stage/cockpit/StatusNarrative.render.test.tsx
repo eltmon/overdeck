@@ -69,6 +69,22 @@ describe('StatusNarrative parts', () => {
     expect(screen.getByTestId('status-narrative-next')).toHaveTextContent('A question is waiting for you.');
   });
 
+  it('shows the headline for an issue id typed in lower case (PAN-7434)', () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'ready' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderNarrative({ issueId: 'pan-1', workRunning: false });
+    expect(screen.getByTestId('status-narrative')).toHaveTextContent('Ready to ship');
+  });
+
+  it('part="next" says that it is checking while the state is unknown (PAN-7434)', () => {
+    renderNarrative({ part: 'next', workRunning: false });
+    expect(screen.getByTestId('status-narrative-next')).toHaveTextContent('Checking where this issue stands.');
+  });
+
+  it('shows nothing in the header while the state is unknown', () => {
+    const { container } = renderNarrative({ workRunning: false, showNext: true });
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('showNext still renders the headline and the next sentence', () => {
     renderNarrative({ showNext: true });
     expect(screen.getByTestId('status-narrative')).toBeInTheDocument();

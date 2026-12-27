@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { bucketFeaturePhase, ProjectOverview } from '../ProjectOverview';
 import type { PipelineIssuePhase } from '../../../lib/pipeline-state';
 import { useDashboardStore } from '../../../lib/store';
+import type { Conversation } from '../conversation-types';
 import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../../types';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
@@ -30,12 +31,17 @@ vi.mock('../../backlog/BacklogRowContextMenu', async () => {
 });
 
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
+/** The page's conversation list; null while it has not answered, until `answerConversations`. */
+let conversations: Array<Partial<Conversation>> | null = [];
+let answerConversations: () => void = () => {};
 
 // ProjectOverview now fetches recent spend via react-query (PAN-1597), so every
 // render must sit under a QueryClientProvider. Shadow render() with a wrapper so
 // existing call sites (and their rerender()) work unchanged.
 function render(ui: Parameters<typeof rtlRender>[0]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // PAN-7562: until the conversation list has answered, no row reads Stalled.
+  if (conversations) client.setQueryData(['conversations'], conversations);
   return {
     ...rtlRender(ui, {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
@@ -147,6 +153,9 @@ describe('ProjectOverview', () => {
       edges: [],
     });
     fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/conversations') {
+        return conversations ? Response.json(conversations) : new Promise<Response>((resolve) => { answerConversations = () => resolve(Response.json([])); });
+      }
       if (method === 'GET' && url === '/api/projects/feedback-enabled') {
         return Response.json({ projects: feedbackProjects });
       }
@@ -279,6 +288,40 @@ describe('ProjectOverview', () => {
     expect(lane).toHaveTextContent('PAN-2');
     expect(rowFor('PAN-2')).toHaveAttribute('data-lane', 'stalled');
     expect(screen.getByRole('region', { name: 'Building lane' })).not.toHaveTextContent('PAN-2');
+  });
+
+  describe('the conversation that builds an issue (PAN-7562)', () => {
+    afterEach(() => { conversations = []; });
+    const old = { taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: '2020-01-01T00:00:00Z' } };
+    const show = () => {
+      const onOpenIssue = vi.fn();
+      useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-2': derived({ issueId: 'PAN-2', state: 'working' }) } });
+      render(<ProjectOverview projectName="overdeck" features={[makeFeature({ issueId: 'PAN-2', ...old })]} issueCosts={{}} onOpenIssue={onOpenIssue} issuePrefixes={['PAN']} />);
+      return onOpenIssue;
+    };
+
+    it('is named in the Building lane, with a link that does not open the issue', () => {
+      conversations = [{ id: 41, name: '20261224-41cb', title: 'Fix login', status: 'active', sessionAlive: true, isWorking: true, issueId: 'PAN-9',
+        workedIssues: [{ issueId: 'PAN-2', at: '2026-12-27T08:00:00.000Z', by: 'commits' }] }];
+      const onOpenIssue = show();
+      expect(rowFor('PAN-2')).toHaveAttribute('data-lane', 'building');
+      expect(rowFor('PAN-2')).toHaveTextContent('Building: Fix login');
+      expect(rowFor('PAN-2')).toHaveAttribute('title', 'Fix login is building it.');
+      const link = within(rowFor('PAN-2')).getByRole('link', { name: 'Fix login' });
+      expect(link).toHaveAttribute('href', '/conv/41');
+      link.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(link);
+      expect(onOpenIssue).not.toHaveBeenCalled();
+    });
+
+    it('leaves no row Stalled until the conversation list has answered', async () => {
+      conversations = null;
+      show();
+      expect(rowFor('PAN-2')).toHaveAttribute('data-lane', 'building');
+      expect(screen.getByRole('region', { name: 'Pipeline' }).textContent).not.toMatch(/stalled|no agent/i);
+      answerConversations();
+      await waitFor(() => expect(rowFor('PAN-2')).toHaveAttribute('data-lane', 'stalled'));
+    });
   });
 
   it('parent-row-words.ac5: counts a quiet epic in the title and renders a pipeline-row for it', () => {

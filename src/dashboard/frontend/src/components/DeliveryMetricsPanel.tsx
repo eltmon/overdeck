@@ -31,7 +31,7 @@ import {
   type DeliveryWindowDays,
 } from '@overdeck/contracts';
 
-import { DeliverySteps, openIssue } from './delivery-steps';
+import { DeliverySteps, PendingMeasurements, openIssue } from './delivery-steps';
 import { fetchRegisteredProjects } from './CommandDeck/UnknownProjectState';
 import { Money } from './shared/Money';
 import {
@@ -342,6 +342,7 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
   const buildingCount = results.filter((result) => !result.isError && result.data?.status === 'building').length;
   const updating = results.some((result) => !result.isError && result.data?.status === 'ready' && result.data.refreshing);
   const stale = results.some((result) => result.data?.status === 'ready' && (result.isError || result.data.refreshFailed));
+  const timelinesPending = ready.reduce((sum, response) => sum + (response.timelinesPending ?? 0), 0);
   const unavailableCount = results.filter((result) => result.data?.status === 'unavailable').length;
   // Every project failed (or the registry did): nothing to show. Some failed: show the rest and say so.
   const failed = registryError || (results.length > 0 && failedCount === results.length);
@@ -412,6 +413,7 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
         <p data-testid="delivery-metrics-empty" className="text-muted-foreground">
           {`No delivery activity in the last ${days} days${left ? ` in the projects read (${left})` : ''}.`}
         </p>
+        <PendingMeasurements count={timelinesPending} />
       </>
     );
   } else {
@@ -419,7 +421,6 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
     const captureStarts = ready.map((response) => response.captureStartedAt).filter((at): at is number => at !== null);
     const unavailableSources = [...new Set(ready.flatMap((response) => response.unavailableSources))];
     const sourceNames = { merges: 'merge history', tracker: 'tracker', release: 'release records' } as const;
-    const timelinesPending = ready.reduce((sum, response) => sum + (response.timelinesPending ?? 0), 0);
     const coverage = [
       buildingCount > 0 ? countOf(buildingCount, 'project is still being worked out', 'projects are still being worked out') : null,
       failedCount > 0 ? `${failedCount} ${failedCount === 1 ? 'project' : 'projects'} could not be read` : null,

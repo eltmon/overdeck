@@ -11,6 +11,7 @@ import {
   isEvictionSpentError,
 } from '../docker-bridge-pool.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
+import { withGitHubEvent } from '../github-quota/event.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
 import type { Role } from './role.js';
 
@@ -260,7 +261,8 @@ export async function assertWorkspaceStackHealthyForSpawn(
   // restarted to repair known-broken code. Rebuilding its container stack would
   // compile the same broken branch and can only delay that repair, so work from
   // the host instead. PAN-3917: the verdict is the PR's, not a stored row.
-  if (role === 'work' && (await getPrFacts(normalizedIssue)).changesRequested) {
+  const verdict = () => withGitHubEvent('review-remarks', normalizedIssue, () => getPrFacts(normalizedIssue));
+  if (role === 'work' && (await verdict()).changesRequested) {
     fallbackToHost('the pull request has changes requested; rework must repair the branch before its stack can build');
     await clearFinalFailure(normalizedIssue, 'work agent start goes ahead on the host to repair the branch');
     return;

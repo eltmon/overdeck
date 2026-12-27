@@ -32,6 +32,7 @@ import { canBeUnread, listReadMarks, newestAfter, READ_FIELDS, transcriptNewsAt,
 import { transcriptEndsOnUsageLimit } from './conversation-usage-limit.js';
 import { EMPTY_SCHEDULE_SUMMARY, listScheduleSummariesForConversations } from './conversation-schedules.js';
 import { EMPTY_CONVERSATION_TRIAGE, listConversationTriage } from './conversation-triage-store.js';
+import { readWorkedIssues, type WorkedIssuesByConversation } from './worked-issues.js';
 import { loadVaultContinuityLookup, vaultContinuityFor, type ConversationContinuityInput } from './conversation-vault-continuity.js';
 import {
   listConversations,
@@ -282,8 +283,12 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
   const readMarks = listReadMarks(conversations.map((conv) => conv.name));
   // PAN-4657: one query for the whole page's schedule summaries, never one per row.
   const schedules = listScheduleSummariesForConversations(conversations.map((conv) => conv.name));
-  // PAN-5005: lane fields over local and remote lanes of the page's runs.
-  const lanes = await laneFieldsByRun(conversations.filter((conv) => conv.laneKey && conv.gauntletRun).map((conv) => conv.gauntletRun as string));
+  const [lanes, workedIssues] = await Promise.all([
+    // PAN-5005: lane fields over local and remote lanes of the page's runs.
+    laneFieldsByRun(conversations.filter((conv) => conv.laneKey && conv.gauntletRun).map((conv) => conv.gauntletRun as string)),
+    // PAN-7562: one read for the whole page. The list never fails for it.
+    readWorkedIssues(conversations, pullRequestLinks).catch((): WorkedIssuesByConversation => new Map()),
+  ]);
   // PAN-5633: one stat of ~/.codex/auth.json per page, only when a Codex row needs it.
   let nativeAuthMtimeP: Promise<number | null> | undefined;
   const nativeAuthMtime = () => (nativeAuthMtimeP ??= stat(getNativeCodexAuthPath()).then((s) => s.mtimeMs, () => null));
@@ -443,6 +448,7 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
         ...(triage.get(row.name) ?? EMPTY_CONVERSATION_TRIAGE),
         ...(schedules.get(row.name) ?? EMPTY_SCHEDULE_SUMMARY),
         ...(row.laneKey ? lanes.get(row.name) ?? {} : {}),
+        ...(workedIssues.has(row.name) ? { workedIssues: workedIssues.get(row.name) } : {}),
         providerError,
       };
     }),

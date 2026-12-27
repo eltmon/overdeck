@@ -1,0 +1,220 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T10:46:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7565: CI: a checkout that hangs is still stopped only after 6 minutes, because git's 60-second limit does not act",
+    "updated": "2026-12-27T10:52:09.035Z"
+  },
+  "plan": {
+    "id": "pan-7565",
+    "title": "CI: a checkout that hangs is still stopped only after 6 minutes, because git's 60-second limit does not act",
+    "status": "running",
+    "uid": "2a1dde1d-573b-4390-887a-c5a741163ba6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T10:46:29Z",
+    "updated": "2026-12-27T10:52:09.035Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7565",
+        "label": "PAN-7565",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "checkout",
+      "network"
+    ],
+    "narratives": {
+      "Problem": "A checkout that hangs or crawls holds a CI job for 6 minutes, because git's low-speed limit of 1000 bytes per second is far below any speed at which the checkout can finish, and a stall in windows-smoke reaches the work agent as a normal failure.",
+      "Proposal": "Raise the limit to 1 MB per second, so that git ends such a transfer after 60 s and the action tries again, and give the five jobs of windows-smoke.yml the step 'setup failed: network'.",
+      "NonGoals": "- No second checkout step, and no other value for timeout-minutes (6) or GIT_HTTP_LOW_SPEED_TIME (60), except 120 s for the jobs with the full history when their checkout reports 'Operation too slow' on the pull request.\n- No claim that the cause of the two hung jobs is proven; the logs cannot show it.\n- No change in src/: the CI failure relay stays as it is.\n- No smaller checkout (sparse checkout, blob filter, large media out of the repository) and no smaller fetch-depth.\n- No git tracing in the checkout steps.\n- No setup line in workflows that run only on main, on tags, on a schedule or by hand.\n- No .bun-version in the paths of windows-smoke.yml."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The limit is 1000000 bytes per second, one value for shallow and full-history checkouts.",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "No protection for a silent TLS handshake besides the 6 minutes and the rerun.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The setup line is required for every workflow that runs on the head of a pull request, not only for those with a pull_request trigger.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Install Claude Code counts as setup, and Vampire/setup-wsl does not.",
+        "rationale": "PRD D-5 and D-6"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One mechanical value in 11 workflow files; about 120 changed lines in all.",
+      "canonicalFilename": "2026-12-27-PAN-7565-ci-a-checkout-that-hangs-is-still-stopped-only-after-6-minutes-because-git-s-60-second-limit-does-not-act.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "checkout-speed-limit",
+        "title": "Git ends a checkout that stays under 1 MB per second for 60 s",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T10:46:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7565",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/build-workspace-image.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/ci-time-budget.yml",
+            ".github/workflows/computer-use-macos.yml",
+            ".github/workflows/computer-use-windows.yml",
+            ".github/workflows/desktop-build.yml",
+            ".github/workflows/no-planning-on-main.yml",
+            ".github/workflows/okf-vendor-pin.yml",
+            ".github/workflows/pages.yml",
+            ".github/workflows/release.yml",
+            ".github/workflows/windows-smoke.yml",
+            "tests/unit/scripts/workflow-downloads.test.ts",
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-downloads.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "workflow-downloads.test.ts passes, with the new case for the old limit",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7565.md: raise GIT_HTTP_LOW_SPEED_LIMIT to 1000000 on all 14 checkout steps, in the test that holds the values, and in docs/BUILD.md."
+        },
+        "items": [
+          {
+            "id": "checkout-speed-limit.ac1",
+            "title": "Every actions/checkout step in .github/workflows sets GIT_HTTP_LOW_SPEED_LIMIT to 1000000, GIT_HTTP_LOW_SPEED_TIME to 60 and timeout-minutes to 6, and no workflow contains the old limit 1000. Only the jobs with the full history (lint-group in ci.yml, classify and release in release.yml) may use 120 for the time, and only when their checkout reported 'Operation too slow' on the pull request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkout-speed-limit.ac2",
+            "title": "Given a checkout step with GIT_HTTP_LOW_SPEED_LIMIT 1000, when checkoutOffenses reads it, then it returns an offense that names the file, the job and the value 1000000.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkout-speed-limit.ac3",
+            "title": "docs/BUILD.md, part Checkouts, shows the limit 1000000 and says why: the pack size (391 MB on 2026-12-27) divided by the 6 minutes of the step, the slowest healthy checkout, when to raise the value, and the command that prints the pack size.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkout-speed-limit.ac4",
+            "title": "docs/BUILD.md shows that git's speed limit does not cover a TLS handshake without an answer, and that curl ends it after 300 s, when git exits with 'SSL connection timeout'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkout-speed-limit.ac5",
+            "title": "The message of the commit that removes the temporary workflow checkout-limit-probe.yml shows what git did on ubuntu-latest and windows-2022 with a limit that no transfer reaches: 'Operation too slow' and the action's further tries, or the fallback with git config that then produces this error. The pull request does not contain the file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-smoke-setup-line",
+        "title": "The jobs of windows-smoke.yml say that their setup failed at the network",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T10:46:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7565",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/windows-smoke.yml",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-downloads.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "ci-workflow.test.ts passes and lists windows-smoke.yml among the checked workflows",
+            "workflow-downloads.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7565.md: add the step to the five jobs at the places in the table, and let the test cover every workflow that runs on the head of a pull request."
+        },
+        "items": [
+          {
+            "id": "windows-smoke-setup-line.ac1",
+            "title": "Given a setup step of any of the five jobs in windows-smoke.yml fails, the job emits the error line of one step named 'setup failed: network', with the same if and run as in computer-use-windows.yml. That step stands in pack directly behind Install dependencies, in fixture and summary directly behind download-artifact, and in windows and wsl directly behind the second download-artifact (in wsl before Vampire/setup-wsl).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-smoke-setup-line.ac2",
+            "title": "ci-workflow.test.ts returns an offense when one of these five jobs lacks the step, or has a step before it that is not setup.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-smoke-setup-line.ac3",
+            "title": "Given a workflow whose push trigger names no branches and no tags, when the test selects the workflows to check, then it includes the workflow; it rejects one with only branches: [main], only tags, or only workflow_dispatch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-smoke-setup-line.ac4",
+            "title": "docs/BUILD.md, part The setup line, says that the rule applies to every workflow that runs on the head of a pull request, and names windows-smoke.yml as one without a pull_request trigger.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "checkout-speed-limit",
+        "to": "windows-smoke-setup-line",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

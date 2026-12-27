@@ -23,7 +23,7 @@ beforeEach(() => {
   execFileAsync.mockReset().mockImplementation(async (_file, args) => {
     const probe = args[0] === '--version';
     if (hang === (probe ? 'probe' : 'listing')) return new Promise(() => {});
-    return { stdout: probe ? 'git version 2.45.0' : `${SHA} feature/pan-1 2 0\n`, stderr: '' };
+    return { stdout: probe ? 'git version 2.45.0' : `${SHA} feature/pan-1 2 0 1798000000\n`, stderr: '' };
   });
 });
 afterEach(() => {

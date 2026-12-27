@@ -32,7 +32,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
 
       - uses: actions/setup-node@v4
         with:
@@ -40,10 +45,15 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: node scripts/ci/install-deps.mjs bun
+
+      - &setup-failed
+        name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
 
       - name: Build
         run: bun run build
@@ -70,7 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - uses: actions/setup-node@v4
         with:
@@ -80,6 +90,8 @@ jobs:
         with:
           name: subject
           path: ${{ runner.temp }}/subject
+
+      - *setup-failed
 
       - name: Build the fixture
         run: SUBJECT_TGZ="$(ls "$RUNNER_TEMP"/subject/*.tgz)" bash scripts/windows-smoke/make-fixture.sh "$RUNNER_TEMP/fx"
@@ -103,7 +115,7 @@ jobs:
       matrix:
         shell: [pwsh, gitbash, pwsh-autocrlf-false]
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - uses: actions/setup-node@v4
         with:
@@ -121,6 +133,8 @@ jobs:
         with:
           name: fixture
           path: ${{ runner.temp }}/fixture
+
+      - *setup-failed
 
       - name: Probe (pwsh)
         if: matrix.shell == 'pwsh'
@@ -163,7 +177,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - uses: actions/download-artifact@v4
         with:
@@ -174,6 +188,8 @@ jobs:
         with:
           name: fixture
           path: ${{ runner.temp }}/fixture
+
+      - *setup-failed
 
       - name: Set up WSL2
         id: wsl2
@@ -228,9 +244,9 @@ jobs:
     needs: [windows, wsl]
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - uses: actions/setup-node@v4
         with:
@@ -242,6 +258,8 @@ jobs:
           pattern: results-*
           path: results
           merge-multiple: true
+
+      - *setup-failed
 
       - name: Summarize
         run: |

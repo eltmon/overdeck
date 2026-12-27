@@ -8,8 +8,13 @@
  *
  * Healing rule: an auth failure older than the last write of
  * `~/.codex/auth.json` is recovered — someone signed in again after it, and the
- * running app-server re-reads the shared store, so a new message resumes.
+ * running app-server re-reads the shared store. Overdeck then continues the
+ * waiting messages (PAN-7429); a row that still waits carries `signInRun`, and
+ * the conversation shows a Continue button.
  */
+import { stat } from 'node:fs/promises';
+
+import { readCodexSignInRun, type CodexSignInRun } from '../conversations/codex-sign-in-run.js';
 import {
   readCodexLastTurn,
   type CodexRolloutRateLimits,
@@ -25,7 +30,7 @@ function operatorMessage(failure: CodexTurnFailure, authRecovered: boolean): str
   switch (failure.kind) {
     case 'auth':
       return authRecovered
-        ? `Codex sign-in is fixed. Send a message to resume. Last error: ${failure.message}`
+        ? 'Codex sign-in works again. Open the conversation and press Continue.'
         : `Codex sign-in failed. Re-authenticate from the Codex banner. Last error: ${failure.message}`;
     case 'context-window':
       return `The context window is full and compaction failed. Hand this conversation off to a new one. Last error: ${failure.message}`;
@@ -90,6 +95,20 @@ export function codexProviderErrorFromFailure(
   };
 }
 
+const SIGN_IN_RUN_CACHE_MAX = 64;
+const signInRunCache = new Map<string, { size: number; mtimeMs: number; run: CodexSignInRun | null }>();
+
+/** The failed run, cached while the rollout stays as it is: a waiting row can stay for days, and the read goes up to 4 MiB. */
+async function cachedSignInRun(rolloutPath: string): Promise<CodexSignInRun | null> {
+  const { size, mtimeMs } = await stat(rolloutPath);
+  const cached = signInRunCache.get(rolloutPath);
+  const run = cached && cached.size === size && cached.mtimeMs === mtimeMs ? cached.run : await readCodexSignInRun(rolloutPath);
+  signInRunCache.delete(rolloutPath); // delete-then-set: the key moves to the most-recent end
+  signInRunCache.set(rolloutPath, { size, mtimeMs, run });
+  if (signInRunCache.size > SIGN_IN_RUN_CACHE_MAX) signInRunCache.delete(signInRunCache.keys().next().value!);
+  return run;
+}
+
 /** The rollout's newest turn as a providerError; null when it did not fail or cannot be read. */
 export async function readCodexConversationProviderError(
   rolloutPath: string,
@@ -97,7 +116,10 @@ export async function readCodexConversationProviderError(
 ): Promise<ConversationProviderError | null> {
   try {
     const { failure, rateLimits } = await readCodexLastTurn(rolloutPath);
-    return failure ? codexProviderErrorFromFailure(failure, nativeAuthMtimeMs, rateLimits ?? null) : null;
+    if (!failure) return null;
+    const error = codexProviderErrorFromFailure(failure, nativeAuthMtimeMs, rateLimits ?? null);
+    const run = error.authRecovered ? await cachedSignInRun(rolloutPath) : null;
+    return run ? { ...error, signInRun: { messageCount: run.messageCount, workMayHaveBegun: run.workMayHaveBegun } } : error;
   } catch {
     return null;
   }

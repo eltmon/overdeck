@@ -442,7 +442,8 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     const finds = (held.finds ??= new Map());
     const pending = new Set(keys);
     try {
-      const own = (source: TicketWorkSource) => Number(ownProjects.has(source.projectKey));
+      const own = (source: TicketWorkSource) =>
+        Number([source.projectKey, ...(source.sharedProjectKeys ?? [])].some((key) => ownProjects.has(key)));
       const sources = [...await deps.buildSources()].sort((a, b) => own(b) - own(a));
       search.sources = sources.length;
       const current = new Set(sources.map(sourceId));

@@ -1111,7 +1111,9 @@ door that does not exist; a real record read door would be a separate change.
   holds PR links keyed by host/repository/number with a `source`, a `dismissed_at`
   tombstone, and a `snapshot_json`. The pull-request sync sweep
   (`services/pull-request-sync-service.ts`, primary dashboard only, boot +30 s then
-  every 60 s) reads each GitHub project's combined PR listing once per sweep
+  every 60 s; a folder's project is kept until projects.yaml changes, and a folder that is
+  gone is not read for a branch, `pr-sync-folders.ts`, PAN-7548) reads each GitHub project's
+  combined PR listing once per sweep
   (`readRepoPullRequests` — PAN-5042: the open plus the closed read; for a polyrepo
   project, the listings of its GitHub member repos, never its wrapper root, PAN-5791),
   links every PR
@@ -1703,7 +1705,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **Older pages.** Only a page that subscribes with `needsYou: true` gets the event. A page cannot decode an event type that it does not know, so for a tab left open across an update, or an older phone app, each change would end its event stream.
   - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: four feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
   - **Page.** `NeedsYouSync` (`components/NeedsYouSync.tsx`, mounted in `main.tsx` and, for the phone app, in `apps/mobile/src/shell/MachineView.tsx`) reads the route when the stream goes live, on each event, when the tab is shown, and every 60 s in a visible tab, in case an event was lost. It writes each answer into the feed's own query key.
-  - **Readers.** A query on one of these keys takes its polling options from `useNeedsYouPolling()` (`lib/needsYouPush.ts`), never a fixed `refetchInterval`: one fixed interval brings the poll back for everyone. The feeds poll their own routes every 5 s, as before, while the stream is down, after a failed read, and against an older server without the route. Two readers still poll while they need more than changes: the open restart dialog (live free memory) and `useHeldMessageRelease` while a message is held.
+  - **Readers.** A query on one of these keys takes its polling options from `useNeedsYouPolling()` (`lib/needsYouPush.ts`), never a fixed `refetchInterval`: one fixed interval brings the poll back for everyone. While the stream is down, after a failed read, and against an older server without the route, a page reads `conversations/pending-input` every 4 s and the other feed routes every 5 s, as before. Two readers still poll while they need more than changes: the open restart dialog (live free memory) and `useHeldMessageRelease` while a message is held.
   - **A new feed** needs a source in `needs-you-state.ts`, a row in `NEEDS_YOU_FEEDS` (`lib/watchedFeedKeys.ts`), its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
 - **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
   - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects`, its text begins with "2 questions", and it counts as two: every number is `countNeedsYou()` of the list, what has to be answered, never the number of entries. The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
@@ -2713,8 +2715,34 @@ as a `task_complete` that carries `error`, with the structured code in `codex_er
 - **Healing rule.** `activeCodexAuthFailures` (`src/lib/codex-auth.ts`) keeps only failures at or
   after the mtime of `~/.codex/auth.json`. A `codex login` rewrites that file, and every managed
   `CODEX_HOME` symlinks to it, so one login heals every session. No restart is needed: a running
-  app-server re-reads the shared file on its next turn. Send a message to resume each affected
-  conversation; Overdeck does not retry turns automatically.
+  app-server re-reads the shared file on its next turn.
+- **Continue after a sign-in (PAN-7429).** The messages of the failed turns are already in the Codex
+  thread, so Overdeck sends none of them again. `startSignInResumeWatch`
+  (`src/lib/overdeck/conversation-sign-in-resume.ts`, primary dashboard only) reads the mtime of
+  `auth.json` every 5 s, because `codex login` can run in any terminal. On a new write that holds a
+  valid sign-in it wakes the `codexAuth` page status and goes through the active Codex conversations.
+  `readCodexSignInRun` (`src/lib/conversations/codex-sign-in-run.ts`) reads the unbroken series of
+  newest turns that failed on the sign-in. For each such run the watch asks the conversation's
+  app-server host for the op `continue-after-sign-in`, which sends one `turn/start` with `input: []`
+  and `turnTrigger: "overdeck_sign_in_resume"`. Codex then answers every waiting message in one turn.
+- **When the watch does not continue.** It leaves a run alone when work may have begun, or when it
+  failed more than 24 hours ago. "No work" is an allowlist of record types: an unknown record, or a
+  turn that starts more than 4 MiB before the end of the rollout, counts as begun work. It waits
+  while the Deacon is frozen. Each write of `auth.json` gives one attempt; a continuation that fails
+  again is newer than that write, so it waits for the next sign-in.
+- **The button.** `POST /api/conversations/:name/resume` with `{ "afterSignIn": true }` runs the same
+  door, `resumeAfterSignIn`, for a live session. The person's click is the confirmation, so it also
+  continues a turn that may have done work and one older than 24 hours.
+- **Refusals.** The host decides, because it sees every caller: it reads the rollout again, checks
+  for an active turn and claims the failed turn id in memory. The door answers 409 with
+  `nothing-to-continue`, `sign-in-needed`, `turn-active`, `turn-changed`, `already-continued`,
+  `work-may-have-begun` or `session-too-old` (a host that started before this op existed), and 503
+  `session-unreachable` when the host does not answer, has no thread, or Codex rejects the turn.
+- **Timeline.** The continued turn has no user message, so the Codex parser adds the row `Codex
+  sign-in works again. Overdeck continued with your unanswered messages.` and counts the turn as
+  working from its `task_started`. After the next answer, the `Turn failed` rows of the old sign-in
+  become `Sign-in had expired`. An older history page that holds the failure but not the answer keeps
+  the original text.
 - **Status route.** `GET /api/settings/codex-auth` passes the scan to `checkCodexAuthStatus`, which
   returns `status: 'burned'`, `source: 'native'` and `affectedAgents` (the failing session ids)
   while an active failure exists.
@@ -3006,7 +3034,9 @@ opened against the default, and open archived lines, are session-only.
 
 Rows are rendered by `ConversationThreadRow` (memoized with a shallow comparison over every
 `ThreadRow` key) as `role="treeitem"` rows inside the `role="tree"` rows element, whose arrow keys
-`VirtualConversationRows` handles over mounted and unmounted rows (`treeKeyTarget`). The text of a
+`VirtualConversationRows` handles over mounted and unmounted rows (`treeKeyTarget`). It handles Page
+Down and Page Up too (`pageKeyTarget`, also from a button inside a row): a browser scroll would
+unmount the focused row. The text of a
 row is `ConversationRowContent`, shared with the phone list; one `ConversationDetailsCard` per list
 shows a row's full facts.
 
@@ -3092,11 +3122,15 @@ above fires on it exactly like an issue agent's `api-error` attention, with the 
 message and timestamp. Codex conversations set it from the rollout's newest `task_complete.error`
 (`readCodexConversationProviderError`, `src/lib/overdeck/codex-provider-error.ts`, PAN-5633). A
 Codex `providerError` adds `kind` (`auth` | `context-window` | `other`) and, for `auth`,
-`authRecovered` (true once `~/.codex/auth.json` was rewritten after the failure). Its `message`
-is an operator sentence followed by `Last error: <message>`:
+`authRecovered` (true once `~/.codex/auth.json` was rewritten after the failure). With
+`authRecovered: true` it also carries `signInRun` (`{ messageCount, workMayHaveBegun }`, PAN-7429):
+the messages that still wait, read by `readCodexSignInRun` and cached until the rollout changes.
+`SignInResumeNotice` shows them above the composer with a **Continue** button. The pop-out window
+reads `GET /api/conversations/:id`, which has no `providerError`, so it shows no notice. The `message`
+is an operator sentence, followed by `Last error: <message>` in the first and third case:
 
 - `auth`, not recovered: `Codex sign-in failed. Re-authenticate from the Codex banner.`
-- `auth`, recovered: `Codex sign-in is fixed. Send a message to resume.`
+- `auth`, recovered: `Codex sign-in works again. Open the conversation and press Continue.`
 - `context-window`: `The context window is full and compaction failed. Hand this conversation off to a new one.`
 - `other`: the error message alone.
 
@@ -4910,7 +4944,8 @@ the other at the same size. `display: none` would measure its virtual rows as
    keyboard shortcuts, the version, which opens the updater, **Rebuild** in a source
    checkout only, and the age of the data). `HelpMenu` owns the rebuild outside its
    popup: the entry has a blue dot while it builds and a red one when it failed. The
-   top part scrolls in a short window; the bottom part never leaves the view.
+   top part scrolls in a short window; the bottom part never leaves the view, down to a window
+   320 px high. For that, plan usage takes at most 35 % of the menu, open or narrow, and scrolls.
 5. **Conversations** (`ConversationsSection.tsx`). `ConversationList` fills the pane:
    one control row (All, Favorites, sort, and `ConversationsFilterMenu.tsx`) stays in
    place and the rows below it scroll in `left-column-conversations`. The filter menu
@@ -5813,8 +5848,10 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   start setting holds on the first reload. It asks the launcher with `--check`
   before the old server stops, and starts the server itself when the build has
   no launcher that runs. After the start there is no second try, because a
-  launcher that failed may have started a server. Older versions call this
-  file: keep accepting `--check` and the fields of `LaunchRequest`.
+  launcher that failed may have started a server. What the launcher writes to
+  stderr, such as the PAN-2804 `systemd-run` warning, `pan reload` writes to
+  its own stderr (PAN-7414). Older versions call this file: keep accepting
+  `--check` and the fields of `LaunchRequest`.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every
@@ -6306,9 +6343,9 @@ A refresh reads the sources below, and of the cost, git and the specs only what 
 | Workflow | The issue's canonical spec under `.pan/specs/` → `readWorkflowPin`: pin id, `unpinned`, else `unknown`. One directory listing per refresh, then only matched specs, and of those only the ones whose stamp (modification time and size, `specStamp` in `services/delivery-source-reuse.ts`) changed. |
 | Environment, regressions, rollbacks | PAN-6518 release records (`listReleaseRecords`), only with `verification.release.enabled`; otherwise null. |
 | Request time, cohort | Tracker `createdAt` from the shared issue cache; cohort is its ISO week (UTC). |
-| Merge time | `mergeCommitsSince` (`factory-release-git.ts`): first-parent commits on `origin/<base>` and on `refs/heads/<base>` whose subject starts with the issue id, unioned by sha, from 90 days before the window. Never fetches. A refresh asks git for the tip of each branch first and runs `git log` only for a new tip (`createMergeCommitReader` in `services/delivery-source-reuse.ts`). |
+| Merge time | `mergeCommitsSince` (`factory-release-git.ts`): first-parent commits on `origin/<base>` and on `refs/heads/<base>` whose subject starts with the issue id, unioned by sha, from 90 days before the window. Never fetches. A refresh asks git for the tip of each branch first and runs `git log` only for a new tip, from the commit it asked for and not from the branch name (`createMergeCommitReader` in `services/delivery-source-reuse.ts`). A shallow clone keeps no list and runs `git log` at every refresh. |
 | Verdicts, first pass | `review-approved` and `review-changes-requested` delivery facts, which the dashboard records for every layout, plus `review_run_records` verdict rows (`listReviewRunRecordsForIssues`, one query per 200 ids), which exist only for polyrepo and legacy-import approvals. Single-repository reviews write no verdict row, so for every supported project the facts are the record. Legacy-import approvals count for `verified` but not for first pass. |
-| Cost | `cost_events` grouped by issue and `account_key`, bounded by `ts` and the project's prefixes, run on the database worker's `read` lane (`listDeliveryCostRows`, `services/delivery-cost-rows-job.ts`). The UTC day the window starts in comes from `cost_events`, every later day from the day rollup `cost_issue_day_rollup` (`src/lib/overdeck/cost-issue-day-rollup.ts`), which triggers keep. The first refresh of a process fills the rollup on the `long` lane when it is missing; when that fails, all days come from `cost_events` and the next refresh tries again. `api` → cash, `isPlanAccountKey` → plan, anything else → unknown. |
+| Cost | `cost_events` grouped by issue and `account_key`, bounded by `ts` and the project's prefixes, run on the database worker's `read` lane (`listDeliveryCostRows`, `services/delivery-cost-rows-job.ts`). The UTC days the window starts and ends in come from `cost_events`, the whole days between them from the day rollup `cost_issue_day_rollup` (`src/lib/overdeck/cost-issue-day-rollup.ts`), which triggers keep. The first refresh of a process fills the rollup on the `long` lane when it is missing; when that fails, all days come from `cost_events` and the next refresh tries again. `api` → cash, `isPlanAccountKey` → plan, anything else → unknown. |
 | Reopens, interventions, review minutes | `delivery_facts` (below). |
 
 **`delivery_facts`** (`overdeck.db`, `src/lib/cloister/delivery-facts.ts`) is append-only
@@ -6721,7 +6758,11 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
-**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` (14 days without activity) goes to Stalled and no other lane, and so does a phase `work` issue without a live agent, a live pane, an active conversation or an open pull request once its last activity is 24 hours old (`isUnattendedTooLong`, PAN-7280). An issue somebody works on (`isAttended`) is never stalled. A Building row nobody works on says `no agent working`, without the live dot, and `laneByIssue` gives it as `unattended`, so the backlog's texts do not call it "being built". A row handled only by a linked conversation says `in a conversation`. Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only while somebody works on it (`isAttended`, PAN-7280: a planned issue nobody works on stays in the backlog list), and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Rows sort by last activity, and the age cell is time since last activity because derived state has no state-entered time.
+**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` (14 days without activity) goes to Stalled and no other lane, and so does a phase `work` issue without a live agent, a live pane, a builder or an open pull request once its last activity is 24 hours old (`isUnattendedTooLong`, PAN-7280). An issue somebody works on (`isAttended`) is never stalled. A Building row nobody works on says `no agent working`, without the live dot, and `laneByIssue` gives it as `unattended`, so the backlog's texts do not call it "being built". Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only while somebody works on it (`isAttended`, PAN-7280: a planned issue nobody works on stays in the backlog list) and phase `todo` while a conversation builds it, and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Last activity (`lastActivityAt`) is the newest of the session times, the task time and, while the branch is ahead of main, its newest commit (`derived.branch.committedAt`, read with the ahead count in one `for-each-ref`; absent below git 2.41, PAN-7562). A Stalled row says it: `Stalled: no agent since Dec 25`. An unknown time counts as old, except with an open pull request. `issueStanding(entry)` gives these words, and the builder's, to every surface; it is null where another fact is the news. Rows sort by last activity, and the age cell is time since last activity because derived state has no state-entered time.
+
+**The builder** (`issueBuildersOf`, `lib/issueBuilders.ts`, PAN-7562) is the live conversation that a row names. It comes from the shared `['conversations']` list, so it needs no request of its own. It is `building` while its status is `live` and the issue is the first of its `workedIssues`. It is `waiting` while it is idle, limited or stuck, asks something, or has newer work on another issue. An ended, failed or offline conversation is nobody. Several candidates: who builds, then who waits on this issue, then who left it, then the newest evidence. The row says `Building: <conversation>` with the live dot or `Waiting: <conversation>` without it (`builderStanding`, `CommandDeck/issueStanding.ts`), the name links to `/conv/<row id>`, and the hover text gives the reason. A live agent of the issue's own wins, a quiet parent has no builder, and rows in review or ready keep their texts. A waiting conversation that is only linked to a backlog issue leaves it in the backlog. `laneByIssue` gives such rows as `conversation` and `waiting`. `agentsPending` also holds until the conversation list has answered or failed, so no row reads Stalled before that.
+
+**Which issues a conversation worked on** (`workedIssues`, `src/lib/overdeck/worked-issues.ts`, PAN-7562). One conversation builds many issues and keeps its first issue link, so each live row of `GET /api/conversations` names them: `{ issueId, at, by }`, newest evidence first. `by` is `commits` (it signed a commit on `feature/<id>`, `strike/<id>`, `<id>` or one of these with `-<anything>` after it, on a local branch too), `pull-request` (it opened the pull request or was given it; a `branch` link does not count) or `issue` (the issue link). A message that names an issue is no evidence. The Flywheel and the sequencer have none, and a lane has its commits only. The read runs two gits per clone, and only after a branch moved; it opens no transcript and asks the forge nothing. A clone that git cannot read gives no commits, and the list never fails for it.
 
 An epic's child count (`src/dashboard/server/services/epic-progress.ts`, `epicProgressByIssue`) reads two sources per issue — list items in the tracker body that start with `#N`, and GitHub's native `sub_issues_summary` — and keeps whichever names more children, the body on a tie; a listed child absent from the unfiltered open-issue list is closed. The count is rebuilt with the project's resource refresh. A child whose state or labels change starts one at once, and a close-out writes `completedAt` into the cached row so the child counts as closed immediately. An edit that changes only the epic's body starts none: the count follows at the next convergence tick after the poll that read the edit (every 5 minutes, spread over 4 minutes). The who cell for a parent row shows `<done> of <total> done` when the count is known, else `no agent`; an epic whose known children are all closed is tagged `ready to close`, every other parent row `parent ticket`. The who cell never names a synthetic session (the verification `lint` row, the leftover `legacy` row, or an ended placeholder-model row) for any issue, parent or not.
 

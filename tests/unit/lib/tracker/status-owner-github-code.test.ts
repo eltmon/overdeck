@@ -63,6 +63,7 @@ import { IssueLifecycle, IssueLifecycleLive } from '../../../../src/dashboard/se
 import { LinearClient, type LinearClientShape } from '../../../../src/dashboard/server/services/linear-client.js';
 import { RallyClientOptionalLive } from '../../../../src/dashboard/server/services/rally-client.js';
 import { transitionIssueToInProgress } from '../../../../src/lib/agents/spawn-prep.js';
+import { currentGitHubEvent } from '../../../../src/lib/github-quota/event.js';
 import { applyIssueParkedLabel } from '../../../../src/lib/backlog/label-ops.js';
 import { closeIssue } from '../../../../src/lib/lifecycle/close-issue.js';
 import { cleanupMergedLabels } from '../../../../src/lib/lifecycle/label-cleanup.js';
@@ -171,6 +172,16 @@ describe.each(['LIN-1', 'RAL-1'])('without the setting, while GitHub #1 is not k
     await step(id);
     expect(seen.writes).toEqual([]);
   });
+});
+
+it('the status that the start of an agent sets is work on the issue, its reads included (PAN-7552)', async () => {
+  saveProjectsConfig({ projects: { app: { name: 'App', path: '/p/app', issue_prefix: 'APP', github_repo: 'acme/app' } } });
+  vi.spyOn(GitHubTracker.prototype, 'transitionIssue').mockImplementation(() => Effect.sync(() => {
+    seen.writes.push(`${currentGitHubEvent()?.kind} ${currentGitHubEvent()?.subject}`);
+  }));
+  vi.stubEnv('GITHUB_TOKEN', 'test');
+  await transitionIssueToInProgress('app-7', '/p/app');
+  expect(seen.writes).toEqual(['issue-write APP-7']);
 });
 
 it('pan done does not move the Linear ticket', async () => {

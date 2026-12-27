@@ -1,0 +1,273 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T07:55:48Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7552: What an agent asks for can count as a look, and the step after a merge is above its ceiling"
+  },
+  "plan": {
+    "id": "pan-7552",
+    "title": "What an agent asks for can count as a look, and the step after a merge is above its ceiling",
+    "status": "running",
+    "uid": "db02b64c-63e9-4c64-af4e-fefb0d30a28a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-27T07:55:48Z",
+    "updated": "2026-12-27T07:55:48Z",
+    "references": [
+      {
+        "uri": "pan-75527552",
+        "label": "PAN-7552",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-75527436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "In normal use some reads that somebody asked for, or that an act rests on, count as looks, and an enforced budget could refuse them: the discussion of a pull request, the waits for a pull request or for CI, the read of a ticket right before its status changes, and the read that decides how a work agent starts. A refused one would answer an agent with an error, or stop a change of status. The step after a merge sent 28 requests with a ceiling of 20, because the times for Analytics and the follow-up issues count to it.",
+      "Proposal": "The routes for agents mark their reads as asked for, and keep their lane. A read of one ticket before its status changes, or for its plan, belongs to issue-write. The start of a work agent names its read. The times for Analytics and the follow-up issues are events of their own.",
+      "NonGoals": "- No lane changes: a wait of an agent goes out no sooner than today, and low-data mode holds it as today.\n- The route of the local state stays as it is: the Deacon asks it, and nobody waits for that.\n- Lists of issues stay looks.\n- No new kind of event, because the list of ceilings only goes down.\n- The gh commands for labels are PAN-7541."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "asked",
+        "title": "What an agent or a person asks for is never a look",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T07:55:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7552",
+          "files_scope": [
+            "src/lib/network/network-call.ts",
+            "src/dashboard/server/routes/github-state.ts",
+            "src/dashboard/server/routes/__tests__/github-state.test.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/github-state.test.ts src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/network/network-call.ts: asAsked(run) marks what run reads as deliberate and keeps the lane. src/dashboard/server/routes/github-state.ts: the discussion, the state and the waits of pull requests and CI run in it."
+        },
+        "items": [
+          {
+            "id": "asked.ac1",
+            "title": "Given all places used and the limit on, when an agent reads a discussion or waits for a pull request or CI, then its reads are sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asked.ac2",
+            "title": "Given a wait of an agent, when it reads, then its lane is the one of today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "asked.ac3",
+            "title": "Given the Deacon asks for the local state, when that needs a read, then it is no read that somebody asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tickets",
+        "title": "The read of one ticket belongs to the act on it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T07:55:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7552",
+          "files_scope": [
+            "src/dashboard/server/services/github-client.ts",
+            "src/lib/agents/spawn-prep.ts",
+            "src/lib/agents/workspace-stack-spawn-gate.ts",
+            "src/dashboard/server/services/__tests__/github-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-client.test.ts tests/unit/lib/tracker/status-owner-entry-points.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/github-client.ts (ghFetch), which only serves changes of status and planning, opens issue-write around a request for one ticket or its labels. src/lib/agents/spawn-prep.ts opens it around the status that an agent’s start sets. The Octokit client opens nothing, because looks read single tickets with it. src/lib/agents/workspace-stack-spawn-gate.ts reads the verdict of the pull request in review-remarks."
+        },
+        "items": [
+          {
+            "id": "tickets.ac1",
+            "title": "Given a change of status, when the ticket is read before it is written, then the read belongs to issue-write and the ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tickets.ac2",
+            "title": "Given a merge or a plan that changes a ticket, when the ticket is read, then the read belongs to the merge or the plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tickets.ac3",
+            "title": "Given a list of issues, when it is read, then it has no event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tickets.ac4",
+            "title": "Given a work agent that starts, when the verdict of its pull request is read, then the read has an event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "after-merge",
+        "title": "The step after a merge counts only its own requests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T07:55:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7552",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-timeline-recorder.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "tests/unit/lib/cloister/postmerge-merge-train.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/postmerge-merge-train.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/delivery-timeline-recorder.ts builds each timeline in an event of its own; src/lib/cloister/merge-agent.ts files the follow-up issues in the event advisory, outside its own."
+        },
+        "items": [
+          {
+            "id": "after-merge.ac1",
+            "title": "Given a merge with remarks that become an issue, when the step after it runs, then the requests for the issue belong to advisory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "after-merge.ac2",
+            "title": "Given a timeline that is built after a merge, when it reads, then its requests are an event of their own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "words",
+        "title": "The log names who asked, and the docs follow",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T07:55:48Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7552",
+          "files_scope": [
+            "src/lib/call-site.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7552.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/call-site.ts leaves out nameWithoutEvent, withGitHubEvent and outsideGitHubEvent. docs/GITHUB-STATE.md: what counts as asked for. changelog.d/pan-7552.md."
+        },
+        "items": [
+          {
+            "id": "words.ac1",
+            "title": "Given a live read without an event, when the log names it, then the first name is the function that asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words.ac2",
+            "title": "Given docs/GITHUB-STATE.md, when a reader looks for what is never a look, then it finds the reads of agents and of tickets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "asked",
+        "to": "tickets",
+        "type": "blocks"
+      },
+      {
+        "from": "tickets",
+        "to": "after-merge",
+        "type": "blocks"
+      },
+      {
+        "from": "after-merge",
+        "to": "words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

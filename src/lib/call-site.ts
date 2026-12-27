@@ -17,7 +17,7 @@ const PLUMBING: ReadonlySet<string> = new Set([
   '_onTimeout', 'get', 'caller',
   'callerNames', 'callSite', 'rememberCallers',
   'prepareLedgerAppend', 'enqueueLedgerAppend', 'queueLedgerEntry', 'appendLedgerEntry',
-  'runGh', 'gitHubNetworkCall', 'withGitHubTimeout', 'withRequestLimit', 'recordGitHubRefusal', 'recordRestResponse',
+  'runGh', 'gitHubNetworkCall', 'nameWithoutEvent', 'withGitHubEvent', 'outsideGitHubEvent', 'withGitHubTimeout', 'withRequestLimit', 'recordGitHubRefusal', 'recordRestResponse',
   'appRestFetch', 'finishAppRestCall', 'appAuthFetch', 'recordAppAuthCall', 'recordPatResponse', 'recordOctokitPage', 'recordOctokitFailure',
 ]);
 const remembered = new AsyncLocalStorage<readonly string[]>();

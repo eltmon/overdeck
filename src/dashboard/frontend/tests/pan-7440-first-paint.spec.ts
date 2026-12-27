@@ -69,10 +69,11 @@ async function firstPage(page: Page, { baseUrl }: IsolatedDashboard, { slow }: {
     return parsed.origin === baseUrl && parsed.pathname.startsWith('/api/') ? parsed : null;
   };
 
-  // Polls and fallbacks are not part of the start: a timer of 5 s or more takes 20 times as long.
+  // Polls and fallbacks are not part of the start: a timer of 4 s or more takes 20 times as long. The pending-input
+  // feed polls every 4 s until the feeds are pushed, so its limit is 4 s, not the 5 s of the other feeds.
   await page.addInitScript(() => {
     const { setTimeout: timeout, setInterval: interval } = window;
-    const longer = (ms?: number) => (ms !== undefined && ms >= 5_000 ? ms * 20 : ms);
+    const longer = (ms?: number) => (ms !== undefined && ms >= 4_000 ? ms * 20 : ms);
     window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) => timeout(run, longer(ms), ...args)) as typeof window.setTimeout;
     window.setInterval = ((run: TimerHandler, ms?: number, ...args: unknown[]) => interval(run, longer(ms), ...args)) as typeof window.setInterval;
   });

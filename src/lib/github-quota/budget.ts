@@ -8,7 +8,7 @@
  *
  * Only looks take places and can be refused (PAN-7520). What a person or an agent asked for, a write, and the reads of
  * a piece of work (`event.ts`) always go and take none: how much work there is, nobody can choose. A live read without
- * an event is a look. A refused look takes no place either, also while the budget only reports: the log then says
+ * an event is a look. A look that somebody waits for goes out without a place when none is left. A refused look takes no place either, also while the budget only reports: the log then says
  * what enforcing would do.
  *
  * The budget lives in the server, which outlives its Deacon; the Deacon asks it over IPC (`budget-link.ts`).
@@ -39,8 +39,11 @@ const MINUTE_MS = 60_000;
 export type CallClass = 'deliberate' | 'write' | 'work' | 'pulse' | 'background';
 export type BudgetProcess = 'server' | 'deacon';
 
-/** `id` is `<pid>-<number>`: `settle` finds the verdict of `enter` by it. */
-export interface BudgetCall { id: string; caller: GitHubQuotaCaller; class: CallClass; from: BudgetProcess }
+/**
+ * `id` is `<pid>-<number>`: `settle` finds the verdict of `enter` by it. `waitedFor`: a look that goes out as asked for
+ * when no place is left, because somebody waits for what it brings (PAN-7570).
+ */
+export interface BudgetCall { id: string; caller: GitHubQuotaCaller; class: CallClass; from: BudgetProcess; waitedFor?: boolean }
 
 /** What the door asks. */
 export interface BudgetDoor {
@@ -80,7 +83,7 @@ export function classOfGitHubCall(caller: GitHubQuotaCaller | undefined, write: 
 }
 
 /** What `enter` did with a call. */
-interface Entered { at: number; inStart: boolean; hasPlace: boolean; counted: number }
+interface Entered { at: number; inStart: boolean; hasPlace: boolean; counted: number; class: CallClass }
 
 const isLook = (kind: CallClass): boolean => kind === 'pulse' || kind === 'background';
 
@@ -117,15 +120,17 @@ export class GitHubBudget implements BudgetDoor {
   }
 
   /** Null: send it. Else the time (ms) before which asking again is pointless. A look takes one place when it returns null. */
-  enter(call: BudgetCall, now: number = Date.now()): number | null {
-    this.processIds.add(Number.parseInt(call.id, 10));
+  enter(asked: BudgetCall, now: number = Date.now()): number | null {
+    this.processIds.add(Number.parseInt(asked.id, 10));
     this.#refill(now);
     this.#forgetOld(now);
     const inStart = now < this.#startEnds;
-    const until = this.#refusedUntil(call.class, inStart, now);
+    const full = this.#refusedUntil(asked.class, inStart, now);
+    const call: BudgetCall = full !== null && asked.waitedFor ? { ...asked, class: 'deliberate' } : asked;
+    const until = call === asked ? full : null;
     const hasPlace = until === null && isLook(call.class);
     const isSent = until === null || !this.enforced;
-    this.#entered.set(call.id, { at: now, inStart, hasPlace, counted: isSent ? 1 : 0 });
+    this.#entered.set(call.id, { at: now, inStart, hasPlace, counted: isSent ? 1 : 0, class: call.class });
     if (until !== null) this.#noteRefusal(call, inStart, now);
     if (hasPlace) this.#take(1, inStart);
     if (isSent && inStart) this.#count(call, 1);
@@ -143,10 +148,17 @@ export class GitHubBudget implements BudgetDoor {
     // A place of the start does not come back as one of the time after it.
     if (entered.hasPlace) this.#take(more, more < 0 ? inStart : now < this.#startEnds);
     if (!inStart) return;
-    this.#count(call, more);
+    this.#count({ ...call, class: entered.class }, more);
     this.#row(call).connections += sent.connections;
     this.#connections += sent.connections;
     this.#estimated ||= sent.estimated;
+  }
+
+  /** Places that a background look would find now. */
+  freePlaces(now: number = Date.now()): number {
+    if (now < this.#startEnds) return Math.max(0, START_PLACES - START_PLACES_FOR_PULSE - this.#used);
+    this.#refill(now);
+    return Math.max(0, Math.floor(this.#credit / PLACE_RETURNS_MS) - PLACES_FOR_PULSE);
   }
 
   /** Requests and connections that did not pass the door. */

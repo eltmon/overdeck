@@ -25,11 +25,13 @@ on:
     paths:
       - native/computer-use-windows/**
       - src/lib/computer-use/**
+      - .bun-version
       - .github/workflows/computer-use-windows.yml
   pull_request:
     paths:
       - native/computer-use-windows/**
       - src/lib/computer-use/**
+      - .bun-version
       - .github/workflows/computer-use-windows.yml
 
 permissions:
@@ -44,7 +46,17 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - &setup-failed
+        name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
 
       - name: Start Notepad
         shell: pwsh
@@ -114,7 +126,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
 
       - uses: actions/setup-node@v4
         with:
@@ -122,10 +134,12 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: node scripts/ci/install-deps.mjs bun
+
+      - *setup-failed
 
       - name: Build
         run: bun run build
@@ -156,6 +170,8 @@ jobs:
         with:
           name: subject
           path: ${{ runner.temp }}/subject
+
+      - *setup-failed
 
       - name: Set up WSL2
         id: wsl2
@@ -189,10 +205,19 @@ jobs:
             command -v "$bin" >/dev/null || { apt-get update -qq && apt-get install -y -qq "$pkg"; }
           done
           if [[ ! -x "$HOME/node/bin/node" ]]; then
-            NODE_DIST=https://nodejs.org/dist/latest-v22.x
-            NODE_TAR=$(curl -fsSL "$NODE_DIST/SHASUMS256.txt" | awk '/linux-x64\.tar\.xz$/ { print $2 }')
-            mkdir -p "$HOME/node"
-            curl -fsSL "$NODE_DIST/$NODE_TAR" | tar -xJ -C "$HOME/node" --strip-components=1
+            # A fresh WSL home has no cache; the archive is checked against the release's own list.
+            (
+              set -e
+              NODE_DIST=https://nodejs.org/dist/latest-v22.x
+              fetch() { curl -fsSL --connect-timeout 15 --max-time 120 --retry 4 --retry-delay 10 --retry-all-errors "$@"; }
+              mkdir -p "$HOME/node" "$HOME/node-download"
+              cd "$HOME/node-download"
+              fetch -o SHASUMS256.txt "$NODE_DIST/SHASUMS256.txt"
+              NODE_TAR=$(awk '/linux-x64\.tar\.xz$/ { print $2 }' SHASUMS256.txt)
+              fetch -o "$NODE_TAR" "$NODE_DIST/$NODE_TAR"
+              sha256sum -c --ignore-missing SHASUMS256.txt
+              tar -xJf "$NODE_TAR" -C "$HOME/node" --strip-components=1
+            )
           fi
           export PATH="$HOME/node/bin:$PATH"
           mkdir -p "$HOME/subject"

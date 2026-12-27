@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetBreakersForTests } from '../../network/breaker.js';
 import { resetDataModeForTests } from '../../network/data-mode.js';
-import { DELIBERATE_FOR_MS, isDeliberate, resetNetworkCallsForTests, withDeliberateLane, withNetworkLane } from '../../network/network-call.js';
+import { asAsked, asWaitedFor, currentNetworkLane, DELIBERATE_FOR_MS, isDeliberate, resetNetworkCallsForTests, withDeliberateLane, withNetworkLane } from '../../network/network-call.js';
 import { addToWireTally } from '../../network/wire-count.js';
 import { GITHUB_BUDGET_ENFORCED, GitHubBudget, setGitHubBudgetDoor, type BudgetCall, type CallClass } from '../budget.js';
 import { getPrFacts, resetPrFactsCache } from '../../cloister/pr-facts.js';
@@ -185,6 +185,21 @@ describe('the mark of what a person or an agent asked for', () => {
   });
 });
 
+describe('the places that are free (PAN-7573)', () => {
+  it('are those that a background look would find, in the start and after it', () => {
+    const budget = new GitHubBudget({ startedAt: START, enforced: true, log: () => undefined });
+    const look = (now: number) => budget.enter({ id: '1-1', caller: 'close-out', class: 'background', from: 'server' }, now);
+    expect(budget.freePlaces(START)).toBe(15);
+    look(START);
+    expect(budget.freePlaces(START)).toBe(14);
+    const after = START + 5 * MINUTE;
+    expect(budget.freePlaces(after)).toBe(0);
+    expect(budget.freePlaces(after + 5 * MINUTE)).toBe(11);
+    look(after + 5 * MINUTE);
+    expect(budget.freePlaces(after + 5 * MINUTE)).toBe(10);
+  });
+});
+
 describe('the door', () => {
   let home: string;
   beforeEach(async () => {
@@ -240,6 +255,32 @@ describe('the door', () => {
     expect(budget.report()).toMatchObject({ automatic: 20, work: 41, writes: 1, deliberate: 2, refused: 3 });
   });
 
+  it.each([true, false])('counts what somebody waits for as a look, and lets it go when no place is left, enforced %s (PAN-7570)', async (enforced) => {
+    const budget = now(enforced);
+    const waited = () => asWaitedFor(() => send('github-state'));
+    for (let i = 0; i < 14; i += 1) await send('close-out');
+    expect(await withNetworkLane('pulse', waited)).toBe('answer');
+    expect(budget.report()).toMatchObject({ automatic: 15, deliberate: 0, refused: 0 });
+    // The pulse still has 5 places, a background read has none.
+    expect(await withNetworkLane('background', waited)).toBe('answer');
+    for (let i = 0; i < 6; i += 1) expect(await withNetworkLane('pulse', waited)).toBe('answer');
+    expect(budget.report()).toMatchObject({ automatic: 20, deliberate: 2, refused: 0 });
+    // Its further pages are counted where the first one was.
+    await withNetworkLane('pulse', () => asWaitedFor(() => send('github-state', false, 3)));
+    expect(budget.report()).toMatchObject({ automatic: 20, deliberate: 5, refused: 0 });
+    expect(log).toEqual([]);
+  });
+
+  it('sends what an agent asked for with every place used, in the lane it has (PAN-7552)', async () => {
+    const budget = now(true);
+    for (let i = 0; i < 15; i += 1) await send('close-out');
+    await expect(send('review')).rejects.toMatchObject({ reason: 'budget' });
+    expect(await asAsked(() => send('review'))).toBe('answer');
+    expect(await withNetworkLane('pulse', () => asAsked(async () => currentNetworkLane()))).toBe('pulse');
+    expect(asAsked(() => currentNetworkLane())).toBeUndefined();
+    expect(budget.report()).toMatchObject({ automatic: 15, deliberate: 1, refused: 1 });
+  });
+
   it('takes a live read without an event for a look, and names it and a write without one once for each place (PAN-7520)', async () => {
     now(true);
     const said = vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -250,9 +291,10 @@ describe('the door', () => {
     for (let i = 0; i < 2; i += 1) await somePatrolWrites();
     await withGitHubEvent('merge', 'PAN-1', () => somePatrolLooksLive());
     await withDeliberateLane(() => somePatrolLooksLive());
+    await asWaitedFor(async () => await withNetworkLane('foreground', () => send('review')));
     const lines = said.mock.calls.map(([line]) => String(line));
     expect(lines).toEqual([
-      expect.stringMatching(/^\[github-budget\] a live read without an event: .*somePatrolLooksLive/),
+      expect.stringMatching(/^\[github-budget\] a live read without an event: (?!nameWithoutEvent|withGitHubEvent).*somePatrolLooksLive/),
       expect.stringMatching(/^\[github-budget\] a write without an event: .*somePatrolWrites/),
     ]);
     said.mockRestore();

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, open, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
+import { mkdtemp, open, readFile, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -245,6 +245,109 @@ describe('codex conversation parser — turn-end events (PAN-5633)', () => {
 
     expect(result.isWorking).toBe(false);
     expect(result.currentTool).toBeNull();
+  });
+});
+
+describe('codex conversation parser — continued after a sign-in (PAN-7429)', () => {
+  const AUTH_ERROR = 'Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.';
+  let dir: string;
+  let file: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'codex-sign-in-'));
+    file = join(dir, 'rollout-sign-in.jsonl');
+  });
+  afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+
+  const event = (payload: Record<string, unknown>) => ({ type: 'event_msg', timestamp: new Date().toISOString(), payload });
+  const started = (turnId: string, trigger = 'user') => event({ type: 'task_started', turn_id: turnId, turn_attribution: { turn_trigger: trigger } });
+  const failed = (turnId: string, code = 'unauthorized', message = AUTH_ERROR) =>
+    event({ type: 'task_complete', turn_id: turnId, error: { message, codex_error_info: code } });
+  const failedTurn = (turnId: string, code?: string, message?: string) =>
+    [started(turnId), event({ type: 'user_message', message: `question ${turnId}` }), failed(turnId, code, message)];
+  const continued = started('t3', 'overdeck_sign_in_resume');
+  const answer = event({ type: 'agent_message', message: 'Both answers.' });
+  const write = (lines: unknown[]) => writeFile(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''), 'utf-8');
+  const RESUMED = 'Codex sign-in works again. Overdeck continued with your unanswered messages.';
+
+  it('shows a continued turn as working in both parsers', async () => {
+    await write([...failedTurn('t1'), ...failedTurn('t2'), continued]);
+
+    const full = await parseCodexConversationMessages(file);
+    expect(full.lastTurnCompletedAt).toBeUndefined();
+    expect(full.workLog.at(-1)).toMatchObject({ id: 'codex-sign-in-resumed-t3', tone: 'info', label: RESUMED });
+    const tail = await parseCodexConversationActivity(file);
+    expect(tail.lastTurnCompletedAt).toBeUndefined();
+    expect(tail.lastWorkCreatedAt).toBe(continued.timestamp);
+    expect(tail.lastWorkSequence).toBe(full.workLog.at(-1)?.sequence);
+    expect((await summarizeConversationActivity(file, { harness: 'codex' })).isWorking).toBe(true);
+  });
+
+  it('counts the continued turn as recognized activity', async () => {
+    const filler = event({ type: 'token_count', info: null, pad: 'x'.repeat(CODEX_ACTIVITY_TAIL_BYTES) });
+    await write([...failedTurn('t1'), filler, continued]);
+    const tail = await parseCodexConversationActivity(file);
+    expect(tail.messageCount).toBe(0); // The narrow window sufficed, so it never reached the older message.
+    expect((await summarizeConversationActivity(file, { harness: 'codex' })).isWorking).toBe(true);
+  });
+
+  it('adds no row for a turn with another trigger', async () => {
+    await write([...failedTurn('t1'), started('t2')]);
+    const full = await parseCodexConversationMessages(file);
+    expect(full.workLog.map((row) => row.id)).toEqual(['codex-turn-failed-t1']);
+    expect(full.lastTurnCompletedAt).toBeDefined();
+  });
+
+  it.each([
+    ['an assistant message', answer],
+    ['a turn that ends without an error', event({ type: 'task_complete', turn_id: 't3' })],
+  ])('rewrites expired sign-in rows after %s', async (_name, record) => {
+    await write([...failedTurn('t1'), ...failedTurn('t2'), continued, record]);
+    const { workLog } = await parseCodexConversationMessages(file);
+    expect(workLog.map((row) => row.id)).toEqual(['codex-turn-failed-t1', 'codex-turn-failed-t2', 'codex-sign-in-resumed-t3']);
+    for (const row of workLog.slice(0, 2)) {
+      expect(row).toMatchObject({ tone: 'info', label: 'Sign-in had expired', detail: 'The Codex sign-in had expired. It works again.' });
+      expect(JSON.stringify(row)).not.toMatch(/sign in again|Turn failed/);
+    }
+  });
+
+  it('keeps them while the continuation fails again', async () => {
+    await write([...failedTurn('t1'), continued, failed('t3')]);
+    const { workLog, lastTurnCompletedAt } = await parseCodexConversationMessages(file);
+    expect(workLog.map((row) => [row.id, row.label])).toEqual([
+      ['codex-turn-failed-t1', 'Turn failed'], ['codex-sign-in-resumed-t3', RESUMED], ['codex-turn-failed-t3', 'Turn failed'],
+    ]);
+    expect(workLog[0]?.detail).toBe(AUTH_ERROR);
+    expect(lastTurnCompletedAt).toBeDefined();
+  });
+
+  it('leaves usage-limit failures alone', async () => {
+    await write([...failedTurn('t1', 'usage_limit_exceeded', 'You have hit your usage limit.'), started('t2'), answer]);
+    const { workLog } = await parseCodexConversationMessages(file);
+    expect(workLog).toHaveLength(1);
+    expect(workLog[0]).toMatchObject({ tone: 'error', label: 'Turn failed', detail: 'You have hit your usage limit.' });
+  });
+
+  it('gives the same rows for an incremental and a full read', async () => {
+    const lines = [...failedTurn('t1'), ...failedTurn('t2'), continued, answer, event({ type: 'task_complete', turn_id: 't3' })];
+    for (let count = 1; count <= lines.length; count += 1) {
+      await write(lines.slice(0, count));
+      await parseCodexConversationMessages(file);
+    }
+    const incremental = await parseCodexConversationMessages(file);
+    const copy = join(dir, 'rollout-copy.jsonl');
+    await writeFile(copy, await readFile(file));
+    const full = await parseCodexConversationMessages(copy);
+    expect(incremental.workLog).toEqual(full.workLog);
+    expect(incremental.workLog[0]?.label).toBe('Sign-in had expired');
+  });
+
+  it('skips a failed row that the window already dropped', () => {
+    const accumulator = createCodexConversationAccumulator('/fixture.jsonl', { maxRetainedChars: 2_000, windowTargetChars: 500 });
+    const filler = event({ type: 'user_message', message: 'x'.repeat(3_000) });
+    for (const line of [...failedTurn('t1'), filler, ...failedTurn('t2'), answer]) accumulator.push(JSON.stringify(line));
+    const { workLog } = accumulator.result(0, 0);
+    expect(workLog.map((row) => [row.id, row.label])).toEqual([['codex-turn-failed-t2', 'Sign-in had expired']]);
   });
 });
 

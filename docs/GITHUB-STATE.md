@@ -76,7 +76,7 @@ The door sorts each call; the first match wins:
 
 | Class | When | Refused over the budget? | Takes a place? |
 |---|---|---|---|
-| `deliberate` | an operator's action or opened page (`withDeliberateLane`, for 10 minutes), or the caller is `agent` or `cli` | never | no, counted beside the others |
+| `deliberate` | an operator's action or opened page (`withDeliberateLane`, for 10 minutes), what an agent or a `pan` command asks a route of `github-state.ts` for (`asAsked`), except what the reader sends for it, the last check before a conversation is told that the checks it watches passed, or the caller is `agent` or `cli` | never | no, counted beside the others |
 | `write` | it changes something | never: the decision is already taken | no |
 | `work` | it is a read of a piece of work, see [Work and its ceilings](#work-and-its-ceilings) | never | no |
 | `pulse` | lane `pulse` | when no place is left | yes |
@@ -89,7 +89,9 @@ The last two are **looks**: nobody asked for them, and no piece of work needs th
 
 A look takes one place when it goes out, more when it sent several requests, and gives it back when it sent none. A call inside another one is part of it. A refused call takes no place, also while the budget only reports. When it is enforced, a refused read gets `NetworkPausedError` with reason `budget`.
 
-The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, a look waits up to 5 seconds for it and is refused without one. Everything else goes without waiting. An agent's read that the server sends counts as `deliberate`. A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
+The delivery timeline of a past merge can need many reads, and nobody waits for it. So each of them waits until more than 6 places are free, at most 5 minutes (`whenRoom` in `delivery-timeline-github.ts`, PAN-7573).
+
+The server owns the budget, because it outlives its Deacon. The Deacon asks over IPC (`budget-link.ts`). While the budget only reports it does not wait for the answer; when enforced, a look waits up to 5 seconds for it and is refused without one. Everything else goes without waiting. An agent's read that the server sends counts as `deliberate`: the discussion of a pull request, its state and its waits, and those of CI. It keeps its lane, so it goes out no sooner. For a tracked repository the reader sends it, and sends the same without anybody asking. So there a wait protects and does not rename (`asWaitedFor`, PAN-7570): such a request takes a place like any look, and only when none is left it goes out all the same, counted as `deliberate` and not as refused. A start therefore has the same looks with and without a waiting agent. This holds for all that a running wait needs: its reads, their retries, the pulses of that repository (`holdAsked`, PAN-7557) and the full list that a first answer needs. The issue lists that everybody shares follow the same rule (`pipeline-membership-batch.ts`). The local state is the exception, because only the Deacon asks for it (PAN-7552). A peer dashboard, a `pan` command, a verification worker and a `gh` that asks GitHub itself have no budget.
 
 The log gets one line for the first refusal of each caller, then one line a minute: `[github-budget] minute 2: would have refused close-out 83, pr-facts 12`.
 
@@ -122,16 +124,16 @@ for example `close-out PAN-1` (PAN-7501). Everything that `run` sends belongs to
 | --- | --- |
 | `close-out` | `issue-close-out.ts`, `pan close`, and the patrol from the holds of one issue on. What the patrol does before is a look |
 | `review` | `withReviewLifecycleGuard`, and the webhook that starts a review |
-| `review-remarks` | `relayCodeRabbitReview`, `releaseHeldCodeRabbitReviews` |
+| `review-remarks` | `relayCodeRabbitReview`, `releaseHeldCodeRabbitReviews`, and the verdict that a starting work agent reads (`assertWorkspaceStackHealthyForSpawn`) |
 | `red-check`, `test-result` | `relayCiFailureFeedback`, `recordCiTestGatePass` |
 | `verification` | the verification worker |
 | `planning` | the route `complete-planning` |
 | `merge` | `triggerMerge`, each issue that the merge queue looks at, a due row of the automatic merge (`processDueEntry`), and the door that schedules one |
-| `after-merge` | `postMergeLifecycle`, and the sweep that finds merges made elsewhere |
+| `after-merge` | `postMergeLifecycle`, the sweep that finds merges made elsewhere, and the delivery timeline of a new merge, as an event of its own (`PAN-1 timeline`). The timeline of a past merge is a look |
 | `promote` | `postUatGenerationPromotePayload`, and the check of a batch before it |
-| `clean-up` | each closed issue in `closed-issue-reaper.ts`, `askTracker`, `confirmClosedForRemoval`, and the clean-ups of Docker stacks and agent folders |
-| `conflict`, `blocker`, `operator-push`, `strike`, `advisory` | the live read of the patrol of that name |
-| `issue-write` | closing and reopening the pull request of an issue, and the reset or cancel of an issue |
+| `clean-up` | each closed issue in `closed-issue-reaper.ts`, `askTracker`, `confirmClosedForRemoval`, the clean-ups of Docker stacks and agent folders, and the question whether an issue is closed after an event changed its state (`onIssueStateChange`) |
+| `conflict`, `blocker`, `operator-push`, `strike`, `advisory` | the live read of the patrol of that name; `advisory` also files the follow-up issues after a merge |
+| `issue-write` | closing and reopening the pull request of an issue, the reset or cancel of an issue, the status that the start of an agent sets, and each request of `github-client.ts` for one ticket or its labels |
 
 Each kind has a ceiling, in `GITHUB_EVENT_CEILINGS` and in `scripts/github-event-ceilings.txt`. **It refuses nothing.**
 The first request above it is named in the log, `[github-budget] close-out PAN-1 sent 8 requests, and its ceiling is 7`.
@@ -249,6 +251,7 @@ What was known before the stop is still true until the pulse says that something
 | `kept-ci` (dashboard), red-main patrol | The settled verdict on a default branch, with the CI record it was read beside; the recovered runs that are written down | Its head and its checks; a quiet red also the UTC day and the newest pull request; a recovered run none |
 | `kept-pull-requests` (dashboard), `kept-pull-requests-deacon` (deacon) | What a look knows of a pull request: facts, verdicts, reviews | Its head, state, draft, `updatedAt` and decision |
 | `kept-pull-requests` (dashboard) | The checks card of an issue page; the last 100 finished pull requests of a repository | The same and its checks; none, but only while the first pulse reaches back to them |
+| `kept-timeline-jobs` (dashboard, PAN-7573) | When the CI jobs of the finished runs of a merge waited and ran, until its delivery timeline is recorded | The `updated_at` of each run |
 | `kept-starts` (dashboard, PAN-7440) | When timed work last ran and what it found: agent program updates, operator memory, the vault | An owner, not a state: the hash of the vault's address, or a fixed mark |
 
 `kept-starts` is not about GitHub. It lets a start do only what is due (`services/kept-starts.ts`): work whose time passed while Overdeck was off runs once after its boot delay, the rest waits for its time. A run that was skipped by low-data mode, switched off or ended offline is not kept. The next poll of Linear, Rally and Jira and Linear's last full read are kept the same way in `cache.db` (`services/kept-polls.ts`), under a hash of the tracker's configuration.
@@ -257,7 +260,7 @@ What was known before the stop is still true until the pulse says that something
 - The rows of the local state carry what a decision judges by: the link of a commit status (a Dagger Cloud status is a test check by it) and, apart in `advisoryRows`, the advisory checks. `github-consumers-hour.test.ts` compares a look with a live read for each kind.
 - While GitHub says that a commit is pending and no known row runs, the reader asks for the commit statuses as well, at most once per pulse and more rarely while nothing changes. Until they answer, `statusUnknown` is set and a look says pending, not green.
 - One GraphQL query (`pull-request-batch.ts`) answers all pull requests that changed, up to 20, with facts and reviews. It gives the types `gh pr view` gives, so a look and a decision judge alike. Decisions do not use it.
-- A pull request that is not listed costs a look nothing and is not known: `error` is set, and it is not open, merged or closed. The list of open ones is complete, so it does prove that there is no open one. A merge that Overdeck has stored is a reason to look, and GitHub is read before anything is done.
+- A pull request that is not listed costs a look nothing and is not known: `error` is set, and it is not open, merged or closed. The list of open ones is complete, so it does prove that there is no open one. A merge that Overdeck has stored is a reason to look, and GitHub is read before anything is done. An issue with code on GitLab asks GitLab instead, which is asked for open merge requests only: none there is not known too (PAN-7434). An issue that spans projects is `prUnknown` while a member's pull request may be among the older ones that are not read, unless another member shows an open one.
 - The health check of the Deacon asks the local state whether an idle agent waits for its pull request (`shouldSkipIdlePokeForAgent`, PAN-7484). It pokes an agent when the pull request merged or there is none. While nothing is known yet, it does not poke. An issue with code on GitLab is read live.
 - A kept answer may make Overdeck wait or show something. Whatever closes, merges or deletes asks GitHub right before.
 - An unfinished or a failed answer is never kept, and neither is a reason that could not be read.
@@ -266,6 +269,8 @@ What was known before the stop is still true until the pulse says that something
 - An empty CI record after a start is no change for the patrol, and neither is the first record that says what the kept verdict says. While a run of main is unfinished and main is not red, an entry that something runs, or that another workflow passed, is no change either. The patrol reads when the run ended, when anything failed, and once in 5 minutes for an event that got lost (PAN-7530). It compares only the suites that changed since its last look, by their id: a webhook names no link (PAN-7546). For a repository without `ci.yml` the refill takes the head of the branch from the pulse, while nobody has a record yet. The refill takes the CI head from a read of the patrol that is at most 5 minutes old, so a project that got a push costs 2 reads.
 - "No `ci.yml`" is remembered only after a real `HTTP 404`, until the folder `.github/workflows` changes (PAN-7477). The pulse asks for the id of that folder in its one question. It does not decide by it, because a workflow can exist without a file on the default branch. A project whose CI branch is not the default branch keeps the answer for one commit. A refusal, a pause or a lost connection says nothing.
 - The newest push runs of `ci.yml` on a default branch have one reader, `newestPushRuns` in `src/lib/ci/main-runs.ts` (PAN-7513). The CI record, the red-main watch, a webhook and the refill share its answer when the read began less than 30 seconds ago and after the last event of the branch (`mainRunsMoved`), and when it holds a run of the commit that the event named. An event that says what the last read listed does not count as one, so the first event of each suite after a start costs nothing (PAN-7530). A merge asks `live`: only a read that began after its question answers it. When Overdeck runs failed jobs again, the shared answer is dropped (`mainRunsChanged`). A failed read answers nobody else. Another list of the runs of main goes through it, not beside it.
+- What a `workflow_run` event said is not asked for (PAN-7561). It names the file, the commit, the suite and the state of a run, and the ring of commits (`commit-ring.ts`) keeps them. `ciHeadForSuite` takes the commit that has CI from there once it knows the workflow of the suite. While webhooks arrive, the reader reads the runs of main after its first read only when a suite is unknown, or when the events and the pulse do not say the same about the newest commit (`eventsAgree`), as after a lost event. A merge still asks live, and the watch of a red main reads by itself.
+- After a merge the entry `merge.completed` asks for no pulse once a webhook said that the pull request is merged: the pulse for the new `mergeable` of the others comes anyway (PAN-7561).
 - Which issues changed comes from the question of the pipeline membership, which asks for the changes since its last one. Answers that follow each other make one stretch of time. A gap, a moment before the stretch, and an answer older than the newest change are "not known", and then everything is read (PAN-7496).
 - Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
 - While the pulse has not said yet what changed, the close-out waits, for at most 15 minutes. Then it asks as if nothing had been kept.

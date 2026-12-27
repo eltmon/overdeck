@@ -760,7 +760,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines(), isReviewer(agentId, role), role !== 'ship'),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines(), readsOnlyTrustedText(agentId, role), role !== 'ship'),
     prependPathLine(guardDir),
   ];
 }
@@ -848,7 +848,7 @@ export function buildConversationShimLines(conversationId: string, denyGrantLabe
 }
 
 /** Crash and rotation relaunches pass the role `work` for every agent, so the session name counts too. */
-const isReviewer = (agentId: string, role: Role | undefined): boolean => role === 'review' || /^agent-.+-review(-[a-z]+)?$/i.test(agentId);
+const readsOnlyTrustedText = (agentId: string, role: Role | undefined): boolean => role === 'review' || role === 'test' || /^agent-.+-(review(-[a-z]+)?|test)$/i.test(agentId);
 
 /** Quote a value for a shim written through the launcher's unquoted heredoc. */
 function heredocShellQuote(value: string): string {
@@ -867,8 +867,8 @@ function heredocShellQuote(value: string): string {
  * writes (`GRANT_LABEL_DENY_SH`) and exits 1 before counting; `OVERDECK_GH_METERED` does not skip that
  * check. It is a PATH shim: an absolute `/usr/bin/gh` bypasses it.
  *
- * A reviewer's shim refuses reads of comments, reviews and issue text (PAN-7309,
- * `launcher-gh-review-reads.ts`).
+ * A reviewer's or tester's shim refuses reads of comments, reviews, discussions and issue text (PAN-7309,
+ * PAN-7342, `launcher-gh-review-reads.ts`).
  *
  * Every shim, an operator conversation's included, then refuses watch modes and
  * the same read within 30 s (PAN-6698, `launcher-gh-shim-limits.ts`). The reads that are left go through the

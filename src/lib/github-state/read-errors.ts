@@ -12,8 +12,16 @@ export class ReadPostponed extends Error {
 /** Put off only because Overdeck just started. */
 export class SpreadOut extends ReadPostponed {}
 
+/** Refused by Overdeck's own budget for looks, not by GitHub. */
+export const isOverBudget = (error: unknown): boolean => (error as { reason?: unknown } | null)?.reason === 'budget';
+
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 export const untilOf = (error: unknown): number | null => {
   const until = Date.parse((error as { until?: string } | null)?.until ?? '');
   return Number.isFinite(until) ? until : null;
 };
+
+/** GitHub gave up on the question, so a smaller one may do. A refused login or a rejected query does not get better by asking for less. */
+export const TOO_BIG = /HTTP 5\d\d|something went wrong|time[d ]*out/i;
+/** No answer can come before the operator signs in, so nobody waits for one. */
+export const NO_LOGIN = /no gh login|HTTP 401/;

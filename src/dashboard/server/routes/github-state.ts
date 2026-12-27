@@ -27,6 +27,7 @@ import { readGithubDiscussion } from '../../../lib/cloister/github-discussion.js
 import type { GitHubLocalStateSnapshot } from '../../../lib/github-state/local-view.js';
 import { isRepositoryName } from '../../../lib/github-state/pulse.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
+import { asAsked } from '../../../lib/network/network-call.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isolatedCallerOf } from '../isolated-agent-fence.js';
 import { gitHubLocalStateSnapshot, type SnapshotRequest } from '../services/github-state-service.js';
@@ -253,21 +254,23 @@ export async function handleLocalState(request: GitHubStateRequest, deps: GitHub
   return { status: 200, body: { mode: 'serve', unchanged: true, ...(state.waiting ? { waiting: true } : {}) } };
 }
 
-function respond(handle: (request: GitHubStateRequest) => Promise<SelfRouteResult>) {
+/** PAN-7552: agents and `pan` commands ask here, so what is read for them is asked for. Only the Deacon asks for the local state. */
+function respond(handle: (request: GitHubStateRequest) => Promise<SelfRouteResult>, isAsked = true) {
   return httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const params = yield* HttpRouter.params;
     const url = HttpServerRequest.toURL(request);
     const query = Option.isSome(url) ? url.value.searchParams : new URLSearchParams();
     const credential = resolveRequestCredential(request);
-    const result = yield* Effect.promise((signal) => handle({ params, query, credential, signal }));
+    const run = (signal: AbortSignal) => handle({ params, query, credential, signal });
+    const result = yield* Effect.promise((signal) => (isAsked ? asAsked(() => run(signal)) : run(signal)));
     return jsonResponse(result.body, { status: result.status });
   }));
 }
 
 export function makeGitHubStateRouteLayer(deps: GitHubStateRouteDeps = {}) {
   return Layer.mergeAll(
-    HttpRouter.add('GET', '/api/github/local-state', respond((request) => handleLocalState(request, deps))),
+    HttpRouter.add('GET', '/api/github/local-state', respond((request) => handleLocalState(request, deps), false)),
     HttpRouter.add('GET', '/api/github/pull-requests/by-issue/:issueId', respond((request) => handlePrByIssue(request, deps))),
     HttpRouter.add('GET', '/api/github/pull-requests/:owner/:repo/:number', respond((request) => handlePrState(request, deps))),
     HttpRouter.add('GET', '/api/github/pull-requests/:owner/:repo/:number/wait', respond((request) => handlePrWait(request, deps))),
