@@ -21,11 +21,12 @@ import { IssueNotFound } from '../typed-errors.js';
 
 describe('transitionTo', () => {
   let labels: string[] | null;
+  let closed: boolean;
   let calls: string[];
   const note = (call: string) => Effect.sync(() => { calls.push(call); });
   const run = (program: (lifecycle: typeof IssueLifecycle.Service) => Effect.Effect<unknown, unknown>) => {
     const github = Layer.succeed(GitHubClient, {
-      getIssue: () => (labels === null ? Effect.fail(new IssueNotFound({ id: '7' })) : Effect.as(note('read'), { number: 7, title: '', body: '', state: 'open', labels: labels.map((name) => ({ id: 0, name })), htmlUrl: '' })),
+      getIssue: () => (labels === null ? Effect.fail(new IssueNotFound({ id: '7' })) : Effect.as(note('read'), { number: 7, title: '', body: '', state: closed ? 'closed' : 'open', labels: labels.map((name) => ({ id: 0, name })), htmlUrl: '' })),
       addLabel: (_o: string, _r: string, _n: number, label: string) => note(`+${label}`), removeLabel: (_o: string, _r: string, _n: number, label: string) => note(`-${label}`),
       ensureLabel: (_o: string, _r: string, label: string) => Effect.as(note(`create ${label}`), { id: 0, name: label, color: '' }), reopenIssue: () => note('reopen'), closeIssue: () => note('close'),
     } as never);
@@ -33,18 +34,24 @@ describe('transitionTo', () => {
     return Effect.runPromise(Effect.gen(function* () { yield* program(yield* IssueLifecycle); }).pipe(Effect.provide(layer)) as Effect.Effect<void>);
   };
   const to = (state: IssueState) => run((lifecycle) => lifecycle.transitionTo('PAN-7', state));
-  beforeEach(() => { calls = []; });
+  beforeEach(() => { [calls, closed] = [[], false]; });
 
   it('takes off exactly the labels that are there', async () => {
     labels = ['bug', 'in-progress', 'planned'];
     await to('in_review');
-    expect(calls).toEqual(['read', 'create in-review', '+in-review', '-in-progress', '-planned', 'reopen']);
+    expect(calls).toEqual(['read', 'create in-review', '+in-review', '-in-progress', '-planned']);
   });
 
   it('writes no label when nothing changes', async () => {
     labels = ['in-review'];
     await to('in_review');
-    expect(calls).toEqual(['read', 'reopen']);
+    expect(calls).toEqual(['read']);
+  });
+
+  it('reopens a closed one, after its labels (PAN-7541)', async () => {
+    [labels, closed] = [[], true];
+    await to('verifying_on_main');
+    expect(calls).toEqual(['read', 'create verifying-on-main', '+verifying-on-main', 'reopen']);
   });
 
   it('closes with the labels that are there', async () => {
@@ -58,6 +65,7 @@ describe('transitionTo', () => {
     await to('verifying_on_main');
     expect(calls.filter((call) => call.startsWith('-'))).toHaveLength(11);
     expect(calls).toContain('+verifying-on-main');
+    expect(calls.at(-1)).toBe('reopen');
   });
 });
 
