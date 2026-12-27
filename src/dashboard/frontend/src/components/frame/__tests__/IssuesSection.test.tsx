@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionNode } from '@overdeck/contracts';
 import { IssuesSection } from '../IssuesSection';
 import { chooseLeftList, reloadLeftLists, revealLeftList, useLeftLists } from '../../../lib/leftLists';
+import { ALL_PROJECTS_KEY } from '../../../lib/deckKeys';
 import { useDashboardStore } from '../../../lib/store';
 import { usePlannedBacklogVisibility } from '../../../hooks/usePlannedBacklogVisibility';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
@@ -48,13 +49,13 @@ const project: ProjectData = {
   ],
 };
 
-function renderSection({ projects = [project], registered = [{ key: 'alpha', name: 'alpha', path: '/p/alpha' }], selectedProject = 'alpha' as string | null } = {}) {
+function renderSection({ projects = [project], registered = [{ key: 'alpha', name: 'alpha', path: '/p/alpha' }], selectedProject = 'alpha' as string | null, costsHeld = true } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['command-deck-projects'], projects);
   client.setQueryData(['session-trees', 'alpha'], []);
   client.setQueryData(['registered-projects'], registered);
   client.setQueryData(['conversations'], []);
-  client.setQueryData(['costs-by-issue'], []);
+  if (costsHeld) client.setQueryData(['costs-by-issue'], []);
   client.setQueryData(['workspace-registry'], []);
   return render(
     <QueryClientProvider client={client}>
@@ -76,6 +77,22 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('the costs (PAN-7515)', () => {
+  const costReads = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input).startsWith('/api/costs/by-issue')).length;
+
+  it.each([null, ALL_PROJECTS_KEY])('asks for no costs without a project (%s)', async (selectedProject) => {
+    renderSection({ selectedProject, costsHeld: false });
+    await act(async () => {});
+    expect(costReads()).toBe(0);
+  });
+
+  it('asks for them with a project', async () => {
+    renderSection({ costsHeld: false });
+    await act(async () => {});
+    expect(costReads()).toBe(1);
+  });
 });
 
 describe('a link to an issue (PAN-7480 D-6)', () => {

@@ -10,6 +10,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ACTIVITY_FEED_WINDOW_MS, composeFeed, type FeedGroupRow, type FeedIssueRow } from '@overdeck/contracts';
 import { ACTIVITY_FEED_QUERY_KEY, loadActivityFeed } from '../../lib/activityFeedLoad';
+import { useConnectionState } from '../../lib/connectionState';
 import { useNeedsYou } from '../../lib/selectors/needsYou';
 import { useDashboardStore } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -63,11 +64,13 @@ export function ActivityFeed({ selectedProjectKey }: { selectedProjectKey: strin
   const projectKey = scoped ? scope.selectedRegisteredProject?.key ?? selectedProjectKey : null;
 
   const rows = Object.values(rowsByKey);
-  // EventRouter loads the feed with the snapshot; this covers a page whose live connection is down.
+  // EventRouter reads the feed when the stream goes live, and this joins that read (PAN-7515). Before that a
+  // read can miss a row. While the live connection is down, NeedsYouSync reads it.
+  const streamLive = useConnectionState((state) => state.streamLive);
   const load = useQuery({
     queryKey: ACTIVITY_FEED_QUERY_KEY,
     queryFn: ({ signal }) => loadActivityFeed(signal),
-    enabled: rows.length === 0,
+    enabled: rows.length === 0 && streamLive,
     staleTime: Infinity,
   });
 

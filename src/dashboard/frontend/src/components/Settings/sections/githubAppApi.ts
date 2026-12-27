@@ -5,6 +5,7 @@
 import type { GitHubAppOwnerChoice, GitHubAppView } from '@overdeck/contracts';
 
 import { fetchWithTimeout } from '../../../lib/apiFetch';
+import { firstVisitSession } from '../../../lib/firstVisitSession';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 
 export const GITHUB_APP_QUERY_KEY = ['github-app'] as const;
@@ -17,6 +18,7 @@ async function readAnswer<T>(response: Response): Promise<T> {
 
 /** Throws on a failed read, so React Query keeps the last answer. */
 export async function loadGitHubApp(signal?: AbortSignal): Promise<GitHubAppView> {
+  await firstVisitSession();
   return readAnswer(await fetchWithTimeout('/api/github/app', { signal }));
 }
 

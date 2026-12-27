@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useConnectionState } from '../../../lib/connectionState';
 import { ActivityFeed } from '../ActivityFeed';
 import { FeedBoundary } from '../FeedBoundary';
 
@@ -8,6 +9,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('ActivityFeed against a server that answers in another shape', () => {
   it('renders when every route answers {} (an older peer, a catch-all route)', async () => {
+    useConnectionState.setState({ streamLive: true });
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

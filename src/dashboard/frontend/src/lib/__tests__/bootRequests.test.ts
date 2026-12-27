@@ -289,14 +289,17 @@ describe('startBootRequests project list (PAN-7369)', () => {
   const PROJECTS = '/api/registered-projects'
   const MINT = '/api/dashboard/session'
   /** The two bundles of small statuses, and the settings (PAN-7440). */
-  const SMALL = ['/api/page-status', '/api/needs-you/feeds', '/api/settings']
+  const SMALL = ['/api/settings', '/api/page-status', '/api/needs-you/feeds']
 
   beforeEach(() => {
     vi.resetModules()
     window.history.replaceState(null, '', 'http://localhost:3000/')
+    // A browser that had a session before; bootAnswers.test.tsx has the first visit (PAN-7515).
+    localStorage.setItem('overdeck.session-minted', '1')
   })
 
   afterEach(() => {
+    localStorage.clear()
     vi.unstubAllGlobals()
   })
 

@@ -20,6 +20,7 @@ describe('boot answers', () => {
   beforeEach(() => {
     vi.resetModules();
     window.history.replaceState(null, '', 'http://localhost:3000/');
+    localStorage.clear();
     asked = [];
     answers = {
       [MINT]: () => Response.json({ csrfToken: 't' }),
@@ -80,7 +81,7 @@ describe('boot answers', () => {
     expect(own().sort()).toEqual([REQUESTS, DEACON]);
   });
 
-  describe('without a session cookie, as on a first visit', () => {
+  describe('without a session cookie', () => {
     let mint!: (response: Response) => void;
     /** The server refuses both bundles until the mint has answered, and while `refused` says so. */
     const firstVisit = (refused: () => boolean) => {
@@ -91,7 +92,23 @@ describe('boot answers', () => {
     };
     const bundles = () => asked.filter((path) => path === STATUS || path === FEEDS);
 
-    it('sends the refused bundles once more after the mint, and no reader asks its own route', async () => {
+    it('a first visit sends each bundle once, after the mint (PAN-7515)', async () => {
+      let minted = false;
+      firstVisit(() => !minted);
+      await boot();
+      const view = readers();
+      await waitFor(() => expect(asked).toContain('/api/settings'));
+      expect(bundles()).toEqual([]);
+      expect(view.result.current.deacon.fetchStatus).toBe('fetching');
+      minted = true;
+      mint(Response.json({ csrfToken: 't' }));
+      await settledWith(view, { paused: true }, [{ id: 'r1' }]);
+      expect(bundles()).toEqual([STATUS, FEEDS]);
+      expect(own()).toEqual([]);
+    });
+
+    it('sends the refused bundles of an expired session once more after the mint, and no reader asks its own route', async () => {
+      localStorage.setItem('overdeck.session-minted', '1');
       let minted = false;
       firstVisit(() => !minted);
       await boot();
@@ -106,6 +123,7 @@ describe('boot answers', () => {
     });
 
     it('sends each reader to its own route once when the bundles are refused after the mint too', async () => {
+      localStorage.setItem('overdeck.session-minted', '1');
       firstVisit(() => true);
       await boot();
       const view = readers();
