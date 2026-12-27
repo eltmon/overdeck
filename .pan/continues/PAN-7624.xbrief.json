@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7624",
   "created": "2026-12-27T16:57:19.350Z",
-  "updated": "2026-12-27T17:03:25.010Z",
+  "updated": "2026-12-27T17:03:25.734Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "event-looks.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T17:03:25.009Z"
+    },
+    "last-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7624",
+      "claimedAt": "2026-12-27T17:03:25.734Z"
     }
   }
 }
