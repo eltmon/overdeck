@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7582",
   "created": "2026-12-27T14:00:56.978Z",
-  "updated": "2026-12-27T14:00:56.978Z",
+  "updated": "2026-12-27T14:02:12.734Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "shared-commits": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7582",
-      "claimedAt": "2026-12-27T14:00:56.978Z"
+      "claimedAt": "2026-12-27T14:00:56.978Z",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
+    },
+    "shared-commits.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T14:02:12.733Z"
     }
   }
 }
