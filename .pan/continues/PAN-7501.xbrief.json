@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7501",
   "created": "2026-12-27T04:16:20Z",
-  "updated": "2026-12-27T04:16:20Z",
+  "updated": "2026-12-27T04:26:30.522Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -52,70 +52,92 @@
   ],
   "items": {
     "event": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "event.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "event.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "event.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "event.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "ceilings": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "ceilings.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "ceilings.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "ceilings.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "ceilings.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "seven-kinds": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "seven-kinds.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "seven-kinds.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "seven-kinds.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "doctor": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "doctor.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "doctor.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "doctor.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     },
     "docs.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-27T04:26:30.522Z"
     }
   }
 }
