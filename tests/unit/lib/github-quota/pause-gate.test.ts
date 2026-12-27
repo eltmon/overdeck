@@ -10,7 +10,7 @@ import { join } from 'path';
 
 import { appendLedgerEntry, getGitHubQuotaDir, readLedgerWindow } from '../../../../src/lib/github-quota/ledger.js';
 import {
-  activeBurstPause,
+  activeBurstPauses,
   activeGitHubPause,
   assertGitHubCallAllowed,
   GitHubQuotaPausedError,
@@ -284,10 +284,10 @@ describe('GitHub pause gate (PAN-4264)', () => {
       expect(Object.keys(file.pauses)).toEqual(['user:rest:actions']);
 
       // Other REST families go on; only Actions calls are held, and by the door (PAN-7625).
-      expect(activeBurstPause('user', 'rest', 'core')).toBeUndefined();
-      expect(activeBurstPause('user', 'rest', 'checks')).toBeUndefined();
-      expect(activeBurstPause('user', 'rest')).toBeUndefined();
-      expect(activeBurstPause('user', 'rest', 'actions')).toEqual(pause);
+      expect(activeBurstPauses('user', 'rest', 'core')).toEqual([]);
+      expect(activeBurstPauses('user', 'rest', 'checks')).toEqual([]);
+      expect(activeBurstPauses('user', 'rest')).toEqual([]);
+      expect(activeBurstPauses('user', 'rest', 'actions')).toEqual([pause]);
       expect(new GitHubQuotaPausedError(pause).message).toMatch(/^GitHub asked for a pause until \d{2}:\d{2} \(secondary rate limit on actions calls\)$/);
       expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest')).not.toThrow();
       expect(activeGitHubPause('user', 'rest')).toBeUndefined();
@@ -373,7 +373,7 @@ describe('GitHub pause gate (PAN-4264)', () => {
         pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: { kind: 'secondary' },
       });
       expect(pause.family).toBeUndefined();
-      expect(activeBurstPause('user', 'rest', 'core')).toEqual(pause);
+      expect(activeBurstPauses('user', 'rest', 'core')).toEqual([pause]);
     });
 
     it('leaves a family pause alone when a sample reconciles the bucket', async () => {

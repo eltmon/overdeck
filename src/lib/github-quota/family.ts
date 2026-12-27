@@ -34,6 +34,32 @@ export function ghApiEndpoint(args: readonly string[]): string | undefined {
   return undefined;
 }
 
+const GITHUB_HOST = 'github.com';
+
+/** The host in `[HOST/]OWNER/REPO` or in a link. */
+function hostIn(address: string | undefined): string | undefined {
+  const [, link] = /^https?:\/\/([^/]+)\//i.exec(address ?? '') ?? [];
+  const parts = (address ?? '').split('/');
+  return link ?? (parts.length === 3 ? parts[0] : undefined);
+}
+
+/**
+ * PAN-7636: whether `gh <args>` surely asks another server than github.com, whose limits have nothing to do with it. In the order
+ * of `gh`: the option for the host, the repository or the link that names one, then `GH_HOST`. One that only the folder of the
+ * call names is not seen.
+ */
+export function asksAnotherHost(args: readonly string[], ghHost: string | undefined): boolean {
+  const valueOf = (...names: string[]): string | undefined => {
+    const at = args.findIndex((arg) => names.includes(arg) || names.some((name) => name.startsWith('--') && arg.startsWith(`${name}=`)));
+    if (at === -1) return undefined;
+    return args[at]!.includes('=') ? args[at]!.slice(args[at]!.indexOf('=') + 1) : args[at + 1];
+  };
+  // `gh pr view <link>`: any later link can be the text of an option.
+  const link = /^https?:/i.test(args[2] ?? '') ? hostIn(args[2]) : undefined;
+  const host = valueOf('--hostname') ?? (args[0] === 'api' ? undefined : hostIn(valueOf('--repo', '-R')) ?? link) ?? ghHost;
+  return Boolean(host) && host!.toLowerCase().replace(/^www\./, '') !== GITHUB_HOST;
+}
+
 function ghApiMethod(args: readonly string[]): string | undefined {
   for (let i = 1; i < args.length; i += 1) {
     const arg = args[i]!;

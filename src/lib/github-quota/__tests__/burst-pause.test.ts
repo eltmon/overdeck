@@ -16,7 +16,7 @@ import { gitHubNetworkCall } from '../github-door.js';
 import { githubGraphqlPartial } from '../graphql-partial.js';
 import { githubGraphqlWrite } from '../graphql-write.js';
 import { createMeteredOctokit } from '../octokit-meter.js';
-import { activeBurstPause, GitHubQuotaPausedError, GitHubRateLimitedError, recordGitHubRefusal } from '../pause-gate.js';
+import { activeBurstPauses, GitHubQuotaPausedError, GitHubRateLimitedError, recordGitHubRefusal } from '../pause-gate.js';
 import { appLimit, appRestFetch } from '../rest-meter.js';
 import { runGh } from '../run-gh.js';
 import { resetWriteTurnsForTests } from '../write-turn.js';
@@ -42,7 +42,7 @@ const pass = passTime;
 const refusal = (seconds?: number) => new Response(JSON.stringify({ message: 'You have exceeded a secondary rate limit' }), { status: 403, headers: seconds === undefined ? {} : { 'retry-after': String(seconds) } });
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: new Date('2026-12-27T17:00:00Z'), toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  vi.useFakeTimers({ now: new Date('2026-12-27T17:00:00Z'), toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
   home = mkdtempSync(join(tmpdir(), 'burst-pause-'));
   vi.stubEnv('OVERDECK_HOME', home);
   resetNetworkCallsForTests();
@@ -113,7 +113,7 @@ describe('how long', () => {
 
   it('a guess of 15 minutes holds an important call for one minute after the last refusal, and a look for all of it', async () => {
     for (let refused = 0; refused < 6; refused += 1) await refuse();
-    expect(Date.parse(activeBurstPause('app', 'rest', 'core')!.until) - Date.now()).toBe(15 * 60_000);
+    expect(Date.parse(activeBurstPauses('app', 'rest', 'core')[0]!.until) - Date.now()).toBe(15 * 60_000);
     await pass(20_000);
     const state = start(door());
     await pass(39_000);
@@ -131,6 +131,51 @@ describe('how long', () => {
     const state = start(door());
     await pass(5_000);
     expect(state.sent).toEqual([5_000]);
+  });
+
+  it('an exact pause counts beside a guess whose minute is over (PAN-7636)', async () => {
+    const bucket = { pool: 'app', bucket: 'rest' } as const;
+    for (let refused = 0; refused < 6; refused += 1) await refuse(undefined, bucket);
+    await pass(70_000);
+    await refuse(20);
+    const [merge, look] = [start(door()), start(door({ caller: 'github-state' }))];
+    await pass(19_000);
+    expect(merge.sent).toEqual([]);
+    await pass(1_500);
+    expect(merge.sent).toEqual([20_000]);
+    // A look respects the longest one.
+    expect((look.ended as GitHubQuotaPausedError).until).toBe(activeBurstPauses('app', 'rest', 'core')[0]!.until);
+  });
+
+  it('a refusal without a time does not shorten the end that GitHub named (PAN-7636)', async () => {
+    await refuse(90);
+    await pass(1_000);
+    await refuse();
+    await pass(34_000);
+    const state = start(door());
+    await pass(54_000);
+    expect(state.sent).toEqual([]);
+    await pass(2_000);
+    expect(state.sent).toEqual([55_000]);
+  });
+
+  it('a refusal without a time shortly before the named end holds for its own minute (PAN-7636)', async () => {
+    await refuse(30);
+    await pass(20_000);
+    await refuse();
+    const state = start(door());
+    await pass(61_000);
+    expect(state.sent).toEqual([60_000]);
+  });
+
+  it('a clock that is set back while a call waits does not make it wait longer than 60 seconds (PAN-7636)', async () => {
+    await refuse(30);
+    const state = start(door());
+    await pass(10_000);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await pass(51_000);
+    expect(state.ended).toBeInstanceOf(GitHubQuotaPausedError);
+    expect(state.sent).toEqual([]);
   });
 
   it('a pause that grows is waited for within the same 60 seconds, and then reported', async () => {
@@ -316,5 +361,51 @@ describe('a call that GitHub refuses first', () => {
     expect(exec).toHaveBeenCalledTimes(runs);
     if (runs === 2) expect(await ended).toBe('done');
     else expect(await ended).toBeInstanceOf(GitHubRateLimitedError);
+  });
+});
+
+describe('another GitHub host (PAN-7636)', () => {
+  const USER = { pool: 'user', bucket: 'rest', family: 'core' } as const;
+  const other = ['api', 'repos/o/r', '--hostname', 'github.example.com'];
+  const refusing = () => vi.fn(async () => { throw Object.assign(new Error('Command failed'), { stderr: 'HTTP 403: You have exceeded a secondary rate limit\n' }); });
+
+  it.each<[string, string[], Record<string, string> | undefined]>([
+    ['--hostname', other, undefined],
+    ['the repository', ['pr', 'view', '7', '--repo', 'github.example.com/o/r'], undefined],
+    ['a link', ['pr', 'view', 'https://github.example.com/o/r/pull/7'], undefined],
+    ['GH_HOST', ['api', 'repos/o/r'], { GH_HOST: 'github.example.com' }],
+  ])('named by %s does not wait for a pause of github.com', async (_, args, env) => {
+    await refuse(90, USER);
+    await refuse(90, { pool: 'user', bucket: 'graphql', family: 'graphql' });
+    const exec = vi.fn(async () => ({ stdout: 'there' }));
+    const ended = runGh(args, { caller: 'cli', exec, ...(env ? { env } : {}) }).then(({ stdout }) => stdout, (error: unknown) => error);
+    await pass(1_000);
+    expect(await ended).toBe('there');
+  });
+
+  it('does not pause github.com, and is not repeated', async () => {
+    const exec = refusing();
+    const ended = runGh(other, { caller: 'cli', exec: exec as never }).catch((error: unknown) => error);
+    await pass(1_000);
+    expect((await ended as Error).message).toBe('Command failed');
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(activeBurstPauses('user', 'rest', 'core')).toEqual([]);
+  });
+
+  it.each([
+    [['api', 'repos/o/r', '--hostname', 'github.com'], undefined],
+    [['pr', 'view', '7', '--repo', 'o/r'], undefined],
+    // A repository that names its host wins over the environment, as in `gh`.
+    [['pr', 'view', '7', '--repo', 'github.com/o/r'], { GH_HOST: 'github.example.com' }],
+    // The text of a comment is no address.
+    [['pr', 'comment', '7', '--repo', 'o/r', '--body', 'https://github.example.com/o/r/pull/7'], undefined],
+  ])('is not taken from %j', async (args, env) => {
+    await refuse(90, USER);
+    await refuse(90, { pool: 'user', bucket: 'graphql', family: 'graphql' });
+    const exec = vi.fn(async () => ({ stdout: 'there' }));
+    const ended = runGh(args, { caller: 'cli', exec, ...(env ? { env } : {}) }).catch((error: unknown) => error);
+    await pass(1_000);
+    expect(await ended).toBeInstanceOf(GitHubQuotaPausedError);
+    expect(exec).not.toHaveBeenCalled();
   });
 });
