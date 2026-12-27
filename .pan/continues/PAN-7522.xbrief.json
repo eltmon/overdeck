@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-7522",
+  "created": "2026-12-27T04:27:15Z",
+  "updated": "2026-12-27T04:37:32.492Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The number of a close-out is counted over its whole life, with the search for the merge (decided by the lead).",
+      "recordedAt": "2026-12-27T04:27:15Z"
+    },
+    {
+      "id": "D2",
+      "summary": "30 seconds is the age that the close-out accepts for its facts already (FACTS_FRESH_MS).",
+      "recordedAt": "2026-12-27T04:27:15Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A close-out could go on with facts from before a change.",
+      "mitigation": "The last look is live and compares with these facts, as today."
+    },
+    {
+      "id": "H2",
+      "summary": "The one question costs more points than a list.",
+      "mitigation": "It takes 3 points at most, and the four requests it replaces took as many."
+    }
+  ],
+  "items": {
+    "find-merge": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "find-merge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "find-merge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "find-merge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "find-merge.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "pan-close": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "pan-close.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "pan-close.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "pan-close.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T04:37:32.492Z"
+    }
+  }
+}

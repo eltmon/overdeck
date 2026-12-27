@@ -11,6 +11,8 @@ import { Effect } from 'effect';
 import { loadCloisterConfig } from '../cloister/config.js';
 import { computeWorkspaceRepoRoots, resolveProjectReposForIssue } from '../project-repos.js';
 import { findWorkspacePath } from './archive-planning.js';
+import type { CloseOutFacts } from './close-out-facts.js';
+import { holdDepsOf, oneQuestionAnswers, readFactsOf } from './close-out-gate.js';
 import { readCloseOutHolds, type CloseOutHold } from './close-out-holds.js';
 import { unfinishedHandoffSuccessors } from './handoff-successors.js';
 import { uncommittedReason, unpushedReason, worktreeGit } from './handoff-worktree.js';
@@ -38,6 +40,16 @@ const defaultDeps: CloseOutWarningDeps = {
   git: worktreeGit,
   unfinishedConversations: unfinishedHandoffSuccessors,
 };
+
+/**
+ * PAN-7522: the holds of the warnings from the one question of the close-out, and its answer for the close-out itself.
+ * Without `facts` for an issue that the question does not cover: that one is read as before.
+ */
+export async function holdsInOneQuestion(ctx: LifecycleContext): Promise<{ facts?: CloseOutFacts; deps: Partial<CloseOutWarningDeps> }> {
+  if (!oneQuestionAnswers(ctx)) return { deps: {} };
+  const facts = await readFactsOf(ctx);
+  return { facts, deps: { readHolds: () => readCloseOutHolds(ctx, holdDepsOf(facts, ctx)) } };
+}
 
 /**
  * One line per thing that is not finished or would be lost. An issue that is closed already is not asked
