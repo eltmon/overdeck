@@ -33,7 +33,17 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
-const DETAILS = Array.from({ length: 14 }, (_, i) => `Step ${i + 1} reads the log of the night, compares it with the plan and writes down what differs.`).join('\n\n');
+/** Long enough that an answer is taller than the screen. */
+const PARAGRAPHS = [
+  'The job starts at 2:00 and reads every file, also those that did not change since the night before.',
+  'Most of the time goes into the photo folder. It has 41,000 files, and only about 30 of them change in a week.',
+  'The copy itself is fast. The slow part is that each file is opened and compared first.',
+  'I checked the last seven nights in the log. The shortest run took 3 hours and 10 minutes, the longest 4 hours.',
+  'No run failed, and every copy could be opened again.',
+  'The network is idle during that time, so it is not the reason.',
+  'The machine is also awake for the whole run, which you may hear at night.',
+];
+const DETAILS = [...PARAGRAPHS, ...PARAGRAPHS].join('\n\n');
 
 const messages = (): Message[] => [
   ask(1, 'typed', 'Why does the nightly backup take so long?'),
@@ -73,7 +83,7 @@ const timeline = (page: Page) => page.getByTestId('messages-timeline-scroll');
 const messageIsOnScreen = (page: Page, id: string) => expect(page.locator(`[data-message-id="${id}"]`)).toBeInViewport({ timeout: 15_000 });
 
 async function open(page: Page, all = messages()) {
-  const routed = await routeConversation(page, all, [], undefined, { questions: rowsOf(all) });
+  const routed = await routeConversation(page, all, [], undefined, { questions: rowsOf(all), title: 'Backups at home', cwd: '/srv/backups' });
   await page.goto(`${dashboard.baseUrl}/conv/${CONVERSATION_ID}`, { waitUntil: 'domcontentloaded' });
   await expect(button(page)).toBeVisible({ timeout: 30_000 });
   return routed;

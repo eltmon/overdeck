@@ -32,10 +32,10 @@ export const ask = (i: number, kind: Kind, text: string, senderName?: string): M
 export const answer = (i: number, text: string): Message =>
   ({ id: `m${i}`, role: 'assistant', text, createdAt: at(i), completedAt: at(i), sequence: i });
 
-const conversationNamed = (name: string) => ({
-  id: CONVERSATION_ID, name, tmuxSession: name, status: 'active', cwd: '/tmp/pan-7204', issueId: null,
+const conversationNamed = (name: string, title = 'Message bars', cwd = '/tmp/pan-7204') => ({
+  id: CONVERSATION_ID, name, tmuxSession: name, status: 'active', cwd, issueId: null,
   createdAt: at(0), endedAt: null, lastAttachedAt: at(0), sessionAlive: true, isFavorited: false,
-  harness: 'claude-code', title: 'Message bars', startedBy: 'operator',
+  harness: 'claude-code', title, startedBy: 'operator',
 });
 
 const cursorOf = (message: Message) => JSON.stringify([message.createdAt, message.sequence, 0, message.id]);
@@ -53,8 +53,8 @@ export interface RoutedConversation {
   append: (message: Message) => void;
 }
 
-export async function routeConversation(page: Page, messages: Message[], compactions: Array<{ id: string; after: number }> = [], windowRows = WINDOW_ROWS, { questions, name = NAME }: { questions?: readonly QuestionRow[]; name?: string } = {}): Promise<RoutedConversation> {
-  const conversation = conversationNamed(name);
+export async function routeConversation(page: Page, messages: Message[], compactions: Array<{ id: string; after: number }> = [], windowRows = WINDOW_ROWS, { questions, name = NAME, title, cwd }: { questions?: readonly QuestionRow[]; name?: string; title?: string; cwd?: string } = {}): Promise<RoutedConversation> {
+  const conversation = conversationNamed(name, title, cwd);
   const boundaries = compactions.map(({ id, after }) => ({ id, timestamp: new Date(START + after * 60_000 + 30_000).toISOString(), at: after }));
   const outlineRequests: string[] = [];
   const pageRequests: string[] = [];
