@@ -15,7 +15,6 @@ import { resolveConversationStatus, type ConversationStatusKind } from '../compo
 import { isOfflineLinked } from '../components/CommandDeck/LinkedConversationRow';
 import { fetchConversations } from './conversationListFetch';
 import { conversationRouteKey } from './linkedConversation';
-import { usePageStatusPolling } from './pageStatusPush';
 
 export interface IssueBuilder {
   /** `waiting`: it is idle, asks something, or went on to another issue. */
@@ -83,12 +82,15 @@ export function issueBuildersOf(rows: readonly Conversation[]): Record<string, I
   return builders;
 }
 
-/** The shared conversation list, read through `select`: a reader renders only when its own answer changed. */
+/**
+ * The shared conversation list, read through `select`: a reader renders only when its own answer changed.
+ * Many rows read it, so it has no poll of its own: the app chrome keeps the entry fresh on every page.
+ */
 export function useConversationFacts<T>(select: (rows: Conversation[]) => T) {
   return useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    ...usePageStatusPolling('conversations', 10_000),
+    staleTime: Infinity,
     select,
   });
 }
@@ -100,7 +102,16 @@ export function useIssueBuilders(): { builders: Record<string, IssueBuilder>; lo
 }
 
 /** For one row. */
-export function useIssueBuilder(issueId: string): IssueBuilder | null {
-  const { data } = useConversationFacts((rows) => issueBuildersOf(rows)[issueId.toUpperCase()] ?? null);
-  return data ?? null;
+export function useIssueBuilder(issueId: string): { builder: IssueBuilder | undefined; loaded: boolean } {
+  const { data, isPending } = useConversationFacts((rows) => issueBuildersOf(rows)[issueId.toUpperCase()] ?? null);
+  return { builder: data ?? undefined, loaded: !isPending };
+}
+
+const buildingIdsOf = (rows: Conversation[]): string[] =>
+  Object.entries(issueBuildersOf(rows)).filter(([, builder]) => builder.kind === 'building').map(([issueId]) => issueId).sort();
+const NO_IDS: readonly string[] = [];
+
+/** The issues, by their IDs in capitals, that a conversation works on now. The same array until one of them changed. */
+export function useBuildingIssueIds(): readonly string[] {
+  return useConversationFacts(buildingIdsOf).data ?? NO_IDS;
 }

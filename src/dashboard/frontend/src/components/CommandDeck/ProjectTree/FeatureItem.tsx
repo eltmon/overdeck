@@ -45,6 +45,8 @@ import { DeftDriftBadges } from '../../deft/DeftBadges';
 import { getPipelineIssuePhase, shipRowStatus } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { FeatureMetaWords } from './FeatureMetaWords';
+import { bucketFeaturePhase, issueStanding } from '../pipeline-helpers';
+import { useIssueBuilder } from '../../../lib/issueBuilders';
 import { IssueRowDot } from './IssueRowDot';
 import rowStyles from './issueRow.module.css';
 import styles from '../styles/command-deck.module.css';
@@ -69,6 +71,7 @@ interface FeatureItemProps {
   onViewJsonl?: (sessionId: string) => void;
   onCleanupOrphanedResources?: (issueId: string) => void;
   onOpenPlanDialog?: (issueId: string) => void;
+  agentsPending?: boolean;
   containerStats?: Record<string, { id: string; name: string; cpuPercent: number; memoryUsage: number; status: 'running' | 'stopped' | 'unhealthy' | 'restarting' }>;
 }
 
@@ -551,7 +554,7 @@ function useUatTrainMembership(): Map<string, UatTrainBadgeInfo> {
   }, [data]);
 }
 
-export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, onSelectSession, title, cost, filter = 'all', onStopSession, onViewTerminal, onPauseSession, onResumeSession, onUnpauseSession, onRestartSession, onDeepWipe, onOpenStateDir, onViewJsonl, onCleanupOrphanedResources, onOpenPlanDialog, containerStats }: FeatureItemProps) {
+export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, onSelectSession, title, cost, filter = 'all', onStopSession, onViewTerminal, onPauseSession, onResumeSession, onUnpauseSession, onRestartSession, onDeepWipe, onOpenStateDir, onViewJsonl, onCleanupOrphanedResources, onOpenPlanDialog, containerStats, agentsPending = false }: FeatureItemProps) {
   const queryClient = useQueryClient();
   const openIssue = useDashboardStore((state) => state.openIssue);
   const addToDock = useConvoDock((s) => s.add);
@@ -617,7 +620,10 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   );
 
   const issueConversations = feature.resourceDetails?.conversations ?? [];
-  const hasConversations = issueConversations.length > 0;
+  const { builder, loaded: buildersLoaded } = useIssueBuilder(feature.issueId);
+  // PAN-7562: a conversation that builds the issue is often linked to another one.
+  const otherBuilder = issueConversations.some((conv) => `/conv/${conversationRouteKey(conv)}` === builder?.href) ? undefined : builder;
+  const hasConversations = issueConversations.length > 0 || otherBuilder !== undefined;
   const hasExpandableChildren = hasVisibleSessions || hasConversations;
 
   const workSession = feature.sessions?.find((s) => s.type === 'work');
@@ -632,6 +638,11 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const phase = useDashboardStore((state) => getPipelineIssuePhase(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
   const shipStatus = useDashboardStore((state) => shipRowStatus(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
   const needsYou = storeDerived?.attention === 'needs-you';
+  const finished = phase === 'ship' && shipStatus !== 'ready-to-merge';
+  const standing = finished ? null : issueStanding(
+    { feature, derived: storeDerived, phase: bucketFeaturePhase(feature, storeDerived), builder },
+    { agentsPending: agentsPending || !buildersLoaded },
+  );
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);
@@ -647,6 +658,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     prOutsidePipeline: storeDerived?.prOutsidePipeline,
     operatorPush: storeDerived?.operatorPush,
     agentLive: storeDerived?.agentLive === true || feature.sessions?.some((s) => s.presence === 'active' || s.presence === 'idle') === true,
+    standing,
   });
 
   // Dominant session state for the feature row StatusDot (blocker-7)
@@ -765,7 +777,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
           </span>
           <span className={`${styles.featureMetaLine} ${rowStyles.words}`}>
             <span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>
-            <span className={styles.featureMetaLine} data-testid="feature-meta-words"><FeatureMetaWords phase={phase} needsYou={needsYou} shipStatus={shipStatus} closeOut={storeDerived?.closeOut} sessions={feature.sessions} taskTotals={feature.taskTotals} /></span>
+            <span className={styles.featureMetaLine} data-testid="feature-meta-words"><FeatureMetaWords phase={phase} needsYou={needsYou} shipStatus={shipStatus} closeOut={storeDerived?.closeOut} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals} /></span>
           </span>
         </button>
       </ContextMenuTrigger>
@@ -929,7 +941,13 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
                     <span className={`${styles.sessionStatus} ${styles[`sessionStatus_${conv.status}`] ?? ''}`}>{conv.status}</span>
                     <span className={styles.sessionModel}>{isLinkedConversation(conv) ? 'linked' : `#${conv.id}`}</span>
                   </a>
-                ))}</div>}
+                ))}{otherBuilder && (
+                  <a href={otherBuilder.href} className={styles.sessionNode} data-testid="conversation-builder" title={otherBuilder.hint}>
+                    <span className={styles.sessionToggleSlot} /><span className={styles.sessionDotSlot} /><span className={styles.sessionIconSlot}><MessageSquare size={12} /></span>
+                    <span className={styles.sessionLabel}>{otherBuilder.name}</span>
+                    <span className={styles.sessionStatus}>{otherBuilder.kind}</span>
+                  </a>
+                )}</div>}
               </>
             );
           })()}

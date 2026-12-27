@@ -1,10 +1,9 @@
 /**
  * The words for who works on an issue (PAN-7562): "Building: Fix login",
- * "Waiting: Fix login" or "Stalled: no agent since Dec 25". Every surface takes them from here, so the same issue
- * reads the same on Home, on Work, in the left list and on its own page.
- * `issueStanding` in `pipeline-helpers.ts` decides which of them an issue gets.
- *
- * `pipeline-helpers.ts` imports this module; never import it here.
+ * "Waiting: Fix login" or "Stalled: no agent since Dec 25". Every surface takes
+ * them from here, so the same issue reads the same on Home, on Work, in the left
+ * list and on its own page. `issueStanding` in `pipeline-helpers.ts` decides
+ * which of them an issue gets; it imports this module, so never import it here.
  */
 import type { IssueBuilder } from '../../lib/issueBuilders';
 

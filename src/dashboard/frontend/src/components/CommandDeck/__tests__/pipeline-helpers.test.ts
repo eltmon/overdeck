@@ -499,6 +499,14 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       });
     });
 
+    it('never calls a finished issue stalled, although a squash merge leaves its branch ahead of main', () => {
+      for (const state of ['merged', 'closed'] as const) {
+        const done = { ...started(400, details({ branchAheadOfMain: true })), derived: derivedState(state), phase: 'ship' as const };
+        expect(laneOf(done)).toBeUndefined();
+        expect(issueStanding(done)).toBeNull();
+      }
+    });
+
     it('has a standing only where who works on the issue is the news (PAN-7562)', () => {
       expect(issueStanding({ ...started(48), ...fixLogin() })).toMatchObject({ kind: 'building', text: 'Building: Fix login', ...LINK });
       expect(issueStanding({ ...started(48), ...fixLogin(WAITS) })).toMatchObject({ kind: 'waiting', text: 'Waiting: Fix login', title: WAITS.hint });

@@ -462,7 +462,9 @@ export interface LaneOptions { agentsPending?: boolean }
  */
 export function homeLaneFor(entry: BucketedFeature, options: LaneOptions = {}): PipelineLaneKey | null {
   if (entry.phase === 'parent') return 'parents';
-  const stalled = !options.agentsPending && !entry.feature.kept && (entry.phase === 'stalled' || isInactive(entry) || isUnattendedTooLong(entry));
+  // A squash merge leaves the branch ahead of main for good, so a finished issue would look started.
+  const finished = entry.phase === 'ship' && entry.derived?.state !== 'ready';
+  const stalled = !options.agentsPending && !finished && !entry.feature.kept && (entry.phase === 'stalled' || isInactive(entry) || isUnattendedTooLong(entry));
   const parent = isQuietParent(entry.feature);
   if (stalled && !parent) return 'stalled';
   if (entry.derived?.state === 'ready') return 'ready';

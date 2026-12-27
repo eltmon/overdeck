@@ -8,6 +8,7 @@ import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { DialogProvider } from '../../DialogProvider';
+import type { Conversation } from '../conversation-types';
 import { FeatureItem } from './FeatureItem';
 import type { ProjectFeature, ProjectFeatureResourceIdentifiers } from './ProjectNode';
 import { useDashboardStore } from '../../../lib/store';
@@ -71,8 +72,9 @@ function makeFeature(conversations: ProjectFeature['resourceDetails']['conversat
   } as ProjectFeature;
 }
 
-function renderFeature(ui: ReactElement) {
+function renderFeature(ui: ReactElement, conversations: Array<Partial<Conversation>> = []) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['conversations'], conversations);
   return render(
     <QueryClientProvider client={client}>
       <DialogProvider>{ui}</DialogProvider>
@@ -114,5 +116,62 @@ describe('FeatureItem linked conversation rows (PAN-4734)', () => {
     const local = screen.getByTestId('conversation-42');
     expect(local).toHaveAttribute('href', '/conv/42');
     expect(local).toHaveTextContent('#42');
+  });
+});
+
+describe('FeatureItem and the conversation that builds the issue (PAN-7562)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-821': { issueId: 'PAN-821', state: 'working' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+  });
+  const builder = (over: Partial<Conversation> = {}): Partial<Conversation> => ({
+    id: 41, name: '20261224-41cb', title: 'Fix login', status: 'active', sessionAlive: true, isWorking: true, issueId: 'PAN-9',
+    workedIssues: [{ issueId: 'PAN-821', at: '2026-12-27T08:00:00.000Z', by: 'commits' }], ...over,
+  });
+  const words = () => screen.getByTestId('feature-meta-words').textContent;
+  const dot = () => screen.getByTestId('issue-row-dot').dataset.dot;
+
+  it.each([
+    ['works on it', {}, 'Building: Fix login', 'working', 'building'],
+    ['is idle', { isWorking: false }, 'Waiting: Fix login', 'rest', 'waiting'],
+  ] as const)('names it when it %s, and links to it once in the expanded row', (_name, over, text, dotState, badge) => {
+    renderFeature(<FeatureItem feature={makeFeature([])} isSelected={false} onSelect={() => {}} />, [builder(over)]);
+    expect(words()).toBe(text);
+    expect(dot()).toBe(dotState);
+    expect(screen.getByTestId('feature-state')).toHaveAttribute('data-state', badge);
+    const links = screen.getAllByRole('link', { name: /Fix login/ });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '/conv/41');
+  });
+
+  it('does not list it twice when it is linked to the issue as well', () => {
+    const linked = { id: 41, name: '20261224-41cb', title: 'Fix login', status: 'active' };
+    renderFeature(<FeatureItem feature={makeFeature([linked])} isSelected={false} onSelect={() => {}} />, [builder()]);
+    expect(screen.getAllByRole('link', { name: /Fix login/ })).toHaveLength(1);
+  });
+
+  it('says since when nobody works on it, but not before the agents are read', () => {
+    const feature = { ...makeFeature([]), taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: '2020-03-05T12:00:00Z' } } as ProjectFeature;
+    const first = renderFeature(<FeatureItem feature={feature} isSelected={false} onSelect={() => {}} agentsPending />);
+    expect(words()).toBe('Building · 2 of 4 items');
+    first.unmount();
+    renderFeature(<FeatureItem feature={feature} isSelected={false} onSelect={() => {}} />);
+    expect(words()).toBe('Stalled: no agent since Mar 5, 2020 · 2 of 4 items');
+    expect(screen.getByTestId('feature-state')).toHaveTextContent('Stalled: no agent since Mar 5, 2020');
+  });
+
+  it('keeps the words of an agent of its own, and of a merged issue', () => {
+    const work = { type: 'work', sessionId: 's1', model: 'claude-sonnet-5', startedAt: '2026-12-27T08:00:00Z', presence: 'active', status: 'running', duration: 1 };
+    const own = renderFeature(<FeatureItem feature={{ ...makeFeature([]), sessions: [work] } as unknown as ProjectFeature} isSelected={false} onSelect={() => {}} />, [builder()]);
+    expect(words()).toBe('Building · sonnet-5');
+    expect(screen.getByTestId('feature-state')).toHaveTextContent('Working');
+    own.unmount();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-821': { issueId: 'PAN-821', state: 'merged' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    const aheadForGood = makeFeature([]);
+    aheadForGood.resourceDetails = { ...aheadForGood.resourceDetails!, branchAheadOfMain: true } as ProjectFeature['resourceDetails'];
+    renderFeature(<FeatureItem feature={aheadForGood} isSelected={false} onSelect={() => {}} />, [builder()]);
+    expect(words()).toMatch(/^Merged/);
+    expect(dot()).toBe('done');
   });
 });
