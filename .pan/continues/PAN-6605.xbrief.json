@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6605",
   "created": "2026-12-27T23:22:04.535Z",
-  "updated": "2026-12-27T23:26:26.244Z",
+  "updated": "2026-12-27T23:26:27.020Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "pipeline-readers.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T23:26:26.244Z"
+    },
+    "record-readers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6605",
+      "claimedAt": "2026-12-27T23:26:27.020Z"
     }
   }
 }
