@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7342",
   "created": "2026-12-27T10:45:59.222Z",
-  "updated": "2026-12-27T10:47:27.565Z",
+  "updated": "2026-12-27T10:47:30.642Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "tester-refusal.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T10:47:27.565Z"
+    },
+    "thread-newest": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7342",
+      "claimedAt": "2026-12-27T10:47:30.641Z"
     }
   }
 }
