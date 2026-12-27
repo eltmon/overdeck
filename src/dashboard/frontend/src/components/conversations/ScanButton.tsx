@@ -30,7 +30,7 @@ interface Props {
 export function ScanButton({ isScanning, onScan, lastResult, progress }: Props) {
   const liveScanning = isScanning || progress?.active === true;
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {progress?.active ? (
         <span className="text-[10px] text-primary font-mono">
           {progress.dirsProcessed}/{progress.dirsTotal} files · {progress.sessionsFound} sessions · {(progress.elapsedMs / 1000).toFixed(1)}s
