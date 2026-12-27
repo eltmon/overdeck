@@ -1,3 +1,31 @@
+/*
+ * PAN-7647: a row's line. Each group brings the gap before it as its own padding, and the line starts that much
+ * further left. So the dot in the gap of a group that begins a wrapped line is outside `clip`, and no line starts with it.
+ */
+.clip {
+  display: block;
+  overflow-x: clip; /* not hidden: that would cut the descenders too */
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-left: -8px;
+}
+
+.group { padding-left: 8px; }
+
+.dotted { position: relative; }
+
+.dotted::before {
+  content: '·';
+  position: absolute;
+  left: 0;
+  width: 8px;
+  text-align: center;
+}
+
 /* PAN-7616: the bar of steps. Work, wait and the present step have three tones; no status color but the blue of a working machine. */
 .bar {
   display: flex;

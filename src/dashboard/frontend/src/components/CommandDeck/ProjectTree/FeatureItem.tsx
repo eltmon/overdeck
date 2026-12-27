@@ -777,7 +777,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
             )}
           </span>
           <FeatureMetaWords
-            issueId={feature.issueId} state={listedState(feature)} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
+            issueId={feature.issueId} state={listedState(feature)} opened={feature} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
             lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
           />
         </button>

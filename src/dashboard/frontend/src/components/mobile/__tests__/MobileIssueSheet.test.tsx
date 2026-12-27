@@ -111,7 +111,7 @@ describe('MobileIssueSheet', () => {
 
     expect(screen.getByRole('heading', { name: 'Fix the thing' })).toBeInTheDocument();
     expect(screen.getByText('Review')).toBeInTheDocument();
-    expect(screen.getByTestId('mobile-issue-state')).toHaveTextContent(/^StateIn review\s*not known/);
+    expect(screen.getByTestId('mobile-issue-state')).toHaveTextContent(/^StateIn review\s*Open \d+d \d+h\. The times of its steps are not known\.$/);
     const prLink = screen.getByRole('link', { name: '#12' });
     expect(prLink).toHaveAttribute('href', 'https://example.com/pr/12');
     expect(prLink.closest('dd')).toHaveTextContent('#12 · Open · Approved');
@@ -190,7 +190,7 @@ describe('MobileIssueSheet', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Fetched issue' })).toBeInTheDocument());
     expect(screen.getByText('Overdeck')).toBeInTheDocument();
     // The time open comes from the fetched record.
-    expect(screen.getByTestId('mobile-issue-state')).toHaveTextContent(/^StateBuilding not known\s*Open \d+d/);
+    expect(screen.getByTestId('mobile-issue-state')).toHaveTextContent(/^StateBuilding\s*Open \d+d/);
   });
 
   it('renders the Needs you mark only when the issue needs the operator', () => {

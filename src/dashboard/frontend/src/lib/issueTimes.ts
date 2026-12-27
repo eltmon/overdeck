@@ -10,7 +10,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** What a surface says of a time that nobody knows. */
+/** What the hover card, the issue page and the phone's sheet say of a time that nobody knows. A row leaves it out (PAN-7647). */
 export const NOT_KNOWN = 'not known';
 
 /** "under 1m", "12m", "3h 7m", "2d 4h". */
@@ -60,18 +60,21 @@ function momentOf(iso: string | undefined): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
+/** An issue, or the row of a list that knows when the tracker got it. */
+export type Opened = Partial<Pick<Issue, 'createdAt'>>;
+
 /** When the tracker got the issue; `null`: not known. */
-export function openSince(issue: Pick<Issue, 'createdAt'> | undefined): number | null {
+export function openSince(issue: Opened | undefined): number | null {
   return momentOf(issue?.createdAt);
 }
 
-type OpenedIssue = Pick<Issue, 'createdAt' | 'completedAt'> | undefined;
+type OpenedIssue = Opened & Pick<Issue, 'completedAt'> | undefined;
 
-/** "1d 4h", or "not known": how long the issue is or was open. */
-export function openTime(issue: OpenedIssue, closed: boolean, now: number): string {
+/** "1d 4h": how long the issue is or was open; `null`: not known. */
+export function openTime(issue: OpenedIssue, closed: boolean, now: number): string | null {
   const since = openSince(issue);
   const until = closed ? momentOf(issue?.completedAt) : now;
-  return since === null || until === null ? NOT_KNOWN : formatSpan(Math.max(0, until - since));
+  return since === null || until === null ? null : formatSpan(Math.max(0, until - since));
 }
 
 /** What stands in place of the steps when the issue has no times. The server sends them for a day after it closed. */
@@ -80,10 +83,10 @@ export function noStepTimes(issue: OpenedIssue, closed: boolean, now: number): s
   return closed && (closedAt === null || now - closedAt >= DAY) ? 'The step times of this issue are no longer kept.' : 'The times of its steps are not known.';
 }
 
-/** "open 1d 4h"; "was open 1d 4h" of a closed issue; "open: not known". */
-export function openWords(issue: OpenedIssue, closed: boolean, now: number): string {
+/** "open 1d 4h"; "was open 1d 4h" of a closed issue; `null`: not known. */
+export function openWords(issue: OpenedIssue, closed: boolean, now: number): string | null {
   const time = openTime(issue, closed, now);
-  return `${closed ? 'was open' : 'open'}${time === NOT_KNOWN ? ':' : ''} ${time}`;
+  return time === null ? null : `${closed ? 'was open' : 'open'} ${time}`;
 }
 
 const STEPS: readonly IssueStep[] = ['plan', 'start', 'build', 'review', 'tests', 'merge', 'restart', 'closing'];
@@ -170,7 +173,7 @@ export interface IssueMoments {
   openSince: number | null;
 }
 
-export function issueMoments(issueId: string, derived: DerivedIssueState | undefined, issue: Issue | undefined): IssueMoments {
+export function issueMoments(issueId: string, derived: DerivedIssueState | undefined, issue: Opened | undefined): IssueMoments {
   const inStep = derived !== undefined && !NO_STEP.has(derived.state);
   return { issueId, stateSince: inStep ? presentSpan(derived.times)?.from ?? null : null, openSince: openSince(issue) };
 }

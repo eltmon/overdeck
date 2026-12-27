@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { DerivedIssueState } from '@overdeck/contracts';
-import type { Issue } from '../types';
 import { compareIssueTimes, formatSpan, isSlow, issueMoments, longestStep, openWords, stateTime, stepRows, type IssueTimeOrder } from './issueTimes';
 
 const MIN = 60_000;
@@ -42,9 +41,9 @@ describe('openWords (PAN-7616)', () => {
   it.each([
     [{ createdAt }, false, 'open 1d 4h'],
     [{ createdAt, completedAt: new Date(NOW - 26 * HOUR).toISOString() }, true, 'was open 2h 0m'],
-    [{ createdAt }, true, 'was open: not known'],
-    [{ createdAt: '' }, false, 'open: not known'],
-    [undefined, false, 'open: not known'],
+    [{ createdAt }, true, null],
+    [{ createdAt: '' }, false, null],
+    [undefined, false, null],
   ])('%j, closed %s: %s', (issue, closed, text) => expect(openWords(issue, closed, NOW)).toBe(text));
 });
 
@@ -89,7 +88,7 @@ describe('compareIssueTimes (PAN-7616)', () => {
   });
 
   it('takes the moments from the derived state and the tracker', () => {
-    const issue = { createdAt: new Date(1_000).toISOString() } as Issue;
+    const issue = { createdAt: new Date(1_000).toISOString() };
     const derived = { issueId: 'PAN-1', state: 'working', times: { spans: [{ step: 'build', from: 7 }] } } as const;
     expect(issueMoments('PAN-1', derived, issue)).toEqual({ issueId: 'PAN-1', stateSince: 7, openSince: 1_000 });
     expect(issueMoments('PAN-1', { ...derived, state: 'closed' }, undefined)).toEqual({ issueId: 'PAN-1', stateSince: null, openSince: null });

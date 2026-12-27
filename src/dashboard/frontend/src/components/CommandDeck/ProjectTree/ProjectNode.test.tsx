@@ -119,6 +119,15 @@ describe('ProjectNode (PAN-7480 WI-4)', () => {
     useDashboardStore.setState({ issuesRaw: [] } as unknown as State);
   });
 
+  it('orders by the open time of its own list while the store has no issues (PAN-7647)', () => {
+    const features = [2, 3, 1].map((n) => ({ ...makeFeature(`PAN-${n}`), createdAt: new Date(n * 1000).toISOString() }));
+    show({ features, sort: 'open' });
+    expect(listed()).toEqual(['PAN-1', 'PAN-2', 'PAN-3']);
+    cleanup();
+    show({ features, sort: 'newest' });
+    expect(listed()).toEqual(['PAN-3', 'PAN-2', 'PAN-1']);
+  });
+
   it('remembers the open line, and has none without a merged issue', () => {
     const view = show();
     fireEvent.click(screen.getByTestId('issues-merged'));

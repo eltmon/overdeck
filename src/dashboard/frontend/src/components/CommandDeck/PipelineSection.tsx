@@ -121,7 +121,7 @@ export function PipelineSection({
             rank: node?.place === undefined && node && Number.isFinite(node.rank) ? node.rank : null,
             size: node?.size || null,
             score: node?.score ?? null,
-            moments: issueMoments(entry.feature.issueId, entry.derived, issue),
+            moments: issueMoments(entry.feature.issueId, entry.derived, issue ?? entry.feature),
           };
         });
       if (!isPickupOrder(sort)) {
@@ -204,6 +204,7 @@ export function PipelineSection({
                     testId="pipeline-row"
                     selected={feature.issueId === selectedIssueId}
                     tooltip={tooltip}
+                    opened={feature}
                     dataAttrs={{
                       'data-issue-id': feature.issueId,
                       'data-lane': group.key,

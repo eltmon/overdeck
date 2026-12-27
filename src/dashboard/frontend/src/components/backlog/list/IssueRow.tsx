@@ -9,6 +9,7 @@
  */
 import { useId, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
+import type { Opened } from '../../../lib/issueTimes';
 import { IssueOpenTime, IssueStateTime } from '../../issue-times/IssueCellTimes';
 import type { RowAction, RowStatus } from './rowStatus';
 import { RowStatusRest } from './RowStatusRest';
@@ -25,6 +26,8 @@ export interface IssueRowProps {
   dataAttrs?: Record<string, string>;
   /** The row's hover tooltip (lane rows: the subline, the spend and the last activity). */
   tooltip?: string;
+  /** The row of the list, for the open time while the store has no such issue (PAN-7647). */
+  opened?: Opened;
   /** The page's side panel shows this issue. */
   selected?: boolean;
   onOpen: (issueId: string) => void;
@@ -55,7 +58,7 @@ export function highlightMatch(text: string, filter: string): ReactNode {
 }
 
 export function IssueRow({
-  issueId, title, rank, size, status, filter, testId, dataAttrs, tooltip, selected, onOpen, onAction, onContextMenuOpen,
+  issueId, title, rank, size, status, filter, testId, dataAttrs, tooltip, opened, selected, onOpen, onAction, onContextMenuOpen,
 }: IssueRowProps) {
   const sentence = `${status.headline}${status.rest}`;
   const action = onAction ? status.action : undefined;
@@ -116,7 +119,7 @@ export function IssueRow({
         )}
       </span>
       <span className={`${styles.num} ${styles.right} ${styles.sizeCell}`} data-cell="size">{size ?? '–'}</span>
-      <span className={`${styles.num} ${styles.right} ${styles.ageCell}`} data-cell="age" id={`${timesId}-open`}><IssueOpenTime issueId={issueId} /></span>
+      <span className={`${styles.num} ${styles.right} ${styles.ageCell}`} data-cell="age" id={`${timesId}-open`}><IssueOpenTime issueId={issueId} opened={opened} /></span>
       <button
         type="button"
         aria-label={`Actions for ${issueId}`}

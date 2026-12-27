@@ -71,7 +71,7 @@ An expanded row adds the badges below (PAN-4201):
 
 ### The words and the times (PAN-7616)
 
-Every surface says what an issue waits for with one function, `issueStateWords` (`lib/issueStateWords.ts`), and how long with the functions of `lib/issueTimes.ts`. `useIssueTimes(issueId, standing?, record?)` (`components/issue-times/useIssueTimes.ts`) joins them with the minute clock, so a tick renders the line and not the list.
+Every surface says what an issue waits for with one function, `issueStateWords` (`lib/issueStateWords.ts`), and how long with the functions of `lib/issueTimes.ts`. `useIssueTimes(issueId, standing?, record?, listedState?, opened?)` (`components/issue-times/useIssueTimes.ts`) joins them with the minute clock, so a tick renders the line and not the list.
 
 | Component (`components/issue-times/`) | Shows | Used by |
 | --- | --- | --- |
@@ -81,6 +81,8 @@ Every surface says what an issue waits for with one function, `issueStateWords` 
 | `IssueTimes` (`IssueTimesBar`, `IssueTimesTable`) | the bar, the sentence on the longest step and, with `table`, the table | hover card (no table), Overview, phone sheet |
 
 The bar has three tones: work (planned, built, reviewed), wait, and the present step, which is `--activity` while an agent works on the issue. "Needs you" stays the first words of a row; the state is then its hover text. `record` is the issue as its own read gave it, for an issue that the dashboard's list does not hold.
+
+**A time that nobody knows (PAN-7647).** A row leaves the time out: `Planned, not started · open 264d 5h`. The dot stands before the open time only when no time in the state does, and never begins a wrapped line (`.clip` in `issueTimes.module.css`). The hover card and the issue page name it: `IssueTimes` says `not known` once and that Overdeck did not record when the present step began. The open time of a row comes from the store's issue, else from `record`, else from `opened`, which is the row of the list itself: `/api/issues/resource-allocated` sends `createdAt` for the left list and Home, so both have the open time without a live connection. While nothing has read the issue, a card leaves the open time out (`hasRecord`); an issue without a date reads `Open: not known.`
 
 ### What a session row says
 

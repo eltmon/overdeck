@@ -70,7 +70,9 @@ interface Row { feature: ProjectFeature; facts: IssueListFacts }
 /** The issue IDs in the chosen order, as one string, so that the list renders only when a row moves. */
 function useIssueOrder(features: readonly ProjectFeature[], sort: IssueListOrder): string[] {
   const ids = useDashboardStore((state) => (sort === 'default' ? '' : features
-    .map(({ issueId }) => issueMoments(issueId, derivedForIssue(state.derivedIssueStateByIssueId, { identifier: issueId }), issueByIdentifier(state.issuesRaw, issueId)))
+    .map((feature) => issueMoments(
+      feature.issueId, derivedForIssue(state.derivedIssueStateByIssueId, { identifier: feature.issueId }), issueByIdentifier(state.issuesRaw, feature.issueId) ?? feature,
+    ))
     .sort((a, b) => compareIssueTimes(sort, a, b))
     .map((moments) => moments.issueId)
     .join('\n')));

@@ -29,7 +29,7 @@ describe('buildFirstList', () => {
       panes: [pane('agent-pan-1', { issue: 'PAN-1', role: 'work' }), pane('agent-pan-1-worker-1', { issue: 'PAN-1', role: 'worker', state: 'idle' })],
       signals: {
         tmuxSessions: ['strike-key-2', 'conv-20261224-aaaa'],
-        trackerIssues: new Map([['PAN-1', { identifier: 'PAN-1', title: 'First' }]]),
+        trackerIssues: new Map([['PAN-1', { identifier: 'PAN-1', title: 'First', createdAt: '2026-04-07T07:00:00Z' }]]),
         remoteAgentStates: [{ issueId: 'pan-3', vmName: 'vm', status: 'running', model: 'm', startedAt: '2026-12-24T00:00:00.000Z' }],
       },
     });
@@ -37,6 +37,7 @@ describe('buildFirstList', () => {
     expect([...list.keys()].sort()).toEqual(['/p/a', '/p/b']);
     expect(list.get('/p/a')!.map((row) => [row.issueId, row.title, row.status, row.resourceDetails.tmuxSessionCount]))
       .toEqual([['PAN-1', 'First', 'running', 2], ['PAN-3', 'PAN-3', 'running', 0]]);
+    expect(list.get('/p/a')!.map((row) => row.createdAt)).toEqual(['2026-04-07T07:00:00Z', undefined]);
     expect(list.get('/p/b')!.map((row) => [row.issueId, row.projectName, row.state])).toEqual([['KEY-2', 'b', null]]);
   });
 
