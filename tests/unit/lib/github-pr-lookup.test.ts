@@ -58,7 +58,7 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
     // PAN-6442: lists branch PRs through runGh with the same arguments.
     expect(runGhMock).toHaveBeenCalledTimes(1);
     expect(runGhMock).toHaveBeenCalledWith(
-      ['pr', 'list', '--repo', 'o/r', '--head', 'feature/x', '--state', 'all', '--json', 'number,state,mergedAt,updatedAt,isCrossRepository', '--limit', '100'],
+      ['pr', 'list', '--repo', 'o/r', '--head', 'feature/x', '--state', 'all', '--json', 'number,state,mergedAt,updatedAt,headRefOid,isCrossRepository', '--limit', '100'],
       { fallbackCaller: 'pr-facts', timeout: 15_000 },
     );
     expect(listPullRequestsForHeadMock).not.toHaveBeenCalled();
@@ -94,7 +94,7 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
     await expect(lookupPullRequestForBranch('eltmon', 'overdeck', 'feature/pan-3668'))
       .resolves.toEqual({ number: 4251, state: 'OPEN', mergedAt: null });
     expect(runGhMock).toHaveBeenCalledWith(
-      expect.arrayContaining(['--json', 'number,state,mergedAt,updatedAt,isCrossRepository', '--limit', '100']),
+      expect.arrayContaining(['--json', 'number,state,mergedAt,updatedAt,headRefOid,isCrossRepository', '--limit', '100']),
       expect.anything(),
     );
   });

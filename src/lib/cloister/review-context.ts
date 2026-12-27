@@ -17,8 +17,11 @@ import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { findPlanSync, readPlan } from '../xbrief/io.js';
 import { externalReviewPlanPath } from '../xbrief/external-review-plan.js';
 import { scanStubUi, type StubUiFinding } from './lint-stub-ui.js';
+import type { ListBranchPullRequests } from '../github-pr-lookup.js';
+import { resolveProjectReposForIssue } from '../project-repos.js';
+import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 import { formatAuthorReplies, readAuthorReplies, type AuthorReplies } from './author-replies.js';
-import { fetchCodeRabbitFindings, type CodeRabbitFinding } from './coderabbit-ingestion.js';
+import { fetchCodeRabbitFindings, resolveOwnerRepo, type CodeRabbitFinding } from './coderabbit-ingestion.js';
 import { SAST_LATEST_RELATIVE_PATH, sastFindingsForReview, type ReviewSemgrepFindings, type SastLatestRecord } from './sast-gate.js';
 import { findXBriefByIssueSync } from '../xbrief/lifecycle-io.js';
 import { getDevrootPath } from '../config.js';
@@ -361,6 +364,18 @@ export interface BuildReviewContextOpts {
   issueId: string;
   workspace: string;
   branch?: string;
+  /** PAN-7497: the pull requests of a branch, shared with the steps before. */
+  listPullRequests?: ListBranchPullRequests;
+}
+
+/**
+ * PAN-7497: the GitHub repository of the checkout, from the project when the issue has one repository there. `gh` is
+ * asked only for a checkout of a wrapper or a member.
+ */
+export async function repositoryOfCheckout(issueId: string, checkout: string): ReturnType<typeof resolveOwnerRepo> {
+  const repos = resolveProjectReposForIssue(issueId) ?? [];
+  const known = repos.length === 1 && repos[0]!.forge === 'github' && repos[0]!.layout !== 'members' ? resolveGitHubPullRequestRepo(issueId) : null;
+  return known ?? resolveOwnerRepo(checkout);
 }
 
 /**
@@ -610,15 +625,18 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
     fileCount: repo.changedFiles.length,
   }));
 
+  const { listPullRequests } = opts;
+  let repositoryRead: ReturnType<typeof repositoryOfCheckout> | undefined;
+  const repository = () => (repositoryRead ??= repositoryOfCheckout(issueId, primary.root.dir));
   const [planRequirements, policyNotes, codeRabbitFindings, semgrepFindings, authorReplies] = await Promise.all([
     extractPlanReviewRequirements(workspace, issueId),
     readPolicyNotes(workspace),
-    fetchCodeRabbitFindings({ workspace, branch: currentBranch }).catch((err) => {
+    fetchCodeRabbitFindings({ workspace, branch: currentBranch, repository, listPullRequests }).catch((err) => {
       console.warn(`[buildReviewContext] CodeRabbit ingestion failed: ${err instanceof Error ? err.message : String(err)}`);
       return [] as CodeRabbitFinding[];
     }),
     readSemgrepFindings(workspace, new Map(perRepo.map(repo => [repo.root.repoKey, repo.headSha]))),
-    readAuthorReplies(workspace, primary.root.dir, currentBranch),
+    readAuthorReplies(workspace, primary.root.dir, currentBranch, { repository, listPullRequests }),
   ]);
 
   const fileCount = changedFiles.length;

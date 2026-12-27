@@ -26,6 +26,7 @@ vi.mock('../../chat/ModelPicker', () => ({
 import { toast } from 'sonner';
 import { NewConversationDialog } from '../NewConversationDialog';
 import { machineCwdHint } from '../MachineField';
+import { writeInEditor } from '../../../test-utils/promptEditor';
 
 const LINK = {
   id: 'link-1', environmentId: 'env-desk', label: 'desk', fingerprint: 'f', access: 'operator', state: 'online', stateDetail: null,
@@ -52,7 +53,10 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 function renderDialog() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -105,7 +109,7 @@ describe('Machine field (PAN-4651 WI-11)', () => {
     await waitFor(() => expect(within(select).getByRole('option', { name: 'desk' })).toBeTruthy());
     fireEvent.change(select, { target: { value: 'auto' } });
     fireEvent.change(screen.getByLabelText('Needs'), { target: { value: 'Docker, gpu' } });
-    fireEvent.change(screen.getByLabelText('First message'), { target: { value: 'hello' } });
+    writeInEditor(screen.getByLabelText('First message'), 'hello');
     const pushState = vi.spyOn(window.history, 'pushState');
     fireEvent.click(screen.getByRole('button', { name: 'Create conversation' }));
     await waitFor(() => expect(fleetPosts).toHaveLength(1));
@@ -161,7 +165,7 @@ describe('Working directory on another machine (PAN-4872)', () => {
     fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'overdeck' } });
     fireEvent.change(screen.getByLabelText('Working directory'), { target: { value: '/p/overdeck/packages/web' } });
     fireEvent.change(select, { target: { value: 'env-desk' } });
-    fireEvent.change(screen.getByLabelText('First message'), { target: { value: 'hello' } });
+    writeInEditor(screen.getByLabelText('First message'), 'hello');
     fireEvent.click(screen.getByRole('button', { name: 'Create conversation' }));
     await waitFor(() => expect(fleetPosts).toHaveLength(1));
     expect('cwd' in fleetPosts[0]).toBe(false);

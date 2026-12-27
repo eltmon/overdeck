@@ -28,7 +28,7 @@ import { withDeckHistoryMode } from '../../../lib/deckHistory';
 import { usePanesStore } from '../../../lib/panesStore';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { useDeckNavigation } from './deckNavigation';
-import { postNewConversation } from './postNewConversation';
+import { postNewConversation, type NewConversationRequest } from './postNewConversation';
 
 export type CreateConversationResult = { name: string } | { error: string };
 
@@ -47,8 +47,7 @@ export function useCreateConversation(deckKey: string | null, onCreated?: (conv:
       harnessOverride?: Harness,
       message?: string,
       viewMode?: ViewMode,
-      /** PAN-6041: first-message attachments from a draft folder, and the issue to link. */
-      extras?: { attachments?: readonly string[]; draftId?: string; issueId?: string | null },
+      extras?: NewConversationRequest['extras'],
     ): Promise<CreateConversationResult> => {
       try {
         const conv = await postNewConversation(queryClient, { projectKey, harnessOverride, message, extras });

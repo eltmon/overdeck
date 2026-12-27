@@ -23,9 +23,14 @@
  * harnesses in `SPAWN_HARNESSES` can be spawned (#4511). It also has no
  * `state.json`, so it cannot hold an isolated agent's token: while
  * `agents.isolation` is on, `pan spawn` refuses and names `pan worker run`.
+ *
+ * Without a launcher script, a Claude Code worker gets its role settings
+ * (PAN-7457) from here: `--no-chrome`, and `--settings` with a file, because the
+ * JSON is too long for a pane command.
  */
 
 import { existsSync } from 'node:fs';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import chalk from 'chalk';
@@ -44,6 +49,7 @@ import { prepareHarnessLaunch } from '../../lib/harness-binary.js';
 // launch.js registers both adapters at import time and owns the one backend
 // resolution (policy + Herdr availability probe, PAN-3956).
 import { claudeLaunchEnv, detectionPolicyFor, resolveLaunchBackend } from '../../lib/terminal-backends/launch.js';
+import { launchDirFor } from '../../lib/skill-overrides/launcher-lines.js';
 import { assertNotShuttingDown } from '../../lib/shutdown/drain-record.js';
 import {
   isUnsupported,
@@ -73,6 +79,8 @@ export interface SpawnDeps {
   readonly isolationActive?: () => boolean;
   /** Resolve the harness binary and run its launch preflight. Injected by the test. */
   readonly prepareHarness?: (harness: SpawnHarness, options: { model: string }) => Promise<{ binaryPath: string }>;
+  /** The `--settings` JSON of a Claude Code worker. Injected by the test. */
+  readonly workerSettings?: (ctx: { cwd: string; issueId: string }) => Promise<string>;
 }
 
 /** The harnesses whose CLI a pane can run directly, without a generated launcher. */
@@ -86,6 +94,36 @@ function isSpawnHarness(harness: string): harness is SpawnHarness {
 /** The argv flags that make a harness launch at the resolved effort. */
 export function spawnWorkerEffortArgs(harness: SpawnHarness, effort: EffortLevel): string[] {
   return harness === 'claude-code' ? ['--effort', effort] : ['-c', `model_reasoning_effort=${effort}`];
+}
+
+async function defaultWorkerSettings(ctx: { cwd: string; issueId: string }): Promise<string> {
+  const { roleSettingsJson } = await import('../../lib/skill-overrides/role-launch.js');
+  return roleSettingsJson(ctx, 'worker');
+}
+
+/**
+ * PAN-7457: the argv flags that give a Claude Code worker its role settings, with the JSON in a
+ * mode 0600 file in the pane's launch dir. Fail open: on an error the worker starts without it.
+ */
+async function claudeWorkerRoleArgs(
+  agentName: string,
+  ctx: { cwd: string; issueId: string },
+  settings: (ctx: { cwd: string; issueId: string }) => Promise<string>,
+): Promise<string[]> {
+  try {
+    const dir = launchDirFor(agentName);
+    if (!dir) throw new Error(`no launch directory for ${agentName}`);
+    const json = await settings(ctx);
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, 'role-settings.json');
+    const temp = `${file}.${process.pid}.tmp`;
+    await writeFile(temp, json, { mode: 0o600 });
+    await rename(temp, file);
+    return ['--no-chrome', '--settings', file];
+  } catch (error) {
+    console.warn(chalk.yellow(`Role settings not applied to ${agentName}: ${error instanceof Error ? error.message : String(error)}`));
+    return ['--no-chrome'];
+  }
 }
 
 /**
@@ -191,11 +229,15 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
     return exitCli(1);
   }
 
+  const agentName = `${issueId.toLowerCase()}-${item.id}`;
+
   // PAN-3905: an item worktree is a fresh directory Claude Code has never
   // seen; trust it before launch or the worker stops at the trust dialog.
   // This path calls the backend directly, not launchAgentPane, so it does it
   // itself.
+  let roleArgs: string[] = [];
   if (harness === 'claude-code') {
+    roleArgs = await claudeWorkerRoleArgs(agentName, { cwd, issueId }, deps.workerSettings ?? defaultWorkerSettings);
     try {
       const { preTrustDirectory } = await import('../../lib/workspace-manager/worktree-ops.js');
       await preTrustDirectory(cwd);
@@ -204,12 +246,11 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
     }
   }
 
-  const agentName = `${issueId.toLowerCase()}-${item.id}`;
   assertNotShuttingDown(); // PAN-5342
   const pane = await Effect.runPromise(
     backend.startAgent(workspace, {
       kind: harness,
-      argv: [binaryPath, '--model', options.model, ...spawnWorkerEffortArgs(harness, workerEffort.effort)],
+      argv: [binaryPath, '--model', options.model, ...spawnWorkerEffortArgs(harness, workerEffort.effort), ...roleArgs],
       env: {
         OVERDECK_ISSUE_ID: issueId,
         OVERDECK_ITEM_ID: item.id,

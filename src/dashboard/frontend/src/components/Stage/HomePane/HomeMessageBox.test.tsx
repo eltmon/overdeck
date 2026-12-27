@@ -3,12 +3,24 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadDraft, saveDraft } from '../../../lib/composerDraft'
+import { resetComposerStore } from '../../../lib/composerStore'
+import { draftIdFor, resetFirstMessageDrafts } from '../../../lib/firstMessageDraft'
 import { useDashboardStore } from '../../../lib/store'
+import { FakeUploadXhr } from '../../../test-utils/fakeUploadXhr'
+import { writeInEditor } from '../../../test-utils/promptEditor'
+import { useImageLightboxStore } from '../../chat/ImageLightbox'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 import { HomeMessageBox, type HomeMessageBoxProps } from './HomeMessageBox'
 import { StartIssueDialogHost } from './StartIssueDialog'
 import { useStartIssueDialogStore } from './startIssueDialogStore'
 
+vi.mock('../../chat/useFileMentionItems', () => ({
+  useFileMentionItems: (rootId: string | null, filter: string | null) => ({
+    items: rootId && filter
+      ? [{ id: 'file-src/App.tsx', label: 'App.tsx', description: 'src', insert: '@src/App.tsx ', category: 'Files' }]
+      : [],
+  }),
+}))
 vi.mock('../../frame/deck/useDeckProjects', () => ({ useDeckProjects: () => ({ projects: [] }) }))
 
 const DRAFT = 'project-home:overdeck'
@@ -17,20 +29,28 @@ function renderBox(props: Partial<HomeMessageBoxProps> = {}) {
   const h = { onSend: vi.fn(), onCollapse: vi.fn(), onFinish: vi.fn() }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(['registered-projects'], [{ key: 'overdeck', name: 'Overdeck', path: '/repo', issuePrefixes: ['PAN'] }])
-  render(
+  const ui = (over: Partial<HomeMessageBoxProps>) => (
     <QueryClientProvider client={client}>
       <HomeMessageBox
         draftKey={DRAFT} creationProjectKey="overdeck" projectKey="overdeck" prefixes={['PAN']} features={[]}
-        busy={false} error={null} {...h} {...props}
+        busy={false} error={null} {...h} {...over}
       />
       <StartIssueDialogHost />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
-  return h
+  const view = render(ui(props))
+  return { ...h, setProps: (over: Partial<HomeMessageBoxProps>) => view.rerender(ui({ ...props, ...over })) }
 }
 
-const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /^Start a conversation/ })
-const type = (value: string) => fireEvent.change(field(), { target: { value } })
+const field = () => screen.getByLabelText(/^Start a conversation/)
+const type = (value: string) => writeInEditor(field(), value)
+const box = () => within(screen.getByTestId('home-message-box'))
+async function attach(name = 'shot.png', path = `/draft/${name}`): Promise<void> {
+  await act(async () => {
+    fireEvent.change(screen.getByTestId('home-message-attach-input'), { target: { files: [new File(['x'], name, { type: 'image/png' })] } })
+  })
+  await act(async () => FakeUploadXhr.instances.at(-1)!.respond(200, JSON.stringify({ path })))
+}
 const key = (init: { key: string; shiftKey?: boolean; repeat?: boolean; isComposing?: boolean }) => fireEvent.keyDown(field(), init)
 
 const loaded = (identifier: string, title: string) => ({ id: identifier, identifier, title, status: 'Todo', priority: 0, labels: [], createdAt: '', updatedAt: '' })
@@ -57,6 +77,8 @@ let tracker: unknown
 
 beforeEach(() => {
   localStorage.clear()
+  FakeUploadXhr.instances = []
+  vi.stubGlobal('XMLHttpRequest', FakeUploadXhr)
   tracker = { status: 'ready', tracker: 'github', issuesUrl: null }
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
     String(input) === '/api/projects/overdeck/issue-tracker' ? Response.json(tracker) : new Response('', { status: 404 })
@@ -66,6 +88,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  resetFirstMessageDrafts()
+  resetComposerStore()
   act(() => useStartIssueDialogStore.getState().close())
   vi.unstubAllGlobals()
   seedIssues([])
@@ -73,26 +97,27 @@ afterEach(() => {
 })
 
 describe('HomeMessageBox', () => {
-  it('opens on the draft with the caret at its end, and stores every change', () => {
+  it('opens on the draft with the caret at its end, and stores every change', async () => {
     saveDraft(DRAFT, 'Fix the')
     renderBox()
-    expect(field()).toHaveFocus()
-    expect(field()).toHaveValue('Fix the')
-    expect(field().selectionStart).toBe(7)
+    await waitFor(() => expect(field()).toHaveFocus())
+    expect(field()).toHaveTextContent('Fix the')
+    expect(window.getSelection()!.anchorOffset).toBe(7)
     type('Fix the login')
-    expect(loadDraft(DRAFT)).toBe('Fix the login')
+    await waitFor(() => expect(loadDraft(DRAFT)).toBe('Fix the login'))
   })
 
   it('sends on Enter, but not on Shift+Enter, a composing Enter or a held key', () => {
     const { onSend } = renderBox()
     type('Fix the login')
-    // fireEvent returns true when nothing prevented the default action, here the new line.
-    expect(key({ key: 'Enter', shiftKey: true })).toBe(true)
-    expect(key({ key: 'Enter', isComposing: true })).toBe(true)
+    key({ key: 'Enter', shiftKey: true })
+    key({ key: 'Enter', isComposing: true })
     expect(key({ key: 'Enter', repeat: true })).toBe(false)
     expect(onSend).not.toHaveBeenCalled()
+    type('Fix the login')
+    // fireEvent returns false when something prevented the default action, here the new line.
     expect(key({ key: 'Enter' })).toBe(false)
-    expect(onSend.mock.calls).toEqual([['Fix the login']])
+    expect(onSend.mock.calls).toEqual([[{ message: 'Fix the login' }]])
   })
 
   it('names what its send button does', () => {
@@ -100,7 +125,7 @@ describe('HomeMessageBox', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
     type('Fix the login')
     fireEvent.click(screen.getByRole('button', { name: 'Start conversation' }))
-    expect(onSend.mock.calls).toEqual([[''], ['Fix the login']])
+    expect(onSend.mock.calls).toEqual([[{}], [{ message: 'Fix the login' }]])
   })
 
   it('collapses on Escape in any of its controls, but not while an input method composes', () => {
@@ -109,9 +134,9 @@ describe('HomeMessageBox', () => {
     expect(onCollapse).not.toHaveBeenCalled()
     key({ key: 'Escape' })
     const buttons = within(screen.getByTestId('home-message-box')).getAllByRole('button')
-    expect(buttons).toHaveLength(3)
+    expect(buttons).toHaveLength(5)
     for (const button of buttons) fireEvent.keyDown(button, { key: 'Escape' })
-    expect(onCollapse).toHaveBeenCalledTimes(4)
+    expect(onCollapse).toHaveBeenCalledTimes(6)
   })
 
   it('stays open when Escape closes its options menu', () => {
@@ -126,28 +151,32 @@ describe('HomeMessageBox', () => {
     renderBox({ error: 'The harness is not installed' })
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('The harness is not installed')
-    expect(alert.previousElementSibling).toBe(field())
+    expect(alert.previousElementSibling).toContainElement(field())
     expect(alert.nextElementSibling).toContainElement(screen.getByRole('button', { name: 'New conversation' }))
   })
 
-  it('keeps its focus but takes no text or second send while a conversation is being created', () => {
-    renderBox({ busy: true })
+  it('keeps its focus but takes no text or second send while a conversation is being created', async () => {
+    const { onSend, setProps } = renderBox()
+    await waitFor(() => expect(field()).toHaveFocus())
+    setProps({ busy: true })
     expect(field()).toHaveFocus()
-    expect(field()).toHaveAttribute('readonly')
+    expect(field()).toHaveAttribute('contenteditable', 'false')
+    key({ key: 'Enter' })
+    expect(onSend).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'New conversation' })).toBeDisabled()
   })
 
-  it('opens Start an issue for its project without using the text', () => {
+  it('opens Start an issue for its project without using the text', async () => {
     renderBox()
     type('Fix the login')
     fireEvent.click(screen.getByRole('button', { name: 'Start an issue…' }))
     expect(useStartIssueDialogStore.getState()).toMatchObject({ open: true, projectKey: 'overdeck', query: undefined, onFinished: undefined })
-    expect(loadDraft(DRAFT)).toBe('Fix the login')
+    await waitFor(() => expect(loadDraft(DRAFT)).toBe('Fix the login'))
   })
 
   it('offers no issues without a project', () => {
     renderBox({ projectKey: undefined, creationProjectKey: undefined })
-    expect(screen.getByRole('textbox', { name: 'Start a conversation' })).toHaveAttribute('placeholder', 'Ask anything, or describe what to build')
+    expect(screen.getByRole('textbox', { name: 'Start a conversation' })).toHaveAttribute('aria-placeholder', 'Ask anything, or describe what to build. $ skills, / commands')
     expect(screen.queryByRole('button', { name: 'Start an issue…' })).not.toBeInTheDocument()
     expect(screen.getByTestId('new-conversation-caret')).toHaveTextContent(/^No project/)
   })
@@ -200,7 +229,7 @@ describe('HomeMessageBox suggestions', () => {
     const { onSend } = renderBox()
     type('slack')
     key({ key: 'Enter' })
-    expect(onSend.mock.calls).toEqual([['slack']])
+    expect(onSend.mock.calls).toEqual([[{ message: 'slack' }]])
   })
 
   it('hands a planned issue to Start an issue without starting it; cancelling comes back to the text', async () => {
@@ -214,7 +243,7 @@ describe('HomeMessageBox suggestions', () => {
 
     fireEvent.click(within(dialog()!).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(dialog()).not.toBeInTheDocument())
-    expect(field()).toHaveValue('slack')
+    expect(field()).toHaveTextContent('slack')
     expect(field()).toHaveFocus()
     expect(options()).toHaveLength(5)
     expect(onFinish).not.toHaveBeenCalled()
@@ -261,7 +290,7 @@ describe('HomeMessageBox suggestions', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
     expect(key({ key: 'ArrowDown' })).toBe(true)
     key({ key: 'Enter' })
-    expect(onSend.mock.calls).toEqual([[text]])
+    expect(onSend.mock.calls).toEqual([[{ message: text }]])
   })
 
   it('shows the list for a title of 256 characters', () => {
@@ -276,7 +305,7 @@ describe('HomeMessageBox suggestions', () => {
     type('slack')
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
     key({ key: 'Enter' })
-    expect(onSend.mock.calls).toEqual([['slack']])
+    expect(onSend.mock.calls).toEqual([[{ message: 'slack' }]])
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/issue-tracker'))).toEqual([])
   })
 
@@ -311,5 +340,103 @@ describe('HomeMessageBox suggestions', () => {
     type('slack')
     key({ key: 'Escape' })
     expect(onCollapse).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('HomeMessageBox files and menus (PAN-7493)', () => {
+  const list = () => screen.queryByRole('listbox', { name: 'Suggestions' })
+
+  it('sends the text with its picture, and a picture without a message', async () => {
+    const { onSend } = renderBox()
+    await attach()
+    expect(box().getByRole('button', { name: 'Start conversation' })).toBeEnabled()
+    key({ key: 'Enter' })
+    type('What is this?')
+    fireEvent.mouseDown(screen.getByRole('option', { name: /^Start a conversation/ }))
+    const files = { attachments: ['/draft/shot.png'], draftId: draftIdFor(DRAFT) }
+    expect(onSend.mock.calls).toEqual([[files], [{ message: 'What is this?', ...files }]])
+  })
+
+  it('takes a pasted picture', async () => {
+    renderBox()
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File(['x'], 'pasted.png', { type: 'image/png' }))
+    await act(async () => { fireEvent.paste(field(), { clipboardData }) })
+    expect(box().getByAltText('pasted.png')).toBeInTheDocument()
+  })
+
+  it('says that an issue cannot take the files, and shows the line only then', async () => {
+    seedIssues(ISSUES)
+    renderBox()
+    type('slack')
+    expect(screen.queryByText(/An issue can't take files/)).not.toBeInTheDocument()
+    await attach()
+    expect(screen.getByText("An issue can't take files. The attached file stays in this box.")).toBeInTheDocument()
+    await attach('second.png')
+    expect(screen.getByText("An issue can't take files. The 2 attached files stay in this box.")).toBeInTheDocument()
+    type('two\nlines')
+    expect(screen.queryByText(/An issue can't take files/)).not.toBeInTheDocument()
+  })
+
+  it('gives the issue list up while an @ menu is open, and Enter inserts the file', async () => {
+    seedIssues(ISSUES)
+    const { onSend } = renderBox()
+    type('slack')
+    expect(list()).toBeInTheDocument()
+    type('slack @App')
+    await waitFor(() => expect(screen.getByRole('listbox', { name: 'Files' })).toBeInTheDocument())
+    expect(list()).not.toBeInTheDocument()
+    await act(async () => { key({ key: 'Enter' }) })
+    expect(field()).toHaveTextContent('slack @src/App.tsx')
+    expect(onSend).not.toHaveBeenCalled()
+    expect(screen.queryByRole('listbox', { name: 'Files' })).not.toBeInTheDocument()
+  })
+
+  it('closes only the menu on Escape', async () => {
+    const { onCollapse } = renderBox()
+    type('see @App')
+    await waitFor(() => expect(screen.getByRole('listbox', { name: 'Files' })).toBeInTheDocument())
+    key({ key: 'Escape' })
+    expect(screen.queryByRole('listbox', { name: 'Files' })).not.toBeInTheDocument()
+    expect(onCollapse).not.toHaveBeenCalled()
+  })
+
+  it('shows no issues for text that starts with /', () => {
+    seedIssues(ISSUES)
+    const { onSend } = renderBox()
+    type('/pan status')
+    expect(list()).not.toBeInTheDocument()
+    key({ key: 'Enter' })
+    expect(onSend.mock.calls).toEqual([[{ command: '/pan status' }]])
+  })
+
+  it('shows why a command was refused', () => {
+    const { onSend } = renderBox({ error: 'An older error' })
+    type('/handoff')
+    key({ key: 'Enter' })
+    expect(box().getByRole('alert')).toHaveTextContent('/handoff works only inside a conversation that is already open.')
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('leaves Escape to the picture viewer while it is open', async () => {
+    const { onCollapse } = renderBox()
+    await attach()
+    fireEvent.click(box().getByTitle('View shot.png'))
+    expect(useImageLightboxStore.getState().image?.alt).toBe('shot.png')
+    key({ key: 'Escape' })
+    expect(onCollapse).not.toHaveBeenCalled()
+    act(() => useImageLightboxStore.getState().close())
+    key({ key: 'Escape' })
+    expect(onCollapse).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the highlighted row when only the caret moves', () => {
+    seedIssues(ISSUES)
+    renderBox()
+    type('slack')
+    key({ key: 'ArrowDown' })
+    const active = field().getAttribute('aria-activedescendant')
+    type('slack')
+    expect(field().getAttribute('aria-activedescendant')).toBe(active)
   })
 })

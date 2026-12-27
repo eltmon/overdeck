@@ -11,7 +11,7 @@
  */
 
 import { hostGitEnv } from '../git/folder-git.js';
-import { lookupPullRequestNumberForBranch } from '../github-pr-lookup.js';
+import { lookupPullRequestNumberForBranch, type ListBranchPullRequests } from '../github-pr-lookup.js';
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import type { PullRequestSettlementFacts, SettlementCommit } from './advisory-followup-settlement.js';
@@ -96,13 +96,16 @@ async function fetchFindingsFromComments(
 export async function fetchCodeRabbitFindings(opts: {
   workspace: string;
   branch: string;
+  /** The repository of the checkout, when the caller knows it. */
+  repository?: () => ReturnType<typeof resolveOwnerRepo>;
+  listPullRequests?: ListBranchPullRequests;
 }): Promise<CodeRabbitFinding[]> {
   try {
-    const ownerRepo = await resolveOwnerRepo(opts.workspace);
+    const ownerRepo = await (opts.repository ? opts.repository() : resolveOwnerRepo(opts.workspace));
     if (!ownerRepo) return [];
     const { owner, repo } = ownerRepo;
 
-    const prNumber = await lookupPullRequestNumberForBranch(owner, repo, opts.branch);
+    const prNumber = await lookupPullRequestNumberForBranch(owner, repo, opts.branch, ...(opts.listPullRequests ? [opts.listPullRequests] : []));
     if (!prNumber) return [];
 
     const [reviewFindings, commentFindings] = await Promise.all([

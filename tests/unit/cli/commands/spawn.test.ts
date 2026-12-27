@@ -6,7 +6,7 @@
  * its own item worktree unless `--shared` (PAN-4340).
  */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -38,10 +38,13 @@ vi.mock('node:fs', async (importOriginal) => ({
 
 import { spawnCommand as runSpawn, type SpawnDeps, type SpawnOptions } from '../../../../src/cli/commands/spawn.js';
 
-/** Isolation off and harness binaries under /bin, so no test reads the host's config or PATH. */
+const WORKER_SETTINGS = '{"skillOverrides":{"docx":"name-only"}}';
+
+/** Isolation off, harness binaries under /bin and fixed role settings, so no test reads the host's config or PATH. */
 const spawnCommand = (options: SpawnOptions, deps: SpawnDeps): Promise<void> => runSpawn(options, {
   isolationActive: () => false,
   prepareHarness: async (harness) => ({ binaryPath: harness === 'codex' ? '/bin/codex' : '/bin/claude' }),
+  workerSettings: async () => WORKER_SETTINGS,
   ...deps,
 });
 
@@ -51,11 +54,14 @@ const spawnCommand = (options: SpawnOptions, deps: SpawnDeps): Promise<void> => 
 let tempHome: string;
 let claudeJsonPath: string;
 let prevHome: string | undefined;
+let prevOverdeckHome: string | undefined;
 
 beforeEach(() => {
   tempHome = mkdtempSync(join(tmpdir(), 'pan-3905-spawn-home-'));
   prevHome = process.env.HOME;
   process.env.HOME = tempHome;
+  prevOverdeckHome = process.env.OVERDECK_HOME;
+  process.env.OVERDECK_HOME = join(tempHome, '.overdeck');
   claudeJsonPath = join(tempHome, '.claude.json');
   writeFileSync(claudeJsonPath, JSON.stringify({ projects: {} }));
 });
@@ -63,6 +69,8 @@ beforeEach(() => {
 afterEach(() => {
   if (prevHome === undefined) delete process.env.HOME;
   else process.env.HOME = prevHome;
+  if (prevOverdeckHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = prevOverdeckHome;
   rmSync(tempHome, { recursive: true, force: true });
 });
 
@@ -93,6 +101,9 @@ function fakeBackend(started: Started[]): TerminalBackend {
 function plan(metadata?: Record<string, unknown>) {
   return { plan: { id: 'PAN-1', items: [{ id: 'item-a', title: 'A', status: 'pending', metadata }], edges: [] } };
 }
+
+/** The role flags of the `item-a` worker (PAN-7457). */
+const roleArgs = () => ['--no-chrome', '--settings', join(tempHome, '.overdeck', 'launch', 'pan-1-item-a', 'role-settings.json')];
 
 const itemWorktree = vi.fn(async (workspacePath: string, itemId: string) => `${workspacePath}/.swarm/${itemId}`);
 
@@ -162,6 +173,37 @@ describe('pan spawn', () => {
     expect(started[0].spec.env?.CLAUDE_CODE_DISABLE_ADVISOR_TOOL).toBe('1');
   });
 
+  it('passes the worker settings to Claude Code in a mode 0600 file (PAN-7457)', async () => {
+    const workerSettings = vi.fn(async () => WORKER_SETTINGS);
+    await spawnCommand(
+      { issue: 'PAN-1', item: 'item-a', model: 'opus', harness: 'claude-code' },
+      { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree, workerSettings },
+    );
+
+    expect(workerSettings).toHaveBeenCalledWith({ cwd: '/tmp/proj/workspaces/feature-pan-1/.swarm/item-a', issueId: 'PAN-1' });
+    expect(started[0].spec.argv?.slice(-3)).toEqual(roleArgs());
+    const file = roleArgs()[2]!;
+    expect(readFileSync(file, 'utf-8')).toBe(WORKER_SETTINGS);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it('starts the worker without --settings when they cannot be resolved (PAN-7457)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await spawnCommand(
+      { issue: 'PAN-1', item: 'item-a', model: 'opus', harness: 'claude-code' },
+      {
+        resolveBackend: async () => fakeBackend(started),
+        createWorktree: itemWorktree,
+        workerSettings: async () => { throw new Error('no catalog'); },
+      },
+    );
+
+    expect(started[0].spec.argv).toContain('--no-chrome');
+    expect(started[0].spec.argv).not.toContain('--settings');
+    expect(warn.mock.calls.flat().join('\n')).toContain('no catalog');
+    warn.mockRestore();
+  });
+
   it('gives an item with a files_scope its own worktree under .swarm/', async () => {
     mocks.readPlan.mockReturnValue(plan({ files_scope: ['src/lib/**'] }));
     const createWorktree = vi.fn(async (workspacePath: string, itemId: string) => `${workspacePath}/.swarm/${itemId}`);
@@ -212,7 +254,7 @@ describe('pan spawn', () => {
       { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree },
     );
 
-    expect(started[0].spec.argv).toEqual(['/bin/claude', '--model', 'opus', '--effort', 'medium']);
+    expect(started[0].spec.argv).toEqual(['/bin/claude', '--model', 'opus', '--effort', 'medium', ...roleArgs()]);
   });
 
   it('falls back to item metadata.effort when no flag is given', async () => {
@@ -223,7 +265,7 @@ describe('pan spawn', () => {
       { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree },
     );
 
-    expect(started[0].spec.argv).toEqual(['/bin/claude', '--model', 'opus', '--effort', 'low']);
+    expect(started[0].spec.argv).toEqual(['/bin/claude', '--model', 'opus', '--effort', 'low', ...roleArgs()]);
   });
 
   it('falls back to roles.worker.effort when neither flag nor item metadata is set', async () => {
@@ -236,7 +278,7 @@ describe('pan spawn', () => {
       },
     );
 
-    expect(started[0].spec.argv).toEqual(['/bin/claude', '--model', 'opus', '--effort', 'medium']);
+    expect(started[0].spec.argv).toEqual(['/bin/claude', '--model', 'opus', '--effort', 'medium', ...roleArgs()]);
   });
 
   it('maps effort to -c model_reasoning_effort=<level> on codex', async () => {

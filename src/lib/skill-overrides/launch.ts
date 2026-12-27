@@ -65,7 +65,7 @@ async function loadConversationSkillLayer(tmuxSession: string): Promise<SkillOve
 }
 
 /** The stored global/project/issue layers plus the conversation layer when ctx names one. */
-async function loadLaunchLayers(ctx: LaunchSkillContext): Promise<SkillOverrideLayers> {
+export async function loadLaunchLayers(ctx: LaunchSkillContext): Promise<SkillOverrideLayers> {
   const { loadSkillOverrideLayers } = await import('./store.js');
   const [layers, conversation] = await Promise.all([
     loadSkillOverrideLayers(await resolveLaunchScope(ctx)),
@@ -278,19 +278,33 @@ export async function applyDeftForLaunch(
 
 /**
  * The `--settings` JSON for Claude Code, or '' when nothing is hidden and
- * `extra` (SageOx env and hooks, PAN-2444; the Deft CLI deny list, PAN-3943)
- * adds nothing. One line: the launcher accepts only '' or a single `{...}`
+ * `extra` (SageOx env and hooks, PAN-2444; the Deft CLI deny list, PAN-3943;
+ * the role's name-only skills and denied tracker servers, PAN-7457) adds nothing.
+ * A skill that is both off and name-only is off. One line: the launcher accepts only '' or a single `{...}`
  * object.
  */
 export function claudeSkillSettingsJson(
   disabled: readonly string[],
-  extra: { env?: Record<string, string>; hooks?: Record<string, unknown[]>; deny?: readonly string[] } = {},
+  extra: {
+    env?: Record<string, string>;
+    hooks?: Record<string, unknown[]>;
+    deny?: readonly string[];
+    nameOnly?: readonly string[];
+    deniedMcpServers?: ReadonlyArray<{ serverUrl: string }>;
+  } = {},
 ): string {
   const settings: Record<string, unknown> = {};
-  if (disabled.length > 0) settings['skillOverrides'] = Object.fromEntries(disabled.map(name => [name, 'off']));
+  const nameOnly = (extra.nameOnly ?? []).filter(name => !disabled.includes(name));
+  if (disabled.length + nameOnly.length > 0) {
+    settings['skillOverrides'] = Object.fromEntries([
+      ...disabled.map(name => [name, 'off']),
+      ...nameOnly.map(name => [name, 'name-only']),
+    ]);
+  }
   if (extra.env && Object.keys(extra.env).length > 0) settings['env'] = extra.env;
   if (extra.hooks && Object.keys(extra.hooks).length > 0) settings['hooks'] = extra.hooks;
   if (extra.deny && extra.deny.length > 0) settings['permissions'] = { deny: [...extra.deny] };
+  if (extra.deniedMcpServers && extra.deniedMcpServers.length > 0) settings['deniedMcpServers'] = extra.deniedMcpServers;
   return Object.keys(settings).length === 0 ? '' : JSON.stringify(settings);
 }
 

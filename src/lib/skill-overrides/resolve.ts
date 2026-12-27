@@ -142,6 +142,22 @@ export function resolveSkillStates(
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Names from every override layer, without pack skill ids. */
+function overriddenNames(layers: SkillOverrideLayers): string[] {
+  const names = new Set([
+    ...Object.keys(layers.global),
+    ...Object.keys(layers.project ?? {}),
+    ...Object.keys(layers.issue ?? {}),
+    ...Object.keys(layers.conversation ?? {}),
+  ]);
+  return [...names].filter(name => !isPackSkillId(name)).sort((a, b) => a.localeCompare(b));
+}
+
+/** Every skill name that an override, at any level, resolves to on (PAN-7457), sorted. */
+export function explicitlyOnSkillNames(layers: SkillOverrideLayers): string[] {
+  return overriddenNames(layers).filter(name => resolveOne(name, layers).enabled);
+}
+
 /**
  * Every non-core skill name whose resolved value is off, sorted. Names absent
  * from any catalog are included, so a skill that exists only in a workspace
@@ -149,13 +165,5 @@ export function resolveSkillStates(
  * filtered when the mount is built.
  */
 export function disabledSkillNames(layers: SkillOverrideLayers): string[] {
-  const names = new Set([
-    ...Object.keys(layers.global),
-    ...Object.keys(layers.project ?? {}),
-    ...Object.keys(layers.issue ?? {}),
-    ...Object.keys(layers.conversation ?? {}),
-  ]);
-  return [...names]
-    .filter(name => !isPackSkillId(name) && !resolveOne(name, layers).enabled)
-    .sort((a, b) => a.localeCompare(b));
+  return overriddenNames(layers).filter(name => !resolveOne(name, layers).enabled);
 }
