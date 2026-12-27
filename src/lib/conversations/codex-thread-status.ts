@@ -92,7 +92,7 @@ export function classifyCodexTurnFailure(
 }
 
 /** `codex_error_info` is a string, or an object variant such as `{"response_stream_disconnected":{}}`. */
-function errorCode(value: unknown): string | null {
+export function errorCode(value: unknown): string | null {
   if (typeof value === 'string') return value || null;
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
     return Object.keys(value)[0] ?? null;
