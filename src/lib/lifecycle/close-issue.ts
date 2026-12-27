@@ -102,7 +102,8 @@ async function createClosedOutLabel({ owner, repo }: NonNullable<LifecycleContex
 
 /**
  * The same three steps as below, in one request. No pull request is open on `feature/<issue>`: the last look of the
- * close-out stopped for one. An issue that is closed already gets no comment, as `gh issue close` gives none.
+ * close-out stopped for one. An issue that is closed already gets no comment, as `gh issue close` gives none. Only the
+ * automatic close-out of one that a merge closed leaves it, because nobody has recorded anything there yet (PAN-7611).
  */
 async function closeInOneWrite(
   ctx: LifecycleContext, github: NonNullable<LifecycleContext['github']>,
@@ -112,7 +113,7 @@ async function closeInOneWrite(
   const labelled = issue.labels.some(({ name }) => name.toLowerCase() === CLOSED_OUT_LABEL);
   const addLabel = labelled ? undefined : label ?? await createClosedOutLabel(github);
   const { closeError, labelError, commentError } = await writeCloseOut({
-    issueNodeId: issue.nodeId, ...(issue.closed ? { closed: true } : comment ? { comment } : {}), ...(addLabel === undefined ? {} : { addLabel }),
+    issueNodeId: issue.nodeId, ...(issue.closed ? { closed: true } : {}), ...(comment && (!issue.closed || (ctx.auto && issue.closedBy !== null)) ? { comment } : {}), ...(addLabel === undefined ? {} : { addLabel }),
     removeLabels: issue.labels.filter(({ name }) => CLOSE_OUT_LABELS_TO_REMOVE.includes(name)).map(({ id }) => id),
   });
   if (closeError !== null) return [stepFailed('close-issue:transition', `GitHub issue close failed: ${closeError}`)];

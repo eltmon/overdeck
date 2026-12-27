@@ -22,7 +22,12 @@ import type { LifecycleContext } from './types.js';
 export type Fact<T> = { value: T } | { error: string };
 export const MORE_THAN_ONE_PAGE = 'more than one page';
 
-export interface IssueFacts { nodeId: string; title: string; closed: boolean; closedAt: string | null; labels: Array<{ id: string; name: string }> }
+export interface IssueFacts {
+  nodeId: string; title: string; closed: boolean; closedAt: string | null;
+  /** The merged pull request that closed it; null when it is open, or when a person or a command closed it (PAN-7611). */
+  closedBy: number | null;
+  labels: Array<{ id: string; name: string }>;
+}
 export interface IssueEvent { createdAt: string; label?: { name?: string } }
 export interface OpenPullRequestText { number: number; title: string; body: string; headRefName: string; isCrossRepository: boolean }
 export interface PushedBranch { name: string; sha: string; /** Numbers of the merged pull requests that hold its head commit. */ mergedIn: number[] }
@@ -62,6 +67,7 @@ function closeOutQuery(branches: readonly string[]): string {
     issue(number:$number){id title state closedAt labels(first:100){totalCount nodes{id name}}
       labeled:timelineItems(last:100,itemTypes:[LABELED_EVENT]){nodes{...on LabeledEvent{createdAt label{name}}}}
       reopened:timelineItems(last:30,itemTypes:[REOPENED_EVENT]){nodes{...on ReopenedEvent{createdAt}}}
+      lastClose:timelineItems(last:1,itemTypes:[CLOSED_EVENT]){nodes{...on ClosedEvent{closer{...on PullRequest{number merged}}}}}
       closing:closedByPullRequestsReferences(first:50,includeClosedPrs:true){totalCount nodes{number state mergedAt headRefName repository{nameWithOwner}}}}
     ${onBranches}
     open:pullRequests(states:OPEN,first:100){totalCount nodes{${TEXT}}}
@@ -76,7 +82,8 @@ interface RawRepository {
   closedOut?: { id: string } | null;
   issue?: {
     id: string; title: string; state: string; closedAt: string | null; labels: Page<{ id: string; name: string }>;
-    labeled: { nodes: IssueEvent[] } | null; reopened: { nodes: IssueEvent[] } | null; closing: Page<ClosingPullRequestRef> | null;
+    labeled: { nodes: IssueEvent[] } | null; reopened: { nodes: IssueEvent[] } | null;
+    lastClose?: { nodes: Array<{ closer?: { number?: number; merged?: boolean } | null }> } | null; closing: Page<ClosingPullRequestRef> | null;
   } | null;
   open?: Page<OpenPullRequestText> | null;
   pushed?: Page<{ name: string; target: { oid: string; associatedPullRequests?: Page<{ number: number; state: string }> } | null }> | null;
@@ -113,6 +120,11 @@ export async function readCheckRunsOf(
     const commit = repository?.[`c${index}`];
     return [sha, failed || !commit ? { error: failed?.message ?? errors[0]?.message ?? `GitHub does not know the commit ${sha.slice(0, 8)}` } : checkRunsOf(commit)];
   }));
+}
+
+function closedByOf({ state, lastClose }: NonNullable<RawRepository['issue']>): number | null {
+  const closer = state === 'CLOSED' ? lastClose?.nodes.at(-1)?.closer : null;
+  return closer?.merged === true ? closer.number ?? null : null;
 }
 
 /** One question. Never rejects: when GitHub gave no answer at all, every part has that error. */
@@ -159,7 +171,7 @@ export async function readCloseOutFacts(
   return {
     readAt,
     issue: fact(['issue'], raw.issue, (issue) => (!issue ? missing : wholePage(issue.labels, (labels) => ({
-      nodeId: issue.id, title: issue.title, closed: issue.state === 'CLOSED', closedAt: issue.closedAt, labels,
+      nodeId: issue.id, title: issue.title, closed: issue.state === 'CLOSED', closedAt: issue.closedAt, closedBy: closedByOf(issue), labels,
     })))),
     events: fact(['issue'], raw.issue, (issue) => (!issue ? missing : !issue.labeled || !issue.reopened ? { error: 'the issue history could not be read' }
       : { value: { labeled: issue.labeled.nodes, reopened: issue.reopened.nodes } })),

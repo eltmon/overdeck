@@ -1684,6 +1684,8 @@ given and never materializes the rest of the config into the file. Four keys:
   prints the same reasons as warnings and goes on. A missed
   row leaves the issue open and posts one activity entry naming the row.
   PAN-3917 had removed automatic close-out; this restores it.
+  It also finds an issue that a merge closed in the last 7 days and that still
+  has the label, see [below](#an-issue-that-a-merge-closed-pan-7611).
 - `auto_delay_minutes` — how long automatic close-out waits, in whole
   minutes from 0 to 10080 (one week). Default `60`. The wait starts at the
   first observation of a live build that contains the merge, recorded as a
@@ -1724,6 +1726,31 @@ disk line and "Clean up now" are the backstop for when the reaper cannot run —
 for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.
 
+#### An issue that a merge closed (PAN-7611)
+
+GitHub closes an issue when a pull request with a closing word merges, also when
+that is the pull request of another issue: the sentence "GitHub closed #7428 two
+seconds after its merge" in #7609 closed #7428. The step after a merge reopens
+the issue of its own pull request. What it misses, the automatic close-out finds.
+
+- **Which ones:** closed in the last 7 days, with `verifying-on-main`, and the
+  last close was done by a merged pull request (`ClosedEvent.closer`). GitHub
+  names none for a close by a person or a command. Such an issue is left alone:
+  no check, no label, no entry. `pan close <id>` finishes it. An issue that spans
+  projects is not covered.
+- **How it is judged:** like an open one. `pan close` accepts a closed issue
+  without a review or tests; the automatic close-out does not.
+- **What is written:** the comment with the Definition of Done and the labels. It
+  is never reopened, and the reason of its close stays.
+- **When:** the delay counts from its last merge, because the reaper has removed
+  the workspace with the journal. The merge must be live.
+- **When it is not finished:** the ticket stays closed, and one activity entry
+  says why (`closed-ticket-entry.ts`). It is in "Needs you" only when a person can
+  act: a missed row, a failed step, or a hold that needs a person. The page of a
+  closed issue offers **Reopen**. The entry ends by itself when the issue is
+  reopened, closed out or parked, 7 days after the close, and when the automatic
+  close-out is switched off.
+
 #### What a close-out asks GitHub (PAN-7465)
 
 For an issue with one repository on GitHub, a close-out sends three requests, in
@@ -1745,7 +1772,8 @@ this order:
 3. **The write** (`close-out-write.ts`). One mutation leaves the comment, closes
    the issue, adds `closed-out` and removes the workflow labels. When GitHub
    refuses to close, the labels are put back. An issue that is closed already
-   gets only its labels. After a lost connection the issue
+   gets only its labels, and also the comment when a merge closed it and the
+   automatic close-out finishes it. After a lost connection the issue
    is read, and only what is missing is sent.
 
 A fourth request reads the checks of later commits when the merge commit lacks a

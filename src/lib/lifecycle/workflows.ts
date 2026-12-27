@@ -309,7 +309,7 @@ export function closeOut(
           acceptedRows: opts.dodAcceptedRows,
           acceptedBy: opts.dodAcceptedBy,
           ...(facts ? {} : { verifyMerged: verifyBranchMergedImpl }),
-        }, ...(facts ? [gateDepsOf(facts)] : [])));
+        }, ...(facts ? [gateDepsOf(facts, { asOpen: ctx.auto === true })] : [])));
 
     for (const row of dodGate.rows) {
       const details = [`expected: ${row.expected}`, `observed: ${row.observed}`];
@@ -432,8 +432,10 @@ export function closeOut(
     // tracker owns the issue, so the audit lives with it — there is no record
     // to persist it to, and a closed issue carrying an unreadable verdict table
     // would be the state layer by another name.
+    const closedByMerge = facts && 'value' in facts.issue ? facts.issue.value.closedBy : null;
     const closeReason = abandon
       ? `Closed without landing evidence — disposition recorded: ${abandon.reason}`
+      : ctx.auto && closedByMerge !== null ? `The merge of #${closedByMerge} closed this issue, and the automatic close-out checked it afterwards`
       : ctx.closedBy !== undefined ? `Closed via automatic close-out ceremony: #${ctx.closedBy} closes this issue, and its merge is live`
       : ctx.auto ? 'Closed via automatic close-out ceremony' : 'Closed via close-out ceremony';
     const closeSteps = yield* closeIssue(ctx, {

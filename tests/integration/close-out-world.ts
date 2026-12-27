@@ -12,7 +12,7 @@ export interface HubPr {
   decision?: string | null; checks?: HubCheck[]; fork?: boolean; closes?: boolean;
 }
 export interface Hub {
-  issue: { state: 'OPEN' | 'CLOSED'; labels: string[]; closedAt: string | null; comments: string[]; labeled: Array<[string, string]>; reopened: string[] };
+  issue: { state: 'OPEN' | 'CLOSED'; labels: string[]; closedAt: string | null; comments: string[]; labeled: Array<[string, string]>; reopened: string[]; /** The merged pull request that closed it. */ closedBy?: number };
   prs: HubPr[];
   /** Check runs by commit. */
   runs: Record<string, HubCheck[]>;
@@ -68,7 +68,8 @@ export function graphql(hub: Hub, query: string, variables: Record<string, unkno
       label: ({ name: label }) => (hub.repositoryLabels.includes(String(label)) ? { id: labelId(String(label)) } : null),
       issue: () => ({
         id: 'I-7', number: 7, title: 'x', state: issue.state, closedAt: issue.closedAt, labels: page(issue.labels.map((label) => ({ id: labelId(label), name: label }))),
-        timelineItems: ({ itemTypes }) => ({ nodes: String(itemTypes).includes('LABELED')
+        timelineItems: ({ itemTypes }) => ({ nodes: String(itemTypes).includes('CLOSED')
+          ? (issue.state === 'CLOSED' ? [{ __typename: 'ClosedEvent', closer: issue.closedBy ? { __typename: 'PullRequest', number: issue.closedBy, merged: true } : null }] : []) : String(itemTypes).includes('LABELED')
           ? issue.labeled.map(([label, createdAt]) => ({ __typename: 'LabeledEvent', createdAt, label: { name: label } })) : issue.reopened.map((createdAt) => ({ __typename: 'ReopenedEvent', createdAt })) }),
         closedByPullRequestsReferences: page(hub.prs.filter(({ closes }) => closes).map(pr)),
       }),

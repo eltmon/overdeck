@@ -240,8 +240,8 @@ What was known before the stop is still true until the pulse says that something
 
 | File (who writes it) | Answers | Mark |
 |---|---|---|
-| `kept-close-out` (deacon) | The merge of a waiting issue; why it waits | None, a merge stays; the issue's `updatedAt` and the pull requests that name it, those of every member project included, for at most 6 hours, a missed Definition of Done for 30 minutes |
-| `kept-close-out-listings` (deacon) | The open issues labelled `verifying-on-main` | Newest issue change, `none` without issues |
+| `kept-close-out` (deacon) | The merge of a waiting issue; why it waits; the entry that is up about a closed one | None, a merge and an entry stay; the issue's `updatedAt` and the pull requests that name it, those of every member project included, for at most 6 hours, a missed Definition of Done for 30 minutes |
+| `kept-close-out-listings` (deacon) | The issues labelled `verifying-on-main`: the open ones, and those that a merge closed in the last 7 days (PAN-7611) | Newest issue change, `none` without issues |
 | `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch. When that moved, one question for all repositories brings the issues that changed since and the pull requests that merged since; each repository is searched as a whole about once a day, one at a look (PAN-7496) |
 | `kept-reaped-issues` (deacon) | Closed issues whose leftovers were removed | Newest issue change; within 6 hours of the removal, none |
 | `kept-membership` (dashboard) | Issue states and merged branches of the pipeline; which issues changed since when | Newest issue change. When that moved, the states of the changed issues are replaced and the others stay; a branch that was not merged: head of the default branch, or the newest merges since it was read |
