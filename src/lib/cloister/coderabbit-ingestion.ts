@@ -160,7 +160,6 @@ export function parseCodeRabbitComment(body: string): { severity?: string; title
   return { ...(severity ? { severity } : {}), title: title.length > 160 ? `${title.slice(0, 157)}...` : title };
 }
 
-/** Runs `gh` with argv; resolves stdout. */
 /** The whole comments of a pull request, before `pick` takes what is needed. */
 export const COMMENTS_MAX_BUFFER = 32 * 1024 * 1024;
 

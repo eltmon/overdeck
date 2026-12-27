@@ -69,9 +69,9 @@ export interface ReceivedRequest {
 
 interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
 
-/** File, name and crypto requests that Node handed to its thread pool. */
 const LAST_PAGE = { hasNextPage: false, endCursor: null };
 const noRows = { totalCount: 0, nodes: [], pageInfo: LAST_PAGE };
+/** File, name and crypto requests that Node handed to its thread pool. */
 const pendingFileWork = () => process.getActiveResourcesInfo().filter((name) => /^FSReq|Req(?:uest|Wrap)$/.test(name)).length;
 
 const processName = () => (currentProcess()?.name ?? null) as ProcessName | null;
