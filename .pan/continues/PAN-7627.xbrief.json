@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7627",
   "created": "2026-12-27T17:00:24.303Z",
-  "updated": "2026-12-27T17:18:15.709Z",
+  "updated": "2026-12-27T17:18:16.331Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "show-same-words.ac4": {
       "status": "completed",
       "doneAt": "2026-12-27T17:18:15.709Z"
+    },
+    "order-book-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7627",
+      "claimedAt": "2026-12-27T17:18:16.331Z"
     }
   }
 }
