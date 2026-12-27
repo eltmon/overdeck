@@ -36,14 +36,16 @@ export function onBurstWait(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-/** Resolves at `at` (epoch ms), or rejects when the caller leaves. */
+/** A timer can end a moment early. */
+const EARLY_MS = 20;
+
+/** Resolves at `at` (epoch ms), or rejects when the caller leaves. A clock that is set back meanwhile does not make it longer. */
 export async function sleepUntil(at: number, signal?: AbortSignal | null): Promise<void> {
-  // A timer can end a moment early.
-  while (Date.now() < at) {
+  for (let left = at - Date.now(), first = true; left > 0 && (first || left <= EARLY_MS); left = at - Date.now(), first = false) {
     signal?.throwIfAborted();
     await new Promise<void>((resolve, reject) => {
       const onAbort = () => { clearTimeout(timer); reject(signal!.reason); };
-      const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, at - Date.now());
+      const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, left);
       signal?.addEventListener('abort', onAbort, { once: true });
     });
   }
@@ -67,7 +69,8 @@ export async function passBurstPause(limit: CallLimit, waits: boolean, patience:
       for (const listener of listeners) listener();
     }
     await sleepUntil(goOnAt, signal);
-    const release = Math.max(Date.now(), nextRelease);
+    // More than the longest wait ahead: the clock was set back.
+    const release = nextRelease - Date.now() > BURST_WAIT_MAX_MS ? Date.now() : Math.max(Date.now(), nextRelease);
     nextRelease = release + BETWEEN_RELEASED_MS;
     await sleepUntil(release, signal);
   }

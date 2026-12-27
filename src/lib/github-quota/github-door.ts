@@ -14,6 +14,7 @@
  *
  * PAN-7625: a call that names its limit waits here while GitHub has asked for a pause (`burst-pause.ts`): before its turn,
  * and before every time limit. Only the outermost call waits; one inside it would do so in its turn and under its limit.
+ * Writes of a process are one second apart (`write-turn.ts`).
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -22,7 +23,7 @@ import type { GitHubQuotaCaller } from '@overdeck/contracts';
 import { callSite } from '../call-site.js';
 import { noteAnswered } from '../network/breaker.js';
 import { isCertificateFailure, isConnectionFailure } from '../network/failure.js';
-import { currentNetworkLane, defaultNetworkLane, isWaitedFor, networkCall, type NetworkLane, NetworkPausedError } from '../network/network-call.js';
+import { currentNetworkLane, defaultNetworkLane, isDeliberate, isWaitedFor, networkCall, type NetworkLane, NetworkPausedError } from '../network/network-call.js';
 import { countsWire, newWireTally, withWireTally, type WireTally } from '../network/wire-count.js';
 import { classOfGitHubCall, gitHubBudgetDoor, nextBudgetCallId, type BudgetCall, type BudgetDoor } from './budget.js';
 import { goesOnceMore, passBurstPause, stoppedBy, type CallLimit, type Patience } from './burst-pause.js';
@@ -30,6 +31,7 @@ import { currentGitHubCaller } from './caller-context.js';
 import { addToGitHubEvent, currentGitHubEvent, type GitHubEvent } from './event.js';
 import { queueLedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { laneForGitHubCaller } from './no-answer.js';
+import { takeWriteTurn } from './write-turn.js';
 
 export const GITHUB_API_HOST = 'api.github.com';
 
@@ -172,10 +174,12 @@ export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, ru
   const waits = options.inPause !== 'stop' && waitsInPause(caller, write);
   for (;;) {
     if (limit) await passBurstPause(limit, waits, patience, signal);
+    const endWriteTurn = write ? await takeWriteTurn(isDeliberate(), signal) : null;
     const place = { live: true };
     try {
       return await sendInTurn(options, () => {
         if (limit && stoppedBy(limit, waits)) throw new PauseBegan();
+        endWriteTurn?.(true);
         return underWay.run(place, run);
       });
     } catch (error) {
@@ -183,6 +187,7 @@ export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, ru
       if (!(error instanceof PauseBegan) && !(limit && goesOnceMore(error, waits, patience))) throw error;
     } finally {
       place.live = false;
+      endWriteTurn?.(false);
     }
   }
 }

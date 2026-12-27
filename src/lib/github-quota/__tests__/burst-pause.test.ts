@@ -18,6 +18,7 @@ import { createMeteredOctokit } from '../octokit-meter.js';
 import { activeBurstPause, GitHubQuotaPausedError, GitHubRateLimitedError, recordGitHubRefusal } from '../pause-gate.js';
 import { appLimit, appRestFetch } from '../rest-meter.js';
 import { runGh } from '../run-gh.js';
+import { resetWriteTurnsForTests } from '../write-turn.js';
 
 const LIMIT = { pool: 'app', bucket: 'rest', family: 'core' } as const;
 const MERGE = '/repos/o/r/pulls/7/merge';
@@ -53,6 +54,7 @@ beforeEach(() => {
   vi.stubEnv('OVERDECK_HOME', home);
   resetNetworkCallsForTests();
   resetBurstPauseForTests();
+  resetWriteTurnsForTests();
 });
 afterEach(() => {
   vi.useRealTimers();

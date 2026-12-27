@@ -98,10 +98,12 @@ import {
 } from '../../../src/lib/github-app.js';
 import { getInstallationAccessToken } from '../../../src/lib/github-app-auth.js';
 import { withGitHubCaller } from '../../../src/lib/github-quota/caller-context.js';
+import { resetWriteTurnsForTests } from '../../../src/lib/github-quota/write-turn.js';
 
 // PAN-4264: installation tokens are memoized per process; every test starts
 // without one so its fetch mock sees the mint it expects.
 beforeEach(() => {
+  resetWriteTurnsForTests();
   repoLookupMock.mockReset();
   repoLookupMock.mockRejectedValue(new Error('no installation lookup in this test'));
   resolveWorkspaceRemoteMock.mockReset();
