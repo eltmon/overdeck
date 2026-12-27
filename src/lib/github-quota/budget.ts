@@ -17,7 +17,7 @@ import type { GitHubQuotaCaller, GitHubStartCaller, GitHubStartReport } from '@o
 import { isDeliberate, type NetworkLane } from '../network/network-call.js';
 import type { WireTally } from '../network/wire-count.js';
 
-/** The limit counts and reports; it refuses nothing yet. PAN-7439 switches it on. */
+/** The limit counts and reports; it refuses nothing yet. PAN-7499 switches it on. */
 export const GITHUB_BUDGET_ENFORCED = false;
 
 export const START_WINDOW_MS = 5 * 60_000;

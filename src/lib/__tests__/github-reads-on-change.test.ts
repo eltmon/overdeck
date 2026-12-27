@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ runGh: vi.fn(), resolveCiHead: vi.fn(), getPrFacts: vi.fn(), batch: vi.fn() }));
 vi.mock('../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: mocks.batch }));
 vi.mock('../github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
-vi.mock('../ci/project-ci-github.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../ci/project-ci-github.js')>()), resolveCiHead: mocks.resolveCiHead,
+vi.mock('../ci/main-runs.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../ci/main-runs.js')>()), resolveCiHead: mocks.resolveCiHead,
 }));
 vi.mock('../cloister/pr-facts.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../cloister/pr-facts.js')>()), getPrFacts: mocks.getPrFacts,

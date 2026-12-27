@@ -10,6 +10,7 @@ import { join } from 'path';
 
 import { withGitHubCaller } from '../../../../src/lib/github-quota/caller-context.js';
 import * as ghApiFetch from '../../../../src/lib/github-quota/gh-api-fetch.js';
+import * as ghJsonRead from '../../../../src/lib/github-quota/gh-json-read.js';
 import { flushLedgerWrites, getGitHubQuotaDir, readLedgerWindow } from '../../../../src/lib/github-quota/ledger.js';
 import {
   GitHubQuotaPausedError,
@@ -67,6 +68,25 @@ describe('runGh (PAN-4264)', () => {
     }
     await flushLedgerWrites();
     expect(readLedgerWindow(Date.now())[0]).toMatchObject({ kind: 'call', caller: 'ci-repair', pool: 'user', bucket: 'rest', cost: 1, outcome: 'ok' });
+  });
+
+  it('answers a --json read itself, and gives pick the JSON of either way (PAN-7439)', async () => {
+    const stub = vi.spyOn(ghJsonRead, 'readGhJson').mockResolvedValue('{"state":"OPEN"}\n');
+    const args = ['issue', 'view', '5', '--repo', 'o/r', '--json', 'state'];
+    const pick = (json: unknown) => (json as { state: string }).state;
+    const exec = vi.fn().mockResolvedValue({ stdout: '{"state":"CLOSED"}\n' });
+    answerGhApiReadsInProcess();
+    try {
+      // `gh` may run without a limit; a request of this process may not.
+      expect(await runGh(args, { caller: 'lifecycle', timeout: 0, pick })).toEqual({ stdout: 'OPEN' });
+      expect(stub).toHaveBeenCalledWith(args, expect.objectContaining({ timeout: 120_000, caller: 'lifecycle' }));
+      expect(await runGh(args, { caller: 'lifecycle', timeout: 0, pick, exec })).toEqual({ stdout: 'CLOSED' });
+      expect(exec).toHaveBeenCalledWith(args, expect.objectContaining({ timeout: 0 }));
+      await expect(runGh(args, { caller: 'lifecycle', exec: vi.fn().mockResolvedValue({ stdout: '{}' }), pick: () => { throw new TypeError('no labels'); } })).rejects.toThrow('no labels');
+    } finally {
+      answerGhApiReadsInProcess(false);
+      stub.mockRestore();
+    }
   });
 
   it.each<[boolean, string[]]>([

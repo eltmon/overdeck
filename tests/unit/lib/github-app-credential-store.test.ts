@@ -111,11 +111,11 @@ describe('commitNewApp', () => {
     expect(await readFile(join(appDir, 'webhook-secret'), 'utf8')).toBe('mine');
   });
 
-  it('replaces the relay files an older script left', async () => {
-    await put({ 'smee-url': 'old', 'smee.pid': '1' });
+  it('replaces the relay files an older script left, and the tokens of an App that was removed', async () => {
+    await put({ 'smee-url': 'old', 'smee.pid': '1', 'tokens.json': '{}' });
     await commitNewApp(APP, { appDir });
     expect(await readFile(join(appDir, 'smee-url'), 'utf8')).toBe(APP.smeeUrl);
-    expect(await readdir(appDir)).not.toContain('smee.pid');
+    expect((await readdir(appDir)).sort()).toEqual(['app-id', 'app-slug', 'private-key.pem', 'smee-url', 'webhook-secret']);
   });
 
   it('removes only its own staging folders that are older than an hour', async () => {

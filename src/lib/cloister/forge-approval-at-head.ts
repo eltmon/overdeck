@@ -4,6 +4,7 @@
  * verbatim). Nothing here writes anything anywhere.
  */
 
+import { printLines, take } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import {
   NO_TRUSTED_AUTHORS,
@@ -67,18 +68,26 @@ function reviewNeedsIdentity(review: GitHubReviewRecord): boolean {
     && !TRUSTED_ASSOCIATIONS.has(normalize(review.authorAssociation));
 }
 
+/** Without the texts of the reviews. */
+function headAndReviews(json: unknown): string {
+  const { headRefOid, reviews } = json as { headRefOid: string; reviews: Array<{ author: { login: string }; commit: { oid: string } }> };
+  return printLines([{
+    headRefOid,
+    reviews: reviews.map((review) => {
+      const { id, state, submittedAt, authorAssociation } = take(review, 'id', 'state', 'submittedAt', 'authorAssociation');
+      return { author: { login: review.author.login }, authorAssociation, commit: { oid: review.commit.oid }, id, state, submittedAt };
+    }),
+  }]);
+}
+
 export async function defaultReadGitHubReviews(
   repo: string,
   number: number,
   readAuthorKinds: ReadAuthorKinds = defaultReadAuthorKinds,
 ): Promise<GitHubReviewsAtHead> {
   const { stdout } = await runGh(
-    [
-      'pr', 'view', String(number), '--repo', repo, '--json', 'headRefOid,reviews',
-      '--jq',
-      '{headRefOid, reviews: [.reviews[] | {id, state, submittedAt, authorAssociation, author: {login: .author.login}, commit: {oid: .commit.oid}}]}',
-    ],
-    { fallbackCaller: 'pr-facts', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
+    ['pr', 'view', String(number), '--repo', repo, '--json', 'headRefOid,reviews'],
+    { fallbackCaller: 'pr-facts', timeout: 30_000, maxBuffer: 8 * 1024 * 1024, pick: headAndReviews },
   );
   const read = JSON.parse(stdout) as GitHubReviewsAtHead;
   const ids = await readReviewDatabaseIds(repo, number);

@@ -93,7 +93,7 @@ export class World {
       ...base(pr), mergedAt: pr.state === 'merged' ? pr.updatedAt : null, comments: pr.comments.map(({ author, ...comment }) => ({ ...comment, author: { login: author.login } })), commits: [commit(pr)],
       statusCheckRollup: pr.checks.map((row) => ({ __typename: 'CheckRun', name: row.name, status: upper(row.status), conclusion: upper(row.conclusion) ?? '', detailsUrl: row.detailsUrl ?? '', workflowName: 'CI', startedAt: '2026-12-26T09:40:00Z' })),
     });
-    if (args[1] === 'user') return out('operator');
+    if (args[1] === 'user') return out({ login: 'operator', id: 7 });
     if (args[1] === 'graphql') return out({ data: { nodes: [...this.github.values()].flatMap((each) => [...each.comments, ...each.reviews]).filter(({ id }) => args.includes(`ids[]=${id}`)).map(({ id, author }) => ({ id, author })) } });
     const [, number, what] = /pulls\/(\d+)\/(reviews)/.exec(args[1]!) ?? [];
     if (what) return out(this.github.get(Number(number))!.reviews.map(({ id, databaseId }) => `${id}\t${databaseId}`).join('\n'));

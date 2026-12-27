@@ -126,8 +126,9 @@ vi.mock('../../../src/lib/activity-logger.js', () => ({
     mockAppendDomainEventAsync(...args),
 }));
 
-vi.mock('../../../src/lib/ci/project-ci-github.js', () => ({
+vi.mock('../../../src/lib/ci/main-runs.js', () => ({
   resolveCiHead: (...args: unknown[]) => mockResolveCiHead(...args),
+  mainRunsMoved: () => {},
 }));
 
 vi.mock('node:child_process', () => ({ execFile: (...args: unknown[]) => mockExecFile(...args) }));

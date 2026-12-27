@@ -11,6 +11,7 @@
  * A Semgrep check (PAN-4592) gets its findings block instead.
  * See docs/PIPELINE-GATES.md, "CI failure feedback".
  */
+import { printLines, take, type GhPick } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
 
@@ -40,8 +41,12 @@ interface GhCheckRun {
  */
 export const FAILED_CHECK_RUN_CONCLUSIONS: ReadonlySet<string> = new Set(['failure', 'timed_out']);
 
-/** `gh api --jq` projection: one check run per line, without its `output`. */
-const CHECK_RUN_FIELDS = '.check_runs[] | {id, name, conclusion, details_url, html_url, app: {slug: .app.slug}}';
+/** The pages of `gh api --paginate --slurp`, as one check run per line, without its `output`. */
+const checkRunLines: GhPick = (pages) => printLines(checkRunsOf(pages).map((run) => (
+  { app: { slug: run.app?.slug ?? null }, ...take(run, 'id', 'name', 'conclusion', 'details_url', 'html_url') }
+)));
+
+const checkRunsOf = (pages: unknown): GhCheckRun[] => (pages as Array<{ check_runs: GhCheckRun[] }>).flatMap((page) => page.check_runs);
 
 /**
  * The names of the failing check runs on `ref` (every page), or none when they
@@ -50,7 +55,9 @@ const CHECK_RUN_FIELDS = '.check_runs[] | {id, name, conclusion, details_url, ht
  */
 export async function listFailingCheckRunNames(owner: string, repo: string, ref: string): Promise<string[]> {
   try {
-    const stdout = await gh(['api', '--paginate', `repos/${owner}/${repo}/commits/${ref}/check-runs?per_page=100`, '--jq', '.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name']);
+    const stdout = await gh(['api', '--paginate', '--slurp', `repos/${owner}/${repo}/commits/${ref}/check-runs?per_page=100`], {
+      pick: (pages) => printLines(checkRunsOf(pages).filter((run) => FAILED_CHECK_RUN_CONCLUSIONS.has(run.conclusion ?? '')).map((run) => run.name)),
+    });
     return stdout.split('\n').map((line) => line.trim()).filter(Boolean);
   } catch {
     return [];
@@ -62,8 +69,8 @@ export const JOB_LOG_RETRY_DELAYS_MS = [5_000, 10_000, 20_000, 40_000, 45_000] a
 
 const EXCERPT_MAX_CHARS = 2_000;
 
-async function gh(args: string[], maxBuffer = 1024 * 1024): Promise<string> {
-  const { stdout } = await runGh(args, { caller: 'ci-feedback', timeout: 30_000, maxBuffer });
+async function gh(args: string[], options: { pick?: GhPick } = {}): Promise<string> {
+  const { stdout } = await runGh(args, { caller: 'ci-feedback', timeout: 30_000, maxBuffer: 32 * 1024 * 1024, ...options });
   return stdout;
 }
 
@@ -151,7 +158,7 @@ async function readJobLog(owner: string, repo: string, jobId: number): Promise<s
 async function fetchJobLog(owner: string, repo: string, jobId: number): Promise<string> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const log = await gh(['api', `repos/${owner}/${repo}/actions/jobs/${jobId}/logs`], 16 * 1024 * 1024);
+      const log = await gh(['api', `repos/${owner}/${repo}/actions/jobs/${jobId}/logs`]);
       if (log.trim()) return log;
     } catch { /* 404 until the job's log is published */ }
     const delay = JOB_LOG_RETRY_DELAYS_MS[attempt];
@@ -170,7 +177,7 @@ export async function collectCheckRunFailures(owner: string, repo: string, headS
   try {
     // Every page: a commit can carry more than 100 check runs.
     // Only the fields used here: a check run's `output` text can run to 64 KB.
-    const stdout = await gh(['api', '--paginate', `repos/${owner}/${repo}/commits/${headSha}/check-runs?per_page=100`, '--jq', CHECK_RUN_FIELDS]);
+    const stdout = await gh(['api', '--paginate', '--slurp', `repos/${owner}/${repo}/commits/${headSha}/check-runs?per_page=100`], { pick: checkRunLines });
     checkRuns = stdout.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line) as GhCheckRun);
   } catch (err) {
     console.warn(`[ci-failure-feedback] Could not read check runs for ${headSha.slice(0, 8)}: ${err instanceof Error ? err.message : String(err)}`);

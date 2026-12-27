@@ -42,7 +42,7 @@ import { isAutoMergeEligible, issueHoldsForUat } from '../auto-merge-eligibility
 
 function ghLabels(labels: string[]): void {
   mocks.execFile.mockImplementation((_file: string, _args: string[], _opts: unknown, callback: (err: Error | null, out: { stdout: string; stderr: string }) => void) => {
-    callback(null, { stdout: labels.join('\n'), stderr: '' });
+    callback(null, { stdout: JSON.stringify({ labels: labels.map((name) => ({ name })) }), stderr: '' });
   });
 }
 

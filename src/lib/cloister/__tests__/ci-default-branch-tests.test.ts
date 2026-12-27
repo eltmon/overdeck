@@ -170,16 +170,16 @@ describe('readDefaultBranchFailingTestChecks', () => {
       (args as string[]).some((a) => a === 'repos/o/r/commits?per_page=100'))).toBe(true);
   });
 
-  it('sends each read through the door as ci-feedback with its 30 s timeout and 4 MiB buffer (PAN-6698)', async () => {
+  it('sends each read through the door as ci-feedback with its 30 s timeout and 32 MiB buffer (PAN-6698)', async () => {
     forge({ head: [done('test', 'success')] });
 
     await readDefaultBranchFailingTestChecks('o/r');
 
-    const door = { caller: 'ci-feedback', timeout: 30000, maxBuffer: 4 * 1024 * 1024 };
+    const door = { caller: 'ci-feedback', timeout: 30000, maxBuffer: 32 * 1024 * 1024, pick: expect.any(Function) };
     expect(runGh.mock.calls).toEqual([
-      [['api', 'repos/o/r/commits?per_page=100', '--jq', '[.[].sha]'], door],
-      [['api', 'repos/o/r/commits/head/check-runs?per_page=100', '--jq', '[.check_runs[] | {name, status, conclusion}]'], door],
-      [['api', '--paginate', 'repos/o/r/commits/head/status?per_page=100', '--jq', '[.statuses[] | {name: .context, state, targetUrl: .target_url}]'], door],
+      [['api', 'repos/o/r/commits?per_page=100'], door],
+      [['api', 'repos/o/r/commits/head/check-runs?per_page=100'], door],
+      [['api', '--paginate', '--slurp', 'repos/o/r/commits/head/status?per_page=100'], door],
     ]);
   });
 

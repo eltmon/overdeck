@@ -54,11 +54,13 @@ vi.mock('../../src/lib/forge.js', async (importOriginal) => ({
   }),
 }));
 vi.mock('../../src/lib/github-quota/run-gh.js', () => ({
-  runGh: async (args: string[]) => {
+  runGh: async (args: string[], options?: { pick?: (json: unknown) => string }) => {
     const line = args.join(' ');
     const { issue } = state;
-    if (line.startsWith('issue view') && args.includes('--jq')) return { stdout: JSON.stringify(issue.labels) };
-    if (line.startsWith('issue view')) return { stdout: JSON.stringify({ state: issue.state, closedAt: null, labels: issue.labels.map((name) => ({ name })), comments: [] }) };
+    if (line.startsWith('issue view')) {
+      const answer = { state: issue.state, closedAt: null, labels: issue.labels.map((name) => ({ name })), comments: [] };
+      return { stdout: options?.pick?.(answer) ?? JSON.stringify(answer) };
+    }
     if (line.startsWith('issue close')) { issue.state = 'CLOSED'; issue.closes += 1; }
     if (line.startsWith('issue comment') || line.startsWith('issue close')) issue.comments.push(line);
     if (line.startsWith('issue edit') && args.includes('--add-label')) issue.labels.push(args[args.indexOf('--add-label') + 1]!);

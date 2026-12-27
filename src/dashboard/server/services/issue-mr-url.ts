@@ -26,8 +26,8 @@ async function derivedUrl(issueId: string): Promise<string | null> {
 }
 
 async function askGitHub(issueId: string, workspacePath: string): Promise<string | null> {
-  const args = ['pr', 'view', `feature/${issueId.toLowerCase()}`, '--json', 'url', '--jq', '.url'];
-  const { stdout } = await runGh(args, { caller: 'ui', cwd: workspacePath, timeout: 0, env: await hostGitEnv(workspacePath) });
+  const args = ['pr', 'view', `feature/${issueId.toLowerCase()}`, '--json', 'url'];
+  const { stdout } = await runGh(args, { caller: 'ui', cwd: workspacePath, timeout: 0, env: await hostGitEnv(workspacePath), pick: (json) => (json as { url: string }).url });
   return stdout.trim() || null;
 }
 

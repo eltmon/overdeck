@@ -65,33 +65,3 @@ export function noteCiWorkflowMissing(repo: string, mark: string): void {
 export function ciWorkflowMissingAt(repo: string, mark: string): boolean {
   return missingWorkflows?.get(missingKey(repo), mark) != null;
 }
-
-/**
- * PAN-4618: the newest default-branch commit CI was started for — the head_sha
- * of the newest push run of the CI workflow. Bookkeeping pushes start no CI
- * run, so this is usually older than the branch head. Falls back to the branch
- * head when the project has no such workflow (404) or no push run of it yet.
- *
- * With `workflows`, the `workflowsMark` of the local GitHub state, a missing
- * workflow is asked about once per mark. The branch is still read, because the local
- * state does not say which branch it answered for.
- */
-export async function resolveCiHead(
-  repo: string,
-  branch: string,
-  ghApi: ProjectCiGhApi = projectCiGhApi,
-  workflows?: string,
-): Promise<string | null> {
-  let response: { workflow_runs?: Array<{ head_sha?: string }> } = {};
-  if (workflows === undefined || !ciWorkflowMissingAt(repo, workflows)) {
-    try {
-      response = await ghApi(
-        `repos/${repo}/actions/workflows/${MAIN_CI_WORKFLOW_FILE}/runs?branch=${encodeURIComponent(branch)}&event=push&per_page=1`,
-      ) as typeof response;
-    } catch (error) {
-      if (!isNotFoundAnswer(error)) throw error;
-      if (workflows !== undefined) noteCiWorkflowMissing(repo, workflows);
-    }
-  }
-  return response.workflow_runs?.[0]?.head_sha ?? resolveDefaultBranchHead(repo, branch, ghApi);
-}
