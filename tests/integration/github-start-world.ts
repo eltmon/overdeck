@@ -11,7 +11,7 @@ import type { ChildProcess } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { channel, subscribe, unsubscribe } from 'node:diagnostics_channel';
-import { chmodSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { Socket } from 'node:net';
 import { delimiter, join } from 'node:path';
@@ -25,7 +25,7 @@ import type { WireTally } from '../../src/lib/network/wire-count.js';
 import { SimulatedGh } from '../../src/lib/github-state/__tests__/simulated-gh.js';
 import { SimulatedGitHub, type SimulatedPr } from '../../src/lib/github-state/__tests__/simulated-github.js';
 import { answerQuery, type GraphqlObject } from './github-start-graphql.js';
-import { currentProcess, modulesOnTheirWay, separateModules } from './github-start-modules.js';
+import { assertSeparateModules, currentProcess, modulesOnTheirWay, runAs, separateModules, SimulatedProcess } from './github-start-modules.js';
 
 const realFetch = globalThis.fetch;
 
@@ -49,7 +49,10 @@ const WITH_CI = new Set(REPOSITORIES.slice(0, 5));
 const WAITING = Array.from({ length: 25 }, (_, i) => 100 + i);
 /** Merged without closing their issue, so the close-out holds them. The other 14 have not waited long enough yet. */
 const HELD = new Set(WAITING.slice(0, 11));
-const OPEN_PRS = [900, 901, 902, 903, 904];
+export const OPEN_PRS = [900, 901, 902, 903, 904];
+/** Overdeck is down this long between two lives. */
+const DOWN_FOR = 10 * MINUTE;
+const FIRST_CLOSED = 2_000;
 /** More than the pulse (30) and the list of finished ones (100) ask for. */
 const FINISHED_PRS = 120;
 /** Linked to a conversation, and older than all of those. */
@@ -200,6 +203,37 @@ export class StartWorld {
     Object.assign(this.github.repositories.get('acme/r2')!, { head: { sha: 'main-2', rollup: 'SUCCESS' } });
   }
 
+  /** Closed tickets of the last days, each with a branch, as a repository has after a busy week (PAN-7637). After `build`. */
+  addClosedTickets(count: number): void {
+    const numbers = Array.from({ length: count }, (_, i) => FIRST_CLOSED + i);
+    const at = Date.now() - 2 * DAY; // wall-clock-ok: the faked clock
+    this.issues.get(FIRST)!.push(...numbers.map((number): Issue => ({ number, state: 'closed', labels: ['substrate-improvement'], updatedAt: new Date(at - number * MINUTE).toISOString() })));
+    execFileSync('git', ['update-ref', '--stdin'], { cwd: join(this.repositories, 'r1'), input: numbers.map((number) => `create refs/heads/${branchOf(number)} refs/heads/main\n`).join('') });
+  }
+
+  /** One ticket gets a label while Overdeck is down. */
+  changeOneTicket(): void {
+    Object.assign(this.issues.get(FIRST)![0]!, { labels: ['in-progress', 'bug'], updatedAt: new Date().toISOString() });
+  }
+
+  /**
+   * The answers on disk as they were at 12:42 on 2026-12-27: the states of the tickets hold a single one, because the
+   * last question about one ticket took the place of all, and the tickets of the statistics were last read in full
+   * `days` ago. Between two lives.
+   */
+  ageKeptAnswers(days: number): void {
+    const change = (name: string, key: string, by: (value: Record<string, unknown>) => void) => {
+      const file = join(this.home, 'github-quota', `kept-${name}.json`);
+      const saved = JSON.parse(readFileSync(file, 'utf-8')) as { entries: Record<string, { value: Record<string, unknown> }> };
+      const entry = saved.entries[key];
+      if (!entry) throw new Error(`nothing is kept as ${key} in ${name}, only ${Object.keys(saved.entries).join(', ')}`);
+      by(entry.value);
+      writeFileSync(file, JSON.stringify(saved));
+    };
+    change('membership', `states:${FIRST}`, (value) => { value.states = (value.states as unknown[]).slice(0, 1); });
+    change('pages', `substrate:${FIRST}`, (value) => { for (const at of ['allAt', 'asOf']) value[at] = Number(value[at]) - days * DAY; });
+  }
+
   // ─── GitHub ───────────────────────────────────────────────────────────────
 
   #fillGitHub(now: number): void {
@@ -226,6 +260,7 @@ export class StartWorld {
     for (let i = 0; i < FINISHED_PRS; i += 1) prs.push({ number: 400 + i, state: 'merged', branch: `chore/${i}`, updatedAt: ago(2 * DAY + i * MINUTE) });
     for (const number of OLD_LINKED_PRS) prs.push({ number, state: 'merged', branch: `chore/old-${number}`, updatedAt: ago(60 * DAY) });
     this.gh.other = (args) => this.#ghOther(args);
+    this.gh.workingCopy = FIRST;
   }
 
   #dontKnow(what: string): void {
@@ -321,9 +356,11 @@ export class StartWorld {
 
   #graphqlRepository(repository: string): GraphqlObject {
     const { prs, head } = this.github.repositories.get(repository)!;
-    const connection = (nodes: unknown[], first: unknown) => ({
-      totalCount: nodes.length, nodes: nodes.slice(0, typeof first === 'number' ? first : 100), pageInfo: { hasNextPage: nodes.length > (typeof first === 'number' ? first : 100), endCursor: null },
-    });
+    const connection = (nodes: unknown[], first: unknown, after?: unknown) => {
+      const from = Number(after ?? 0);
+      const to = from + (typeof first === 'number' ? first : 100);
+      return { totalCount: nodes.length, nodes: nodes.slice(from, to), pageInfo: { hasNextPage: nodes.length > to, endCursor: String(to) } };
+    };
     const listed = (value: unknown): string[] | null => (value === undefined || value === null ? null : [value].flat().map(String));
     return {
       nameWithOwner: repository, hasIssuesEnabled: true,
@@ -336,11 +373,11 @@ export class StartWorld {
         const issue = this.issues.get(repository)!.find((candidate) => candidate.number === number);
         return issue ? this.#graphqlIssue(repository, issue) : null;
       },
-      issues: ({ states, labels, first, filterBy }) => connection(this.issues.get(repository)!
+      issues: ({ states, labels, first, after, filterBy }) => connection(this.issues.get(repository)!
         .filter((issue) => Date.parse(issue.updatedAt) >= Date.parse((filterBy as { since?: string } | undefined)?.since ?? '1970-01-01T00:00:00Z'))
         .filter((issue) => listed(states)?.includes(issue.state.toUpperCase()) ?? true)
         .filter((issue) => listed(labels)?.some((label) => issue.labels.includes(label)) ?? true)
-        .map((issue) => this.#graphqlIssue(repository, issue)), first),
+        .map((issue) => this.#graphqlIssue(repository, issue)), first, after),
       pullRequest: ({ number }) => {
         const pr = prs.find((candidate) => candidate.number === number);
         return pr ? this.#graphqlPullRequest(repository, pr) : null;
@@ -687,6 +724,11 @@ export async function startServer(world: StartWorld): Promise<Life & { report: (
   // Asked by the Deacon, but answered as the server.
   world.localState = AsyncResource.bind((query: URLSearchParams) => handleLocalState({ params: {}, query }));
   const issues = await import('../../src/dashboard/server/services/issue-service-singleton.js');
+  // The read model does this before the service starts (`read-model.ts`).
+  const { noteTrackerIssues, watchTrackerIssues } = await import('../../src/dashboard/server/services/membership-tracker-trigger.js');
+  const trackerRows = () => issues.getSharedIssueService().getCachedTrackerIssues();
+  watchTrackerIssues(trackerRows());
+  issues.getSharedIssueService().onIssuesChanged(() => { noteTrackerIssues(trackerRows()); });
   void issues.startSharedIssueService();
   stops.push(() => issues.getSharedIssueService().stop());
 
@@ -795,4 +837,45 @@ async function linkOldPullRequests(world: StartWorld): Promise<void> {
   for (const number of OLD_LINKED_PRS) {
     linkConversationPullRequest('linked', { host: 'github.com', repository: FIRST, number, url: `https://github.com/${FIRST}/pull/${number}` }, 'manual');
   }
+}
+
+export interface MeasuredLife { report: GitHubStartReport; received: ReceivedRequest[] }
+
+/** Server and Deacon run for 5 simulated minutes, then Overdeck is down for 10. `openTabs` runs in the server and returns its undo. */
+export async function runLife(world: StartWorld, openTabs: () => Promise<() => void> = async () => () => undefined): Promise<MeasuredLife> {
+  const [one, two] = [new SimulatedProcess('server'), new SimulatedProcess('deacon')];
+  await assertSeparateModules(one, two);
+  const server = await runAs(one, () => startServer(world));
+  const deacon = await runAs(two, () => startDeacon(world, server));
+  const closeTabs = await runAs(one, openTabs);
+  await world.pass(5 * MINUTE, () => server.load() + deacon.load());
+  closeTabs();
+  await runAs(two, () => deacon.stop());
+  await runAs(one, () => server.stop());
+  // What still waits ends with its process. This also sets the clock back, so it is set again.
+  const now = Date.now();
+  vi.clearAllTimers();
+  vi.setSystemTime(now + DOWN_FOR);
+  return { report: server.report(), received: world.takeReceived() };
+}
+
+/** Everything a test needs around `runLife`: the faked clock, the world on disk, and the counter that both processes share. */
+export async function openWorld(root: string): Promise<StartWorld> {
+  for (const name of ['log', 'warn', 'error'] as const) vi.spyOn(console, name).mockImplementation(() => undefined);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  const world = new StartWorld(root);
+  await world.build();
+  const shared = world.wireCount(await vi.importActual('../../src/lib/network/wire-count.js'));
+  vi.doMock('../../src/lib/network/wire-count.js', () => shared);
+  return world;
+}
+
+export async function closeWorld(world: StartWorld): Promise<void> {
+  await world.close();
+  vi.doUnmock('../../src/lib/network/wire-count.js');
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  rmSync(world.root, { recursive: true, force: true });
 }

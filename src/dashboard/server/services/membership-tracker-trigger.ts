@@ -4,7 +4,7 @@
  * membership now, instead of at the 30-minute fallback. Diffs per identifier
  * (never by array index). Never throws.
  */
-import { invalidateCachedIssueState } from '../../../lib/pipeline-membership-gather.js';
+import { enableIssueStateCache, invalidateCachedIssueState } from '../../../lib/pipeline-membership-gather.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
 import { enqueueProjectsResourceRefresh } from './project-resource-refresh-queue.js';
 
@@ -54,6 +54,18 @@ export function seedTrackerIssues(issues: readonly unknown[]): void {
   } catch (error) {
     console.warn('[membership-tracker-trigger] seed failed:', error);
   }
+}
+
+/**
+ * For the read model, which starts before the issue service has loaded the rows it kept. An empty list then says nothing,
+ * and the first one that `noteTrackerIssues` gets becomes the baseline. As a baseline it would make every issue a changed
+ * one, and each closed one would be forgotten and asked about again (PAN-7637).
+ *
+ * From now on this process sees what changes, so it alone may reuse the states of issues across gathers (PAN-5261 FR-8).
+ */
+export function watchTrackerIssues(issues: readonly unknown[]): void {
+  enableIssueStateCache();
+  if (issues.length > 0) seedTrackerIssues(issues);
 }
 
 /** Diff against the baseline, enqueue changed projects, then make `issues` the baseline. */

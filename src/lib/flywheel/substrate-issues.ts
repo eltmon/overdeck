@@ -5,8 +5,8 @@
  * PAN-7600: they are kept over a restart and given out at once. For an hour
  * nothing is asked. After that one question, behind the page, brings those that
  * changed since. All are read the first time, for a wider time window, and once
- * a day: a label that was taken off shows in no change. Without an answer the
- * kept ones stay.
+ * a day: a label that was taken off shows in no change. In a start, that read
+ * waits (PAN-7637). Without an answer the kept ones stay.
  */
 import { githubGraphqlPartial, type GitHubGraphqlPartial } from '../github-quota/graphql-partial.js';
 import type { KeptAnswers } from '../kept-answers.js';
@@ -15,6 +15,8 @@ import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 const SUBSTRATE_LABEL = 'substrate-improvement';
 export const SUBSTRATE_ASK_MS = 60 * 60_000;
 export const SUBSTRATE_READ_ALL_MS = 24 * 60 * 60_000;
+/** A start has enough to ask: the daily read waits this long, and the question for the changes takes its place. */
+export const SUBSTRATE_READ_ALL_AFTER_START_MS = 10 * 60_000;
 /** After a failed question the next one waits this long. */
 export const SUBSTRATE_RETRY_MS = 5 * 60_000;
 /** The clock of this machine may be ahead of GitHub's. */
@@ -79,9 +81,11 @@ async function ask(repo: string, changedSince: number | null, isEnough: (last: S
   return found;
 }
 
+const isReadAllDue = ({ allAt }: State): boolean => Date.now() - allAt >= SUBSTRATE_READ_ALL_MS && process.uptime() * 1_000 >= SUBSTRATE_READ_ALL_AFTER_START_MS;
+
 async function read(repo: string, before: State | undefined, since: number): Promise<State> {
   const now = Date.now();
-  if (before && before.since <= since && now - before.allAt < SUBSTRATE_READ_ALL_MS) {
+  if (before && before.since <= since && !isReadAllDue(before)) {
     const changed = await ask(repo, before.asOf - OVERLAP_MS, () => false);
     const names = new Set(changed.map(({ number }) => number));
     return { ...before, asOf: now, issues: [...changed, ...before.issues.filter(({ number }) => !names.has(number))] };
@@ -130,7 +134,7 @@ export async function listSubstrateIssues(projectPath: string, since: Date): Pro
     const answer = await readOnce(repo, state, since.getTime());
     return { issues: answer.issues, asOf: answer.asOf };
   }
-  const isDue = Date.now() - state.asOf >= SUBSTRATE_ASK_MS || Date.now() - state.allAt >= SUBSTRATE_READ_ALL_MS;
+  const isDue = Date.now() - state.asOf >= SUBSTRATE_ASK_MS || isReadAllDue(state);
   // The page does not wait for it: its next refresh has the new ones.
   if (isDue && Date.now() >= (retryAt.get(repo) ?? 0)) void readOnce(repo, state, since.getTime()).catch(() => undefined);
   return { issues: state.issues, asOf: state.asOf };

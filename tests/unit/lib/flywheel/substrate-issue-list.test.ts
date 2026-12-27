@@ -1,5 +1,5 @@
 /** PAN-7600: the tickets of the Flywheel statistics are kept over a restart, and only those that changed are asked for. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ ask: vi.fn(), repo: vi.fn() }));
 vi.mock('../../../../src/lib/github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: mocks.ask }));
@@ -28,12 +28,16 @@ const read = async (since = SINCE) => {
   return found.issues.map(({ number }) => number).sort();
 };
 
+const uptime = vi.spyOn(process, 'uptime');
+
 beforeEach(() => {
+  uptime.mockReturnValue(60 * 60);
   vi.useFakeTimers({ now: START });
   mocks.ask.mockReset(); mocks.repo.mockReset().mockResolvedValue('O/Repo');
   saved.clear(); resetSubstrateIssuesForTests(); keepSubstrateIssues(store);
 });
 afterEach(() => { keepSubstrateIssues(null); vi.useRealTimers(); });
+afterAll(() => { uptime.mockRestore(); });
 
 describe('listSubstrateIssues', () => {
   it('asks nothing for an hour, also after a restart, and says how old the list is', async () => {
@@ -56,6 +60,26 @@ describe('listSubstrateIssues', () => {
     expect(mocks.ask).toHaveBeenCalledTimes(2);
     expect(Date.parse(variables(1).since!)).toBeLessThan(START);
     expect((await listSubstrateIssues('/p', SINCE)).issues.find(({ number }) => number === 2)!.closedAt).toBe('2026-12-27T12:30:00Z');
+  });
+
+  it('in the first 10 minutes of a start the daily read waits, and one question for the changes goes out (PAN-7637)', async () => {
+    mocks.ask.mockResolvedValue(page([issue(1), issue(2)]));
+    await read();
+    resetSubstrateIssuesForTests();
+    await vi.advanceTimersByTimeAsync(SUBSTRATE_READ_ALL_MS);
+    uptime.mockReturnValue(9 * 60);
+    mocks.ask.mockResolvedValue(page([]));
+    expect(await listSubstrateIssues('/p', SINCE)).toMatchObject({ asOf: START, issues: [{ number: 1 }, { number: 2 }] });
+    for (let minute = 0; minute < 5; minute += 1, await vi.advanceTimersByTimeAsync(MINUTE)) expect(await read()).toEqual([1, 2]);
+    expect(mocks.ask).toHaveBeenCalledTimes(2);
+    expect(variables(1).since).not.toBeNull();
+
+    uptime.mockReturnValue(10 * 60);
+    mocks.ask.mockResolvedValue(page([issue(2)]));
+    await read();
+    expect(variables(2).since).toBeNull();
+    expect(await read()).toEqual([2]);
+    expect(mocks.ask).toHaveBeenCalledTimes(3);
   });
 
   it('once a day all are read, so that one without the label goes', async () => {

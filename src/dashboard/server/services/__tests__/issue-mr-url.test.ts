@@ -6,6 +6,7 @@ vi.mock('../../../../lib/cloister/pr-facts-preview.js', () => ({ locateIssuePr: 
 
 import { setGitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { localStateFrom } from '../../../../lib/github-state/local-view.js';
+import { FIRST_ANSWER_WAIT_MS, firstAnswerAsked, firstAnswerCame, holdForFirstAnswer, resetFirstAnswerForTests } from '../../../../lib/network/first-answer.js';
 import { MR_URL_LOOK_MS, readIssueMrUrl, resetIssueMrUrlForTests } from '../issue-mr-url.js';
 
 const URL = 'https://github.com/o/r/pull/7';
@@ -22,7 +23,7 @@ beforeEach(() => {
   mocks.located = undefined;
   withdraw = setGitHubLocalState(localStateFrom(() => null, { refresh: async () => undefined, hold: () => () => undefined, onChange: () => () => undefined }));
 });
-afterEach(() => { withdraw(); vi.useRealTimers(); });
+afterEach(() => { withdraw(); resetFirstAnswerForTests(); vi.useRealTimers(); });
 
 describe('readIssueMrUrl', () => {
   it('answers from the derived state, then the local GitHub state, without a request', async () => {
@@ -48,6 +49,41 @@ describe('readIssueMrUrl', () => {
     await vi.advanceTimersByTimeAsync(MR_URL_LOOK_MS);
     await read();
     expect(askGitHub).toHaveBeenCalledTimes(3);
+  });
+
+  describe('before the first answer of a start (PAN-7637)', () => {
+    beforeEach(() => {
+      mocks.located = { kind: 'unknown', repository: 'o/r' };
+      holdForFirstAnswer('api.github.com');
+      firstAnswerAsked('api.github.com');
+    });
+
+    it('waits, and takes the address from what has just arrived', async () => {
+      const page = read();
+      await vi.advanceTimersByTimeAsync(3_000);
+      mocks.located = { kind: 'found', repository: 'o/r', pr: { key: { number: 7 } } };
+      firstAnswerCame('api.github.com');
+      expect(await page).toBe(URL);
+      expect(askGitHub).not.toHaveBeenCalled();
+    });
+
+    it('asks GitHub once when the answer names no pull request', async () => {
+      const page = read();
+      await vi.advanceTimersByTimeAsync(3_000);
+      mocks.located = { kind: 'not-listed', repository: 'o/r' };
+      firstAnswerCame('api.github.com');
+      await page;
+      await read();
+      expect(askGitHub).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not held longer than the wait, and does not ask, when no answer comes', async () => {
+      const page = vi.fn();
+      void read().then(page);
+      await vi.advanceTimersByTimeAsync(FIRST_ANSWER_WAIT_MS + 1);
+      expect(page).toHaveBeenCalledWith(null);
+      expect(askGitHub).not.toHaveBeenCalled();
+    });
   });
 
   it('a request without an answer is not repeated while the page stays open', async () => {

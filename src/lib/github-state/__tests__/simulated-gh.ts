@@ -14,6 +14,8 @@ export class SimulatedGh {
   readonly calls: GhCall[] = [];
   /** Answers a call this file does not know. Without it such a call fails the test that made it. */
   other: ((args: string[]) => unknown) | null = null;
+  /** The repository of a call without `--repo`: it is made in a working copy. */
+  workingCopy: string | undefined;
 
   constructor(readonly github: SimulatedGitHub) {}
 
@@ -74,8 +76,9 @@ export class SimulatedGh {
         .map((pr) => this.#row(option('--repo')!, pr, fields));
     }
     if (args[0] === 'pr' && args[1] === 'view') {
-      const pr = this.#prs(option('--repo')!.replace('github.com/', '')).find((candidate) => candidate.number === Number(args[2]));
-      if (pr) return this.#row(option('--repo')!.replace('github.com/', ''), pr, option('--json')!.split(','));
+      const repository = (option('--repo') ?? this.workingCopy)?.replace('github.com/', '');
+      const pr = repository && this.#prs(repository).find((candidate) => candidate.number === Number(args[2]) || this.#branch(candidate) === args[2]);
+      if (pr) return this.#row(repository, pr, option('--json')!.split(','));
     }
     const listing = /^repos\/([^/]+\/[^/]+)\/pulls\?state=open/.exec(args.at(-1)!);
     if (listing) {
