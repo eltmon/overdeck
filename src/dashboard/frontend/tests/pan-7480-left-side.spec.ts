@@ -9,7 +9,7 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { manyRows, threadRows, type ConversationPayload } from './fixtures/conversation-thread-rows.js';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
@@ -614,6 +614,59 @@ test('an animated scroll of the list ends at its last row too', async ({ page })
   await expect.poll(() => distanceAtRest(scroller)).toBeLessThan(2);
   expect(await events.evaluate((seen) => seen.count)).toBeGreaterThan(5);
   await expect(rows.last()).toBeInViewport();
+});
+
+test.describe('touch', () => {
+  /** A finger along the middle of `pane`, from a conversation row. `Input.synthesizeScrollGesture` moves nothing with a touch source. */
+  async function swipe(cdp: CDPSession, pane: Locator, direction: 'up' | 'down'): Promise<void> {
+    const box = (await pane.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const [near, to] = (direction === 'up' ? [0.85, 0.15] : [0.15, 0.85]).map((part) => box.y + box.height * part) as [number, number];
+    // The middle of the nearest row: a heading or a gap between rows can lie at `near`.
+    const from = await pane.evaluate((el, y) => [...el.querySelectorAll('[data-conversation-name]')]
+      .map((row) => row.getBoundingClientRect())
+      .map((row) => row.top + row.height / 2)
+      .reduce((best, middle) => Math.abs(middle - y) < Math.abs(best - y) ? middle : best), near);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] });
+    for (let step = 1; step <= 20; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + (to - from) * step / 20 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+
+  for (const { place, device } of [
+    { place: 'beside the page', device: { hasTouch: true } },
+    { place: 'in the drawer', device: { hasTouch: true, isMobile: true, viewport: { width: 800, height: 1000 } } },
+  ]) {
+    test.describe(place, () => {
+      test.use(device);
+      test(`a swipe scrolls the conversations to the last row and back, and opens none (${place})`, async ({ page }) => {
+        await open(page, '/command-deck/Alpha', { rows: conversations(manyRows(60)) });
+        if (place === 'in the drawer') await page.getByTestId('topbar-open-navigation').click();
+        const scroller = page.getByTestId('left-column-conversations');
+        const rows = page.locator('[data-component="conversation-list-rows"] [data-index]');
+        await expect(rows.first()).toBeVisible();
+        const url = page.url();
+        const opened = await page.evaluateHandle(() => {
+          const seen: string[] = [];
+          for (const type of ['click', 'dragstart']) document.addEventListener(type, () => seen.push(type), true);
+          return seen;
+        });
+        const cdp = await page.context().newCDPSession(page);
+
+        await swipe(cdp, scroller, 'up');
+        // Before `distanceAtRest`, which waits until the test's limit on a list that does not move.
+        await expect.poll(() => placeOf(page, 'left-column-conversations')).toBeGreaterThan(200);
+        for (let swipes = 1; swipes < 4 && await distanceAtRest(scroller) >= 2; swipes++) await swipe(cdp, scroller, 'up');
+        expect(await distanceAtRest(scroller)).toBeLessThan(2);
+        await expect(rows.last()).toBeInViewport();
+
+        const end = await placeOf(page, 'left-column-conversations');
+        await swipe(cdp, scroller, 'down');
+        await expect.poll(() => placeOf(page, 'left-column-conversations')).toBeLessThan(end - 200);
+        expect(await opened.jsonValue()).toEqual([]);
+        expect(page.url()).toBe(url);
+      });
+    });
+  }
 });
 
 test('300 conversations and 100 issues: few rows are mounted, and a tab switch mounts none', async ({ page }) => {
