@@ -1,7 +1,7 @@
 import { useRef, useState, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Bot, FolderGit2, GitBranch, Tag } from 'lucide-react'
-import { deriveProjectCi } from '@overdeck/contracts'
+import { deriveProjectCi, redMainRow, redMainWord, type RedMainWord } from '@overdeck/contracts'
 import { selectProjectCi, useDashboardStore } from '../../../lib/store'
 import { formatRelativeTime } from '../../../lib/dashboard-utils'
 import { cn } from '../../../lib/utils'
@@ -114,10 +114,32 @@ const CI_STYLE: Record<'success' | 'failure' | 'queued' | 'in_progress', { dot: 
   in_progress: { dot: 'bg-state-live', tone: 'live' },
 }
 
-function CiSegment({ projectKey }: { projectKey: string }) {
+/** What Overdeck does about a red default branch (PAN-7478). Only the last one waits for a person. */
+const RED_WORD: Record<RedMainWord, { text: string; dot: string; tone: Tone }> = {
+  checking: { text: 'being checked again', dot: 'bg-state-live', tone: 'live' },
+  repairing: { text: 'being repaired', dot: 'bg-state-live', tone: 'live' },
+  stuck: { text: 'nobody repairs it', dot: 'bg-state-stuck', tone: 'bad' },
+}
+
+/** `repo` is the registered `owner/name`, by which the red entry is known also before a CI result is. */
+function CiSegment({ projectKey, repo }: { projectKey: string; repo?: string }) {
   const record = useDashboardStore(selectProjectCi(projectKey))
   const { data } = useReleaseStatus(projectKey)
-  if (!record || Object.keys(record.suites).length === 0) {
+  const name = repo ?? record?.repo
+  // The pushed row, not the release status: that one is up to 5 minutes old and costs GitHub reads.
+  const redRow = useDashboardStore((state) => (name ? redMainRow(Object.values(state.activityFeedByKey), name) : null))
+  const word = redRow && name ? redMainWord([redRow], name) : null
+  const ci = record && Object.keys(record.suites).length > 0 ? deriveProjectCi(record) : null
+  const quiet = ci?.state === 'failure' ? data?.quietRedMain : null
+  if (redRow && word && !quiet) {
+    const { text, dot, tone } = RED_WORD[word]
+    return (
+      <CiLink href={redRow.link ?? `https://github.com/${name}/actions`} state={`red-${word}`} title={redRow.message} dot={dot} tone={tone}>
+        {`${record?.branch ?? 'main'} red, ${text}`}
+      </CiLink>
+    )
+  }
+  if (!record || !ci) {
     return (
       <span className={styles.metaItem} title="No CI results have been recorded for this project">
         <Dot className="bg-state-waiting" />
@@ -126,14 +148,29 @@ function CiSegment({ projectKey }: { projectKey: string }) {
     )
   }
 
-  const { state, completed, total, href: ciHref } = deriveProjectCi(record)
-  const quiet = state === 'failure' ? data?.quietRedMain : null
+  const { state, completed, total, href: ciHref } = ci
   const href = quiet?.url ?? ciHref
   const { dot, tone } = quiet ? { dot: 'bg-state-waiting', tone: undefined } : CI_STYLE[state]
   const text = quiet ? `${record.branch} red${quiet.since ? ` since ${new Date(quiet.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''} (${quiet.sha.slice(0, 7)})`
     : state === 'success' ? 'CI passing'
     : state === 'failure' ? 'CI failing'
     : `CI running ${completed}/${total}`
+  return (
+    <CiLink
+      href={href}
+      state={state}
+      dot={dot}
+      tone={tone}
+      title={quiet
+        ? `${record.branch} @ ${quiet.sha.slice(0, 7)} failed. Nobody pushed or opened a pull request in the last week, so Overdeck leaves it alone.`
+        : `${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)`}
+    >
+      {text}
+    </CiLink>
+  )
+}
+
+function CiLink({ href, state, title, dot, tone, children }: { href: string; state: string; title: string; dot: string; tone?: Tone; children: string }) {
   const open = (event: SyntheticEvent) => {
     event.stopPropagation()
     window.open(href, '_blank', 'noopener,noreferrer')
@@ -144,16 +181,14 @@ function CiSegment({ projectKey }: { projectKey: string }) {
       tabIndex={0}
       data-ci-state={state}
       className={cn(styles.metaItem, styles.metaButton, tone && TONE_CLASS[tone])}
-      title={quiet
-        ? `${record.branch} @ ${quiet.sha.slice(0, 7)} failed. Nobody pushed or opened a pull request in the last week, so Overdeck leaves it alone.`
-        : `${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)`}
+      title={title}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') open(event)
       }}
     >
       <Dot className={dot} />
-      {text}
+      {children}
     </span>
   )
 }
@@ -205,7 +240,7 @@ export function HomeMetaLine({ projectKey, repo, path, branch }: HomeMetaLinePro
         {branch}
       </span>
       <ReleaseSegment projectKey={projectKey} />
-      <CiSegment projectKey={projectKey} />
+      <CiSegment projectKey={projectKey} repo={repo?.label} />
       <ProjectDeployChip projectKey={projectKey} className={cn(styles.metaItem, styles.metaDeploy)} />
       <IdentitySegment projectKey={projectKey} />
     </div>

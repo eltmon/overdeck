@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 describe('after a restart', () => {
-  it('the states of issues are asked again after a change, all of them', async () => {
+  it('the states of issues are asked again after a change that nobody knows, all of them', async () => {
     const read = vi.fn(async (_o: string, _r: string, numbers: number[]) => numbers.map((number) => ({ number, state: 'closed' as const })));
     const states = issueStatesPerChange(read);
     await states('O', 'R', [1, 2]);
@@ -243,6 +243,70 @@ describe('the issue lists', () => {
     vi.advanceTimersByTime(UNKNOWN_CHANGE_MS);
     await list('a');
     expect(requests).toHaveLength(2);
+  });
+});
+
+describe('the states of issues after a change of another one (PAN-7496)', () => {
+  const forty = Array.from({ length: 40 }, (_, index) => index + 1);
+  const read = vi.fn(async (_o: string, _r: string, numbers: number[]) => numbers.map((number) => ({ number, state: 'open' as 'open' | 'closed' })));
+  const states = issueStatesPerChange(read);
+  /** The question of the gather for its issue lists; GitHub answers with these rows. */
+  const gather = async (rows: Array<{ number: number; state: 'OPEN' | 'CLOSED' }>, open = 40) => {
+    mocks.graphql.mockResolvedValueOnce({ errors: [], data: { r0: {
+      newest: { nodes: [] }, count: { totalCount: open }, merged: { pageInfo: { hasNextPage: false }, nodes: [] },
+      issues: { totalCount: rows.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: rows.map((row) => ({ ...row, labels: { nodes: [] } })) },
+      labelled: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+    } } });
+    await membershipIssues('O', 'R');
+  };
+  const later = () => { now += 10 * 60_000; vi.setSystemTime(now); };
+  const stored = new Map<string, unknown>();
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ now });
+    stored.clear();
+    setOpenIssueListStore({ getStale: (_, key) => (stored.has(key) ? { data: structuredClone(stored.get(key)) } : null), set: (_, key, data) => { stored.set(key, structuredClone(data)); } });
+    read.mockClear();
+    mocks.graphql.mockReset();
+    await gather(forty.map((number) => ({ number, state: 'OPEN' as const })));
+    await states('O', 'R', forty);
+    read.mockClear();
+    later();
+  });
+  afterEach(() => { setOpenIssueListStore(null); vi.useRealTimers(); });
+
+  const closed = (answers: Array<{ number: number; state: string }>) => answers.filter(({ state }) => state === 'closed').map(({ number }) => number);
+
+  it('only the changed one is new, and one that was not known is asked for', async () => {
+    changedAt = 'c2';
+    await gather([{ number: 7, state: 'CLOSED' }], 39);
+    expect(closed(await states('O', 'R', forty))).toEqual([7]);
+    expect(read).not.toHaveBeenCalled();
+    await states('O', 'R', [...forty, 41]);
+    expect(read.mock.calls.map(([, , numbers]) => numbers)).toEqual([[41]]);
+  });
+
+  it('also when the change came while Overdeck was down', async () => {
+    await kept.flush();
+    startDashboard();
+    setOpenIssueListStore({ getStale: (_, key) => (stored.has(key) ? { data: structuredClone(stored.get(key)) } : null), set: (_, key, data) => { stored.set(key, structuredClone(data)); } });
+    changedAt = 'c2';
+    await gather([{ number: 7, state: 'CLOSED' }], 39);
+    expect(closed(await states('O', 'R', forty))).toEqual([7]);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('all are read when nobody knows what changed, or the changes are older than the last one', async () => {
+    changedAt = 'c2';
+    await states('O', 'R', forty);
+    expect(read).toHaveBeenLastCalledWith('O', 'R', forty);
+    later();
+    changedAt = 'c3';
+    await gather([{ number: 7, state: 'CLOSED' }], 39);
+    changedAt = 'c4';
+    read.mockClear();
+    await states('O', 'R', forty);
+    expect(read).toHaveBeenLastCalledWith('O', 'R', forty);
   });
 });
 

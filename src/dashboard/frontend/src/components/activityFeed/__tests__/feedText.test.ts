@@ -53,6 +53,7 @@ describe('feed sentences', () => {
 
   it('gives every system row a labelled destination', () => {
     expect(linkLabel(systemLink(system('other', { link: '/conv/4' })))).toBe('Open conversation');
+    expect(linkLabel(systemLink(system('other', { link: 'https://github.com/o/r/actions/runs/77' })))).toBe('Open on GitHub');
     expect(linkLabel(systemLink(system('memory', {})))).toBe('Open Resources');
     expect(linkLabel(systemLink(system('harness-update', {})))).toBe('Open Settings');
     expect(linkLabel(systemLink(system('mcp', {})))).toBe('Open Settings');

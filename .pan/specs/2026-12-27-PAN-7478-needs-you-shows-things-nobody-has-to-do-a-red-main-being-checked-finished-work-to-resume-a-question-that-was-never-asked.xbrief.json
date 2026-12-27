@@ -1,0 +1,426 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T00:45:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7478: \"Needs you\" shows things nobody has to do",
+    "updated": "2026-12-27T00:45:43.101Z"
+  },
+  "plan": {
+    "id": "pan-7478",
+    "title": "\"Needs you\" shows things nobody has to do: a red main being checked, finished work to resume, a question that was never asked",
+    "status": "running",
+    "uid": "b9e383c4-8932-49a8-9169-2fe35949f3b9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T00:45:00.000Z",
+    "updated": "2026-12-27T00:45:43.101Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7478",
+        "label": "PAN-7478",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "needs-you",
+      "red-main",
+      "hooks",
+      "resume-offer"
+    ],
+    "metadata": {
+      "sizeJustification": "About 880 changed lines. More than half of the files are tests, docs and one-line text edits. The four items are one rule for one list, reported together by the operator, and items 3 and 4 change the same contract file.",
+      "canonicalFilename": "2026-12-27-PAN-7478-needs-you-shows-things-nobody-has-to-do-a-red-main-being-checked-finished-work-to-resume-a-question-that-was-never-asked.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "\"Needs you\" shows entries that ask nothing of a person: a red main that is being checked again, a resume offer for finished work, and a planner that asked nothing.",
+      "Proposal": "Machine work stays in the Activity feed and on the project page, a child session no longer speaks for its agent, and every kind of entry must name an action for a person.",
+      "NonGoals": "- No new setting, flag or environment switch for any of these rules.\n- No button that starts a repair agent for a red main, and no automatic start of one.\n- No change to which merges a red main holds, or to the one re-run per red run.\n- No new alert push to the phone; today only the count of the Live Activity follows Needs you.\n- No repair of sessions.json files that child sessions wrote into before this change.\n- No change for the context percentage that the status line writes, or for child sessions of Codex and other harnesses.\n- No change to what the resume dialog can resume; idle conversations stay offered there and in the top bar.\n- needsYou of an activity row stays a boolean; its text is not checked by the type system."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A repair counts as running while its pull request was updated in the last 2 hours and after main turned red.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Authors that were reached get 30 minutes at the second failure before a person is asked.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A resume run in progress and idle conversations alone leave Needs you but stay in the top bar.",
+        "rationale": "PRD D-7; the issue says that idle conversations alone are no reason to ask"
+      },
+      {
+        "summary": "A turn that ended while its own subagents run counts as working; background shells do not count.",
+        "rationale": "PRD WI-2; a dev server never ends and would hide a real question"
+      },
+      {
+        "summary": "The plan usage alert and the \"bot connected\" notice stay in Needs you.",
+        "rationale": "PRD WI-4 table: a person can act on both, and both are earlier product decisions (PAN-6057, PAN-5070)"
+      },
+      {
+        "summary": "One issue instead of sibling issues, although more than 25 files change.",
+        "rationale": "plan.metadata.sizeJustification"
+      }
+    ],
+    "items": [
+      {
+        "id": "red-main-states",
+        "title": "A red main asks for a person only when nobody and nothing works on it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:45:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7478",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/red-main.ts",
+            "src/dashboard/server/services/red-main-watch.ts",
+            "src/dashboard/server/services/__tests__/red-main.test.ts",
+            "src/dashboard/server/services/__tests__/red-main-watch.test.ts",
+            "src/lib/ci/red-main.ts",
+            "src/lib/ci/__tests__/red-main.test.ts",
+            "packages/contracts/src/red-main-entry.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/activity-feed.ts",
+            "packages/contracts/src/__tests__/activity-feed.test.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.test.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/feedText.ts",
+            "src/dashboard/frontend/src/components/activityFeed/__tests__/feedText.test.ts",
+            "src/dashboard/frontend/src/components/home/advanced/homeLinks.ts",
+            "src/dashboard/frontend/src/lib/selectors/needsYou.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "configuration/auto-merge.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/red-main.test.ts src/dashboard/server/services/__tests__/red-main-watch.test.ts src/lib/ci/__tests__/red-main.test.ts packages/contracts/src/__tests__/activity-feed.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/HomePane/HomeMetaLine.test.tsx src/components/activityFeed/__tests__/feedText.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "red-main.test.ts passes with the cases \"red and being checked\", \"red with a repair running\", \"red twice without anyone on it\" and \"green again\"",
+            "HomeMetaLine.test.tsx passes with the three red words",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7478.md: give each look at a red main one state, write only the last two into Needs you, and show every state in the feed and on the project page."
+        },
+        "items": [
+          {
+            "id": "red-main-states.ac1",
+            "title": "Given a red main whose failed jobs run again, or a newer unfinished run, when the patrol looks, then it writes the feed entry with needsYou false, also after a dashboard restart, and buildNeedsYouList returns no item for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "red-main-states.ac2",
+            "title": "Given a second failure, when a pull request that repairs the run was updated less than 2 hours ago and after main turned red, or an author conversation was reached less than 30 minutes ago, then the entry says who repairs it and has needsYou false; a repair pull request without such an update does not hold the entry back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "red-main-states.ac3",
+            "title": "Given a second failure without a live repair or a reached author, or a second check that was cancelled or refused, when the patrol looks, then exactly one Needs you entry shows what is broken, that no pull request merges by itself, and what the person can do, and its button opens the run on GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "red-main-states.ac4",
+            "title": "When main is green again, all entries of the red run leave the feed and Needs you without a click, and a run in which many tests failed first and then passed emits its feed entry with needsYou false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "red-main-states.ac5",
+            "title": "While main is red, the CI word on the project page shows \"main red, being checked again\", \"main red, being repaired\" or \"main red, nobody repairs it\" from the pushed activity row, and a red entry older than 24 hours still shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "child-sessions",
+        "title": "A Claude session that an agent starts from its shell no longer speaks for that agent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:45:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7478",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/pan-hook-lib.sh",
+            "sync-sources/hooks/pre-tool-hook",
+            "sync-sources/hooks/heartbeat-hook",
+            "sync-sources/hooks/subagent-stop-hook",
+            "sync-sources/hooks/stop-hook",
+            "src/lib/launcher-generator.ts",
+            "src/lib/__tests__/launcher-generator.test.ts",
+            "tests/scripts/child-session-hooks.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/scripts/child-session-hooks.test.ts tests/scripts/hook-process-count.test.ts tests/scripts/session-start-hook.test.ts tests/scripts/subagent-stop-hook.test.ts tests/scripts/hooks-agent-token.test.ts src/lib/__tests__/launcher-generator.test.ts tests/scripts/pre-tool-hook.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "child-session-hooks.test.ts passes for the ownership rules, a relaunch, a shutdown and both kinds of background work",
+            "hook-process-count.test.ts passes with its limits unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7478.md: let the hook library tell a child session apart by launch id and CLAUDE_PID, and report a turn that waits for its own subagents as working."
+        },
+        "items": [
+          {
+            "id": "child-sessions.ac1",
+            "title": "Given a claude process that an agent started from its shell, when its SessionStart, UserPromptSubmit, PostToolUse and Stop hooks fire, then no heartbeat and no complete-planning request is sent for the agent, and its sessions.json and ready.json keep their content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "child-sessions.ac2",
+            "title": "Given the same child process, when it calls a tool or a subagent of it ends, then the hook still records the cost of that session, and while pan shutdown drains its tool calls are still refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "child-sessions.ac3",
+            "title": "The agent's own session still emits its events when CLAUDE_PID is unset, after a relaunch, after a resume, and after its recorded process died",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "child-sessions.ac4",
+            "title": "Given a Stop whose background_tasks holds a running subagent, then the hook sends activity \"working\"; with only a background shell, or none, it sends \"idle\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "child-sessions.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the rule that decides whose session a hook speaks for, with the harness-owner file and OVERDECK_LAUNCH_ID",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resume-offer",
+        "title": "The resume offer asks only about interrupted work of open issues",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7478",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/backend-restart-recovery.ts",
+            "src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts",
+            "src/dashboard/frontend/src/components/BackendRestartCard.tsx",
+            "src/dashboard/frontend/src/components/__tests__/BackendRestartCard.test.tsx",
+            "src/dashboard/frontend/src/lib/resumeOfferSummary.ts",
+            "src/dashboard/frontend/src/App/topbar/ResumeOfferButton.tsx",
+            "features/safe-shutdown.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/useDecisions.test.ts src/components/__tests__/BackendRestartCard.test.tsx src/lib/__tests__/resumeOfferSummary.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "backend-restart-recovery.test.ts passes with a closed, an open and an unknown issue",
+            "useDecisions.test.ts passes with idle-only and running snapshots"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7478.md: drop sessions of closed issues from the offer, and make no Needs you item for idle conversations alone or for a run that is already going."
+        },
+        "items": [
+          {
+            "id": "resume-offer.ac1",
+            "title": "Given a saved shutdown offer with an agent and a conversation whose issues are closed, when the offer is read, then both leave it and the dialog shows them under \"not listed\" with the reason \"its issue is closed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-offer.ac2",
+            "title": "Given an issue whose state is unknown, or a reader that returns null, then the session stays offered, and reading the offer sends no request to a tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-offer.ac3",
+            "title": "Given an offer with only idle conversations, or a resume run in progress, then backendRestartDecisions returns no item while the top bar still shows its Resume control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-offer.ac4",
+            "title": "Given at least one interrupted session of an open issue and no run, then Needs you shows the item with the count of those sessions and opens the resume dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-audit",
+        "title": "Every kind of Needs you entry names an action, and one without an action never shows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-27T00:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7478",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/needs-you-input.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "packages/contracts/src/needs-you-list.ts",
+            "packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "src/lib/agent-enrichment.ts",
+            "src/lib/__tests__/compute-agent-enrichment.test.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/lib/cloister/undispatched-review-recovery.ts",
+            "src/lib/cloister/deferred-verdict-replay.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "src/lib/cloister/stall-sweeper.ts",
+            "src/lib/cloister/feedback-target.ts",
+            "src/lib/cloister/review-dispatch-failure.ts",
+            "src/lib/cloister/review-verdict-feedback.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-7478.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/needs-you-list.test.ts src/dashboard/server/services/__tests__/needs-you-list.test.ts src/lib/__tests__/compute-agent-enrichment.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "needs-you-list.test.ts passes with one case per kind of the action table",
+            "typecheck completes without errors",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7478.md: add the typed action table, drop plan drafting as a waiting kind, and add the missing next step to the activity texts that name none."
+        },
+        "items": [
+          {
+            "id": "entry-audit.ac1",
+            "title": "NEEDS_YOU_ACTION covers every PendingInputKind, so a kind without a row fails the type-check, and a decision item shows that action as its ask",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-audit.ac2",
+            "title": "Given an agent or a conversation that only drafts a plan (EnterPlanMode without ExitPlanMode), then it creates no Needs you item and its row is not marked as waiting; a plan that waits for approval still shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-audit.ac3",
+            "title": "The activity rows for a review that Overdeck gave up on or was refused, and for a rejected review kickoff, end with \"Request the review again on the issue page, or run pan review request <ID>.\"; the rows for a dirty workspace, low disk at an agent start, feedback without a live agent, repeated delivery and an exhausted sweep each contains the sentence that says what to do next",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-audit.ac4",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the rule that an entry must name an action and points to NEEDS_YOU_ACTION, and features/dashboard-views.mdx says that machine work shows in the feed and not in Needs you",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "resume-offer",
+        "to": "entry-audit",
+        "type": "blocks"
+      },
+      {
+        "from": "child-sessions",
+        "to": "entry-audit",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

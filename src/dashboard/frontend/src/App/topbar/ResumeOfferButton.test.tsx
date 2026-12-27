@@ -66,6 +66,8 @@ describe('ResumeOfferButton', () => {
     unmount();
     renderButton(offer({ cause: 'shutdown', conversations: [], agents: [], idle }));
     expect(screen.getByTestId('topbar-resume-offer')).toHaveAttribute('aria-label', 'Resume 2 stopped idle sessions…');
+    // PAN-7478: nobody has to resume an idle conversation.
+    expect(screen.getByTestId('topbar-resume-offer-dot')).toHaveClass('bg-state-waiting');
   });
 
   it('renders nothing for an empty offer', () => {

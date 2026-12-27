@@ -18,7 +18,8 @@ case "$0" in */*) SCRIPT_DIR="${0%/*}" ;; *) SCRIPT_DIR="." ;; esac
 # shellcheck source=pan-hook-lib.sh
 . "$SCRIPT_DIR/pan-hook-lib.sh" 2>/dev/null || exit 0
 
-pan_resolve_agent_id || exit 0
+# A child session (PAN-7478) only records what it cost: it is not the agent's activity.
+pan_resolve_agent_id || [ -n "${PAN_CHILD_SESSION:-}" ] || exit 0
 
 pan_timestamp
 
@@ -37,6 +38,11 @@ BODY="" ENTRY="" COST_PAYLOAD="" CLAUDE_SESSION_ID="" MODEL="" TRANSCRIPT_PATH="
   ({session_id, transcript_path, tool_name, tool_use_id, hook_event_name} | with_entries(select(.value != null)) | tojson),
   ((.session_id // "", .model // .model_name // "", .transcript_path // "") | tostring | gsub("\n"; ""))
 ' 2>/dev/null)
+if [ -n "${PAN_CHILD_SESSION:-}" ]; then
+  pan_schedule_cost_event "$CLAUDE_SESSION_ID" "$COST_PAYLOAD"
+  exit 0
+fi
+
 [ -n "$BODY" ] || BODY=$(pan_fallback_activity_body PostToolUse "$PAN_TS")
 
 # ── Emit agent.activity_changed(working, tool) ─────────────────────────────

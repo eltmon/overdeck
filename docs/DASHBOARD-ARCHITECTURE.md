@@ -1661,6 +1661,23 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **A new feed** needs a source in `needs-you-state.ts`, a row in `NEEDS_YOU_FEEDS` (`lib/watchedFeedKeys.ts`), its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
 - **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
   - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects`, its text begins with "2 questions", and it counts as two: every number is `countNeedsYou()` of the list, what has to be answered, never the number of entries. The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
+  - **Every entry names something a person can do (PAN-7478).** Work that a machine does, or waits for by itself, belongs in the feed and never here. `NEEDS_YOU_ACTION` in `packages/contracts/src/needs-you-input.ts` gives the action of each kind. A kind whose action is `null` never makes an item (`actionableKinds`), a new kind does not compile without a decision, and a decision item shows its action as its text. An Activity row with `needsYou: true` says in its own message what to do next:
+
+    | Entry | What a person does | In "Needs you" |
+    | --- | --- | --- |
+    | An agent drafts a plan (`enterPlanMode`) | nothing: it asks when the plan is ready | no |
+    | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
+    | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run |
+    | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
+    | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
+    | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
+    | Disk, memory; a machine out of reach; GitHub App incomplete | frees it; checks the machine; adds the permissions | yes |
+    | Sessions that a restart or shutdown stopped | chooses what to resume | only interrupted work of open issues, and not during a run |
+    | A red `main` | starts a repair, or runs the failed jobs again | only when nothing checks it again and nobody repairs it ([MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)) |
+    | A review that Overdeck gave up on or was refused | requests the review again | yes |
+    | An agent start that a dirty workspace or a full disk refused | commits or discards the changes; frees disk space | yes |
+    | Feedback without a live agent; one that was delivered again and again | starts the work agent; tells the agent what to do | yes |
+
   - **The server builds it for one caller.** `services/needs-you-list.ts` takes the feeds above and eight sources of its own: waiting agents, issue states, the Flywheel's requests, the Activity rows that need a person, the disk alert, harness updates, the GitHub App check and plan usage. What the caller may not read on a source's own route is left out before the list is built, so a budget hold that a phone may not see does not hide the issue row it stands for.
   - **A set of its own.** A feed that does not answer sends every page back to polling; the eight sources are a separate watched set, so that none of them can. One that fails keeps its last answer. One that never answered is named, and the list is then not sent.
   - **Only for a visible page.** `GET /api/needs-you/feeds?list=1` adds `list`. The eight sources are checked while a client holds `pan.subscribePageStatus`, which only a visible page does; a change raises the same revision and sends the same `needs_you.changed`. A list ends with its news: `NeedsYouSync` drops it when the stream goes down or the tab is hidden, starts a read that was under way again, and the page builds its own until the next answer. `NeedsYouSync` sends `list=1` only from a tab that is shown, so nothing is built for a hidden one. The Live Activity needs the list all day while a phone is paired; without a visible page it takes answers up to 15 s old, and the Flywheel's requests up to 5 minutes old.
@@ -3138,7 +3155,7 @@ restart stay in `activity.entry`.
 `pipeline.journal`), never from Activity message text.
 `services/activity-feed-projection.ts` folds the stored events (7 days) at boot with
 `createActivityFeedFold`, keeps the last 24 hours of rows (and, for 7 days, issues that
-need the operator and machine conditions that have not cleared), then applies each new event and broadcasts the changed row as
+need the operator, and machine conditions and a red `main` that have not cleared), then applies each new event and broadcasts the changed row as
 `activity.feed_row` (`emitOnly`; `row: null` when a row leaves). Nothing it holds is
 stored. The client loads `GET /api/activity/feed` at bootstrap, patches
 `activityFeedByKey` from the events, and calls `composeFeed` to build the sections,
@@ -3154,6 +3171,18 @@ because groups depend on the time and the selected project:
   stored after that stop never shows. A failed resume leaves when the agent's next resume reports
   under the same id (`agentResumeFailureId`). A new work agent clears only its own failed resume,
   not its reviewer's (PAN-6848, PAN-6854).
+
+  **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
+  of its session says that its turn ended. A `claude` that the agent starts from its own shell
+  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. `pan_resolve_agent_id`
+  (`sync-sources/hooks/pan-hook-lib.sh`) tells the two apart. Each launcher exports a new
+  `OVERDECK_LAUNCH_ID`, and the first session of a launch writes `<launch id> <CLAUDE_PID>` to
+  `agents/<id>/harness-owner`. Another live process of the same launch is a child: its hooks send
+  no event, write no session and finish no plan. They still record its cost, and its tool calls
+  are still refused while `pan shutdown` drains. In any doubt (no `CLAUDE_PID`, another launch id, a
+  recorded process that is dead) the session is the agent's own and takes the file over. A turn
+  that ends while a subagent of its own still runs (`background_tasks` in the Stop input) counts as
+  working. A background shell does not count, because a dev server never ends.
 - **Groups**: three or more issues that enter Planning or Planned within 15 minutes are
   one row. So are issues closed in bulk with no merge behind them.
 - **System rows** take their family from the id prefix (`dashboard-restart:`,
@@ -5632,8 +5661,9 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   - A merge, push, fetch, commit on a branch, message or any other write uses
     `execFile`.
   - `backgroundExecFile`, `runGh` for known reads (`isGhRead`), the tmux
-    queries, `ps`, the Docker polls, the git guard's own reads and the reads
-    of a checkpoint use `execFileRead`. An option it does not take starts directly. A
+    queries, `ps`, the Docker polls, the git guard's own reads, the reads
+    of a checkpoint and what a conversation stop looks up (PAN-7490) use
+    `execFileRead`. An option it does not take starts directly. A
     wrapper that also writes picks by the exact command (`DOCKER_READS`,
     `PR_HEAD_READS`), never by a guess.
   - `input` in its options is text for the program's standard input, for

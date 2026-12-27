@@ -1,7 +1,7 @@
 import { materializeMuseContext } from '../runtimes/muse-context.js';
 import { resolveMuseSessionPath, museSessionId } from '../runtimes/storage/muse.js';
 import { randomUUID } from 'node:crypto';
-import { exec, execFile } from 'node:child_process';
+import { exec } from 'node:child_process';
 import { existsSync, createReadStream } from 'node:fs';
 import { mkdir, writeFile, readFile, readdir, stat, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -33,6 +33,7 @@ import {
 } from './conversations.js';
 import { capturePane } from '../tmux.js';
 import { findManagedServerPidAsync } from '../tmux-server-pid.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { deliverAgentMessage, writeChannelsBridgeMcpConfig, dismissDevChannelsDialog, waitForReadySignal, clearReadySignal } from '../agents.js';
 import { detectionPolicyFor, keepTmuxSessionOpen, launchAgentPane, resolveLaunchBackend } from '../terminal-backends/launch.js';
 import { cpuClassForConversation } from '../terminal-backends/cpu-class.js';
@@ -101,7 +102,6 @@ import { ConversationCreateInputError, parseConversationLaunchContext, resolveCo
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
 import { clearConversationStop, recordConversationStop } from './conversation-stop-marks.js';
 const execAsync = promisify(exec);
-const execFileAsync = promisify(execFile);
 const PROCESS_CLEANUP_GRACE_MS = 750;
 const PTY_SUPERVISOR_SOCKET_WAIT_MS = 30_000;
 export type ProcessTableRow = {
@@ -124,7 +124,7 @@ function parseProcessTable(output: string): ProcessTableRow[] {
     .filter((row): row is ProcessTableRow => row !== null && Number.isFinite(row.pid) && Number.isFinite(row.ppid));
 }
 export async function readProcessTable(): Promise<ProcessTableRow[]> {
-  const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid=,args='], {
+  const { stdout } = await execFileRead('ps', ['-eo', 'pid=,ppid=,args='], {
     encoding: 'utf-8',
     maxBuffer: 10 * 1024 * 1024,
   });

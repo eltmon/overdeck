@@ -51,7 +51,7 @@ import { whenGitHubKnown } from '../github-state/local-state.js';
 import { heldAtStart, heldStartPass } from '../network/start-hold.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests } from './stuck-work-nudge.js';
-import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
+import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE, thenRequestReview } from './review-dispatch-failure.js';
 import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
 import { classifyInFlightDeferredRun, escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
 import { watchUndeliveredFeedback } from './undelivered-feedback-patrol.js';
@@ -382,9 +382,9 @@ async function recoverDeadSynthesis(issueId: string, workspacePath: string, runI
   if (attempts >= SYNTHESIS_REDISPATCH_CAP) {
     // Journaled once: `review.synthesis-gave-up` is the tail from now on, and
     // stalledReviewReason ignores it, so this issue is not patrolled again.
-    const message = `${issueId}: review synthesis for run ${runId} died ${attempts} times after recovery — giving up; the review needs the operator`;
+    const message = `${issueId}: review synthesis for run ${runId} died ${attempts} times after recovery — giving up`;
     console.warn(`[deacon-lite] ${message}`);
-    emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message, issueId });
+    emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message: thenRequestReview(message, issueId), issueId });
     appendPipelineEntry(workspacePath, {
       type: 'review.synthesis-gave-up', issueId, source: 'deacon-lite', data: { runId, attempts },
     });
