@@ -25,7 +25,7 @@ import {
   trimTurnDiffSummaries,
   withPaneLivenessAlias,
 } from '@overdeck/contracts';
-import type { AgentSnapshot, AgentStatus, Role, AgentResolution, AgentRuntimeSnapshot, BackendPane, DerivedIssueState } from '@overdeck/contracts';
+import type { AgentSnapshot, AgentStatus, Role, AgentResolution, AgentRuntimeSnapshot, BackendPane, DerivedIssueState, TicketsBeingRead } from '@overdeck/contracts';
 import { AgentsResolver, type Agent as OverdeckAgent } from '../../lib/overdeck/agents.js';
 import { foldRuntimeSeed, RUNTIME_SEED_EVENT_TYPES, RUNTIME_SEED_LAST_ONLY_TYPES } from './services/runtime-seed.js';
 import { projectIssueForList } from './services/issue-list-projection.js';
@@ -453,6 +453,7 @@ export const ReadModelServiceLive = Layer.effect(
         enrichProgressBySessionId: state.enrichProgressBySessionId,
         embedProgressBySessionId: state.embedProgressBySessionId,
         ciByProjectKey: state.ciByProjectKey,
+        ticketsBeingRead: state.ticketsBeingRead,
         // PAN-3729: the restart-approval banner reads the gate from the
         // snapshot on connect and from restart_gate.changed events after that
         // — the frontend never polls the gate endpoints.
@@ -780,6 +781,13 @@ export const ReadModelServiceLive = Layer.effect(
             emitDerivedEvent({ type: 'issue_state.changed', payload: { issueState } });
           }
         });
+        // PAN-7690: which lists of tickets are not read to their end, for every page that shows tickets.
+        const noteBeingRead = (reading: TicketsBeingRead[]) => {
+          state = { ...state, ticketsBeingRead: reading };
+          emitDerivedEvent({ type: 'issues.read_progress', payload: { reading } });
+        };
+        issueService.ticketReads.onChange(noteBeingRead);
+        noteBeingRead(issueService.ticketReads.current());
         // #4066 review: a merge-gate evaluation (the auto-merge scheduler's,
         // every tick) that changes an issue's approval answer at its head
         // re-derives that issue, so the board's Merge button follows the gate

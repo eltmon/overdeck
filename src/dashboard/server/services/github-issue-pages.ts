@@ -22,9 +22,9 @@ export async function fetchGitHubIssuePiece(
   try {
     let newEtag: string | undefined;
     const question = {
-      owner, repo, state: list, ...(since === undefined ? {} : { since }), ...(page > 1 ? { page } : {}),
+      owner, repo, state: list === 'newest' ? 'open' as const : list, ...(since === undefined ? {} : { since }), ...(page > 1 ? { page } : {}),
       // The oldest change first: what changes meanwhile moves to the end, and the next piece starts at a moment, not at a number.
-      per_page: PIECE_SIZE, sort: 'updated' as const, direction: 'asc' as const,
+      per_page: PIECE_SIZE, sort: 'updated' as const, direction: list === 'newest' ? 'desc' as const : 'asc' as const,
       ...(etag ? { headers: { 'If-None-Match': etag } } : {}),
     };
     const listed = await octokit.paginate(octokit.issues.listForRepo, question, (response, done) => {

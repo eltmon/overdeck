@@ -11,7 +11,11 @@
  * numbers of all repositories that are due. Where they differ twice, everything
  * is read again, one piece after the other with a pause, while the known rows
  * stay shown and changes go on coming in. A repository that rests has no turn (PAN-7684).
+ *
+ * `beingRead` says which lists are not read to their end, so that no page shows one as if it were all (PAN-7690).
  */
+import type { TicketsBeingRead } from '@overdeck/contracts';
+
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { isRepositoryResting } from '../../../lib/projects/resting.js';
 import { askAgainAt, noAnswerBackoffMs, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
@@ -66,6 +70,8 @@ export class GitHubIssueLists {
   readonly #failures = new Map<string, number>();
   /** Repositories whose numbers differed the last time. */
   readonly #differed = new Set<string>();
+  /** How many issues GitHub has in a list that is being read. */
+  readonly #totals = new Map<string, number>();
 
   constructor(deps: GitHubIssueListsDeps) {
     this.#deps = deps;
@@ -90,6 +96,18 @@ export class GitHubIssueLists {
     return open && closed ? { open: withIssuePrefix(open, repository.issuePrefix), closed: withIssuePrefix(closed, repository.issuePrefix) } : null;
   }
 
+  /** Those of which not everything is there: never read, or cut off. */
+  beingRead(repositories: Iterable<GitHubRepository>): TicketsBeingRead[] {
+    return [...repositories].flatMap((repository) => {
+      const [name, known] = [nameOf(repository), this.known(repository)];
+      if (known && !this.isCutOff(name)) return [];
+      const read = known ? known.open.length + known.closed.length : 0;
+      const total = this.#totals.get(name);
+      // Both change while it is read, so the total can be the older one.
+      return [{ repository: name, prefix: repository.issuePrefix, read, total: total === undefined ? null : Math.max(total, read) }];
+    });
+  }
+
   /** What changed, or everything where nothing is known. `fresh`: everything, whatever is known. */
   async read(octokit: Octokit, repository: GitHubRepository, fresh = false): Promise<void> {
     const name = nameOf(repository);
@@ -97,7 +115,15 @@ export class GitHubIssueLists {
     const goesOn = !fresh && this.isCutOff(name);
     if (fresh) this.#cursors.beginFullRead(name, context(), false);
     let hasMore = true;
-    while (hasMore) hasMore = await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
+    let isTotalAsked = this.#totals.has(name);
+    while (hasMore) {
+      hasMore = await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
+      if (hasMore && !isTotalAsked && this.#cursors.hasNewestOnly(name)) {
+        isTotalAsked = true;
+        await this.#askTotal(name);
+      }
+    }
+    this.#totals.delete(name);
     // The caller knows of the changes since this call. Those since the read began, long ago, are asked for.
     hasMore = goesOn;
     while (hasMore) hasMore = await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
@@ -184,6 +210,12 @@ export class GitHubIssueLists {
     if (typeof more === 'object') this.#keepOnly(repository, rows, (row) => !more.isGone(row));
     this.#deps.saveCursors(this.#cursors.save());
     return more === true;
+  }
+
+  /** For the page alone. Without an answer the read goes on, and the page says only how many are there. */
+  async #askTotal(name: string): Promise<void> {
+    const counts = (await (this.#deps.counts ?? askIssueCounts)([name], this.#windowStart()).catch(() => null))?.get(name);
+    if (counts) this.#totals.set(name, counts.open + counts.closed);
   }
 
   #keepOnly(repository: GitHubRepository, { open, closed }: KnownIssues<KeptIssue>, stays: (row: KeptIssue) => boolean): boolean {
