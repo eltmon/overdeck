@@ -4,14 +4,19 @@
  *
  * For a `large` one the stream sends only its name, and the page reads the answer's
  * own route, which keeps its own access rule. What `read` returns for it never
- * leaves the server: it is only what counts as a change. So it holds the parts that
- * a page shows, and leaves out what moves by itself, such as a duration or a load.
+ * leaves the server: it is the body of that route, and `changeKey` is what counts as
+ * a change. So the key holds the parts that a page shows, and leaves out what moves
+ * by itself, such as a duration or a load. The route records its body by the same key
+ * (`servedPageAnswer`, PAN-7515). Only `mergeTrain`, which no first page reads, is
+ * shortened in `read`.
  *
  * `everyMs` is at most the interval of the poll that the source replaced, so new
  * data shows as fast as before. The modules are imported on first use, as in
  * `page-status.ts`; none of them may import that file.
  */
-import { type HealthReason, projectDeckKey } from '@overdeck/contracts';
+import { type HealthReason, type MachinesResponse, projectDeckKey, type ProjectSessionTree, type SystemHealthSnapshot } from '@overdeck/contracts';
+import { conversationListMark } from './conversation-list-mark.js';
+import type { getConversationSearchStatus } from './conversation-search-status.js';
 import type { WatchedSource } from './watched-reads.js';
 
 /** The route that a page reads after a change. Its access rule decides who learns that it changed from `GET /api/page-status`. */
@@ -30,8 +35,7 @@ export const ANNOUNCED_ROUTES = {
 } as const;
 
 /** The state and what is wrong, not the host's numbers. The file-watcher banner also shows how full that budget is, in whole percent. */
-async function shownSystemHealth(): Promise<unknown> {
-  const { state, host, admission, agents, services } = await (await import('./system-health-service.js')).getAcceptedSystemHealthSnapshot();
+function shownSystemHealth({ state, host, admission, agents, services }: SystemHealthSnapshot): unknown {
   const shown = (reasons: readonly HealthReason[], agentId = '') => reasons.map(({ domain, code, severity, observed }) =>
     [agentId, domain, code, severity, code.startsWith('host.linux.inotify_watches.') && observed !== undefined ? Math.round(observed) : null].join(' '));
   return {
@@ -45,13 +49,11 @@ async function shownSystemHealth(): Promise<unknown> {
 }
 
 /** Which machines there are and how each link stands, not their load or their last heartbeat. */
-async function shownMachines(): Promise<unknown> {
-  const { self: { load: _, ...self }, links, inbound } = await (await import('../routes/machines.js')).buildMachinesResponse();
+function shownMachines({ self: { load: _, ...self }, links, inbound }: MachinesResponse): unknown {
   return { self, links: links.map(({ id, label, state, hidden }) => [id, label, state, hidden]), inbound: inbound.map(({ tokenId }) => tokenId) };
 }
 
-async function shownConversationSearch(): Promise<unknown> {
-  const { health: { lastSuccessAt: _, ...health }, ...status } = await (await import('./conversation-search-status.js')).getConversationSearchStatus();
+function shownConversationSearch({ health: { lastSuccessAt: _, ...health }, ...status }: Awaited<ReturnType<typeof getConversationSearchStatus>>): unknown {
   return { ...status, health };
 }
 
@@ -60,28 +62,36 @@ async function shownMergeTrain(): Promise<unknown> {
   return mergeTrainMembersView(await getMergeTrainGenerationsPayload());
 }
 
-/** What the page's `fetchProjects` reads from two routes, without the times of the scans. */
-async function shownDeckProjects(): Promise<unknown> {
+/** What the page's `fetchProjects` reads from two routes. */
+async function deckProjects() {
   const [{ readResourceAllocatedIssues }, { registeredProjectRows }] = await Promise.all([
     import('../../../lib/overdeck/issue-reads.js'), import('../routes/misc/meta.js'),
   ]);
-  const answer = await readResourceAllocatedIssues(true, true);
-  if (Array.isArray(answer)) return answer;
-  const scans = Object.entries(answer.scan.projects).map(([key, { scannedAt: _, ...scan }]) => [key, scan]);
-  return { issues: answer.issues, scans, registered: registeredProjectRows() };
+  return { answer: await readResourceAllocatedIssues(true, true), registered: registeredProjectRows() };
 }
 
-/**
- * The trees of every registered project. The page counts a duration on by itself. A node without one can have a
- * `startedAt` that the server made up for this read, so that is left out with it.
- */
-async function shownSessionTrees(): Promise<unknown> {
+/** Without the times of the scans. */
+function shownDeckProjects({ answer, registered }: Awaited<ReturnType<typeof deckProjects>>): unknown {
+  if (Array.isArray(answer)) return answer;
+  const scans = Object.entries(answer.scan.projects).map(([key, { scannedAt: _, ...scan }]) => [key, scan]);
+  return { issues: answer.issues, scans, registered };
+}
+
+/** The trees of every registered project. */
+async function sessionTrees(): Promise<ProjectSessionTree[]> {
   const [{ allSessionTrees }, { listProjectsSync }, { readAgentWaitFacts }] = await Promise.all([
     import('../routes/projects.js'), import('../../../lib/projects.js'), import('./agent-snapshots-access.js'),
   ]);
   const keys = listProjectsSync().map(({ key, config }) => projectDeckKey({ key, name: config.name }));
-  const trees = await allSessionTrees(keys, readAgentWaitFacts().agents);
-  return trees.map((tree) => ({
+  return allSessionTrees(keys, readAgentWaitFacts().agents);
+}
+
+/**
+ * The page counts a duration on by itself. A node without one can have a `startedAt` that the server made up for this
+ * read, so that is left out with it. Sorted: a page asks for the projects in its own order.
+ */
+function shownSessionTrees(trees: readonly ProjectSessionTree[]): unknown {
+  return trees.toSorted((a, b) => a.projectKey.localeCompare(b.projectKey)).map((tree) => ({
     ...tree,
     features: tree.features.map((feature) => ({
       ...feature,
@@ -90,14 +100,15 @@ async function shownSessionTrees(): Promise<unknown> {
   }));
 }
 
-/** What the sidebar and Needs you show. The board and the health strip move all the time; the Flywheel page polls them. */
-async function shownFlywheelStatus(): Promise<unknown> {
+async function flywheelStatus() {
   const [{ deriveFlywheelStatus }, { serverFlywheelStatusDeps }] = await Promise.all([
     import('../../../lib/flywheel/derive-status.js'), import('../routes/flywheel.js'),
   ]);
-  const { run, lastTick, previousRun } = await deriveFlywheelStatus({ deps: serverFlywheelStatusDeps() });
-  return { run, lastTick, previousRun };
+  return deriveFlywheelStatus({ deps: serverFlywheelStatusDeps() });
 }
+
+/** What the sidebar and Needs you show. The board and the health strip move all the time; the Flywheel page polls them. */
+const shownFlywheelStatus = ({ run, lastTick, previousRun }: Awaited<ReturnType<typeof flywheelStatus>>): unknown => ({ run, lastTick, previousRun });
 
 /** `healthy`, `unhealthy` or `starting` from `Up 5 minutes (healthy)`, else the first word, without any time. */
 const containerState = (status: string): string => /\((?:health: )?(healthy|unhealthy|starting)\)/.exec(status)?.[1] ?? status.split(' ')[0] ?? '';
@@ -124,18 +135,19 @@ async function workspaceStacks(): Promise<Record<string, string>> {
 }
 
 export const announcedSources: Record<keyof typeof ANNOUNCED_ROUTES, WatchedSource> = {
-  conversations: { everyMs: 10_000, large: true, read: async () => (await import('./conversation-list-mark.js')).conversationListMark() },
+  // The list as a page reads it: the first 500 rows, no filter.
+  conversations: { everyMs: 10_000, large: true, changeKey: conversationListMark, read: async () => (await import('./conversation-list-merged.js')).getMergedConversationList(500, 0) },
   // One small query. The page compares the stamp of the conversation it shows.
   scheduledMessages: { everyMs: 10_000, read: async () => (await import('../../../lib/overdeck/conversation-scheduled-messages.js')).scheduledMessageStamps() },
   // `page-status.ts` also reads it after an event that names a new state.
-  systemHealth: { everyMs: 15_000, large: true, read: shownSystemHealth },
-  machines: { everyMs: 30_000, large: true, read: shownMachines },
+  systemHealth: { everyMs: 15_000, large: true, changeKey: shownSystemHealth, read: async () => (await import('./system-health-service.js')).getAcceptedSystemHealthSnapshot() },
+  machines: { everyMs: 30_000, large: true, changeKey: shownMachines, read: async () => (await import('../routes/machines.js')).buildMachinesResponse() },
   githubApp: { everyMs: 60_000, large: true, read: async () => (await import('./github-app-check-service.js')).gitHubAppCheckSnapshot() },
-  conversationSearch: { everyMs: 60_000, large: true, read: shownConversationSearch },
+  conversationSearch: { everyMs: 60_000, large: true, changeKey: shownConversationSearch, read: async () => (await import('./conversation-search-status.js')).getConversationSearchStatus() },
   mergeTrain: { everyMs: 60_000, large: true, read: shownMergeTrain },
-  deckProjects: { everyMs: 30_000, large: true, read: shownDeckProjects },
-  sessionTrees: { everyMs: 30_000, large: true, read: shownSessionTrees },
-  flywheelStatus: { everyMs: 30_000, large: true, read: shownFlywheelStatus },
+  deckProjects: { everyMs: 30_000, large: true, changeKey: shownDeckProjects, read: deckProjects },
+  sessionTrees: { everyMs: 30_000, large: true, changeKey: shownSessionTrees, read: sessionTrees },
+  flywheelStatus: { everyMs: 30_000, large: true, changeKey: shownFlywheelStatus, read: flywheelStatus },
   // Small: the page compares it with the last one and reads the workspace of each issue that differs.
   workspaceStacks: { everyMs: 30_000, read: workspaceStacks },
 };

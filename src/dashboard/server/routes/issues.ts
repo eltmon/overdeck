@@ -67,6 +67,8 @@ import { getCostForIssueAggregate, getIssueSessionCosts } from '../../../lib/ove
 import { resolveIssueDailyLimit } from '../services/issue-daily-limit.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
+import { servedPageAnswer } from '../services/page-status-wake.js';
+import { registeredProjectRows } from './misc/meta.js';
 import { CacheService } from '../services/cache-service.js';
 import { EventStoreService } from '../services/domain-services.js';
 import { resolveIssueHeadlineCost } from '../services/issue-cost-resolver.js';
@@ -907,10 +909,16 @@ const getResourceAllocatedIssuesRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const query = new URL(request.url, 'http://localhost').searchParams;
-    return jsonResponse(yield* Effect.tryPromise({
-      try: () => readResourceAllocatedIssues(query.get('scan') === '1', query.get('kept') === '1'),
+    const withScan = query.get('scan') === '1';
+    const withKept = query.get('kept') === '1';
+    const at = Date.now();
+    const answer = yield* Effect.tryPromise({
+      try: () => readResourceAllocatedIssues(withScan, withKept),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-    }));
+    });
+    // The page puts these rows and the registered projects into one answer.
+    if (withScan && withKept) servedPageAnswer('deckProjects', () => ({ answer, registered: registeredProjectRows() }), at);
+    return jsonResponse(answer);
   })),
 );
 

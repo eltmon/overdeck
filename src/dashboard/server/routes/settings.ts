@@ -48,6 +48,7 @@ import { applySavedSettings } from '../services/settings-saved.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { validateOrigin } from './origin-validation.js';
 import { getConversationSearchStatus } from '../services/conversation-search-status.js';
+import { servedPageAnswer } from '../services/page-status-wake.js';
 import { conversationSearchReindexRouteLayer } from './conversation-search-reindex.js';
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
@@ -738,7 +739,10 @@ const getConversationSearchStatusRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     return yield* Effect.tryPromise({
       try: async () => {
-        return jsonResponse(await getConversationSearchStatus());
+        const at = Date.now();
+        const status = await getConversationSearchStatus();
+        servedPageAnswer('conversationSearch', () => status, at);
+        return jsonResponse(status);
       },
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });

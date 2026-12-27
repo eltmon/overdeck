@@ -27,7 +27,7 @@ import { getEventStore } from '../event-store.js';
 import type { TtsControlState } from '../routes/tts.js';
 import { notePageOpen } from './page-open.js';
 import { ANNOUNCED_ROUTES, announcedSources } from './page-status-announced.js';
-import { setPageStatusWake } from './page-status-wake.js';
+import { setPageStatusWake, setServedPageAnswer } from './page-status-wake.js';
 import { createWatchedReads, type WatchedSource } from './watched-reads.js';
 
 const PAGE_STATUS_ROUTES = {
@@ -141,6 +141,7 @@ setPageStatusWake((name) => {
   if (name === 'ttsControl') ttsBurstUntil = Date.now() + TTS_BURST_MS;
   state.wake(name);
 });
+setServedPageAnswer(state.served);
 let hearsEvents = false;
 
 /** Check the answers until the returned release is called. `listener` gets the current revision, then each change. */

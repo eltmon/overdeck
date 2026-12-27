@@ -108,6 +108,13 @@ describe('the server\'s Needs you list (PAN-7283)', () => {
     expect(reads.flywheel.mock.calls.length).toBe(1);
   });
 
+  it('announces nothing for one read, whose answer already holds every source (PAN-7515)', async () => {
+    const { list, changed } = setup();
+    await list.read(everything);
+    await vi.advanceTimersByTimeAsync(EMIT_DELAY_MS * 2);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it('checks its sources and announces a change only while a visible page holds it', async () => {
     const { list, inputs, reads, changed } = setup();
     await list.read(everything);

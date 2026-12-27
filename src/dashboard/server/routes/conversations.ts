@@ -64,6 +64,7 @@ import { withApprovalWait } from '../services/conversation-approval-wait.js';
 import { permissionAnswerPathOf } from '../permission-answer-path.js';
 import { guardSessionPermissionAnswer } from '../../../lib/overdeck/session-permission-guard.js';
 import { conversationListSince } from '../services/conversation-list-mark.js';
+import { servedPageAnswer } from '../services/page-status-wake.js';
 import { LIST_MARK_HEADER } from '../services/list-delta.js';
 import { getMergedConversationList } from '../services/conversation-list-merged.js';
 import {
@@ -219,11 +220,14 @@ const getConversationsRoute = HttpRouter.add(
         const offsetParam = url.searchParams.get('offset');
         const limit = limitParam ? Math.min(parseInt(limitParam, 10), 1000) : 500;
         const offset = offsetParam ? Math.max(parseInt(offsetParam, 10), 0) : 0;
+        const at = Date.now();
         const enriched = await getMergedConversationList(limit, offset, url.searchParams);
         // PAN-7177: a page that sends the mark of the list it holds gets only what changed since. The plain list only,
         // and never for an isolated agent, whose rows differ.
         const mark = getHeader(request, LIST_MARK_HEADER);
-        if (mark && url.search === '' && !stripPending) {
+        const isPlainList = url.search === '' && !stripPending;
+        if (isPlainList) servedPageAnswer('conversations', () => enriched, at);
+        if (mark && isPlainList) {
           const answer = conversationListSince(enriched as readonly Record<string, unknown>[], mark);
           return jsonResponse(answer.delta ?? enriched, answer.mark ? { headers: { [LIST_MARK_HEADER]: answer.mark } } : undefined);
         }
