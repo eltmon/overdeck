@@ -62,6 +62,8 @@ export interface GitHubLocalState {
   defaultBranch: (repository: string) => LocalAnswer<LocalDefaultBranch> | null;
   /** Ask for a pulse soon; several requests become one. Resolves when it has been applied, or could not be made. */
   refresh: (options?: { repository?: string }) => Promise<void>;
+  /** Reads the checks of a pull request whose `checksRead` is false. Resolves also when that failed. Absent where only a copy is held. */
+  readChecks?: (repository: string, number: number) => Promise<void>;
   /** Somebody waits on this repository, so it is asked about more often until the returned function is called. */
   hold: (repository: string) => () => void;
   /** After each applied pulse or webhook, with the repositories whose answer changed. */

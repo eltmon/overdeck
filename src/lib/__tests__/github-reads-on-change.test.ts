@@ -23,11 +23,12 @@ import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun, resetWebhoo
 const SHA = 'a'.repeat(40);
 let pr: LocalPullRequest | null;
 const refresh = vi.fn(async () => undefined);
+const readChecks = vi.fn(async (_repository: string, _number: number): Promise<void> => undefined);
 let withdraw: () => void;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  for (const mock of [mocks.runGh, mocks.resolveCiHead, mocks.getPrFacts, mocks.batch, refresh]) mock.mockReset();
+  for (const mock of [mocks.runGh, mocks.resolveCiHead, mocks.getPrFacts, mocks.batch, refresh, readChecks]) mock.mockReset();
   for (const reset of [resetPrFactsPreviewForTests, resetUnresolvedThreadsForTests, resetWebhookKnownFactsForTests]) reset();
   pr = {
     key: { host: 'github.com', repository: 'O/Repo', number: 7 }, state: 'open', isDraft: false, title: 'PR', headBranch: 'feature/pan-7', fromFork: false,
@@ -38,7 +39,7 @@ beforeEach(() => {
     openPullRequests: () => pr && answer(pr.state === 'open' ? [pr] : []),
     finishedPullRequests: () => pr && answer(pr.state === 'open' ? [] : [pr]),
     pullRequest: () => pr && answer(pr), pullRequestByHead: () => pr && answer(pr),
-    issuesChangedAt: () => null, defaultBranch: () => null, refresh, hold: () => () => undefined, onChange: () => () => undefined,
+    issuesChangedAt: () => null, defaultBranch: () => null, refresh, readChecks, hold: () => () => undefined, onChange: () => () => undefined,
   } as GitHubLocalState);
 });
 afterEach(() => { withdraw(); vi.useRealTimers(); });
@@ -64,9 +65,34 @@ describe('webhook facts', () => {
     expect(mocks.resolveCiHead).toHaveBeenCalledTimes(2);
   });
 
-  it('checks that nobody read never say that others still run', () => {
+  const shard = (name: string, status: string) => ({ name, status, conclusion: status === 'completed' ? 'success' : null }) as never;
+
+  it('checks that nobody read never say that others still run', async () => {
     pr = { ...pr!, checksRead: false };
-    expect(otherTestChecksRun('O/Repo', 7, SHA)).toBe(false);
+    expect(await otherTestChecksRun('O/Repo', 7, SHA)).toBe(false);
+  });
+
+  it('a missing list of checks is read first, and then nothing is asked while another part runs (PAN-7529)', async () => {
+    pr = { ...pr!, checksRead: false };
+    readChecks.mockImplementation(async () => { pr = { ...pr!, checksRead: true, checkRows: [shard('test (1/2)', 'completed'), shard('test (2/2)', 'in_progress')] }; });
+    expect(await otherTestChecksRun('O/Repo', 7, SHA)).toBe(true);
+    expect(await otherTestChecksRun('O/Repo', 7, SHA)).toBe(true);
+    expect(readChecks).toHaveBeenCalledTimes(1);
+    // An event can get lost, so after 2 minutes one of them looks at GitHub.
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(await otherTestChecksRun('O/Repo', 7, SHA)).toBe(false);
+    expect(await otherTestChecksRun('O/Repo', 7, SHA)).toBe(true);
+    pr = { ...pr!, checkRows: [shard('test (1/2)', 'completed'), shard('test (2/2)', 'completed')] };
+    expect(await otherTestChecksRun('O/Repo', 7, SHA)).toBe(false);
+  });
+
+  it('a list that could not be read, or is of another commit, says nothing (PAN-7529)', async () => {
+    pr = { ...pr!, checksRead: false, checkRows: [shard('test (2/2)', 'in_progress')] };
+    expect(await otherTestChecksRun('O/Repo', 7, SHA)).toBe(false);
+    expect(await otherTestChecksRun('O/Repo', 7, SHA)).toBe(false);
+    readChecks.mockClear();
+    expect(await otherTestChecksRun('O/Repo', 7, 'b'.repeat(40))).toBe(false);
+    expect(readChecks).not.toHaveBeenCalled();
   });
 });
 

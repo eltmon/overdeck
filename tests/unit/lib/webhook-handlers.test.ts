@@ -380,6 +380,40 @@ describe('handleCheckRun', () => {
     expect(mockRelayCiFailureFeedback).not.toHaveBeenCalled();
   });
 
+  it('parts that end green while another one runs read the list of checks and nothing else; the last one is recorded (PAN-7529)', async () => {
+    const [{ setGitHubLocalState }, { localStateFrom }, { resetWebhookKnownFactsForTests }] = await Promise.all([
+      import('../../../src/lib/github-state/local-state.js'), import('../../../src/lib/github-state/local-view.js'), import('../../../src/lib/webhook-known-facts.js'),
+    ]);
+    const repository = makePayload({}).repository!.full_name;
+    const row = (part: number, status: string) => ({ name: `test-shard (${part}/4)`, status, conclusion: status === 'completed' ? 'success' : null });
+    const pr = {
+      key: { host: 'github.com', repository, number: 5 }, state: 'open', headBranch: 'feature/pan-123', headSha: 'cafe', fromFork: false,
+      checksRead: false, checkRows: [] as unknown[],
+    };
+    const readChecks = vi.fn(async () => { Object.assign(pr, { checksRead: true, checkRows: [row(1, 'completed'), row(2, 'completed'), row(3, 'completed'), row(4, 'in_progress')] }); });
+    const withdraw = setGitHubLocalState(localStateFrom(
+      () => ({ open: { value: [pr], confirmedAt: 0, restored: false }, finished: null, issuesChangedAt: null, defaultBranch: null }) as never,
+      { refresh: async () => undefined, hold: () => () => undefined, onChange: () => () => undefined, readChecks },
+    ));
+    const ends = (part: number) => handleCheckRun(makePayload({
+      check_run: { name: `test-shard (${part}/4)`, conclusion: 'success', head_sha: 'cafe', pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe', repo: OWN_REPO } }] },
+    }));
+    try {
+      resetWebhookKnownFactsForTests();
+      await ends(1);
+      await Promise.all([ends(2), ends(3)]);
+      expect(readChecks).toHaveBeenCalledTimes(1);
+      expect(mockRecordCiTestGatePass).not.toHaveBeenCalled();
+      pr.checkRows = [1, 2, 3, 4].map((part) => row(part, 'completed'));
+      await ends(4);
+      expect(readChecks).toHaveBeenCalledTimes(1);
+      expect(mockRecordCiTestGatePass).toHaveBeenCalledTimes(1);
+    } finally {
+      withdraw();
+      resetWebhookKnownFactsForTests();
+    }
+  });
+
   it('records nothing for a green non-test check (PAN-3965)', async () => {
     await handleCheckRun(makePayload({
       check_run: {

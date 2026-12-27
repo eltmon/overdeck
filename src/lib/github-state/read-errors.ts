@@ -1,0 +1,19 @@
+/** PAN-6698, PAN-7529: why a read of the GitHub state's reader did not happen, and when to go on. */
+/** Like a quota pause, it names when to go on. */
+export class ReadPostponed extends Error {
+  readonly until: string;
+
+  constructor(message: string, untilMs: number) {
+    super(message);
+    this.until = new Date(untilMs).toISOString();
+  }
+}
+
+/** Put off only because Overdeck just started. */
+export class SpreadOut extends ReadPostponed {}
+
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+export const untilOf = (error: unknown): number | null => {
+  const until = Date.parse((error as { until?: string } | null)?.until ?? '');
+  return Number.isFinite(until) ? until : null;
+};

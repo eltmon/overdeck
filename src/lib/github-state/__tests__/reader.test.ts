@@ -107,6 +107,35 @@ describe('request budgets (PAN-7396)', () => {
     expect(github.mostInFlight).toBe(1);
   });
 
+  it('somebody who asks for the checks of a pull request passes the limit of the first reads, and shares one read (PAN-7529)', async () => {
+    manyRepositories();
+    const rest = github.rest as GitHubStateReaderDeps['rest'];
+    let onItsWay: Promise<void> | undefined;
+    start({ rest: async (request) => { await onItsWay; return rest(request); } });
+    await seed();
+    await pass(30 * SECOND);
+    expect(github.count(0, Infinity, 'rest')).toBe(STARTUP_READS);
+    const late = Array.from({ length: 27 }, (_, index) => `o/r${index}`).flatMap((repository) => (gitHubLocalState()!.openPullRequests(repository)?.value ?? [])
+      .filter((pr) => !pr.checksRead).map((pr) => ({ repository, number: pr.key.number })));
+    const [asked, other] = late;
+    const ask = () => reader.wantChecks(asked!.repository, asked!.number);
+    let arrive = (): void => undefined;
+    onItsWay = new Promise((resolve) => { arrive = resolve; });
+    const waits = [ask(), ask()];
+    await pass(SECOND);
+    waits.push(ask()); // While the first request is on its way.
+    arrive();
+    await pass(SECOND);
+    await Promise.all(waits);
+    const read = ({ repository, number }: { repository: string; number: number }) => gitHubLocalState()!.pullRequest(repository, number)!.value.checksRead;
+    expect(read(asked!)).toBe(true);
+    expect(github.count(0, Infinity, 'rest')).toBe(STARTUP_READS + 2);
+    // What nobody asked for still waits.
+    expect(read(other!)).toBe(false);
+    await pass(STARTUP_MS);
+    expect(read(other!)).toBe(true);
+  });
+
   it('AC-5: an idle hour in low-data mode takes 4 requests', async () => {
     manyRepositories();
     setDataModeState({ setting: 'low', low: true, reason: 'set in the config' });
