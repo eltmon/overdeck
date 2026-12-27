@@ -285,8 +285,9 @@ Give each case an explicit per-test timeout (`it(name, { timeout: 20_000 },
 fn)`).
 
 CI runs a slow file only when a workflow step names it: today
-`tests/integration/anywhere/two-machine-ac1.slow.test.ts` and every file in
-`tests/e2e/browser/`, both in the `test-browser` job. No other slow file runs in CI.
+`tests/integration/anywhere/two-machine-ac1.slow.test.ts`,
+`tests/integration/anywhere/idle-link-bytes.slow.test.ts` and every file in
+`tests/e2e/browser/`, all in the `test-browser` job. No other slow file runs in CI.
 
 Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
 
@@ -646,6 +647,23 @@ A fix adds no new `timeout:` value; removing one is fine.
 ### Counting the requests of an idle tab (PAN-7355)
 
 `node scripts/measure-idle-tab.mjs --url http://localhost:3011 --path /conv/42 --max 10` opens the page in a headless browser, lets it settle for 15 s, counts for 60 s (`--seconds`), and prints the requests a minute, the average size and the times for each endpoint. It exits 1 when the tab sends `--max` or more a minute, and 2 when it could not measure. Only GET requests and the session request go out; the writes it blocks are listed apart, because the page repeats some of them. The pass mark of 10 is for a server where no agent works: otherwise something always changes, and each change costs a read. Compare such a run by endpoint: none is read more often than its old poll. Measure a server that has been open in a tab before: the first tab after a server start reads each announced answer once more at its first safety read, because the server dates its first answers from then. In CI, `App/AppHealthHosts.requests.test.tsx` counts the same readers against fixed answers.
+
+### Idle bytes over a link and a phone channel (PAN-7186)
+
+`tests/integration/anywhere/idle-link-bytes.slow.test.ts` starts two dashboards, gives B 206 ended conversations, links A to B and pairs a phone with A. One title changes on B every 10 s. For 30 s two TCP proxies count what B sends to A (`link`) and what A sends to the phone (`phone`), and the test prints both in KB a minute (1 KB is 1024 bytes). It runs `dist/`, so build first:
+
+```bash
+node scripts/gate-admitted.mjs build -- npm run build
+VITEST_INCLUDE_SLOW=1 npx vitest run --reporter=default tests/integration/anywhere/idle-link-bytes.slow.test.ts
+```
+
+`--reporter=default` matters only in an agent's shell, where Vitest otherwise hides what a passing test prints.
+
+| Build | Date | Link | Phone |
+|---|---|---|---|
+| `29e23c48e9`, before the change | 2026-12-27 | 361 KB/min | 1,005 KB/min |
+
+The phone number covers the reads of the phone's Conversations tab, sent through the phone's real channel client: the conversation list every 15 s with the mark of the previous answer, and `/api/needs-you/feeds` once. The first whole list is not in it, and neither is the event stream (`/ws/rpc`). The page itself is not there: its stand-in (`scripts/anywhere/phone-sim-*`) runs only in the iOS Simulator on a Mac.
 
 ### Browser specs (tests/e2e/browser/)
 
