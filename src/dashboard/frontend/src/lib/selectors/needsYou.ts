@@ -38,6 +38,7 @@ import { requestRevealNeedsYou } from '../flywheelReveal'
 import { useFlywheelStatus } from '../flywheelApi'
 import { navigateToIssue } from '../../components/AgentPillPopoverRow'
 import { familyLink } from '../../components/activityFeed/feedText'
+import { openPath } from '../../components/home/advanced/homeLinks'
 import { needsYouRows, type NeedsYouRow } from '../../components/flywheel/needsYouRows'
 import { useProjectResolver, type ProjectResolver } from './projectOf'
 
@@ -78,11 +79,6 @@ function issueTitleMap(issues: readonly unknown[]): Map<string, string> {
 function openFlywheel(rowKey?: string): void {
   requestRevealNeedsYou(rowKey)
   openPath('/flywheel')
-}
-
-function openPath(path: string): void {
-  window.history.pushState({}, '', path)
-  window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
 function openDecision(decision: Decision): void {

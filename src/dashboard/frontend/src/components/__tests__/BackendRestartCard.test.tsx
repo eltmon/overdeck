@@ -67,12 +67,9 @@ describe('BackendRestartCard', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('shows the run line while Resume all runs', () => {
-    renderCard({
-      ...OFFER,
-      run: { state: 'running', startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: null, waitingForPressure: true, results: [] },
-    });
-    expect(screen.getByTestId('backend-restart-run').textContent).toBe('Waiting for memory and CPU pressure to fall before the next resume.');
+  it('counts the idle conversations that stopped too', () => {
+    renderCard({ ...OFFER, cause: 'shutdown', idle: [{ name: 'i', title: null }] });
+    expect(screen.getByTestId('backend-restart-idle').textContent).toBe('1 idle conversation also stopped.');
   });
 
   it('points at the dialog after a run with a failure', () => {

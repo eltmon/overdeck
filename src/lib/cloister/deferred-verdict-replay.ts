@@ -23,6 +23,7 @@ import { promisify } from 'node:util';
 import { emitActivityEntry } from '../activity-logger.js';
 import { getAgentState, type AgentState } from '../agents/agent-state-read.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
+import { thenRequestReview } from './review-dispatch-failure.js';
 
 /** A deferred verdict waits this long after its entry before it is replayed. */
 export const DEFERRED_VERDICT_MIN_AGE_MS = 10 * 60_000;
@@ -130,7 +131,7 @@ export async function replayDeferredReviewVerdict(
       audience: 'feed',
       needsYou: true,
       issueId,
-      message: `${issueId}: a ${status} review verdict could not be recorded after ${attempts} attempts — the review needs the operator`,
+      message: thenRequestReview(`${issueId}: a ${status} review verdict could not be recorded after ${attempts} attempts`, issueId),
     });
     return null;
   }

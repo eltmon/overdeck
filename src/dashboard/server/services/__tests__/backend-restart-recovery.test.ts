@@ -27,6 +27,7 @@ import {
   type BackendRestartRecoveryDeps,
   type RecoveryConversationRow,
 } from '../backend-restart-recovery.js';
+import { setIssueStatesReader, type KnownIssueState } from '../../../../lib/cloister/issue-state-index.js';
 import type { RestartCandidates } from '../restart-recovery/candidates.js';
 import type { PersistedOffer } from '../restart-recovery/offer-store.js';
 import type { PreviousRunVerdict } from '../restart-recovery/run-marker.js';
@@ -78,6 +79,8 @@ interface World {
   /** Conversations resumed without the resume message, and the settled ones (PAN-6884). */
   silent: string[];
   settled: Set<string>;
+  /** Issues known to be closed (PAN-7478). */
+  closed: Set<string>;
   /** Agents with a state file; `liveAgents` null means the inventory did not answer. */
   agentStates: Set<string>;
   liveAgents: Set<string> | null;
@@ -108,6 +111,7 @@ function world(rows: RecoveryConversationRow[]): World {
     causes: [] as ResumeCause[],
     silent: [] as string[],
     settled: new Set<string>(),
+    closed: new Set<string>(),
     agentStates: new Set<string>(),
     liveAgents: new Set<string>(),
     resumedAgents: [] as World['resumedAgents'],
@@ -129,6 +133,7 @@ function world(rows: RecoveryConversationRow[]): World {
     stoppedSince: (name, since) => (w.stopped.get(name) ?? -Infinity) >= since,
     pressureBand: async () => w.bands.shift() ?? 'ok',
     settledNames: (names) => new Set(names.filter((name) => w.settled.has(name))),
+    closedIssues: async (ids) => new Set(ids.filter((id) => w.closed.has(id))),
     resume: async (name, cause, sendResumeMessage) => {
       w.resumed.push(name);
       if (!sendResumeMessage) w.silent.push(name);
@@ -161,6 +166,12 @@ function world(rows: RecoveryConversationRow[]): World {
     selectCandidates: async () => w.candidates,
   };
   return w;
+}
+
+/** The fakes without `closedIssues`, so that the service reads the dashboard's own issue states. */
+function onlyRealIssueStates(w: World): Partial<BackendRestartRecoveryDeps> {
+  const { closedIssues: _, ...rest } = w.deps;
+  return rest;
 }
 
 /** The backend goes down and comes back; every recorded conversation's harness is gone. */
@@ -550,6 +561,75 @@ describe('the offer a safe shutdown seeds (PAN-5342)', () => {
       run: null,
       notListed: [],
       pressure: null,
+    });
+  });
+
+  describe('work on a closed issue is finished (PAN-7478)', () => {
+    const closedWorld = (): World => {
+      const endedAt = new Date(NOW - 1_000).toISOString();
+      const w = world(['open', 'done', 'idle-done', 'none'].map((name) => row(name, { status: 'ended', endedAt, issueId: { open: 'PAN-1', done: 'pan-2', 'idle-done': 'PAN-2' }[name] ?? null })));
+      w.agentStates = new Set(['agent-pan-1', 'agent-pan-2']);
+      return w;
+    };
+    const seed = (): void => seedShutdownOffer([
+      stopped('conversation', 'open'), stopped('conversation', 'done'), stopped('conversation', 'none'),
+      stopped('conversation', 'idle-done', { wasWorking: false }),
+      stopped('agent', 'agent-pan-1'), stopped('agent', 'agent-pan-2', { issueId: 'PAN-2' }),
+    ]);
+
+    it('leaves the offer, and the dialog says why', async () => {
+      const w = closedWorld();
+      const unregister = setIssueStatesReader((ids) => new Map(ids.map((id): [string, KnownIssueState] => [id, id === 'PAN-2' ? 'closed' : 'open'])));
+      startBackendRestartRecovery(onlyRealIssueStates(w));
+      seed();
+      const snapshot = await getBackendRestartRecoverySnapshot();
+      unregister();
+      expect([snapshot.conversations.map((c) => c.name), snapshot.agents.map((a) => a.id), snapshot.idle]).toEqual([['open', 'none'], ['agent-pan-1'], []]);
+      expect(snapshot.notListed).toEqual([
+        { id: 'done', kind: 'conversation', label: 'Title done', reason: 'its issue is closed' },
+        { id: 'idle-done', kind: 'conversation', label: 'Title idle-done', reason: 'its issue is closed' },
+        { id: 'agent-pan-2', kind: 'agent', label: 'Agent agent-pan-2', reason: 'its issue is closed' },
+      ]);
+    });
+
+    it('is offered for every cause only while its issue is not closed', async () => {
+      const w = world([row('done', { issueId: 'PAN-2' }), row('a')]);
+      startBackendRestartRecovery(w.deps);
+      await restart(w);
+      expect(await offeredNames()).toEqual(['done', 'a']);
+      w.closed.add('PAN-2');
+      expect(await offeredNames()).toEqual(['a']);
+    });
+
+    it.each([
+      ['nobody knows the issue', () => new Map<string, KnownIssueState>([['PAN-2', 'unknown']])],
+      ['the reader fails', () => { throw new Error('not ready'); }],
+    ])('stays offered when %s, and no tracker is asked', async (_name, reader) => {
+      const w = closedWorld();
+      const fetched = vi.spyOn(globalThis, 'fetch');
+      const asked = vi.fn(reader);
+      const unregister = setIssueStatesReader(asked);
+      startBackendRestartRecovery(onlyRealIssueStates(w));
+      seed();
+      const snapshot = await getBackendRestartRecoverySnapshot();
+      unregister();
+      expect([snapshot.conversations.length, snapshot.agents.length, snapshot.idle?.length]).toEqual([3, 2, 1]);
+      expect(fetched).not.toHaveBeenCalled();
+      // Without this the issue service reads a missing issue from its tracker in the background.
+      expect(asked).toHaveBeenCalledWith(expect.any(Array), { heldOnly: true });
+    });
+
+    it('offers nothing from an offer that was dismissed while the issues were looked up', async () => {
+      const w = closedWorld();
+      let answer = (_closed: ReadonlySet<string>): void => undefined;
+      w.deps.closedIssues = () => new Promise((resolve) => { answer = resolve; });
+      startBackendRestartRecovery(w.deps);
+      seed();
+      const reading = getBackendRestartRecoverySnapshot();
+      await vi.advanceTimersByTimeAsync(0);
+      dismissBackendRestartRecovery();
+      answer(new Set());
+      expect(await reading).toMatchObject({ lostAt: null, conversations: [], agents: [], idle: [] });
     });
   });
 

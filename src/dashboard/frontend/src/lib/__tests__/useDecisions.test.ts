@@ -16,6 +16,7 @@ import { describePendingInput } from '../pendingInput';
 import { DISK_ALERT_QUERY_KEY } from '../diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../backendRestartRecovery';
+import { resumeOfferSummary } from '../resumeOfferSummary';
 import { formatResetTime, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY } from '../usageLimitHold';
 import { BUDGET_HOLDS_QUERY_KEY, type BudgetHoldRow } from '../budgetHolds';
 import {
@@ -556,30 +557,27 @@ describe('backendRestartDecisions (PAN-5091)', () => {
     const agents = [{ id: 'agent-pan-7', issueId: 'PAN-7', label: 'PAN-7 work agent' }];
     expect(backendRestartDecisions(offer({ cause: 'shutdown', agents }))[0]!.label).toBe('Resume the 3 sessions shutdown stopped');
     expect(backendRestartDecisions(offer({ cause: 'shutdown', conversations: [], agents }))[0]!.label).toBe('Resume the 1 session shutdown stopped');
-    const run = { state: 'running' as const, startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: 'agent-pan-7', waitingForPressure: false, results: [] };
-    expect(backendRestartDecisions(offer({ cause: 'shutdown', lostAt: null, conversations: [], run }))[0]!.label)
-      .toBe('Resuming the sessions shutdown stopped');
   });
 
   it('counts the idle conversations a shutdown stopped apart from the interrupted ones (PAN-6884)', () => {
     const idle = [{ name: 'i', title: null }];
     expect(backendRestartDecisions(offer({ cause: 'shutdown', idle }))[0]!.label).toBe('Resume the 2 sessions shutdown interrupted (1 idle conversation also stopped)');
-    expect(backendRestartDecisions(offer({ cause: 'shutdown', conversations: [], idle }))[0]!.label).toBe('Shutdown stopped 1 idle conversation');
   });
 
-  it('stays while Resume all runs, even after the last conversation left the offer', () => {
+  it('asks nobody about idle conversations alone or a run that is going, while the top bar still offers them (PAN-7478)', () => {
     const run = { state: 'running' as const, startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: 'b', waitingForPressure: false, results: [] };
-    const [decision] = backendRestartDecisions(offer({ lostAt: null, conversations: [], run }));
-    expect(decision).toMatchObject({ label: 'Resuming sessions after a terminal-backend restart', since: run.startedAt });
+    for (const snapshot of [offer({ cause: 'shutdown', conversations: [], idle: [{ name: 'i', title: null }] }), offer({ run }), offer({ lostAt: null, conversations: [], run })]) {
+      expect(backendRestartDecisions(snapshot)).toEqual([]);
+      expect(resumeOfferSummary(snapshot)).not.toBeNull();
+    }
+    // What a run left behind waits for the operator again.
+    expect(backendRestartDecisions(offer({ run: { ...run, state: 'done', current: null } }))).toHaveLength(1);
   });
 
   it('labels an unclean restart and counts its agents (PAN-5803)', () => {
     const agents = [{ id: 'agent-pan-7', issueId: 'PAN-7', label: 'PAN-7 work agent' }];
     expect(backendRestartDecisions(offer({ cause: 'reboot', agents }))[0]!.label).toBe('3 sessions stopped by an unclean restart');
     expect(backendRestartDecisions(offer({ cause: 'backend-restart', agents }))[0]!.label).toBe('3 sessions stopped when the terminal backend restarted');
-    const run = { state: 'running' as const, startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: 'b', waitingForPressure: false, results: [] };
-    expect(backendRestartDecisions(offer({ cause: 'reboot', lostAt: null, conversations: [], run }))[0]!.label)
-      .toBe('Resuming the sessions an unclean restart stopped');
   });
 
   it('reaches useDecisions from the cached snapshot', () => {

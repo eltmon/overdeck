@@ -117,6 +117,17 @@ describe('getConversationsPendingInputFeed hook-denied question', () => {
     expect(secondRows[0].pendingAskUserQuestion?.toolUseId).toBe('toolu_5048a');
   });
 
+  it('lists a conversation once its plan is ready, not while it drafts the plan (PAN-7478)', async () => {
+    const deps = { resolveSessionFile: async () => transcriptPath, listSessionNames: async () => ['conv-5048'] };
+    const planTool = (id: string, name: string): JsonlLine => ({ timestamp: '2026-05-26T01:00:01Z', type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input: { plan: 'p' } }] } });
+    const drafting = [planTool('toolu_enter', 'EnterPlanMode'), { timestamp: '2026-05-26T01:00:02Z', type: 'user', message: { content: [toolResult('toolu_enter')] } }];
+    writeLines(drafting);
+    expect((await getConversationsPendingInputFeed(deps)).body).toEqual([]);
+
+    writeLines([...drafting, planTool('toolu_exit', 'ExitPlanMode')]);
+    expect((await getConversationsPendingInputFeed(deps)).body).toMatchObject([{ name: '5048', pendingProposedPlan: { toolUseId: 'toolu_exit' } }]);
+  });
+
   it('drops the row once a human-origin answer is appended', async () => {
     writeLines([...deniedAuq('toolu_5048a'), ...bookkeepingRecords()]);
     const deps = {

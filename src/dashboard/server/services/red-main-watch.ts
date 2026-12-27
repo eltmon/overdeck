@@ -15,7 +15,7 @@
 import type { ProjectCiSnapshot } from '@overdeck/contracts';
 
 import { ciWorkflowMissingAt, isFailedSuite, isFinishedSuite, isNotFoundAnswer, noteCiWorkflowMissing, workflowsMark } from '../../../lib/ci/project-ci-github.js';
-import type { MainCiState } from '../../../lib/ci/red-main.js';
+import type { MainCiState, MainRepair } from '../../../lib/ci/red-main.js';
 import { gitHubLocalState, type GitHubLocalState } from '../../../lib/github-state/local-state.js';
 import type { KeptAnswers } from '../../../lib/kept-answers.js';
 
@@ -75,7 +75,7 @@ export function noteRecoveredWritten(key: string): void {
 }
 export const recoveredWritten = (key: string): boolean => kept?.get(key, 'written') != null;
 
-const repairs = new Map<string, { key: string; branches: string[] }>();
+const repairs = new Map<string, { key: string; found: MainRepair[] }>();
 const texts = new Map<string, { updatedAt: string; text: string }>();
 
 export function resetRedMainWatchForTests(): void {
@@ -180,22 +180,22 @@ export function watchedCiHead(projectKey: string, sha: string): string | null {
   return last.state.ciHead ?? null;
 }
 
-/** The repairing branches of a red run, read again only when an open pull request changed. */
-export async function watchRepairBranches(repo: string, runId: number, read: () => Promise<string[]>): Promise<string[]> {
+/** The repairs of a red run, read again only when an open pull request changed. Whether one is still alive is asked at each look. */
+export async function watchRepairs(repo: string, runId: number, read: () => Promise<MainRepair[]>): Promise<MainRepair[]> {
   const local = gitHubLocalState();
   if (!local) return read();
   const open = local.openPullRequests(repo);
   const last = repairs.get(repo);
   if (!open) {
     void local.refresh({ repository: repo });
-    if (last) return last.branches;
+    if (last) return last.found;
     throw new Error('the open pull requests are not known yet');
   }
   const key = JSON.stringify([runId, open.value.map((pr) => [pr.key.number, pr.updatedAt, pr.title]).sort()]);
-  if (last?.key === key) return last.branches;
-  const branches = await read();
-  repairs.set(repo, { key, branches });
-  return branches;
+  if (last?.key === key) return last.found;
+  const found = await read();
+  repairs.set(repo, { key, found });
+  return found;
 }
 
 /** The title and text of a pull request, read again only when it changed. */

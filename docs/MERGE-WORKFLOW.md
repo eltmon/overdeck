@@ -888,21 +888,39 @@ flaky-test issue is opened; the activity feed names the test instead.
    jobs run again GitHub clears the conclusion of the run, so the attempt before
    decides. A verdict that cannot be read holds nothing.
 2. **The names go out at the first red**, marked "being checked again": one
-   "Needs you" entry with the failed tests and the merges since the last green
-   commit. Merges that changed the failed test come first, then those that
-   changed files near it, then the newest. The author conversation of each merge
-   gets the same text.
+   activity entry with the failed tests and the merges since the last green
+   commit. It is no "Needs you" entry (see the table below). Merges that changed the
+   failed test come first, then those that changed files near it, then the newest.
+   The author conversation of each merge gets the same text.
 3. **One re-run.** `runRedMainTick` (`services/red-main.ts`, every 60 seconds)
    lets GitHub run only the failed jobs again, once: the newest attempt number of
-   the run says that it was done. When it fails again, an entry that says it is no
-   flaky test replaces the first one. Nothing runs again while a newer run of `main` is unfinished:
-   all runs share one concurrency group, so a re-run would cancel the newer run
-   that waits, and that one holds the red commit too and gives the verdict. When
-   the re-run was cancelled and no newer run is left, or GitHub refused it three
-   times, a "Needs you" entry says that a person must start it. "Needs you" holds one
-   entry per red `main`: the newest is written first, then the others of this run
-   and of older red runs leave. After a restart the current one is written once
-   more. All leave when `main` is green.
+   the run says that it was done. When it fails again and no pull request repairs
+   it, the author conversations are asked once more. Nothing runs again while a newer
+   run of `main` is unfinished: all runs share one concurrency group, so a re-run
+   would cancel the newer run that waits, and that one holds the red commit too and
+   gives the verdict. When the re-run was cancelled and no newer run is left, or
+   GitHub refused it three times, nothing checks it by itself any more.
+
+   **One entry says the state (PAN-7478).** Each look works out one state, the first
+   that fits, and writes its entry. Only the last two are in "Needs you":
+
+   | State of the red `main` | Entry | "Needs you" | CI word on the project page |
+   | --- | --- | --- | --- |
+   | Its failed jobs run again or are about to, or a newer run is unfinished | `first` | no | main red, being checked again |
+   | An open pull request repairs it, and was updated in the last 2 hours and since `main` is red | `repair` | no | main red, being repaired |
+   | It failed twice, and an author conversation got the message less than 30 minutes ago | `repair` | no | main red, being repaired |
+   | The second check was cancelled, or GitHub refused it three times | `unfinished` | yes | main red, nobody repairs it |
+   | It failed twice, and nobody is on it | `again` | yes | main red, nobody repairs it |
+
+   While GitHub does not say which pull requests are open, no entry asks for a
+   person, and the one that stands stays. The 30 minutes are in memory: after a
+   restart a person can be asked earlier. The authors are asked once per run, also when
+   a repair pull request was there first and is left (`red-main-asked:` in Diagnostics). There is one entry per red `main`: the
+   newest is written first, then the others of this run and of older red runs
+   leave. After a restart the current one is written once more. An entry stays in
+   the feed as long as `main` is red, also after 24 hours, and all leave when it is
+   green. The project page reads the word from the entry's id
+   (`packages/contracts/src/red-main-entry.ts`).
 4. **Flaky tests.** When the re-run is green, each test that failed first gets an
    issue "Flaky on main: …" with a count and the runs. It points at issues that
    name the test file already. A closed one is opened again. A repository gets at
@@ -913,9 +931,9 @@ flaky-test issue is opened; the activity feed names the test instead.
    row and its head. `pan merge` from an agent's session queues the merge and says
    why it waits. Both go on by themselves when `main` is green.
 6. **What still merges.** A pull request that names the run (its number or URL) or
-   says "Repairs main" in its title or text, and every merge the operator starts:
-   the Merge button in the project tree, or `pan merge` from the operator's own
-   shell. A merge asked for with an API token counts as an agent's. A held car on
+   says "Repairs main" in its title or text, also when nobody touched it for longer
+   than 2 hours, and every merge the operator starts: the Merge button in the
+   project tree, or `pan merge` from the operator's own shell. A merge asked for with an API token counts as an agent's. A held car on
    the merge train card offers only **Cancel**. The hold is a rule for the
    pipeline, not an access check. With the merge train on, a repair leaves the
    batch path: the patrol notes the open repairs at every look

@@ -134,7 +134,7 @@ function buildReviewFeedbackBody(opts: {
 const PR_COMMENT_TIMEOUT_MS = 15_000;
 const suppressedReviewFeedbackDeliveries = new Map<string, number>();
 const REPEATED_DELIVERY_LOOP_MESSAGE =
-  'Review feedback for this verdict was already delivered to the agent; the pipeline re-triggered delivery 3+ times — possible stuck loop. Investigate before the agent context burns.';
+  'Review feedback for this verdict was already delivered to the agent; the pipeline re-triggered delivery 3+ times — possible stuck loop. Open the agent and tell it what to do.';
 
 /**
  * Count a suppressed re-delivery of one verdict key and surface needs-you on
