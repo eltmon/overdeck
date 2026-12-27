@@ -41,7 +41,7 @@ export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningSta
 import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-rows.js';
 import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
 import { KeptPolls, type KeptTracker } from './kept-polls.js';
-import { IssueCursors, mergeIssueChanges, withEventTicket, type KnownIssues } from './github-issue-changes.js';
+import { IssueCursors, mergeIssueChanges, rowsDiffer, withEventTicket, type KnownIssues } from './github-issue-changes.js';
 import { fetchGitHubIssuePages } from './github-issue-pages.js';
 import { gitHubIssueRow, type GitHubRestIssue } from './github-issue-row.js';
 import { issueCheckDueAt, type EventIssue } from '../../../lib/github-state/issue-events.js';
@@ -123,6 +123,7 @@ function issuesChanged(newIssues: any[], oldIssues: any[]): boolean {
 }
 
 const GITHUB_POLLS_KEY = 'issue-list-polls';
+const EVENT_PUSH_MS = 500;
 const GITHUB_CURSORS_KEY = 'issue-cursors';
 
 const issuePrefixOf = (repo: string, prefix?: string): string => prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
@@ -143,6 +144,7 @@ export class IssueDataService {
   private linearLastFullRefresh = 0;
   private readonly keptPolls: KeptPolls;
   /** PAN-7396: the issues of a repository are read once in full, then by change. */
+  private eventPush: ReturnType<typeof setTimeout> | null = null;
   private readonly issueCursors = new IssueCursors();
   private readonly githubSchedule = new GitHubIssueSchedule(
     (repository) => this.issueCursors.fullReadAt(repository),
@@ -279,6 +281,8 @@ export class IssueDataService {
    */
   stop(): void {
     this.started = false;
+    if (this.eventPush) clearTimeout(this.eventPush);
+    this.eventPush = null;
     this.unwatchGitHubState?.();
     this.unwatchGitHubState = this.watchedGitHubState = null;
     this.unwatchOlderPullRequests?.();
@@ -1150,11 +1154,17 @@ export class IssueDataService {
       const prefix = issuePrefixOf(config.repo, config.prefix);
       const windowStart = new Date(Date.now() - this.loadConfig().config.issues.closedWindowDays * DAY_MS).toISOString();
       const rows = withEventTicket({ open: withIssuePrefix(open, prefix), closed: withIssuePrefix(closed, prefix) }, gitHubIssueRow(issue as unknown as GitHubRestIssue, config.owner, config.repo, prefix), issue, windowStart);
-      if (!rows) return;
+      if (rows === 'known') return;
+      if (rows === 'unclear') return this.resetPollCadence('github', name);
       this.cache.issueRows.save(name, { open: { rows: rows.open }, closed: { rows: rows.closed } });
       const state = this.trackers.github;
       state.lastFetchedIssues = [...state.lastFetchedIssues.filter((other) => other.sourceRepo !== name), ...rows.open, ...rows.closed];
-      this.pushUpdated();
+      this.invalidateGetIssuesCache();
+      // Many events can come in one second, and showing them concerns the whole list.
+      this.eventPush ??= setTimeout(() => {
+        this.eventPush = null;
+        this.pushUpdated();
+      }, EVENT_PUSH_MS);
       if (this.started && state.timer) this.scheduleNext('github');
     });
     this.githubPolls = taking.catch((error: unknown) => {
@@ -1196,7 +1206,7 @@ export class IssueDataService {
         read += 1;
         const others = state.lastFetchedIssues.filter((row) => row.sourceRepo !== repository);
         const before = state.lastFetchedIssues.filter((row) => row.sourceRepo === repository);
-        changed = issuesChanged(rows, before) || changed;
+        changed = rowsDiffer(rows, before) || changed;
         state.lastFetchedIssues = [...others, ...rows];
       } catch (error: any) {
         // Our own refusal of this one read says nothing about GitHub: the others may be read (PAN-7396).

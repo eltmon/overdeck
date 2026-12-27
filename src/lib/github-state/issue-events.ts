@@ -9,6 +9,8 @@
  * In memory only. What came before this process listened, or while there was no network, is not known: then nothing is
  * explained, and the lists are read at once.
  */
+import { createHash } from 'node:crypto';
+
 export interface EventIssue {
   number: number;
   updated_at: string;
@@ -22,9 +24,12 @@ export const ISSUE_CHECK_MS = 15 * 60_000;
 /** Older events are forgotten, and with them the claim to know everything since. */
 const KEPT_MS = 24 * 60 * 60_000;
 
+/** What the lists of the pipeline need of a ticket. Its text would be much to keep. */
+export type SaidTicket = Pick<EventIssue, 'number' | 'updated_at' | 'state' | 'labels'>;
+
 interface Said {
-  /** In the order they came: the newest version of a ticket is the last one. */
-  events: Array<{ issue: EventIssue; at: number }>;
+  /** In the order they came: the newest version of a ticket is the last one. `content` is a digest. */
+  events: Array<{ issue: SaidTicket; content: string; at: number }>;
   /** Since then every event that came is in `events`, and none left a doubt. */
   since: number;
 }
@@ -32,9 +37,10 @@ interface Said {
 let listeningSince = Date.now();
 const repositories = new Map<string, Said>();
 const keyOf = (repository: string): string => repository.toLowerCase();
+const namesOf = (labels: EventIssue['labels']): string[] => (labels ?? []).flatMap((label) => (typeof label === 'string' ? label : label.name ?? []));
 /** What the row of a ticket is made of. Counters such as the reactions may differ in two events of the same second. */
-const contentOf = ({ state, labels, title, body, assignees }: EventIssue): string =>
-  JSON.stringify([state, (labels ?? []).map((label) => (typeof label === 'string' ? label : label.name)).sort(), title, body, assignees]);
+const contentOf = ({ state, labels, title, body, assignees }: EventIssue): string => createHash('sha256')
+  .update(JSON.stringify([state, namesOf(labels).sort(), title, body, assignees])).digest('base64');
 
 /** `gone`: the ticket was deleted, or moved to another repository. */
 export function noteIssueEvent(repository: string, issue: EventIssue, gone: boolean, now: number = Date.now()): void {
@@ -45,13 +51,17 @@ export function noteIssueEvent(repository: string, issue: EventIssue, gone: bool
     said.events = said.events.filter(({ at }) => now - at < KEPT_MS);
     said.since = Math.max(said.since, now - KEPT_MS);
   }
-  const last = said.events.findLast((event) => event.issue.number === issue.number)?.issue;
+  const last = said.events.findLast((event) => event.issue.number === issue.number);
+  const content = contentOf(issue);
   const isUnclear = gone || !Number.isFinite(Date.parse(issue.updated_at))
     // GitHub counts whole seconds and does not order its deliveries: nobody knows which of the two is the newer one.
-    || (issue.updated_at === last?.updated_at && contentOf(issue) !== contentOf(last));
+    || (issue.updated_at === last?.issue.updated_at && content !== last.content);
   if (isUnclear) Object.assign(said, { events: [], since: now + 1 });
   // Else it came late, or twice.
-  else if (!last || issue.updated_at > last.updated_at) said.events.push({ issue, at: now });
+  else if (!last || issue.updated_at > last.issue.updated_at) {
+    const { number, updated_at, state } = issue;
+    said.events.push({ issue: { number, updated_at, ...(state === undefined ? {} : { state }), labels: namesOf(issue.labels) }, content, at: now });
+  }
 }
 
 /** There was no network, so events may be missing. */
@@ -64,7 +74,7 @@ export function doubtIssueEvents(now: number = Date.now()): void {
  * The tickets that events brought since a list was read, when these events explain `mark`, the newest change of the
  * repository. Null: read the list. Something else changed, or events may be missing, or it is time for the check.
  */
-export function issuesSaidSince(repository: string, mark: string, readAt: number, now: number = Date.now()): EventIssue[] | null {
+export function issuesSaidSince(repository: string, mark: string, readAt: number, now: number = Date.now()): SaidTicket[] | null {
   const events = explaining(repository, mark, readAt);
   if (!events || now - events[0]!.at >= ISSUE_CHECK_MS) return null;
   return [...new Map(events.map(({ issue }) => [issue.number, issue])).values()];
