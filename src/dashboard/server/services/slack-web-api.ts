@@ -10,8 +10,9 @@
  * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
  *   Slack allows an unlisted app one such request a minute (D-11). It asks in the `foreground` lane,
  *   because low-data mode refuses the others and a person waits for the start.
- * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker. It stands apart
- *   from `SlackWebApi`, which is what the request handler needs.
+ * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
+ *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
+ *   `SlackWebApi`, which is what the request handler needs.
  *
  * Slack answers most failures with HTTP 200 and `ok: false`. A dead token (HTTP 401 or one of
  * `DEAD_TOKEN_ERRORS`) throws `ProviderUnauthorizedError`, so `withToken` retries once with a fresh
@@ -22,6 +23,7 @@
  * carries a token, a body or Slack's own error text. The connect Worker has its own client
  * (`services/connect/src/integrations/slack-api.ts`); the machine cannot import it.
  */
+import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
 import { hostOf, outboundCall } from '../../../lib/network/outbound.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
 import { ProviderUnauthorizedError, type IntegrationTokens } from './integration-tokens.js';
@@ -265,4 +267,34 @@ export async function listSlackMembers(
   const members = entries.map(slackMember).filter((member) => member !== null);
   members.sort((a, b) => a.name.localeCompare(b.name));
   return { members, truncated };
+}
+
+export interface SlackChannel {
+  readonly id: string;
+  readonly name: string;
+  readonly isPrivate: boolean;
+}
+
+/** Null for an entry whose id the config would refuse, or that has no name. */
+function slackChannel(value: unknown): SlackChannel | null {
+  if (!isRecord(value)) return null;
+  const id = value['id'];
+  const name = memberText(value['name']);
+  if (typeof id !== 'string' || !SLACK_CHANNEL_ID_RE.test(id) || name === '') return null;
+  return { id, name, isPrivate: value['is_private'] === true };
+}
+
+/**
+ * The channels the bot is in, by name (PAN-6603 FR-4). Direct messages are left out: the app has no
+ * `im:read` or `mpim:read` scope, and naming their types can fail the whole call (D-6).
+ */
+export async function listSlackChannels(
+  deps: SlackWebApiDeps,
+  teamId: string,
+): Promise<{ readonly channels: readonly SlackChannel[]; readonly truncated: boolean }> {
+  const form = { types: 'public_channel,private_channel', exclude_archived: 'true' };
+  const { entries, truncated } = await listPages(deps, teamId, 'users.conversations', form, 'channels');
+  const channels = entries.map(slackChannel).filter((channel) => channel !== null);
+  channels.sort((a, b) => a.name.localeCompare(b.name));
+  return { channels, truncated };
 }

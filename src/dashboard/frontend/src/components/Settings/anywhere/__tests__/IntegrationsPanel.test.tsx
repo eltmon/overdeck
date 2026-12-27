@@ -470,6 +470,9 @@ describe('IntegrationsPanel with Slack (PAN-6603 WI-1)', () => {
     expect(installRow('ws-acme')).toHaveTextContent('Linear · Events go to this machine');
     expect(installRow('T0123ABCD')).toHaveTextContent('Slack · Events go to this machine');
     expect(screen.getByTestId('integrations-delegation')).toBeInTheDocument();
+    // Channel defaults are for Slack only.
+    expect(within(installRow('T0123ABCD')).getByRole('button', { name: 'Channel defaults' })).toBeInTheDocument();
+    expect(within(installRow('ws-acme')).queryByRole('button', { name: 'Channel defaults' })).toBeNull();
     expect(screen.getByTestId('integrations-slack-delegation')).toHaveTextContent('Slack requests run on this machine.');
   });
 

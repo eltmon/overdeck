@@ -4,20 +4,26 @@
  * `GLOBAL_CONFIG_PATH` is fixed when `src/lib/paths.ts` loads, so this file keeps the temporary home
  * that `tests/setup/overdeck-home.ts` gave it and removes config.yaml between the tests.
  */
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DirectoryToMachineFrame, IntegrationInstallView, MachineToDirectoryFrame } from '@overdeck/contracts';
+import { decodeDelegation, type DirectoryToMachineFrame, type IntegrationInstallView, type MachineToDirectoryFrame } from '@overdeck/contracts';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
 const OTHER_ENV = '22222222-2222-4222-8222-222222222222';
 
+const mocks = vi.hoisted(() => ({ channelOfRequest: vi.fn((): unknown => null) }));
+vi.mock('../../channel-peer.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../channel-peer.js')>()),
+  channelOfRequest: mocks.channelOfRequest,
+}));
 vi.mock('../../../../lib/environment-identity.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/environment-identity.js')>()),
   ensureEnvironmentIdentity: async () => ({ v: 1, environmentId: THIS_ENV, label: 'desk', createdAt: '2026-12-14T00:00:00.000Z' }),
@@ -25,6 +31,9 @@ vi.mock('../../../../lib/environment-identity.js', async (importOriginal) => ({
 
 const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.js');
 const { clearConfigCache, getGlobalConfigPath } = await import('../../../../lib/config-yaml/load.js');
+const { PROJECTS_CONFIG_FILE } = await import('../../../../lib/projects.js');
+const { createSlackHandler } = await import('../../services/factory-slack.js');
+const { SlackThreadStore } = await import('../../services/slack-threads.js');
 const { setDirectoryClient } = await import('../../services/directory-client.js');
 const { setIntegrationTokens } = await import('../../services/integration-tokens.js');
 const { IntegrationInstalls, setIntegrationInstalls } = await import('../../services/integration-installs.js');
@@ -138,6 +147,7 @@ beforeEach(async () => {
   _resetInternalTokenCacheForTests();
   await rm(CONFIG, { force: true });
   clearConfigCache();
+  mocks.channelOfRequest.mockReturnValue(null);
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => Response.json({ ok: true, jira: false })));
   directory = new FakeDirectory();
   setDirectoryClient(directory as unknown as DirectoryClientType);
@@ -271,5 +281,115 @@ describe('GET /api/anywhere/integrations/slack/:workspaceId/members (PAN-6603 WI
     seed(slackInstall({ workspaceId: 'T9' }));
     stubSlack();
     expect(await call('GET', PATH)).toMatchObject({ status: 404, json: { code: 'unknown_install' } });
+  });
+});
+
+describe('/api/anywhere/integrations/slack/:workspaceId/channels (PAN-6603 WI-3)', () => {
+  const PATH = '/api/anywhere/integrations/slack/T0123ABCD/channels';
+  const LISTED = { ok: true, channels: [{ id: 'C0WEB', name: 'web' }, { id: 'G0APP', name: 'app', is_private: true }] };
+  const PROJECTS = 'projects:\n  site:\n    name: The Site\n    path: /work/site\n  krux:\n    name: Krux\n    path: /work/krux\n';
+  const BEFORE = '# mine\nintegrations:\n  slack:\n    delegation: true # on\n    channel_projects:\n      D0DM: gone\n';
+
+  beforeEach(async () => {
+    expect(dirname(PROJECTS_CONFIG_FILE)).toBe(process.env.OVERDECK_HOME);
+    await writeFile(PROJECTS_CONFIG_FILE, PROJECTS);
+    await writeFile(CONFIG, BEFORE);
+  });
+
+  afterEach(async () => {
+    await rm(PROJECTS_CONFIG_FILE, { force: true });
+  });
+
+  it('lists the channels, the stored map and the registered projects', async () => {
+    seed(slackInstall());
+    const { requests } = stubSlack(LISTED);
+    const response = await call('GET', PATH);
+    expect(response).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' } });
+    expect(response.json).toEqual({
+      channels: [{ id: 'G0APP', name: 'app', isPrivate: true }, { id: 'C0WEB', name: 'web', isPrivate: false }],
+      truncated: false,
+      channelProjects: { D0DM: 'gone' },
+      projects: [{ key: 'krux', name: 'Krux' }, { key: 'site', name: 'The Site' }],
+    });
+    expect(requests).toEqual([{ url: 'https://slack.com/api/users.conversations', form: { types: 'public_channel,private_channel', exclude_archived: 'true', limit: '200' } }]);
+  });
+
+  /** The project that a request from `channel` gets from the real Slack handler and its own config read. */
+  async function projectOfRequestFrom(channel: string): Promise<string | undefined> {
+    const createConversation = vi.fn(async (_body: { message: string; projectKey: string }) => ({ status: 201, body: { name: 'otter-1' } }));
+    const store = new SlackThreadStore(() => join(dirname(CONFIG), `threads-${randomUUID()}.json`));
+    const api = { post: async () => undefined, postEphemeral: async () => undefined, readThread: async () => ({ messages: [], more: false }) };
+    const handler = createSlackHandler({ store, api, createConversation, conversationLastMessageId: async () => null, log: () => undefined });
+    const body = JSON.stringify({
+      type: 'event_callback',
+      team_id: 'T0123ABCD',
+      event: { type: 'app_mention', user: 'U0ALICE', channel, ts: '1700000000.000100', text: '<@U0BOT> tidy up the readme' },
+    });
+    const envelope = { v: 2, eventId: randomUUID(), provider: 'slack', installationId: 'T0123ABCD', receivedAt: Date.now(), actorId: 'U0ALICE', body };
+    const decoded = decodeDelegation(envelope, { provider: 'slack', installationId: 'T0123ABCD', capabilities: { start: true, steer: true, answer: true } });
+    if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
+    await handler.handle({ kind: 'run', command: decoded.command }, { install: {} as never, tokens: null, now: Date.now() });
+    await handler.idle();
+    return createConversation.mock.calls[0]?.[0].projectKey;
+  }
+
+  it('saves a default that the next GET and the Slack handler read, and clears it with null', async () => {
+    seed(slackInstall());
+    stubSlack(LISTED, LISTED);
+
+    const saved = await call('POST', PATH, { channelId: 'C0WEB', projectKey: 'site' });
+    expect(saved).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' }, json: { channelProjects: { D0DM: 'gone', C0WEB: 'site' } } });
+    expect((await call('GET', PATH)).json.channelProjects).toEqual({ D0DM: 'gone', C0WEB: 'site' });
+    expect(await projectOfRequestFrom('C0WEB')).toBe('site');
+    expect(await readFile(CONFIG, 'utf8')).toBe(`${BEFORE}      C0WEB: "site"\n`);
+
+    expect((await call('POST', PATH, { channelId: 'C0WEB', projectKey: null })).json).toEqual({ channelProjects: { D0DM: 'gone' } });
+    expect(await readFile(CONFIG, 'utf8')).toBe(BEFORE);
+    // A stored entry can be cleared though no channel or project matches it.
+    expect((await call('POST', PATH, { channelId: 'D0DM', projectKey: null })).json).toEqual({ channelProjects: {} });
+  });
+
+  it.each([
+    ['no body', undefined],
+    ['a missing field', { channelId: 'C0WEB' }],
+    ['an extra field', { channelId: 'C0WEB', projectKey: 'site', extra: 1 }],
+    ['a channel name', { channelId: '#web', projectKey: 'site' }],
+    ['a project that is not text', { channelId: 'C0WEB', projectKey: 7 }],
+    ['an unregistered project', { channelId: 'C0WEB', projectKey: 'nope' }],
+  ])('refuses %s with 400 and writes nothing', async (_name, body) => {
+    seed(slackInstall());
+    const { asked } = stubSlack();
+    expect(await call('POST', PATH, body)).toMatchObject({ status: 400, headers: { 'cache-control': 'no-store' }, json: { code: 'bad_request' } });
+    expect(await readFile(CONFIG, 'utf8')).toBe(BEFORE);
+    expect(asked).toEqual([]);
+  });
+
+  it('refuses an unknown install, another target machine and a linked machine on both routes', async () => {
+    const { asked } = stubSlack();
+    const both = async () => [await call('GET', PATH), await call('POST', PATH, { channelId: 'C0WEB', projectKey: 'site' })];
+    const expectBoth = async (status: number, body: object) => {
+      for (const response of await both()) expect(response).toMatchObject({ status, headers: { 'cache-control': 'no-store' }, json: body });
+    };
+    seed(slackInstall({ workspaceId: 'T9' }));
+    await expectBoth(404, { code: 'unknown_install' });
+    seed(slackInstall({ environmentId: OTHER_ENV }));
+    await expectBoth(409, { code: 'not_target_machine', targetLabel: 'laptop', error: 'Only laptop can change the channel defaults of this workspace' });
+    seed(slackInstall());
+    mocks.channelOfRequest.mockReturnValue({ mode: 'link' });
+    await expectBoth(403, { code: 'channel' });
+    mocks.channelOfRequest.mockReturnValue(null);
+    setIntegrationInstalls(null);
+    await expectBoth(503, { code: 'offline' });
+    expect(asked).toEqual([]);
+    expect(await readFile(CONFIG, 'utf8')).toBe(BEFORE);
+  });
+
+  it('answers 422 for a config that does not load, and 502 when Slack fails', async () => {
+    seed(slackInstall());
+    stubSlack({ ok: false, error: 'missing_scope' });
+    expect(await call('GET', PATH)).toMatchObject({ status: 502, json: { code: 'slack_refused' } });
+    await writeFile(CONFIG, 'integrations: [');
+    expect(await call('POST', PATH, { channelId: 'C0WEB', projectKey: 'site' })).toMatchObject({ status: 422, json: { code: 'config_invalid' } });
+    expect(await readFile(CONFIG, 'utf8')).toBe('integrations: [');
   });
 });

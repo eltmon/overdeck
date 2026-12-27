@@ -8,7 +8,8 @@
  * third-party text and render as React text only.
  *
  * WI-7b: **Install Linear**, **Install Slack** (PAN-6603) and **Reconnect** share one pop-up-safe handler (D-11); **Uninstall**
- * asks for an in-app confirmation first (D-13). WI-8: each row carries its allowlist editor.
+ * asks for an in-app confirmation first (D-13). WI-8: each row carries its allowlist editor, and a Slack row its channel
+ * defaults.
  * Starting a Slack install or reconnect also turns on Slack requests on this machine, so the list is
  * read again after it. A row names its provider only when the list has a Slack install (PAN-6603 D-10).
  *
@@ -40,6 +41,7 @@ import {
   type IntegrationRequestRow,
   type IntegrationsResponse,
 } from './integrationsApi';
+import { SlackChannelDefaults } from './SlackChannelDefaults';
 
 const RECENT_REQUESTS_SHOWN = 20;
 
@@ -169,6 +171,7 @@ function InstallRow({ install, showProvider, actions }: { install: IntegrationIn
         </div>
       </div>
       <IntegrationAllowlist install={install} onInstalls={actions.onInstalls} />
+      {install.provider === 'slack' ? <SlackChannelDefaults install={install} /> : null}
     </li>
   );
 }

@@ -10,7 +10,7 @@ import { resetNetworkCallsForTests } from '../../../../lib/network/network-call.
 import { IntegrationRequestError } from '../integration-requests.js';
 import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tokens.js';
 import { gaveNoAnswer } from '../linear-command-run.js';
-import { createSlackWebApi, isSlackTransient, listSlackMembers, SLACK_CALL_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+import { createSlackWebApi, isSlackTransient, listSlackChannels, listSlackMembers, SLACK_CALL_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
 
 // Built at run time: push protection reads a literal token as a leak.
 const TOKEN_VALUE = ['xoxb', 'test', 'first'].join('-');
@@ -245,5 +245,32 @@ describe('listSlackMembers (PAN-6603 WI-2)', () => {
   it('reports a list without members as an outage', async () => {
     answer({ ok: true });
     expect(await failure(listSlackMembers(deps(), 'T1'))).toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('listSlackChannels (PAN-6603 WI-3)', () => {
+  it('asks for the public and private channels that are not archived, and returns them by name', async () => {
+    answer({
+      ok: true,
+      channels: [
+        { id: 'G0OPS', name: 'ops', is_private: true },
+        { id: 'C0APP', name: 'a\u0007pp', is_private: false },
+        { id: 'bad id', name: 'dropped' },
+        { id: 'C0NONAME' },
+      ],
+      response_metadata: { next_cursor: 'more' },
+    });
+    answer({ ok: true, channels: [{ id: 'C0WEB', name: 'web' }] });
+    expect(await listSlackChannels(deps(), 'T1')).toEqual({
+      channels: [
+        { id: 'C0APP', name: 'app', isPrivate: false },
+        { id: 'G0OPS', name: 'ops', isPrivate: true },
+        { id: 'C0WEB', name: 'web', isPrivate: false },
+      ],
+      truncated: false,
+    });
+    expect(sent[0]!.url).toBe('https://slack.com/api/users.conversations');
+    const first = { types: 'public_channel,private_channel', exclude_archived: 'true', limit: '200' };
+    expect([form(0), form(1)]).toEqual([first, { ...first, cursor: 'more' }]);
   });
 });

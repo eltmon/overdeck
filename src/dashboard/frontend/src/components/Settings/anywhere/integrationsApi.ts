@@ -1,7 +1,8 @@
 /**
  * Client for the integration management routes (PAN-6528 WI-7a, FR-1): `/api/anywhere/integrations`
  * and its install, members, allowlist and uninstall routes, plus the Jira choices of this machine
- * (PAN-6924): which sign-in a site uses, and going back to an API token. The wire types mirror
+ * (PAN-6924): which sign-in a site uses, and going back to an API token, and the channel defaults of a
+ * Slack install (PAN-6603). The wire types mirror
  * `src/dashboard/server/routes/anywhere-integrations.ts` (D-4). Every fetcher returns
  * `{ status, body }` (see anywhereApi.ts) so the panel can show the server's error text.
  */
@@ -72,6 +73,18 @@ export interface IntegrationMember {
 export interface IntegrationMembersResponse {
   readonly members: readonly IntegrationMember[];
   readonly truncated: boolean;
+}
+
+export interface SlackChannelsResponse {
+  readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string; readonly isPrivate: boolean }>;
+  readonly truncated: boolean;
+  /** Channel id to project key: the whole map of the machine, which can name channels that are not listed. */
+  readonly channelProjects: Readonly<Record<string, string>>;
+  readonly projects: ReadonlyArray<{ readonly key: string; readonly name: string }>;
+}
+
+export interface SlackChannelProjectsResponse {
+  readonly channelProjects: Readonly<Record<string, string>>;
 }
 
 /** How each provider is written in the panel. */
@@ -152,4 +165,13 @@ export function setAllowlist(
 
 export async function fetchMembers(provider: string, workspaceId: string): Promise<ApiResult<IntegrationMembersResponse>> {
   return readResult(await fetch(`${installPath(provider, workspaceId)}/members`));
+}
+
+export async function fetchSlackChannels(workspaceId: string): Promise<ApiResult<SlackChannelsResponse>> {
+  return readResult(await fetch(`${installPath('slack', workspaceId)}/channels`));
+}
+
+/** Sets a channel's default project; null clears it. */
+export function setSlackChannelProject(workspaceId: string, channelId: string, projectKey: string | null): Promise<ApiResult<SlackChannelProjectsResponse>> {
+  return send('POST', `${installPath('slack', workspaceId)}/channels`, { channelId, projectKey });
 }
