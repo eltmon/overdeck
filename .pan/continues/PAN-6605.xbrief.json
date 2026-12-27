@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6605",
   "created": "2026-12-27T23:22:04.535Z",
-  "updated": "2026-12-27T23:36:55.862Z",
+  "updated": "2026-12-27T23:36:56.481Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
     "project-membership.ac5": {
       "status": "completed",
       "doneAt": "2026-12-27T23:36:55.861Z"
+    },
+    "whole-way-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6605",
+      "claimedAt": "2026-12-27T23:36:56.481Z"
     }
   }
 }
